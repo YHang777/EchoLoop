@@ -1,0 +1,30 @@
+class_name PlayerView
+extends RefCounted
+## One player's screen: its own 3D viewport and camera (split screen), first-person
+## arms, the item held in view, and the look angles that player controls.
+
+var index := 0
+var player := "A"
+var vp: SubViewport
+var cam: Camera3D
+var arms: Node3D
+var held: Node3D
+var held_kind := ""
+var arms_built := false
+var actor: Actor
+var yaw := 0.0
+var pitch := -0.08
+var bob := 0.0
+var step_t := 0.0
+var cam_xform := Transform3D()
+var rect := Rect2(0, 0, 1152, 648)   # where it is drawn, in HUD coordinates
+var active := false
+
+
+## Converts a world point to HUD coordinates. z < 0 means it is behind the camera.
+func to_screen(world: Vector3) -> Vector3:
+	var behind := cam.is_position_behind(world)
+	var p := cam.unproject_position(world)
+	var k := rect.size / Vector2(vp.size)
+	var s := rect.position + p * k
+	return Vector3(s.x, s.y, -1.0 if behind else 1.0)

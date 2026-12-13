@@ -1,0 +1,975 @@
+class_name Level
+extends Node2D
+## The heist site. Everything here is a pure function of (tick, what actors do),
+## with no randomness, so a replayed ghost behaves the same as when it was recorded.
+
+const TILE := 32
+
+enum { FLOOR, WALL, CHASM }
+
+const CH_COLORS := [
+	Color(1, 1, 1), Color(0.3, 0.9, 1.0), Color(1.0, 0.45, 0.9),
+	Color(1.0, 0.75, 0.2), Color(0.55, 1.0, 0.4),
+]
+
+var def: Dictionary
+var w := 0
+var h := 0
+var grid: Array = []
+var exit_cells: Array = []
+var spawns := {}
+var plates: Array = []
+var buttons: Array = []
+var levers: Array = []
+var doors: Array = []
+var locks: Array = []
+var lasers: Array = []
+var items: Array = []
+var guards: Array = []
+var cams: Array = []
+var terminals: Array = []     # cells: someone standing here guides the safe cracker
+var _actors: Array = []       # everyone in the world this tick (for shove / snatch / rescue)
+var channels := {}
+var tick := 0
+var events: Array = []
+var sounds: Array = []        # [name, position] for the game to play
+var coins_taken := 0
+var haul := 0                 # $ value of bonus valuables carried out
+var police_ticks := -1        # -1: nobody has touched the valuables yet; then counts down to 0
+const POLICE_SECONDS := 20.0
+## weight = speed multiplier while carried. valuable = taking it alerts the police.
+const ITEMS := {
+	"key": {"weight": 1.0, "value": 0, "valuable": false, "name": "key"},
+	"loot": {"weight": 0.75, "value": 1000, "valuable": true, "name": "money bag"},
+	"gold": {"weight": 0.55, "value": 400, "valuable": true, "name": "gold bar"},
+	"gem": {"weight": 0.92, "value": 250, "valuable": true, "name": "diamond"},
+	"coin": {"weight": 1.0, "value": 10, "valuable": false, "name": "coin"},
+}
+const SUS_FILL := 1.0 / 24.0  # 0.4 s of being watched -> caught
+const SUS_DECAY := 1.0 / 50.0
+var _door_at := {}
+var _lock_at := {}
+
+
+# ---------------------------------------------------------------- loading
+
+func load_level(d: Dictionary) -> void:
+	def = d
+	var rows: Array = d["map"]
+	h = rows.size()
+	w = String(rows[0]).length()
+	var legend: Dictionary = d.get("legend", {})
+	for y in h:
+		var row: Array = []
+		var s: String = rows[y]
+		for x in w:
+			var c: String = s[x] if x < s.length() else "#"
+			var cell := Vector2i(x, y)
+			var t := FLOOR
+			match c:
+				"#": t = WALL
+				"~": t = CHASM
+				"X": exit_cells.append(cell)
+				"1": spawns["A"] = center(cell)
+				"2": spawns["B"] = center(cell)
+				"K": items.append(_make_item("key", cell))
+				"$": items.append(_make_item("loot", cell))
+				"c": items.append(_make_item("coin", cell))
+				"G": items.append(_make_item("gold", cell))
+				"J": items.append(_make_item("gem", cell))
+				"C": terminals.append(cell)
+				"L":
+					var lk := {"cell": cell, "open": false}
+					locks.append(lk)
+					_lock_at[cell] = lk
+				".", " ": pass
+				_:
+					if legend.has(c):
+						_add_legend(cell, legend[c])
+					else:
+						push_warning("Unknown map char '%s' at %s" % [c, cell])
+			row.append(t)
+		grid.append(row)
+
+	for gd in d.get("guards", []):
+		var pts: Array = []
+		for p in gd["path"]:
+			pts.append(center(Vector2i(p[0], p[1])))
+		var total := 0.0
+		for i in range(1, pts.size()):
+			total += (pts[i - 1] as Vector2).distance_to(pts[i])
+		guards.append({
+			"pts": pts, "total": total,
+			"speed": float(gd.get("speed", 2.0)) * TILE / 60.0,
+			"range": float(gd.get("range", 4.0)) * TILE,
+			"fov": deg_to_rad(float(gd.get("fov", 70.0))),
+			"offset": float(gd.get("offset", 0.0)) * TILE,
+			"pos": pts[0], "dir": Vector2.DOWN, "sus": 0.0,
+		})
+
+	for cd in d.get("cameras", []):
+		cams.append({
+			"pos": center(Vector2i(cd["cell"][0], cd["cell"][1])),
+			"a0": deg_to_rad(float(cd["from"])), "a1": deg_to_rad(float(cd["to"])),
+			"period": float(cd.get("period", 4.0)) * 60.0,
+			"range": float(cd.get("range", 6.0)) * TILE,
+			"fov": deg_to_rad(float(cd.get("fov", 45.0))),
+			"ch": int(cd.get("ch", 0)), "angle": 0.0, "on": true, "sus": 0.0,
+		})
+	reset()
+
+
+func _make_item(kind: String, cell: Vector2i) -> Dictionary:
+	return {"kind": kind, "start": center(cell), "pos": center(cell), "carrier": null,
+		"vel": Vector2.ZERO, "fly": 0.0, "fly_total": 1.0, "gone": false, "thrower": null,
+		"safe": kind == "loot", "locked": kind == "loot"}
+
+
+func _add_legend(cell: Vector2i, info: Dictionary) -> void:
+	var ch := int(info.get("ch", 0))
+	match info["type"]:
+		"plate":
+			plates.append({"cell": cell, "ch": ch})
+		"button":
+			buttons.append({"cell": cell, "ch": ch, "hold": int(float(info.get("seconds", 2.5)) * 60), "timer": 0})
+		"lever":
+			levers.append({"cell": cell, "ch": ch, "on": false})
+		"door":
+			var dr := {"cell": cell, "ch": ch, "invert": bool(info.get("invert", false)), "open": false}
+			doors.append(dr)
+			_door_at[cell] = dr
+		"laser":
+			lasers.append({"cell": cell, "ch": ch, "active": true})
+		_:
+			push_warning("Unknown legend type %s" % info["type"])
+
+
+func reset() -> void:
+	tick = 0
+	events.clear()
+	sounds.clear()
+	coins_taken = 0
+	haul = 0
+	police_ticks = -1
+	for g in guards:
+		g["sus"] = 0.0
+	for c in cams:
+		c["sus"] = 0.0
+	for b in buttons:
+		b["timer"] = 0
+	for l in levers:
+		l["on"] = false
+	for lk in locks:
+		lk["open"] = false
+	_actors = []
+	for it in items:
+		it["pos"] = it["start"]
+		it["carrier"] = null
+		it["vel"] = Vector2.ZERO
+		it["fly"] = 0.0
+		it["gone"] = false
+		it["thrower"] = null
+		it["locked"] = it["safe"]
+	_update_world([])
+	for g in guards:
+		g["prev"] = g["pos"]
+	queue_redraw()
+
+
+# ---------------------------------------------------------------- queries
+
+static func center(c: Vector2i) -> Vector2:
+	return Vector2(c) * TILE + Vector2(TILE, TILE) * 0.5
+
+
+static func cell_of(p: Vector2) -> Vector2i:
+	return Vector2i(floori(p.x / TILE), floori(p.y / TILE))
+
+
+func tile_at(c: Vector2i) -> int:
+	if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
+		return WALL
+	return grid[c.y][c.x]
+
+
+func _closed(c: Vector2i) -> bool:
+	if _door_at.has(c) and not _door_at[c]["open"]:
+		return true
+	if _lock_at.has(c) and not _lock_at[c]["open"]:
+		return true
+	return false
+
+
+func blocks_item(c: Vector2i) -> bool:
+	return tile_at(c) == WALL or _closed(c)
+
+
+func blocks_sight(c: Vector2i) -> bool:
+	return blocks_item(c)
+
+
+func blocks_actor(r: Rect2) -> bool:
+	var x0 := floori(r.position.x / TILE)
+	var x1 := floori((r.end.x - 0.01) / TILE)
+	var y0 := floori(r.position.y / TILE)
+	var y1 := floori((r.end.y - 0.01) / TILE)
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var c := Vector2i(x, y)
+			if tile_at(c) != FLOOR or _closed(c):
+				return true
+	return false
+
+
+func loot_escaped() -> bool:
+	for it in items:
+		if it["kind"] == "loot" and not it["gone"] and it["carrier"] != null:
+			if it["carrier"].cell() in exit_cells:
+				return true
+	return false
+
+
+## Movement speed multiplier: heavy things slow you down.
+func speed_mult(a: Actor) -> float:
+	if a.held == null:
+		return 1.0
+	return float(ITEMS.get(a.held["kind"], {}).get("weight", 1.0))
+
+
+static func item_name(kind: String) -> String:
+	return ITEMS.get(kind, {}).get("name", kind)
+
+
+func _took(a: Actor, it: Dictionary) -> void:
+	if ITEMS.get(it["kind"], {}).get("valuable", false) and police_ticks < 0:
+		police_ticks = int(float(def.get("police_seconds", POLICE_SECONDS)) * 60)
+		events.append("ALARM! %s set off the alarm. Police on the way!" % a.tag)
+		sounds.append(["siren", a.position])
+
+
+## Who (other than a) stands at a security terminal? They can see the safe's
+## sweet spots and guide the cracker. Ghosts count too.
+func spotter_for(a: Actor) -> Actor:
+	for c in terminals:
+		for o in _actors:
+			if o != a and not o.cuffed and _near(o, c, 1.25):
+				return o
+	return null
+
+
+func _cuffed_near(a: Actor) -> Actor:
+	for o in _actors:
+		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0:
+			return o
+	return null
+
+
+func _holder_near(a: Actor) -> Actor:
+	for o in _actors:
+		if o != a and o.held != null and not o.cuffed and a.position.distance_to(o.position) < 40.0:
+			return o
+	return null
+
+
+func _drop(a: Actor) -> void:
+	var it = a.held
+	if it == null:
+		return
+	it["carrier"] = null
+	it["pos"] = a.position + Vector2(0, 6)
+	a.held = null
+
+
+## Someone got caught: they're cuffed where they stand, drop what they carry,
+## and the police are called (if they weren't already).
+func cuff(a: Actor, by: String) -> void:
+	a.cuffed = true
+	a.push = Vector2.ZERO
+	if by == "a laser":   # zapped back out of the beam, so you can be freed safely
+		var back := a.prev_position - a.position
+		a.push = (back.normalized() if back.length() > 0.01 else -a.facing) * 4.0
+	var had = a.held
+	_drop(a)
+	events.append("%s got cuffed by %s!%s Free them: E next to them" % [a.tag, by,
+		(" (dropped the %s)" % item_name(had["kind"])) if had != null else ""])
+	sounds.append(["alarm", a.position])
+	if police_ticks < 0:
+		police_ticks = int(float(def.get("police_seconds", POLICE_SECONDS)) * 60)
+		events.append("ALARM! Police on the way!")
+		sounds.append(["siren", a.position])
+
+
+func locked_safe_near(a: Actor) -> Variant:
+	for it in items:
+		if it["locked"] and not it["gone"] and a.position.distance_to(it["pos"]) < 44.0:
+			return it
+	return null
+
+
+## Called when the lock-picking puzzle is solved (input bit CRACK).
+func crack(a: Actor) -> String:
+	if a.cuffed:
+		return ""
+	var it = locked_safe_near(a)
+	if it == null:
+		return ""
+	it["locked"] = false
+	events.append("%s cracked the safe!" % a.tag)
+	sounds.append(["unlock", a.position])
+	return "crack"
+
+
+func take_events() -> Array:
+	var e := events.duplicate()
+	events.clear()
+	return e
+
+
+# ---------------------------------------------------------------- actions
+
+func _near(a: Actor, c: Vector2i, tiles: float) -> bool:
+	return a.position.distance_to(center(c)) <= tiles * TILE
+
+
+## E key: free a cuffed crewmate > unlock > button > lever > drop > pick up >
+## snatch from someone. Returns a short verb for the ghost timeline ("" if nothing happened).
+func interact(a: Actor) -> String:
+	if a.cuffed:
+		return ""
+	var held = a.held
+	var friend := _cuffed_near(a)
+	if friend != null:
+		friend.cuffed = false
+		events.append("%s freed %s!" % [a.tag, friend.tag])
+		sounds.append(["unlock", a.position])
+		return "rescue"
+	if held != null and held["kind"] == "key":
+		for lk in locks:
+			if not lk["open"] and _near(a, lk["cell"], 1.6):
+				lk["open"] = true
+				held["gone"] = true
+				held["carrier"] = null
+				a.held = null
+				events.append("%s unlocked the door" % a.tag)
+				sounds.append(["unlock", a.position])
+				return "unlock"
+	for b in buttons:
+		if _near(a, b["cell"], 1.2):
+			b["timer"] = b["hold"]
+			events.append("%s pressed the button" % a.tag)
+			sounds.append(["button", a.position])
+			return "button"
+	for l in levers:
+		if _near(a, l["cell"], 1.2):
+			l["on"] = not l["on"]
+			events.append("%s flipped the lever %s" % [a.tag, "ON" if l["on"] else "OFF"])
+			sounds.append(["lever", a.position])
+			return "lever"
+	if held != null:
+		held["carrier"] = null
+		held["pos"] = a.position
+		a.held = null
+		events.append("%s dropped the %s" % [a.tag, item_name(held["kind"])])
+		sounds.append(["drop", a.position])
+		return "drop"
+	var best = null
+	var best_d := 44.0
+	for it in items:
+		if it["gone"] or it["carrier"] != null or it["kind"] == "coin" or it["locked"]:
+			continue
+		var dd: float = a.position.distance_to(it["pos"])
+		if dd < best_d:
+			best_d = dd
+			best = it
+	if best != null:
+		best["carrier"] = a
+		best["fly"] = 0.0
+		a.held = best
+		events.append("%s grabbed the %s" % [a.tag, item_name(best["kind"])])
+		sounds.append(["grab", a.position])
+		_took(a, best)
+		return "grab"
+	var victim := _holder_near(a)
+	if victim != null:
+		var it = victim.held
+		victim.held = null
+		it["carrier"] = a
+		a.held = it
+		events.append("%s snatched the %s from %s!" % [a.tag, item_name(it["kind"]), victim.tag])
+		sounds.append(["catch", a.position])
+		_took(a, it)
+		return "snatch"
+	return ""
+
+
+## What pressing E would do right now (for the on-screen prompt). Mirrors interact().
+func interact_preview(a: Actor) -> String:
+	if a.cuffed:
+		return ""
+	var held = a.held
+	var friend := _cuffed_near(a)
+	if friend != null:
+		return "free " + friend.tag
+	if held != null and held["kind"] == "key":
+		for lk in locks:
+			if not lk["open"] and _near(a, lk["cell"], 1.6):
+				return "unlock the door"
+	for b in buttons:
+		if _near(a, b["cell"], 1.2):
+			return "press the button"
+	for l in levers:
+		if _near(a, l["cell"], 1.2):
+			return "flip the lever " + ("OFF" if l["on"] else "ON")
+	if held != null:
+		return "drop the " + item_name(held["kind"])
+	if locked_safe_near(a) != null:
+		return "crack the safe"
+	for it in items:
+		if not it["gone"] and it["carrier"] == null and it["kind"] != "coin" and not it["locked"] \
+				and a.position.distance_to(it["pos"]) < 44.0:
+			var w: float = ITEMS.get(it["kind"], {}).get("weight", 1.0)
+			return "grab the " + item_name(it["kind"]) + (" (heavy)" if w < 0.7 else "")
+	var victim := _holder_near(a)
+	if victim != null:
+		return "snatch the %s from %s" % [item_name(victim.held["kind"]), victim.tag]
+	return ""
+
+
+## F key: throw what you hold, or with empty hands, shove whoever is in front of you.
+func throw(a: Actor) -> String:
+	if a.cuffed:
+		return ""
+	var it = a.held
+	if it == null:
+		return shove(a)
+	it["carrier"] = null
+	it["pos"] = a.position
+	it["vel"] = a.facing.normalized() * 7.0
+	it["fly"] = TILE * 6.0
+	it["fly_total"] = TILE * 6.0
+	it["thrower"] = a
+	a.held = null
+	events.append("%s threw the %s" % [a.tag, item_name(it["kind"])])
+	sounds.append(["throw", a.position])
+	return "throw"
+
+
+func shove(a: Actor) -> String:
+	if a.shove_cd > 0:
+		return ""
+	var best: Actor = null
+	var best_d := 44.0
+	for o in _actors:
+		if o == a or o.cuffed:
+			continue
+		var to: Vector2 = o.position - a.position
+		var d := to.length()
+		if d < best_d and (d < 8.0 or to.normalized().dot(a.facing) > 0.45):
+			best_d = d
+			best = o
+	a.shove_cd = 45
+	if best == null:
+		return ""
+	var dir: Vector2 = (best.position - a.position)
+	dir = a.facing if dir.length() < 1.0 else dir.normalized()
+	best.push = dir * 5.0
+	var had = best.held
+	_drop(best)
+	events.append("%s shoved %s!%s" % [a.tag, best.tag, (" %s dropped the %s" % [best.tag, item_name(had["kind"])]) if had != null else ""])
+	sounds.append(["throw", a.position])
+	return "shove"
+
+
+# ---------------------------------------------------------------- simulation
+
+## Advance one tick. Returns {} or {"actor": Actor, "by": String} if someone was seen.
+## Getting caught cuffs you (see cuff()); the heist only fails when the police
+## arrive. Returns {} or {"actor": null, "by": "police"}.
+func step(actors: Array) -> Dictionary:
+	_actors = actors
+	_update_world(actors)
+	var free_ones := actors.filter(func(a): return not a.cuffed)
+	var seen := _detect(free_ones)
+	if not seen.is_empty():
+		cuff(seen["actor"], seen["by"])
+		seen = {}
+	if police_ticks > 0:
+		police_ticks -= 1
+		if police_ticks == 0:
+			seen = {"actor": null, "by": "police"}
+	tick += 1
+	queue_redraw()
+	return seen
+
+
+func _update_world(actors: Array) -> void:
+	channels.clear()
+	for p in plates:
+		for a in actors:
+			if a.cell() == p["cell"]:
+				channels[p["ch"]] = true
+	for b in buttons:
+		if b["timer"] > 0:
+			channels[b["ch"]] = true
+			b["timer"] -= 1
+	for l in levers:
+		if l["on"]:
+			channels[l["ch"]] = true
+	for dr in doors:
+		var want: bool = channels.get(dr["ch"], false) != dr["invert"]
+		if not want and dr["open"]:
+			for a in actors:  # never close a door on someone
+				if a.overlaps_cell(dr["cell"]):
+					want = true
+		if want != dr["open"] and tick > 0:
+			sounds.append(["door", center(dr["cell"])])
+		dr["open"] = want
+	for lz in lasers:
+		lz["active"] = not channels.get(lz["ch"], false)
+	for g in guards:
+		_update_guard(g)
+	for c in cams:
+		var k := 0.5 - 0.5 * cos(TAU * tick / float(c["period"]))
+		c["angle"] = lerpf(c["a0"], c["a1"], k)
+		c["on"] = not (c["ch"] != 0 and channels.get(c["ch"], false))
+	for it in items:
+		_update_item(it, actors)
+
+
+func _update_guard(g: Dictionary) -> void:
+	g["prev"] = g["pos"]
+	var pts: Array = g["pts"]
+	var total: float = g["total"]
+	if pts.size() < 2 or total <= 0.0:
+		g["pos"] = pts[0]
+		return
+	var d := fmod(tick * float(g["speed"]) + float(g["offset"]), total * 2.0)
+	var back := d > total
+	if back:
+		d = total * 2.0 - d
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1]
+		var b: Vector2 = pts[i]
+		var seg := a.distance_to(b)
+		if d <= seg or i == pts.size() - 1:
+			var t: float = clampf(d / seg, 0.0, 1.0) if seg > 0.0 else 0.0
+			g["pos"] = a.lerp(b, t)
+			g["dir"] = (a - b).normalized() if back else (b - a).normalized()
+			return
+		d -= seg
+
+
+func _update_item(it: Dictionary, actors: Array) -> void:
+	if it["gone"]:
+		return
+	if it["kind"] == "coin":
+		for a in actors:
+			if a.position.distance_to(it["pos"]) < 20.0:
+				it["gone"] = true
+				coins_taken += 1
+				sounds.append(["coin", it["pos"]])
+				events.append("%s pocketed a coin" % a.tag)
+				return
+		return
+	var carrier = it["carrier"]
+	if carrier != null:
+		it["pos"] = carrier.position + Vector2(0, -14)
+		# bonus valuables are banked as soon as someone carries them out
+		if it["kind"] in ["gold", "gem"] and carrier.cell() in exit_cells:
+			it["gone"] = true
+			it["carrier"] = null
+			carrier.held = null
+			haul += int(ITEMS[it["kind"]]["value"])
+			events.append("%s got the %s out! +$%d" % [carrier.tag, item_name(it["kind"]), ITEMS[it["kind"]]["value"]])
+			sounds.append(["coin", carrier.position])
+		return
+	if it["fly"] <= 0.0:
+		return
+	var v: Vector2 = it["vel"]
+	var np: Vector2 = it["pos"] + v
+	var hit_wall := blocks_item(cell_of(np))
+	if hit_wall:
+		it["fly"] = 0.0
+	else:
+		it["pos"] = np
+		it["fly"] -= v.length()
+	# catch: anyone with free hands (except the thrower) grabs it out of the air
+	for a in actors:
+		if a != it["thrower"] and a.held == null and a.position.distance_to(it["pos"]) < 16.0:
+			it["carrier"] = a
+			it["fly"] = 0.0
+			a.held = it
+			events.append("%s caught the %s!" % [a.tag, item_name(it["kind"])])
+			sounds.append(["catch", a.position])
+			_took(a, it)
+			return
+	if it["fly"] <= 0.0:
+		it["fly"] = 0.0
+		if tile_at(cell_of(it["pos"])) == CHASM:
+			if not hit_wall:
+				it["fly"] = v.length()   # still over the gap: keep gliding
+			else:
+				it["pos"] = it["start"]
+				events.append("The %s fell into the chasm (it's back at the start)" % item_name(it["kind"]))
+				sounds.append(["fall", it["pos"]])
+
+
+## Lasers catch instantly. Guards and cameras have a suspicion meter: being
+## watched fills it ("?"), and when it's full you're caught ("!").
+func _detect(actors: Array) -> Dictionary:
+	for a in actors:
+		for lz in lasers:
+			if lz["active"] and a.overlaps_cell(lz["cell"]):
+				return {"actor": a, "by": "a laser"}
+	var watchers: Array = []
+	for g in guards:
+		watchers.append([g, g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], "the guard", true])
+	for c in cams:
+		watchers.append([c, c["pos"], c["angle"], c["fov"], c["range"], "a camera", c["on"]])
+	for w in watchers:
+		var d: Dictionary = w[0]
+		var seen = null
+		if w[6]:
+			for a in actors:
+				if _sees(w[1], w[2], w[3], w[4], a.position):
+					seen = a
+					break
+		var before: float = d["sus"]
+		d["watching"] = seen
+		if seen != null:
+			d["sus"] = minf(1.0, before + SUS_FILL)
+			if before == 0.0:
+				sounds.append(["huh", w[1]])
+			if d["sus"] >= 1.0:
+				d["sus"] = 0.0
+				return {"actor": seen, "by": w[5]}
+		else:
+			d["sus"] = maxf(0.0, before - SUS_DECAY)
+	return {}
+
+
+func _sees(eye: Vector2, facing: float, fov: float, rng: float, p: Vector2) -> bool:
+	var to := p - eye
+	var dist := to.length()
+	if dist > rng:
+		return false
+	if dist > 4.0 and absf(angle_difference(facing, to.angle())) > fov * 0.5:
+		return false
+	return _clear_line(eye, p)
+
+
+func _clear_line(a: Vector2, b: Vector2) -> bool:
+	var steps := int(a.distance_to(b) / 4.0)
+	for i in range(1, steps):
+		if blocks_sight(cell_of(a.lerp(b, float(i) / steps))):
+			return false
+	return true
+
+
+func _ray_len(eye: Vector2, ang: float, rng: float) -> float:
+	var dir := Vector2.from_angle(ang)
+	var d := 0.0
+	while d < rng:
+		d += 4.0
+		if blocks_sight(cell_of(eye + dir * d)):
+			return d
+	return rng
+
+
+# ---------------------------------------------------------------- drawing
+# Everything below is visual only.
+
+var alarm := false            # set by the game when someone is spotted
+var _door_vis := {}           # Vector2i -> 0..1 how open the door looks
+
+
+func _ch_color(ch: int) -> Color:
+	return CH_COLORS[ch % CH_COLORS.size()]
+
+
+func _process(delta: float) -> void:
+	for dr in doors:
+		var c: Vector2i = dr["cell"]
+		_door_vis[c] = move_toward(_door_vis.get(c, 0.0), 1.0 if dr["open"] else 0.0, delta * 7.0)
+	for lk in locks:
+		var c: Vector2i = lk["cell"]
+		_door_vis[c] = move_toward(_door_vis.get(c, 0.0), 1.0 if lk["open"] else 0.0, delta * 4.0)
+	queue_redraw()
+
+
+func _is_wall(x: int, y: int) -> bool:
+	return tile_at(Vector2i(x, y)) == WALL
+
+
+func _draw() -> void:
+	var t := Gfx.now()
+	_draw_floor_and_walls()
+	_draw_wires(t)
+	_draw_exits(t)
+	for p in plates:
+		_draw_plate(p)
+	for b in buttons:
+		_draw_button(b)
+	for l in levers:
+		_draw_lever(l)
+	for lz in lasers:
+		_draw_laser(lz, t)
+	for dr in doors:
+		_draw_door(dr["cell"], _ch_color(dr["ch"]), false)
+	for lk in locks:
+		_draw_door(lk["cell"], Gfx.GOLD, true)
+	for g in guards:
+		_draw_cone(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
+			Color(1, 0.25, 0.2, 0.30 if alarm else 0.16))
+	for c in cams:
+		if c["on"]:
+			_draw_cone(c["pos"], c["angle"], c["fov"], c["range"], Color(1, 0.9, 0.3, 0.14))
+	for it in items:
+		if not it["gone"] and it["carrier"] == null:
+			var bob := 0.0 if it["fly"] > 0.0 else sin(t * 2.5 + it["start"].x) * 1.5
+			Gfx.draw_item(self, it["pos"] + Vector2(0, bob), it["kind"], t)
+	for g in guards:
+		_draw_guard(g, t)
+	for c in cams:
+		_draw_camera(c, t)
+
+
+func _draw_floor_and_walls() -> void:
+	# floor
+	for y in h:
+		for x in w:
+			var r := Rect2(x * TILE, y * TILE, TILE, TILE)
+			match grid[y][x]:
+				FLOOR:
+					var shade := 0.0 if (x + y) % 2 == 0 else 0.012
+					draw_rect(r, Color(0.105 + shade, 0.115 + shade, 0.155 + shade))
+					draw_rect(r, Color(1, 1, 1, 0.025), false, 1.0)
+				CHASM:
+					draw_rect(r, Color(0.008, 0.008, 0.02))
+					if tile_at(Vector2i(x, y - 1)) != CHASM:
+						draw_rect(Rect2(r.position, Vector2(TILE, 7)), Color(0.08, 0.09, 0.13))
+						draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(TILE, 5)), Color(0.04, 0.04, 0.07))
+					var sp := Vector2(fmod(x * 13.7 + y * 7.1, 26.0) + 3, fmod(x * 5.3 + y * 11.9, 18.0) + 12)
+					draw_circle(r.position + sp, 0.8, Color(0.4, 0.45, 0.7, 0.35))
+	# soft shadow cast by walls onto the floor below them
+	for y in h:
+		for x in w:
+			if grid[y][x] != WALL and _is_wall(x, y - 1):
+				draw_rect(Rect2(x * TILE, y * TILE, TILE, 7), Color(0, 0, 0, 0.28))
+				draw_rect(Rect2(x * TILE, y * TILE + 7, TILE, 5), Color(0, 0, 0, 0.12))
+	# walls: top face + front face where the floor is in front
+	for y in h:
+		for x in w:
+			if grid[y][x] != WALL:
+				continue
+			var r := Rect2(x * TILE, y * TILE, TILE, TILE)
+			var front := not _is_wall(x, y + 1) and y + 1 < h
+			var top := Rect2(r.position, Vector2(TILE, TILE - (9 if front else 0)))
+			draw_rect(top, Color(0.2, 0.225, 0.3))
+			if front:
+				draw_rect(Rect2(r.position + Vector2(0, TILE - 9), Vector2(TILE, 9)), Color(0.13, 0.145, 0.2))
+				draw_line(r.position + Vector2(0, TILE - 9), r.position + Vector2(TILE, TILE - 9), Color(0.32, 0.36, 0.47), 1.0)
+			# edge highlights where the wall meets open space
+			var hi := Color(0.34, 0.38, 0.5)
+			if not _is_wall(x, y - 1):
+				draw_line(r.position, r.position + Vector2(TILE, 0), hi, 2.0)
+			if not _is_wall(x - 1, y):
+				draw_line(r.position, r.position + Vector2(0, top.size.y), Color(hi, 0.6), 1.0)
+			if not _is_wall(x + 1, y):
+				draw_line(r.position + Vector2(TILE - 1, 0), r.position + Vector2(TILE - 1, top.size.y), Color(0, 0, 0, 0.3), 1.0)
+
+
+## Faint wires from each switch to the things it controls, so cause -> effect is readable.
+func _draw_wires(t: float) -> void:
+	var sources: Array = []
+	for p in plates:
+		sources.append([p["cell"], p["ch"]])
+	for b in buttons:
+		sources.append([b["cell"], b["ch"]])
+	for l in levers:
+		sources.append([l["cell"], l["ch"]])
+	var targets: Array = []
+	for dr in doors:
+		targets.append([dr["cell"], dr["ch"]])
+	for lz in lasers:
+		targets.append([lz["cell"], lz["ch"]])
+	for c in cams:
+		if c["ch"] != 0:
+			targets.append([cell_of(c["pos"]), c["ch"]])
+	for s in sources:
+		for tg in targets:
+			if s[1] != tg[1]:
+				continue
+			var on: bool = channels.get(s[1], false)
+			var col := _ch_color(s[1])
+			var a := center(s[0])
+			var b := center(tg[0])
+			var mid := Vector2(b.x, a.y)   # L-shaped run
+			_dashed(a, mid, Color(col, 0.55 if on else 0.16), t if on else 0.0)
+			_dashed(mid, b, Color(col, 0.55 if on else 0.16), t if on else 0.0)
+
+
+func _dashed(a: Vector2, b: Vector2, col: Color, t: float) -> void:
+	var len := a.distance_to(b)
+	if len < 1.0:
+		return
+	var dir := (b - a) / len
+	var d := fmod(t * 40.0, 10.0)
+	while d < len:
+		draw_line(a + dir * d, a + dir * minf(d + 5.0, len), col, 2.0)
+		d += 10.0
+
+
+func _draw_exits(t: float) -> void:
+	for c in exit_cells:
+		var r := Rect2(Vector2(c) * TILE, Vector2(TILE, TILE))
+		var pulse := 0.5 + 0.5 * sin(t * 3.0)
+		draw_rect(r, Color(0.15, 0.75, 0.4, 0.22 + 0.12 * pulse))
+		draw_rect(r.grow(-2), Color(Gfx.GOOD, 0.7), false, 2.0)
+		for i in 2:
+			var y := r.position.y + 9 + i * 8 - fmod(t * 10.0, 8.0) + 4
+			var cx := r.get_center().x
+			draw_polyline(PackedVector2Array([Vector2(cx - 6, y + 4), Vector2(cx, y - 2), Vector2(cx + 6, y + 4)]),
+				Color(Gfx.GOOD, 0.4 + 0.5 * pulse), 2.0)
+		Gfx.text_c(self, Gfx.bold(), r.get_center() + Vector2(0, 22), "EXIT", 10, Color(Gfx.GOOD, 0.9))
+
+
+func _draw_plate(p: Dictionary) -> void:
+	var r := Rect2(Vector2(p["cell"]) * TILE, Vector2(TILE, TILE)).grow(-4)
+	var col := _ch_color(p["ch"])
+	var on: bool = channels.get(p["ch"], false)
+	Gfx.rrect(self, r, Color(0.16, 0.17, 0.22), 4)
+	var inner := r.grow(-3)
+	if on:
+		Gfx.rrect(self, inner, Color(col, 0.75), 3)
+		draw_rect(r.grow(3), Color(col, 0.25), false, 3.0)
+	else:
+		Gfx.rrect(self, Rect2(inner.position + Vector2(0, -2), inner.size), Color(0.3, 0.32, 0.4), 3)
+		Gfx.rrect(self, Rect2(inner.position + Vector2(0, -2), inner.size).grow(-4), Color(col, 0.35), 2)
+	draw_rect(r, Color(col, 0.8), false, 1.5)
+
+
+func _draw_button(b: Dictionary) -> void:
+	var pos := center(b["cell"])
+	var col := _ch_color(b["ch"])
+	var lit: bool = b["timer"] > 0
+	Gfx.ellipse(self, pos + Vector2(0, 6), Vector2(12, 5), Color(0, 0, 0, 0.35))
+	draw_circle(pos + Vector2(0, 3), 11, Color(0.22, 0.24, 0.3))
+	draw_circle(pos + Vector2(0, 1 if lit else -1), 7.5, col.darkened(0.45))
+	draw_circle(pos + Vector2(0, 0 if lit else -2), 6.5, col if lit else col.darkened(0.15))
+	if lit:
+		draw_circle(pos, 14, Color(col, 0.18))
+		draw_arc(pos, 15, -PI / 2, -PI / 2 + TAU * b["timer"] / float(b["hold"]), 32, col, 3.0)
+
+
+func _draw_lever(l: Dictionary) -> void:
+	var pos := center(l["cell"]) + Vector2(0, 4)
+	var col := _ch_color(l["ch"])
+	var on: bool = l["on"]
+	Gfx.rrect(self, Rect2(pos - Vector2(10, 4), Vector2(20, 9)), Color(0.24, 0.26, 0.33), 3)
+	var ang := deg_to_rad(-55.0 if not on else -125.0)
+	var tip := pos + Vector2.from_angle(ang) * 15.0
+	draw_line(pos, tip, Color(0.75, 0.77, 0.85), 3.0)
+	draw_circle(tip, 4.0, col if on else col.darkened(0.4))
+	draw_circle(pos + Vector2(6.0 if on else -6.0, 0), 2.0, Gfx.GOOD if on else Gfx.DANGER)
+
+
+func _draw_laser(lz: Dictionary, t: float) -> void:
+	var r := Rect2(Vector2(lz["cell"]) * TILE, Vector2(TILE, TILE))
+	# emitters on both sides
+	draw_rect(Rect2(r.position + Vector2(0, 6), Vector2(4, 20)), Color(0.35, 0.1, 0.12))
+	draw_rect(Rect2(r.position + Vector2(TILE - 4, 6), Vector2(4, 20)), Color(0.35, 0.1, 0.12))
+	if lz["active"]:
+		for i in 3:
+			var yy := r.position.y + 9 + i * 7
+			var fl := 0.75 + 0.25 * sin(t * 30.0 + i * 2.0)
+			draw_line(Vector2(r.position.x + 3, yy), Vector2(r.end.x - 3, yy), Color(1, 0.1, 0.12, 0.35 * fl), 6.0)
+			draw_line(Vector2(r.position.x + 3, yy), Vector2(r.end.x - 3, yy), Color(1, 0.55, 0.5, fl), 1.5)
+	else:
+		for i in 3:
+			var yy := r.position.y + 9 + i * 7
+			draw_circle(Vector2(r.position.x + 2, yy), 1.2, Color(1, 0.3, 0.3, 0.4))
+			draw_circle(Vector2(r.end.x - 2, yy), 1.2, Color(1, 0.3, 0.3, 0.4))
+
+
+func _draw_door(c: Vector2i, col: Color, is_lock: bool) -> void:
+	var r := Rect2(Vector2(c) * TILE, Vector2(TILE, TILE))
+	var open: float = _door_vis.get(c, 0.0)
+	var horizontal := _is_wall(c.x - 1, c.y) or _is_wall(c.x + 1, c.y)
+	# frame
+	draw_rect(r, Color(0.07, 0.075, 0.1))
+	var slide := open * (TILE / 2.0 - 2.0)
+	var halves: Array = []
+	if horizontal:
+		halves = [Rect2(r.position + Vector2(-slide, 3), Vector2(TILE / 2.0, TILE - 6)),
+			Rect2(r.position + Vector2(TILE / 2.0 + slide, 3), Vector2(TILE / 2.0, TILE - 6))]
+	else:
+		halves = [Rect2(r.position + Vector2(3, -slide), Vector2(TILE - 6, TILE / 2.0)),
+			Rect2(r.position + Vector2(3, TILE / 2.0 + slide), Vector2(TILE - 6, TILE / 2.0))]
+	for hr in halves:
+		var clipped: Rect2 = (hr as Rect2).intersection(r)
+		if clipped.size.x < 1 or clipped.size.y < 1:
+			continue
+		draw_rect(clipped, col.darkened(0.55))
+		draw_rect(clipped.grow(-1.5), Color(col, 0.9), false, 1.5)
+	if open < 0.05:
+		if is_lock:
+			draw_circle(r.get_center(), 5, Gfx.GOLD)
+			draw_rect(Rect2(r.get_center() + Vector2(-1.5, 1), Vector2(3, 6)), Color(0.15, 0.1, 0))
+		else:
+			draw_line(r.get_center() + Vector2(0, -8) if horizontal else r.get_center() + Vector2(-8, 0),
+				r.get_center() + Vector2(0, 8) if horizontal else r.get_center() + Vector2(8, 0), Color(0, 0, 0, 0.5), 2.0)
+	else:
+		draw_rect(r.grow(-1), Color(col, 0.25 * open), false, 1.0)
+
+
+func _draw_guard(g: Dictionary, t: float) -> void:
+	var pos: Vector2 = g["pos"]
+	var dir: Vector2 = g["dir"]
+	var step := sin(t * 14.0) * 2.5
+	var side := Vector2(-dir.y, dir.x)
+	Gfx.ellipse(self, pos + Vector2(0, 10), Vector2(11, 4), Color(0, 0, 0, 0.4))
+	draw_circle(pos + Vector2(0, 8) + side * 4 + dir * step, 3.0, Color(0.08, 0.08, 0.12))
+	draw_circle(pos + Vector2(0, 8) - side * 4 - dir * step, 3.0, Color(0.08, 0.08, 0.12))
+	draw_circle(pos + Vector2(0, 2), 10, Color(0.18, 0.2, 0.32))
+	draw_circle(pos + Vector2(0, -5), 7.5, Color(0.9, 0.72, 0.58))
+	# cap with brim toward facing
+	draw_circle(pos + Vector2(0, -8), 7.5, Color(0.15, 0.17, 0.28))
+	draw_line(pos + Vector2(0, -6) + side * 6 + dir * 4, pos + Vector2(0, -6) - side * 6 + dir * 4, Color(0.1, 0.11, 0.18), 3.0)
+	draw_circle(pos + Vector2(0, -10), 2.0, Gfx.GOLD)
+	# flashlight
+	draw_line(pos + dir * 6, pos + dir * 15, Color(0.3, 0.3, 0.35), 4.0)
+	draw_circle(pos + dir * 15, 3, Color(1, 0.95, 0.7))
+
+
+func _draw_camera(c: Dictionary, t: float) -> void:
+	var pos: Vector2 = c["pos"]
+	var ang: float = c["angle"]
+	draw_circle(pos, 9, Color(0.18, 0.19, 0.24))
+	var fwd := Vector2.from_angle(ang)
+	var side := Vector2(-fwd.y, fwd.x)
+	var body := PackedVector2Array([pos - fwd * 5 + side * 6, pos + fwd * 13 + side * 5,
+		pos + fwd * 13 - side * 5, pos - fwd * 5 - side * 6])
+	draw_colored_polygon(body, Color(0.82, 0.84, 0.9) if c["on"] else Color(0.35, 0.36, 0.4))
+	draw_circle(pos + fwd * 13, 3.5, Color(0.1, 0.12, 0.2))
+	var blink: bool = c["on"] and fmod(t, 1.0) < 0.5
+	draw_circle(pos + fwd * 2, 2.2, Gfx.DANGER if blink else Color(0.3, 0.1, 0.1))
+
+
+func _draw_cone(eye: Vector2, ang: float, fov: float, rng: float, col: Color) -> void:
+	var n := 22
+	var a0 := ang - fov / 2.0
+	var far: Array = []
+	for i in range(n + 1):
+		var a := a0 + fov * i / n
+		far.append(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng))
+	var uvs := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	var c_in := Color(col, col.a * 1.6)
+	var c_out := Color(col, col.a * 0.35)
+	for i in range(n):
+		draw_primitive(PackedVector2Array([eye, far[i], far[i + 1]]), PackedColorArray([c_in, c_out, c_out]), uvs)
+	var edge := Color(col, minf(col.a * 3.0, 0.8))
+	draw_line(eye, far[0], edge, 1.0)
+	draw_line(eye, far[n], edge, 1.0)
+	for i in range(n):
+		draw_line(far[i], far[i + 1], Color(edge, edge.a * 0.6), 1.0)

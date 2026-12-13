@@ -1,0 +1,13 @@
+== Lockpick time budget (max seconds at the safe that still wins)
+== Duo L1 loop 2: A robs, B grabs the gold bar
+  [B waits 0s then grabs gold] state=WON tick=1848 (30.8s) msg=HEIST COMPLETE in loop 2 (3 stars) | last=[0:18] A grabbed the money bag | haul=0 police=184
+    B cell (20, 13) held { "kind": "gold", "start": (528.0, 176.0), "pos": (659.1219, 417.2015), "carrier": @Node2D@1306:<Node2D#86587214654>, "vel": (0.0, 0.0), "fly": 0.0, "fly_total": 1.0, "gone": false, "thrower": <null>, "safe": false, "locked": false }
+  [B waits 2s then grabs gold] state=WON tick=1848 (30.8s) msg=HEIST COMPLETE in loop 2 (3 stars) | last=[0:18] A grabbed the money bag | haul=0 police=304
+    B cell (23, 13) held { "kind": "gold", "start": (528.0, 176.0), "pos": (764.7225, 417.2015), "carrier": @Node2D@1961:<Node2D#108833803049>, "vel": (0.0, 0.0), "fly": 0.0, "fly_total": 1.0, "gone": false, "thrower": <null>, "safe": false, "locked": false }
+  [B waits 4s then grabs gold] state=WON tick=1848 (30.8s) msg=HEIST COMPLETE in loop 2 (3 stars) | last=[0:18] A grabbed the money bag | haul=0 police=424
+    B cell (27, 13) held { "kind": "gold", "start": (528.0, 176.0), "pos": (870.3231, 417.2015), "carrier": @Node2D@2616:<Node2D#131080391491>, "vel": (0.0, 0.0), "fly": 0.0, "fly_total": 1.0, "gone": false, "thrower": <null>, "safe": false, "locked": false }
+  [B waits 8s then grabs gold] state=WON tick=1848 (30.8s) msg=HEIST COMPLETE in loop 2 (3 stars) | last=[0:21] B grabbed the gold bar | haul=0 police=465
+    B cell (26, 10) held { "kind": "gold", "start": (528.0, 176.0), "pos": (837.7629, 321.281), "carrier": @Node2D@3271:<Node2D#153326979717>, "vel": (0.0, 0.0), "fly": 0.0, "fly_total": 1.0, "gone": false, "thrower": <null>, "safe": false, "locked": false }
+== Enter in duo: A ends the loop early, B's ghost is cut short
+  rec A1: 3.7s, ends at cell (2, 13)
+  rec B1: 3.7s, ends at cell (8, 9)

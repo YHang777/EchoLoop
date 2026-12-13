@@ -1,0 +1,35 @@
+== Lockpick study (human timing error model)
+  sigma 35 ms: avg crack 4.6 s, worst 12.4 s, avg misses 0.6
+  sigma 60 ms: avg crack 8.1 s, worst 29.2 s, avg misses 2.6
+  sigma 90 ms: avg crack 15.8 s, worst 91.3 s, avg misses 7.0
+  pin 1: zone width 0.24, speed 0.75/s -> window 320 ms per pass
+  pin 2: zone width 0.20, speed 1.02/s -> window 193 ms per pass
+  pin 3: zone width 0.15, speed 1.28/s -> window 119 ms per pass
+  pin 4: zone width 0.11, speed 1.55/s -> window 71 ms per pass
+== S1 first minute, solo, heist 1: a new player follows the LOOT marker
+  [naive at vault door] state=PLAYING tick=492 (8.2s) msg=1. Hold the Doors - loop 1 - 1 live - 0 ghosts | last= | haul=0 police=-1
+  [loop over] state=REWIND tick=2100 (35.0s) msg=1. Hold the Doors - loop 1 - 1 live - 0 ghosts | last= | haul=0 police=-1
+== S2 solo heist 1: plate, plate (ending loops early with Enter), rob with ~7s lockpick
+  loop1 ended at 3.7s
+  loop2 ended at 13.4s
+  [grabbed loot] state=PLAYING tick=1274 (21.2s) msg=1. Hold the Doors - loop 3 - 1 live - 2 ghosts | last=[0:21] ALARM! A set off the alarm. Police on the way! | haul=0 police=1199
+  [end] state=WON tick=2009 (33.5s) msg=HEIST COMPLETE in loop 3 (3 stars) | last=[0:21] ALARM! A set off the alarm. Police on the way! | haul=0 police=464
+  police left when escaping: 7.7s
+== S3 duo heist 1: loop 2, A takes the bag, B (otherwise idle) tries the gold bar
+  [duo gold] state=WON tick=1908 (31.8s) msg=HEIST COMPLETE in loop 2 (3 stars) | last=[0:20] B grabbed the gold bar | haul=0 police=465
+  B held=gold pos=-
+  [B grabs gold immediately, A idle] state=PLAYING tick=1880 (31.3s) msg=1. Hold the Doors - loop 2 - 2 live - 2 ghosts | last=[0:31] B got the gold bar out! +$400 | haul=400 police=151
+== S4 solo heist 2 (3 loops)
+  loop1 ended 10.1s  last=[0:10] A pressed the button
+  loop2 ended 15.5s  last=[0:10] A1 pressed the button
+  [solo L2] state=REWIND tick=2400 (40.0s) msg=2. Over the Gap - loop 3 - 1 live - 2 ghosts | last=[0:28] ALARM! A set off the alarm. Police on the way! | haul=0 police=536
+== S5 solo heist 3 (3 loops)
+  [loop1] state=REWIND tick=657 (10.9s) msg=3. Eyes Everywhere - loop 1 - 1 live - 0 ghosts | last=[0:06] A flipped the lever ON | haul=0 police=-1
+  [loop2] state=REWIND tick=705 (11.8s) msg=3. Eyes Everywhere - loop 2 - 1 live - 1 ghosts | last=[0:06] A1 flipped the lever ON | haul=0 police=-1
+  [solo L3 with 7s lockpick] state=FAILED tick=2557 (42.6s) msg=BUSTED! The police arrived at 0:42. | last=[0:27] A got cuffed by the guard! (dropped the money bag) Free them: E next to them | haul=0 police=0
+  [L3 naive walk east] state=FAILED tick=1766 (29.4s) msg=BUSTED! The police arrived at 0:29. | last=[0:09] ALARM! Police on the way! | haul=0 police=0
+== S6 idle time per recording (reference duo solutions, no early end)
+  level 1 rec 0: 2100 ticks, moving 3.6s, still 31.4s
+  level 1 rec 1: 2100 ticks, moving 12.7s, still 22.4s
+  level 3 rec 0: 2700 ticks, moving 10.8s, still 34.2s
+  level 3 rec 1: 2700 ticks, moving 11.0s, still 34.0s

@@ -1,0 +1,20 @@
+== Lockpick: sighted (spotter) vs blind, simulated humans, 400 tries each
+  good     spotter median 3.4s  p90 5.6s  misses/crack 0.6
+  good     BLIND   median 4.3s  p90 8.0s  misses/crack 0.7
+  average  spotter median 4.5s  p90 10.2s  misses/crack 2.0
+  average  BLIND   median 7.4s  p90 16.8s  misses/crack 2.8
+  casual   spotter median 8.5s  p90 24.2s  misses/crack 6.2
+  casual   BLIND   median 15.3s  p90 44.1s  misses/crack 8.1
+== Time budget for cracking (reference routes, bot walks axis-aligned)
+  L1 duo: max time at the safe 9.0 s  (beyond that: loop ran out ([]))
+  L1 solo: max time at the safe 8.5 s  (beyond that: loop ran out ([]))
+  L2 duo: max time at the safe 4.5 s  (beyond that: loop ran out ([]))
+  L3 duo: max time at the safe 16.0 s  (beyond that: FAILED: BUSTED! The police arrived at 0:37.)
+== Ghost cuffed then freed: does it still do its job?
+  loop1 end: BRIEFING, A1 rec 45.0s
+  caught: ["B", "A1"]; freed at -0.0s; ghost A1 ends at cell (26, 10) (its loop-1 run ended at (26,13)); state FAILED
+  [after] state=FAILED tick=2049 (34.1s) msg=BUSTED! The police arrived at 0:34. | last=[0:14] A1 got cuffed by a camera! Free them: E next to them | haul=0 police=0
+== Solo player cuffed by the L3 guard
+  cuffed=true at 27.9s
+  [then] state=FAILED tick=1675 (27.9s) msg=BUSTED! The police arrived at 0:27. | last=[0:07] ALARM! Police on the way! | haul=0 police=0
+  waited 0.0s in cuffs before the card

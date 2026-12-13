@@ -1,0 +1,1272 @@
+class_name Heist3D
+extends Node3D
+## The 3D presentation of a Level, built from the same map data. Visual only:
+## the simulation still runs in Level (2D) so ghosts stay deterministic.
+
+const S := 2.0 / 32.0      # metres per simulation pixel (1 tile = 2 m)
+const WALL_H := 2.8
+const EYE := 1.05          # chibi eye height: guards tower over you
+
+const THEMES := {
+	"bank": {
+		"floor": [Color(0.93, 0.91, 0.86), Color(0.74, 0.72, 0.69)], "floor_mode": 0,
+		"carpet": [Color(0.12, 0.33, 0.27), Color(0.85, 0.7, 0.3)], "carpet_mode": 3,
+		"wain": Color(0.36, 0.22, 0.13), "paper": [Color(0.58, 0.72, 0.62), Color(0.52, 0.66, 0.56)],
+		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.88, 0.86, 0.8),
+		"light": Color(1.0, 0.9, 0.74),
+		"props": ["plant", "painting", "sign", "bench", "plant", "sign", "water", "painting"],
+	},
+	"docks": {
+		"floor": [Color(0.6, 0.43, 0.26), Color(0.5, 0.35, 0.2)], "floor_mode": 1,
+		"carpet": [Color(0.5, 0.5, 0.52), Color(0.46, 0.46, 0.48)], "carpet_mode": 0,
+		"wain": Color(0.6, 0.28, 0.2), "paper": [Color(0.26, 0.5, 0.55), Color(0.22, 0.45, 0.5)],
+		"trim": Color(1.0, 0.78, 0.15), "top": Color(0.4, 0.38, 0.36), "ceiling": Color(0.4, 0.4, 0.43),
+		"light": Color(1.0, 0.95, 0.85),
+		"props": ["crate", "barrel", "crate", "sign", "lockers", "crate", "vending", "barrel"],
+	},
+	"museum": {
+		"floor": [Color(0.66, 0.46, 0.27), Color(0.54, 0.36, 0.2)], "floor_mode": 2,
+		"carpet": [Color(0.5, 0.1, 0.13), Color(0.9, 0.7, 0.3)], "carpet_mode": 3,
+		"wain": Color(0.38, 0.09, 0.12), "paper": [Color(0.93, 0.88, 0.75), Color(0.88, 0.82, 0.68)],
+		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.92, 0.9, 0.85),
+		"light": Color(1.0, 0.92, 0.8),
+		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "painting", "bench"],
+	},
+}
+
+const GUARD_LINES := ["Zzz...", "Mmm, donut.", "*yawn*", "Quiet night...", "Did that painting move?",
+	"I love this job.", "Ghosts aren't real.", "Need more coffee."]
+
+const FLOOR_SHADER := """
+shader_type spatial;
+uniform vec3 col_a : source_color = vec3(0.9);
+uniform vec3 col_b : source_color = vec3(0.7);
+uniform int mode = 0;
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	vec2 p = wpos.xz;
+	vec3 c = col_a; float rough = 0.5; float seam = 0.0;
+	if (mode == 0) {
+		vec2 g = floor(p);
+		c = mix(col_a, col_b, mod(g.x + g.y, 2.0));
+		c *= 0.93 + (noise(p * 3.0) * 0.6 + noise(p * 11.0) * 0.4) * 0.1;
+		vec2 f = abs(fract(p) - 0.5);
+		seam = smoothstep(0.485, 0.5, max(f.x, f.y));
+		rough = 0.18;
+	} else if (mode == 1) {
+		float row = floor(p.y * 2.5);
+		float off = hash(vec2(row, 1.0)) * 3.0;
+		float plank = floor(p.x * 0.6 + off);
+		c = mix(col_a, col_b, hash(vec2(plank, row)));
+		c *= 0.88 + 0.16 * noise(vec2(p.x * 1.2, p.y * 30.0));
+		seam = max(smoothstep(0.45, 0.5, abs(fract(p.y * 2.5) - 0.5)), smoothstep(0.485, 0.5, abs(fract(p.x * 0.6 + off) - 0.5)));
+		rough = 0.75;
+	} else if (mode == 2) {
+		vec2 q = p * 2.0; vec2 g = floor(q); vec2 f = fract(q);
+		float d = mod(g.x + g.y, 2.0);
+		float strip = d > 0.5 ? floor(f.x * 4.0) : floor(f.y * 4.0);
+		c = mix(col_a, col_b, hash(g * 7.0 + strip));
+		c *= 0.9 + 0.12 * noise(q * vec2(9.0, 1.3));
+		float s1 = d > 0.5 ? abs(fract(f.x * 4.0) - 0.5) : abs(fract(f.y * 4.0) - 0.5);
+		vec2 e = abs(f - 0.5);
+		seam = max(smoothstep(0.42, 0.5, s1) * 0.5, smoothstep(0.47, 0.5, max(e.x, e.y)));
+		rough = 0.3;
+	} else {
+		c = col_a * (0.85 + 0.2 * (noise(p * 25.0) * 0.5 + noise(p * 70.0) * 0.5));
+		vec2 d = abs(fract(p * 0.5 + 0.25) - 0.5);
+		float diamond = 1.0 - smoothstep(0.008, 0.02, abs(d.x + d.y - 0.5));
+		c = mix(c, col_b, diamond * 0.3);
+		rough = 0.95;
+	}
+	ALBEDO = c * (1.0 - seam * 0.35);
+	ROUGHNESS = rough;
+}
+"""
+
+const WALL_SHADER := """
+shader_type spatial;
+uniform vec3 wain : source_color;
+uniform vec3 paper : source_color;
+uniform vec3 paper2 : source_color;
+uniform vec3 trim : source_color;
+uniform vec3 top_col : source_color;
+uniform float wall_h = 2.8;
+varying vec3 wpos;
+varying vec3 wnorm;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	float side = 1.0 - step(0.5, abs(wnorm.y));
+	float u = abs(wnorm.x) > 0.5 ? wpos.z : wpos.x;
+	float y = wpos.y;
+	vec3 c;
+	if (y < 0.95) {
+		c = wain * (1.0 - smoothstep(0.42, 0.5, abs(fract(u) - 0.5)) * 0.3);
+		c *= 1.0 - 0.1 * step(0.15, y) * step(y, 0.8) * step(abs(fract(u) - 0.5), 0.4);
+	} else {
+		c = mix(paper, paper2, step(0.5, fract(u * 2.5)));
+	}
+	float rail = smoothstep(0.045, 0.0, abs(y - 0.97));
+	float crown = smoothstep(0.1, 0.0, abs(y - (wall_h - 0.07)));
+	float shine = max(rail, crown);
+	c = mix(c, trim, shine);
+	c = mix(c, wain * 0.55, step(y, 0.1));
+	c = mix(c, top_col, 1.0 - side);
+	ALBEDO = c;
+	ROUGHNESS = mix(0.85, 0.3, shine);
+	METALLIC = shine * 0.6;
+}
+"""
+
+var level: Level
+var game
+var theme: Dictionary
+var _env_node: WorldEnvironment
+var _alarm_light: OmniLight3D
+var _doors: Array = []
+var _plates: Array = []
+var _buttons: Array = []
+var _levers: Array = []
+var _lasers: Array = []
+var _items: Array = []
+var _guards: Array = []
+var _cams: Array = []
+var _safes: Array = []
+var _chars := {}
+var _wire_mats := {}
+var _fan: MeshInstance3D
+var _fan_mesh: ImmediateMesh
+var _fan_mat: StandardMaterial3D
+var _paths_root: Node3D
+var _pings_root: Node3D
+var _ceiling_root: Node3D
+var _t := 0.0
+var self_layers := {}     # live Actor -> render layer (hidden from their own first-person camera)
+var _hints: Array = []    # [Label3D, Callable returning the text]
+var view_pos := Vector3(0, 100, 0)   # local camera, so labels hide when you're right next to them
+var ceiling_visible := true
+var hide_all_actors := false
+var _special := {}
+
+
+static func p3(p: Vector2, y := 0.0) -> Vector3:
+	return Vector3(p.x * S, y, p.y * S)
+
+
+static func c3(c: Vector2i, y := 0.0) -> Vector3:
+	return p3(Level.center(c), y)
+
+
+static func yaw_of(dir: Vector2) -> float:
+	return -dir.angle() - PI / 2.0
+
+
+func center3() -> Vector3:
+	return Vector3(level.w * 1.0, 0, level.h * 1.0)
+
+
+static func set_layers(n: Node, bits: int) -> void:
+	if n is VisualInstance3D:
+		n.layers = bits
+	for c in n.get_children():
+		set_layers(c, bits)
+
+
+static func _hash(x: int, y: int, k := 0) -> int:
+	return absi((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) % 1000
+
+
+# ---------------------------------------------------------------- helpers
+
+func _mat(col: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+
+func _glow(col: Color, energy := 2.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col.darkened(0.3)
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = energy
+	return m
+
+
+func _shader_mat(code: String) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = code
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+
+func _add(mesh: Mesh, mat: Material, parent: Node3D, pos := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	mi.scale = scl
+	parent.add_child(mi)
+	return mi
+
+
+func _box(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+func _label(text: String, size: int, col: Color, parent: Node3D, pos: Vector3, billboard := true) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = Gfx.bold()
+	l.font_size = size
+	l.outline_size = 10
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.modulate = col
+	if billboard:
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.fixed_size = true
+		l.pixel_size = 0.0011
+	else:
+		l.pixel_size = 0.0035
+		l.outline_size = 0
+	l.position = pos
+	parent.add_child(l)
+	return l
+
+
+## A floating label that tells you what a thing does. Hidden behind walls.
+func _hint(parent: Node3D, pos: Vector3, col: Color, text_fn: Callable) -> Label3D:
+	var l := Label3D.new()
+	l.font = Gfx.bold()
+	l.font_size = 44
+	l.pixel_size = 0.0045
+	l.outline_size = 12
+	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.modulate = col
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = pos
+	parent.add_child(l)
+	_hints.append([l, text_fn])
+	return l
+
+
+func _light(parent: Node3D, pos: Vector3, col: Color, energy: float, rng: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = rng
+	parent.add_child(l)
+	return l
+
+
+func _ch_color(ch: int) -> Color:
+	return Level.CH_COLORS[ch % Level.CH_COLORS.size()]
+
+
+# ---------------------------------------------------------------- build
+
+func build(lv: Level) -> void:
+	level = lv
+	theme = THEMES.get(level.def.get("theme", "bank"), THEMES["bank"])
+	for c in get_children():
+		c.free()
+	_doors.clear(); _plates.clear(); _buttons.clear(); _levers.clear(); _lasers.clear()
+	_items.clear(); _guards.clear(); _cams.clear(); _chars.clear(); _wire_mats.clear(); _hints.clear(); _safes.clear()
+	_special.clear()
+	for c in level.exit_cells: _special[c] = true
+	for p in level.plates: _special[p["cell"]] = true
+	for b in level.buttons: _special[b["cell"]] = true
+	for l in level.levers: _special[l["cell"]] = true
+	for d in level.doors: _special[d["cell"]] = true
+	for l in level.locks: _special[l["cell"]] = true
+	for z in level.lasers: _special[z["cell"]] = true
+	_build_environment()
+	_build_geometry()
+	_build_decor()
+	_build_objects()
+	_paths_root = Node3D.new()
+	add_child(_paths_root)
+	_pings_root = Node3D.new()
+	add_child(_pings_root)
+	_fan_mesh = ImmediateMesh.new()
+	_fan = MeshInstance3D.new()
+	_fan.mesh = _fan_mesh
+	_fan.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fan_mat = StandardMaterial3D.new()
+	_fan_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_fan_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_fan_mat.vertex_color_use_as_albedo = true
+	_fan_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	add_child(_fan)
+
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.05, 0.05, 0.08)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.73, 0.8)
+	env.ambient_light_energy = 0.75
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.1
+	env.ssao_enabled = true
+	env.ssao_intensity = 1.8
+	env.ssao_radius = 0.9
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color(0.9, 0.88, 0.85)
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.04
+	_env_node = WorldEnvironment.new()
+	_env_node.environment = env
+	add_child(_env_node)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-62, 30, 0)
+	sun.light_color = Color(1.0, 0.95, 0.88)
+	sun.light_energy = 0.35
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	_alarm_light = _light(self, center3() + Vector3(0, 2.2, 0), Gfx.DANGER, 0.0, 60.0)
+
+
+func set_overhead(on: bool) -> void:
+	if _env_node == null:
+		return
+	var env := _env_node.environment
+	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else 0.006, 0.1)
+	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.1 if on else 0.75, 0.1)
+
+
+func _build_geometry() -> void:
+	var floor_cells: Array = []
+	var carpet_cells: Array = []
+	var wall_cells: Array = []
+	var chasm_cells: Array = []
+	for y in level.h:
+		for x in level.w:
+			var c := Vector2i(x, y)
+			match level.grid[y][x]:
+				Level.FLOOR:
+					var open := true
+					for dy in [-1, 0, 1]:
+						for dx in [-1, 0, 1]:
+							if level.tile_at(c + Vector2i(dx, dy)) != Level.FLOOR:
+								open = false
+					if open:
+						carpet_cells.append(c)
+					else:
+						floor_cells.append(c)
+				Level.WALL: wall_cells.append(c)
+				Level.CHASM: chasm_cells.append(c)
+
+	var fm := _shader_mat(FLOOR_SHADER)
+	fm.set_shader_parameter("col_a", theme["floor"][0])
+	fm.set_shader_parameter("col_b", theme["floor"][1])
+	fm.set_shader_parameter("mode", theme["floor_mode"])
+	_multimesh(_box(Vector3(2, 0.1, 2)), fm, floor_cells, -0.05)
+	var cm := _shader_mat(FLOOR_SHADER)
+	cm.set_shader_parameter("col_a", theme["carpet"][0])
+	cm.set_shader_parameter("col_b", theme["carpet"][1])
+	cm.set_shader_parameter("mode", theme["carpet_mode"])
+	_multimesh(_box(Vector3(2, 0.1, 2)), cm, carpet_cells, -0.045)
+
+	var wm := _shader_mat(WALL_SHADER)
+	wm.set_shader_parameter("wain", theme["wain"])
+	wm.set_shader_parameter("paper", theme["paper"][0])
+	wm.set_shader_parameter("paper2", theme["paper"][1])
+	wm.set_shader_parameter("trim", theme["trim"])
+	wm.set_shader_parameter("top_col", theme["top"])
+	wm.set_shader_parameter("wall_h", WALL_H)
+	_multimesh(_box(Vector3(2, WALL_H, 2)), wm, wall_cells, WALL_H / 2.0)
+
+	_ceiling_root = Node3D.new()
+	add_child(_ceiling_root)
+	var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), _mat(theme["ceiling"], 0.9),
+		_ceiling_root, center3() + Vector3(0, WALL_H + 0.05, 0))
+	ceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shade := Cute.toon(theme["trim"].darkened(0.2), Color.WHITE, 0.0, 0.8)
+	var bulb := _glow(theme["light"], 3.0)
+	var shade_mesh := Cute.cyl(0.12, 0.28, 0.4)
+	for c in floor_cells + carpet_cells:
+		if c.x % 4 == 2 and c.y % 3 == 1:
+			var lamp := Node3D.new()
+			lamp.position = c3(c, WALL_H)
+			_ceiling_root.add_child(lamp)
+			_add(Cute.cyl(0.012, 0.5), _mat(Color(0.1, 0.1, 0.1)), lamp, Vector3(0, -0.25, 0))
+			_add(shade_mesh, shade, lamp, Vector3(0, -0.6, 0))
+			_add(Cute.sphere(0.1), bulb, lamp, Vector3(0, -0.72, 0))
+			var l := _light(self, c3(c, WALL_H - 0.85), theme["light"], 1.6, 8.5)
+			l.omni_attenuation = 1.3
+			l.shadow_enabled = c.x % 8 == 2
+
+	if not chasm_cells.is_empty():
+		var pit_mat := _mat(Color(0.12, 0.12, 0.15), 0.9)
+		var ledge_mat := _glow(Color(1.0, 0.6, 0.2), 1.2)
+		var abyss := _glow(Color(0.25, 0.45, 1.0), 1.4)
+		for c in chasm_cells:
+			_add(_box(Vector3(2, 0.1, 2)), abyss, self, c3(c, -9.0))
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if level.tile_at(c + d) != Level.CHASM:
+					var size := Vector3(0.1, 9, 2) if d.x != 0 else Vector3(2, 9, 0.1)
+					var wpos := c3(c, -4.5) + Vector3(d.x, 0, d.y) * 0.98
+					_add(_box(size), pit_mat, self, wpos)
+					for k in 1:
+						var ls := Vector3(0.04, 0.05, 1.8) if d.x != 0 else Vector3(1.8, 0.05, 0.04)
+						_add(_box(ls), ledge_mat, self, Vector3(wpos.x, -0.8 - k * 2.0, wpos.z) - Vector3(d.x, 0, d.y) * 0.07)
+			if c.x % 3 == 0 and level.tile_at(c + Vector2i(0, -1)) != Level.CHASM:
+				var gl := _light(self, c3(c, -5.0) + Vector3(0, 0, 2), Color(0.35, 0.55, 1.0), 0.8, 7.0)
+				gl.light_volumetric_fog_energy = 0.05
+		var stripe := _glow(Color(1.0, 0.75, 0.1), 0.8)
+		var dark := _mat(Color(0.08, 0.08, 0.08))
+		for c in chasm_cells:
+			for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+				var n: Vector2i = c + d
+				if level.tile_at(n) == Level.FLOOR:
+					for k in 4:
+						var size := Vector3(0.14, 0.02, 0.4) if d.x != 0 else Vector3(0.4, 0.02, 0.14)
+						var along := Vector3(0, 0, -0.75 + k * 0.5) if d.x != 0 else Vector3(-0.75 + k * 0.5, 0, 0)
+						_add(_box(size), stripe if k % 2 == 0 else dark, self, c3(n, 0.012) - Vector3(d.x, 0, d.y) * 0.9 + along)
+
+	for c in level.exit_cells:
+		_add(_box(Vector3(1.9, 0.04, 1.9)), _glow(Gfx.GOOD, 1.6), self, c3(c, 0.02))
+		_light(self, c3(c, 1.2), Gfx.GOOD, 2.5, 6.0)
+		var sign := _label("EXIT", 64, Color(0.6, 1.0, 0.7), self, c3(c, 2.1))
+		sign.fixed_size = false
+		sign.pixel_size = 0.009
+
+
+func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
+	if cells.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = cells.size()
+	for i in cells.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), c3(cells[i], y)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	add_child(mmi)
+
+
+func _horizontal(c: Vector2i) -> bool:
+	return level.tile_at(c + Vector2i(-1, 0)) == Level.WALL or level.tile_at(c + Vector2i(1, 0)) == Level.WALL
+
+
+# ---------------------------------------------------------------- decorations
+# Props hug the walls and stick out at most 0.4 m. A player's body never gets
+# that close to a wall, so decorations never block movement.
+
+func _build_decor() -> void:
+	var props: Array = theme["props"]
+	var signs: Array = level.def.get("signs", [])
+	var sign_i := 0
+	var sconces := 0
+	var loot_cell := Vector2i(-99, -99)
+	for it in level.items:
+		if it["kind"] == "loot":
+			loot_cell = Level.cell_of(it["start"])
+	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
+	for y in level.h:
+		for x in level.w:
+			if level.grid[y][x] != Level.WALL:
+				continue
+			for di in 4:
+				var d: Vector2i = dirs[di]
+				var n := Vector2i(x, y) + d
+				if level.tile_at(n) != Level.FLOOR or _special.has(n):
+					continue
+				var h := _hash(x, y, di)
+				if (x + y) % 2 != 0 or h > 620:
+					continue
+				var kind: String = props[h % props.size()]
+				if Vector2(n).distance_to(Vector2(loot_cell)) < 2.6:
+					kind = "gold"
+				elif kind == "sign" and signs.is_empty():
+					kind = "painting"
+				var node := Node3D.new()
+				node.position = c3(Vector2i(x, y)) + Vector3(d.x, 0, d.y) * 1.0
+				node.rotation.y = atan2(float(d.x), float(d.y))
+				add_child(node)
+				match kind:
+					"plant": _prop_plant(node, h)
+					"painting": _prop_painting(node, h)
+					"sign":
+						_prop_sign(node, signs[sign_i % signs.size()], h)
+						sign_i += 1
+					"bench": _prop_bench(node)
+					"water": _prop_water(node)
+					"crate": _prop_crate(node, h)
+					"barrel": _prop_barrel(node, h)
+					"lockers": _prop_lockers(node)
+					"vending": _prop_vending(node)
+					"pedestal": _prop_pedestal(node, h)
+					"exhibit": _prop_exhibit(node, h)
+					"gold": _prop_gold(node)
+				if sconces < 10 and h % 5 == 0 and kind != "gold":
+					_prop_sconce(node)
+					sconces += 1
+
+
+func _prop_plant(n: Node3D, h: int) -> void:
+	var pot := Cute.toon(Color(0.78, 0.42, 0.26), Color.WHITE, 0.0, 0.2)
+	var leaf := Cute.toon(Color(0.3, 0.68, 0.32).lerp(Color(0.5, 0.8, 0.3), (h % 7) / 7.0), Color.WHITE, 0.0, 0.3)
+	_add(Cute.cyl(0.2, 0.36, 0.15), pot, n, Vector3(0, 0.18, 0.28))
+	_add(Cute.sphere(0.25), leaf, n, Vector3(0, 0.6, 0.28))
+	_add(Cute.sphere(0.2), leaf, n, Vector3(0.12, 0.82, 0.25))
+	_add(Cute.sphere(0.18), leaf, n, Vector3(-0.12, 0.78, 0.3))
+	if h % 2 == 0:
+		_add(Cute.sphere(0.15), leaf, n, Vector3(0, 1.0, 0.28))
+
+
+func _prop_painting(n: Node3D, h: int) -> void:
+	var frame := Cute.toon(theme["trim"], Color.WHITE, 0.0, 0.8)
+	var w := 0.9 + (h % 3) * 0.2
+	_add(_box(Vector3(w + 0.14, 0.86, 0.06)), frame, n, Vector3(0, 1.75, 0.03))
+	var bg := Color.from_hsv((h % 100) / 100.0, 0.35, 0.95)
+	_add(_box(Vector3(w, 0.72, 0.02)), _mat(bg, 0.9), n, Vector3(0, 1.75, 0.065))
+	var a := Color.from_hsv(fmod((h % 100) / 100.0 + 0.45, 1.0), 0.7, 0.85)
+	var b := Color.from_hsv(fmod((h % 100) / 100.0 + 0.2, 1.0), 0.6, 0.7)
+	match h % 3:
+		0:
+			_add(Cute.sphere(0.12), _mat(Color(1.0, 0.8, 0.3)), n, Vector3(w * 0.25, 1.9, 0.07), Vector3(1, 1, 0.15))
+			_add(Cute.sphere(0.4), _mat(b), n, Vector3(-w * 0.15, 1.42, 0.07), Vector3(1.2, 0.5, 0.05))
+		1:
+			_add(Cute.sphere(0.15), _mat(Color(1.0, 0.82, 0.68)), n, Vector3(0, 1.85, 0.07), Vector3(1, 1.15, 0.1))
+			_add(Cute.sphere(0.25), _mat(a), n, Vector3(0, 1.45, 0.07), Vector3(1.1, 0.6, 0.05))
+		_:
+			_add(_box(Vector3(0.3, 0.3, 0.01)), _mat(a), n, Vector3(-0.15, 1.82, 0.078))
+			_add(Cute.sphere(0.13), _mat(b), n, Vector3(0.2, 1.62, 0.07), Vector3(1, 1, 0.1))
+
+
+func _prop_sign(n: Node3D, text: String, h: int) -> void:
+	var light := h % 2 == 0
+	var plate := Cute.toon(Color(0.98, 0.95, 0.85) if light else Color(0.18, 0.22, 0.35), Color.WHITE, 0.0, 0.4)
+	_add(_box(Vector3(1.45, 0.34, 0.04)), plate, n, Vector3(0, 1.9, 0.02))
+	var l := _label(text, 40, Color(0.15, 0.12, 0.1) if light else Color(1, 0.9, 0.5), n, Vector3(0, 1.9, 0.045), false)
+	l.width = 380
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _prop_bench(n: Node3D) -> void:
+	var wood := Cute.toon(Color(0.55, 0.35, 0.2), Color.WHITE, 0.0, 0.3)
+	var metal := Cute.toon(Color(0.2, 0.2, 0.24), Color.WHITE, 0.0, 0.7)
+	_add(_box(Vector3(1.4, 0.1, 0.36)), wood, n, Vector3(0, 0.42, 0.2))
+	_add(_box(Vector3(1.4, 0.3, 0.06)), wood, n, Vector3(0, 0.68, 0.04))
+	for x in [-0.6, 0.6]:
+		_add(_box(Vector3(0.06, 0.42, 0.3)), metal, n, Vector3(x, 0.21, 0.2))
+
+
+func _prop_water(n: Node3D) -> void:
+	_add(_box(Vector3(0.36, 0.95, 0.34)), Cute.toon(Color(0.92, 0.92, 0.95)), n, Vector3(0, 0.48, 0.2))
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.4, 0.7, 1.0, 0.6)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.1
+	_add(Cute.cyl(0.14, 0.4), water, n, Vector3(0, 1.15, 0.2))
+
+
+func _prop_crate(n: Node3D, h: int) -> void:
+	var wood := Cute.toon(Color(0.72, 0.52, 0.3), Color.WHITE, 0.0, 0.2)
+	var edge := Cute.toon(Color(0.5, 0.33, 0.18), Color.WHITE, 0.0, 0.2, false)
+	var s := 0.72
+	_add(_box(Vector3(s, s, s)), wood, n, Vector3(0, s / 2.0, 0.0))
+	for yy in [0.06, s - 0.06]:
+		_add(_box(Vector3(s + 0.01, 0.08, 0.02)), edge, n, Vector3(0, yy, s / 2.0 + 0.005))
+	_add(_box(Vector3(0.08, s * 1.3, 0.02)), edge, n, Vector3(0, s / 2.0, s / 2.0 + 0.006)).rotation.z = 0.78
+	if h % 3 == 0:
+		var top := _add(_box(Vector3(0.5, 0.5, 0.5)), wood, n, Vector3(0.1, s + 0.25, -0.05))
+		top.rotation.y = 0.4
+
+
+func _prop_barrel(n: Node3D, h: int) -> void:
+	var col: Color = [Color(0.75, 0.2, 0.18), Color(0.2, 0.45, 0.75), Color(0.95, 0.7, 0.15)][h % 3]
+	_add(Cute.cyl(0.3, 0.9), Cute.toon(col, Color.WHITE, 0.0, 0.5), n, Vector3(0, 0.45, 0.3))
+	for yy in [0.15, 0.75]:
+		_add(Cute.cyl(0.31, 0.05), Cute.toon(Color(0.2, 0.2, 0.22), Color.WHITE, 0.0, 0.7, false), n, Vector3(0, yy, 0.3))
+
+
+func _prop_lockers(n: Node3D) -> void:
+	var metal := Cute.toon(Color(0.35, 0.5, 0.65), Color.WHITE, 0.0, 0.6)
+	_add(_box(Vector3(1.5, 2.0, 0.36)), metal, n, Vector3(0, 1.0, 0.18))
+	var line := _mat(Color(0.15, 0.2, 0.28))
+	for i in 3:
+		var x := -0.5 + i * 0.5
+		_add(_box(Vector3(0.02, 1.9, 0.01)), line, n, Vector3(x + 0.25, 1.0, 0.365))
+		for k in 3:
+			_add(_box(Vector3(0.25, 0.02, 0.01)), line, n, Vector3(x, 1.6 + k * 0.05, 0.365))
+
+
+func _prop_vending(n: Node3D) -> void:
+	_add(_box(Vector3(0.95, 1.95, 0.38)), Cute.toon(Color(0.85, 0.2, 0.25), Color.WHITE, 0.0, 0.5), n, Vector3(0, 0.98, 0.19))
+	_add(_box(Vector3(0.6, 1.2, 0.02)), _glow(Color(0.7, 0.9, 1.0), 0.8), n, Vector3(-0.1, 1.2, 0.385))
+	var l := _label("SNAX", 56, Color(1, 0.95, 0.8), n, Vector3(0, 1.82, 0.39), false)
+	l.pixel_size = 0.004
+	_light(n, Vector3(0, 1.2, 0.8), Color(0.7, 0.9, 1.0), 0.8, 3.0)
+
+
+func _prop_pedestal(n: Node3D, h: int) -> void:
+	_add(_box(Vector3(0.5, 1.0, 0.5)), Cute.toon(Color(0.95, 0.94, 0.9)), n, Vector3(0, 0.5, 0.3))
+	var gem_col := Color.from_hsv((h % 100) / 100.0, 0.7, 1.0)
+	var gem := _add(Cute.sphere(0.13), _glow(gem_col, 2.5), n, Vector3(0, 1.18, 0.3), Vector3(1, 1.4, 1))
+	gem.rotation.z = 0.3
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.8, 0.95, 1.0, 0.18)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.05
+	_add(_box(Vector3(0.44, 0.45, 0.44)), glass, n, Vector3(0, 1.23, 0.3))
+	_light(n, Vector3(0, 1.4, 0.35), gem_col, 0.7, 2.0)
+
+
+func _prop_exhibit(n: Node3D, h: int) -> void:
+	_prop_painting(n, h + 17)
+	var gold := Cute.toon(theme["trim"], Color.WHITE, 0.0, 0.8)
+	var velvet := Cute.toon(Color(0.7, 0.08, 0.12), Color.WHITE, 0.0, 0.3)
+	for x in [-0.6, 0.6]:
+		_add(Cute.cyl(0.03, 0.8), gold, n, Vector3(x, 0.4, 0.32))
+		_add(Cute.sphere(0.05), gold, n, Vector3(x, 0.82, 0.32))
+	var rope := _add(Cute.cyl(0.025, 1.2), velvet, n, Vector3(0, 0.68, 0.32))
+	rope.rotation.z = PI / 2
+
+
+func _prop_gold(n: Node3D) -> void:
+	var gold := Cute.toon(Color(1.0, 0.78, 0.2), Color.WHITE, 0.0, 0.95)
+	var cash := Cute.toon(Color(0.45, 0.75, 0.4), Color.WHITE, 0.0, 0.2)
+	for i in 3:
+		_add(_box(Vector3(0.36, 0.12, 0.18)), gold, n, Vector3(-0.35 + i * 0.37, 0.06, 0.2))
+	for i in 2:
+		_add(_box(Vector3(0.36, 0.12, 0.18)), gold, n, Vector3(-0.17 + i * 0.37, 0.18, 0.2))
+	_add(_box(Vector3(0.36, 0.12, 0.18)), gold, n, Vector3(0.0, 0.3, 0.2))
+	for i in 3:
+		_add(_box(Vector3(0.3, 0.12, 0.16)), cash, n, Vector3(0.75, 0.06 + i * 0.13, 0.2))
+	_light(n, Vector3(0, 0.6, 0.5), Color(1.0, 0.8, 0.3), 0.8, 2.5)
+
+
+func _prop_sconce(n: Node3D) -> void:
+	_add(Cute.cyl(0.08, 0.2, 0.14), Cute.toon(theme["trim"], Color.WHITE, 0.0, 0.8), n, Vector3(0.95, 2.15, 0.08))
+	_add(Cute.sphere(0.08), _glow(theme["light"], 3.0), n, Vector3(0.95, 2.3, 0.1))
+	_light(n, Vector3(0.95, 2.3, 0.3), theme["light"], 0.9, 4.0)
+
+
+# ---------------------------------------------------------------- gameplay objects
+
+func _build_objects() -> void:
+	var sources: Array = []
+	for p in level.plates: sources.append([p["cell"], p["ch"]])
+	for b in level.buttons: sources.append([b["cell"], b["ch"]])
+	for l in level.levers: sources.append([l["cell"], l["ch"]])
+	var targets: Array = []
+	for d in level.doors: targets.append([d["cell"], d["ch"]])
+	for z in level.lasers: targets.append([z["cell"], z["ch"]])
+	for c in level.cams:
+		if c["ch"] != 0:
+			targets.append([Level.cell_of(c["pos"]), c["ch"]])
+	for s in sources:
+		for tg in targets:
+			if s[1] != tg[1]:
+				continue
+			if not _wire_mats.has(s[1]):
+				_wire_mats[s[1]] = _glow(_ch_color(s[1]), 0.5)
+			var a := c3(s[0], 0.012)
+			var b := c3(tg[0], 0.012)
+			var mid := Vector3(b.x, 0.012, a.z)
+			_wire(a, mid, _wire_mats[s[1]])
+			_wire(mid, b, _wire_mats[s[1]])
+
+	for p in level.plates:
+		var root := Node3D.new()
+		root.position = c3(p["cell"])
+		add_child(root)
+		var col := _ch_color(p["ch"])
+		var ring := _add(Cute.cyl(0.8, 0.04), _glow(col, 1.0), root, Vector3(0, 0.02, 0))
+		var top := _add(Cute.cyl(0.66, 0.14), Cute.toon(col.lerp(Color.WHITE, 0.35), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.08, 0))
+		_plates.append({"p": p, "top": top, "ring": ring})
+		var pd: Dictionary = p
+		_hint(root, Vector3(0, 1.2, 0), col.lerp(Color.WHITE, 0.3), func():
+			return "HELD" if level.channels.get(pd["ch"], false) else "STAND HERE")
+
+	for b in level.buttons:
+		var root := Node3D.new()
+		root.position = c3(b["cell"])
+		add_child(root)
+		var col := _ch_color(b["ch"])
+		_add(Cute.cyl(0.26, 0.9, 0.34), Cute.toon(Color(0.9, 0.9, 0.93), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.45, 0))
+		_add(Cute.cyl(0.24, 0.06), Cute.toon(Color(0.2, 0.2, 0.25)), root, Vector3(0, 0.92, 0))
+		var btn := _add(Cute.sphere(0.18), _glow(col, 0.8), root, Vector3(0, 0.97, 0), Vector3(1, 0.55, 1))
+		var light := _light(root, Vector3(0, 1.3, 0), col, 0.3, 3.0)
+		_buttons.append({"b": b, "btn": btn, "light": light})
+		var bd: Dictionary = b
+		_hint(root, Vector3(0, 1.55, 0), col.lerp(Color.WHITE, 0.3), func():
+			return "OPEN %.1fs" % (bd["timer"] / 60.0) if bd["timer"] > 0 else "PRESS [E]")
+
+	for l in level.levers:
+		var root := Node3D.new()
+		root.position = c3(l["cell"])
+		add_child(root)
+		_add(_box(Vector3(0.7, 0.85, 0.4)), Cute.toon(Color(0.95, 0.75, 0.2), Color(0.12, 0.12, 0.12), 6.0, 0.4), root, Vector3(0, 0.43, 0))
+		var pivot := Node3D.new()
+		pivot.position = Vector3(0, 0.88, 0)
+		root.add_child(pivot)
+		_add(Cute.cyl(0.035, 0.6), Cute.toon(Color(0.85, 0.85, 0.9), Color.WHITE, 0.0, 0.9), pivot, Vector3(0, 0.3, 0))
+		var knob := _add(Cute.sphere(0.1), _glow(_ch_color(l["ch"]), 1.5), pivot, Vector3(0, 0.62, 0))
+		var lamp := _add(Cute.sphere(0.06), _glow(Gfx.DANGER, 3.0), root, Vector3(0.24, 0.72, -0.21))
+		_levers.append({"l": l, "pivot": pivot, "knob": knob, "lamp": lamp})
+		var ld: Dictionary = l
+		_hint(root, Vector3(0, 1.75, 0), _ch_color(l["ch"]).lerp(Color.WHITE, 0.3), func():
+			return "ON  [E]" if ld["on"] else "OFF  [E]")
+
+	for d in level.doors:
+		_doors.append(_make_door(d["cell"], _ch_color(d["ch"]), false))
+	for lk in level.locks:
+		_doors.append(_make_door(lk["cell"], Gfx.GOLD, true))
+		var lkd: Dictionary = lk
+		for side in [-1.0, 1.0]:
+			var off := Vector3(0, 0, 0.45 * side) if _horizontal(lk["cell"]) else Vector3(0.45 * side, 0, 0)
+			_hint(self, c3(lk["cell"], 2.3) + off, Gfx.GOLD, func():
+				return "" if lkd["open"] else "NEEDS KEY")
+
+	for z in level.lasers:
+		var root := Node3D.new()
+		root.position = c3(z["cell"])
+		if not _horizontal(z["cell"]):
+			root.rotation.y = PI / 2
+		add_child(root)
+		var post := Cute.toon(Color(0.85, 0.86, 0.9), Color.WHITE, 0.0, 0.9)
+		for x in [-0.92, 0.92]:
+			_add(Cute.cyl(0.08, 1.8), post, root, Vector3(x, 0.9, 0))
+			_add(Cute.sphere(0.1), _glow(Gfx.DANGER, 3.0), root, Vector3(x, 1.85, 0))
+		var beams := Node3D.new()
+		root.add_child(beams)
+		var bm := _glow(Color(1.0, 0.12, 0.15), 6.0)
+		for i in 4:
+			var beam := _add(Cute.cyl(0.015, 1.84), bm, beams, Vector3(0, 0.3 + i * 0.42, 0))
+			beam.rotation.z = PI / 2
+		var light := _light(root, Vector3(0, 1.0, 0), Color(1, 0.15, 0.15), 1.5, 4.0)
+		_lasers.append({"z": z, "beams": beams, "light": light})
+
+	for it in level.items:
+		var node := _make_item(it["kind"])
+		add_child(node)
+		_items.append({"it": it, "node": node})
+		if it["kind"] != "coin":
+			var itd: Dictionary = it
+			var label: String = {"key": "KEY  [E]", "loot": "LOOT  [E]", "gold": "GOLD BAR (heavy)  [E]", "gem": "DIAMOND  [E]"}.get(it["kind"], "[E]")
+			_hint(node, Vector3(0, 0.62, 0), Gfx.GOLD, func():
+				return label if itd["carrier"] == null and itd["fly"] <= 0.0 and not itd["locked"] else "")
+		if it["safe"]:
+			_safes.append(_make_safe(it))
+
+	for tc in level.terminals:
+		_make_terminal(tc)
+	for g in level.guards:
+		_guards.append(_make_guard())
+	for c in level.cams:
+		_cams.append(_make_camera(c))
+
+
+func _wire(a: Vector3, b: Vector3, mat: Material) -> void:
+	var len := a.distance_to(b)
+	if len < 0.05:
+		return
+	var mi := _add(_box(Vector3(0.06, 0.01, len)), mat, self, (a + b) / 2.0)
+	mi.look_at(b, Vector3.UP)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _make_door(c: Vector2i, col: Color, is_lock: bool) -> Dictionary:
+	var root := Node3D.new()
+	root.position = c3(c)
+	if not _horizontal(c):
+		root.rotation.y = PI / 2
+	add_child(root)
+	var slab := Node3D.new()
+	root.add_child(slab)
+	if is_lock:
+		var gold := Cute.toon(Color(0.95, 0.75, 0.25), Color.WHITE, 0.0, 0.95)
+		_add(_box(Vector3(2.0, WALL_H, 0.3)), Cute.toon(Color(0.45, 0.45, 0.5), Color.WHITE, 0.0, 0.8), slab, Vector3(0, WALL_H / 2.0, 0))
+		var disc := _add(Cute.cyl(0.85, 0.42), gold, slab, Vector3(0, 1.2, 0))
+		disc.rotation.x = PI / 2
+		var wheel := Node3D.new()
+		wheel.position = Vector3(0, 1.2, -0.24)
+		slab.add_child(wheel)
+		for k in 3:
+			var spoke := _add(Cute.cyl(0.035, 1.0), Cute.toon(Color(0.3, 0.3, 0.35)), wheel, Vector3.ZERO)
+			spoke.rotation.z = k * PI / 3
+		_add(Cute.sphere(0.12), gold, wheel, Vector3.ZERO)
+		var hole := _add(Cute.cyl(0.08, 0.05), _glow(Gfx.GOLD, 3.0), slab, Vector3(0.55, 1.2, -0.24))
+		hole.rotation.x = PI / 2
+		return {"cell": c, "slab": slab, "lock": true, "open": 0.0, "wheel": wheel}
+	var body := Cute.toon(col.lerp(Color.WHITE, 0.2), col.darkened(0.25), 3.0, 0.5)
+	_add(_box(Vector3(2.0, WALL_H, 0.32)), body, slab, Vector3(0, WALL_H / 2.0, 0))
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.7, 0.9, 1.0, 0.35)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for z in [-0.17, 0.17]:
+		var win := _add(Cute.cyl(0.28, 0.02), glass, slab, Vector3(0, 1.6, z))
+		win.rotation.x = PI / 2
+		var rim := _add(Cute.torus(0.27, 0.34), Cute.toon(Color(0.9, 0.9, 0.95), Color.WHITE, 0.0, 0.9, false), slab, Vector3(0, 1.6, z))
+		rim.rotation.x = PI / 2
+		_add(_box(Vector3(1.6, 0.1, 0.02)), _glow(col, 2.0), slab, Vector3(0, 0.9, z))
+	return {"cell": c, "slab": slab, "lock": false, "open": 0.0}
+
+
+func _make_item(kind: String) -> Node3D:
+	var root := Node3D.new()
+	var spin := Node3D.new()
+	spin.name = "spin"
+	root.add_child(spin)
+	match kind:
+		"key":
+			var gold := Cute.toon(Gfx.GOLD, Color.WHITE, 0.0, 0.95)
+			var ring := _add(Cute.torus(0.08, 0.17), gold, spin, Vector3(-0.2, 0, 0))
+			ring.rotation.x = PI / 2
+			var shaft := _add(Cute.cyl(0.035, 0.42), gold, spin, Vector3(0.1, 0, 0))
+			shaft.rotation.z = PI / 2
+			_add(_box(Vector3(0.05, 0.12, 0.05)), gold, spin, Vector3(0.22, -0.07, 0))
+			_add(_box(Vector3(0.05, 0.09, 0.05)), gold, spin, Vector3(0.3, -0.06, 0))
+			_light(root, Vector3.ZERO, Gfx.GOLD, 0.6, 1.5)
+		"gold":
+			var gold := Cute.toon(Color(1.0, 0.78, 0.18), Color(1, 0.9, 0.5), 0.0, 0.98)
+			_add(_box(Vector3(0.42, 0.14, 0.2)), gold, spin, Vector3.ZERO)
+			_add(_box(Vector3(0.32, 0.06, 0.14)), gold, spin, Vector3(0, 0.1, 0))
+			_light(root, Vector3.ZERO, Gfx.GOLD, 0.9, 2.0)
+		"gem":
+			var gem := _add(Cute.sphere(0.17), _glow(Color(0.5, 0.9, 1.0), 2.2), spin, Vector3.ZERO, Vector3(1, 1.3, 1))
+			gem.rotation.z = 0.5
+			_add(Cute.sphere(0.06), _glow(Color(1, 1, 1), 4.0), spin, Vector3(0.05, 0.1, -0.1))
+			_light(root, Vector3.ZERO, Color(0.5, 0.9, 1.0), 1.0, 2.5)
+		"coin":
+			var coin := _add(Cute.cyl(0.18, 0.05), Cute.toon(Color(1.0, 0.8, 0.2), Color.WHITE, 0.0, 0.95), spin, Vector3.ZERO)
+			coin.rotation.x = PI / 2
+			for side in [1.0, -1.0]:
+				var l := _label("$", 64, Color(0.75, 0.5, 0.05), spin, Vector3(0, 0, -0.03 * side), false)
+				l.pixel_size = 0.003
+				if side < 0:
+					l.rotation.y = PI
+		_:
+			var cloth := Cute.toon(Color(0.62, 0.5, 0.3), Color.WHITE, 0.0, 0.1)
+			_add(Cute.sphere(0.3), cloth, spin, Vector3.ZERO, Vector3(1, 0.88, 1))
+			_add(Cute.cyl(0.09, 0.16, 0.13), cloth, spin, Vector3(0, 0.29, 0))
+			_add(Cute.torus(0.08, 0.12), Cute.toon(Color(0.35, 0.22, 0.1)), spin, Vector3(0, 0.25, 0))
+			for side in [1.0, -1.0]:
+				var l := _label("$", 90, Color(0.4, 0.25, 0.05), spin, Vector3(0, 0.0, -0.3 * side), false)
+				l.pixel_size = 0.005
+				if side < 0:
+					l.rotation.y = PI
+			_light(root, Vector3(0, 0.3, 0), Gfx.GOLD, 1.2, 2.5)
+	return root
+
+
+## A chunky safe around the loot. Its lid swings open once someone cracks it.
+func _make_safe(it: Dictionary) -> Dictionary:
+	var root := Node3D.new()
+	root.position = p3(it["start"])
+	add_child(root)
+	var steel := Cute.toon(Color(0.42, 0.45, 0.52), Color.WHITE, 0.0, 0.85)
+	var dark := Cute.toon(Color(0.16, 0.17, 0.2), Color.WHITE, 0.0, 0.5)
+	var gold := Cute.toon(Color(1.0, 0.8, 0.25), Color.WHITE, 0.0, 0.95)
+	_add(_box(Vector3(0.95, 0.85, 0.95)), steel, root, Vector3(0, 0.43, 0))
+	for x in [-0.36, 0.36]:
+		for z in [-0.36, 0.36]:
+			_add(Cute.sphere(0.07), dark, root, Vector3(x, 0.05, z))
+	for sgn in [-1.0, 1.0]:
+		var dial := _add(Cute.cyl(0.16, 0.05), gold, root, Vector3(0, 0.48, 0.49 * sgn))
+		dial.rotation.x = PI / 2
+		_add(_box(Vector3(0.05, 0.16, 0.02)), dark, root, Vector3(0, 0.48, 0.52 * sgn))
+	var hinge := Node3D.new()
+	hinge.position = Vector3(0, 0.86, -0.48)
+	root.add_child(hinge)
+	_add(_box(Vector3(0.97, 0.1, 0.97)), steel, hinge, Vector3(0, 0.05, 0.48))
+	var led := _add(Cute.sphere(0.045), _glow(Gfx.DANGER, 4.0), root, Vector3(0.3, 0.72, 0.49))
+	var itd: Dictionary = it
+	_hint(root, Vector3(0, 1.45, 0), Gfx.GOLD, func():
+		return "SAFE: CRACK IT  [E]" if itd["locked"] else "")
+	return {"it": it, "hinge": hinge, "led": led, "open": 0.0}
+
+
+## Security terminal: a desk with a glowing monitor. Whoever stands here sees the
+## safe's sweet spots and can talk the cracker through it.
+func _make_terminal(cell: Vector2i) -> void:
+	var root := Node3D.new()
+	root.position = p3(Level.center(cell))
+	add_child(root)
+	var wood := Cute.toon(Color(0.36, 0.25, 0.18), Color.WHITE, 0.0, 0.6)
+	var dark := Cute.toon(Color(0.12, 0.13, 0.16), Color.WHITE, 0.0, 0.5)
+	_add(_box(Vector3(0.9, 0.08, 0.55)), wood, root, Vector3(0, 0.72, 0))
+	for x in [-0.38, 0.38]:
+		_add(_box(Vector3(0.06, 0.72, 0.5)), wood, root, Vector3(x, 0.36, 0))
+	_add(_box(Vector3(0.62, 0.42, 0.06)), dark, root, Vector3(0, 1.0, -0.12))
+	_add(_box(Vector3(0.54, 0.34, 0.02)), _glow(Color(0.3, 1.0, 0.6), 2.5), root, Vector3(0, 1.0, -0.085))
+	_add(_box(Vector3(0.4, 0.03, 0.16)), dark, root, Vector3(0, 0.78, 0.1))
+	var lt := OmniLight3D.new()
+	lt.light_color = Color(0.4, 1.0, 0.6)
+	lt.light_energy = 1.2
+	lt.omni_range = 2.2
+	lt.position = Vector3(0, 1.1, 0.2)
+	root.add_child(lt)
+	var lv := level
+	var c := cell
+	_hint(root, Vector3(0, 1.6, 0), Color(0.45, 1.0, 0.65), func():
+		for a in lv._actors:
+			if not a.cuffed and a.position.distance_to(Level.center(c)) <= 1.25 * Level.TILE:
+				return "TERMINAL: %s IS GUIDING THE SAFE" % a.tag
+		return "TERMINAL: STAND HERE TO GUIDE THE SAFE CRACKER")
+
+
+func _make_guard() -> Dictionary:
+	var c := Cute.guard()
+	add_child(c["root"])
+	var spot := SpotLight3D.new()
+	spot.position = Vector3(0, 0, -0.2)
+	spot.rotation.x = deg_to_rad(-12)
+	spot.light_color = Color(1.0, 0.93, 0.75)
+	spot.light_energy = 5.0
+	spot.shadow_enabled = true
+	spot.light_volumetric_fog_energy = 1.5
+	c["rhand"].add_child(spot)
+	c["spot"] = spot
+	c["sign"] = _label("", 90, Gfx.GOLD, c["root"], Vector3(0, 2.6, 0))
+	c["bubble"] = _label("", 34, Color(1, 1, 1), c["root"], Vector3(0, 2.25, 0))
+	return c
+
+
+func _make_camera(c: Dictionary) -> Dictionary:
+	var root := Node3D.new()
+	root.position = p3(c["pos"], 2.4)
+	add_child(root)
+	_add(_box(Vector3(0.3, 0.3, 0.3)), Cute.toon(Color(0.3, 0.3, 0.35)), root, Vector3(0, 0.25, 0))
+	var head := Node3D.new()
+	root.add_child(head)
+	_add(_box(Vector3(0.34, 0.3, 0.6)), Cute.toon(Color(0.95, 0.95, 0.98), Color.WHITE, 0.0, 0.5), head, Vector3(0, 0, -0.2))
+	var lens := _add(Cute.cyl(0.13, 0.08), Cute.toon(Color(0.08, 0.08, 0.12), Color.WHITE, 0.0, 0.9), head, Vector3(0, 0, -0.52))
+	lens.rotation.x = PI / 2
+	_add(Cute.sphere(0.05), Cute.toon(Color(1, 1, 1), Color.WHITE, 0.0, 1.0, false), head, Vector3(0.04, 0.04, -0.57))
+	var led := _add(Cute.sphere(0.04), _glow(Gfx.DANGER, 5.0), head, Vector3(0.12, 0.12, -0.35))
+	var spot := SpotLight3D.new()
+	spot.position = Vector3(0, 0, -0.55)
+	spot.light_color = Color(1.0, 0.95, 0.6)
+	spot.light_energy = 4.0
+	spot.light_volumetric_fog_energy = 2.0
+	spot.spot_range = float(c["range"]) * S * 1.4
+	spot.spot_angle = rad_to_deg(float(c["fov"]) / 2.0)
+	head.add_child(spot)
+	var tilt := atan2(2.4, float(c["range"]) * S * 0.65)
+	var sign := _label("", 80, Gfx.GOLD, root, Vector3(0, 0.8, 0))
+	return {"c": c, "head": head, "spot": spot, "led": led, "tilt": tilt, "sign": sign}
+
+
+func _make_character(a: Actor) -> Dictionary:
+	var c := Cute.thief(a.color, a.is_ghost)
+	add_child(c["root"])
+	c["actor"] = a
+	c["seed"] = float(hash(a.tag) % 100) * 0.13
+	if a.is_ghost:
+		_light(c["root"], Vector3(0, 0.7, 0), a.color.lerp(Gfx.GHOST_TINT, 0.4), 0.7, 2.5)
+	c["tag"] = _label(a.tag if a.is_ghost else "PLAYER " + a.player, 30,
+		a.color.lerp(Color.WHITE, 0.3) if a.is_ghost else a.color, c["root"], Vector3(0, 1.6, 0))
+	c["alert"] = _label("!", 90, Gfx.DANGER, c["root"], Vector3(0, 2.0, 0))
+	c["alert"].visible = false
+	return c
+
+
+# ---------------------------------------------------------------- per-frame update
+
+func render_pos(a: Actor) -> Vector2:
+	return a.prev_position.lerp(a.position, Engine.get_physics_interpolation_fraction())
+
+
+func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
+	if level == null:
+		return
+	_t += delta
+	_ceiling_root.visible = ceiling_visible
+	var frac := Engine.get_physics_interpolation_fraction()
+
+	for d in _doors:
+		var open := false
+		if d["lock"]:
+			open = level._lock_at[d["cell"]]["open"]
+		else:
+			open = level._door_at[d["cell"]]["open"]
+		d["open"] = move_toward(d["open"], 1.0 if open else 0.0, delta * (5.0 if not d["lock"] else 1.8))
+		var e: float = d["open"] * d["open"] * (3.0 - 2.0 * d["open"])
+		d["slab"].position.y = e * (WALL_H - 0.15)
+		if d.has("wheel"):
+			d["wheel"].rotation.z = e * TAU
+
+	for p in _plates:
+		var on: bool = level.channels.get(p["p"]["ch"], false)
+		p["top"].position.y = lerpf(p["top"].position.y, 0.03 if on else 0.08, delta * 20.0)
+		p["ring"].material_override.emission_energy_multiplier = 5.0 if on else 0.8
+
+	for b in _buttons:
+		var lit: bool = b["b"]["timer"] > 0
+		b["btn"].material_override.emission_energy_multiplier = 6.0 if lit else 0.8
+		b["light"].light_energy = 3.0 if lit else 0.3
+		b["btn"].position.y = 0.93 if lit else 0.97
+
+	for l in _levers:
+		var on: bool = l["l"]["on"]
+		l["pivot"].rotation.z = lerp_angle(l["pivot"].rotation.z, deg_to_rad(-40.0 if on else 40.0), delta * 14.0)
+		l["lamp"].material_override.emission = Gfx.GOOD if on else Gfx.DANGER
+
+	for z in _lasers:
+		var active: bool = z["z"]["active"]
+		z["beams"].visible = active
+		z["light"].light_energy = (1.5 + 0.4 * sin(_t * 40.0)) if active else 0.0
+
+	for ch in _wire_mats:
+		var on: bool = level.channels.get(ch, false)
+		_wire_mats[ch].emission_energy_multiplier = 3.0 + sin(_t * 10.0) if on else 0.35
+
+	_update_characters(delta, actors, playing)
+	for h in _hints:
+		var l: Label3D = h[0]
+		l.text = h[1].call()
+		l.visible = l.global_position.distance_to(view_pos) > 2.3
+
+	for e in _items:
+		var it: Dictionary = e["it"]
+		var node: Node3D = e["node"]
+		node.visible = not it["gone"]
+		if it["gone"]:
+			continue
+		var carrier = it["carrier"]
+		var spin: Node3D = node.get_node("spin")
+		var lay: int = self_layers.get(carrier, 1) if carrier != null else 1
+		if e.get("layer", 1) != lay:
+			set_layers(node, lay)
+			e["layer"] = lay
+		if carrier != null:
+			if it["kind"] == "loot":
+				node.visible = false     # worn as a bag on the back
+				continue
+			var cp := render_pos(carrier)
+			node.position = p3(cp, 0.75) + Vector3(carrier.facing.x, 0, carrier.facing.y) * 0.5
+			spin.rotation.y = yaw_of(carrier.facing)
+		else:
+			var flying: bool = it["fly"] > 0.0
+			var y := 0.5 + sin(_t * 2.5 + it["start"].x) * 0.08
+			if it["safe"] and it["pos"] == it["start"]:
+				node.visible = not it["locked"]     # inside the safe until it's cracked
+				y = 1.15 + sin(_t * 2.5) * 0.06
+			if flying:
+				var k: float = 1.0 - float(it["fly"]) / maxf(float(it["fly_total"]), 1.0)
+				y = 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4
+			elif it["kind"] == "coin":
+				y = 0.45 + sin(_t * 3.0 + it["start"].x) * 0.06
+			node.position = p3(it["pos"], y)
+			spin.rotation.y += delta * (14.0 if flying else 2.0)
+
+	for i in _guards.size():
+		var g: Dictionary = level.guards[i]
+		var n: Dictionary = _guards[i]
+		var prev: Vector2 = g.get("prev", g["pos"])
+		n["root"].position = p3(prev.lerp(g["pos"], frac))
+		n["root"].rotation.y = lerp_angle(n["root"].rotation.y, yaw_of(g["dir"]), delta * 10.0)
+		var sus: float = g.get("sus", 0.0)
+		Cute.animate_guard(n, delta, _t, level.alarm, sus)
+		n["spot"].spot_range = float(g["range"]) * S * 1.3
+		n["spot"].spot_angle = rad_to_deg(float(g["fov"]) / 2.0)
+		n["spot"].light_color = Color(1, 0.3, 0.25) if level.alarm else Color(1.0, 0.93, 0.75).lerp(Color(1, 0.6, 0.3), sus)
+		_set_alert_sign(n["sign"], sus, level.alarm)
+		var line := ""
+		if level.alarm:
+			line = "HEY!!"
+		elif sus > 0.0:
+			line = "Huh?"
+		elif fmod(_t + i * 3.0, 7.0) < 2.2:
+			line = GUARD_LINES[int((_t + i * 3.0) / 7.0) % GUARD_LINES.size()]
+		n["bubble"].text = line
+
+	for i in _cams.size():
+		var c: Dictionary = level.cams[i]
+		var n: Dictionary = _cams[i]
+		n["head"].rotation = Vector3(-n["tilt"], yaw_of(Vector2.from_angle(c["angle"])), 0)
+		n["spot"].visible = c["on"]
+		n["led"].visible = c["on"] and fmod(_t, 1.0) < 0.5
+		_set_alert_sign(n["sign"], c.get("sus", 0.0), level.alarm and c["on"])
+
+	for s in _safes:
+		var it: Dictionary = s["it"]
+		s["open"] = move_toward(s["open"], 0.0 if it["locked"] else 1.0, delta * 2.5)
+		var e: float = s["open"]
+		s["hinge"].rotation.x = -e * e * (3.0 - 2.0 * e) * 1.9
+		s["led"].material_override.emission = Gfx.DANGER if it["locked"] else Gfx.GOOD
+	if level.alarm:
+		_alarm_light.light_color = Gfx.DANGER
+		_alarm_light.light_energy = 2.0 + 2.0 * sin(_t * 12.0)
+	elif level.police_ticks > 0:
+		# police on the way: red / blue
+		var red := fmod(_t, 0.6) < 0.3
+		_alarm_light.light_color = Color(1, 0.15, 0.15) if red else Color(0.2, 0.35, 1.0)
+		_alarm_light.light_energy = 2.2
+	else:
+		_alarm_light.light_energy = 0.0
+	_update_fans()
+	_update_pings(pings)
+
+
+func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
+	if alarm:
+		l.text = "!"
+		l.modulate = Gfx.DANGER
+		l.scale = Vector3.ONE * (1.3 + 0.2 * sin(_t * 20.0))
+	elif sus > 0.0:
+		l.text = "?"
+		l.modulate = Gfx.GOLD.lerp(Gfx.DANGER, sus)
+		l.scale = Vector3.ONE * (0.7 + sus * 0.8)
+	else:
+		l.text = ""
+
+
+func _update_characters(delta: float, actors: Array, playing: bool) -> void:
+	var alive := {}
+	for a in actors:
+		if a == null or not is_instance_valid(a):
+			continue
+		var id: int = a.get_instance_id()
+		alive[id] = true
+		if not _chars.has(id):
+			_chars[id] = _make_character(a)
+		var c: Dictionary = _chars[id]
+		var node: Node3D = c["root"]
+		node.visible = not hide_all_actors
+		var lay: int = self_layers.get(a, 1)
+		if c.get("layer", 1) != lay:
+			set_layers(node, lay)
+			c["layer"] = lay
+		node.position = p3(render_pos(a))
+		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
+		var loot: bool = a.held != null and a.held["kind"] == "loot"
+		Cute.animate_thief(c, delta, _t, a.walking and playing, a.alert or a.cuffed, loot)
+		c["alert"].visible = a.alert or a.cuffed
+		c["alert"].text = "HELP!" if a.cuffed else "!"
+		c["alert"].font_size = 40 if a.cuffed else 90
+		c["alert"].position.y = 1.7 if a.cuffed else 2.0
+		if a.cuffed and not c.has("cuffs"):
+			var cuffs := _add(Cute.torus(0.06, 0.1), _mat(Color(0.8, 0.82, 0.9), 0.3, 0.9), c["pivot"], Vector3(0, 0.95, 0.15))
+			cuffs.rotation.x = PI / 2
+			c["cuffs"] = cuffs
+		if c.has("cuffs"):
+			c["cuffs"].visible = a.cuffed
+		c["tag"].visible = a.is_ghost
+	for id in _chars.keys():
+		if not alive.has(id):
+			_chars[id]["root"].queue_free()
+			_chars.erase(id)
+
+
+func _update_fans() -> void:
+	_fan_mesh.clear_surfaces()
+	var cones: Array = []
+	for g in level.guards:
+		var sus: float = g.get("sus", 0.0)
+		cones.append([g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
+			Color(1, 0.85, 0.3).lerp(Color(1, 0.15, 0.1), maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15])
+	for c in level.cams:
+		if c["on"]:
+			cones.append([c["pos"], c["angle"], c["fov"], c["range"],
+				Color(1, 0.9, 0.35).lerp(Color(1, 0.15, 0.1), c.get("sus", 0.0)), 0.18])
+	if cones.is_empty():
+		return
+	_fan_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fan_mat)
+	for cone in cones:
+		var eye: Vector2 = cone[0]
+		var ang: float = cone[1]
+		var fov: float = cone[2]
+		var rng: float = cone[3]
+		var col := Color(cone[4], cone[5])
+		var n := 24
+		var a0 := ang - fov / 2.0
+		var prev := eye + Vector2.from_angle(a0) * level._ray_len(eye, a0, rng)
+		for i in range(1, n + 1):
+			var a := a0 + fov * i / n
+			var p := eye + Vector2.from_angle(a) * level._ray_len(eye, a, rng)
+			_fan_mesh.surface_set_color(col)
+			_fan_mesh.surface_add_vertex(p3(eye, 0.03))
+			_fan_mesh.surface_set_color(Color(col, col.a * 0.3))
+			_fan_mesh.surface_add_vertex(p3(prev, 0.03))
+			_fan_mesh.surface_set_color(Color(col, col.a * 0.3))
+			_fan_mesh.surface_add_vertex(p3(p, 0.03))
+			prev = p
+	_fan_mesh.surface_end()
+
+
+func _update_pings(pings: Array) -> void:
+	if _pings_root.get_child_count() != pings.size():
+		for c in _pings_root.get_children():
+			c.free()
+		for p in pings:
+			var root := Node3D.new()
+			root.position = p3(p["pos"], 0)
+			_pings_root.add_child(root)
+			var col: Color = p["color"]
+			_add(Cute.cyl(0.03, 2.2), _glow(col, 4.0), root, Vector3(0, 1.1, 0))
+			var r := _add(Cute.torus(0.9, 1.0), _glow(col, 3.0), root, Vector3(0, 0.05, 0))
+			r.name = "ring"
+			_label("!  " + String(p["tag"]), 46, col, root, Vector3(0, 2.5, 0))
+	for c in _pings_root.get_children():
+		var r: Node3D = c.get_node("ring")
+		r.scale = Vector3.ONE * (0.3 + fmod(_t * 1.5, 1.0) * 1.2)
+
+
+func rebuild_paths(recordings: Array) -> void:
+	for c in _paths_root.get_children():
+		c.free()
+	var counts := {"A": 0, "B": 0}
+	var dot := Cute.cyl(0.08, 0.01)
+	for rec in recordings:
+		counts[rec["player"]] += 1
+		var name := "%s%d" % [rec["player"], counts[rec["player"]]]
+		var col: Color = Gfx.PLAYER[rec["player"]].lerp(Gfx.GHOST_TINT, 0.25)
+		var pts: PackedVector2Array = rec["path"]
+		var picks: Array = []
+		var last := Vector2(-999, -999)
+		for p in pts:
+			if p.distance_to(last) > 9.0:
+				picks.append(p)
+				last = p
+		if picks.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = dot
+		mm.instance_count = picks.size()
+		for i in picks.size():
+			mm.set_instance_transform(i, Transform3D(Basis(), p3(picks[i], 0.015)))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _glow(col, 1.6)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_paths_root.add_child(mmi)
+		for m in rec["marks"]:
+			var root := Node3D.new()
+			root.position = p3(m["pos"])
+			_paths_root.add_child(root)
+			_add(Cute.cyl(0.02, 1.4), _glow(col, 3.0), root, Vector3(0, 0.7, 0))
+			var secs := int(m["tick"]) / 60
+			_label("%s  %s  %d:%02d" % [name, m["text"], secs / 60, secs % 60], 26, col, root, Vector3(0, 1.6, 0))
