@@ -849,6 +849,12 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 
 func _push_feed(text: String) -> void:
 	var col: Color = Gfx.PLAYER.get(text.left(1), Gfx.TEXT)
+	if text.begins_with("ALARM!"):
+		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
+		for e in feed:
+			if String(e["text"]).begins_with("ALARM!") and Gfx.now() - float(e["time"]) < 6.0:
+				return
+		col = Gfx.DANGER
 	feed.push_front({"text": text, "time": Gfx.now(), "color": col})
 	if feed.size() > 4:
 		feed.pop_back()
@@ -1634,11 +1640,13 @@ func _update_fp_arms(v: PlayerView) -> void:
 		var sqn: Node3D = m.get_node("squash")
 		sqn.scale = sqn.scale.lerp(sq, minf(1.0, dt * 30.0))
 		m.get_node("squash/pick").visible = picking and right
-	# belly: tied to the body (not the head), so looking down shows more of it
+	# belly: just the top of the curve along the bottom edge (~6% of the screen height at
+	# any field of view, ~8% looking down), centred under the camera so it turns with you
 	var belly: Node3D = v.arms.get_node("belly")
 	var bsy := 1.0 + 0.04 * s * walk - 0.08 * land + 0.012 * breathe
-	var body := Vector3(0.0, -0.485 - 0.012 * land, -0.42)
-	var tilt := clampf(v.pitch, -0.35, 0.35) * 0.35   # a little more belly when looking down
+	var half_fov := tan(deg_to_rad(v.cam.fov) * 0.5)
+	var body := Vector3(0.0, -0.485 - (0.88 * half_fov - 0.5435) / 1.8 - 0.012 * land, -0.42)
+	var tilt := clampf(v.pitch, -0.35, 0.35) * 0.1     # a touch more belly when looking down
 	belly.position = Basis(Vector3.RIGHT, -tilt) * body
 	belly.rotation = Vector3(-tilt, 0.0, sin(v.bob) * 0.05 * walk)
 	belly.get_node("squash").scale = Vector3(1.0 / sqrt(bsy), bsy, 1.0 / sqrt(bsy))

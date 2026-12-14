@@ -95,8 +95,8 @@ func _draw_slow(t: float) -> void:
 				_draw_view_overlay_slow(v, t)
 	_draw_top_bar(t)
 	_draw_timeline(t)
-	if st != "BRIEFING":
-		_draw_feed(t)
+	if st != "BRIEFING" and game.get("tablet_up") != true:
+		_draw_feed(t)     # (hidden under the planning tablet)
 	if st == "PLAYING":
 		_draw_vote(t)
 	match st:
@@ -262,7 +262,13 @@ func _draw_vote(t: float) -> void:
 	var mine: bool = me >= 0 and me < game.done.size() and game.done[me]
 	var txt := "DONE %d/%d" % [game.votes_done(), voters.size()]
 	txt += "  ·  ENTER " + ("not done" if mine else "I'm done")
-	Gfx.pill(ci, Vector2(W / 2.0, _bottom_y("vote")), txt, 11, Color(0, 0, 0, 0.5), Gfx.GOOD if mine else Gfx.TEXT_DIM, 8)
+	# bottom-right corner above the timeline (the centre is where your mittens hold things)
+	var pw := Gfx.text_w(Gfx.bold(), txt, 11) + 16.0
+	var at := Vector2(W - 16.0 - pw / 2.0, 589.0)
+	var bar := _controls_bar(Rect2(0, 0, W, H))
+	if bar.size.x > 0.0 and at.x - pw / 2.0 < bar.end.x + 6.0:
+		at.y = bar.position.y - 16.0
+	Gfx.pill(ci, at, txt, 11, Color(0.03, 0.03, 0.04, 0.78), Gfx.GOOD if mine else Gfx.TEXT, 8)
 	if game.net.active and Time.get_ticks_msec() - game.net.last_bundle_ms > 1000:
 		var who: Array = game.net.waiting_for()
 		var msg := "Waiting for %s..." % ", ".join(who) if not who.is_empty() else "Waiting for the host..."
@@ -280,17 +286,9 @@ func _hints_k() -> float:
 	return show * clampf((14.0 * 60.0 - game.tick) / 120.0, 0.0, 1.0)
 
 
-## The bottom HUD stacks upward from the timeline without overlaps:
-## timeline (616) < controls hint bar (576..600) < "DONE" vote pill < "Carrying" pill.
-## Returns the centre y of the pill `what` ("vote" or "carry").
-func _bottom_y(what: String) -> float:
-	var top := 576.0 if _hints_k() > 0.0 else 612.0
-	var vote_y := top - 17.0
-	if what == "vote":
-		return vote_y
-	if game.state_name() == "PLAYING" and _vote_shown():
-		top = vote_y - 15.0
-	return minf(556.0, top - 20.0)
+## The bottom HUD never overlaps: timeline (616..636) at the bottom; above it the
+## carried-item chip (bottom-left), the first-loop controls bar (centre, 576..600) and the
+## "DONE" vote pill (bottom-right; it moves above the controls bar if they would touch).
 
 
 ## Bonus valuables carried out + coins (the main loot is added when you escape).
@@ -400,13 +398,16 @@ func _draw_tablet(t: float) -> void:
 
 
 ## A slim compass across the top of the view: headings, plus a diamond toward the objective.
+const COMPASS_HALF := 150.0
+
+
 func _draw_compass(v: PlayerView) -> void:
 	if game.get("tablet_up") == true:
 		return
 	var r: Rect2 = v.rect
 	var cx := r.get_center().x
 	var y := r.position.y + (100.0 if game.net.active else 74.0)
-	var half := 150.0
+	var half := COMPASS_HALF
 	var span := PI * 0.75          # what the strip shows either side of straight ahead
 	Gfx.rrect(ci, Rect2(cx - half - 8, y - 11, half * 2 + 16, 22), Color(0, 0, 0, 0.32), 11)
 	# 2D map: x east, y south; yaw 0 = east
@@ -549,28 +550,52 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		Gfx.text_c(ci, Gfx.font(), cr.get_center() + Vector2(0, 14),
 			"A crewmate (or a ghost) must press E next to you.   ENTER  I'm done", 12, Gfx.TEXT)
 	_draw_prompt(v, c)
-	if a.held != null:
-		var kind: String = a.held["kind"]
-		var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0)
-		var txt := "Carrying %s" % Level.item_name(kind)
-		if wt < 0.99:
-			txt += "  ·  %d%% slower" % roundi((1.0 - wt) * 100.0)
-		txt += "  ·  F throw"
-		Gfx.pill(ci, Vector2(c.x, _bottom_y("carry")), txt, 12, Color(0.05, 0.05, 0.06, 0.75), Gfx.GOLD if wt > 0.7 else Color(1.0, 0.62, 0.3), 9)
-
 	# controls: only during the first loop, fading out after ~12 s
 	var show := _hints_k()
-	if show <= 0.0:
-		return
-	var keys: Array = [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use (hold)"], ["F", "throw / shove"], ["Q", "ping"],
-		["TAB", "tablet"], ["ENTER", "I'm done"], ["V", "camera"]]
+	var bar := _controls_bar(r)
+	if show > 0.0:
+		Gfx.rrect(ci, bar, Color(0.03, 0.03, 0.04, 0.75 * show), 5, Color(1, 1, 1, 0.06 * show), 1)
+		var x := bar.position.x + 10
+		for k in CONTROL_KEYS:
+			x += Gfx.key_hint(ci, Vector2(x, r.end.y - 56), k[0], k[1], 11, show)
+	if a.held != null:
+		_draw_carry_chip(v, a, bar)
+
+
+const CONTROL_KEYS := [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use (hold)"], ["F", "throw / shove"], ["Q", "ping"],
+	["TAB", "tablet"], ["ENTER", "I'm done"], ["V", "camera"]]
+
+
+## The first-loop controls bar above the timeline (empty once it has faded out).
+func _controls_bar(r: Rect2) -> Rect2:
+	if _hints_k() <= 0.0:
+		return Rect2()
 	var total := 0.0
-	for k in keys:
+	for k in CONTROL_KEYS:
 		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 11) + 10.0, 20.0) + 14.0 + Gfx.text_w(Gfx.font(), k[1], 11)
-	var x := c.x - total / 2.0
-	Gfx.rrect(ci, Rect2(x - 10, r.end.y - 72, total + 12, 24), Color(0, 0, 0, 0.35 * show), 4)
-	for k in keys:
-		x += Gfx.key_hint(ci, Vector2(x, r.end.y - 56), k[0], k[1], 11, show)
+	return Rect2(r.get_center().x - total / 2.0 - 10, r.end.y - 72, total + 12, 24)
+
+
+## What you're holding: a small chip in the bottom-left corner above the timeline, so it
+## never covers the item in your mittens (or the controls bar).
+func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
+	var r: Rect2 = v.rect
+	var kind: String = a.held["kind"]
+	var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0)
+	var col: Color = Gfx.GOLD if wt > 0.7 else Color(1.0, 0.62, 0.3)
+	var label := Level.item_name(kind).to_upper()
+	var sub := "F throw"
+	if wt < 0.99:
+		sub = "%d%% slower  ·  F throw" % roundi((1.0 - wt) * 100.0)
+	var w := maxf(Gfx.text_w(Gfx.bold(), label, 12), Gfx.text_w(Gfx.font(), sub, 10)) + 34.0
+	var chip := Rect2(r.position.x + 16, minf(r.end.y - 8.0, 608.0) - 38.0, w, 38)
+	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
+		chip.position.y = avoid.position.y - 6.0 - chip.size.y
+	Gfx.rrect(ci, chip, Color(0.03, 0.03, 0.04, 0.78), 6, Color(1, 1, 1, 0.07), 1)
+	ci.draw_rect(Rect2(chip.position + Vector2(0, 7), Vector2(3, chip.size.y - 14)), col)
+	ci.draw_circle(chip.position + Vector2(16, 15), 3.5, col)
+	ci.draw_string(Gfx.bold(), chip.position + Vector2(25, 19), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+	ci.draw_string(Gfx.font(), chip.position + Vector2(25, 32), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 
 
 ## Parts that move with the camera or pulse (redrawn every frame).
@@ -579,6 +604,7 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	var a: Actor = v.actor
 	_draw_objective(v, t)
 	_draw_compass(v)
+	_draw_police_eta(v, t)
 	# someone is watching you: a thin ring fills around the crosshair
 	var watch := 0.0
 	for d in game.level.guards + game.level.cams:
@@ -641,11 +667,23 @@ func _draw_police(t: float) -> void:
 		var a := 0.08 * (1.0 - i / 4.0)
 		ci.draw_rect(Rect2(0, 42 + i * 6, W, 6), Color(col, a))
 		ci.draw_rect(Rect2(0, H - 6 - i * 6, W, 6), Color(col, a))
-	var r := Rect2(W / 2.0 - 120, 52, 240, 40)
-	ci.draw_rect(r, Color(0.03, 0.03, 0.04, 0.8))
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), col)
-	Gfx.text_c(ci, Gfx.font(), r.get_center() + Vector2(0, -8), "POLICE ARRIVING", 10, Gfx.TEXT_DIM)
-	Gfx.text_c(ci, Gfx.heading(), r.get_center() + Vector2(0, 8), game.fmt_time(left + 59), 18, Gfx.TEXT)
+	# the arrival time sits beside each player's compass (see _draw_police_eta)
+
+
+## Police ETA as a chip docked to the right end of the compass bar (never over it).
+func _draw_police_eta(v: PlayerView, t: float) -> void:
+	var left: int = game.level.police_ticks
+	if left <= 0:
+		return
+	var red := fmod(t, 0.8) < 0.4
+	var col := Color(0.95, 0.25, 0.25) if red else Color(0.3, 0.45, 1.0)
+	var y := v.rect.position.y + (100.0 if game.net.active else 74.0)
+	var r := Rect2(v.rect.get_center().x + COMPASS_HALF + 16, y - 13, 112, 26)
+	Gfx.rrect(ci, r, Color(0.03, 0.03, 0.04, 0.8), 13, Color(col, 0.8), 1)
+	ci.draw_circle(r.position + Vector2(14, 13), 4.0, col)
+	ci.draw_string(Gfx.font(), r.position + Vector2(24, 17), "POLICE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	ci.draw_string(Gfx.heading(), r.position + Vector2(64, 19), game.fmt_time(left + 59), HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
+		Gfx.TEXT)
 
 
 func _draw_lockpick(t: float, lp: Lockpick) -> void:
@@ -952,8 +990,12 @@ func _draw_title(t: float) -> void:
 			ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
 		var parts := String(lv["name"]).split(". ")
 		ci.draw_string(Gfx.font(), r.position + Vector2(18, 30), "HEIST " + parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
-		ci.draw_string(Gfx.heading(), r.position + Vector2(18, 62), (parts[1] if parts.size() > 1 else lv["name"]).to_upper(),
-			HORIZONTAL_ALIGNMENT_LEFT, cw - 30, 19, Gfx.TEXT if sel else Color(Gfx.TEXT, 0.75))
+		var title := String(parts[1] if parts.size() > 1 else lv["name"]).to_upper()
+		var fs := 19
+		while fs > 11 and Gfx.text_w(Gfx.heading(), title, fs) > cw - 36:
+			fs -= 1     # long names shrink to fit the card instead of being cut
+		ci.draw_string(Gfx.heading(), r.position + Vector2(18, 62), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+			Gfx.TEXT if sel else Color(Gfx.TEXT, 0.75))
 		var best: int = game.best_stars(i)
 		for s in 3:
 			ci.draw_rect(Rect2(r.position.x + 18 + s * 14, r.position.y + 86, 10, 10), Gfx.GOLD if s < best else Color(1, 1, 1, 0.1))
@@ -962,6 +1004,8 @@ func _draw_title(t: float) -> void:
 		["JOIN ONLINE", "Join a friend's game by IP"], ["SETTINGS", "Look sensitivity, invert Y, field of view"],
 		["STORY", "Replay the intro: how the crew began"]]
 	var y := 380.0
+	var panel := Rect2(W / 2.0 - 246, y - 30, 492, items.size() * 32 + 24)
+	Gfx.rrect(ci, panel, Color(0.03, 0.032, 0.04, 0.86), 8, Color(1, 1, 1, 0.07), 1)
 	for i in items.size():
 		var sel: bool = i == game.menu_sel
 		var row := Rect2(W / 2.0 - 230, y + i * 32 - 16, 460, 28)

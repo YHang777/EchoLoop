@@ -192,6 +192,26 @@ static func satin(col: Color, rough := 0.5, stripe := Color.WHITE, stripes := 0.
 	return m
 
 
+static var _top_shader: Shader
+
+
+## The same satin, drawn over the world (first-person mittens and belly): a wall right
+## in front of your face can't slice through your own body. Cached per material.
+static func on_top(m: ShaderMaterial) -> ShaderMaterial:
+	var key := ["top", m.get_instance_id()]
+	if _mats.has(key):
+		return _mats[key]
+	if _top_shader == null:
+		_top_shader = Shader.new()
+		_top_shader.code = SATIN.replace("shader_type spatial;", "shader_type spatial;\nrender_mode depth_test_disabled;") \
+			.replace("ALBEDO = c;", "ALBEDO = c;\n\tALPHA = 1.0;")
+	var t := m.duplicate() as ShaderMaterial
+	t.shader = _top_shader
+	t.render_priority = 10
+	_mats[key] = t
+	return t
+
+
 # ---------------------------------------------------------------- shared meshes
 
 static func _seg(r: float) -> int:
@@ -499,16 +519,16 @@ static func fp_mitt(col: Color, side: float) -> Node3D:
 	var root := Node3D.new()
 	var sq := _joint(root, Vector3.ZERO)
 	sq.name = "squash"
-	var mitt := satin(Color(0.97, 0.96, 0.94), 0.5, Color.WHITE, 0.0, 0.0, 0.09, 0.45)
+	var mitt := on_top(satin(Color(0.97, 0.96, 0.94), 0.5, Color.WHITE, 0.0, 0.0, 0.09, 0.45))
 	_mi(csphere(0.095), mitt, sq, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
 	_mi(csphere(0.042), mitt, sq, Vector3(-0.05 * side, 0.035, -0.06), Vector3(1, 1.2, 1))
 	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))
 	pick.name = "pick"
 	pick.rotation = Vector3(-PI / 2 + 0.7, 0.0, 0.5 * side)
-	_mi(cyl(0.014, 0.42), satin(Color(0.86, 0.88, 0.92), 0.18, Color.WHITE, 0.0, 0.0, 0.35, 0.4, 0.9), pick, Vector3(0, 0.23, 0))
-	_mi(csphere(0.022), satin(Color(0.86, 0.88, 0.92), 0.18, Color.WHITE, 0.0, 0.0, 0.35, 0.4, 0.9), pick, Vector3(0.012 * side, 0.44, 0))
-	_mi(cyl(0.028, 0.08), satin(col.darkened(0.1), 0.5, Color.WHITE, 0.0, 0.0, 0.1), pick, Vector3(0, 0.0, 0))
-	_mi(csphere(0.03), satin(col.darkened(0.1), 0.5, Color.WHITE, 0.0, 0.0, 0.1), pick, Vector3(0, -0.04, 0))
+	_mi(cyl(0.014, 0.42), on_top(satin(Color(0.86, 0.88, 0.92), 0.18, Color.WHITE, 0.0, 0.0, 0.35, 0.4, 0.9)), pick, Vector3(0, 0.23, 0))
+	_mi(csphere(0.022), on_top(satin(Color(0.86, 0.88, 0.92), 0.18, Color.WHITE, 0.0, 0.0, 0.35, 0.4, 0.9)), pick, Vector3(0.012 * side, 0.44, 0))
+	_mi(cyl(0.028, 0.08), on_top(satin(col.darkened(0.1), 0.5, Color.WHITE, 0.0, 0.0, 0.1)), pick, Vector3(0, 0.0, 0))
+	_mi(csphere(0.03), on_top(satin(col.darkened(0.1), 0.5, Color.WHITE, 0.0, 0.0, 0.1)), pick, Vector3(0, -0.04, 0))
 	pick.visible = false
 	return root
 
@@ -520,7 +540,7 @@ static func fp_belly(col: Color) -> Node3D:
 	var m := _thief_palette(col, false)
 	var sq := _joint(root, Vector3.ZERO)
 	sq.name = "squash"
-	_mi(csphere(0.42), m["body"], sq, Vector3.ZERO, Vector3(1.0, 1.12, 0.95))
+	_mi(csphere(0.42), on_top(m["body"]), sq, Vector3.ZERO, Vector3(1.0, 1.12, 0.95))
 	return root
 
 
