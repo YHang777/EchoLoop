@@ -46,6 +46,9 @@ var invert_y := false
 var fov := 72.0                # first person (vertical degrees); third person uses fov - 6
 var settings_open := false
 var settings_sel := 0
+var pause_open := false        # Esc menu (local; online it never pauses the simulation)
+var pause_sel := 0
+var confirm := {}              # an open "are you sure?" prompt: {"title", "body", "yes", "do": Callable}
 var state: State = State.BRIEFING
 var players: Array = ["A"]     # seat letters of the live players, in seat order (lane i = players[i])
 var done: Array = []           # per lane: voted "I'm done" (Enter) this loop; part of the simulation
@@ -298,7 +301,7 @@ func level_arg(i: int) -> int:
 
 
 func _on_net_joined() -> void:
-	lobby_msg = "" if net.is_host else "Connected! Press SPACE when you're ready."
+	lobby_msg = "" if net.is_host else "Connected! Press ENTER when you're ready."
 
 
 ## Everything a player joining between loops needs to rebuild this attempt.
@@ -544,6 +547,8 @@ func _physics_process(_delta: float) -> void:
 		return
 	if state != State.PLAYING:
 		return
+	if (pause_open or not confirm.is_empty()) and not net.active:
+		return     # offline the Esc menu pauses the loop (online it never does)
 	if freeze_ticks > 0:
 		freeze_ticks -= 1
 		if freeze_ticks == 0:
@@ -587,6 +592,9 @@ func _read_input(v: PlayerView) -> int:
 		lockpick = null
 	if v.actor != null and v.actor.cuffed:
 		keypad_open = false
+	if pause_open or settings_open or not confirm.is_empty():
+		tablet_up = false
+		return Actor.encode(0, 0, yaw_q, false, false, false)   # Esc menu up (online): stand still
 	tablet_up = Input.is_action_pressed("p1_tablet") and not keypad_open and lockpick == null
 	if lockpick != null or keypad_open:
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # hands busy: stand still
@@ -621,7 +629,7 @@ func _read_input(v: PlayerView) -> int:
 
 ## Gamepad look for the local player. Runs every frame for smoothness.
 func _turn_input(delta: float) -> void:
-	if state != State.PLAYING or freeze_ticks > 0:
+	if state != State.PLAYING or freeze_ticks > 0 or pause_open or not confirm.is_empty():
 		return
 	var v := local_view()
 	var look := _pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
@@ -967,8 +975,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		v.yaw = wrapf(v.yaw + event.relative.x * k, -PI, PI)
 		v.pitch = _clamp_pitch(v.pitch - event.relative.y * k * (-1.0 if invert_y else 1.0))
 		return
+	if not confirm.is_empty():
+		_confirm_input(event)
+		return
 	if settings_open:
 		_settings_input(event)
+		return
+	if pause_open:
+		_pause_input(event)
 		return
 	if event is InputEventMouseButton and event.pressed and state == State.PLAYING:
 		if lockpick != null and event.button_index == MOUSE_BUTTON_LEFT:
@@ -1010,12 +1024,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		k = event.physical_keycode
 	elif event is InputEventJoypadButton and event.pressed:
-		# gamepad: START = space (start / retry), BACK = undo
-		match event.button_index:
-			JOY_BUTTON_START: k = KEY_SPACE
-			JOY_BUTTON_BACK: k = KEY_BACKSPACE
-			JOY_BUTTON_DPAD_LEFT: k = KEY_LEFT
-			JOY_BUTTON_DPAD_RIGHT: k = KEY_RIGHT
+		k = _pad_key(event.button_index)
 	if k < 0:
 		return
 	match state:
@@ -1070,27 +1079,27 @@ func _unhandled_input(event: InputEvent) -> void:
 				settings_open = true
 				settings_sel = 0
 				return
-			if k == KEY_SPACE:
+			if k in CONFIRM_KEYS:
 				net.request("start")
 			elif k == KEY_BACKSPACE:
 				net.request("undo")
 			elif k == KEY_BRACKETRIGHT:
-				net.request("level", level_arg(posmod(level_index + 1, levels.size())))
+				_switch_heist(posmod(level_index + 1, levels.size()))
 			elif k == KEY_BRACKETLEFT:
-				net.request("level", level_arg(posmod(level_index - 1, levels.size())))
+				_switch_heist(posmod(level_index - 1, levels.size()))
 		State.PLAYING:
 			if k == KEY_ENTER or k == KEY_KP_ENTER:
 				_pending_bits ^= Actor.END     # toggles "I'm done"; the loop ends when every live player is done
 			elif k == KEY_ESCAPE:
-				net.request("briefing")
+				open_pause()
 				return
 		State.FAILED:
-			if k == KEY_SPACE:
+			if k in CONFIRM_KEYS:
 				net.request("start")
 			elif k == KEY_BACKSPACE:
 				net.request("undo")
 		State.WON:
-			if k == KEY_N and level_index < levels.size() - 1:
+			if (k == KEY_N or k in CONFIRM_KEYS) and level_index < levels.size() - 1:
 				net.request("level", level_arg(level_index + 1))
 		State.OUT_OF_TURNS:
 			if k == KEY_BACKSPACE:
@@ -1102,14 +1111,137 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif k == KEY_M and sfx:
 		sfx.toggle_mute()
 	if k == KEY_ESCAPE and state != State.PLAYING:
-		hud.title_sel = level_index
-		if net.active:
-			net.leave()
-			set_players(1)
-			title_msg = "You left the online game."
-		state = State.TITLE
+		open_pause()
 	elif k == KEY_R and state != State.PLAYING:
-		net.request("level", level_arg(level_index))
+		_switch_heist(level_index)
+
+
+# ---------------------------------------------------------------- pause menu & confirm
+
+## Menus confirm with ENTER (SPACE still works); gamepad A confirms, B goes back.
+const CONFIRM_KEYS := [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+
+
+## Gamepad buttons as keys. In a loop: Start = pause, RB = "I'm done", R3 = camera
+## (A / X / Y / Back are the sim's use / throw / ping / tablet actions).
+## Outside a loop: A = confirm, B = back / pause, Back = undo, Start = pause.
+func _pad_key(b: int) -> int:
+	var in_loop := state == State.PLAYING
+	var menu := state in [State.TITLE, State.LOBBY]
+	match b:
+		JOY_BUTTON_START: return KEY_ENTER if menu else KEY_ESCAPE
+		JOY_BUTTON_A: return -1 if in_loop else KEY_ENTER
+		JOY_BUTTON_B: return -1 if in_loop else KEY_ESCAPE
+		JOY_BUTTON_BACK: return -1 if in_loop else KEY_BACKSPACE
+		JOY_BUTTON_RIGHT_SHOULDER: return KEY_ENTER if in_loop else -1
+		JOY_BUTTON_RIGHT_STICK: return KEY_V
+		JOY_BUTTON_DPAD_LEFT: return KEY_LEFT
+		JOY_BUTTON_DPAD_RIGHT: return KEY_RIGHT
+		JOY_BUTTON_DPAD_UP: return -1 if in_loop else KEY_UP
+		JOY_BUTTON_DPAD_DOWN: return -1 if in_loop else KEY_DOWN
+	return -1
+
+
+## A menu key from a key press or a gamepad button (A = Enter, B / Start = Esc, D-pad = arrows).
+func _menu_key(event: InputEvent) -> int:
+	if event is InputEventKey and event.pressed and not event.echo:
+		return event.physical_keycode
+	if event is InputEventJoypadButton and event.pressed:
+		return {JOY_BUTTON_DPAD_UP: KEY_UP, JOY_BUTTON_DPAD_DOWN: KEY_DOWN, JOY_BUTTON_DPAD_LEFT: KEY_LEFT,
+			JOY_BUTTON_DPAD_RIGHT: KEY_RIGHT, JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE,
+			JOY_BUTTON_START: KEY_ESCAPE}.get(event.button_index, -1)
+	return -1
+
+
+## The Esc menu rows: [id, label, enabled, note].
+func pause_items() -> Array:
+	var items: Array = [["resume", "Resume", true, ""], ["settings", "Settings", true, ""]]
+	if state == State.PLAYING:
+		var ok := not net.active or net.is_host
+		items.append(["restart", "Restart loop", ok, "" if ok else "host only"])
+	items.append(["title", "Leave to title", true, "leaves the online crew" if net.active else ""])
+	return items
+
+
+func open_pause() -> void:
+	pause_open = true
+	pause_sel = 0
+	tablet_up = false
+
+
+func _pause_input(event: InputEvent) -> void:
+	var items := pause_items()
+	pause_sel = clampi(pause_sel, 0, items.size() - 1)
+	match _menu_key(event):
+		KEY_W, KEY_UP:
+			pause_sel = posmod(pause_sel - 1, items.size())
+		KEY_S, KEY_DOWN:
+			pause_sel = posmod(pause_sel + 1, items.size())
+		KEY_ESCAPE:
+			pause_open = false
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if items[pause_sel][2]:
+				_pause_pick(items[pause_sel][0])
+
+
+func _pause_pick(id: String) -> void:
+	match id:
+		"resume":
+			pause_open = false
+		"settings":
+			settings_open = true
+			settings_sel = 0
+		"restart":
+			ask_confirm("RESTART THIS LOOP?", ("The whole crew goes back to the briefing." if net.active
+				else "Back to the briefing.") + " This loop's moves are thrown away.", "restart",
+				func() -> void:
+					pause_open = false
+					net.request("briefing"))
+		"title":
+			var body := "You'll leave the online crew." if net.active else "Your progress on this heist ends here."
+			var note: String = prog.walk_away_note(self)
+			if note != "":
+				body += "\n" + note
+			ask_confirm("LEAVE TO THE TITLE?", body, "leave", _leave_to_title)
+
+
+func _leave_to_title() -> void:
+	pause_open = false
+	lockpick = null
+	keypad_open = false
+	tablet_up = false
+	hud.title_sel = level_index
+	if net.active:
+		net.leave()
+		set_players(1)
+		title_msg = "You left the online game."
+	if state == State.PLAYING:
+		_show_briefing()
+	state = State.TITLE
+
+
+func ask_confirm(title: String, body: String, yes: String, action: Callable) -> void:
+	confirm = {"title": title, "body": body, "yes": yes, "do": action}
+
+
+func _confirm_input(event: InputEvent) -> void:
+	var k := _menu_key(event)
+	if k in [KEY_ENTER, KEY_KP_ENTER]:
+		var act: Callable = confirm["do"]
+		confirm = {}
+		act.call()
+	elif k == KEY_ESCAPE:
+		confirm = {}
+
+
+## [ ] / R: another heist (or this one again). Asks first if leaving settles something.
+func _switch_heist(i: int) -> void:
+	var go := func() -> void: net.request("level", level_arg(i))
+	var note: String = prog.walk_away_note(self)
+	if note == "":
+		go.call()
+	else:
+		ask_confirm("LEAVE THIS ATTEMPT?", note, "leave", go)
 
 
 # ---------------------------------------------------------------- views & cameras
@@ -1122,7 +1254,8 @@ func _process(delta: float) -> void:
 			v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED     # hidden under the film
 		return
 	var playing := state == State.PLAYING
-	var want_mouse := Input.MOUSE_MODE_CAPTURED if playing else Input.MOUSE_MODE_VISIBLE
+	var menu_up := pause_open or settings_open or not confirm.is_empty()
+	var want_mouse := Input.MOUSE_MODE_CAPTURED if playing and not menu_up else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != want_mouse and DisplayServer.window_is_focused() and not bot_driven:
 		Input.mouse_mode = want_mouse
 	_turn_input(delta)

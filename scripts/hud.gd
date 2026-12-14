@@ -57,7 +57,8 @@ func _process(delta: float) -> void:
 		_view_sig = sig
 		queue_redraw()
 	var st: String = game.state_name()
-	var animating: bool = Gfx.now() - game.fx_card_at < 0.4 or st == "TITLE" or st == "LOBBY" or settings_open()
+	var animating: bool = Gfx.now() - game.fx_card_at < 0.4 or st == "TITLE" or st == "LOBBY" or settings_open() \
+		or game.get("pause_open") == true
 	_slow_t -= delta
 	if _slow_t <= 0.0 or animating:
 		_slow_t = 1.0 / SLOW_HZ
@@ -130,6 +131,55 @@ func _draw_fast(t: float) -> void:
 	var since: float = t - game.fx_spotted_at
 	if since < 0.5:
 		ci.draw_rect(Rect2(0, 0, W, H), Color(1, 0.1, 0.1, 0.25 * (1.0 - since / 0.5)))
+	if st != "TITLE" and st != "LOBBY":
+		_draw_pause(t)
+	_draw_confirm(t)
+
+
+# ---------------------------------------------------------------- pause menu & confirm
+
+func _draw_pause(t: float) -> void:
+	if game.get("pause_open") != true or settings_open():
+		return
+	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.5))
+	var items: Array = game.pause_items()
+	var r := Rect2(W / 2.0 - 170, H / 2.0 - 40 - items.size() * 20, 340, 92 + items.size() * 40)
+	Gfx.rrect(ci, r, Color(0.035, 0.038, 0.045, 0.97), 8, Color(1, 1, 1, 0.1), 1)
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
+	ci.draw_string(Gfx.heading(), r.position + Vector2(24, 38), "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT)
+	var sub := "the loop keeps running online" if game.net.active and game.state_name() == "PLAYING" else ""
+	if sub != "":
+		ci.draw_string(Gfx.font(), Vector2(r.end.x - 24 - Gfx.text_w(Gfx.font(), sub, 11), r.position.y + 36), sub,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.GOLD, 0.8))
+	for i in items.size():
+		var it: Array = items[i]
+		var y: float = r.position.y + 74 + i * 40
+		var sel: bool = i == game.pause_sel
+		var row := Rect2(r.position.x + 12, y - 20, r.size.x - 24, 34)
+		if sel:
+			ci.draw_rect(row, Color(1, 1, 1, 0.07))
+			ci.draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
+		var col: Color = (Gfx.TEXT if sel else Gfx.TEXT_DIM) if it[2] else Color(Gfx.TEXT_DIM, 0.45)
+		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 16, y + 3), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
+		if it[3] != "":
+			ci.draw_string(Gfx.font(), Vector2(row.end.x - 14 - Gfx.text_w(Gfx.font(), it[3], 11), y + 2), it[3],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8))
+	_draw_keys(Vector2(r.position.x, r.end.y - 18), [["W / S", "select"], ["ENTER", "choose"], ["ESC", "resume"]], r.size.x)
+
+
+func _draw_confirm(t: float) -> void:
+	var cf = game.get("confirm")
+	if cf == null or cf.is_empty():
+		return
+	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.45))
+	var body: String = cf["body"]
+	var r := Rect2(W / 2.0 - 220, H / 2.0 - 90, 440, 180)
+	Gfx.rrect(ci, r, Color(0.035, 0.038, 0.045, 0.98), 8, Color(1, 1, 1, 0.1), 1)
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.DANGER)
+	Gfx.text_c(ci, Gfx.heading(), Vector2(r.get_center().x, r.position.y + 42), cf["title"], 19, Gfx.TEXT)
+	ci.draw_multiline_string(Gfx.font(), r.position + Vector2(30, 76), body, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 13,
+		-1, Gfx.TEXT_DIM)
+	_draw_keys(Vector2(r.position.x, r.end.y - 22), [["ENTER", cf["yes"]], ["ESC", "cancel"]], r.size.x)
 
 
 # ---------------------------------------------------------------- top bar
@@ -704,8 +754,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		Gfx.text_c(ci, Gfx.bold(), Vector2(cx, hy), "<  HEIST: %s  >" % String(lv["name"]).to_upper(), 13, Gfx.GOLD)
 	if game.lobby_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(cx, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
-	var keys: Array = [["A / D", "heist"], ["SPACE", "start"], ["ESC", "close lobby"]] if net.is_host \
-		else [["SPACE", "ready"], ["ESC", "leave"]]
+	var keys: Array = [["A / D", "heist"], ["ENTER", "start"], ["ESC", "close lobby"]] if net.is_host \
+		else [["ENTER", "ready"], ["ESC", "leave"]]
 	_draw_keys(Vector2(r.position.x, r.end.y - 14), keys, r.size.x)
 
 
@@ -830,7 +880,7 @@ func _draw_briefing(t: float) -> void:
 			game.level.crew_size, game.players.size()]
 	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 52, 12, -1, Gfx.TEXT_DIM)
 	var ky := r.end.y - 52
-	Gfx.key_hint(ci, Vector2(x, ky), "SPACE", "start loop", 12)
+	Gfx.key_hint(ci, Vector2(x, ky), "ENTER", "start loop", 12)
 	Gfx.key_hint(ci, Vector2(x + 180, ky), "BACKSPACE", "undo loop", 12)
 	Gfx.key_hint(ci, Vector2(x, ky + 28), "[ ]", "change heist", 12)
 	Gfx.key_hint(ci, Vector2(x + 180, ky + 28), "O", "settings", 12)
@@ -843,7 +893,7 @@ func _draw_failed(t: float) -> void:
 	if a == null and game.spotted_by == "police":
 		_draw_card(t, "BUSTED", Gfx.DANGER, "The police arrived at %s.\nOnce you take something valuable, you have %d seconds to get the loot out." % [
 			game.fmt_time(game.tick), int(game.level.def.get("police_seconds", Level.POLICE_SECONDS))],
-			[["SPACE", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]])
+			[["ENTER", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]])
 		return
 	var paradox: bool = a != null and a.is_ghost
 	var who: String = a.tag if a else "?"
@@ -853,7 +903,7 @@ func _draw_failed(t: float) -> void:
 	else:
 		body = "Player %s was caught by %s at %s.\nStay out of the light, or move while it looks away." % [a.player if a else "?", game.spotted_by, game.fmt_time(game.tick)]
 	_draw_card(t, "PARADOX" if paradox else "SPOTTED", Gfx.DANGER, body,
-		[["SPACE", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]])
+		[["ENTER", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]])
 
 
 func _draw_won(t: float) -> void:
@@ -874,7 +924,7 @@ func _draw_won(t: float) -> void:
 		"Escaped in loop %d  (par %d)" % [game.loop_no, game.par()], 14, Gfx.TEXT)
 	var keys: Array = [["R", "replay heist"], ["ESC", "menu"]]
 	if game.level_index < game.levels.size() - 1:
-		keys.push_front(["N", "next heist"])
+		keys.push_front(["ENTER", "next heist"])
 	_draw_keys(Vector2(r.position.x, r.end.y - 24), keys, r.size.x)
 
 
@@ -921,8 +971,8 @@ func _draw_title(t: float) -> void:
 		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 16, y + i * 32 + 3), items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Gfx.TEXT if sel else Gfx.TEXT_DIM)
 		ci.draw_string(Gfx.font(), Vector2(row.position.x + 170, y + i * 32 + 3), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-			Gfx.TEXT_DIM if sel else Color(Gfx.TEXT_DIM, 0.6))
-	_draw_keys(Vector2(0, 548), [["A / D", "choose heist"], ["W / S", "choose mode"], ["SPACE", "go"]], W)
+			Gfx.TEXT if sel else Color(Gfx.TEXT_DIM, 0.95))
+	_draw_keys(Vector2(0, 548), [["A / D", "choose heist"], ["W / S", "choose mode"], ["ENTER", "go"]], W)
 	if game.title_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 584), game.title_msg, 13, Gfx.DANGER)
 	else:
