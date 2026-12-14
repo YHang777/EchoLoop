@@ -1,6 +1,6 @@
 extends "res://tests/run_tests.gd"
 ## Playtest scenarios (metrics + screenshots). Not part of the regular test suite.
-## Run (GPU):      godot --path . --script res://tests/playtest/playtest.gd
+## Run (GPU):      godot --path . --script res://tests/playtest/playtest.gd -- --no-save
 ## Run (metrics):  godot --headless --path . --script res://tests/playtest/playtest.gd -- noshots
 
 const OUT := "res://tests/playtest/shots/"

@@ -1,6 +1,6 @@
 extends "res://tests/run_tests.gd"
 ## Watchable demo: bots play two heists in real time (you see Player A's view).
-## Run:  godot --path . --script res://tests/demo.gd
+## Run:  godot --path . --script res://tests/demo.gd -- --no-save
 ## Press V to switch first / third person while watching.
 
 var _sts: Array = []

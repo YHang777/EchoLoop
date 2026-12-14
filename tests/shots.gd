@@ -1,6 +1,6 @@
 extends "res://tests/run_tests.gd"
 ## Renders key screens to shots/*.png for visual review (needs a GPU, not headless).
-## Run:  godot --path . --script res://tests/shots.gd
+## Run:  godot --path . --script res://tests/shots.gd -- --no-save
 
 
 func _initialize() -> void:

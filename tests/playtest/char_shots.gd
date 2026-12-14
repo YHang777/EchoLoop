@@ -1,6 +1,6 @@
 extends "res://tests/playtest/playtest.gd"
 ## Character design review shots (render only, does not change game code).
-## Run: godot --path . --script res://tests/playtest/char_shots.gd
+## Run: godot --path . --script res://tests/playtest/char_shots.gd -- --no-save
 ## - c_cmp_*: first edition (git HEAD, left) vs refined (right): crew A, crew B, ghost, guard
 ## - c_line_*: refined line-up front / 3-4 / back / walk / moods, c_heads, c_guard_head
 ## - c_tp_*, c_fp_*: in-game third / first person (idle, walking, use, carrying, safe, dark)

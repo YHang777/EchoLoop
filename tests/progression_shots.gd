@@ -1,6 +1,6 @@
 extends "res://tests/run_tests.gd"
 ## Screenshots of the progression screens for visual review (needs a GPU, not headless).
-## Run:  godot --path . --script res://tests/progression_shots.gd     (writes shots/prog_*.png)
+## Run:  godot --path . --script res://tests/progression_shots.gd -- --no-save     (writes shots/prog_*.png)
 ## The real save file is backed up first and restored at the end.
 
 const SAVE := "user://echo_loop_save.cfg"

@@ -28,6 +28,7 @@ enum State { TITLE, LOBBY, BRIEFING, PLAYING, REWIND, FAILED, WON, OUT_OF_TURNS 
 
 var test_mode := false
 var bot_driven := false       # screenshots: visuals on, input off
+var persist_save := true      # false for tests, bots and `-- --no-save`: never write the save file
 var levels: Array = []
 var level_index := 0
 var level: Level
@@ -102,6 +103,7 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(Gfx.BG)
 	_setup_input()
 	levels = Levels.all()
+	persist_save = not (test_mode or bot_driven or "--no-save" in OS.get_cmdline_user_args())
 	if not test_mode:
 		_save.load(SAVE_PATH)
 		join_ip = String(_save.get_value("settings", "join_ip", "127.0.0.1"))
@@ -140,7 +142,7 @@ func _ready() -> void:
 	layer.add_child(hud)
 	prog = Progression.new()      # progression hook
 	prog.game = self
-	prog.persist = not test_mode
+	prog.persist = persist_save
 	prog.save_path = SAVE_PATH
 	prog.load_from(_save)
 	add_child(prog)
@@ -156,14 +158,19 @@ func _ready() -> void:
 			play_intro()
 
 
+## Writes the settings / stars save, unless this run must not touch the user's save.
+func _write_save() -> void:
+	if persist_save:
+		_save.save(SAVE_PATH)
+
+
 ## Plays the story cinematic over the title (local only; never during online play).
 func play_intro(quit_after := false) -> void:
 	if intro != null:
 		return
 	_intro_quit = quit_after
 	_save.set_value("progress", "intro_seen", true)
-	if not test_mode:
-		_save.save(SAVE_PATH)
+	_write_save()
 	if sfx:
 		sfx.music(false)
 	intro = Cinematic.new()
@@ -360,7 +367,7 @@ func _join() -> void:
 		lobby_msg = err
 		return
 	_save.set_value("settings", "join_ip", join_ip)
-	_save.save(SAVE_PATH)
+	_write_save()
 	lobby_msg = "Connecting to %s..." % join_ip
 	typing_ip = false
 
@@ -678,8 +685,7 @@ func _close_settings() -> void:
 	_save.set_value("settings", "invert_y", invert_y)
 	_save.set_value("settings", "fov", fov)
 	_save.set_value("settings", "guided_labels", guided_labels)
-	if not test_mode:
-		_save.save(SAVE_PATH)
+	_write_save()
 
 
 ## Keypad overlay: 0-9 type a digit, Backspace clears, Esc / E closes. Each digit goes
@@ -946,7 +952,7 @@ func _win() -> void:
 	message = "HEIST COMPLETE in loop %d (%d stars)" % [loop_no, last_stars]
 	if not test_mode and last_stars > best_stars(level_index):
 		_save.set_value("stars", str(level_index), last_stars)
-		_save.save(SAVE_PATH)
+		_write_save()
 	prog.on_result(self, "won")   # progression hook: payout
 
 

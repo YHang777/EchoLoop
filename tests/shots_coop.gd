@@ -1,6 +1,6 @@
 extends "res://tests/shots.gd"
 ## Screens of the co-op interactions, tells, fog and the planning tablet -> shots/coop_*.png
-## Run (needs a GPU, not headless):  godot --path . --script res://tests/shots_coop.gd
+## Run (needs a GPU, not headless):  godot --path . --script res://tests/shots_coop.gd -- --no-save
 
 
 func _fresh(n_players: int, idx := H4) -> void:

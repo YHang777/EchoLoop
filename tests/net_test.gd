@@ -43,7 +43,7 @@ func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	game.test_mode = true
 	root.add_child(game)
-	_run.call_deferred()
+	_net_main.call_deferred()
 
 
 func _bot(_v) -> int:
@@ -74,7 +74,7 @@ func _loops() -> Array:
 	return [[l3_a1, l3_b1, c1, d1], [[], [], l3_rob, d2]]
 
 
-func _run() -> void:
+func _net_main() -> void:
 	# 1. offline reference run
 	var wait := Net.DELAY if crew == 2 else Net.MAX_DELAY
 	var loops := _loops()
