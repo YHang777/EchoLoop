@@ -259,6 +259,19 @@ static func glow_mat(col: Color, energy := 2.0) -> StandardMaterial3D:
 	return _glow_cache[key]
 
 
+const NOTE_TEXT := Vector2(0.16, 0.15)   # m: the writable area of a 0.2 m sticky note
+
+
+## Shrinks a (non-billboard) label's pixel size so its text fits inside `box` metres.
+func _fit_label(l: Label3D, box: Vector2) -> void:
+	var lines := l.text.split("\n")
+	var w := 1.0
+	for line in lines:
+		w = maxf(w, l.font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x)
+	var h := l.font.get_height(l.font_size) * lines.size()
+	l.pixel_size = minf(l.pixel_size, minf(box.x / w, box.y / h))
+
+
 func _label(text: String, size: int, col: Color, parent: Node3D, pos: Vector3, billboard := true) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
@@ -1247,7 +1260,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			line = "Huh?"
 		elif fmod(_t + i * 3.0, 7.0) < 2.2:
 			line = GUARD_LINES[int((_t + i * 3.0) / 7.0) % GUARD_LINES.size()]
-		n["bubble"].text = line
+		n["bubble"].text = line if playing and not hide_all_actors else ""   # no world speech over menus
 
 	for i in _cams.size():
 		var c: Dictionary = level.cams[i]
@@ -1734,6 +1747,9 @@ func _build_coop() -> void:
 		var scrib := _label("~~ ~~~\n~~~ ~", 40, Color(0.2, 0.2, 0.25, 0.7) if inf["kind"] == "note" else Color(0.6, 0.8, 1.0, 0.5),
 			root, label_pos, false)
 		scrib.pixel_size = 0.0022
+		var is_note: bool = inf["kind"] == "note"
+		if is_note:
+			_fit_label(scrib, NOTE_TEXT)
 		var lt := _light(root, Vector3(0, 1.1, 0.25), screen_col, 0.7, 2.0)
 		lt.shadow_enabled = false
 		var info: Dictionary = inf
@@ -1744,7 +1760,11 @@ func _build_coop() -> void:
 			var txt := ""
 			for i in digits.size():
 				txt += (str(digits[i]) if i in info["digits"] else "-") + " "
-			l.text = txt.strip_edges()
+			txt = txt.strip_edges()
+			if is_note and txt != l.text:
+				l.text = txt
+				_fit_label(l, NOTE_TEXT)     # the digits stay on the paper
+			l.text = txt
 			l.visible = close
 			scrib.visible = not close)
 		_hint(self, c3(cell, 1.7), Color(0.6, 0.85, 1.0), func():
@@ -1820,11 +1840,24 @@ func _build_coop() -> void:
 		n.position = c3(v["cell"]) + Vector3(d.x, 0, d.y) * 1.0
 		n.rotation.y = atan2(float(d.x), float(d.y))
 		add_child(n)
-		var frame := _add(_box(Vector3(0.78, 0.5, 0.05)), Cute.toon(Color(0.42, 0.44, 0.48), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.32, 0.02))
-		frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_add(_box(Vector3(0.7, 0.42, 0.02)), Cute.pbr(Color(0.03, 0.03, 0.035), 0.9), n, Vector3(0, 1.32, 0.04))
-		for i in 5:
-			_add(_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), n, Vector3(0, 1.15 + i * 0.085, 0.055))
+		var hidden: bool = level.secrets.has(v["cell"])
+		var vent_y := 1.32
+		if hidden:
+			# a secret vent: a small grille low in the wainscot, flush and painted to match it
+			vent_y = 0.5
+			var wain: Color = theme["wain"]
+			var frame := _add(_box(Vector3(0.54, 0.32, 0.016)), Cute.toon(wain.darkened(0.12), Color.WHITE, 0.0, 0.3), n, Vector3(0, vent_y, 0.006))
+			frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_add(_box(Vector3(0.48, 0.26, 0.004)), Cute.pbr(wain.darkened(0.7), 0.95), n, Vector3(0, vent_y, 0.015))
+			for i in 4:
+				_add(_box(Vector3(0.46, 0.022, 0.012)), Cute.toon(wain.darkened(0.05), Color.WHITE, 0.0, 0.3), n,
+					Vector3(0, vent_y - 0.1 + i * 0.066, 0.018))
+		else:
+			var frame := _add(_box(Vector3(0.78, 0.5, 0.05)), Cute.toon(Color(0.42, 0.44, 0.48), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.32, 0.02))
+			frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_add(_box(Vector3(0.7, 0.42, 0.02)), Cute.pbr(Color(0.03, 0.03, 0.035), 0.9), n, Vector3(0, 1.32, 0.04))
+			for i in 5:
+				_add(_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), n, Vector3(0, 1.15 + i * 0.085, 0.055))
 		# the tell: a poster whose corner flaps in the draft
 		var poster := _add(_box(Vector3(0.5, 0.66, 0.008)), Cute.toon(Color(0.9, 0.55, 0.35), Color.WHITE, 0.0, 0.1), n, Vector3(0.75, 1.25, 0.02))
 		var txt := _label("HARBOUR\nREGATTA", 30, Color(0.2, 0.1, 0.05), n, Vector3(0.75, 1.32, 0.026), false)
@@ -1837,7 +1870,7 @@ func _build_coop() -> void:
 		var vd: Dictionary = v
 		_coop.append(func(_delta):
 			flap.rotation.y = -0.35 - 0.3 * sin(_t * 7.0) * (0.6 + 0.4 * sin(_t * 1.3)))
-		_draft(n.position + Vector3(d.x, 0, d.y) * 1.4 + Vector3(0, 1.2, 0), -Vector3(d.x, 0, d.y))
+		_draft(n.position + Vector3(d.x, 0, d.y) * 0.9 + Vector3(0, vent_y, 0), -Vector3(d.x, 0, d.y))
 		if level.secrets.has(v["cell"]):
 			_tells.append([v["front"], "hum", 0.0, v["cell"]])
 		_hint(self, n.position + Vector3(d.x, 0, d.y) * 0.4 + Vector3(0, 1.9, 0), Color(0.8, 0.9, 1.0), func():
@@ -1936,28 +1969,54 @@ func _make_secret_door(c: Vector2i, root: Node3D, slab: Node3D) -> Dictionary:
 	return {"cell": c, "slab": slab, "lock": false, "open": 0.0}
 
 
-## Dust motes drifting towards something: a draft nobody can explain.
+static var _mote_mat: StandardMaterial3D
+
+
+## Dust motes drifting towards something: a draft nobody can explain. A few soft, round,
+## additive specks that fade in and out (subtle: you notice them when you look).
 func _draft(pos: Vector3, toward: Vector3) -> void:
 	var p := CPUParticles3D.new()
-	p.amount = 16
-	p.lifetime = 2.4
-	p.preprocess = 2.4
+	p.amount = 6
+	p.lifetime = 3.0
+	p.preprocess = 3.0
 	p.position = pos
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(0.5, 0.55, 0.5)
+	p.emission_box_extents = Vector3(0.45, 0.35, 0.45)
 	p.direction = toward.normalized()
-	p.spread = 14.0
-	p.initial_velocity_min = 0.3
-	p.initial_velocity_max = 0.55
-	p.gravity = Vector3(0, 0.02, 0)
+	p.spread = 12.0
+	p.initial_velocity_min = 0.18
+	p.initial_velocity_max = 0.32
+	p.gravity = Vector3(0, 0.015, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.3
+	var ramp := Gradient.new()      # fade in, drift, fade out
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.7, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
+	p.color_ramp = ramp
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _mote_mat == null:
+		var dot := Gradient.new()
+		dot.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		dot.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+		var tex := GradientTexture2D.new()
+		tex.gradient = dot
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 32
+		tex.height = 32
+		_mote_mat = StandardMaterial3D.new()
+		_mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mote_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_mote_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_mote_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_mote_mat.vertex_color_use_as_albedo = true
+		_mote_mat.albedo_texture = tex
+		_mote_mat.albedo_color = Color(1.0, 0.95, 0.82, 0.35)
 	var q := QuadMesh.new()
-	q.size = Vector2(0.022, 0.022)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.albedo_color = Color(1.0, 0.97, 0.9, 0.55)
-	q.material = m
+	q.size = Vector2(0.035, 0.035)
+	q.material = _mote_mat
 	p.mesh = q
 	add_child(p)
 
