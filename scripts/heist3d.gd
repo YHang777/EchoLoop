@@ -168,6 +168,25 @@ var guided := false             # assist setting: show the explicit floating lab
 var viewer: Actor = null        # the local player's actor (per-viewer info: codes on monitors / notes)
 var _special := {}
 var _fan_tick := -1
+# --- briefing fog (render only, per viewer: the sim never sees it)
+var fog_overview := false       # set by the game in the briefing: unscouted cells are a dark plateau
+var _fog_mi: MultiMeshInstance3D
+var _fog_v := -1
+var _fogables: Array = []       # [Node3D, Callable -> Vector2i cell]: hidden in the overview while unscouted
+
+const FOG_SHADER := """
+shader_type spatial;
+render_mode unshaded;
+varying vec3 wpos;
+varying float top;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; top = step(0.5, NORMAL.y); }
+void fragment() {
+	vec3 c = vec3(0.018, 0.021, 0.032);
+	float hatch = step(0.86, fract((wpos.x + wpos.z) * 0.9));
+	c += vec3(0.02, 0.024, 0.036) * hatch * top;
+	ALBEDO = c;
+}
+"""
 const PLAY_AMBIENT := 0.25
 
 
@@ -318,6 +337,9 @@ func build(lv: Level) -> void:
 	_special.clear()
 	_conduits.clear(); _icon_mats.clear(); _door_lamps.clear(); _coop.clear(); _tells.clear(); _holds.clear()
 	_fan_tick = -1
+	_fog_mi = null
+	_fog_v = -1
+	_fogables.clear()
 	for c in level.exit_cells: _special[c] = true
 	for p in level.plates: _special[p["cell"]] = true
 	for b in level.buttons: _special[b["cell"]] = true
@@ -516,6 +538,8 @@ func _build_geometry() -> void:
 		var sign := _label("EXIT", 64, Color(0.6, 1.0, 0.7), self, c3(c, 1.75))
 		sign.fixed_size = false
 		sign.pixel_size = 0.009
+		var ec: Vector2i = c
+		_fogables.append([sign, func(): return ec])
 
 
 func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
@@ -848,8 +872,15 @@ func _build_objects() -> void:
 		_make_terminal(tc)
 	for g in level.guards:
 		_guards.append(_make_guard())
+		var gd: Dictionary = g
+		_fogables.append([_guards[-1]["root"], func(): return Level.cell_of(gd["pos"])])
 	for c in level.cams:
 		_cams.append(_make_camera(c))
+		var cc := Level.cell_of(c["pos"])
+		_fogables.append([_cams[-1]["sign"].get_parent(), func(): return cc])
+	for e in _items:
+		var itd: Dictionary = e["it"]
+		_fogables.append([e["node"], func(): return Level.cell_of(itd["pos"]), false])   # update() sets it every frame
 
 
 func _wire(a: Vector3, b: Vector3, mat: Material) -> void:
@@ -1224,6 +1255,47 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		_alarm_light.light_energy = 0.0
 	_update_fans()
 	_update_pings(pings)
+	_update_fog()
+
+
+## Briefing overview: everything the crew hasn't scouted (this attempt) is a dark, hatched
+## plateau over the map, and the guards, cameras and valuables under it are hidden.
+## Only the entry, the exit you came in through and what was seen in earlier loops show.
+func _update_fog() -> void:
+	var fog = game.fog if game != null else null
+	var on: bool = fog_overview and fog != null
+	if on and (_fog_mi == null or fog.version != _fog_v):
+		_fog_v = fog.version
+		var cells: Array = []
+		for y in level.h:
+			for x in level.w:
+				if not fog.is_seen(Vector2i(x, y)):
+					cells.append(Vector2i(x, y))
+		if _fog_mi == null:
+			_fog_mi = MultiMeshInstance3D.new()
+			_fog_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_fog_mi.material_override = _shader_mat(FOG_SHADER)
+			add_child(_fog_mi)
+		var hgt := WALL_H + 0.4
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _box(Vector3(2.02, hgt, 2.02))
+		mm.instance_count = cells.size()
+		for i in cells.size():
+			mm.set_instance_transform(i, Transform3D(Basis(), c3(cells[i], hgt / 2.0)))
+		_fog_mi.multimesh = mm
+	if _fog_mi != null:
+		_fog_mi.visible = on
+	for f in _fogables:
+		var n: Node3D = f[0]
+		if not is_instance_valid(n):
+			continue
+		var hide: bool = on and not fog.is_seen(f[1].call())
+		if hide:
+			n.visible = false
+		elif n.get_meta("fogged", false) and f.size() < 3:
+			n.visible = true
+		n.set_meta("fogged", hide)
 
 
 func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
@@ -1603,21 +1675,10 @@ func _build_coop() -> void:
 		root.rotation.y = atan2(float(dir.x), float(dir.y))
 		root.scale = Vector3.ONE * 0.8
 		add_child(root)
-		var wood := Cute.toon(Color(0.4, 0.28, 0.2), Color.WHITE, 0.0, 0.6)
-		var dark := Cute.toon(Color(0.12, 0.13, 0.16), Color.WHITE, 0.0, 0.5)
-		_add(_box(Vector3(1.1, 0.08, 0.6)), wood, root, Vector3(0, 0.72, 0))
-		for x in [-0.48, 0.48]:
-			_add(_box(Vector3(0.06, 0.72, 0.55)), wood, root, Vector3(x, 0.36, 0))
-		_add(_box(Vector3(0.62, 0.44, 0.06)), dark, root, Vector3(0, 1.02, -0.12))
-		var screen_col := Color(0.35, 0.6, 1.0) if inf["kind"] == "monitor" else Color(0.5, 0.55, 0.6)
-		_add(_box(Vector3(0.54, 0.36, 0.02)), glow_mat(screen_col.darkened(0.7), 0.5), root, Vector3(0, 1.02, -0.085))
-		var label_pos := Vector3(0, 1.03, -0.07)
-		if inf["kind"] == "note":
-			# a yellow sticky note stuck on the old monitor
-			var nt := _add(_box(Vector3(0.2, 0.2, 0.006)), Cute.toon(Color(1.0, 0.92, 0.35), Color.WHITE, 0.0, 0.1), root, Vector3(0.12, 0.98, -0.075))
-			nt.rotation.z = 0.12
-			label_pos = Vector3(0.12, 0.98, -0.07)
-		_add(_box(Vector3(0.4, 0.03, 0.16)), dark, root, Vector3(0, 0.78, 0.1))
+		var screen_col := Color(0.35, 0.6, 1.0) if inf["kind"] == "monitor" else Color(1.0, 0.85, 0.45)
+		# the monitor is a glowing screen on a steel security desk; the note is a yellow
+		# sticky pinned to a cork notice board (no desk, no screen): two different props
+		var label_pos := _make_security_desk(root, screen_col) if inf["kind"] == "monitor" else _make_cork_board(root)
 		var l := _label("", 56, Color(0.1, 0.1, 0.12) if inf["kind"] == "note" else Color(0.75, 0.9, 1.0), root, label_pos, false)
 		if inf["kind"] == "monitor":
 			l.outline_size = 8
@@ -1628,7 +1689,7 @@ func _build_coop() -> void:
 		var scrib := _label("~~ ~~~\n~~~ ~", 40, Color(0.2, 0.2, 0.25, 0.7) if inf["kind"] == "note" else Color(0.6, 0.8, 1.0, 0.5),
 			root, label_pos, false)
 		scrib.pixel_size = 0.0022
-		var lt := _light(root, Vector3(0, 1.1, 0.25), screen_col, 0.7, 2.0)
+		var lt := _light(root, Vector3(0, 1.1, 0.25), screen_col, 1.2 if inf["kind"] == "monitor" else 0.4, 2.0)
 		lt.shadow_enabled = false
 		var info: Dictionary = inf
 		var cell: Vector2i = inf["cell"]
@@ -1744,42 +1805,148 @@ func _build_coop() -> void:
 		_add(_box(Vector3(2.0, 0.04, 2.0)), duct_mat, self, c3(c, 1.29))
 		_add(_box(Vector3(2.0, 0.02, 2.0)), duct_mat, self, c3(c, 0.012))
 
-	# ---- dead-man's plate: hazard rim, a lamp that warns once it's armed
+	# ---- dead-man's plate: reads "always occupied", not "danger". Two painted footprints,
+	# a ring of hand-over arrows (step on as your crewmate steps off) and a DEAD-MAN
+	# pressure gauge on a post whose needle drains the moment the plate is empty.
 	for dm in level.deadmen:
 		var root := Node3D.new()
 		root.position = c3(dm["cell"])
 		add_child(root)
-		_add(Cute.cyl(0.82, 0.04), Cute.toon(Color(0.98, 0.78, 0.1), Color(0.06, 0.06, 0.06), 14.0, 0.5), root, Vector3(0, 0.02, 0))
-		var top := _add(Cute.cyl(0.62, 0.12), Cute.toon(Color(0.72, 0.18, 0.16), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.08, 0))
-		_icon(dm["ch"], top, Vector3(0, 0.065, 0), Vector3.ZERO, 0.3)
+		var ch_col := _ch_color(dm["ch"])
+		_add(Cute.cyl(0.84, 0.04), steel, root, Vector3(0, 0.02, 0))
+		var top := _add(Cute.cyl(0.66, 0.1), Cute.toon(Color(0.2, 0.42, 0.46), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.07, 0))
+		var paint := Cute.toon(Color(0.95, 0.96, 0.9), Color.WHITE, 0.0, 0.2)
+		for side in [-1.0, 1.0]:      # two footprints: someone always stands here
+			var foot := _add(Cute.cyl(0.1, 0.012), paint, top, Vector3(0.17 * side, 0.055, -0.02), Vector3(1.0, 1.0, 1.9))
+			foot.rotation.y = -0.08 * side
+			_add(Cute.cyl(0.085, 0.012), paint, top, Vector3(0.17 * side, 0.055, 0.25), Vector3(1.0, 1.0, 1.0))
+		var arrows := Node3D.new()      # the hand-over ring: two arrows chasing each other round the rim
+		arrows.position = Vector3(0, 0.13, 0)
+		root.add_child(arrows)
+		var amat := glow_mat(ch_col.lerp(Color.WHITE, 0.3), 1.2)
+		for half in 2:
+			for k in 7:
+				var a := half * PI + k * 0.36
+				var seg := _add(_box(Vector3(0.05, 0.02, 0.2)), amat, arrows, Vector3(cos(a), 0, sin(a)) * 0.56)
+				seg.rotation.y = -a
+			var ha := half * PI + 7 * 0.36
+			var head := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.0
+			cone.bottom_radius = 0.11
+			cone.height = 0.2
+			cone.radial_segments = 3
+			head.mesh = cone
+			head.material_override = amat
+			head.position = Vector3(cos(ha), 0, sin(ha)) * 0.56
+			head.rotation = Vector3(PI / 2, -ha + PI, 0)
+			arrows.add_child(head)
+		_icon(dm["ch"], top, Vector3(0, 0.056, -0.42), Vector3.ZERO, 0.16)
+		# the gauge
 		var post := Node3D.new()
-		post.position = Vector3(0.75, 0, -0.75)
+		post.position = Vector3(0.78, 0, 0.78)
+		post.rotation.y = -3.0 * PI / 4.0      # dial faces back across the plate
 		root.add_child(post)
-		_add(Cute.cyl(0.035, 1.0), steel, post, Vector3(0, 0.5, 0))
+		_add(Cute.cyl(0.035, 0.8), steel, post, Vector3(0, 0.4, 0))
+		var face := Node3D.new()
+		face.position = Vector3(0, 0.9, 0.0)
+		post.add_child(face)
+		var rim := _add(Cute.cyl(0.2, 0.06), brass, face, Vector3.ZERO)
+		rim.rotation.x = PI / 2
+		var dial := _add(Cute.cyl(0.17, 0.01), Cute.toon(Color(0.96, 0.95, 0.9), Color.WHITE, 0.0, 0.3), face, Vector3(0, 0, 0.032))
+		dial.rotation.x = PI / 2
+		for k in 5:                       # scale: red (empty) -> green (held)
+			var t := float(k) / 4.0
+			var tick := _add(_box(Vector3(0.025, 0.06, 0.01)), glow_mat(Gfx.DANGER.lerp(Gfx.GOOD, t), 1.0), face,
+				Vector3(cos(PI * (1.0 - t)) * 0.13, sin(PI * (1.0 - t)) * 0.13 - 0.02, 0.04))
+			tick.rotation.z = PI * (1.0 - t) - PI / 2
+		var needle := Node3D.new()
+		needle.position = Vector3(0, -0.02, 0.045)
+		face.add_child(needle)
+		_add(_box(Vector3(0.12, 0.016, 0.01)), Cute.toon(Color(0.1, 0.1, 0.12)), needle, Vector3(0.06, 0, 0))
+		_add(Cute.sphere(0.022), brass, face, Vector3(0, -0.02, 0.05))
+		var cap := _label("DEAD-MAN", 40, Color(0.15, 0.15, 0.18), face, Vector3(0, -0.09, 0.042), false)
+		cap.pixel_size = 0.0016
 		var lm := StandardMaterial3D.new()
 		lm.albedo_color = Color(0.1, 0.1, 0.1)
 		lm.emission_enabled = true
 		lm.emission = Gfx.GOLD
-		_add(Cute.sphere(0.1), lm, post, Vector3(0, 1.05, 0))
-		var lt := _light(post, Vector3(0, 1.05, 0), Gfx.DANGER, 0.0, 3.0)
+		_add(Cute.sphere(0.05), lm, face, Vector3(0, 0.25, 0))
+		var lt := _light(post, Vector3(0, 1.15, 0), Gfx.DANGER, 0.0, 3.0)
 		var dd: Dictionary = dm
+		var shown := [0.0]
 		_coop.append(func(delta):
 			var on: bool = lv.channels.get(dd["ch"], false)
-			top.position.y = lerpf(top.position.y, 0.035 if on else 0.08, delta * 20.0)
+			top.position.y = lerpf(top.position.y, 0.03 if on else 0.07, delta * 20.0)
+			arrows.rotation.y += delta * (1.6 if dd["armed"] and not dd["tripped"] else 0.35)
+			# pressure: full while someone stands on it, drains over the grace time when empty
+			var k := 0.0
+			if dd["tripped"]:
+				k = 0.0
+			elif on:
+				k = 1.0
+			elif dd["armed"]:
+				k = clampf(1.0 - float(lv.tick - int(dd["last_on"])) / maxf(float(dd["grace"]), 1.0), 0.0, 1.0)
+			shown[0] = move_toward(shown[0], k, delta * 6.0)
+			needle.rotation.z = PI * (1.0 - shown[0])
 			if dd["tripped"]:
 				var blink := fmod(_t, 0.5) < 0.25
 				lm.emission = Gfx.DANGER
 				lm.emission_energy_multiplier = 5.0 if blink else 0.3
 				lt.light_energy = 1.5 if blink else 0.0
 			elif dd["armed"]:
-				lm.emission = Gfx.GOLD
-				lm.emission_energy_multiplier = 3.0 + sin(_t * 9.0)
+				lm.emission = Gfx.GOOD if on else Gfx.GOLD
+				lm.emission_energy_multiplier = 2.5 if on else 4.0 + 2.0 * sin(_t * 18.0)
 				lt.light_energy = 0.0
 			else:
 				lm.emission = Color(0.5, 0.5, 0.5)
 				lm.emission_energy_multiplier = 0.2
 				lt.light_energy = 0.0)
-		_hint(self, c3(dm["cell"], 1.4), Gfx.DANGER, func(): return "TRIPPED" if dd["tripped"] else "DON'T LEAVE IT EMPTY")
+		_hint(self, c3(dm["cell"], 1.6), ch_col.lerp(Color.WHITE, 0.3), func():
+			return "TRIPPED" if dd["tripped"] else ("KEEP IT HELD: SWAP ON" if dd["armed"] else "STAND HERE (DEAD-MAN)"))
+
+
+## The monitor's prop: a grey steel security desk, a bright screen with a scan-line
+## glow, keyboard and a SECURITY plate. Returns where the digits go (on the screen).
+func _make_security_desk(root: Node3D, screen_col: Color) -> Vector3:
+	var metal := Cute.toon(Color(0.42, 0.45, 0.5), Color.WHITE, 0.0, 0.7)
+	var dark := Cute.toon(Color(0.1, 0.11, 0.14), Color.WHITE, 0.0, 0.5)
+	_add(_box(Vector3(1.2, 0.07, 0.62)), metal, root, Vector3(0, 0.72, 0))
+	_add(_box(Vector3(0.36, 0.68, 0.56)), metal, root, Vector3(-0.4, 0.36, 0))      # drawer pedestal
+	_add(_box(Vector3(0.05, 0.68, 0.56)), metal, root, Vector3(0.56, 0.36, 0))
+	for k in 3:
+		_add(_box(Vector3(0.2, 0.025, 0.01)), dark, root, Vector3(-0.4, 0.58 - k * 0.2, 0.285))
+	_add(_box(Vector3(0.66, 0.48, 0.07)), dark, root, Vector3(0, 1.04, -0.12))     # monitor housing
+	_add(_box(Vector3(0.08, 0.2, 0.08)), dark, root, Vector3(0, 0.82, -0.14))
+	_add(_box(Vector3(0.58, 0.4, 0.02)), glow_mat(screen_col.darkened(0.35), 1.6), root, Vector3(0, 1.04, -0.08))
+	for k in 4:   # scan lines
+		_add(_box(Vector3(0.56, 0.008, 0.004)), glow_mat(screen_col.lightened(0.3), 0.8), root, Vector3(0, 0.9 + k * 0.09, -0.068))
+	_add(_box(Vector3(0.44, 0.03, 0.16)), dark, root, Vector3(0, 0.77, 0.1))       # keyboard
+	var plate := _label("SECURITY", 40, Color(0.85, 0.9, 1.0), root, Vector3(0, 0.6, 0.315), false)
+	plate.pixel_size = 0.0022
+	_add(_box(Vector3(0.36, 0.08, 0.01)), Cute.toon(Color(0.15, 0.25, 0.55)), root, Vector3(0, 0.6, 0.31))
+	return Vector3(0, 1.05, -0.065)
+
+
+## The sticky note's prop: a cork notice board on two legs with a few pinned scraps and a
+## big yellow sticky note. Returns where the digits go (on the sticky).
+func _make_cork_board(root: Node3D) -> Vector3:
+	var wood := Cute.toon(Color(0.45, 0.3, 0.18), Color.WHITE, 0.0, 0.5)
+	var cork := Cute.toon(Color(0.72, 0.52, 0.32), Color.WHITE, 0.0, 0.1)
+	for x in [-0.5, 0.5]:
+		_add(_box(Vector3(0.06, 1.5, 0.06)), wood, root, Vector3(x, 0.75, -0.1))
+	_add(_box(Vector3(1.08, 0.78, 0.06)), wood, root, Vector3(0, 1.08, -0.1))
+	_add(_box(Vector3(0.98, 0.68, 0.02)), cork, root, Vector3(0, 1.08, -0.065))
+	var scraps := [[Vector3(-0.3, 1.24, -0.05), Color(0.95, 0.95, 0.97), 0.1], [Vector3(-0.28, 0.92, -0.05), Color(1.0, 0.7, 0.75), -0.15],
+		[Vector3(0.3, 1.31, -0.05), Color(0.7, 0.85, 1.0), 0.06]]
+	for sc in scraps:
+		var pc := _add(_box(Vector3(0.22, 0.17, 0.004)), Cute.toon(sc[1], Color.WHITE, 0.0, 0.1), root, sc[0])
+		pc.rotation.z = sc[2]
+		_add(Cute.sphere(0.018), glow_mat(Gfx.DANGER, 0.4), root, sc[0] + Vector3(0, 0.06, 0.008))
+	var nt := _add(_box(Vector3(0.56, 0.34, 0.006)), Cute.toon(Color(1.0, 0.9, 0.25), Color.WHITE, 0.0, 0.1), root, Vector3(0.12, 0.99, -0.048))
+	nt.rotation.z = 0.12      # same tilt as the digits written on it
+	_add(Cute.sphere(0.02), glow_mat(Color(0.2, 0.5, 1.0), 0.4), root, Vector3(0.1, 1.15, -0.04))
+	return Vector3(0.12, 0.98, -0.042)
 
 
 ## A switch set into a wall. As a secret ("hidden latch") it looks like a small brass wall
