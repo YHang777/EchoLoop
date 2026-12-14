@@ -161,6 +161,31 @@ func _build() -> void:
 	for f in [523, 659, 784]:
 		_note(b, 0.45, 1.1, f, f, "tri", 0.16, 0.01, 1.2)
 	_streams["win"] = _wav(b)
+	# co-op props
+	b = _buf(0.22); _noise(b, 0, 0.025, 0.5, 0.9, 0.9); _note(b, 0.02, 0.18, 240, 180, "tri", 0.45); _noise(b, 0.1, 0.03, 0.4, 0.9, 0.9)
+	_streams["keyturn"] = _wav(b)
+	b = _buf(0.09); _note(b, 0, 0.08, 1760, 1760, "square", 0.12, 0.002, 0.8); _streams["beep"] = _wav(b)
+	b = _buf(0.4); _note(b, 0, 0.1, 1175, 1175, "square", 0.13); _note(b, 0.1, 0.25, 1568, 1568, "square", 0.13)
+	_streams["code_ok"] = _wav(b)
+	b = _buf(0.45); _note(b, 0, 0.18, 220, 220, "square", 0.17, 0.002, 0.3); _note(b, 0.2, 0.22, 165, 165, "square", 0.17, 0.002, 0.3)
+	_streams["code_bad"] = _wav(b)
+	b = _buf(0.7); _noise(b, 0, 0.7, 0.25, 0.02, 0.06, 0.8); _note(b, 0, 0.7, 70, 110, "saw", 0.12, 0.05, 0.6)
+	_streams["creak"] = _wav(b)
+	b = _buf(0.35); _noise(b, 0, 0.06, 0.7, 0.6, 0.2); _note(b, 0, 0.3, 110, 55, "sine", 0.6, 0.002, 2.0)
+	_streams["clunk"] = _wav(b)
+	b = _buf(0.5); _noise(b, 0, 0.15, 0.3, 0.2, 0.1, 2.0); _noise(b, 0.25, 0.2, 0.35, 0.3, 0.1, 2.0); _note(b, 0, 0.45, 200, 420, "tri", 0.2, 0.02, 1.0)
+	_streams["climb"] = _wav(b)
+	b = _buf(0.25); _note(b, 0, 0.1, 660, 990, "sine", 0.35); _note(b, 0.08, 0.15, 990, 990, "sine", 0.25)
+	_streams["give"] = _wav(b)
+	b = _buf(0.04); _noise(b, 0, 0.012, 0.5, 0.95, 0.95, 4.0); _note(b, 0, 0.03, 2600, 2400, "sine", 0.2, 0.001, 4.0)
+	_streams["click"] = _wav(b)
+	b = _buf(0.3)
+	for i in 4:
+		_noise(b, i * 0.06, 0.03, 0.45, 0.85, 0.85, 3.0)
+	_streams["rattle"] = _wav(b)
+	b = _buf(1.2); _note(b, 0, 1.2, 58, 58, "sine", 0.35, 0.3, 0.4); _note(b, 0, 1.2, 116, 117, "sine", 0.12, 0.3, 0.4)
+	_noise(b, 0, 1.2, 0.08, 0.02, 0.02, 0.4)
+	_streams["hum"] = _wav(b)
 	_build_music()
 
 

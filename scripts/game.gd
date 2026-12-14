@@ -1392,10 +1392,10 @@ func objective(v: PlayerView) -> Dictionary:
 		if it["kind"] != "loot" or it["gone"]:
 			continue
 		if it["carrier"] == null:
-			return {"pos": Heist3D.p3(it["pos"], 1.0), "label": "LOOT", "col": Gfx.GOLD}
+			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "LOOT", "col": Gfx.GOLD}
 		var c: Vector2 = Level.center(level.exit_cells[0])
 		var mine: bool = it["carrier"] == v.actor
-		return {"pos": Heist3D.p3(c, 1.4), "label": "EXIT" if mine else "EXIT (with loot)", "col": Gfx.GOOD}
+		return {"pos": Heist3D.p3(c, 1.4), "p2": c, "label": "EXIT" if mine else "EXIT (with loot)", "col": Gfx.GOOD}
 	return {}
 
 

@@ -1150,6 +1150,7 @@ var alarm := false            # set by the game when someone is spotted
 var fog = null                # Fog: the tablet only draws what the crew has scouted (null = everything)
 var _door_vis := {}           # Vector2i -> 0..1 how open the door looks
 var _static: Node2D           # floor + walls, recorded once
+var _fog_v := -1              # fog version the static layer was recorded at
 
 
 func _ch_color(ch: int) -> Color:
@@ -1176,34 +1177,57 @@ func _draw() -> void:
 		_static.z_index = -1
 		_static.draw.connect(func(): _draw_floor_and_walls(_static))
 		add_child(_static)
+	if fog != null and fog.version != _fog_v:
+		_fog_v = fog.version
+		_static.queue_redraw()
 	_draw_wires(t)
 	_draw_exits(t)
 	for p in plates:
-		_draw_plate(p)
+		if _known(p["cell"]):
+			_draw_plate(p)
 	for b in buttons:
-		_draw_button(b)
+		if _known(b["cell"]):
+			_draw_button(b)
 	for l in levers:
-		_draw_lever(l)
+		if _known(l["cell"]):
+			_draw_lever(l)
 	for lz in lasers:
-		_draw_laser(lz, t)
+		if _known(lz["cell"]):
+			_draw_laser(lz, t)
 	for dr in doors:
-		_draw_door(dr["cell"], _ch_color(dr["ch"]), false)
+		if _known(dr["cell"]):
+			_draw_door(dr["cell"], _ch_color(dr["ch"]), false)
 	for lk in locks:
-		_draw_door(lk["cell"], Gfx.GOLD, true)
+		if _known(lk["cell"]):
+			_draw_door(lk["cell"], Gfx.GOLD, true)
+	_draw_coop(t)
 	for g in guards:
-		_draw_cone(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
-			Color(1, 0.25, 0.2, 0.30 if alarm else 0.16))
+		if _in_sight(cell_of(g["pos"])):
+			_draw_cone(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
+				Color(1, 0.25, 0.2, 0.30 if alarm else 0.16))
 	for c in cams:
-		if c["on"]:
+		if c["on"] and _known(cell_of(c["pos"])):
 			_draw_cone(c["pos"], c["angle"], c["fov"], c["range"], Color(1, 0.9, 0.3, 0.14))
 	for it in items:
-		if not it["gone"] and it["carrier"] == null:
+		if not it["gone"] and it["carrier"] == null and _known(cell_of(it["pos"])):
 			var bob := 0.0 if it["fly"] > 0.0 else sin(t * 2.5 + it["start"].x) * 1.5
 			Gfx.draw_item(self, it["pos"] + Vector2(0, bob), it["kind"], t)
 	for g in guards:
-		_draw_guard(g, t)
+		if _in_sight(cell_of(g["pos"])):
+			_draw_guard(g, t)
 	for c in cams:
-		_draw_camera(c, t)
+		if _known(cell_of(c["pos"])):
+			_draw_camera(c, t)
+
+
+## Tablet fog: scouted this attempt (and not a still-hidden secret)? No fog = all known.
+func _known(c: Vector2i) -> bool:
+	return fog == null or (fog.is_seen(c) and not fog.hidden(c))
+
+
+## Moving things (guards) only show where the crew can see them right now.
+func _in_sight(c: Vector2i) -> bool:
+	return fog == null or fog.is_visible(c)
 
 
 ## Static minimap layer (floor + walls): drawn once per level onto its own canvas item,
@@ -1213,6 +1237,8 @@ func _draw_floor_and_walls(ci: CanvasItem) -> void:
 	for y in h:
 		for x in w:
 			var r := Rect2(x * TILE, y * TILE, TILE, TILE)
+			if not _known(Vector2i(x, y)) and not (fog != null and fog.hidden(Vector2i(x, y)) and fog.is_seen(Vector2i(x, y))):
+				continue
 			match grid[y][x]:
 				FLOOR:
 					var shade := 0.0 if (x + y) % 2 == 0 else 0.012
@@ -1231,10 +1257,13 @@ func _draw_floor_and_walls(ci: CanvasItem) -> void:
 			if grid[y][x] != WALL and _is_wall(x, y - 1):
 				ci.draw_rect(Rect2(x * TILE, y * TILE, TILE, 7), Color(0, 0, 0, 0.28))
 				ci.draw_rect(Rect2(x * TILE, y * TILE + 7, TILE, 5), Color(0, 0, 0, 0.12))
-	# walls: top face + front face where the floor is in front
+	# walls: top face + front face where the floor is in front (an unfound secret door is wall)
 	for y in h:
 		for x in w:
-			if grid[y][x] != WALL:
+			var hid: bool = fog != null and fog.hidden(Vector2i(x, y))
+			if grid[y][x] != WALL and not hid:
+				continue
+			if fog != null and not fog.is_seen(Vector2i(x, y)) and not _seen_near(x, y):
 				continue
 			var r := Rect2(x * TILE, y * TILE, TILE, TILE)
 			var front := not _is_wall(x, y + 1) and y + 1 < h
@@ -1251,6 +1280,21 @@ func _draw_floor_and_walls(ci: CanvasItem) -> void:
 				ci.draw_line(r.position, r.position + Vector2(0, top.size.y), Color(hi, 0.6), 1.0)
 			if not _is_wall(x + 1, y):
 				ci.draw_line(r.position + Vector2(TILE - 1, 0), r.position + Vector2(TILE - 1, top.size.y), Color(0, 0, 0, 0.3), 1.0)
+	# crawl spaces: a dashed duct outline
+	for c in crawl:
+		if _known(c):
+			var r := Rect2(Vector2(c) * TILE, Vector2(TILE, TILE)).grow(-5)
+			ci.draw_rect(r, Color(0.3, 0.32, 0.38, 0.5))
+			for i in 4:
+				ci.draw_line(r.position + Vector2(0, 4 + i * 6), r.position + Vector2(r.size.x, 4 + i * 6), Color(0.55, 0.58, 0.66, 0.6), 1.0)
+
+
+## Walls are drawn once a neighbouring floor tile has been scouted (rays stop at walls).
+func _seen_near(x: int, y: int) -> bool:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		if fog.is_seen(Vector2i(x, y) + d):
+			return true
+	return false
 
 
 ## Faint wires from each switch to the things it controls, so cause -> effect is readable.
@@ -1274,6 +1318,8 @@ func _draw_wires(t: float) -> void:
 		for tg in targets:
 			if s[1] != tg[1]:
 				continue
+			if fog != null and not fog.link_known(s[0], tg[0]):
+				continue      # cause -> effect shows on the tablet once the crew has seen it work
 			var on: bool = channels.get(s[1], false)
 			var col := _ch_color(s[1])
 			var a := center(s[0])
@@ -1447,3 +1493,59 @@ func _draw_cone(eye: Vector2, ang: float, fov: float, rng: float, col: Color) ->
 	draw_line(eye, far[n], edge, 1.0)
 	for i in range(n):
 		draw_line(far[i], far[i + 1], Color(edge, edge.a * 0.6), 1.0)
+
+
+## The co-op props on the tablet: small symbols, so the plan reads at a glance.
+func _draw_coop(t: float) -> void:
+	var ink := Color(0.85, 0.88, 0.95)
+	for dk in dualkeys:
+		if not _known(dk["cell"]):
+			continue
+		var p := center(dk["cell"])
+		var col := _ch_color(dk["ch"])
+		Gfx.rrect(self, Rect2(p - Vector2(9, 9), Vector2(18, 18)), Color(0.12, 0.13, 0.17), 3, Color(col, 0.9), 1.5)
+		draw_circle(p + Vector2(-2, 0), 3.5, Gfx.GOOD if latched.has(dk["ch"]) else Gfx.GOLD)
+		draw_line(p + Vector2(1, 0), p + Vector2(7, 0), Gfx.GOLD, 2.0)
+	for kp in keypads:
+		if not _known(kp["cell"]):
+			continue
+		var p := center(kp["cell"])
+		Gfx.rrect(self, Rect2(p - Vector2(8, 10), Vector2(16, 20)), Color(0.12, 0.13, 0.17), 3, Color(_ch_color(kp["ch"]), 0.9), 1.5)
+		for i in 9:
+			draw_circle(p + Vector2(-4 + (i % 3) * 4, -4 + (i / 3) * 4), 1.1, Gfx.GOOD if kp["solved"] else ink)
+	for inf in infos:
+		if not _known(inf["cell"]):
+			continue
+		var p := center(inf["cell"])
+		var col := Color(0.35, 0.6, 1.0) if inf["kind"] == "monitor" else Color(1.0, 0.92, 0.35)
+		draw_rect(Rect2(p - Vector2(8, 6), Vector2(16, 12)), Color(col, 0.85))
+		draw_rect(Rect2(p - Vector2(8, 6), Vector2(16, 12)), Color(0, 0, 0, 0.5), false, 1.0)
+		Gfx.text_c(self, Gfx.bold(), p + Vector2(0, 4), "#", 10, Color(0.05, 0.05, 0.08))
+	for wh in wheels:
+		if not _known(wh["cell"]):
+			continue
+		var p := center(wh["cell"])
+		var col := _ch_color(wh["ch"])
+		draw_circle(p, 11, Color(0.35, 0.25, 0.15))
+		for i in 4:
+			draw_line(p, p + Vector2.from_angle(i * PI / 2) * 26, Color(0.6, 0.45, 0.25), 3.0)
+		var k: float = float(wh["progress"]) / maxf(float(wh["total"]), 1.0)
+		draw_arc(p, 14, -PI / 2, -PI / 2 + TAU * (1.0 if wh["done"] else k), 32, Gfx.GOOD if wh["done"] else col, 3.0)
+		Gfx.text_c(self, Gfx.bold(), p + Vector2(0, 4), "x%d" % wh["need"], 10, ink)
+	for v in vents:
+		if not _known(v["cell"]) and not (fog != null and fog.found.has(v["cell"])):
+			continue
+		if fog != null and fog.hidden(v["cell"]):
+			continue
+		var p := center(v["front"]) - Vector2(v["dir"]) * (TILE * 0.5)
+		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.4, 0.42, 0.48))
+		for i in 4:
+			draw_line(p + Vector2(-7, -6 + i * 4), p + Vector2(7, -6 + i * 4), Color(0.08, 0.08, 0.1), 1.5)
+	for dm in deadmen:
+		if not _known(dm["cell"]):
+			continue
+		var p := center(dm["cell"])
+		draw_circle(p, 12, Color(0.98, 0.78, 0.1))
+		draw_circle(p, 9, Color(0.7, 0.18, 0.16) if not channels.get(dm["ch"], false) else _ch_color(dm["ch"]))
+		if dm["tripped"]:
+			draw_arc(p, 15, 0, TAU, 24, Color(Gfx.DANGER, 0.5 + 0.5 * sin(t * 10.0)), 2.0)
