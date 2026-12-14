@@ -6,6 +6,12 @@ extends "res://tests/run_tests.gd"
 ##   4 players (or run tests/net4.ps1):
 ##     godot --headless --path . --script res://tests/net_test.gd -- host 4 [extra_ping_ms]
 ##     godot --headless --path . --script res://tests/net_test.gd -- join 4     (x3)
+##   Disconnect variant (tests/net4.ps1 -Drop): the last joiner gets "-- join 4 0 600" and
+##   leaves at tick 600 of loop 1; the others get "drop" as 4th arg. The rest can't match
+##   the offline run any more (the host picks the drop tick), so they must instead finish
+##   the heist with no desync and identical hashes (net4.ps1 compares them).
+##   Late-join variant (tests/net4.ps1 -Late): everyone gets "late" as 4th arg; A-C play
+##   loop 1, D connects mid-loop, is seated at the briefing and plays loop 2 with them.
 ## Every copy first plays the heist offline to record each player's exact inputs,
 ## then replays its own seat's inputs over the network. Lockstep must give the same
 ## result and the same world checksum as offline, on every PC.
@@ -16,6 +22,9 @@ extends "res://tests/run_tests.gd"
 var role := "host"
 var crew := 2
 var lag := 0.0             # host: extra pretend ping (ms), to exercise the adaptive input delay
+var drop_mode := false     # 4th arg: "drop" = someone will disconnect mid-loop; a number = I am that someone
+var quit_at := 0           # ... and disconnect at this tick of loop 1
+var late := false          # 4th arg "late": D joins between loop 1 and loop 2 (snapshot + seats command)
 var _recs: Array = []      # per loop: [frames per lane]
 
 
@@ -24,6 +33,10 @@ func _initialize() -> void:
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0
+	late = args.size() > 3 and args[3] == "late"
+	if args.size() > 3 and not late:
+		drop_mode = true
+		quit_at = int(args[3]) if args[3].is_valid_int() else 0
 	Engine.physics_ticks_per_second = 480     # run the (tick-based) sim 8x faster
 	Engine.max_physics_steps_per_frame = 16
 	game = load("res://scenes/main.tscn").instantiate()
@@ -55,6 +68,8 @@ func _loops() -> Array:
 	var c1 := [V(4, 3), V(4, 6), {"ping": 1}]
 	var d1 := [V(4, 6), V(3, 14)]
 	var d2 := [V(4, 9), {"ping": 1}, V(4, 2)]
+	if late:
+		return [[l3_a1, l3_b1, c1], [[], [], l3_rob, d2]]
 	return [[l3_a1, l3_b1, c1, d1], [[], [], l3_rob, d2]]
 
 
@@ -66,9 +81,10 @@ func _run() -> void:
 	for plans in loops:
 		for i in plans.size():
 			plans[i] = [{"until": float(wait) / 60.0}] + plans[i]
-	game.set_players(crew)
+	game.set_players(crew - 1 if late else crew)
 	game.load_level(2)
 	for plans in loops:
+		game.players = Gfx.SEATS.slice(0, plans.size())    # late: D joins for loop 2 (crew_size stays 3)
 		game.start_turn()
 		_play(plans)
 		var n: int = game.lives.size()
@@ -99,7 +115,7 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	if role == "host":
 		game.state = game.State.LOBBY
-		while game.net.seat_count() < crew and Time.get_ticks_msec() - t0 < 30000:
+		while game.net.seat_count() < (crew - 1 if late else crew) and Time.get_ticks_msec() - t0 < 30000:
 			await process_frame
 		# measure ping for a moment so the adaptive delay has data
 		var tp := Time.get_ticks_msec()
@@ -108,7 +124,7 @@ func _run() -> void:
 	else:
 		while not game.net.active and Time.get_ticks_msec() - t0 < 30000:
 			await process_frame
-	if (role == "host" and game.net.seat_count() < crew) or not game.net.active:
+	if (role == "host" and game.net.seat_count() < (crew - 1 if late else crew)) or not game.net.active:
 		print("NETFAIL no connection (%d seats)" % game.net.seat_count())
 		quit(1)
 		return
@@ -125,14 +141,24 @@ func _run() -> void:
 			print("  [%s] %s tick=%d epoch=%d delay=%d t=%d" % [role, now, game.tick, game.net.epoch, game.net.delay,
 				Time.get_ticks_msec() - t0])
 			last = now
-		if role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == 2:
+		if quit_at > 0 and st == "PLAYING" and game.loop_no == 1 and game.tick >= quit_at:
+			print("QUIT seat %s at tick %d" % [Gfx.SEATS[game.net.local_idx], game.tick])
+			game.net.leave()
+			quit(0)
+			return
+		var wait_late: bool = late and game.loop_no == 2 and game.players.size() < crew
+		if role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == 2 and not wait_late:
 			started = game.loop_no
 			game.net.request("start")
 		if st in ["WON", "FAILED", "OUT_OF_TURNS"] and game.level_index == 2 and game.net.epoch > 0:
 			break
 	var got := "%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()]
 	print("ONLINE  ", got, "  crew=", game.level.crew_size, "  desync=", game.net.desynced)
-	var ok: bool = got == want and not game.net.desynced and game.level.crew_size == crew
+	var ok: bool = got == want and not game.net.desynced and game.level.crew_size == (crew - 1 if late else crew)
+	if drop_mode:
+		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and game.ghosts.size() == crew
+		print("  [%s] after the drop: crew %s, ghosts %d, players %s" % [role, str(game.net.occupied()), game.ghosts.size(),
+			str(game.players)])
 	print("NET %s %s %s" % [role.to_upper(), Gfx.SEATS[game.net.local_idx], "PASS" if ok else "FAIL"])
 	# give the others a moment to finish (and the host to compare hashes) before we disconnect
 	var t1 := Time.get_ticks_msec()

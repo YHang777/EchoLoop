@@ -66,6 +66,16 @@ func _run_all() -> void:
 	], "CUFFED:A1")
 	_crew_tests()
 
+	# ---- 3 and 4 live players
+	_expect("L3 trio: lever + plates + robber, all live in one loop", 2, 3, [[l3_a1, l3_b1, l3_rob]], "WON")
+	var c1 := [V(4, 3), V(4, 6), {"ping": 1}]
+	var d1 := [V(4, 6), V(3, 14)]
+	_expect("L3 quad: A+B hold, C+D scout; then C robs past 3 ghosts", 2, 4, [
+		[l3_a1, l3_b1, c1, d1], [[], [], l3_rob, [V(4, 9), {"ping": 1}, V(4, 2)]],
+	], "WON")
+	_expect("L1 quad: hold, hold, rob, idle: one loop is enough with 4", 0, 4, [[l1_hold_p, l1_hold_q, l1_rob, []]], "WON")
+	_four_player_tests()
+
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -181,6 +191,66 @@ func _check_weight() -> void:
 		game.sim_tick([Actor.encode(1, 0, Actor.yaw_to_q(-PI / 2), false, false, false)])
 	_ok("corner nudge slides you through an off-centre doorway", a.position.y < Level.center(Vector2i(28, 12)).y - 16.0,
 		"(ended at %s)" % str(Level.cell_of(a.position)))
+
+
+## Seats C/D, crew size lock, ghost cap and the end-loop vote.
+func _four_player_tests() -> void:
+	for li in game.levels.size():
+		game.set_players(4)
+		game.load_level(li)
+		var cells := {}
+		var ok: bool = game.level.crew_size == 4
+		for p in Gfx.SEATS:
+			var c: Vector2i = Level.cell_of(game.level.spawns.get(p, Vector2(-99, -99)))
+			ok = ok and game.level.tile_at(c) == Level.FLOOR and not cells.has(c)
+			cells[c] = true
+		_ok("L%d: four distinct floor spawns, crew_size 4" % (li + 1), ok, str(cells.keys()))
+	var want := {1: 6, 2: 6, 3: 5, 4: 4}
+	var got := {}
+	for n in [1, 2, 3, 4]:
+		game.set_players(n)
+		game.load_level(0)
+		got[n] = game.max_loops()
+	_ok("max loops = min(level, 1 + 12 / crew)", got == want, str(got))
+	game.set_players(2)
+	game.load_level(2)
+	_ok("duo on an 8-loop level gets 7 loops (12 ghosts)", game.max_loops() == 7, "(%d)" % game.max_loops())
+	# ghost cap: 4 players, 4 loops of standing around -> 12 ghosts, then out of loops
+	game.set_players(4)
+	game.load_level(0)
+	var ghosts_seen := 0
+	for i in 4:
+		game.start_turn()
+		ghosts_seen = game.ghosts.size()
+		_play([], 60)
+		game.sim_tick([Actor.NEUTRAL | Actor.END, Actor.NEUTRAL | Actor.END, Actor.NEUTRAL | Actor.END, Actor.NEUTRAL | Actor.END])
+	_ok("4p: 12 ghosts in loop 4, then OUT OF LOOPS", ghosts_seen == 12 and game.state_name() == "OUT_OF_TURNS",
+		"(%d ghosts, %s)" % [ghosts_seen, game.state_name()])
+	# vote: every live player must be done; Enter again takes it back
+	var N := Actor.NEUTRAL
+	var E := Actor.NEUTRAL | Actor.END
+	game.set_players(3)
+	game.load_level(0)
+	game.start_turn()
+	game.sim_tick([E, E, N])
+	var after_two: String = game.state_name()
+	game.sim_tick([E, N, N])          # A changes their mind
+	game.sim_tick([N, N, E])
+	var after_undo: String = game.state_name()
+	game.sim_tick([E, N, N])
+	_ok("end-loop vote: 2/3 keeps playing, un-done blocks, 3/3 ends the loop",
+		after_two == "PLAYING" and after_undo == "PLAYING" and game.state_name() == "BRIEFING" and game.loop_no == 2,
+		"(%s, %s, %s loop %d)" % [after_two, after_undo, game.state_name(), game.loop_no])
+	# a disconnected (GONE) or cuffed player doesn't block the vote
+	game.start_turn()
+	game.sim_tick([N, N, N | Actor.GONE])
+	game.level.cuff(game.lives[1], "the test")
+	game.sim_tick([E, N, N | Actor.GONE])
+	_ok("vote skips a disconnected and a cuffed player", game.state_name() == "BRIEFING" and game.loop_no == 3,
+		"(%s loop %d)" % [game.state_name(), game.loop_no])
+	var rec: Dictionary = game.recordings[game.recordings.size() - 1]
+	_ok("a disconnected seat's ghost stands still (GONE is never recorded)",
+		rec["player"] == "C" and not (rec["frames"][0] & Actor.GONE) and (rec["frames"][0] >> 10) & 63 == (Actor.NEUTRAL >> 10) & 63)
 
 
 func _ok(name: String, cond: bool, info := "") -> void:

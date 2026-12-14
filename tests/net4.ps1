@@ -5,7 +5,9 @@
 #   input delay goes up (ceil(rtt / 16.7) + 2, clamped to 4..10 ticks).
 param(
     [string]$Godot = "godot_console.exe",
-    [int]$Lag = 100
+    [int]$Lag = 100,
+    [switch]$Drop,     # seat D disconnects at tick 600 of loop 1; A-C must stay in sync and finish
+    [switch]$Late      # seat D connects during loop 1, is seated at the briefing and plays loop 2
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -24,24 +26,35 @@ function Start-Copy([string]$name, [string[]]$extra) {
 }
 
 $procs = @()
-$procs += Start-Copy "host" @("host", "4", "$Lag")
+$tail = if ($Drop) { @("drop") } elseif ($Late) { @("late") } else { @() }
+$procs += Start-Copy "host" (@("host", "4", "$Lag") + $tail)
 Start-Sleep -Seconds 2
 foreach ($i in 1..3) {
-    $procs += Start-Copy "join$i" @("join", "4")
+    $mine = if ($Drop -and $i -eq 3) { @("600") } else { $tail }
+    $procs += Start-Copy "join$i" (@("join", "4", "0") + $mine)
     Start-Sleep -Milliseconds 400
+    if ($Late -and $i -eq 2) { Start-Sleep -Seconds 7 }    # D arrives while loop 1 is running
 }
 $procs | Wait-Process -Timeout 300 -ErrorAction SilentlyContinue
 $procs | Where-Object { -not $_.HasExited } | Stop-Process -Force
 
 $pass = 0
+$finals = @()
 foreach ($name in @("host", "join1", "join2", "join3")) {
-    $lines = Get-Content (Join-Path $logs "$name.txt") | Where-Object { $_ -match "^(OFFLINE|ONLINE|NET )|seat |PLAYING" }
+    $lines = Get-Content (Join-Path $logs "$name.txt") | Where-Object { $_ -match "^(OFFLINE|ONLINE|NET |QUIT)|seat |PLAYING|after the drop" }
     Write-Output "== $name"
     $lines | ForEach-Object { Write-Output "   $_" }
-    if ($lines -match "^NET .* PASS$") { $pass++ }
+    if ($lines -match "^NET .* PASS$") { $pass++; $finals += ($lines -match "^ONLINE") -replace "  desync.*", "" }
+    if ($Drop -and ($lines -match "^QUIT")) { $pass++ }
+}
+if ($Drop -and ($finals | Select-Object -Unique).Count -ne 1) {
+    Write-Output "NET4 FAIL: the remaining copies ended differently"
+    exit 1
 }
 if ($pass -eq 4) {
-    Write-Output "NET4 PASS (4/4 copies match the offline run)"
+    if ($Drop) { Write-Output "NET4 DROP PASS (D left mid-loop; A-C finished in sync: $($finals[0]))" }
+    elseif ($Late) { Write-Output "NET4 LATE PASS (D joined between loops; 4/4 copies match the offline run)" }
+    else { Write-Output "NET4 PASS (4/4 copies match the offline run)" }
     exit 0
 }
 Write-Output "NET4 FAIL ($pass/4 passed; logs in $logs)"

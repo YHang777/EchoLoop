@@ -599,7 +599,7 @@ func _draw_briefing(t: float) -> void:
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(Gfx.GOLD, e))
 	var x := r.position.x + 26
 	var y := r.position.y + 36
-	var mode := "SOLO"
+	var mode := "SOLO" if game.is_solo() else "CREW OF %d" % game.players.size()
 	if game.net.active:
 		mode = "ONLINE  ·  YOU ARE %s" % Gfx.SEATS[game.net.local_idx]
 	ci.draw_string(Gfx.font(), Vector2(x, y), "HEIST %d   ·   LOOP %d OF %d   ·   %s" % [game.level_index + 1, game.loop_no,
@@ -641,6 +641,9 @@ func _draw_briefing(t: float) -> void:
 		if game.ghosts.is_empty() else "Echoes replay their last run exactly (routes on the map). They can't react, so plan around them."
 	if game.is_solo() and game.ghosts.is_empty():
 		expl = "Play a loop. When it ends, the level rewinds and your echo repeats everything you did, so next loop you have help."
+	if game.players.size() != game.level.crew_size:
+		expl = "The crew changed since this heist started (planned for %d). Press R to restart it for %d players." % [
+			game.level.crew_size, game.players.size()]
 	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 52, 12, -1, Gfx.TEXT_DIM)
 	var ky := r.end.y - 52
 	Gfx.key_hint(ci, Vector2(x, ky), "SPACE", "start loop", 12)
