@@ -1196,11 +1196,56 @@ func _fit_tablet() -> void:
 
 func _overhead_xform() -> Transform3D:
 	var c := heist.center3()
+	if state == State.BRIEFING:
+		return _briefing_xform()
 	var zoom := maxf(1.0, maxf(level.w / 32.0, level.h / 17.0) * 0.92)   # bigger maps: pull back
-	# with the briefing sidebar on the left, frame the map in the right part of the screen
-	var shift := Vector3(-17 * zoom, 0, 0) if state == State.BRIEFING else Vector3.ZERO
-	var t := Transform3D(Basis(), c + shift + Vector3(0, 38 * zoom, 24 * zoom))
-	return t.looking_at(c + shift + Vector3(0, 0, 2.0), Vector3.UP)
+	var t := Transform3D(Basis(), c + Vector3(0, 38 * zoom, 24 * zoom))
+	return t.looking_at(c + Vector3(0, 0, 2.0), Vector3.UP)
+
+
+## The briefing overview: the whole map fitted into the free area to the right of the
+## briefing card and above the LOADOUT card (any map size, any view aspect).
+func _briefing_xform() -> Transform3D:
+	var c := heist.center3()
+	var aspect := 16.0 / 9.0
+	var vfov := fov
+	for v in views:
+		if v.active:
+			aspect = v.rect.size.x / maxf(v.rect.size.y, 1.0)
+			vfov = v.cam.fov
+			break
+	# free area, in 0..1 of the view (HUD: briefing card ends at x 414 of 1152; loadout card
+	# top at 598 - 108 - 22 * crew rows of 648; timeline below)
+	var bottom := 0.86
+	if level.gear != null:
+		bottom = (598.0 - 108.0 - 22.0 * mini(players.size(), 3) - 14.0) / 648.0
+	var goal := Rect2(Vector2(436.0 / 1152.0, 74.0 / 648.0), Vector2.ZERO)
+	goal.end = Vector2(1.0 - 20.0 / 1152.0, bottom)
+	var basis := Transform3D().looking_at(Vector3(0, -38, -24), Vector3.UP).basis
+	var fwd := -basis.z
+	var tan_v := tan(deg_to_rad(vfov) * 0.5)
+	var tan_h := tan_v * aspect
+	var corners: Array[Vector3] = []
+	for y in [0.0, Heist3D.WALL_H]:
+		for x in [0.0, level.w * 2.0]:
+			for z in [0.0, level.h * 2.0]:
+				corners.append(Vector3(x, y, z))
+	var pos := c - fwd * 40.0
+	for it in 16:
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for q in corners:
+			var l: Vector3 = (q - pos) * basis      # into camera space (basis is orthonormal)
+			var depth := maxf(-l.z, 0.1)
+			var uv := Vector2(0.5 + 0.5 * l.x / (depth * tan_h), 0.5 - 0.5 * l.y / (depth * tan_v))
+			lo = lo.min(uv)
+			hi = hi.max(uv)
+		var d := (c - pos).dot(fwd)
+		var k := maxf((hi.x - lo.x) / goal.size.x, (hi.y - lo.y) / goal.size.y)
+		var off := (lo + hi) * 0.5 - goal.get_center()
+		pos += basis.x * (off.x * 2.0 * d * tan_h) - basis.y * (off.y * 2.0 * d * tan_v)
+		pos -= fwd * (d * (k - 1.0))
+	return Transform3D(basis, pos)
 
 
 ## Head bob and footsteps, driven by distance actually walked (render-only).
@@ -1309,6 +1354,7 @@ func _update_cameras(delta: float) -> void:
 				v.cam.global_transform = fpx
 				v.cam_xform = fpx
 		else:
+			v.cam.fov = fov
 			v.cam_xform = v.cam_xform.interpolate_with(target, 1.0 - exp(-delta * smooth))
 			v.cam.global_transform = v.cam_xform
 		var since := now - fx_spotted_at
