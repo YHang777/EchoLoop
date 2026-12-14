@@ -20,8 +20,8 @@ const PAD_LOOK := 3.2
 const L_SELF := {"A": 2, "B": 4}     # your own body: hidden from your first-person camera
 const L_ARMS := {"A": 8, "B": 16}    # your arms + held item: only in your camera
 const ALL_LAYERS := 0xFFFFF
-const MINIMAP_PX := Vector2(432, 230)
-const MINIMAP_HZ := 20.0
+const MINIMAP_PX := Vector2(880, 500)   # the planning tablet's map texture (fits any map size)
+const MINIMAP_HZ := 12.0
 
 enum State { TITLE, LOBBY, BRIEFING, PLAYING, REWIND, FAILED, WON, OUT_OF_TURNS }
 
@@ -78,6 +78,13 @@ var _save := ConfigFile.new()
 var _minimap_t := 0.0
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
 var _intro_quit := false
+var fog := Fog.new()           # tablet fog of war: remembered for the attempt (visual only)
+var level_seed := 0            # seed of the current attempt (keypad codes, variants): sent with "level"
+var guided_labels := false     # assist: explicit floating labels + text prompts (settings, saved)
+var keypad_open := false       # local keypad overlay (digits go into the sim as input bits)
+var keypad_typed := ""         # what this player has typed on the overlay (display only)
+var _digit_queue: Array = []   # one digit per input frame
+var tablet_up := false         # local player holds Tab (render; the sim sees the TABLET bit)
 
 # visual timestamps
 var fx_spotted_at := -10.0
@@ -95,6 +102,7 @@ func _ready() -> void:
 		look_sens = float(_save.get_value("settings", "sensitivity", 1.0))
 		invert_y = bool(_save.get_value("settings", "invert_y", false))
 		fov = float(_save.get_value("settings", "fov", 68.0))
+		guided_labels = bool(_save.get_value("settings", "guided_labels", false))
 	net = Net.new()
 	net.name = "Net"
 	net.game = self
@@ -110,7 +118,6 @@ func _ready() -> void:
 	minimap_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	minimap_vp.disable_3d = true
 	add_child(minimap_vp)
-	minimap_vp.canvas_transform = Transform2D().scaled(Vector2.ONE * MINIMAP_PX.x / 1024.0)
 	heist = Heist3D.new()
 	heist.game = self
 	add_child(heist)
@@ -187,9 +194,10 @@ func _make_view(i: int) -> PlayerView:
 func _setup_input() -> void:
 	var keys := {
 		"p1_up": [KEY_W, KEY_UP], "p1_down": [KEY_S, KEY_DOWN], "p1_left": [KEY_A, KEY_LEFT], "p1_right": [KEY_D, KEY_RIGHT],
-		"p1_use": [KEY_E], "p1_throw": [KEY_F], "p1_ping": [KEY_Q], "p1_sprint": [KEY_SHIFT],
+		"p1_use": [KEY_E], "p1_throw": [KEY_F], "p1_ping": [KEY_Q], "p1_sprint": [KEY_SHIFT], "p1_tablet": [KEY_TAB],
 	}
-	var pad := {"p1_use": JOY_BUTTON_A, "p1_throw": JOY_BUTTON_X, "p1_ping": JOY_BUTTON_Y, "p1_sprint": JOY_BUTTON_LEFT_STICK}
+	var pad := {"p1_use": JOY_BUTTON_A, "p1_throw": JOY_BUTTON_X, "p1_ping": JOY_BUTTON_Y, "p1_sprint": JOY_BUTTON_LEFT_STICK,
+		"p1_tablet": JOY_BUTTON_BACK}
 	for act in keys:
 		if InputMap.has_action(act):
 			continue
@@ -220,7 +228,8 @@ func run_cmd(cmd: String, arg: int) -> void:
 	match cmd:
 		"level":
 			set_players(2 if net.active else players.size())
-			load_level(arg)
+			level_seed = arg >> 8           # the attempt's seed rides along with the level index
+			load_level(arg & 255)
 		"start":
 			start_turn()
 		"undo":
@@ -229,10 +238,15 @@ func run_cmd(cmd: String, arg: int) -> void:
 			_show_briefing()
 
 
+## "level" command argument: level index + a fresh seed for the attempt (restart = new codes).
+func level_arg(i: int) -> int:
+	return (i & 255) | ((randi() % 32768) << 8)
+
+
 func _on_net_joined() -> void:
 	lobby_msg = "Connected!" if net.is_host else "Connected! Waiting for the host to pick a heist..."
 	if net.is_host:
-		net.request("level", hud.title_sel)
+		net.request("level", level_arg(hud.title_sel))
 
 
 func _on_net_left(reason: String) -> void:
@@ -290,7 +304,12 @@ func load_level(i: int) -> void:
 		level.free()
 	level = Level.new()
 	minimap_vp.add_child(level)
+	level.crew_size = clampi(players.size(), 1, 4)
+	level.level_seed = level_seed
 	level.load_level(levels[level_index])
+	fog.setup(level)
+	level.fog = fog
+	_fit_tablet()
 	heist.build(level)
 	overlay = Node2D.new()
 	level.add_child(overlay)
@@ -333,6 +352,7 @@ func _prepare_loop() -> void:
 		views[i].yaw = 0.0
 		views[i].pitch = -0.08
 	heist.rebuild_paths(recordings)
+	fog.reveal(ghosts + lives)
 
 
 static func ghost_tag(rec: Dictionary) -> String:
@@ -365,6 +385,8 @@ func start_turn() -> void:
 	if net.active:
 		net.begin_loop()
 	lockpick = null
+	keypad_open = false
+	_digit_queue.clear()
 	_pending_bits = 0
 	state = State.PLAYING
 	last_event = ""
@@ -445,6 +467,8 @@ func _local_frame() -> int:
 	var f: int = input_override.call(v) if input_override.is_valid() else _read_input(v)
 	f |= _pending_bits
 	_pending_bits = 0
+	if not _digit_queue.is_empty():
+		f = (f & ~Actor.DIGIT_MASK) | Actor.digit_bits(_digit_queue.pop_front())
 	return f
 
 
@@ -460,7 +484,10 @@ func _read_input(v: PlayerView) -> int:
 	var yaw_q := Actor.yaw_to_q(v.yaw)
 	if v.actor != null and v.actor.cuffed:
 		lockpick = null
-	if lockpick != null:
+	if v.actor != null and v.actor.cuffed:
+		keypad_open = false
+	tablet_up = Input.is_action_pressed("p1_tablet") and not keypad_open and lockpick == null
+	if lockpick != null or keypad_open:
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # hands busy: stand still
 	var fwd := (int(Input.is_action_pressed("p1_up")) - int(Input.is_action_pressed("p1_down"))) * Actor.AXIS
 	var strafe := (int(Input.is_action_pressed("p1_right")) - int(Input.is_action_pressed("p1_left"))) * Actor.AXIS
@@ -472,12 +499,22 @@ func _read_input(v: PlayerView) -> int:
 		fwd -= roundi(s.y * Actor.AXIS)
 		strafe += roundi(s.x * Actor.AXIS)
 	var use := Input.is_action_just_pressed("p1_use")
-	if use and interact_prompt(v) == "crack the safe":
+	var prompt := interact_prompt(v) if use and not tablet_up else ""
+	if prompt == "crack the safe":
 		lockpick = Lockpick.new()      # the safe needs the lock-picking puzzle, not a plain E
 		use = false
+	elif prompt == "use the keypad":
+		keypad_open = true             # digits are typed on the overlay and sent as input bits
+		keypad_typed = ""
+		use = false
 	var sprint := Input.is_action_pressed("p1_sprint") or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5
-	return Actor.encode_axes(fwd, strafe, yaw_q, use, Input.is_action_just_pressed("p1_throw"),
+	var f := Actor.encode_axes(fwd, strafe, yaw_q, use, Input.is_action_just_pressed("p1_throw"),
 		Input.is_action_just_pressed("p1_ping"), sprint)
+	if Input.is_action_pressed("p1_use"):
+		f |= Actor.USE_HELD
+	if tablet_up:
+		f |= Actor.TABLET
+	return f
 
 
 ## Gamepad look for the local player. Runs every frame for smoothness.
@@ -498,7 +535,7 @@ func _clamp_pitch(p: float) -> float:
 
 # ---------------------------------------------------------------- settings
 
-const SETTINGS_ROWS := ["Look sensitivity", "Invert Y", "Field of view", "Done"]
+const SETTINGS_ROWS := ["Look sensitivity", "Invert Y", "Field of view", "Guided labels", "Done"]
 
 
 func settings_value(i: int) -> String:
@@ -506,6 +543,7 @@ func settings_value(i: int) -> String:
 		0: return "%.1fx" % look_sens
 		1: return "On" if invert_y else "Off"
 		2: return "%d°" % roundi(fov)
+		3: return "On" if guided_labels else "Off"
 	return ""
 
 
@@ -527,7 +565,7 @@ func _settings_input(event: InputEvent) -> void:
 		KEY_ESCAPE, KEY_O:
 			_close_settings()
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			if settings_sel == 3:
+			if settings_sel == SETTINGS_ROWS.size() - 1:
 				_close_settings()
 			else:
 				dir = 1
@@ -536,6 +574,7 @@ func _settings_input(event: InputEvent) -> void:
 			0: look_sens = clampf(snappedf(look_sens + 0.1 * dir, 0.1), 0.2, 3.0)
 			1: invert_y = not invert_y
 			2: fov = clampf(fov + 2.0 * dir, 56.0, 90.0)
+			3: guided_labels = not guided_labels
 
 
 func _close_settings() -> void:
@@ -543,8 +582,41 @@ func _close_settings() -> void:
 	_save.set_value("settings", "sensitivity", look_sens)
 	_save.set_value("settings", "invert_y", invert_y)
 	_save.set_value("settings", "fov", fov)
+	_save.set_value("settings", "guided_labels", guided_labels)
 	if not test_mode:
 		_save.save(SAVE_PATH)
+
+
+## Keypad overlay: 0-9 type a digit, Backspace clears, Esc / E closes. Each digit goes
+## into the simulation as input bits on the next frames, so ghosts re-type it exactly.
+func _keypad_key(k: int) -> void:
+	var d := -1
+	if k >= KEY_0 and k <= KEY_9:
+		d = k - KEY_0
+	elif k >= KEY_KP_0 and k <= KEY_KP_9:
+		d = k - KEY_KP_0
+	if d >= 0:
+		_digit_queue.append(d)
+		keypad_typed += str(d)
+		_play("beep", -6.0, 1.0 + d * 0.03)
+		var kp := _keypad_near()
+		if not kp.is_empty() and keypad_typed.length() >= int(kp["len"]):
+			keypad_typed = ""
+	elif k == KEY_BACKSPACE:
+		_digit_queue.append(Actor.DIGIT_CLEAR)
+		keypad_typed = ""
+	elif k in [KEY_ESCAPE, KEY_E, KEY_TAB]:
+		keypad_open = false
+
+
+func _keypad_near() -> Dictionary:
+	var a: Actor = local_view().actor
+	if a == null:
+		return {}
+	for kp in level.keypads:
+		if a.position.distance_to(Level.center(kp["cell"])) <= 1.4 * Level.TILE:
+			return kp
+	return {}
 
 
 func _lockpick_press() -> void:
@@ -586,6 +658,8 @@ func sim_tick(inputs: Array) -> void:
 		_apply(lives[i], f)
 		cur[i]["path"].append(lives[i].position)
 	var seen := level.step(ghosts + lives)
+	if tick % 6 == 0:
+		fog.reveal(ghosts + lives)     # visual only: the tablet's scouted map
 	for e in level.take_events():
 		if " got cuffed by " in e:
 			caught_log.append(e.get_slice(" ", 0))
@@ -616,7 +690,7 @@ func world_hash() -> int:
 		h = (h * 31 + int(a.position.y * 8.0)) % 1000000007
 	for it in level.items:
 		h = (h * 31 + int(it["pos"].x) + int(it["gone"]) * 7) % 1000000007
-	return h
+	return level.hash_into(h)
 
 
 func _dist_to_lives(p: Vector2) -> float:
@@ -653,6 +727,11 @@ func _apply(a: Actor, f: int) -> void:
 		did = level.interact(a)
 	if f & Actor.CRACK:
 		did = level.crack(a)
+	var digit := Actor.digit_of(f)
+	if digit >= 0:
+		var k := level.keypad_input(a, digit)
+		if k != "":
+			did = k
 	if f & Actor.THROW:
 		var t := level.throw(a)
 		if t != "":
@@ -669,6 +748,7 @@ func _apply(a: Actor, f: int) -> void:
 func _fail(seen: Dictionary) -> void:
 	state = State.FAILED
 	lockpick = null
+	keypad_open = false
 	spotted_actor = seen["actor"]
 	spotted_by = seen["by"]
 	level.alarm = true
@@ -688,6 +768,7 @@ func _fail(seen: Dictionary) -> void:
 
 func _end_loop() -> void:
 	lockpick = null
+	keypad_open = false
 	for i in lives.size():
 		recordings.append({"player": players[i], "loop": loop_no, "frames": cur[i]["frames"],
 			"path": cur[i]["path"], "marks": cur[i]["marks"]})
@@ -727,6 +808,7 @@ func _rewind_step() -> void:
 func _win() -> void:
 	state = State.WON
 	lockpick = null
+	keypad_open = false
 	fx_card_at = Gfx.now()
 	_play("win")
 	var p := par()
@@ -755,6 +837,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if lockpick != null and event.button_index == MOUSE_BUTTON_LEFT:
 			_lockpick_press()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
+	if keypad_open and state == State.PLAYING and event is InputEventKey and event.pressed and not event.echo:
+		_keypad_key(event.physical_keycode)
 		return
 	# lock-picking puzzle: E / Space / gamepad A set a pin, Esc / gamepad B gives up
 	if lockpick != null and state == State.PLAYING and event.is_pressed() and not event.is_echo():
@@ -811,6 +896,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				match menu_sel:
 					0:
 						set_players(1)
+						level_seed = randi() % 32768
 						load_level(hud.title_sel)
 					1:
 						_host()
@@ -839,9 +925,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k == KEY_BACKSPACE:
 				net.request("undo")
 			elif k == KEY_BRACKETRIGHT:
-				net.request("level", posmod(level_index + 1, levels.size()))
+				net.request("level", level_arg(posmod(level_index + 1, levels.size())))
 			elif k == KEY_BRACKETLEFT:
-				net.request("level", posmod(level_index - 1, levels.size()))
+				net.request("level", level_arg(posmod(level_index - 1, levels.size())))
 		State.PLAYING:
 			if k == KEY_ENTER or k == KEY_KP_ENTER:
 				_pending_bits |= Actor.END     # ends the loop on both PCs at the same tick
@@ -855,7 +941,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				net.request("undo")
 		State.WON:
 			if k == KEY_N and level_index < levels.size() - 1:
-				net.request("level", level_index + 1)
+				net.request("level", level_arg(level_index + 1))
 		State.OUT_OF_TURNS:
 			if k == KEY_BACKSPACE:
 				net.request("undo")
@@ -873,7 +959,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			title_msg = "You left the online game."
 		state = State.TITLE
 	elif k == KEY_R and state != State.PLAYING:
-		net.request("level", level_index)
+		net.request("level", level_arg(level_index))
 
 
 # ---------------------------------------------------------------- views & cameras
@@ -904,6 +990,8 @@ func _process(delta: float) -> void:
 	heist.ceiling_visible = playing
 	heist.hide_all_actors = state == State.TITLE
 	heist.focus_actor = local_view().actor if lockpick != null else null
+	heist.guided = guided_labels
+	heist.viewer = local_view().actor
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
 	heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
 	_layout_views()
@@ -919,7 +1007,7 @@ func _process(delta: float) -> void:
 ## The minimap's static floor/walls are recorded once; the moving parts are
 ## re-recorded and the viewport re-rendered only MINIMAP_HZ times a second.
 func _refresh_minimap(delta: float) -> void:
-	if state in [State.TITLE, State.LOBBY, State.BRIEFING]:
+	if state in [State.TITLE, State.LOBBY] or (state == State.PLAYING and not tablet_up):
 		return
 	_minimap_t -= delta
 	if _minimap_t > 0.0:
@@ -947,11 +1035,21 @@ func _layout_views() -> void:
 			v.vp.render_target_update_mode = mode
 
 
+## Sizes the tablet's map texture to the level's shape (maps may be any size).
+func _fit_tablet() -> void:
+	var px := Vector2(level.w, level.h) * Level.TILE
+	var k := minf(MINIMAP_PX.x / px.x, MINIMAP_PX.y / px.y)
+	minimap_vp.size = Vector2i((px * k).ceil())
+	minimap_vp.canvas_transform = Transform2D().scaled(Vector2.ONE * k)
+	minimap_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func _overhead_xform() -> Transform3D:
 	var c := heist.center3()
+	var zoom := maxf(1.0, maxf(level.w / 32.0, level.h / 17.0) * 0.92)   # bigger maps: pull back
 	# with the briefing sidebar on the left, frame the map in the right part of the screen
-	var shift := Vector3(-17, 0, 0) if state == State.BRIEFING else Vector3.ZERO
-	var t := Transform3D(Basis(), c + shift + Vector3(0, 38, 24))
+	var shift := Vector3(-17 * zoom, 0, 0) if state == State.BRIEFING else Vector3.ZERO
+	var t := Transform3D(Basis(), c + shift + Vector3(0, 38 * zoom, 24 * zoom))
 	return t.looking_at(c + shift + Vector3(0, 0, 2.0), Vector3.UP)
 
 
