@@ -29,16 +29,16 @@ const COL_B := Color(0.95, 0.6, 0.3)      # Gfx.PLAYER["B"]
 # AABB, a crew member is 1.07 m across mitten to mitten and 0.84 m deep (ghost shell 1.09 m),
 # so marks are kept >= 1.15 m apart side by side and >= 0.45 m off props.
 const BENCH_Y := 0.62
-const CUP_REST := Vector3(1.6, BENCH_Y, -1.22)
+const CUP_REST := Vector3(1.55, BENCH_Y, -1.22)
 const CUP_V := Vector3(0.9, 0.85, 0.55)    # the knocked cup's launch velocity: out, up, toward camera
 const HIT := 1.85                          # knock time (kt) the mitten clips the cup
-const CATCH_T := 0.3                      # seconds into its flight that A catches it (echo)
+const CATCH_T := 0.28                      # seconds into its flight that A catches it (echo)
 const PRESS := 2.62                        # kt: A slaps the Echo after the crash
-const A_WORK := Vector3(1.0, 0, -0.62)
+const A_WORK := Vector3(1.15, 0, -0.6)    # right by the bench edge: the mug is within a short fling
 const A_START := Vector3(0.1, 0, -0.35)
 const A_FLEE := Vector3(2.35, 0, -0.25)
 const A_PICK := Vector3(1.0, 0, -0.55)
-const A_CATCH := Vector3(2.42, 0, -0.52)
+const A_CATCH := Vector3(2.48, 0, -0.45)
 const A_TV := Vector3(0.62, 0, -0.3)
 const A_MASK := Vector3(-0.62, 0, 0.55)
 const B_PRESS := Vector3(-1.45, 0, -0.62)
@@ -108,10 +108,10 @@ const SHOTS := [
 		"cam": [Vector3(0.75, 1.1, 1.15), Vector3(1.25, 0.6, -0.9), Vector3(1.3, 1.0, 1.05), Vector3(1.0, 0.62, -0.55)], "fov": [50.0, 46.0],
 		"dof": [0.0, 2.6], "flash": [2.85, 0.35], "mix": {"music": -14.0, "rain": -20.0, "amb": "", "amb_db": -80.0},
 		"sfx": [[2.85, "clamp", -2.0]]},
-	{"id": "knock", "dur": 4.0, "set": "shop", "act": "_a_knock", "freeze": [2.52, 3.12],
+	{"id": "knock", "dur": 4.0, "set": "shop", "act": "_a_knock", "freeze": [2.65, 3.25],
 		"cam": [Vector3(1.45, 1.25, 1.95), Vector3(0.75, 0.6, -0.75), Vector3(1.6, 1.12, 1.7), Vector3(1.3, 0.58, -0.9)], "fov": [48.0, 42.0],
 		"mix": {"music": -14.0, "rain": -20.0},
-		"sfx": [[2.45, "clink", -4.0], [2.52, "stinger", -8.0], [3.5, "shatter", -2.0], [3.82, "clamp", -6.0]]},
+		"sfx": [[2.45, "clink", -4.0], [2.65, "stinger", -8.0], [3.5, "shatter", -2.0], [3.82, "clamp", -6.0]]},
 	{"id": "rewind", "dur": 2.5, "set": "shop", "act": "_a_rewind",
 		"cam": [Vector3(1.6, 1.12, 1.7), Vector3(1.3, 0.58, -0.9), Vector3(1.45, 1.3, 1.95), Vector3(0.75, 0.6, -0.75)], "fov": [42.0, 50.0],
 		"fx": {"desat": 0.8, "scan": 1.0, "chroma": 1.0, "tint": 0.55}, "mix": {"music": -80.0, "rain": -30.0},
@@ -1627,8 +1627,8 @@ func _wear(c: Dictionary, glow := -1.0, spin := 0.0) -> Node3D:
 func _work_a(at: float) -> void:
 	_pose(crew_a, A_WORK, 0.0, t)
 	_lean(crew_a, 0.14)
-	_hand_at(crew_a, 0, Vector3(0.82 + 0.03 * sin(at * 3.0), BENCH_Y + 0.1, -1.24))
-	_hand_at(crew_a, 1, Vector3(1.3, BENCH_Y + 0.11 + 0.03 * maxf(0.0, sin(at * 2.0)), -1.22 + 0.03 * sin(at * 2.0)))
+	_hand_at(crew_a, 0, Vector3(0.97 + 0.03 * sin(at * 3.0), BENCH_Y + 0.1, -1.24))
+	_hand_at(crew_a, 1, Vector3(1.33, BENCH_Y + 0.11 + 0.03 * maxf(0.0, sin(at * 2.0)), -1.22 + 0.03 * sin(at * 2.0)))
 
 
 func _work_b(at: float) -> void:
@@ -1664,8 +1664,8 @@ func _a_door(at: float, _k: float) -> void:
 	_lean(crew_b, 0.1 * (1.0 - tb))
 	# mittens leave the work only as they turn
 	var wa := 1.0 - _sm(1.4, 1.75, at)
-	_hand_at(crew_a, 0, Vector3(0.82 + 0.03 * sin(at * 3.0), BENCH_Y + 0.1, -1.24), wa)
-	_hand_at(crew_a, 1, Vector3(1.3, BENCH_Y + 0.11, -1.22), wa)
+	_hand_at(crew_a, 0, Vector3(0.97 + 0.03 * sin(at * 3.0), BENCH_Y + 0.1, -1.24), wa)
+	_hand_at(crew_a, 1, Vector3(1.33, BENCH_Y + 0.11, -1.22), wa)
 	var wb := 1.0 - _sm(1.55, 1.9, at)
 	var feed := sin(fmod(at, 2.4) / 2.4 * TAU)
 	_hand_at(crew_b, 0, Vector3(-1.82, 0.72, -1.12 + feed * 0.05), wb)
@@ -1833,9 +1833,9 @@ func _knock(kt: float, who: Dictionary, catcher: Dictionary = {}, press := false
 	# and back, clipping the mug off the bench edge
 	var c0 := _local(who, Vector3(-0.22, 0.86, -0.2))
 	var contact := CUP_REST + Vector3(-0.08, 0.1, 0.0)
-	var thru := CUP_REST + Vector3(0.3, 0.16, 0.12)
-	var path := c0.lerp(contact, _sm(1.74, HIT, kt)) if kt < HIT else contact.lerp(thru, _sm(HIT, 1.97, kt))
-	var w := _sm(1.5, 1.66, kt) * (1.0 - _sm(1.98, 2.3, kt))
+	var thru := CUP_REST + Vector3(0.04, 0.2, 0.08)
+	var path := c0.lerp(contact, _sm(1.74, HIT, kt)) if kt < HIT else contact.lerp(thru, _sm(HIT, 1.94, kt))
+	var w := _sm(1.5, 1.66, kt) * (1.0 - _sm(1.95, 2.2, kt))
 	_hand_at(who, 0, path, w)
 	# the cup: clipped at HIT, arcs off the bench, shatters on the floor
 	var land := _cup_land()
@@ -1990,8 +1990,11 @@ func _a_echo(at: float, _k: float) -> void:
 	var lunge := _sm(HIT - 0.1, HIT + CATCH_T, kt)
 	var hold := _sm(HIT + CATCH_T + 0.05, HIT + CATCH_T + 0.55, kt)
 	var startle := 0.8 * _sm(0.08, 0.2, at) * (1.0 - _sm(0.35, 0.7, at)) + 0.8 * _sm(HIT - 0.05, HIT + 0.05, kt) * (1.0 - hold)
-	_pose(crew_a, m["pos"], yaw, t, m["amp"], m["phase"], startle)
-	_lean(crew_a, 0.2 * lunge * (1.0 - hold))
+	var step := _move(Vector3.ZERO, Vector3(-0.05, 0, -0.12), HIT - 0.15, HIT + CATCH_T, kt, 0.12)
+	var sp: Vector3 = step["pos"]
+	_pose(crew_a, m["pos"] + sp * (1.0 - _sm(HIT + CATCH_T + 0.3, HIT + CATCH_T + 0.8, kt)), yaw, t,
+		maxf(m["amp"], step["amp"]), m["phase"] + float(step["phase"]), startle)
+	_lean(crew_a, 0.22 * lunge * (1.0 - hold))
 	var hold_p := _local(crew_a, Vector3(0.12, 0.74, -0.45))
 	var target := (catch_at + Vector3(0, 0.085, 0)).lerp(hold_p, hold)
 	_hand_at(crew_a, 1, target, lunge)
@@ -2305,15 +2308,15 @@ func _draw_arc_trail(ci: CanvasItem, age: float) -> void:
 		var f := float(j) / n
 		if f > grow:
 			break
-		var wp := _cup_fly(land * f) + Vector3(0, 0.1, 0)
+		var wp := _cup_fly(land * f) + Vector3(0, 0.11, 0)
 		if _cam.is_position_behind(wp):
 			continue
 		var sp := _cam.unproject_position(wp) * Vector2(W, H) / Vector2(_vp.size)
 		if have:
 			last_dir = (sp - prev).normalized()
 			if j % 2 == 1:
-				ci.draw_line(prev, sp, Color(INK, 0.8), 7.0, true)
-				ci.draw_line(prev, sp, Color(AMBER, 0.95), 4.0, true)
+				ci.draw_line(prev, sp, Color(INK, 0.85), 9.0, true)
+				ci.draw_line(prev, sp, Color(AMBER, 1.0), 5.0, true)
 		prev = sp
 		have = true
 	if have and grow >= 1.0:
