@@ -161,6 +161,10 @@ var _t := 0.0
 var self_layers := {}     # live Actor -> render layer (hidden from their own first-person camera)
 var _hints: Array = []    # [Label3D, Callable returning the text]
 var view_pos := Vector3(0, 100, 0)   # local camera, so labels hide when you're right next to them
+## Every active player camera: {"cam": Vector3, "focus": Vector3 (third person: the orbit point,
+## else the camera itself), "me": Actor}. Crew (not yourself) close to a camera, or between a
+## third-person camera and its player, dither out so they never fill the screen.
+var eyes: Array = []
 var ceiling_visible := true
 var hide_all_actors := false
 var focus_actor: Actor = null   # visual only: this crew member is lock-picking (squints at the lock)
@@ -272,6 +276,19 @@ static func glow_mat(col: Color, energy := 2.0) -> StandardMaterial3D:
 		m.emission_energy_multiplier = energy
 		_glow_cache[key] = m
 	return _glow_cache[key]
+
+
+const NOTE_TEXT := Vector2(0.46, 0.26)   # m: the writable area of the 0.56 x 0.34 m sticky on the cork board
+
+
+## Shrinks a (non-billboard) label's pixel size so its text fits inside `box` metres.
+func _fit_label(l: Label3D, box: Vector2) -> void:
+	var lines := l.text.split("\n")
+	var w := 1.0
+	for line in lines:
+		w = maxf(w, l.font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x)
+	var h := l.font.get_height(l.font_size) * lines.size()
+	l.pixel_size = minf(l.pixel_size, minf(box.x / w, box.y / h))
 
 
 func _label(text: String, size: int, col: Color, parent: Node3D, pos: Vector3, billboard := true) -> Label3D:
@@ -1106,7 +1123,54 @@ func _make_character(a: Actor) -> Dictionary:
 		a.color.lerp(Color.WHITE, 0.3) if a.is_ghost else a.color, c["root"], Vector3(0, 1.6, 0))
 	c["alert"] = _label("!", 80, Gfx.DANGER, c["root"], Vector3(0, 1.8, 0))
 	c["alert"].visible = false
+	var shaded: Array = []
+	var lit: Array = []     # self-lit eye glints / earpiece LED (plain materials: hidden instead)
+	for m: MeshInstance3D in c["root"].find_children("*", "MeshInstance3D", true, false):
+		(shaded if m.material_override is ShaderMaterial else lit).append(m)
+	c["shaded"] = shaded
+	c["lit"] = lit
+	c["fade"] = 1.0
 	return c
+
+
+const NEAR_FADE := Vector2(0.7, 1.15)   # m from a camera to a crew member's body: gone .. solid
+const BODY_R := 0.55                     # m: a crew member's round body, for the sight-line test
+const OCCLUDE_GAP := 0.22                # rad of clear view past the body before it is solid again
+const OCCLUDE_MIN := 0.22                # an occluding crew mate stays a faint dither
+
+
+## How visible crew member `a` should be: the lowest over all player cameras.
+func _crew_fade(a: Actor, pos: Vector3) -> float:
+	var f := 1.0
+	var body := pos + Vector3(0, 0.6, 0)
+	for e in eyes:
+		if e["me"] == a:
+			continue
+		var cam: Vector3 = e["cam"]
+		var dc := cam.distance_to(body)
+		f = minf(f, smoothstep(NEAR_FADE.x, NEAR_FADE.y, dc))
+		var focus: Vector3 = e["focus"]
+		var seg := focus - cam
+		var to := body - cam
+		var along := to.dot(seg.normalized()) if seg.length_squared() > 0.01 else -1.0
+		if along > 0.0 and along < seg.length() + 0.6:
+			# in front of the player on the third-person sight line (or standing in them):
+			# compare the angle off the sight line with the body's angular size from the lens
+			var gap := to.angle_to(seg) - atan(BODY_R / maxf(dc, 0.1))
+			var faint := OCCLUDE_MIN * smoothstep(1.2, 1.9, dc)    # right at the lens: gone
+			f = minf(f, lerpf(faint, 1.0, smoothstep(0.0, OCCLUDE_GAP, gap)))
+	return f
+
+
+func _apply_fade(c: Dictionary, f: float) -> void:
+	f = snappedf(f, 0.05)
+	if is_equal_approx(f, c["fade"]):
+		return
+	c["fade"] = f
+	for m: MeshInstance3D in c["shaded"]:
+		m.set_instance_shader_parameter("fade", f)
+	for m: MeshInstance3D in c["lit"]:
+		m.visible = f > 0.5
 
 
 # ---------------------------------------------------------------- per-frame update
@@ -1227,7 +1291,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			line = "Huh?"
 		elif fmod(_t + i * 3.0, 7.0) < 2.2:
 			line = GUARD_LINES[int((_t + i * 3.0) / 7.0) % GUARD_LINES.size()]
-		n["bubble"].text = line
+		n["bubble"].text = line if playing and not hide_all_actors else ""   # no world speech over menus
 
 	for i in _cams.size():
 		var c: Dictionary = level.cams[i]
@@ -1313,6 +1377,7 @@ func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
 
 func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 	var alive := {}
+	var tagged: Array = []     # ghosts whose name tag may show
 	for a in actors:
 		if a == null or not is_instance_valid(a):
 			continue
@@ -1333,6 +1398,9 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			var k := 1.0 - float(a.climb) / Level.CLIMB_TICKS
 			node.position = p3(a.climb_from.lerp(a.climb_to, smoothstep(0.35, 1.0, k)), sin(clampf(k * 1.4, 0.0, 1.0) * PI * 0.5) * 0.55)
 		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
+		var fade := _crew_fade(a, node.position) if playing else 1.0
+		_apply_fade(c, fade)
+		node.visible = node.visible and fade > 0.01
 		_hold_ring(a, node)
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
 		Cute.animate_thief(c, delta, _t, a.walking and playing, a.alert or a.cuffed, loot,
@@ -1347,11 +1415,62 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			c["cuffs"] = cuffs
 		if c.has("cuffs"):
 			c["cuffs"].visible = a.cuffed
-		c["tag"].visible = a.is_ghost
+		c["tag"].visible = false
+		if a.is_ghost and node.visible and c["fade"] > 0.5:
+			tagged.append(c)
+	_update_tags(tagged, playing and not eyes.is_empty())
 	for id in _chars.keys():
 		if not alive.has(id):
 			_chars[id]["root"].queue_free()
 			_chars.erase(id)
+
+
+const TAG_MERGE := 1.1            # m: echoes closer than this share one tag ("A ×3")
+const TAG_FADE := Vector2(9.0, 16.0)   # m from the camera: tags fade out over this range
+const TAG_OWN_NEAR := 2.5         # m: your own echoes' tags hide when they're this close to you
+
+
+## Ghost name tags: your own echoes next to you are untagged, crowded echoes share one
+## tag, and far tags fade out, so tags never stack into unreadable text.
+func _update_tags(tagged: Array, in_view: bool) -> void:
+	var me_pos = null
+	if in_view and viewer != null and is_instance_valid(viewer):
+		me_pos = p3(render_pos(viewer))
+	var pending: Array = []
+	for c in tagged:
+		var a: Actor = c["actor"]
+		var pos: Vector3 = c["root"].position
+		if me_pos != null and a.player == viewer.player and pos.distance_to(me_pos) < TAG_OWN_NEAR:
+			continue
+		pending.append(c)
+	while not pending.is_empty():
+		var lead: Dictionary = pending.pop_front()
+		var lp: Vector3 = lead["root"].position
+		var group: Array = [lead]
+		for c in pending.duplicate():
+			if (c["root"].position as Vector3).distance_to(lp) < TAG_MERGE:
+				group.append(c)
+				pending.erase(c)
+		var counts := {}
+		var tags: Array = []
+		for c in group:
+			var a: Actor = c["actor"]
+			counts[a.player] = int(counts.get(a.player, 0)) + 1
+			tags.append(a.tag)
+		var text := ""
+		if group.size() == 1:
+			text = lead["actor"].tag
+		else:
+			var parts: Array = []
+			for p in counts:
+				parts.append("%s ×%d" % [p, counts[p]] if counts[p] > 1 else tags.filter(func(t): return t.begins_with(p))[0])
+			text = "  ".join(parts)
+		var l: Label3D = lead["tag"]
+		l.text = text
+		var k := 1.0 - smoothstep(TAG_FADE.x, TAG_FADE.y, lp.distance_to(view_pos)) if in_view else 1.0
+		l.modulate.a = k
+		l.outline_modulate.a = 0.8 * k
+		l.visible = k > 0.02
 
 
 func _update_fans() -> void:
@@ -1689,7 +1808,10 @@ func _build_coop() -> void:
 		var scrib := _label("~~ ~~~\n~~~ ~", 40, Color(0.2, 0.2, 0.25, 0.7) if inf["kind"] == "note" else Color(0.6, 0.8, 1.0, 0.5),
 			root, label_pos, false)
 		scrib.pixel_size = 0.0022
-		var lt := _light(root, Vector3(0, 1.1, 0.25), screen_col, 1.2 if inf["kind"] == "monitor" else 0.4, 2.0)
+		var is_note: bool = inf["kind"] == "note"
+		if is_note:
+			_fit_label(scrib, NOTE_TEXT)
+		var lt := _light(root, Vector3(0, 1.1, 0.25), screen_col, 0.4 if is_note else 1.2, 2.0)
 		lt.shadow_enabled = false
 		var info: Dictionary = inf
 		var cell: Vector2i = inf["cell"]
@@ -1699,7 +1821,11 @@ func _build_coop() -> void:
 			var txt := ""
 			for i in digits.size():
 				txt += (str(digits[i]) if i in info["digits"] else "-") + " "
-			l.text = txt.strip_edges()
+			txt = txt.strip_edges()
+			if is_note and txt != l.text:
+				l.text = txt
+				_fit_label(l, NOTE_TEXT)     # the digits stay on the paper
+			l.text = txt
 			l.visible = close
 			scrib.visible = not close)
 		_hint(self, c3(cell, 1.7), Color(0.6, 0.85, 1.0), func():
@@ -1775,11 +1901,24 @@ func _build_coop() -> void:
 		n.position = c3(v["cell"]) + Vector3(d.x, 0, d.y) * 1.0
 		n.rotation.y = atan2(float(d.x), float(d.y))
 		add_child(n)
-		var frame := _add(_box(Vector3(0.78, 0.5, 0.05)), Cute.toon(Color(0.42, 0.44, 0.48), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.32, 0.02))
-		frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_add(_box(Vector3(0.7, 0.42, 0.02)), Cute.pbr(Color(0.03, 0.03, 0.035), 0.9), n, Vector3(0, 1.32, 0.04))
-		for i in 5:
-			_add(_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), n, Vector3(0, 1.15 + i * 0.085, 0.055))
+		var hidden: bool = level.secrets.has(v["cell"])
+		var vent_y := 1.32
+		if hidden:
+			# a secret vent: a small grille low in the wainscot, flush and painted to match it
+			vent_y = 0.5
+			var wain: Color = theme["wain"]
+			var frame := _add(_box(Vector3(0.54, 0.32, 0.016)), Cute.toon(wain.darkened(0.12), Color.WHITE, 0.0, 0.3), n, Vector3(0, vent_y, 0.006))
+			frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_add(_box(Vector3(0.48, 0.26, 0.004)), Cute.pbr(wain.darkened(0.7), 0.95), n, Vector3(0, vent_y, 0.015))
+			for i in 4:
+				_add(_box(Vector3(0.46, 0.022, 0.012)), Cute.toon(wain.darkened(0.05), Color.WHITE, 0.0, 0.3), n,
+					Vector3(0, vent_y - 0.1 + i * 0.066, 0.018))
+		else:
+			var frame := _add(_box(Vector3(0.78, 0.5, 0.05)), Cute.toon(Color(0.42, 0.44, 0.48), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.32, 0.02))
+			frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_add(_box(Vector3(0.7, 0.42, 0.02)), Cute.pbr(Color(0.03, 0.03, 0.035), 0.9), n, Vector3(0, 1.32, 0.04))
+			for i in 5:
+				_add(_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), n, Vector3(0, 1.15 + i * 0.085, 0.055))
 		# the tell: a poster whose corner flaps in the draft
 		var poster := _add(_box(Vector3(0.5, 0.66, 0.008)), Cute.toon(Color(0.9, 0.55, 0.35), Color.WHITE, 0.0, 0.1), n, Vector3(0.75, 1.25, 0.02))
 		var txt := _label("HARBOUR\nREGATTA", 30, Color(0.2, 0.1, 0.05), n, Vector3(0.75, 1.32, 0.026), false)
@@ -1792,7 +1931,7 @@ func _build_coop() -> void:
 		var vd: Dictionary = v
 		_coop.append(func(_delta):
 			flap.rotation.y = -0.35 - 0.3 * sin(_t * 7.0) * (0.6 + 0.4 * sin(_t * 1.3)))
-		_draft(n.position + Vector3(d.x, 0, d.y) * 1.4 + Vector3(0, 1.2, 0), -Vector3(d.x, 0, d.y))
+		_draft(n.position + Vector3(d.x, 0, d.y) * 0.9 + Vector3(0, vent_y, 0), -Vector3(d.x, 0, d.y))
 		if level.secrets.has(v["cell"]):
 			_tells.append([v["front"], "hum", 0.0, v["cell"]])
 		_hint(self, n.position + Vector3(d.x, 0, d.y) * 0.4 + Vector3(0, 1.9, 0), Color(0.8, 0.9, 1.0), func():
@@ -1997,28 +2136,54 @@ func _make_secret_door(c: Vector2i, root: Node3D, slab: Node3D) -> Dictionary:
 	return {"cell": c, "slab": slab, "lock": false, "open": 0.0}
 
 
-## Dust motes drifting towards something: a draft nobody can explain.
+static var _mote_mat: StandardMaterial3D
+
+
+## Dust motes drifting towards something: a draft nobody can explain. A few soft, round,
+## additive specks that fade in and out (subtle: you notice them when you look).
 func _draft(pos: Vector3, toward: Vector3) -> void:
 	var p := CPUParticles3D.new()
-	p.amount = 16
-	p.lifetime = 2.4
-	p.preprocess = 2.4
+	p.amount = 6
+	p.lifetime = 3.0
+	p.preprocess = 3.0
 	p.position = pos
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(0.5, 0.55, 0.5)
+	p.emission_box_extents = Vector3(0.45, 0.35, 0.45)
 	p.direction = toward.normalized()
-	p.spread = 14.0
-	p.initial_velocity_min = 0.3
-	p.initial_velocity_max = 0.55
-	p.gravity = Vector3(0, 0.02, 0)
+	p.spread = 12.0
+	p.initial_velocity_min = 0.18
+	p.initial_velocity_max = 0.32
+	p.gravity = Vector3(0, 0.015, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.3
+	var ramp := Gradient.new()      # fade in, drift, fade out
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.7, 1.0])
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
+	p.color_ramp = ramp
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _mote_mat == null:
+		var dot := Gradient.new()
+		dot.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		dot.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+		var tex := GradientTexture2D.new()
+		tex.gradient = dot
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 32
+		tex.height = 32
+		_mote_mat = StandardMaterial3D.new()
+		_mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mote_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_mote_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_mote_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_mote_mat.vertex_color_use_as_albedo = true
+		_mote_mat.albedo_texture = tex
+		_mote_mat.albedo_color = Color(1.0, 0.95, 0.82, 0.35)
 	var q := QuadMesh.new()
-	q.size = Vector2(0.022, 0.022)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.albedo_color = Color(1.0, 0.97, 0.9, 0.55)
-	q.material = m
+	q.size = Vector2(0.035, 0.035)
+	q.material = _mote_mat
 	p.mesh = q
 	add_child(p)
 

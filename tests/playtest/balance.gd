@@ -46,6 +46,12 @@ func _main() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("crew="):
 			crews = [int(a.substr(5))]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("wait="):
+			var rw := _run(only, crews[0], ref_plans(only, crews[0])["loops"], float(a.substr(5)))
+			say("wait %s: %s %s caught %s tick %.1f" % [a.substr(5), rw["state"], rw["msg"], rw["caught"], rw["tick"] / 60.0])
+			quit()
+			return
 	for h in 4:
 		if only >= 0 and h != only:
 			continue

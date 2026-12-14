@@ -770,18 +770,54 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 			wd += int(gear.wedge[s])
 		lost = {"smoke_charge": sm, "door_wedge": wd, "extra_loop_cell": 1 if gear.cell else 0}
 	else:
-		var used := count_uses(g.recordings)
-		var cell_used: bool = gear.cell and loops > base_max_loops(g)
-		lost = {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
+		lost = _walk_away_lost(g, gear, loops)
 	var rep_gain := (20 + 10 * loops) / 2
 	var heat_delta := 2 if why == "busted" else 0
 	var lvl: Dictionary = g.levels[int(attempt.get("level", g.level_index))]
 	_apply_result(0, 0, rep_gain, heat_delta, lost)
+	# walked away after a quiet scouting loop: nothing to report, so no empty receipt
+	var quiet: bool = why == "out" and _sum(lost) == 0 and _haul(g) == 0
 	last_payout = {"result": why, "level": String(lvl["name"]), "level_index": int(attempt.get("level", 0)),
 		"loops": loops, "rep": rep_gain, "rank_before": rank_of(rep - rep_gain), "rep_before": rep - rep_gain,
 		"heat_before": gear.heat, "heat_after": clampi(gear.heat + heat_delta, 0, 5), "lost": lost,
 		"crew": int(attempt.get("crew", 1)), "boss": is_boss()}
-	_finish(g)
+	_finish(g, not quiet)
+
+
+func _walk_away_lost(g, gear: Gear, loops: int) -> Dictionary:
+	var used := count_uses(g.recordings)
+	var cell_used: bool = gear.cell and loops > base_max_loops(g)
+	return {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
+
+
+static func _sum(d: Dictionary) -> int:
+	var n := 0
+	for k in d:
+		n += int(d[k])
+	return n
+
+
+static func _haul(g) -> int:
+	return int(g.level.haul) + int(g.level.coins_taken) if g.level else 0
+
+
+## What leaving the open attempt right now would settle, for a confirm prompt
+## ("" if nothing: no bust, no kit used, nothing taken; then no receipt is shown either).
+func walk_away_note(g) -> String:
+	if attempt.is_empty() or not attempt.get("open", false):
+		return ""
+	if attempt["busted"]:
+		return "This attempt ends as a bust: Heat +2 and the crew's loadout is lost."
+	if g.recordings.is_empty():
+		return ""
+	var lost := _walk_away_lost(g, Gear.new(int(attempt["code"])), _loops_played(g))
+	var parts: Array = []
+	for id in lost:
+		if int(lost[id]) > 0:
+			parts.append("%s ×%d" % [item(id)["name"], int(lost[id])])
+	if parts.is_empty():
+		return "" if _haul(g) == 0 else "Walking away leaves what the crew picked up behind."
+	return "Walking away uses up the kit your loops used: %s." % ", ".join(parts)
 
 
 func _apply_result(fund: int, cut_each: int, rep_gain: int, heat_delta: int, lost: Dictionary) -> void:
@@ -796,13 +832,13 @@ func _apply_result(fund: int, cut_each: int, rep_gain: int, heat_delta: int, los
 		_sanitize_loadout()
 
 
-func _finish(g) -> void:
+func _finish(g, show := true) -> void:
 	history.push_front({"result": last_payout["result"], "level": last_payout["level"],
 		"net": int(last_payout.get("p", {}).get("net", 0)), "heat": last_payout["heat_after"]})
 	if history.size() > 6:
 		history.resize(6)
 	save()
-	if not g.test_mode and payout_ui:
+	if show and not g.test_mode and payout_ui:
 		payout_ui.show_receipt()
 	# online host: the new Heat / stock applies from the next heist. Deferred: a settle can run
 	# inside load_level, and the clients have already loaded this heist with the old code.
@@ -828,7 +864,7 @@ func open_hideout(tab := -1) -> void:
 	if game.state in [game.State.FAILED, game.State.OUT_OF_TURNS, game.State.TITLE]:
 		settle(game)
 		if payout_ui.visible:
-			return          # the receipt first; SPACE on it opens the hideout
+			return          # the receipt first; ENTER on it opens the hideout
 	hideout.open(tab)
 
 
@@ -874,7 +910,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		gear_hud.handle_edit(event)
 		get_viewport().set_input_as_handled()
 		return
-	if game.settings_open or game.typing_ip:
+	if game.settings_open or game.typing_ip or game.pause_open or not game.confirm.is_empty():
 		return
 	var k := -1
 	if event is InputEventKey and event.pressed and not event.echo:

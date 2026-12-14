@@ -1,6 +1,6 @@
 extends "res://tests/shots_coop.gd"
 ## First-person mittens review: posed FP shots -> tests/playtest/shots/fp_*.png
-## Run (needs a GPU, not headless):  godot --path . --script res://tests/playtest/fp_shots.gd
+## Run (needs a GPU, not headless):  godot --path . --script res://tests/playtest/fp_shots.gd -- --no-save
 
 const FP_OUT := "res://tests/playtest/shots/"
 

@@ -43,7 +43,7 @@ func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	game.test_mode = true
 	root.add_child(game)
-	_run.call_deferred()
+	_net_main.call_deferred()
 
 
 func _bot(_v) -> int:
@@ -64,17 +64,17 @@ func _loops() -> Array:
 		V(19, 7), {"until": 20.2}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
 	if crew == 2:
 		return [[l3_a1, l3_b1], [[], l3_rob]]
-	# 4 seats: A and B hold the lever/plates, C and D scout the left room (their ghosts
-	# stand there next loop), then C robs with everyone's ghosts while D pings.
-	var c1 := [V(4, 3), V(4, 6), {"ping": 1}]
-	var d1 := [V(4, 6), V(3, 14)]
+	# 4 seats (3 in loop 1 when D joins late): the crew-scaled reference plan (every plate
+	# held, one more than the live crew), then A robs past everyone's ghosts while D pings.
+	var R: Dictionary = ref_plans(2, crew - 1 if late else crew)
+	var l1: Array = R["loops"][0].duplicate(true)
+	l1[0] = l3_a1
+	var rob: Array = R["loops"][1][0]
 	var d2 := [V(4, 9), {"ping": 1}, V(4, 2)]
-	if late:
-		return [[l3_a1, l3_b1, c1], [[], [], l3_rob, d2]]
-	return [[l3_a1, l3_b1, c1, d1], [[], [], l3_rob, d2]]
+	return [l1, [rob, [], [], d2]]
 
 
-func _run() -> void:
+func _net_main() -> void:
 	# 1. offline reference run
 	var wait := Net.DELAY if crew == 2 else Net.MAX_DELAY
 	var loops := _loops()

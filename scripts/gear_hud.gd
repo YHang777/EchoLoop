@@ -83,7 +83,7 @@ func _draw_loadout_card() -> void:
 	var gear: Gear = g.level.gear
 	if gear == null:
 		return
-	var shown := mini(g.players.size(), 3)
+	var shown := mini(g.players.size(), 4)     # every crew seat (A-D)
 	var hgt := 108.0 + shown * 22.0
 	var r := Rect2(W - 24 - 318, 598 - hgt, 318, hgt)
 	Gfx.rrect(self, r, Color(Gfx.PANEL, 0.9), 6, Gfx.PANEL_EDGE, 1)
@@ -114,8 +114,6 @@ func _draw_loadout_card() -> void:
 				any = true
 		if not any:
 			draw_string(Gfx.font(), Vector2(cx, y), "no kit", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.7))
-		if i >= 2:
-			break
 	y = r.end.y - 44
 	var eid := gear.echo_id()
 	if eid != "":

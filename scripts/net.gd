@@ -531,4 +531,4 @@ func _desync(info: String) -> void:
 	desynced = true
 	desync_info = info
 	push_warning("DESYNC: " + info)
-	game._push_feed("Out of sync (%s)! Restart the loop (Esc)." % info)
+	game._push_feed("Out of sync (%s)! Restart the loop (Esc menu)." % info)

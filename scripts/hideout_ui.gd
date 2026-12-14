@@ -77,6 +77,11 @@ func toast(s: String, bad := false) -> void:
 
 # ---------------------------------------------------------------- entries per tab
 
+## Only items that work in the game are for sale; the rest of the catalog stays data.
+static func _on_sale(items: Array) -> Array:
+	return items.filter(func(it: Dictionary) -> bool: return bool(it.get("mvp", false)))
+
+
 func entries(t: int) -> Array:
 	match t:
 		0:
@@ -86,20 +91,20 @@ func entries(t: int) -> Array:
 			return out
 		1:
 			var out: Array = []
-			for it in Progression.items_in("gadget") + Progression.items_in("consumable"):
+			for it in _on_sale(Progression.items_in("gadget") + Progression.items_in("consumable")):
 				out.append({"kind": "buy", "id": it["id"]})
 			for k in ["seat", "tool0", "tool1", "smoke", "wedge", "echo", "cell"]:
 				out.append({"kind": k})
 			return out
 		2:
 			var out: Array = []
-			for it in Progression.items_in("tool"):
+			for it in _on_sale(Progression.items_in("tool")):
 				out.append({"kind": "buy", "id": it["id"]})
 			out.append({"kind": "tier"})
 			return out
 		3:
 			var out: Array = []
-			for it in Progression.items_in("echo"):
+			for it in _on_sale(Progression.items_in("echo")):
 				out.append({"kind": "buy", "id": it["id"]})
 			return out
 		4:

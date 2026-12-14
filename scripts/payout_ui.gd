@@ -79,7 +79,7 @@ func _draw() -> void:
 		_draw_lost(p, r, x0, x1, cx)
 	_draw_footer(p, r, x0, x1)
 	var ky := r.end.y - 18
-	var keys: Array = [["SPACE", "to the hideout"], ["ESC", "close"]]
+	var keys: Array = [["ENTER", "to the hideout"], ["ESC", "close"]]
 	var total := 0.0
 	for k in keys:
 		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 12) + 10, 20) + 14 + Gfx.text_w(Gfx.font(), k[1], 12) + 18

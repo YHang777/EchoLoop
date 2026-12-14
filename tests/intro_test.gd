@@ -24,7 +24,7 @@ func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	game.test_mode = true
 	root.add_child(game)
-	_run.call_deferred()
+	_intro_main.call_deferred()
 
 
 func _check(ok: bool, what: String) -> void:
@@ -77,7 +77,7 @@ func _hit(s: String) -> void:
 	overlaps.append(s)
 
 
-func _run() -> void:
+func _intro_main() -> void:
 	await process_frame
 	game.state = game.State.TITLE
 	_check(game.intro == null, "intro does not auto-play in test mode")

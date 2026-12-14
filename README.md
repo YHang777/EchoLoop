@@ -151,13 +151,15 @@ On the title screen choose a heist (A/D), then **SOLO**, **HOST ONLINE**, **JOIN
 | Throw what you're holding, or shove (empty hands) | F | X |
 | Ping (a beacon your ghost shows next loop) | Q | Y |
 | At a keypad: type a digit, clear | 0–9, Backspace | |
-| "I'm done": vote to end the loop (press again to take it back) | **Enter** | |
-| First / third person | **V** | |
-| Back to the briefing / give up picking / leave | Esc | B (lock-pick) |
-| Briefing: start loop · undo the previous loop · change heist | Space · Backspace · `[` `]` | Start · Back |
-| Settings: look sensitivity, invert Y, field of view, guided labels (saved) | **O** in the briefing, SETTINGS on the title | |
+| "I'm done": vote to end the loop (press again to take it back) | **Enter** | RB |
+| First / third person | **V** | right stick click |
+| Pause menu: resume, settings, restart loop (host only online), leave to title. Online it doesn't pause the loop | **Esc** | Start (B outside a loop) |
+| Give up lock-picking | Esc | B |
+| Menus: confirm · back | **Enter** · Esc | A · B |
+| Briefing: start loop · undo the previous loop · change heist | Enter · Backspace · `[` `]` | A · Back |
+| Settings: look sensitivity, invert Y, field of view, guided labels (saved) | **O** in the briefing, SETTINGS on the title or the pause menu | |
 | Hideout (from the title, briefing or results screens) | **H** | |
-| Mute · restart the heist (outside a loop) | M · R | |
+| Mute · restart the heist (outside a loop; asks first if it would cost kit) | M · R | |
 | Skip the story intro | hold Esc | hold B or Start |
 
 ## 🌐 Playing online
@@ -166,8 +168,8 @@ On the title screen choose a heist (A/D), then **SOLO**, **HOST ONLINE**, **JOIN
 - **Join:** up to 3 friends pick **JOIN ONLINE** and type the host's IP.
 - Same Wi-Fi works straight away. Over the internet the host must forward **port 24680**
   (the Steam version will use Steam networking instead).
-- The **crew lobby** shows the 4 seats, names, ping and who is ready (joiners press **Space**).
-  The host picks the heist with **A/D** and starts with **Space** once everyone is ready.
+- The **crew lobby** shows the 4 seats, names, ping and who is ready (joiners press **Enter**).
+  The host picks the heist with **A/D** and starts with **Enter** once everyone is ready.
 - **The crew:** **A** blue circle (host), **B** orange triangle, **C** mint square, **D** magenta
   diamond. The shapes are used on the tablet and in the HUD.
 
