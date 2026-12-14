@@ -65,6 +65,8 @@ func _run_all() -> void:
 		[[], [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"until": 8.0}, {"use": 1}]],
 	], "CUFFED:A1")
 	_crew_tests()
+	_coop_tests()
+	_heist4_tests()
 
 	# ---- 3 and 4 live players
 	_expect("L3 trio: lever + plates + robber, all live in one loop", 2, 3, [[l3_a1, l3_b1, l3_rob]], "WON")
@@ -108,11 +110,43 @@ func _expect(name: String, level_idx: int, n_players: int, loops: Array, want: S
 ## Bots sprint unless the plan says {"walk": true}, and brake early so momentum
 ## doesn't carry them past a waypoint.
 func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
+	var f := _bot_frame(plan, st, a)
+	if st.get("hold", false):
+		f |= Actor.USE_HELD
+	if not st.get("typing", []).is_empty():
+		f |= Actor.digit_bits(st["typing"].pop_front())
+	return f
+
+
+func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	var run: bool = not st.get("walk", false)
 	var input: int = Actor.encode(0, 0, 0, false, false, false)
+	if a.climb > 0:
+		return input     # being hauled into a vent
+	if st.has("path"):
+		if st["path"].is_empty():
+			st.erase("path")
+			if not st.has("h_go"):
+				st["step"] += 1
+		else:
+			return _seek(st["path"][0], a, run, st)
 	if st["step"] >= plan.size():
 		return input
 	var s = plan[st["step"]]
+	if s is Dictionary and s.has("go"):
+		st["path"] = bfs_path(a.cell(), s["go"])
+		return _bot_frame(plan, st, a)
+	if s is Dictionary and s.has("press_h"):
+		# walk under the (seeded) hidden latch, then press it
+		var hb: Dictionary = game.level.buttons[0]
+		var below: Vector2i = hb["cell"] + Vector2i(game.level.mounted[hb["cell"]][0])
+		if not st.has("h_go"):
+			st["h_go"] = true
+			st["path"] = bfs_path(a.cell(), below)
+			return _bot_frame(plan, st, a)
+		st.erase("h_go")
+		st["step"] += 1
+		return Actor.encode(0, 0, 0, true, false, false)
 	if s is Vector2i:
 		var d: Vector2 = Vector2(s) * 32.0 + Vector2(16, 16) - a.position
 		var brake := Actor.RUN / Actor.STOP_TICKS
@@ -149,7 +183,66 @@ func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	elif s.has("until"):
 		if game.tick >= int(float(s["until"]) * 60):
 			st["step"] += 1
+	elif s.has("until_open"):
+		if game.level._door_at[s["until_open"]]["open"]:
+			st["step"] += 1
+	elif s.has("hold"):
+		st["hold"] = s["hold"]
+		st["step"] += 1
+		return _bot_frame(plan, st, a)
+	elif s.has("code"):
+		st["typing"] = []
+		var kp: Dictionary = game.level.keypads[0]
+		for d in game.level.codes[kp["code"]]:
+			st["typing"].append(d)
+		st["step"] += 1
+	elif s.has("digits"):
+		st["typing"] = s["digits"].duplicate()
+		st["step"] += 1
 	return input
+
+
+func _seek(target: Vector2i, a: Actor, run: bool, st: Dictionary) -> int:
+	var d: Vector2 = Vector2(target) * 32.0 + Vector2(16, 16) - a.position
+	var brake := Actor.RUN / Actor.STOP_TICKS
+	var last: bool = st["path"].size() == 1
+	var bx := a.vel.x * a.vel.x / (2.0 * brake) + absf(a.vel.x)
+	var by := a.vel.y * a.vel.y / (2.0 * brake) + absf(a.vel.y)
+	var dx := 0 if absf(d.x) < maxf(1.5, bx if last else 3.0) else int(signf(d.x))
+	var dy := 0 if absf(d.y) < maxf(1.5, by if last else 3.0) else int(signf(d.y))
+	var tol := 2.5 if last else 6.0
+	if absf(d.x) < tol and absf(d.y) < tol:
+		st["path"].pop_front()
+	return Actor.encode(dx, dy, 0, false, false, false, run and (dx != 0 or dy != 0))
+
+
+## Shortest 4-neighbour route over walkable cells (doors count as walkable), as the
+## cells where the route turns. Bots push against a closed door until it opens.
+func bfs_path(from: Vector2i, to: Vector2i) -> Array:
+	var lv: Level = game.level
+	var prev := {from: from}
+	var q: Array = [from]
+	while not q.is_empty():
+		var c: Vector2i = q.pop_front()
+		if c == to:
+			break
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if prev.has(n) or lv.tile_at(n) != Level.FLOOR or lv._solid.has(n):
+				continue
+			prev[n] = c
+			q.append(n)
+	if not prev.has(to):
+		push_warning("bot: no path %s -> %s" % [from, to])
+		return [to]
+	var cells: Array = [to]
+	while cells[0] != from:
+		cells.push_front(prev[cells[0]])
+	var out: Array = []
+	for i in range(1, cells.size()):
+		if i == cells.size() - 1 or (cells[i + 1] - cells[i]) != (cells[i] - cells[i - 1]):
+			out.append(cells[i])
+	return out
 
 
 ## Walking takes a few ticks to reach full speed; carrying a gold bar should then
@@ -327,3 +420,369 @@ func _play(plans: Array, until_tick := 1 << 30) -> void:
 	while game.is_playing() and guard < 100000 and game.tick < until_tick:
 		guard += 1
 		game.sim_tick(bot_inputs(plans, sts))
+
+
+# ---------------------------------------------------------------- co-op mechanisms
+
+const H4 := 3   # level index of The Harbour Exchange
+
+
+func _fresh(n_players: int, idx := H4) -> void:
+	game.set_players(n_players)
+	game.load_level(idx)
+	game.start_turn()
+
+
+func _put(a: Actor, c: Vector2i, off := Vector2.ZERO) -> void:
+	a.position = Level.center(c) + off
+	a.prev_position = a.position
+	a.vel = Vector2.ZERO
+	a.facing = Vector2.RIGHT
+
+
+## Runs n ticks; fn(t) returns the live inputs for loop tick t.
+func _ticks(n: int, fn: Callable) -> void:
+	for i in n:
+		if not game.is_playing():
+			return
+		game.sim_tick(fn.call(game.tick))
+
+
+func _door_open(c: Vector2i) -> bool:
+	return game.level._door_at[c]["open"]
+
+
+func _coop_tests() -> void:
+	var N := Actor.NEUTRAL
+	var E := Actor.encode(0, 0, 0, true, false, false)
+	var H := N | Actor.USE_HELD
+	# ---- input bits
+	var f := Actor.encode(1, -1, 77, false, false, false) | Actor.USE_HELD | Actor.TABLET | Actor.digit_bits(7)
+	_ok("input bits: hold, tablet and keypad digit round-trip", Actor.digit_of(f) == 7 and (f & Actor.USE_HELD) != 0
+		and (f & Actor.TABLET) != 0 and (f & 1023) == 77 and Actor.digit_of(N) == -1
+		and Actor.digit_of(Actor.digit_bits(Actor.DIGIT_CLEAR)) == Actor.DIGIT_CLEAR and Actor.digit_of(Actor.digit_bits(0)) == 0)
+
+	# ---- tablet: half speed, hands busy
+	_fresh(1, 1)
+	var a: Actor = game.lives[0]
+	_put(a, Vector2i(13, 2))
+	game.sim_tick([E | Actor.TABLET])
+	var no_grab: bool = a.held == null
+	game.sim_tick([E])
+	_ok("tablet up: E does nothing; tablet down: E grabs", no_grab and a.held != null)
+	_put(a, Vector2i(5, 4))
+	_ticks(20, func(_t): return [Actor.encode(1, 0, 0, false, false, false) | Actor.TABLET])
+	var x0 := a.position.x
+	game.sim_tick([Actor.encode(1, 0, 0, false, false, false) | Actor.TABLET])
+	_ok("tablet up: you walk at half speed", absf((a.position.x - x0) / Actor.WALK - 0.5) < 0.05, "(%.2f px/tick)" % (a.position.x - x0))
+
+	# ---- dual key console (H4: keys at (38,17) and (48,17) open e (43,17))
+	var ekey := Vector2i(43, 17)
+	_fresh(2)
+	_put(game.lives[0], Vector2i(38, 16))
+	_put(game.lives[1], Vector2i(48, 16))
+	game.sim_tick([E, N])
+	_ticks(59, func(_t): return [N, N])
+	game.sim_tick([N, E])
+	_ok("dual keys: turns 1 s apart do nothing", not _door_open(ekey))
+	_ticks(10, func(_t): return [N, N])
+	game.sim_tick([E, N])
+	_ok("dual keys: turned within 0.5 s, the door latches open", _door_open(ekey))
+	_ticks(120, func(_t): return [N, N])
+	_ok("dual keys: and it stays open (latch)", _door_open(ekey))
+	# ghost: A turns at 0:00.5 in loop 1; next loop live B syncs with A's ghost
+	for lag in [20, 70]:
+		_fresh(2)
+		_put(game.lives[0], Vector2i(38, 16))
+		_put(game.lives[1], Vector2i(48, 16))
+		_ticks(60, func(t): return [E if t == 30 else N, N])
+		game._end_loop()
+		game.start_turn()
+		_put(game.ghosts[0], Vector2i(38, 16))
+		_put(game.ghosts[1], Vector2i(48, 16))
+		_put(game.lives[1], Vector2i(48, 16))
+		_ticks(140, func(t): return [N, E if t == 30 + lag else N])
+		if lag == 20:
+			_ok("dual keys: sync with your own ghost (0.33 s after it)", _door_open(ekey))
+		else:
+			_ok("dual keys: 1.2 s after your ghost is too late", not _door_open(ekey))
+
+	# ---- vault wheel (spokes around (45,24); opens v (38,21)); 2 hands for a crew of 2
+	var vdoor := Vector2i(38, 21)
+	_fresh(2)
+	_put(game.lives[0], Vector2i(44, 24))
+	_put(game.lives[1], Vector2i(45, 23))
+	_ticks(200, func(_t): return [H, N])
+	var wh: Dictionary = game.level.wheels[0]
+	_ok("wheel: one pair of hands isn't enough", wh["progress"] == 0 and not _door_open(vdoor))
+	_ticks(150, func(_t): return [H, H])
+	var mid: int = wh["progress"]
+	_ticks(50, func(_t): return [H, N])
+	_ok("wheel: it spins back when someone lets go", wh["progress"] == mid - 200, "(%d -> %d)" % [mid, wh["progress"]])
+	_ticks(300, func(_t): return [H, H])
+	_ok("wheel: two hands for 5 s latch the vault door", wh["done"] and _door_open(vdoor))
+	# ghost holds one spoke, live player the other
+	for late in [false, true]:
+		_fresh(2)
+		_put(game.lives[1], Vector2i(45, 23))
+		_ticks(500, func(_t): return [N, H])
+		game._end_loop()
+		game.start_turn()
+		_put(game.ghosts[1], Vector2i(45, 23))
+		_put(game.lives[0], Vector2i(44, 24))
+		var from := 300 if late else 100
+		_ticks(420, func(t): return [H if t >= from else N, N])
+		if late:
+			_ok("wheel: your ghost let go before you got there", not game.level.wheels[0]["done"])
+		else:
+			_ok("wheel: spin it with your own ghost", game.level.wheels[0]["done"])
+	var lv4 := Level.new()
+	lv4.crew_size = 4
+	lv4.load_level(game.levels[H4])
+	var lv2 := Level.new()
+	lv2.crew_size = 2
+	lv2.load_level(game.levels[H4])
+	_ok("crew tags: 4 players get the extra plate, camera and a 3-hand wheel",
+		lv4.plates.size() == 1 and lv4.cams.size() == 2 and lv4.wheels[0]["need"] == 3
+		and lv2.plates.size() == 0 and lv2.cams.size() == 1 and lv2.wheels[0]["need"] == 2)
+	lv4.free()
+	lv2.free()
+
+	# ---- keypad + monitor / note (code from the attempt seed)
+	var ddoor := Vector2i(35, 14)
+	_fresh(2)
+	var code: Array = game.level.codes["vault"]
+	var mon: Dictionary = game.level.infos.filter(func(i): return i["kind"] == "monitor")[0]
+	var note: Dictionary = game.level.infos.filter(func(i): return i["kind"] == "note")[0]
+	_ok("keypad: the code is split between the monitor and the note", code.size() == 4
+		and mon["digits"] == [0, 1] and note["digits"] == [2, 3])
+	var other := false
+	for sd in [1, 2, 3, 4]:
+		var lv := Level.new()
+		lv.level_seed = sd
+		lv.load_level(game.levels[H4])
+		other = other or lv.codes["vault"] != code
+		lv.free()
+	_ok("keypad: a new attempt seed gives a new code", other)
+	_put(game.lives[0], Vector2i(34, 12))
+	var wrong: Array = [(code[0] + 1) % 10, code[1], code[2], code[3]]
+	_ticks(6, func(t): return [N | (Actor.digit_bits(wrong[t]) if t < 4 else 0), N])
+	_ok("keypad: a wrong code is a strike, no alarm yet", not _door_open(ddoor) and game.level.keypads[0]["strikes"] == 1
+		and game.level.police_ticks < 0)
+	_ticks(6, func(t): return [N | (Actor.digit_bits(code[t - 6]) if t >= 6 and t < 10 else 0), N])
+	_ok("keypad: the right code latches the door", _door_open(ddoor))
+	_fresh(2)
+	_put(game.lives[0], Vector2i(34, 12))
+	_ticks(10, func(t): return [N | (Actor.digit_bits(wrong[t % 4]) if t < 8 else 0), N])
+	_ok("keypad: two wrong codes call the police", game.level.police_ticks > 0)
+	_fresh(2)
+	_put(game.lives[0], Vector2i(34, 12))
+	_ticks(40, func(t): return [N | (Actor.digit_bits(code[t - 20]) if t >= 20 and t < 24 else 0), N])
+	game._end_loop()
+	game.start_turn()
+	_put(game.ghosts[0], Vector2i(34, 12))
+	_ticks(19, func(_t): return [N, N])
+	var before := _door_open(ddoor)
+	_ticks(10, func(_t): return [N, N])
+	_ok("keypad: your ghost re-types the code at the same moment", not before and _door_open(ddoor))
+
+	# ---- leg-up vent (V (12,3): brace on (11,3) facing east, climb to the crawl cell (13,3))
+	_fresh(2)
+	_put(game.lives[0], Vector2i(10, 3))
+	_put(game.lives[1], Vector2i(11, 3))
+	_ticks(40, func(t): return [E if t == 5 else N, N])
+	_ok("vent: no one braces, you can't climb in", game.lives[0].cell() == Vector2i(10, 3))
+	_ticks(50, func(t): return [E if t == 50 else N, H])
+	_ok("vent: a crewmate braces, you climb through", game.lives[0].cell() == Vector2i(13, 3), str(game.lives[0].cell()))
+	_ok("vent: the crawl space is slow", is_equal_approx(game.level.speed_mult(game.lives[0]), 0.6))
+	for when in [40, 200]:
+		_fresh(2)
+		_put(game.lives[1], Vector2i(11, 3))
+		_ticks(240, func(t): return [N, H if t < 120 else Actor.encode(-1, 0, 0, false, false, false)])
+		game._end_loop()
+		game.start_turn()
+		_put(game.ghosts[1], Vector2i(11, 3))
+		_put(game.lives[0], Vector2i(10, 3))
+		_ticks(260, func(t): return [E if t == when else N, N])
+		if when == 40:
+			_ok("vent: be your own ladder (climb on your ghost)", game.lives[0].cell() == Vector2i(13, 3))
+		else:
+			_ok("vent: too late, your ghost walked off", game.lives[0].cell() == Vector2i(10, 3))
+
+	# ---- give / echo relay
+	var gem: Dictionary = game.level.items.filter(func(it): return it["kind"] == "gem")[0]
+	_fresh(2)
+	gem = game.level.items.filter(func(it): return it["kind"] == "gem")[0]
+	_put(game.lives[0], Vector2i(20, 12))
+	_put(game.lives[1], Vector2i(20, 12), Vector2(24, 0))
+	gem["carrier"] = game.lives[0]
+	game.lives[0].held = gem
+	game.sim_tick([E, N])
+	_ok("give: E with an item hands it to the crewmate in front of you", game.lives[1].held == gem and game.lives[0].held == null,
+		"(%s)" % game.last_event)
+	_fresh(2)
+	gem = game.level.items.filter(func(it): return it["kind"] == "gem")[0]
+	_put(game.lives[0], Vector2i(20, 12))
+	_put(game.lives[1], Vector2i(26, 12))
+	gem["carrier"] = game.lives[0]
+	game.lives[0].held = gem
+	_ticks(40, func(t): return [E if t == 20 else N, N])
+	game._end_loop()
+	for receiver in [true, false]:
+		game.start_turn()
+		gem = game.level.items.filter(func(it): return it["kind"] == "gem")[0]
+		_put(game.ghosts[0], Vector2i(20, 12))
+		_put(game.ghosts[1], Vector2i(26, 12))
+		gem["carrier"] = game.ghosts[0]
+		game.ghosts[0].held = gem
+		_put(game.lives[1], Vector2i(20, 12), Vector2(24, 0) if receiver else Vector2(0, 96))
+		_ticks(40, func(_t): return [N, N])
+		if receiver:
+			_ok("echo relay: your ghost hands you the loot at its recorded moment", game.lives[1].held == gem)
+		else:
+			_ok("echo relay: nobody there, the ghost fumbles it", gem["carrier"] == null and game.ghosts[0].held == null)
+
+	# ---- dead-man's plate ('!' (40,28) holds D (41,27) open)
+	var dm_cell := Vector2i(40, 28)
+	var gdoor := Vector2i(41, 27)
+	_fresh(2)
+	_put(game.lives[1], dm_cell)
+	_ticks(30, func(_t): return [N, N])
+	_put(game.lives[0], dm_cell, Vector2(-4, 0))
+	game.sim_tick([N, N])
+	_put(game.lives[1], dm_cell + Vector2i(-2, 0))
+	_ticks(60, func(_t): return [N, N])
+	_ok("dead-man: swap on the plate, door stays open, no alarm", _door_open(gdoor) and game.level.police_ticks < 0)
+	_put(game.lives[0], dm_cell + Vector2i(-2, 0))
+	_ticks(14, func(_t): return [N, N])
+	_ok("dead-man: leave it empty and the alarm goes off", game.level.police_ticks > 0 and game.level.deadmen[0]["tripped"])
+	_put(game.lives[0], dm_cell)
+	_ticks(30, func(_t): return [N, N])
+	_ok("dead-man: once tripped, its door stays locked", not _door_open(gdoor))
+	for relieve_at in [100, 140]:
+		_fresh(2)
+		_put(game.lives[1], dm_cell)
+		_ticks(200, func(t): return [N, N if t < 110 else Actor.encode(-1, 0, 0, false, false, false)])
+		game._end_loop()
+		game.start_turn()
+		_put(game.ghosts[1], dm_cell)
+		_put(game.lives[0], dm_cell + Vector2i(-2, 0))
+		for t in 200:
+			if t == relieve_at:
+				_put(game.lives[0], dm_cell)
+			game.sim_tick([N, N])
+		if relieve_at == 100:
+			_ok("dead-man: relieve your ghost in time", game.level.police_ticks < 0 and _door_open(gdoor))
+		else:
+			_ok("dead-man: relieve your ghost too late: alarm", game.level.police_ticks > 0)
+
+	# ---- AND doors, latches, crew tags on a test room
+	game.levels.append({
+		"name": "T. Test room", "hint": "", "goal": "", "theme": "bank", "loop_seconds": 20, "police_seconds": 20,
+		"max_loops": 3, "par": 2, "par_solo": 3,
+		"map": [
+			"##########",
+			"#1.p.q.l.#",
+			"#2.....r.#",
+			"####a#b###",
+			"#........#",
+			"##########",
+		],
+		"legend": {
+			"p": {"type": "plate", "ch": 1}, "q": {"type": "plate", "ch": 2}, "a": {"type": "door", "ch": [1, 2]},
+			"l": {"type": "plate", "ch": 3, "latch": true}, "b": {"type": "door", "ch": 3},
+			"r": {"type": "plate", "ch": 4, "crew": [3, 4]},
+		},
+	})
+	_fresh(2, game.levels.size() - 1)
+	_put(game.lives[0], Vector2i(3, 1))
+	game.sim_tick([N, N])
+	var one := _door_open(Vector2i(4, 3))
+	_put(game.lives[1], Vector2i(5, 1))
+	game.sim_tick([N, N])
+	_ok("two-channel door: opens only while both plates are held", not one and _door_open(Vector2i(4, 3)))
+	_put(game.lives[0], Vector2i(7, 1))
+	game.sim_tick([N, N])
+	_put(game.lives[0], Vector2i(8, 2))
+	_ticks(60, func(_t): return [N, N])
+	_ok("latch: a latched plate keeps its door open after you step off", _door_open(Vector2i(6, 3)))
+	_ok("crew tags: a 3-4 player plate is not there for 2", game.level.plates.size() == 3)
+	game.levels.pop_back()
+
+	# ---- fog of war: scouting is remembered across loops, cleared on restart
+	_fresh(2)
+	var far := Vector2i(30, 12)
+	var fog: Fog = game.fog
+	var unseen_at_start := not fog.is_seen(far)
+	_play_n([[{"go": Vector2i(29, 11)}], []], 15.0)
+	var seen_l1 := fog.is_seen(far)
+	game._end_loop()
+	game.start_turn()
+	_ok("fog: unscouted at first, revealed by walking there", unseen_at_start and seen_l1)
+	_ok("fog: the scouted map is remembered in the next loop", fog.is_seen(far) and game.fog == fog)
+	_ok("fog: secret passages stay hidden until found", fog.hidden(Vector2i(35, 26)) and fog.hidden(Vector2i(12, 3)))
+	game.load_level(H4)
+	_ok("fog: restarting the heist clears it", not game.fog.is_seen(far))
+
+
+## Plays the current loop with bot plans until `secs` of loop time (or the loop ends).
+func _play_n(plans: Array, secs: float) -> void:
+	_play(plans, int(secs * 60))
+
+
+# ---------------------------------------------------------------- heist 4
+
+func h4_plans() -> Dictionary:
+	# loop 1: B gives A a leg-up into the vent, A reads the screens and types the code;
+	# both turn the dual keys; A holds the spring lever, B takes a spoke.
+	var a1 := [V(10, 3), {"until": 1.4}, {"use": 1}, {"until": 2.0}, {"go": V(17, 3)}, {"go": V(31, 3)},
+		{"go": V(20, 7)}, {"until": 16.2}, {"go": V(34, 12)}, {"code": 1}, {"until": 22.0}, {"go": V(38, 16)}, {"until": 29.0}, {"use": 1},
+		{"go": V(36, 10)}, {"hold": true}]
+	var b1 := [V(11, 3), {"hold": true}, {"until": 2.4}, {"hold": false}, {"go": V(33, 13)}, {"until": 21.0},
+		{"go": V(48, 16)}, {"until": 29.1}, {"use": 1}, {"go": V(45, 20)}, {"go": V(45, 23)}, {"hold": true}]
+	var south := [{"go": V(11, 18)}, {"go": V(30, 18)}]   # into the atrium out of the camera's reach
+	# loop 2: live A takes the second spoke, spins, cracks, and leaves through the hidden loading-bay door
+	var a2 := south + [{"go": V(33, 13)}, {"until": 22.5}, {"go": V(43, 16)}, {"go": V(45, 20)}, {"go": V(44, 24)}, {"hold": true},
+		{"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"go": V(38, 25)}, {"crack": 1}, {"use": 1},
+		{"press_h": 1}, {"go": V(34, 26)}, {"go": V(33, 28)}]
+	# solo: no booster, so through the atrium; sync the second key with your ghost
+	var s1 := south + [{"go": V(34, 12)}, {"code": 1}, {"go": V(38, 16)}, {"until": 22.5}, {"use": 1}, {"go": V(36, 10)}, {"hold": true}]
+	var s2 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(48, 16)}, {"until": 22.6}, {"use": 1}, {"go": V(45, 20)},
+		{"go": V(45, 23)}, {"hold": true}]
+	var s3 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(43, 16)}, {"go": V(45, 20)}, {"go": V(44, 24)}, {"hold": true},
+		{"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"go": V(38, 25)}, {"crack": 1}, {"use": 1},
+		{"press_h": 1}, {"go": V(34, 26)}, {"go": V(33, 28)}]
+	return {"duo": [[a1, b1], [a2, []]], "solo": [[s1], [s2], [s3]], "a1": a1, "b1": b1, "a2": a2}
+
+
+func _heist4_tests() -> void:
+	var P := h4_plans()
+	var a1: Array = P["a1"]
+	var b1: Array = P["b1"]
+	var a2: Array = P["a2"]
+	_expect("H4 duo: vent, code, dual keys, lever, wheel, then the secret loading-bay door", H4, 2, [[a1, b1], [a2, []]], "WON")
+	_expect("H4 duo can't do it in one loop (lever + 2 spokes = 3 hands)", H4, 2, [[a1, b1]], "BRIEFING")
+	_expect("H4 duo can't do it in one loop either way round", H4, 2, [[a2, b1]], "BRIEFING")
+	_expect("H4 solo: three loops, two ghosts", H4, 1, P["solo"], "WON")
+	# the user's call: the hidden loading-bay door is the intended way to make par. With the loot,
+	# the walk back to the lobby exit takes longer than the police give you.
+	var times := {}
+	for route in ["lobby", "secret"]:
+		_fresh(1)
+		for ch in [1, 2, 3, 4, 6]:
+			game.level.latched[ch] = true
+		var a: Actor = game.lives[0]
+		_put(a, V(38, 25))
+		var loot: Dictionary = game.level.items.filter(func(it): return it["kind"] == "loot")[0]
+		loot["locked"] = false
+		loot["carrier"] = a
+		a.held = loot
+		var plan: Array = [{"go": V(1, 14)}] if route == "lobby" else [{"go": V(34, 26)}, {"go": V(33, 28)}]
+		var st := [{"step": 0}]
+		while game.is_playing() and game.tick < 60 * 60:
+			game.sim_tick(bot_inputs([plan], st))
+		times[route] = game.tick / 60.0
+	var police := float(game.levels[H4]["police_seconds"])
+	_ok("H4 with the loot, the lobby exit is out of reach and the loading bay isn't", times["lobby"] > police
+		and times["secret"] < police * 0.5, "(lobby %.1f s, loading bay %.1f s, police %d s)" % [times["lobby"], times["secret"], police])
+

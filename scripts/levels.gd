@@ -1,6 +1,6 @@
 class_name Levels
 extends RefCounted
-## Level data. Each map is 32 x 17 tiles.
+## Level data. Maps can be any size (the first three are 32 x 17, heist 4 is 52 x 30).
 ##
 ## Design rule: every heist needs MORE people at the same moment than you have
 ## (usually 3). Two players can't do it in one loop; with last loop's ghosts
@@ -8,7 +8,7 @@ extends RefCounted
 ##
 ## Fixed characters:
 ##   #  wall          .  floor        ~  chasm (blocks people, items fly over it)
-##   1  spawn A       2  spawn B      X  exit
+##   1  spawn A       2  spawn B      3  spawn C      4  spawn D      X  exit
 ##   K  key           $  loot         L  locked door (opened with a key)
 ##   c  coin (collected by touch, for score)
 ##   G  gold bar (bonus $400, very heavy)   J  diamond (bonus $250, light)
@@ -22,7 +22,28 @@ extends RefCounted
 ##   lever  - toggles the channel on/off
 ##   door   - open while its channel is on (invert: closed while on)
 ##   laser  - triggers the alarm on touch; switched off while its channel is on
-## Guards walk back and forth along "path" (tile coords) on a fixed timetable.
+##   (co-op mechanisms, docs/COOP_DESIGN.md section B)
+##   dualkey   - key console slot: when every slot of a channel is turned within
+##               "window" seconds of each other, the channel latches on
+##   keypad    - "code" digits typed in (input bits): right code latches the channel,
+##               "strikes" wrong codes call the police
+##   monitor / note - show digits "digits" of a code, readable only up close
+##   wheel_hub - vault wheel: spins while "hands" (per crew size) hold E on its
+##               wheel_spoke cells; after "spin_s" seconds the channel latches
+##   vent      - leg-up vent in a wall: a crewmate braces (hold E facing it), you
+##               press E and climb through to "to" (crawl cells: slow, unseen)
+##   deadman   - pressure plate that keeps its channel on while occupied; once
+##               stepped on, leaving it empty for "grace" s trips the alarm and
+##               locks the channel off for the loop
+## Options on any entry:
+##   "latch": true       the channel stays on once it has been on
+##   "ch": [1, 2]        (doors) open only while ALL channels are on
+##   "hold": true        (levers) spring lever: on only while someone holds E at it
+##   "crew": [min, max]  only exists for that crew size (live players, 1-4)
+##   "secret": true, "tell": "seam" | "scratch" | "draft"   looks like scenery until found
+##   "variant": [[x, y], ...]   seeded: sits at one of these cells for the attempt
+## Wall-mounted parts (keys, keypads, vents, buttons) set into a wall line become
+## part of the wall and are used from the open side.## Guards walk back and forth along "path" (tile coords) on a fixed timetable.
 ## Cameras sweep between "from" and "to" degrees (0 = east, 90 = south) and
 ## switch off while channel "ch" is on.
 
@@ -31,7 +52,7 @@ static func all() -> Array:
 	return [
 		{
 			"name": "1. Hold the Doors",
-			"hint": "Two vault doors stay open only while someone stands on their plates, and you're only 2.\nThe safe is easier with a SPOTTER at the green TERMINAL guiding the cracker.\nTaking anything valuable calls the police (20 s). F with empty hands shoves; E snatches loot from anyone.",
+			"hint": "Intel: the vault's inner doors are wired straight into the floor of the old building. Follow the wiring.\nThe safe's tumblers are a lot easier with someone in Security reading them out.\nThe silent alarm goes the moment anything valuable leaves its spot.",
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "bank",
 			"signs": ["TELLERS: CLOSED", "VAULT HOURS: NEVER", "PLEASE WAIT HERE", "SMILE! :)", "NO LOITERING", "FREE PENS (NOT REALLY)"],
@@ -70,7 +91,7 @@ static func all() -> Array:
 		},
 		{
 			"name": "2. Over the Gap",
-			"hint": "The button opens the gap door for only 2.5 s. The vault laser is off only while someone holds the plate.\nThe key starts on the wrong side of the chasm (you can throw things over it).\nThe TERMINAL is far from the safe: who spots, who cracks, who holds?",
+			"hint": "Intel: the dock foreman bricked up the old service passage, but he hates walking. Listen for the gate motor.\nThe vault key was left on the wrong side of the water. Dockers throw everything.\nThe security desk is a long way from the strongroom.",
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "docks",
 			"signs": ["MIND THE GAP", "DO NOT THROW KEYS", "FRAGILE", "THIS SIDE UP", "CAUTION: VERY DEEP HOLE", "DOCK 7"],
@@ -100,7 +121,7 @@ static func all() -> Array:
 			],
 			"legend": {
 				"b": {"type": "button", "ch": 1, "seconds": 2.5},
-				"T": {"type": "door", "ch": 1},
+				"T": {"type": "door", "ch": 1, "secret": true, "tell": "seam"},
 				"q": {"type": "plate", "ch": 2},
 				"=": {"type": "laser", "ch": 2},
 			},
@@ -109,7 +130,7 @@ static func all() -> Array:
 		},
 		{
 			"name": "3. Eyes Everywhere",
-			"hint": "A lever, two plates, a guard and a camera. Work out what each one does.\nGuards and cameras catch ghosts too: a caught crewmate is CUFFED until someone frees them (E), and the police are called.\nThe ? fills while you're watched. Stay out of the light.",
+			"hint": "Intel: the curator wired every gadget to its own switch, and he likes them colour-matched.\nThe night guard walks the same line every night. He catches echoes too, and a cuffed friend waits for a hand.\nStay out of the light.",
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "museum",
 			"signs": ["PLEASE DO NOT TOUCH", "MODERN ART (?)", "GIFT SHOP ->", "NO FLASH PHOTOGRAPHY", "PRICELESS. PROBABLY.", "QUIET PLEASE"],
@@ -149,6 +170,79 @@ static func all() -> Array:
 			],
 			"cameras": [
 				{"cell": [30, 7], "from": 150.0, "to": 210.0, "period": 5.0, "range": 7.0, "fov": 40.0, "ch": 2},
+			],
+		},
+		{
+			"name": "4. The Harbour Exchange",
+			"hint": "Intel: the vault is on a two-man rule, and the wheel is heavier than it looks.\nSecurity never remembers the codes: half is on a screen, half on a note somewhere upstairs.\nThe loading-bay crew used to slip in and out of the vault. Nobody ever saw how.",
+			"goal": "Get the $ LOOT out through an EXIT",
+			"theme": "bank",
+			"signs": ["TWO-PERSON RULE", "HARBOUR EXCHANGE EST. 1891", "NO BOATS IN THE LOBBY", "LOADING BAY ->",
+				"WET FLOOR (ALWAYS)", "QUEUE HERE", "BACK IN 5 MIN", "ROPE IS NOT A TOY"],
+			"loop_seconds": 55,
+			"police_seconds": 20,
+			"max_loops": 6,
+			"par": 2,
+			"par_solo": 3,
+			"peak": {"1": 3, "2": 3, "3": 3, "4": 4},
+			"map": [
+				"####################################################",
+				"#...........##.............##......................#",
+				"#...........##...M.........##..N...................#",
+				"#..1.2......V_.............##......................#",
+				"#...........##.....................................#",
+				"#..3.4......##.............##......................#",
+				"#...........##.c.........q.##..c...................#",
+				"#...........##.............##......................#",
+				"#...........########.###############################",
+				"#...........##.....................#################",
+				"#...........##.....................#n..............#",
+				"#..................................#...............#",
+				"#...........##.....................k...............#",
+				"#...........##.....................#...............#",
+				"#X..........##.....................d...............#",
+				"#...........##......c..............#...............#",
+				"#...........##.....................#...............#",
+				"#...........##.....................###y####e####y###",
+				"#..................................#..............C#",
+				"#...........##.....................#...............#",
+				"######.#######.....................#...............#",
+				"#...........############.#############v######g######",
+				"#...........##.....................#.....#.........#",
+				"#...........##.....................#.....#...w.....#",
+				"#...........##.....................#.....#..wOw....#",
+				"#.............................c....#.....#...w.....#",
+				"#...........##.....................s..$..###########",
+				"#........c..##.....................#.....D......G.J#",
+				"#...........##...................X.#....!#........c#",
+				"#####################################h##############",
+			],
+			"legend": {
+				"V": {"type": "vent", "to": [13, 3], "secret": true, "tell": "draft"},
+				"_": {"type": "crawl"},
+				"M": {"type": "monitor", "code": "vault", "digits": [0, 1]},
+				"N": {"type": "note", "code": "vault", "digits": [2, 3]},
+				"k": {"type": "keypad", "code": "vault", "ch": 1, "len": 4, "strikes": 2},
+				"d": {"type": "door", "ch": 1, "latch": true},
+				"y": {"type": "dualkey", "ch": 2, "window": 0.5},
+				"e": {"type": "door", "ch": 2, "latch": true},
+				"n": {"type": "lever", "ch": 4, "hold": true},
+				"g": {"type": "door", "ch": 4},
+				"O": {"type": "wheel_hub", "ch": 3, "spin_s": 5.0, "hands": {"1": 2, "2": 2, "3": 2, "4": 3}},
+				"w": {"type": "wheel_spoke"},
+				"v": {"type": "door", "ch": 3, "latch": true},
+				"q": {"type": "plate", "ch": 5, "crew": [3, 4]},
+				"!": {"type": "deadman", "ch": 7, "grace": 0.2},
+				"D": {"type": "door", "ch": 7},
+				"s": {"type": "door", "ch": 6, "latch": true, "secret": true, "tell": "seam"},
+				"h": {"type": "button", "ch": 6, "seconds": 1.0, "secret": true, "tell": "scratch", "variant": [[37, 29], [39, 29]]},
+			},
+			"guards": [
+				{"path": [[16, 15], [31, 15]], "speed": 1.4, "range": 4.0, "fov": 70.0},
+			],
+			"cameras": [
+				{"cell": [14, 9], "from": -10.0, "to": 80.0, "period": 5.0, "range": 7.0, "fov": 40.0},
+				{"cell": [50, 20], "from": 160.0, "to": 220.0, "period": 4.0, "range": 8.0, "fov": 45.0, "ch": 5, "crew": [3, 4]},
 			],
 		},
 	]

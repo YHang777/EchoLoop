@@ -10,8 +10,6 @@ extends Control
 const W := 1152.0
 const H := 648.0
 const LEVEL_RECT := Rect2(0, 56, 1152, 544)
-const MINIMAP := Rect2(1152 - 318, 62, 306, 163)
-const MINIMAP_SPLIT := Rect2(1152 / 2.0 - 110, 60, 220, 117)
 const SLOW_HZ := 20.0
 
 var game  # game.gd
@@ -94,7 +92,6 @@ func _draw_slow(t: float) -> void:
 		for v in game.views:
 			if v.active and v.actor:
 				_draw_view_overlay_slow(v, t)
-	_draw_minimap(st)
 	_draw_top_bar(t)
 	_draw_timeline(t)
 	if st != "BRIEFING":
@@ -124,6 +121,10 @@ func _draw_fast(t: float) -> void:
 		_draw_go_banner(t)
 		if game.lockpick != null:
 			_draw_lockpick(t, game.lockpick)
+		if game.get("keypad_open") == true:
+			_draw_keypad(t)
+		if game.get("tablet_up") == true:
+			_draw_tablet(t)
 	elif st == "REWIND":
 		_draw_rewind(t)
 	var since: float = t - game.fx_spotted_at
@@ -274,23 +275,188 @@ func _draw_feed(t: float) -> void:
 		y += 25
 
 
-func _draw_minimap(st: String) -> void:
-	if game.minimap_vp == null or st == "BRIEFING":
+## Hold-Tab planning tablet: the crew's scouted map (fog of war kept across loops),
+## everyone's markers, pings and echo paths, and where the job stands. You walk at half
+## speed while it's up. Render only: the sim just sees the TABLET input bit.
+func _draw_tablet(t: float) -> void:
+	if game.minimap_vp == null:
 		return
-	var r := MINIMAP_SPLIT if game.split_active() else MINIMAP
-	ci.draw_rect(r.grow(3), Color(0.02, 0.022, 0.028, 0.72))
-	ci.draw_rect(r.grow(3), Color(1, 1, 1, 0.08), false, 1.0)
-	ci.draw_texture_rect(game.minimap_vp.get_texture(), r, false)
-	ci.draw_string(Gfx.font(), r.position + Vector2(6, 13), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, 0.5))
-	if st == "PLAYING":
-		var k := r.size.x / 1024.0
-		for v in game.views:
-			if v.actor == null:
-				continue
-			var p: Vector2 = r.position + v.actor.position * k
-			var a: float = v.yaw
-			var pts := PackedVector2Array([p, p + Vector2.from_angle(a - 0.45) * 20, p + Vector2.from_angle(a + 0.45) * 20])
-			ci.draw_colored_polygon(pts, Color(v.actor.color, 0.25))
+	var tex: Texture2D = game.minimap_vp.get_texture()
+	var ts := Vector2(game.minimap_vp.size)
+	var area := Rect2(70, 70, W - 140, H - 130)
+	var k := minf(area.size.x / ts.x, (area.size.y - 60) / ts.y)
+	var mr := Rect2(area.get_center() - ts * k / 2.0 + Vector2(0, 14), ts * k)
+	var frame := mr.grow(18)
+	frame.position.y -= 34
+	frame.size.y += 34 + 22
+	ci.draw_rect(Rect2(0, 0, W, H), Color(0.0, 0.0, 0.02, 0.45))
+	Gfx.rrect(ci, frame.grow(6), Color(0.08, 0.085, 0.1, 0.98), 16)
+	Gfx.rrect(ci, frame, Color(0.02, 0.025, 0.035, 0.98), 10, Color(1, 1, 1, 0.07), 1)
+	ci.draw_texture_rect(tex, mr, false)
+	Gfx.text_c(ci, Gfx.bold(), Vector2(frame.position.x + 70, frame.position.y + 22), "TABLET", 13, Color(Gfx.TEXT, 0.9))
+	ci.draw_string(Gfx.font(), Vector2(frame.position.x + 120, frame.position.y + 27),
+		"%s   ·   scouted map (kept between loops)" % _level_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.55))
+	var lr := frame.position + Vector2(frame.size.x - 16, 26)
+	var objs: Dictionary = game.objective(game.local_view())
+	if not objs.is_empty():
+		var s := "NEXT: %s" % objs["label"]
+		var w := Gfx.text_w(Gfx.bold(), s, 12)
+		ci.draw_string(Gfx.bold(), lr - Vector2(w, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, objs["col"])
+		var op: Vector2 = mr.position + Vector2(objs["p2"]) * (mr.size.x / (game.level.w * Level.TILE))
+		var pulse := 0.5 + 0.5 * sin(t * 5.0)
+		ci.draw_arc(op, 9 + pulse * 5, 0, TAU, 28, Color(objs["col"], 0.9 - pulse * 0.5), 2.0)
+	# viewing cones for the crew (same colours / shapes as their markers)
+	var kk: float = mr.size.x / (game.level.w * Level.TILE)
+	for v in game.views:
+		if v.actor == null:
+			continue
+		var p: Vector2 = mr.position + v.actor.position * kk
+		var a: float = v.yaw
+		var pts := PackedVector2Array([p, p + Vector2.from_angle(a - 0.45) * 26, p + Vector2.from_angle(a + 0.45) * 26])
+		ci.draw_colored_polygon(pts, Color(v.actor.color, 0.3))
+	# legend
+	var y := frame.end.y - 14
+	var x := frame.position.x + 16
+	for e in [["?", Color(0.3, 0.32, 0.4), "unscouted"], ["o", Gfx.GOLD, "your ghosts' marks"], ["!", Gfx.DANGER, "ping (Q)"]]:
+		ci.draw_circle(Vector2(x + 5, y - 4), 5, e[1])
+		ci.draw_string(Gfx.font(), Vector2(x + 14, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6))
+		x += Gfx.text_w(Gfx.font(), e[2], 10) + 34
+	var hint := "release TAB to put it away"
+	ci.draw_string(Gfx.font(), Vector2(frame.end.x - 16 - Gfx.text_w(Gfx.font(), hint, 10), y), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.45))
+
+
+## A slim compass across the top of the view: headings, plus a diamond toward the objective.
+func _draw_compass(v: PlayerView) -> void:
+	if game.get("tablet_up") == true:
+		return
+	var r: Rect2 = v.rect
+	var cx := r.get_center().x
+	var y := r.position.y + (100.0 if game.net.active else 74.0)
+	var half := 150.0
+	var span := PI * 0.75          # what the strip shows either side of straight ahead
+	Gfx.rrect(ci, Rect2(cx - half - 8, y - 11, half * 2 + 16, 22), Color(0, 0, 0, 0.32), 11)
+	# 2D map: x east, y south; yaw 0 = east
+	for d in [[-PI / 2, "N"], [0.0, "E"], [PI / 2, "S"], [PI, "W"], [-PI / 4, "NE"], [PI / 4, "SE"], [3 * PI / 4, "SW"], [-3 * PI / 4, "NW"]]:
+		var rel := wrapf(float(d[0]) - v.yaw, -PI, PI)
+		if absf(rel) > span:
+			continue
+		var x := cx + rel / span * half
+		var a := 1.0 - absf(rel) / span
+		var main: bool = String(d[1]).length() == 1
+		Gfx.text_c(ci, Gfx.bold() if main else Gfx.font(), Vector2(x, y + 4), d[1], 11 if main else 9, Color(1, 1, 1, a * (0.85 if main else 0.5)))
+	for i in 24:
+		var rel := wrapf(i * TAU / 24.0 - v.yaw, -PI, PI)
+		if absf(rel) > span or i % 3 == 0:
+			continue
+		var x := cx + rel / span * half
+		ci.draw_line(Vector2(x, y - 7), Vector2(x, y - 3), Color(1, 1, 1, 0.25 * (1.0 - absf(rel) / span)), 1.0)
+	ci.draw_line(Vector2(cx, y - 11), Vector2(cx, y - 6), Color(1, 1, 1, 0.8), 2.0)
+	var obj: Dictionary = game.objective(v)
+	if obj.has("p2") and v.actor != null:
+		var to: Vector2 = Vector2(obj["p2"]) - v.actor.position
+		var rel := wrapf(to.angle() - v.yaw, -PI, PI)
+		var x := cx + clampf(rel / span, -1.0, 1.0) * half
+		var col: Color = obj["col"]
+		var p := Vector2(x, y + 15)
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), col)
+
+
+## The use prompt: only when you're close to something and looking at it. Neutral by
+## default ("E" and a small icon); the Guided labels setting spells the action out.
+func _draw_prompt(v: PlayerView, c: Vector2) -> void:
+	var a: Actor = v.actor
+	if game.state_name() != "PLAYING" or a == null or game.get("tablet_up") == true or game.get("keypad_open") == true:
+		return
+	var info: Dictionary = game.level.interact_info(a)
+	if info.is_empty():
+		return
+	if info.has("cell") and game.fog != null and game.fog.hidden(info["cell"]):
+		return            # a hidden latch / passage you haven't found: no prompt gives it away
+	var to: Vector2 = Vector2(info["pos"]) - a.position
+	if to.length() > 14.0 and absf(wrapf(to.angle() - v.yaw, -PI, PI)) > deg_to_rad(40.0):
+		return
+	var guided: bool = game.get("guided_labels") == true
+	var hold: bool = info.get("hold", false)
+	var key := "E" + (" hold" if hold else "")
+	if guided:
+		var prompt: String = info["verb"]
+		var f := Gfx.font()
+		var w := Gfx.text_w(f, prompt, 14) + 48 + (30 if hold else 0)
+		var pr := Rect2(c.x - w / 2.0, c.y + 34, w, 28)
+		Gfx.rrect(ci, pr, Color(0, 0, 0, 0.55), 4)
+		Gfx.key_hint(ci, pr.position + Vector2(8, 19), key, prompt, 14)
+		return
+	var pr := Rect2(c.x - 34 - (14 if hold else 0), c.y + 30, 68 + (28 if hold else 0), 30)
+	Gfx.rrect(ci, pr, Color(0, 0, 0, 0.45), 15)
+	var x := pr.position.x + 9
+	x += Gfx.key_hint(ci, Vector2(x, pr.position.y + 20), key, "", 13)
+	_icon(String(info.get("icon", "hand")), Vector2(pr.end.x - 18, pr.get_center().y), Gfx.TEXT)
+
+
+## Little line icons for the prompt (no words).
+func _icon(kind: String, p: Vector2, col: Color) -> void:
+	match kind:
+		"key":
+			ci.draw_arc(p + Vector2(-4, 0), 4, 0, TAU, 14, col, 1.6)
+			ci.draw_line(p + Vector2(0, 0), p + Vector2(8, 0), col, 1.6)
+			ci.draw_line(p + Vector2(6, 0), p + Vector2(6, 3), col, 1.6)
+		"keypad":
+			for i in 9:
+				ci.draw_circle(p + Vector2(-5 + (i % 3) * 5, -5 + (i / 3) * 5), 1.3, col)
+		"hold":
+			ci.draw_arc(p, 6, -PI / 2, PI, 18, col, 1.6)
+			ci.draw_circle(p, 2.0, col)
+		"climb":
+			ci.draw_polyline(PackedVector2Array([p + Vector2(-6, 3), p + Vector2(0, -4), p + Vector2(6, 3)]), col, 1.8)
+			ci.draw_line(p + Vector2(0, -4), p + Vector2(0, 7), col, 1.6)
+		"give":
+			ci.draw_line(p + Vector2(-7, 0), p + Vector2(6, 0), col, 1.6)
+			ci.draw_polyline(PackedVector2Array([p + Vector2(2, -4), p + Vector2(7, 0), p + Vector2(2, 4)]), col, 1.6)
+		"drop":
+			ci.draw_line(p + Vector2(0, -7), p + Vector2(0, 5), col, 1.6)
+			ci.draw_polyline(PackedVector2Array([p + Vector2(-4, 1), p + Vector2(0, 6), p + Vector2(4, 1)]), col, 1.6)
+		"gear", "safe":
+			ci.draw_arc(p, 5, 0, TAU, 16, col, 1.6)
+			for i in 6:
+				ci.draw_line(p + Vector2.from_angle(i * TAU / 6) * 5, p + Vector2.from_angle(i * TAU / 6) * 7.5, col, 1.6)
+		_:
+			ci.draw_circle(p, 3.0, col)
+			ci.draw_arc(p, 6.5, 0, TAU, 16, Color(col, 0.6), 1.2)
+
+
+## Keypad overlay: what you've typed (as dots) on a little 3x4 pad. Digits go to the sim as
+## input bits; the code itself is on the monitor / sticky note, never on this screen.
+func _draw_keypad(t: float) -> void:
+	var kp: Dictionary = game._keypad_near()
+	var r := Rect2(W / 2.0 - 110, H / 2.0 - 150, 220, 300)
+	Gfx.rrect(ci, r.grow(4), Color(0.05, 0.05, 0.06, 0.95), 14)
+	Gfx.rrect(ci, r, Color(0.14, 0.15, 0.18), 10, Color(1, 1, 1, 0.08), 1)
+	var scr := Rect2(r.position + Vector2(18, 18), Vector2(r.size.x - 36, 44))
+	Gfx.rrect(ci, scr, Color(0.04, 0.09, 0.07), 6)
+	var n := int(kp.get("len", 4))
+	var typed: String = game.keypad_typed
+	var col := Color(0.6, 1.0, 0.8)
+	if kp.get("solved", false):
+		Gfx.text_c(ci, Gfx.bold(), scr.get_center() + Vector2(0, 7), "OPEN", 20, Gfx.GOOD)
+	else:
+		for i in n:
+			var p := scr.get_center() + Vector2((i - (n - 1) / 2.0) * 30, 0)
+			if i < typed.length():
+				ci.draw_circle(p, 6, col)
+			else:
+				ci.draw_line(p + Vector2(-8, 8), p + Vector2(8, 8), Color(col, 0.5), 2.0)
+	var strikes := int(kp.get("strikes", 0))
+	for i in int(kp.get("max_strikes", 2)):
+		ci.draw_circle(Vector2(r.end.x - 26 - i * 14, r.position.y + 74), 4, Gfx.DANGER if i < strikes else Color(0.3, 0.3, 0.32))
+	var labels := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", ""]
+	for i in 12:
+		if labels[i] == "":
+			continue
+		var b := Rect2(r.position + Vector2(30 + (i % 3) * 56, 92 + (i / 3) * 44), Vector2(48, 36))
+		var last: bool = typed.length() > 0 and labels[i] == typed[typed.length() - 1]
+		Gfx.rrect(ci, b, Color(0.85, 0.86, 0.9) if not last else Color(1, 1, 1), 6)
+		Gfx.text_c(ci, Gfx.bold(), b.get_center() + Vector2(0, 7), labels[i], 18, Color(0.1, 0.1, 0.12))
+	Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, r.end.y + 22), "0-9 type   BACKSPACE clear   E / ESC close", 11, Color(Gfx.TEXT, 0.75))
 
 
 # ---------------------------------------------------------------- per-player overlay
@@ -308,13 +474,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		Gfx.text_c(ci, Gfx.bold(), cr.get_center() + Vector2(0, -10), "CUFFED", 22, Gfx.DANGER)
 		Gfx.text_c(ci, Gfx.font(), cr.get_center() + Vector2(0, 14),
 			"A crewmate (or a ghost) must press E next to you.   ENTER  I'm done", 12, Gfx.TEXT)
-	var prompt: String = game.interact_prompt(v)
-	if prompt != "":
-		var f := Gfx.font()
-		var w := Gfx.text_w(f, prompt, 14) + 48
-		var pr := Rect2(c.x - w / 2.0, c.y + 34, w, 28)
-		Gfx.rrect(ci, pr, Color(0, 0, 0, 0.55), 4)
-		Gfx.key_hint(ci, pr.position + Vector2(8, 19), "E", prompt, 14)
+	_draw_prompt(v, c)
 	if a.held != null:
 		var kind: String = a.held["kind"]
 		var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0)
@@ -329,8 +489,8 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 	show *= clampf((14.0 * 60.0 - game.tick) / 120.0, 0.0, 1.0)
 	if show <= 0.0:
 		return
-	var keys: Array = [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use / snatch"], ["F", "throw / shove"], ["Q", "ping"],
-		["ENTER", "I'm done"], ["V", "camera"]]
+	var keys: Array = [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use (hold)"], ["F", "throw / shove"], ["Q", "ping"],
+		["TAB", "tablet"], ["ENTER", "I'm done"], ["V", "camera"]]
 	var total := 0.0
 	for k in keys:
 		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 11) + 10.0, 20.0) + 14.0 + Gfx.text_w(Gfx.font(), k[1], 11)
@@ -345,6 +505,7 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	var c := v.rect.get_center()
 	var a: Actor = v.actor
 	_draw_objective(v, t)
+	_draw_compass(v)
 	# someone is watching you: a thin ring fills around the crosshair
 	var watch := 0.0
 	for d in game.level.guards + game.level.cams:

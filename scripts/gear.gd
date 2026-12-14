@@ -12,9 +12,9 @@ extends RefCounted
 ## is spent once per recording: the live player's charges at the start of a loop are
 ## what they brought minus what their kept recordings already used.
 
-# ---- input bits (actor.gd frames; high in the layout, clear of bits 0-22)
-const SMOKE := 1 << 28        # throw a Smoke Charge ahead of you
-const WEDGE := 1 << 29        # wedge the open door next to you
+# ---- input bits (actor.gd frames; clear of bits 0-28: GONE 22, USE_HELD 23, keypad 24-27, TABLET 28)
+const SMOKE := 1 << 29        # throw a Smoke Charge ahead of you
+const WEDGE := 1 << 30        # wedge the open door next to you
 const BITS := SMOKE | WEDGE
 
 # ---- per-seat tool bits

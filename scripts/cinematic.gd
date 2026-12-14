@@ -25,17 +25,42 @@ const PAPER := Color(0.95, 0.93, 0.88)
 const COL_A := Color(0.36, 0.64, 0.95)    # Gfx.PLAYER["A"]
 const COL_B := Color(0.95, 0.6, 0.3)      # Gfx.PLAYER["B"]
 
-# shop layout (chibi scale: the crew are ~1.3 m round burglars)
+# shop layout (chibi scale: the crew are ~1.3 m round burglars). Measured from the mesh
+# AABB, a crew member is 1.07 m across mitten to mitten and 0.84 m deep (ghost shell 1.09 m),
+# so marks are kept >= 1.15 m apart side by side and >= 0.45 m off props.
 const BENCH_Y := 0.62
-const CUP_REST := Vector3(1.62, BENCH_Y, -1.2)
-const A_WORK := Vector3(1.2, 0, -0.72)
-const A_START := Vector3(0.15, 0, -0.55)
-const B_PRESS := Vector3(-1.45, 0, -0.65)
+const CUP_REST := Vector3(1.55, BENCH_Y, -1.22)
+const CUP_V := Vector3(0.9, 0.85, 0.55)    # the knocked cup's launch velocity: out, up, toward camera
+const HIT := 1.85                          # knock time (kt) the mitten clips the cup
+const CATCH_T := 0.28                      # seconds into its flight that A catches it (echo)
+const PRESS := 2.62                        # kt: A slaps the Echo after the crash
+const A_WORK := Vector3(1.15, 0, -0.6)    # right by the bench edge: the mug is within a short fling
+const A_START := Vector3(0.1, 0, -0.35)
+const A_FLEE := Vector3(2.35, 0, -0.25)
+const A_PICK := Vector3(1.0, 0, -0.55)
+const A_CATCH := Vector3(2.48, 0, -0.45)
+const A_TV := Vector3(0.62, 0, -0.3)
+const A_MASK := Vector3(-0.62, 0, 0.55)
+const B_PRESS := Vector3(-1.45, 0, -0.62)
+const B_SIDE := Vector3(-0.75, 0, 0.45)
+const B_FLEE := Vector3(-1.95, 0, -0.2)
+const B_WATCH := Vector3(-0.6, 0, -0.1)
+const B_TV := Vector3(1.9, 0, -0.3)
+const B_MASK := Vector3(0.62, 0, 0.55)
+const COURIER_LAND := Vector3(0.1, 0, 0.2)
+const C_BENCH := Vector3(0.85, 0, -0.5)
+const C_EXIT := Vector3(0.05, 0, 0.12)
+const PUCK_R := 0.095                      # the Echo puck's radius (mitten-sized)
+const PUCK_REST := Vector3(1.0, BENCH_Y + 0.015, -1.27)
+const BADGE_POS := Vector3(0, 0.42, -0.392)  # on the chest stripe, below the smile
+const BADGE_TILT := -0.25                  # follows the egg's curve (faces a little down)
+const CLIP_AT := 2.85                      # clip shot: the Echo snaps on
+const ECHO_LEAD := 1.3                     # echo shot: seconds before the echo starts walking
+const STRIDE := 0.27                       # metres per hop at a walk
 const TV_POS := Vector3(1.3, 1.5, -2.16)
 const TV_SIZE := Vector2(1.12, 0.63)
 const SKY_POS := Vector3(0.0, 2.8, 0.15)
-const DEV_TV_UV := Vector2(0.33, 0.55)    # where the CEO's device is on the TV picture (0..1)
-const KNOCK_END := 3.0
+const KNOCK_END := 2.8
 
 ## The film. Times are seconds. "cam": [from_pos, from_look, to_pos, to_look]; "fov": [from, to].
 ## "act": method posing the scene each frame (lt = local time, k = 0..1); "freeze": [a, b]
@@ -46,7 +71,7 @@ const KNOCK_END := 3.0
 const SHOTS := [
 	# 0:00 Port Veyra: rain and neon over the harbour; Aurum's gold tower above everything
 	{"id": "harbour", "dur": 6.0, "set": "city", "act": "_a_city",
-		"cam": [Vector3(-26, 6, 40), Vector3(14, 50, -170), Vector3(-17, 9, 14), Vector3(17, 60, -170)], "fov": [52.0, 48.0],
+		"cam": [Vector3(-26, 16, 40), Vector3(14, 21, -170), Vector3(-17, 17, 14), Vector3(17, 25, -170)], "fov": [52.0, 48.0],
 		"fx": {"rain": 0.9, "fade_in": 1.8}, "mix": {"music": -11.0, "rain": -9.0},
 		"cap": [{"at": 1.4, "len": 7.6, "style": "lower", "text": "In Port Veyra, Aurum Bank never loses."}]},
 	{"id": "street", "dur": 4.0, "set": "city", "act": "_a_city",
@@ -66,41 +91,42 @@ const SHOTS := [
 		"cap": [{"at": 0.85, "len": 3.5, "style": "panel", "text": "Not a bet. Not an auction. Not once."}]},
 	# 0:25 a courier crashes through the skylight, drops a device, escapes over the rooftops
 	{"id": "crash", "dur": 4.5, "set": "shop", "act": "_a_crash",
-		"cam": [Vector3(-1.5, 0.6, 2.0), Vector3(0.05, 1.75, 0.0), Vector3(-1.4, 0.65, 1.9), Vector3(0.05, 1.3, -0.1)], "fov": [64.0, 60.0],
-		"flash": [0.9, 0.7], "shake": [0.9, 0.09], "mix": {"music": -80.0, "rain": -9.0, "amb": "sirens", "amb_db": -26.0},
-		"sfx": [[0.0, "whoosh", -6.0], [0.85, "glass", 0.0], [1.15, "impact", -1.0]],
+		"cam": [Vector3(-0.65, 0.95, 2.0), Vector3(0.05, 2.35, 0.1), Vector3(-0.55, 0.9, 1.9), Vector3(0.2, 0.62, 0.1)], "fov": [64.0, 58.0],
+		"flash": [0.9, 0.7], "shake": [1.25, 0.08], "mix": {"music": -80.0, "rain": -9.0, "amb": "sirens", "amb_db": -26.0},
+		"sfx": [[0.0, "whoosh", -6.0], [0.88, "glass", 0.0], [1.25, "impact", -1.0]],
 		"cap": [{"at": 0.9, "len": 1.5, "style": "sfx", "text": "KRSSH!", "pos": Vector2(820, 220)}]},
 	{"id": "drop", "dur": 4.0, "set": "shop", "act": "_a_drop",
-		"cam": [Vector3(-1.1, 1.15, -0.55), Vector3(0.8, 0.55, -0.9), Vector3(-0.9, 1.1, -0.35), Vector3(0.9, 0.6, -0.85)], "fov": [54.0, 50.0],
-		"shake": [2.75, 0.03], "mix": {"music": -80.0, "rain": -10.0, "amb": "sirens", "amb_db": -18.0},
-		"sfx": [[1.45, "clink", -6.0], [2.6, "whoosh", -8.0]]},
+		"cam": [Vector3(1.45, 1.6, -1.95), Vector3(0.55, 0.6, 0.1), Vector3(1.3, 1.65, -1.9), Vector3(0.35, 0.9, 0.2)], "fov": [62.0, 60.0],
+		"shake": [3.05, 0.03], "mix": {"music": -80.0, "rain": -10.0, "amb": "sirens", "amb_db": -18.0},
+		"sfx": [[1.42, "clink", -6.0], [3.05, "whoosh", -8.0]]},
 	{"id": "rooftops", "dur": 6.5, "set": "city", "act": "_a_roof",
-		"cam": [Vector3(101, 22.6, 39), Vector3(94, 20.6, 27), Vector3(80, 23.4, 41), Vector3(68, 20.8, 27)], "fov": [46.0, 44.0],
+		"cam": [Vector3(101, 22.6, 29.5), Vector3(94, 20.6, 27), Vector3(65, 22.0, 29.5), Vector3(62, 21.2, 27)], "fov": [50.0, 48.0],
 		"fx": {"rain": 1.0}, "mix": {"music": -80.0, "rain": -6.0, "amb": "drone", "amb_db": -12.0},
-		"sfx": [[0.0, "sirens", -10.0], [3.2, "sirens", -12.0], [2.9, "whoosh", -10.0]]},
+		"sfx": [[0.0, "sirens", -10.0], [3.2, "sirens", -12.0], [3.0, "whoosh", -10.0]]},
 	# 0:40 the device; a knocked cup; the rewind; the echo
-	{"id": "wrist", "dur": 4.0, "set": "shop", "act": "_a_wrist",
-		"cam": [Vector3(0.95, 0.95, 1.75), Vector3(1.3, 0.72, -0.3), Vector3(1.05, 0.9, 1.45), Vector3(1.3, 0.72, -0.3)], "fov": [36.0, 32.0],
-		"dof": [0.0, 2.6], "flash": [1.3, 0.35], "mix": {"music": -14.0, "rain": -20.0, "amb": "", "amb_db": -80.0},
-		"sfx": [[1.25, "clamp", -2.0]]},
-	{"id": "knock", "dur": 4.0, "set": "shop", "act": "_a_knock", "freeze": [2.72, 3.32],
-		"cam": [Vector3(2.95, 1.25, 1.35), Vector3(1.1, 0.45, -0.95), Vector3(2.9, 1.15, 1.15), Vector3(1.35, 0.4, -0.95)], "fov": [56.0, 52.0],
-		"mix": {"music": -14.0, "rain": -20.0}, "sfx": [[2.45, "clink", -4.0], [2.72, "stinger", -8.0], [3.52, "shatter", -2.0]]},
+	{"id": "clip", "dur": 4.0, "set": "shop", "act": "_a_clip",
+		"cam": [Vector3(0.75, 1.1, 1.15), Vector3(1.25, 0.6, -0.9), Vector3(1.3, 1.0, 1.05), Vector3(1.0, 0.62, -0.55)], "fov": [50.0, 46.0],
+		"dof": [0.0, 2.6], "flash": [2.85, 0.35], "mix": {"music": -14.0, "rain": -20.0, "amb": "", "amb_db": -80.0},
+		"sfx": [[2.85, "clamp", -2.0]]},
+	{"id": "knock", "dur": 4.0, "set": "shop", "act": "_a_knock", "freeze": [2.65, 3.25],
+		"cam": [Vector3(1.45, 1.25, 1.95), Vector3(0.75, 0.6, -0.75), Vector3(1.6, 1.12, 1.7), Vector3(1.3, 0.58, -0.9)], "fov": [48.0, 42.0],
+		"mix": {"music": -14.0, "rain": -20.0},
+		"sfx": [[2.45, "clink", -4.0], [2.65, "stinger", -8.0], [3.5, "shatter", -2.0], [3.82, "clamp", -6.0]]},
 	{"id": "rewind", "dur": 2.5, "set": "shop", "act": "_a_rewind",
-		"cam": [Vector3(2.9, 1.15, 1.15), Vector3(1.1, 0.45, -0.95), Vector3(2.95, 1.25, 1.35), Vector3(0.9, 0.45, -0.95)], "fov": [52.0, 56.0],
+		"cam": [Vector3(1.6, 1.12, 1.7), Vector3(1.3, 0.58, -0.9), Vector3(1.45, 1.3, 1.95), Vector3(0.75, 0.6, -0.75)], "fov": [42.0, 50.0],
 		"fx": {"desat": 0.8, "scan": 1.0, "chroma": 1.0, "tint": 0.55}, "mix": {"music": -80.0, "rain": -30.0},
 		"sfx": [[0.0, "rewind_long", -3.0]]},
 	{"id": "echo", "dur": 4.5, "set": "shop", "act": "_a_echo",
-		"cam": [Vector3(1.85, 1.15, 1.6), Vector3(1.65, 0.5, -0.8), Vector3(1.8, 1.05, 1.35), Vector3(1.7, 0.5, -0.8)], "fov": [56.0, 52.0],
+		"cam": [Vector3(1.25, 1.3, 1.6), Vector3(0.95, 0.6, -0.7), Vector3(1.65, 1.2, 1.4), Vector3(1.65, 0.55, -0.75)], "fov": [56.0, 50.0],
 		"flash": [0.0, 0.5], "mix": {"music": -14.0, "rain": -20.0},
-		"sfx": [[0.05, "shimmer", -4.0], [1.85, "clink", -6.0]],
+		"sfx": [[0.05, "shimmer", -4.0], [3.4, "clink", -6.0]],
 		"cap": [{"at": 1.3, "len": 3.6, "style": "echo", "text": "...wait. I've done this before."}]},
 	# 0:55 the TV: Aurum's CEO, smiling, wearing the same device
 	{"id": "tv", "dur": 6.0, "set": "shop", "act": "_a_tv",
-		"cam": [Vector3(1.3, 1.95, 1.6), Vector3(1.3, 1.15, -2.2), Vector3(1.3, 1.85, 0.8), Vector3(1.3, 1.3, -2.2)], "fov": [50.0, 44.0],
+		"cam": [Vector3(1.3, 1.5, 1.7), Vector3(1.3, 1.15, -2.2), Vector3(1.3, 1.55, 1.0), Vector3(1.3, 1.3, -2.2)], "fov": [52.0, 46.0],
 		"mix": {"music": -16.0, "rain": -22.0}, "sfx": [[0.6, "tv_on", -4.0]]},
-	{"id": "tv_wrist", "dur": 5.0, "set": "shop", "act": "_a_tv", "t0": 6.0, "freeze": [1.7, 5.0],
-		"cam": [Vector3(1.22, 1.45, -1.05), Vector3(1.05, 1.47, -2.2), Vector3(1.11, 1.47, -1.55), Vector3(1.03, 1.47, -2.2)], "fov": [40.0, 34.0],
+	{"id": "tv_badge", "dur": 5.0, "set": "shop", "act": "_a_tv", "t0": 6.0, "freeze": [1.7, 5.0],
+		"cam": [Vector3(1.38, 1.42, -1.05), Vector3(1.25, 1.4, -2.2), Vector3(1.3, 1.41, -1.55), Vector3(1.24, 1.4, -2.2)], "fov": [40.0, 34.0],
 		"mix": {"music": -14.0, "rain": -22.0}, "sfx": [[1.7, "stinger", -3.0]],
 		"cap": [{"at": 2.0, "len": 3.4, "style": "panel", "text": "They've been cheating time."}]},
 	{"id": "react", "dur": 4.0, "set": "shop", "act": "_a_react",
@@ -108,13 +134,13 @@ const SHOTS := [
 		"mix": {"music": -12.0, "rain": -22.0}, "sfx": [[1.2, "shimmer", -12.0]]},
 	# 1:10 montage: plans, masks, and the crew grows
 	{"id": "plans", "dur": 4.0, "set": "shop", "act": "_a_plans",
-		"cam": [Vector3(-1.9, 1.25, 0.75), Vector3(-3.0, 1.25, 0.35), Vector3(-1.95, 1.3, -0.45), Vector3(-3.0, 1.3, -0.8)], "fov": [44.0, 42.0],
+		"cam": [Vector3(0.45, 1.4, 1.7), Vector3(-3.0, 0.92, 0.0), Vector3(0.2, 1.45, 1.0), Vector3(-3.0, 0.98, -0.45)], "fov": [44.0, 42.0],
 		"dof": [0.0, 3.0], "mix": {"music": -9.0, "rain": -22.0}, "sfx": [[0.0, "whoosh", -12.0]]},
 	{"id": "masks", "dur": 4.5, "set": "shop", "act": "_a_masks",
 		"cam": [Vector3(0.0, 1.0, -1.75), Vector3(0.0, 0.85, 0.6), Vector3(0.0, 0.95, -1.45), Vector3(0.0, 0.85, 0.6)], "fov": [50.0, 46.0],
 		"mix": {"music": -9.0, "rain": -22.0}, "sfx": [[1.5, "clamp", -10.0], [1.9, "clamp", -12.0]]},
 	{"id": "crew", "dur": 6.5, "set": "shop", "act": "_a_crew",
-		"cam": [Vector3(0.0, 0.35, -2.0), Vector3(0.0, 0.85, 0.6), Vector3(0.0, 0.6, -1.55), Vector3(0.0, 0.95, 0.6)], "fov": [52.0, 46.0],
+		"cam": [Vector3(-0.1, 0.6, -1.75), Vector3(0.0, 0.85, 0.8), Vector3(-0.1, 0.78, -2.1), Vector3(0.0, 0.9, 0.8)], "fov": [58.0, 57.0],
 		"fx": {"fade_out": 0.5}, "mix": {"music": -7.0, "rain": -22.0}, "sfx": [[1.3, "shimmer", -6.0], [2.1, "shimmer", -8.0], [5.9, "whoosh", -6.0]],
 		"cap": [{"at": 0.8, "len": 5.2, "style": "lower", "text": "Then we cheat back.\nEvery loop, one more of us."}]},
 	# 1:25 title card
@@ -188,6 +214,25 @@ void fragment() {
 	c = mix(c, flash_col.rgb, clamp(flash, 0.0, 1.0));
 	c *= 1.0 - fade;
 	COLOR = vec4(c, 1.0);
+}
+"""
+
+## A light's reflection on the water: a soft streak broken into ripples (additive).
+const REFLECT := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 col : source_color = vec4(1.0, 0.8, 0.45, 1.0);
+uniform float strength = 0.4;
+uniform float seed = 0.0;
+float hash(float n) { return fract(sin(n * 12.9898 + seed) * 43758.5453); }
+void fragment() {
+	float across = 1.0 - abs(UV.x - 0.5) * 2.0;
+	float row = floor(UV.y * 120.0);
+	float wob = (hash(row) - 0.5) * 0.5 + sin(TIME * 1.7 + row * 0.7) * 0.12;
+	float w = 1.0 - abs(UV.x - 0.5 - wob * 0.25) * 2.0;
+	float bar = mix(0.45, 1.0, step(0.3, hash(row + 7.0))) * smoothstep(0.0, 0.5, max(w, 0.0));
+	float along = pow(max(sin(UV.y * 3.14159), 0.0), 0.8) * mix(0.35, 1.0, UV.y);
+	ALBEDO = col.rgb * strength * bar * along * (0.4 + 0.6 * across) * (0.7 + 0.3 * sin(TIME * 2.0 + row));
 }
 """
 
@@ -281,6 +326,9 @@ var _tv_vp: SubViewport
 var _bp_vp: SubViewport
 var _beams: Array = []
 var _rng := RandomNumberGenerator.new()
+var _cam_pos := Vector3.ZERO     # this frame's camera from the shot's eased move (before shake)
+var _cam_look := Vector3.ZERO
+var _shake_off := Vector3.ZERO
 
 
 func _init() -> void:
@@ -444,16 +492,20 @@ func _apply(time: float) -> void:
 	# camera
 	var cam: Array = sh["cam"]
 	var k := _lt / dur
-	var e := k * k * (3.0 - 2.0 * k) * 0.55 + k * 0.45      # gentle ease, never fully stopped
+	var e := k * k * (3.0 - 2.0 * k) * 0.75 + k * 0.25      # eased in and out, never fully stopped
 	var pos: Vector3 = (cam[0] as Vector3).lerp(cam[2], e)
 	var look: Vector3 = (cam[1] as Vector3).lerp(cam[3], e)
+	_cam_pos = pos
+	_cam_look = look
 	var fovs: Array = sh["fov"]
 	_cam.fov = lerpf(fovs[0], fovs[1], e)
+	_shake_off = Vector3.ZERO
 	if sh.has("shake"):
 		var s: Array = sh["shake"]
 		if _lt >= s[0]:
 			var a: float = s[1] * exp(-(_lt - s[0]) * 5.0)
-			pos += Vector3(sin(time * 61.0), sin(time * 47.0 + 1.3), sin(time * 53.0 + 2.1)) * a
+			_shake_off = Vector3(sin(time * 61.0), sin(time * 47.0 + 1.3), sin(time * 53.0 + 2.1)) * a
+	pos += _shake_off
 	if pos.distance_to(look) > 0.001:
 		_cam.global_transform = Transform3D(Basis(), pos).looking_at(look, Vector3.UP)
 	var dof: Array = sh.get("dof", [0.0, 0.0])
@@ -514,8 +566,10 @@ func _enter(i: int) -> void:
 		c["root"].visible = false
 	for n in ["mask_a", "mask_b"]:
 		_p[n].visible = false
-	_p["dev_table"].visible = false
-	_p["dev_wrist"].visible = false
+	_p["puck"].visible = false
+	_p["wave"].visible = false
+	for c in [crew_a, ghost_a, ghost_a2]:
+		c["badge"].visible = false
 	_p["notice"].visible = false
 
 
@@ -525,7 +579,7 @@ func _cue_globals(time: float) -> void:
 		var b: Node3D = _beams[i]
 		var a := time * 0.23 + i * 2.1
 		b.basis = Basis(Quaternion(Vector3.UP, Vector3(sin(a) * 0.45, 1.0, cos(a * 0.8) * 0.3 - 0.15).normalized()))
-	var tv_on := _shot >= 0 and String(SHOTS[_shot]["id"]) in ["tv", "tv_wrist", "react", "plans", "masks", "crew"]
+	var tv_on := _shot >= 0 and String(SHOTS[_shot]["id"]) in ["tv", "tv_badge", "react", "plans", "masks", "crew"]
 	_tv_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if (_sets["shop"].visible and tv_on) or _shot < 0 \
 		else SubViewport.UPDATE_DISABLED
 
@@ -580,7 +634,7 @@ func _env_for(set_name: String) -> void:
 			_env.background_color = Color(0.01, 0.01, 0.015)
 			_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			_env.ambient_light_color = Color(0.45, 0.5, 0.62)
-			_env.ambient_light_energy = 0.32
+			_env.ambient_light_energy = 0.46
 			_env.fog_enabled = false
 			_env.volumetric_fog_enabled = true
 			_env.volumetric_fog_density = 0.035
@@ -589,7 +643,7 @@ func _env_for(set_name: String) -> void:
 			_env.ssr_enabled = false
 			_env.ssao_enabled = true
 			_env.ssao_radius = 0.6
-			_env.tonemap_exposure = 1.1
+			_env.tonemap_exposure = 1.18
 			_env.glow_intensity = 0.7
 		_:
 			_env.background_mode = Environment.BG_COLOR
@@ -782,7 +836,7 @@ func _build_city() -> void:
 	moon.rotation_degrees = Vector3(-35, 30, 0)
 	city.add_child(moon)
 	# harbour water: dark, glossy, rippled
-	var water := _mat(Color(0.02, 0.025, 0.035), 0.05, 0.0)
+	var water := _mat(Color(0.03, 0.045, 0.07), 0.06, 0.2)
 	var nt := NoiseTexture2D.new()
 	nt.width = 512
 	nt.height = 512
@@ -812,13 +866,13 @@ func _build_city() -> void:
 	for side in [-1.0, 1.0]:
 		for i in 7:
 			var hgt := _rng.randf_range(12.0, 34.0)
-			var z := -100.0 + i * 22.0 + _rng.randf_range(-4.0, 4.0)
+			var z := -100.0 + i * 13.0 + _rng.randf_range(-4.0, 4.0)    # stays clear of the rooftops
 			var x: float = side * _rng.randf_range(62.0, 90.0)
 			_bx(city, Vector3(18, hgt, 18), Vector3(x, hgt / 2.0 - 0.6, z), win)
 	# quay lights along the water's edge
-	var lamp_m := _glow(Color(1.0, 0.8, 0.55), 6.0)
+	var lamp_m := _glow(Color(1.0, 0.8, 0.55), 0.9)
 	for i in 26:
-		_sp(city, 0.5, Vector3(-150 + i * 12.0, 3.0, -112), lamp_m)
+		_sp(city, 0.3, Vector3(-150 + i * 12.0, 3.0, -112), lamp_m)
 	# neon accents on a few mid buildings (cyan + amber only)
 	var neon_c := _glow(CYAN, 6.0)
 	var neon_a := _glow(AMBER, 6.0)
@@ -827,9 +881,30 @@ func _build_city() -> void:
 	_text(city, "VEYRA", 5.0, neon_c, Vector3(110, 36, -125), Vector3.ZERO)
 	_bx(city, Vector3(0.6, 26, 0.6), Vector3(-70, 22, -117), neon_c)
 	_bx(city, Vector3(0.6, 20, 0.6), Vector3(82, 18, -117), neon_a)
+	_build_reflections(city)
 	_build_aurum(city)
 	_build_street(city)
 	_build_roofs(city, win)
+
+
+## Light on the harbour: long rippled streaks under Aurum, the neon and the quay lamps
+## (screen-space reflections alone leave the water a thin dark strip).
+func _build_reflections(city: Node3D) -> void:
+	var y := -0.55
+	var streaks := [[20.0, -160.0, 20.0, 190.0, Color(1.0, 0.7, 0.32), 0.5], [-95.0, -116.0, 6.0, 110.0, CYAN, 0.3],
+		[110.0, -122.0, 7.0, 110.0, CYAN, 0.25], [-40.0, -118.0, 5.0, 100.0, AMBER, 0.28], [-70.0, -115.0, 1.8, 100.0, CYAN, 0.3],
+		[82.0, -115.0, 1.8, 100.0, AMBER, 0.3]]
+	for i in 26:
+		streaks.append([-150.0 + i * 12.0, -111.0, 1.0, 70.0, Color(1.0, 0.8, 0.55), 0.14])
+	for st in streaks:
+		var m := _shader(REFLECT)
+		m.set_shader_parameter("col", st[4])
+		m.set_shader_parameter("strength", st[5])
+		m.set_shader_parameter("seed", float(st[0]) * 0.37)
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(st[2], st[3])
+		var r := _mi(city, pm, m, Vector3(st[0], y, float(st[1]) + float(st[3]) * 0.5))
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _build_aurum(city: Node3D) -> void:
@@ -1031,16 +1106,24 @@ func _build_shop() -> void:
 	for i in 5:
 		_bx(shop, Vector3(0.3, 0.012, 0.42), Vector3(0.7, BENCH_Y + 0.006 + i * 0.012, -1.55), paper, Vector3(0, 0.04 * i, 0))
 	_bx(shop, Vector3(0.36, 0.25, 0.2), Vector3(1.95, BENCH_Y + 0.125, -1.68), _mat(Color(0.75, 0.55, 0.25), 0.8))
-	# desk lamp
-	_cy(shop, 0.08, 0.03, Vector3(0.6, BENCH_Y + 0.015, -1.7), dark)
-	_cy(shop, 0.015, 0.6, Vector3(0.65, BENCH_Y + 0.3, -1.6), dark, Vector3(-0.35, 0, -0.15))
-	_cy(shop, 0.04, 0.14, Vector3(0.75, BENCH_Y + 0.6, -1.45), _mat(AMBER.darkened(0.3), 0.4, 0.4), Vector3(0.6, 0, 0.4), 0.11)
-	_sp(shop, 0.035, Vector3(0.77, BENCH_Y + 0.55, -1.43), _glow(Color(1.0, 0.8, 0.5), 8.0))
+	# desk lamp (meshes grouped: the drop shot's camera sits right behind it)
+	var lampm := Node3D.new()
+	shop.add_child(lampm)
+	_p["lamp"] = lampm
+	_cy(lampm, 0.08, 0.03, Vector3(0.6, BENCH_Y + 0.015, -1.7), dark)
+	_cy(lampm, 0.015, 0.6, Vector3(0.65, BENCH_Y + 0.3, -1.6), dark, Vector3(-0.35, 0, -0.15))
+	_cy(lampm, 0.04, 0.14, Vector3(0.75, BENCH_Y + 0.6, -1.45), _mat(AMBER.darkened(0.3), 0.4, 0.4), Vector3(0.6, 0, 0.4), 0.11)
+	_sp(lampm, 0.035, Vector3(0.77, BENCH_Y + 0.55, -1.43), _glow(Color(1.0, 0.8, 0.5), 8.0))
+	# warm key over the bench front (on for the knock / rewind / echo / clip)
+	var key := _spot(shop, Vector3(1.6, 2.5, 0.7), Vector3(-0.15, -1.0, -0.8), Color(1.0, 0.82, 0.6), 0.0, 5.0, 36.0)
+	key.light_volumetric_fog_energy = 0.2
+	_p["key"] = key
 	var lamp := _spot(shop, Vector3(0.78, BENCH_Y + 0.56, -1.42), Vector3(0.5, -1, 0.2), Color(1.0, 0.72, 0.42), 5.0, 3.0, 50.0)
 	lamp.light_volumetric_fog_energy = 0.5
 	# coffee cup
 	var cup := Node3D.new()
 	shop.add_child(cup)
+	cup.scale = Vector3.ONE * 1.4     # a chunky mug at the crew's scale, readable as it flies
 	_p["cup"] = cup
 	var ceramic := Cute.toon(Color(0.95, 0.94, 0.9), Color.WHITE, 0.0, 0.7, false)
 	_cy(cup, 0.05, 0.11, Vector3(0, 0.055, 0), ceramic, Vector3.ZERO, 0.042)
@@ -1048,7 +1131,7 @@ func _build_shop() -> void:
 	_tor(cup, 0.022, 0.034, Vector3(0.055, 0.06, 0), ceramic, Vector3(PI / 2, 0, 0))
 	_bx(cup, Vector3(0.06, 0.03, 0.002), Vector3(0, 0.06, -0.047), _mat(AMBER, 0.6))
 	for i in 5:
-		var bit := _bx(shop, Vector3(0.05, 0.04, 0.012), Vector3.ZERO, ceramic)
+		var bit := _bx(shop, Vector3(0.07, 0.055, 0.016), Vector3.ZERO, ceramic)
 		_cup_bits.append(bit)
 	_p["puddle"] = _cy(shop, 1.0, 0.004, Vector3.ZERO, _mat(Color(0.1, 0.05, 0.02), 0.08), Vector3.ZERO, -1.0, 32)
 	# printing press
@@ -1177,9 +1260,6 @@ func _build_shop() -> void:
 		_shards.append({"node": s, "p0": SKY_POS + Vector3(_rng.randf_range(-0.6, 0.6), 0, _rng.randf_range(-0.45, 0.45)),
 			"v": Vector3(_rng.randf_range(-1.6, 1.6), _rng.randf_range(-1.0, 1.2), _rng.randf_range(-1.6, 1.6)),
 			"spin": Vector3(_rng.randf_range(-12, 12), _rng.randf_range(-12, 12), _rng.randf_range(-12, 12))})
-	# the device: on the table (also carried by the courier), and on A's mitten
-	_p["dev_table"] = _device(shop)
-	_p["dev_wrist"] = Node3D.new()
 
 
 func _poster(parent: Node3D, pos: Vector3, size: Vector2, col: Color, kind: int) -> void:
@@ -1203,16 +1283,62 @@ func _poster(parent: Node3D, pos: Vector3, size: Vector2, col: Color, kind: int)
 			_label(n, "EST. 2019", 40, INK, Vector3(0, -0.17, 0.021), Vector3.ZERO, 0.0011, Gfx.bold())
 
 
-## The wrist device: a chunky band with a glowing cyan ring and face.
-func _device(parent: Node3D) -> Node3D:
+## The Echo: a round clip-on puck worn on the chest stripe. Mitten-sized, so the round crew
+## can hold it in two mittens and wear it where it reads from any angle: a dark disc with a
+## cyan ring light, a glowing core and two loop-arrow notches that spin while rewinding,
+## and a small metal clip on top. The disc faces local -Z.
+## Metas: light (OmniLight3D), ring / core (materials), spin (Node3D, turns about Z).
+func _puck(parent: Node3D) -> Node3D:
 	var d := Node3D.new()
 	parent.add_child(d)
-	_tor(d, 0.075, 0.105, Vector3.ZERO, _mat(Color(0.08, 0.085, 0.1), 0.25, 0.6))
-	_tor(d, 0.1, 0.11, Vector3(0, 0.0, 0), _glow(CYAN, 6.0))
-	_cy(d, 0.045, 0.03, Vector3(0, 0, -0.1), _mat(Color(0.06, 0.06, 0.07), 0.2, 0.5), Vector3(PI / 2, 0, 0))
-	_cy(d, 0.034, 0.032, Vector3(0, 0, -0.1), _glow(CYAN, 4.0), Vector3(PI / 2, 0, 0))
-	d.set_meta("light", _omni(d, Vector3(0, 0.05, -0.12), CYAN, 1.2, 1.2))
+	var r := PUCK_R
+	var flat := Vector3(PI / 2, 0, 0)
+	_cy(d, r, 0.03, Vector3.ZERO, _mat(Color(0.09, 0.1, 0.13), 0.3, 0.4), flat, -1.0, 32)
+	var ring := _glow(CYAN, 5.0)
+	_tor(d, r - 0.019, r + 0.001, Vector3(0, 0, -0.014), ring, flat)
+	_cy(d, r - 0.03, 0.012, Vector3(0, 0, -0.012), _mat(Color(0.035, 0.04, 0.055), 0.12, 0.3), flat, -1.0, 32)
+	var core := _glow(CYAN.lerp(Color.WHITE, 0.45), 4.0)
+	_sp(d, 0.024, Vector3(0, 0, -0.019), core, Vector3(1, 1, 0.45))
+	var spin := Node3D.new()
+	spin.position = Vector3(0, 0, -0.02)
+	d.add_child(spin)
+	var notch := _glow(Color(0.85, 1.0, 1.0), 4.0)
+	for a in [0.0, PI]:
+		var arm := Node3D.new()
+		arm.rotation.z = a
+		spin.add_child(arm)
+		_bx(arm, Vector3(0.032, 0.009, 0.006), Vector3(0.0, 0.046, 0), notch)
+		_bx(arm, Vector3(0.013, 0.013, 0.006), Vector3(0.018, 0.041, 0), notch, Vector3(0, 0, 0.8))
+	_bx(d, Vector3(0.05, 0.026, 0.035), Vector3(0, r - 0.004, 0.01), _mat(Color(0.62, 0.64, 0.68), 0.25, 0.9))
+	var l := _omni(d, Vector3(0, 0, -0.16), CYAN, 0.4, 1.1)
+	d.set_meta("light", l)
+	d.set_meta("ring", ring)
+	d.set_meta("core", core)
+	d.set_meta("spin", spin)
 	return d
+
+
+## Puck look: glow 0 = dim, 0.5 = idle, 1+ = flaring; spin = notch angle (radians).
+func _puck_fx(d: Node3D, glow: float, spin := 0.0) -> void:
+	(d.get_meta("ring") as StandardMaterial3D).emission_energy_multiplier = 1.0 + 3.0 * glow
+	(d.get_meta("core") as StandardMaterial3D).emission_energy_multiplier = 0.8 + 3.5 * glow
+	(d.get_meta("light") as OmniLight3D).light_energy = 0.15 + 0.9 * glow
+	(d.get_meta("spin") as Node3D).rotation.z = spin
+
+
+## Idle pulse of a worn puck (slow breathing glow, notches creeping round).
+func _puck_idle(d: Node3D, seed := 0.0) -> void:
+	_puck_fx(d, 0.5 + 0.12 * sin(t * 2.6 + seed), t * 0.6 + seed)
+
+
+## A badge clipped to the chest stripe of a crew member (follows the squash and lean).
+func _badge(c: Dictionary) -> Node3D:
+	var b := _puck(c["pivot"])
+	b.position = BADGE_POS
+	b.rotation.x = BADGE_TILT
+	b.visible = false
+	c["badge"] = b
+	return b
 
 
 # ---------------------------------------------------------------- the cast
@@ -1230,18 +1356,23 @@ func _build_cast() -> void:
 	_p["runner"] = roof_runner
 	_courier_gear(courier)
 	_courier_gear(roof_runner)
-	_omni(roof_runner["root"], Vector3(1.2, 1.6, 2.0), Color(0.6, 0.75, 1.0), 2.5, 6.0)
+	_omni(roof_runner["root"], Vector3(0.0, 1.8, 1.6), Color(0.6, 0.75, 1.0), 4.0, 6.0)
 	for c in [ghost_a, ghost_a2, ghost_b]:
 		_omni(c["root"], Vector3(0, 0.8, -0.4), CYAN, 1.2, 2.5)
-	# the device on A's left mitten
-	var hands: Array = crew_a.get("hands", [])
-	if hands.size() > 0:
-		var dw := _device(hands[0])
-		dw.scale = Vector3.ONE * 1.05
-		dw.rotation = Vector3(0, 0, PI / 2)
-		_p["dev_wrist"] = dw
-	else:
-		_p["dev_wrist"] = _device(crew_a["root"])
+	# the Echo: loose (courier's mitten, the bench, A's mittens) and worn on the chest
+	_p["puck"] = _puck(shop)
+	_p["puck"].visible = false
+	for c in [crew_a, ghost_a, ghost_a2]:
+		_badge(c)
+	# rewind ripple: a flat ring that spreads out from the badge
+	var wm := StandardMaterial3D.new()
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	wm.albedo_color = CYAN
+	var wave := _tor(shop, 0.94, 1.0, Vector3.ZERO, wm)
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wave.visible = false
+	_p["wave"] = wave
 	_p["mask_a"] = _mask(crew_a, COL_A)
 	_p["mask_b"] = _mask(crew_b, COL_B)
 
@@ -1256,14 +1387,15 @@ func _actor(parent: Node3D, col: Color, ghost: bool, seed: float) -> Dictionary:
 	return c
 
 
-## Courier: a dark hood with goggles and a red tail light on the satchel.
+## Courier: a dark sash around the egg, a satchel on the hip with a red tail light.
 func _courier_gear(c: Dictionary) -> void:
 	var piv: Node3D = c.get("pivot", c["root"])
 	var red := _glow(Color(1.0, 0.18, 0.2), 6.0)
 	var strap := _mat(Color(0.05, 0.05, 0.06), 0.5)
-	_bx(piv, Vector3(0.12, 0.9, 0.06), Vector3(0, 0.6, 0), strap, Vector3(0, 0, 0.75))
-	var bag := _bx(piv, Vector3(0.3, 0.26, 0.16), Vector3(0.3, 0.42, 0.3), _mat(Color(0.12, 0.12, 0.13), 0.6))
-	_sp(bag, 0.03, Vector3(0, 0.05, 0.09), red)
+	var sash := _tor(piv, 0.405, 0.445, Vector3(0, 0.56, 0), strap, Vector3(0, 0, 0.7))
+	sash.scale = Vector3(1.0, 1.0, 0.96)
+	var bag := _bx(piv, Vector3(0.2, 0.18, 0.12), Vector3(0.2, 0.36, 0.37), _mat(Color(0.12, 0.12, 0.13), 0.6), Vector3(0, -0.5, 0))
+	_sp(bag, 0.022, Vector3(0, 0.04, 0.065), red)
 
 
 ## The heist mask: a sleek band pulled down over the beanie to the eyes, trimmed in the
@@ -1285,14 +1417,60 @@ func _mask(c: Dictionary, col: Color) -> Node3D:
 	return m
 
 
-## Poses a crew member: idle/walk from the game's own animation, then optional overrides.
-func _pose(c: Dictionary, pos: Vector3, yaw: float, tt: float, walking := false, phase := 0.0, alert := false) -> void:
+# ---------------------------------------------------------------- staging helpers
+
+## Poses a crew member with the game's own animation (Cute.animate_thief), driven purely by
+## the film clock: amp = hop amount (0 idle .. 1 full walk), phase = hop cycle (from the
+## distance covered), alert = startle 0..1. Idle breathing and blinks come from `tt`.
+func _pose(c: Dictionary, pos: Vector3, yaw: float, tt: float, amp := 0.0, phase := 0.0, alert := 0.0, focus := false) -> void:
 	var root: Node3D = c["root"]
 	root.visible = true
 	root.position = pos
 	root.rotation = Vector3(0, yaw, 0)
+	root.scale = Vector3.ONE
+	var model: Node3D = c["model"]
+	model.rotation = Vector3.ZERO
+	model.position = Vector3.ZERO
+	c["amp"] = clampf(amp, 0.0, 1.0)
+	c["alert_k"] = clampf(alert, 0.0, 1.0)
 	c["phase"] = phase
-	Cute.animate_thief(c, 0.0, tt, walking, alert, false)
+	Cute.animate_thief(c, 0.0, tt, amp > 0.001, alert > 0.5, false, false, false, focus)
+
+
+## Eased move a -> b between t0 and t1 (ease in, ease out). The hop phase is the distance
+## covered (a whole number of hops, so they land as they stop) and amp follows the speed,
+## so the feet never skate.
+func _move(a: Vector3, b: Vector3, t0: float, t1: float, at: float, stride := STRIDE) -> Dictionary:
+	var dur := maxf(t1 - t0, 0.01)
+	var x := clampf((at - t0) / dur, 0.0, 1.0)
+	var u := x * x * (3.0 - 2.0 * x)
+	var dist := a.distance_to(b)
+	var speed := dist * 6.0 * x * (1.0 - x) / dur
+	var hops := maxf(1.0, roundf(dist / stride))
+	return {"pos": a.lerp(b, u), "amp": clampf(speed / 0.55, 0.0, 1.0), "phase": u * hops * PI,
+		"yaw": _face(a, b) if dist > 0.001 else 0.0, "u": u}
+
+
+## Heading for a move: turn to the travel direction just before setting off, then to
+## `after` while arriving.
+func _heading(before: float, travel: float, after: float, t0: float, t1: float, at: float, lead := 0.22) -> float:
+	var y := lerp_angle(before, travel, _sm(t0 - lead, t0 + 0.08, at))
+	return lerp_angle(y, after, _sm(t1 - 0.12, t1 + lead, at))
+
+
+## Squash (k > 0) or stretch (k < 0), volume-preserving, on top of the walk cycle.
+func _squash(c: Dictionary, k: float) -> void:
+	var piv: Node3D = c["pivot"]
+	var sy := clampf(1.0 - k, 0.3, 1.8)
+	piv.scale *= Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy))
+
+
+## Whole-body tumble about the body's centre (not the feet).
+func _tumble(c: Dictionary, ang: float) -> void:
+	var model: Node3D = c["model"]
+	var ctr := Vector3(0, 0.6, 0)
+	model.rotation.x = ang
+	model.position = ctr - Basis(Vector3.RIGHT, ang) * ctr
 
 
 func _hand(c: Dictionary, i: int, p: Vector3) -> void:
@@ -1301,9 +1479,27 @@ func _hand(c: Dictionary, i: int, p: Vector3) -> void:
 		hands[i].position = p
 
 
+## Moves a mitten toward a world point (w = 0 keeps the animated pose, 1 = exactly there).
+func _hand_at(c: Dictionary, i: int, world: Vector3, w := 1.0) -> void:
+	var hands: Array = c.get("hands", [])
+	if i < hands.size() and w > 0.0:
+		var h: Node3D = hands[i]
+		h.global_position = h.global_position.lerp(world, clampf(w, 0.0, 1.0))
+
+
 func _hand_pos(c: Dictionary, i: int) -> Vector3:
 	var hands: Array = c.get("hands", [])
 	return hands[i].global_position if i < hands.size() else c["root"].global_position + Vector3(0, 0.5, 0)
+
+
+## A direction / offset in a character's own frame, in world space (no translation).
+func _dir(c: Dictionary, v: Vector3) -> Vector3:
+	return (c["root"] as Node3D).global_transform.basis * v
+
+
+## A point in a character's own frame (x right, y up, -z forward), in world space.
+func _local(c: Dictionary, p: Vector3) -> Vector3:
+	return (c["root"] as Node3D).global_transform * p
 
 
 func _lean(c: Dictionary, fwd: float, side := 0.0) -> void:
@@ -1313,6 +1509,13 @@ func _lean(c: Dictionary, fwd: float, side := 0.0) -> void:
 		piv.rotation.z += side
 
 
+## Camera override from an action (keeps the shot's shake).
+func _set_cam(pos: Vector3, look: Vector3) -> void:
+	pos += _shake_off
+	if pos.distance_to(look) > 0.001:
+		_cam.global_transform = Transform3D(Basis(), pos).looking_at(look, Vector3.UP)
+
+
 static func _face(from: Vector3, to: Vector3) -> float:
 	var d := to - from
 	return atan2(-d.x, -d.z)
@@ -1320,6 +1523,11 @@ static func _face(from: Vector3, to: Vector3) -> float:
 
 static func _sm(a: float, b: float, x: float) -> float:
 	return smoothstep(a, b, x)
+
+
+## A one-off bump 0 -> 1 -> 0 over [a, b].
+static func _bump(a: float, b: float, x: float) -> float:
+	return sin(clampf((x - a) / (b - a), 0.0, 1.0) * PI)
 
 
 # ---------------------------------------------------------------- actions (one per shot type)
@@ -1334,30 +1542,47 @@ func _a_city(at: float, _k: float) -> void:
 	_fx["rain"] = _fx.get("rain", 0.9)
 
 
+## The courier sprints left along the roofs and leaps the gap; the camera runs alongside.
 func _a_roof(at: float, _k: float) -> void:
 	_a_city(at, _k)
-	# the courier sprints left along the roofs and leaps the gap
-	var x := lerpf(99.0, 63.0, at / 6.5)
-	var y := 20.0
-	if x < 80.0:
-		y = 20.6
-	if x < 81.5 and x > 77.0:
-		var u := (81.5 - x) / 4.5
-		y = lerpf(20.0, 20.6, u) + sin(u * PI) * 1.3
 	var r: Dictionary = _p["runner"]
-	_pose(r, Vector3(x, y, 27.0), PI / 2, t, true, at * 15.0)
-	_lean(r, 0.22)
+	var x := lerpf(99.0, 63.0, at / 6.5)
+	var take := 82.3
+	var touch := 75.9
+	var y := 20.0 if x > 79.0 else 20.6
+	var phase := (99.0 - x) / 1.05 * PI
+	var amp := 1.0
+	var air := -1.0
+	if x < take and x > touch:
+		air = (take - x) / (take - touch)
+		y = lerpf(20.0, 20.6, air) + sin(air * PI) * 1.45
+		amp = 0.0
+	var bound := absf(sin(phase)) * 0.12 * amp
+	_pose(r, Vector3(x, y + bound, 27.0), PI / 2, t, amp, phase)
+	# anticipation crouch before the leap, stretch on take-off, tuck, squash on landing
+	var crouch := _sm(take + 0.9, take + 0.15, x) if x > take else 0.0
+	var land := 0.0
+	if x <= touch:
+		land = exp(-(touch - x) * 1.6) * _sm(touch, touch - 0.15, x)
+	if air >= 0.0:
+		_squash(r, -0.18 * (1.0 - air) + 0.1 * air)
+		_lean(r, 0.15 + 0.35 * air)
+		_hand(r, 0, Vector3(-0.42, 0.75 - 0.2 * air, -0.25))
+		_hand(r, 1, Vector3(0.42, 0.75 - 0.2 * air, -0.25))
+	else:
+		_squash(r, 0.25 * crouch + 0.3 * land)
+		_lean(r, 0.25 + 0.15 * crouch)
 	# the drone hunts just behind with its searchlight
 	var drone: Node3D = _p["drone"]
 	drone.visible = true
-	drone.position = Vector3(x + 3.5 - sin(at * 0.9) * 0.8, y + 5.2 + sin(at * 2.3) * 0.2, 27.5 + sin(at * 0.7))
+	drone.position = Vector3(x + 3.5 - sin(at * 0.9) * 0.8, 25.4 + sin(at * 2.3) * 0.2, 27.5 + sin(at * 0.7))
 	var aim := Vector3(x, y, 27) - drone.position
 	(_p["drone_light"] as SpotLight3D).basis = Basis(Quaternion(Vector3.FORWARD, aim.normalized()))
 	(_p["drone_beam"] as Node3D).basis = Basis(Quaternion(Vector3.UP, aim.normalized()))
 	drone.rotation.z = 0.15
-	# chase camera: alongside and a little behind, Aurum's tower on the horizon
-	var lag := Vector3(x + 2.8, y + 1.2, 31.2)
-	_cam.global_transform = Transform3D(Basis(), lag).looking_at(Vector3(x - 1.8, y + 0.55, 27.0), Vector3.UP)
+	# chase camera: close alongside, eased onto the higher roof (not bobbing with the jump)
+	var cy := lerpf(20.0, 20.6, _sm(83.0, 75.0, x))
+	_set_cam(Vector3(x + 2.0, cy + 1.45, 29.5), Vector3(x - 1.3, cy + 0.6, 27.0))
 	var ph := fmod(t * 2.2, 1.0)
 	_p["cop_r"].light_energy = 14.0 if ph < 0.25 else 0.0
 	_p["cop_b"].light_energy = 14.0 if ph > 0.5 and ph < 0.75 else 0.0
@@ -1383,43 +1608,76 @@ func _base_shop(at: float) -> void:
 	for b in _cup_bits:
 		b.visible = false
 	_p["puddle"].visible = false
+	_p["wave"].visible = false
+	_p["lamp"].visible = String(SHOTS[maxi(_shot, 0)]["id"]) != "drop"
+	_p["key"].light_energy = 3.5 if String(SHOTS[maxi(_shot, 0)]["id"]) in ["clip", "knock", "rewind", "echo"] else 0.0
+
+
+## A wears the Echo (every shot after the clip-on).
+func _wear(c: Dictionary, glow := -1.0, spin := 0.0) -> Node3D:
+	var b: Node3D = c["badge"]
+	b.visible = true
+	if glow < 0.0:
+		_puck_idle(b, float(c.get("seed", 0.0)))
+	else:
+		_puck_fx(b, glow, spin)
+	return b
+
+
+func _work_a(at: float) -> void:
+	_pose(crew_a, A_WORK, 0.0, t)
+	_lean(crew_a, 0.14)
+	_hand_at(crew_a, 0, Vector3(0.97 + 0.03 * sin(at * 3.0), BENCH_Y + 0.1, -1.24))
+	_hand_at(crew_a, 1, Vector3(1.33, BENCH_Y + 0.11 + 0.03 * maxf(0.0, sin(at * 2.0)), -1.22 + 0.03 * sin(at * 2.0)))
+
+
+func _work_b(at: float) -> void:
+	_pose(crew_b, B_PRESS, 0.0, t + 3.0)
+	_lean(crew_b, 0.1)
+	var feed := sin(fmod(at, 2.4) / 2.4 * TAU)
+	_hand_at(crew_b, 0, Vector3(-1.82, 0.72 + 0.02 * feed, -1.12 + feed * 0.05))
+	_hand_at(crew_b, 1, Vector3(-1.08, 0.72 - 0.02 * feed, -1.12 - feed * 0.05))
 
 
 func _a_work(at: float, _k: float) -> void:
 	_base_shop(at)
-	_pose(crew_a, A_WORK, 0.0, t)
-	_hand(crew_a, 0, Vector3(-0.36, 0.56 + sin(at * 3.0) * 0.02, -0.4))
-	_hand(crew_a, 1, Vector3(0.36, 0.58, -0.42 + sin(at * 2.0) * 0.04))
-	_lean(crew_a, 0.12)
-	_pose(crew_b, B_PRESS, 0.0, t + 3.0)
-	var feed := fmod(at, 2.4) / 2.4
-	_hand(crew_b, 0, Vector3(-0.4, 0.62, -0.45 + sin(feed * TAU) * 0.08))
-	_hand(crew_b, 1, Vector3(0.4, 0.62, -0.45 - sin(feed * TAU) * 0.08))
-	_lean(crew_b, 0.1)
+	_work_a(at)
+	_work_b(at)
 
 
-## The notice slides in under the door (also the close-up, via t0).
+## The notice slides in under the door (also the close-up, via t0); the friends turn.
 func _a_door(at: float, _k: float) -> void:
 	_base_shop(at)
-	_pose(crew_a, A_WORK, 0.0, t)
-	_pose(crew_b, B_PRESS, 0.0, t)
 	_p["feet"].visible = at > 0.4 and at < 2.6
 	var n: Node3D = _p["notice"]
 	n.visible = at > 1.2
 	var u := _sm(1.2, 2.0, at)
 	n.position = Vector3(1.75, 0.003, lerpf(2.5, 1.66, u))
 	n.rotation = Vector3(0, PI + lerpf(0.4, 0.12, u), 0)
-	# the friends turn to the sound
-	if at > 1.6:
-		var turn := _sm(1.6, 2.4, at)
-		crew_a["root"].rotation.y = lerpf(0.0, _face(A_WORK, Vector3(1.75, 0, 2.0)), turn)
-		crew_b["root"].rotation.y = lerpf(0.0, _face(B_PRESS, Vector3(1.75, 0, 2.0)), turn)
+	var door := Vector3(1.75, 0, 2.0)
+	var ta := _sm(1.45, 2.15, at)
+	var tb := _sm(1.6, 2.4, at)
+	var pop := _sm(1.4, 1.5, at) * (1.0 - _sm(2.3, 3.0, at))
+	_pose(crew_a, A_WORK, lerp_angle(0.0, _face(A_WORK, door), ta), t, 0.0, 0.0, 0.7 * pop)
+	_lean(crew_a, 0.14 * (1.0 - ta))
+	_pose(crew_b, B_PRESS, lerp_angle(0.0, _face(B_PRESS, door), tb), t + 3.0, 0.0, 0.0, 0.6 * pop)
+	_lean(crew_b, 0.1 * (1.0 - tb))
+	# mittens leave the work only as they turn
+	var wa := 1.0 - _sm(1.4, 1.75, at)
+	_hand_at(crew_a, 0, Vector3(0.97 + 0.03 * sin(at * 3.0), BENCH_Y + 0.1, -1.24), wa)
+	_hand_at(crew_a, 1, Vector3(1.33, BENCH_Y + 0.11, -1.22), wa)
+	var wb := 1.0 - _sm(1.55, 1.9, at)
+	var feed := sin(fmod(at, 2.4) / 2.4 * TAU)
+	_hand_at(crew_b, 0, Vector3(-1.82, 0.72, -1.12 + feed * 0.05), wb)
+	_hand_at(crew_b, 1, Vector3(-1.08, 0.72, -1.12 - feed * 0.05), wb)
 
 
-## The courier crashes through the skylight and lands in a crouch.
+## The courier punches through the skylight, tumbles once and lands in a three-point crouch,
+## the Echo glowing in one mitten; the friends hop back.
 func _a_crash(at: float, _k: float) -> void:
 	_base_shop(at)
 	var hit := 0.9
+	var land := 1.25
 	var broke := at >= hit
 	_p["skylight"].visible = not broke
 	for s in _shards:
@@ -1434,32 +1692,49 @@ func _a_crash(at: float, _k: float) -> void:
 			else:
 				n.rotation = s["spin"] * tt
 			n.position = p
-	var land := 1.25
-	var cy := 0.0
+	var fall := clampf((at - 0.8) / (land - 0.8), 0.0, 1.0)
+	var cy := lerpf(3.3, 0.0, fall * fall) if at < land else 0.0
+	var look := 2.5
+	look = lerp_angle(look, _face(COURIER_LAND, A_FLEE), _sm(1.95, 2.25, at))
+	look = lerp_angle(look, _face(COURIER_LAND, B_FLEE), _sm(2.75, 3.1, at))
+	look = lerp_angle(look, 2.5, _sm(3.6, 4.0, at))
+	_pose(courier, COURIER_LAND + Vector3(0, cy, 0), look, t * 1.6, 0.0, 0.0, 0.0)
+	courier["root"].visible = at > 0.8
+	var rise := _sm(2.3, 2.7, at)
 	if at < land:
-		cy = lerpf(4.2, 0.0, pow(clampf((at - 0.5) / (land - 0.5), 0.0, 1.0), 2.0))
-	_pose(courier, Vector3(0.1, cy, 0.25), PI * 0.85, t, false, 0.0, true)
-	var piv: Node3D = courier.get("pivot", courier["root"])
-	var crouch := _sm(land, land + 0.15, at) * (1.0 - _sm(land + 0.8, land + 1.6, at))
-	if at < land:
-		piv.scale = Vector3(0.9, 1.15, 0.9)
+		_tumble(courier, -TAU * _sm(0.85, land - 0.03, at))
+		_squash(courier, -0.12)
 	else:
-		piv.scale = Vector3(1.0 + crouch * 0.18, 1.0 - crouch * 0.3, 1.0 + crouch * 0.18)
-	_hand(courier, 0, Vector3(-0.5, 0.2 + 0.3 * (1.0 - crouch), -0.25))
-	_hand(courier, 1, Vector3(0.5, 0.35 + 0.4 * (1.0 - crouch), -0.1))
-	var d: Node3D = _p["dev_table"]
-	d.visible = true
-	d.global_position = _hand_pos(courier, 1) + Vector3(0, 0.02, 0)
-	d.rotation = Vector3(0.6, 0, 0.3)
-	# the friends jump back
-	var scare := _sm(hit, hit + 0.2, at)
-	_pose(crew_a, A_WORK + Vector3(0.2, 0, 0.1) * scare, lerpf(0.0, 2.6, scare), t, false, 0.0, at > hit)
-	_pose(crew_b, B_PRESS + Vector3(-0.15, 0, 0.0) * scare, lerpf(0.0, -2.4, scare), t, false, 0.0, at > hit)
-	crew_a["root"].position.y = sin(clampf((at - hit) / 0.35, 0.0, 1.0) * PI) * 0.18
-	crew_b["root"].position.y = sin(clampf((at - hit - 0.05) / 0.35, 0.0, 1.0) * PI) * 0.15
+		var since := at - land
+		var crouch := (0.2 + 0.22 * exp(-since * 10.0)) * (1.0 - rise) - 0.07 * _bump(2.5, 2.85, at)
+		_squash(courier, crouch)
+		_lean(courier, 0.28 * (1.0 - rise))
+	var hd := _sm(land - 0.05, land + 0.06, at) * (1.0 - rise)
+	_hand(courier, 0, Vector3(-0.44, lerpf(0.75, 0.1, hd), -0.32 * hd))
+	_hand(courier, 1, Vector3(0.46, lerpf(0.8, 0.55, hd), -0.22))
+	var d: Node3D = _p["puck"]
+	d.visible = courier["root"].visible
+	d.global_position = _hand_pos(courier, 1) + _dir(courier, Vector3(0, 0, -0.1))
+	d.global_rotation = Vector3(0, look, 0)
+	_puck_fx(d, 0.6 + 0.15 * sin(t * 6.0), t * 0.8)
+	# the friends hop back, startled, still facing the intruder
+	var startle := _sm(hit, hit + 0.1, at)
+	var ma := _move(A_WORK, A_FLEE, hit + 0.08, hit + 0.62, at, 0.3)
+	var mb := _move(B_PRESS, B_FLEE, hit + 0.12, hit + 0.66, at, 0.3)
+	_pose(crew_a, ma["pos"], lerp_angle(0.0, _face(A_FLEE, COURIER_LAND), startle), t, ma["amp"], ma["phase"], startle)
+	_pose(crew_b, mb["pos"], lerp_angle(0.0, _face(B_FLEE, COURIER_LAND), startle), t + 3.0, mb["amp"], mb["phase"], startle)
+	crew_a["root"].position.y += _bump(hit, hit + 0.3, at) * 0.12
+	crew_b["root"].position.y += _bump(hit + 0.04, hit + 0.34, at) * 0.1
+	if at < hit:
+		_work_a(at)
+		_work_b(at)
+	# the camera tilts down with the fall
+	var ly := lerpf(2.35, 0.62, _sm(0.85, 1.5, at))
+	_set_cam(_cam_pos, Vector3(lerpf(0.05, 0.25, _sm(1.5, 4.5, at)), ly, 0.1))
 
 
-## The courier sets the glowing device on the bench, glances at the friends, and leaps out.
+## The courier hops to the bench, sets the Echo down, nods at the friends, hops back under
+## the skylight, crouches and leaps out.
 func _a_drop(at: float, _k: float) -> void:
 	_base_shop(at)
 	_p["skylight"].visible = false
@@ -1469,40 +1744,52 @@ func _a_drop(at: float, _k: float) -> void:
 		var p: Vector3 = s["p0"] + s["v"] * 2.0
 		n.position = Vector3(p.x * 0.6, 0.01, p.z * 0.6 + 0.1)
 		n.rotation = Vector3(0, s["spin"].y * 0.1, 0)
-	var walk := _sm(0.0, 1.0, at)
-	var cpos := Vector3(0.1, 0, 0.25).lerp(Vector3(0.75, 0, -0.55), walk)
-	var yaw := _face(Vector3(0.1, 0, 0.25), Vector3(0.75, 0, -0.55))
-	if at > 1.7:
-		yaw = lerp_angle(yaw, _face(cpos, Vector3(-1.0, 0, 0.6)), _sm(1.7, 2.1, at))
-	var leap := _sm(2.55, 3.1, at)
-	var lpos := cpos.lerp(Vector3(0.05, 0, 0.15), _sm(2.2, 2.6, at))
-	lpos.y = leap * 3.6
-	_pose(courier, lpos, yaw, t, at < 1.0, at * 13.0)
-	var piv: Node3D = courier.get("pivot", courier["root"])
-	if at > 2.25 and at < 2.6:
-		piv.scale = Vector3(1.15, 0.75, 1.15)
-	elif at >= 2.6:
-		piv.scale = Vector3(0.85, 1.25, 0.85)
-	var d: Node3D = _p["dev_table"]
-	d.visible = true
-	var put := _sm(1.0, 1.45, at)
-	if put <= 0.0:
-		_hand(courier, 1, Vector3(0.45, 0.55, -0.2))
-		d.global_position = _hand_pos(courier, 1)
+	var m1 := _move(COURIER_LAND, C_BENCH, 0.2, 1.0, at)
+	var m2 := _move(C_BENCH, C_EXIT, 2.3, 2.85, at)
+	var yaw := _heading(2.5, m1["yaw"], 0.0, 0.2, 1.0, at)
+	yaw = lerp_angle(yaw, _face(C_BENCH, A_FLEE), _sm(1.75, 2.0, at))
+	yaw = lerp_angle(yaw, m2["yaw"], _sm(2.12, 2.32, at))
+	yaw = lerp_angle(yaw, _face(C_EXIT, A_FLEE), _sm(2.8, 3.0, at))
+	var pos: Vector3 = m1["pos"] if at < 2.0 else m2["pos"]
+	var lift := clampf((at - 3.05) / 0.45, 0.0, 1.0)
+	pos.y = 3.6 * (1.0 - (1.0 - lift) * (1.0 - lift))
+	var amp: float = maxf(m1["amp"], m2["amp"])
+	var phase: float = m1["phase"] + m2["phase"]
+	_pose(courier, pos, yaw, t * 1.6, amp, phase)
+	# set the device down: lean in, mitten to the bench, straighten; then a nod
+	var bend := _sm(1.05, 1.3, at) * (1.0 - _sm(1.5, 1.75, at))
+	var crouch := _sm(2.85, 3.05, at) * (1.0 - _sm(3.05, 3.1, at))
+	_lean(courier, 0.3 * bend + 0.12 * _bump(1.95, 2.25, at) + 0.15 * crouch)
+	if lift > 0.0:
+		_squash(courier, -0.22 * (1.0 - lift * 0.6))
 	else:
-		_hand(courier, 1, Vector3(0.4, lerpf(0.55, 0.62, put), -0.45 + put * 0.1))
-		var rest := Vector3(1.05, BENCH_Y + 0.02, -1.3)
-		d.global_position = _hand_pos(courier, 1).lerp(rest, put)
-	d.rotation = Vector3(lerpf(0.6, PI / 2, put), 0, 0)
-	if at > 2.6:
-		_hand(courier, 0, Vector3(-0.4, 1.1, 0))
-		_hand(courier, 1, Vector3(0.4, 1.1, 0))
-	(d.get_meta("light") as OmniLight3D).light_energy = 1.2 + 0.6 * sin(t * 6.0)
-	# the friends watch, wide-eyed, from where they jumped back
-	var ap := A_WORK + Vector3(0.2, 0, 0.1)
-	var bp := B_PRESS + Vector3(-0.15, 0, 0.0)
-	_pose(crew_a, ap, _face(ap, courier["root"].position), t, false, 0.0, true)
-	_pose(crew_b, bp, _face(bp, courier["root"].position), t + 1.0, false, 0.0, true)
+		_squash(courier, 0.3 * crouch)
+	var d: Node3D = _p["puck"]
+	d.visible = true
+	var put := _sm(1.08, 1.42, at)
+	if at < 1.42:
+		_hand_at(courier, 1, PUCK_REST + Vector3(0, 0.06, 0.04), put)
+		d.global_position = _hand_pos(courier, 1) + (Vector3(0, -0.05, 0) if put > 0.5 else _dir(courier, Vector3(0, 0, -0.1)))
+		d.global_rotation = Vector3(lerpf(0.0, PI / 2, put), yaw, 0)
+	else:
+		d.global_position = PUCK_REST
+		d.global_rotation = Vector3(PI / 2, 0, 0)
+	_puck_fx(d, 0.55 + 0.2 * sin(t * 5.0), t * 0.8)
+	var up := _sm(2.95, 3.1, at)
+	_hand(courier, 0, _hand_pos_local(courier, 0).lerp(Vector3(-0.32, 1.1, -0.05), up))
+	_hand(courier, 1, _hand_pos_local(courier, 1).lerp(Vector3(0.32, 1.1, -0.05), up))
+	# the friends watch from where they jumped back, the shock wearing off
+	var calm := 1.0 - 0.6 * _sm(1.5, 3.0, at)
+	var cp: Vector3 = courier["root"].position
+	_pose(crew_a, A_FLEE, _face(A_FLEE, cp), t, 0.0, 0.0, calm)
+	_pose(crew_b, B_FLEE, _face(B_FLEE, cp), t + 3.0, 0.0, 0.0, calm)
+	# the camera follows the leap up through the skylight
+	_set_cam(_cam_pos, _cam_look + Vector3(0, pos.y * 0.55, 0))
+
+
+func _hand_pos_local(c: Dictionary, i: int) -> Vector3:
+	var hands: Array = c.get("hands", [])
+	return hands[i].position if i < hands.size() else Vector3.ZERO
 
 
 func _cup(pos: Vector3, rot: Vector3) -> void:
@@ -1512,120 +1799,210 @@ func _cup(pos: Vector3, rot: Vector3) -> void:
 	cup.rotation = rot
 
 
+## The cup's flight after the knock (tau = seconds since the hit): a clear arc out and down.
+static func _cup_fly(tau: float) -> Vector3:
+	return CUP_REST + CUP_V * tau + Vector3(0, -4.9 * tau * tau, 0)
+
+
+static func _cup_land() -> float:
+	return (CUP_V.y + sqrt(CUP_V.y * CUP_V.y + 4.0 * 4.9 * BENCH_Y)) / 9.8
+
+
 ## The knock-over, as a function of kt (0..KNOCK_END), for whoever swings (`who`).
-## catcher: another crew member who lunges in and catches the cup.
-func _knock(kt: float, who: Dictionary, catcher: Dictionary = {}) -> void:
-	var walk := _sm(0.0, 1.2, kt)
-	var pos := A_START.lerp(A_WORK, walk)
-	var walking := kt > 0.05 and kt < 1.15
-	_pose(who, pos, _face(pos, A_WORK + Vector3(0, 0, -1)) if walking else 0.0, t, walking, kt * 13.0)
-	# the big gesture: turn toward the press, arm flung out to the right and back
-	var sw := _sm(1.3, 1.75, kt) * (1.0 - _sm(2.4, 2.9, kt))
-	who["root"].rotation.y = 0.55 * sw
-	_hand(who, 1, Vector3(0.45 + 0.25 * sw, 0.47 + 0.35 * sw, -0.4 * sw + 0.15 * _sm(1.6, 1.9, kt)))
-	_hand(who, 0, Vector3(-0.42, 0.55 + 0.25 * sw, -0.25 * sw))
-	if kt > 2.0 and catcher.is_empty():
-		who["root"].rotation.y = lerpf(0.55 * sw, 0.0, _sm(2.0, 2.4, kt))
-		_hand(who, 0, Vector3(-0.35, 0.85, -0.3))
-		_hand(who, 1, Vector3(0.35, 0.85, -0.3))
-	# the cup: nudged at 1.85, tips over the front edge, falls, shatters at 2.33
-	var tip := _sm(1.8, 1.98, kt)
-	var fall := maxf(0.0, kt - 1.98)
-	var land_t := sqrt(2.0 * BENCH_Y / 9.8)
+## A hops from the start mark to the bench chatting over the shoulder to B, winds up a big
+## gesture, flings the right mitten and clips the cup, which arcs off the bench and
+## shatters. catcher: someone who catches it instead. press: A slaps the Echo afterwards.
+func _knock(kt: float, who: Dictionary, catcher: Dictionary = {}, press := false) -> void:
+	var m := _move(A_START, A_WORK, 0.15, 1.2, kt)
+	var talk := 2.5      # turned round to B, 3/4 to the camera, the bench (and the mug) at its back-left
+	var yaw := _heading(_face(A_START, B_SIDE), m["yaw"], talk, 0.15, 1.2, kt)
+	var wind := _sm(1.52, 1.72, kt) * (1.0 - _sm(1.74, 1.86, kt))
+	var fling := _sm(1.74, 1.9, kt)
+	yaw += -0.3 * wind + 0.6 * fling * (1.0 - _sm(2.1, 2.5, kt))     # twists open toward the camera
+	var tau := kt - HIT
+	var watch := _sm(1.95, 2.2, kt)
+	yaw = lerp_angle(yaw, _face(A_WORK, _cup_fly(0.3)), watch * 0.35)
+	var oops := _sm(1.88, 1.96, kt) * (1.0 - _sm(2.55, 2.9, kt))
+	_pose(who, m["pos"], yaw, t, m["amp"], m["phase"], oops)
+	_lean(who, 0.1 * fling * (1.0 - watch) - 0.06 * wind)
+	_squash(who, 0.06 * wind + 0.12 * exp(-maxf(0.0, kt - HIT - _cup_land()) * 12.0) * float(kt > HIT + _cup_land() and catcher.is_empty()))
+	# talking to B: the right mitten gestures
+	var gest := _sm(1.2, 1.35, kt) * (1.0 - _sm(1.6, 1.8, kt))
+	_hand_at(who, 1, _local(who, Vector3(0.5, 0.72 + 0.06 * sin(kt * 14.0), -0.2)), gest)
+	# the big gesture: left mitten drawn up in front (anticipation), then flung out wide
+	# and back, clipping the mug off the bench edge
+	var c0 := _local(who, Vector3(-0.22, 0.86, -0.2))
+	var contact := CUP_REST + Vector3(-0.08, 0.1, 0.0)
+	var thru := CUP_REST + Vector3(0.04, 0.2, 0.08)
+	var path := c0.lerp(contact, _sm(1.74, HIT, kt)) if kt < HIT else contact.lerp(thru, _sm(HIT, 1.94, kt))
+	var w := _sm(1.5, 1.66, kt) * (1.0 - _sm(1.95, 2.2, kt))
+	_hand_at(who, 0, path, w)
+	# the cup: clipped at HIT, arcs off the bench, shatters on the floor
+	var land := _cup_land()
 	var bits_on := false
-	if not catcher.is_empty() and kt > 1.98:
-		# caught mid-air by the catcher's right mitten
-		var g := _sm(1.98, 2.15, kt)
-		var free := CUP_REST + Vector3(0.05, 0, 0.12) + Vector3(0.1 * fall, -4.9 * fall * fall, 0.3 * fall)
-		var hand := _hand_pos(catcher, 0) + Vector3(0, 0.07, 0)
-		_cup(free.lerp(hand, g), Vector3(lerpf(1.4, 0.2, g), 0, 0))
-	elif fall <= 0.0:
-		_cup(CUP_REST + Vector3(0.0, 0, 0.12 * tip), Vector3(tip * 0.9, 0, -tip * 0.3))
-	elif fall < land_t:
-		_cup(CUP_REST + Vector3(0.1 * fall, -4.9 * fall * fall, 0.12 + 0.3 * fall), Vector3(0.9 + fall * 9.0, 0, -0.3 - fall * 3.0))
+	if tau <= 0.0:
+		_cup(CUP_REST, Vector3(0, 0, -0.2 * _sm(HIT - 0.04, HIT, kt)))
+	elif not catcher.is_empty() and tau >= CATCH_T:
+		var spin := Vector3(CATCH_T * 9.0, 0, -CATCH_T * 4.0) * (1.0 - _sm(CATCH_T, CATCH_T + 0.2, tau))
+		_cup(_hand_pos(catcher, 1) + Vector3(0, -0.085, 0), spin)
+	elif tau < land:
+		_cup(_cup_fly(tau), Vector3(tau * 9.0, 0, -tau * 4.0))
 	else:
 		_p["cup"].visible = false
 		bits_on = true
-	var floor_p := CUP_REST + Vector3(0.1 * land_t, -BENCH_Y + 0.006, 0.12 + 0.3 * land_t)
-	var since := maxf(0.0, fall - land_t)
+	var floor_p := _cup_fly(land)
+	floor_p.y = 0.006
+	var since := maxf(0.0, tau - land)
 	for i in _cup_bits.size():
 		var b: MeshInstance3D = _cup_bits[i]
 		b.visible = bits_on
 		var a := TAU * i / _cup_bits.size() + 0.4
-		var r := 0.32 * (1.0 - exp(-since * 7.0)) * (0.6 + 0.15 * (i % 3))
+		var r := 0.34 * (1.0 - exp(-since * 7.0)) * (0.6 + 0.15 * (i % 3))
 		b.position = floor_p + Vector3(cos(a) * r, 0.01 + maxf(0.0, sin(since * 9.0)) * 0.08 * exp(-since * 6.0), sin(a) * r)
 		b.rotation = Vector3(0.3 * i, a + since * 4.0, 0.2)
 	var pud: MeshInstance3D = _p["puddle"]
 	pud.visible = bits_on
-	var pr := 0.26 * (1.0 - exp(-since * 5.0)) + 0.01
+	var pr := 0.28 * (1.0 - exp(-since * 5.0)) + 0.01
 	pud.position = floor_p + Vector3(0, -0.004, 0)
 	pud.scale = Vector3(pr, 1, pr * 0.8)
+	# after the crash: a wince, then the left mitten pulls back and slaps the Echo
+	if press:
+		var b: Node3D = who["badge"]
+		var reach := _sm(2.4, 2.5, kt) * (1.0 - _sm(2.5, 2.58, kt))
+		var slap := _sm(2.52, PRESS, kt)
+		var on := b.global_position + _dir(who, Vector3(0, 0, -0.07))
+		var back := _local(who, Vector3(0.3, 0.6, -0.45))
+		_hand_at(who, 1, back.lerp(on, slap), maxf(reach, slap))
+		_squash(who, 0.06 * _bump(PRESS - 0.02, PRESS + 0.15, kt))
 
 
-## Close-up: the device clamps onto A's mitten.
-func _a_wrist(at: float, _k: float) -> void:
+## Close-up: A hops to the bench, picks the Echo up, turns round with it and clips it on.
+func _a_clip(at: float, _k: float) -> void:
 	_base_shop(at)
-	var pa := Vector3(1.3, 0, -0.35)
-	_pose(crew_a, pa, PI + 0.25, t)
-	_pose(crew_b, Vector3(0.3, 0, -0.6), _face(Vector3(0.3, 0, -0.6), pa), t)
-	var lift := _sm(0.1, 0.9, at)
-	_hand(crew_a, 0, Vector3(-0.42 + 0.14 * lift, lerpf(0.47, 0.58, lift), -0.48 * lift))
-	_hand(crew_a, 1, Vector3(0.42 - 0.16 * lift, lerpf(0.47, 0.52, lift), -0.46 * lift))
-	_lean(crew_a, -0.05 * lift)
-	var dt: Node3D = _p["dev_table"]
-	var dw: Node3D = _p["dev_wrist"]
-	var on := at > 1.25
-	dt.visible = not on
-	dw.visible = on
-	if not on:
-		var slide := _sm(0.85, 1.25, at)
-		dt.global_position = _hand_pos(crew_a, 1).lerp(_hand_pos(crew_a, 0), slide) + Vector3(0, 0.07, 0)
-		dt.rotation = Vector3(0.3, 0, PI / 2)
-	var pulse := exp(-maxf(0.0, at - 1.25) * 3.0)
-	dw.scale = Vector3.ONE * (1.05 + 0.25 * pulse)
-	(dw.get_meta("light") as OmniLight3D).light_energy = 1.2 + 5.0 * pulse if on else 0.0
-	if on:
+	var m := _move(A_FLEE, A_PICK, 0.1, 0.85, at)
+	var yaw := _heading(_face(A_FLEE, COURIER_LAND), m["yaw"], 0.0, 0.1, 0.85, at)
+	yaw += PI * _sm(1.85, 2.4, at)
+	var antic := _bump(1.0, 1.3, at)
+	var reach := _sm(1.25, 1.55, at) * (1.0 - _sm(1.62, 1.9, at))
+	var click := at >= CLIP_AT
+	var proud := _bump(CLIP_AT, CLIP_AT + 0.5, at)
+	_pose(crew_a, m["pos"], yaw, t, m["amp"], m["phase"], 0.55 * proud, at > 1.5 and at < 2.6)
+	_lean(crew_a, -0.08 * antic + 0.3 * reach + 0.08 * _sm(2.4, 2.6, at) * (1.0 - _sm(2.7, CLIP_AT, at)))
+	_squash(crew_a, -0.05 * antic + 0.05 * reach + 0.08 * _bump(CLIP_AT - 0.03, CLIP_AT + 0.25, at))
+	var d: Node3D = _p["puck"]
+	var badge: Node3D = crew_a["badge"]
+	d.visible = not click
+	badge.visible = click
+	var right := (crew_a["root"] as Node3D).global_transform.basis.x
+	if at < 1.6:
+		d.global_position = PUCK_REST
+		d.global_rotation = Vector3(PI / 2, 0, 0)
+		var w := _sm(1.2, 1.55, at)
+		_hand_at(crew_a, 0, PUCK_REST + Vector3(-0.12, 0.07, 0), w)
+		_hand_at(crew_a, 1, PUCK_REST + Vector3(0.12, 0.07, 0), w)
+		_puck_fx(d, 0.5 + 0.15 * sin(t * 5.0), t * 0.6)
+	elif not click:
+		# lifted to the chest, turned round with, raised to look at, pulled back, pressed on
+		var hold := _local(crew_a, Vector3(0, 0.66, -0.5))
+		var look := _local(crew_a, Vector3(0, 0.68, -0.6))
+		var cock := _local(crew_a, Vector3(0, 0.6, -0.66))
+		var on := badge.global_position + _dir(crew_a, Vector3(0, 0, -0.012))
+		var p := PUCK_REST.lerp(hold, _sm(1.6, 1.85, at))
+		p = p.lerp(look, _sm(2.2, 2.45, at))
+		p = p.lerp(cock, _sm(2.5, 2.65, at))
+		p = p.lerp(on, _sm(2.66, CLIP_AT, at))
+		d.global_position = p
+		var tilt := lerpf(PI / 2, BADGE_TILT, _sm(1.6, 1.85, at))
+		d.global_rotation = Vector3(tilt, yaw, 0)
+		_hand_at(crew_a, 0, p - right * 0.13 + _dir(crew_a, Vector3(0, 0, -0.03)))
+		_hand_at(crew_a, 1, p + right * 0.13 + _dir(crew_a, Vector3(0, 0, -0.03)))
+		_puck_fx(d, 0.55 + 0.2 * _sm(2.2, 2.45, at), t * 0.6)
+	else:
+		var rel := 1.0 - _sm(CLIP_AT + 0.08, CLIP_AT + 0.45, at)
+		var bp := badge.global_position
+		_hand_at(crew_a, 0, bp - right * 0.13 + _dir(crew_a, Vector3(0, 0, -0.04)), rel)
+		_hand_at(crew_a, 1, bp + right * 0.13 + _dir(crew_a, Vector3(0, 0, -0.04)), rel)
+		var flare := exp(-(at - CLIP_AT) * 3.0)
+		_puck_fx(badge, 0.55 + 1.5 * flare, t * 0.6 + flare * 3.0)
 		_fx["flash_col"] = Color(0.6, 0.95, 1.0)
+	# B edges a little closer to watch
+	var mb := _move(B_FLEE, B_WATCH, 0.3, 1.2, at)
+	_pose(crew_b, mb["pos"], _heading(_face(B_FLEE, COURIER_LAND), mb["yaw"], _face(B_WATCH, crew_a["root"].position), 0.3, 1.2, at),
+		t + 3.0, mb["amp"], mb["phase"], 0.4 * proud)
 
 
 func _a_knock(at: float, _k: float) -> void:
 	_base_shop(at)
-	_pose(crew_b, B_PRESS + Vector3(0.3, 0, 0.3), 0.6, t)
-	_p["dev_wrist"].visible = true
-	_knock(at - 0.6, crew_a)
+	var kt := at - 0.6
+	_pose(crew_b, B_SIDE, lerp_angle(_face(B_SIDE, A_START), _face(B_SIDE, A_WORK), _sm(0.2, 0.9, kt)), t + 3.0, 0.0, 0.0,
+		0.8 * _sm(1.9, 2.0, kt) * (1.0 - _sm(2.6, 3.0, kt)))
+	var b := _wear(crew_a)
+	_knock(kt, crew_a, {}, true)
+	var flare := _sm(PRESS - 0.02, PRESS + 0.05, kt)
+	if flare > 0.0:
+		_puck_fx(b, 0.6 + 1.2 * flare, t * 0.6 - flare * (kt - PRESS) * 20.0)
+		_ripple(b, kt - PRESS)
 
 
-## The rewind: the knock plays backwards, fast and glitchy.
+## The rewind ripple: rings spread from the badge.
+func _ripple(b: Node3D, age: float) -> void:
+	var wave: MeshInstance3D = _p["wave"]
+	if age < 0.0:
+		wave.visible = false
+		return
+	var u := fmod(age, 0.7) / 0.7
+	wave.visible = true
+	wave.global_position = b.global_position
+	wave.scale = Vector3.ONE * lerpf(0.12, 2.6, sqrt(u))
+	(wave.material_override as StandardMaterial3D).albedo_color = CYAN * (1.0 - u) * 1.2
+
+
+## The rewind: the knock plays backwards, fast and glitchy; A's mitten holds the Echo,
+## its ring spinning backwards and throwing out ripples.
 func _a_rewind(at: float, k: float) -> void:
 	_base_shop(at)
-	_pose(crew_b, B_PRESS + Vector3(0.3, 0, 0.3), 0.6, t)
-	_p["dev_wrist"].visible = true
+	_pose(crew_b, B_SIDE, _face(B_SIDE, A_WORK), t + 3.0)
 	var e := 1.0 - pow(1.0 - k, 1.6)
-	_knock(lerpf(KNOCK_END, -0.2, e), crew_a)
-	(_p["dev_wrist"].get_meta("light") as OmniLight3D).light_energy = 4.0 + 2.0 * sin(t * 30.0)
+	var kt := lerpf(KNOCK_END, -0.2, e)
+	var b := _wear(crew_a)
+	_knock(kt, crew_a)
+	_hand_at(crew_a, 1, b.global_position + _dir(crew_a, Vector3(0, 0, -0.07)))
+	_puck_fx(b, 1.4 + 0.4 * sin(t * 30.0), -at * 16.0)
+	_ripple(b, at + 0.4)
 	_fx["chroma"] = 1.0 + 0.6 * sin(t * 17.0)
 
 
-## After the rewind: A's echo repeats the knock; A (live) lunges and catches the cup.
+## After the rewind: A's echo peels out of A and replays the knock; A, knowing, hops ahead
+## to the far side of the cup and catches it.
 func _a_echo(at: float, _k: float) -> void:
 	_base_shop(at)
-	_pose(crew_b, B_PRESS + Vector3(0.3, 0, 0.3), 0.6, t)
-	var kt := at + 0.2
-	ghost_a["root"].visible = at > 0.08 or fmod(at, 0.06) < 0.03
+	var kt := at - ECHO_LEAD
+	_pose(crew_b, B_SIDE, _face(B_SIDE, A_WORK), t + 3.0, 0.0, 0.0, 0.7 * _sm(0.1, 0.25, at) * (1.0 - _sm(1.0, 1.6, at)))
 	_knock(kt, ghost_a, crew_a)
-	ghost_a["root"].position.y = 0.0
-	# A watches from the start mark, then lunges right to catch
-	var lunge := _sm(1.7, 2.02, kt)
-	var ap := Vector3(2.75, 0, -0.3)
-	var catch_p := Vector3(2.3, 0, -0.55)
-	var pos := ap.lerp(catch_p, lunge)
-	var look := _face(pos, ghost_a["root"].position)
-	_pose(crew_a, pos, look, t, lunge > 0.0 and lunge < 1.0, kt * 13.0, kt > 1.5 and kt < 2.6)
-	var hold := _sm(2.3, 2.8, kt)
-	_hand(crew_a, 0, Vector3(-0.45 + 0.05 * lunge + 0.1 * hold, 0.47 - 0.12 * lunge + 0.3 * hold, -0.3 * lunge))
-	_lean(crew_a, 0.3 * lunge * (1.0 - _sm(2.4, 3.0, kt)))
-	_p["dev_wrist"].visible = true
-	(_p["dev_wrist"].get_meta("light") as OmniLight3D).light_energy = 1.5
+	ghost_a["root"].visible = at > 0.12 or fmod(at, 0.06) < 0.03
+	_wear(ghost_a)
+	# live A: steps out of its echo (the one deliberate overlap) and hurries ahead
+	var catch_at := _cup_fly(CATCH_T)
+	var m := _move(A_START, A_CATCH, 0.2, 1.3, at, 0.42)
+	var to_cam := lerp_angle(_face(A_CATCH, Vector3(1.6, 0, 1.6)), _face(A_CATCH, catch_at), 0.35)
+	var yaw := _heading(_face(A_START, B_SIDE), m["yaw"], to_cam, 0.2, 1.3, at)
+	yaw = lerp_angle(yaw, _face(A_CATCH, catch_at), _sm(HIT - 0.5, HIT - 0.2, kt))
+	var lunge := _sm(HIT - 0.1, HIT + CATCH_T, kt)
+	var hold := _sm(HIT + CATCH_T + 0.05, HIT + CATCH_T + 0.55, kt)
+	var startle := 0.8 * _sm(0.08, 0.2, at) * (1.0 - _sm(0.35, 0.7, at)) + 0.8 * _sm(HIT - 0.05, HIT + 0.05, kt) * (1.0 - hold)
+	var step := _move(Vector3.ZERO, Vector3(-0.05, 0, -0.12), HIT - 0.15, HIT + CATCH_T, kt, 0.12)
+	var sp: Vector3 = step["pos"]
+	_pose(crew_a, m["pos"] + sp * (1.0 - _sm(HIT + CATCH_T + 0.3, HIT + CATCH_T + 0.8, kt)), yaw, t,
+		maxf(m["amp"], step["amp"]), m["phase"] + float(step["phase"]), startle)
+	_lean(crew_a, 0.22 * lunge * (1.0 - hold))
+	var hold_p := _local(crew_a, Vector3(0.12, 0.74, -0.45))
+	var target := (catch_at + Vector3(0, 0.085, 0)).lerp(hold_p, hold)
+	_hand_at(crew_a, 1, target, lunge)
+	_hand(crew_a, 0, _hand_pos_local(crew_a, 0) + Vector3(0.08, 0.12, -0.1) * lunge * (1.0 - hold))
+	_squash(crew_a, 0.07 * _bump(HIT + CATCH_T, HIT + CATCH_T + 0.3, kt))
+	var b := _wear(crew_a)
+	if at < 0.6:
+		_puck_fx(b, 0.6 + 1.0 * (1.0 - at / 0.6), t * 0.6)
 
 
 ## Aurum's CEO on TV (tv_t drives the picture; the shop is quiet).
@@ -1643,27 +2020,30 @@ func _a_tv(at: float, _k: float) -> void:
 	_p["cup"].visible = false
 	var on := _sm(0.6, 0.9, at)
 	_tv(on, at)
-	var pa := Vector3(0.85, 0, -0.35)
-	var pb := Vector3(1.75, 0, -0.3)
-	_pose(crew_a, pa, _face(pa, TV_POS), t)
-	_pose(crew_b, pb, _face(pb, TV_POS), t + 2.0)
-	_p["dev_wrist"].visible = true
+	var pop := _bump(0.6, 1.4, at)
+	_pose(crew_a, A_TV, _face(A_TV, TV_POS), t, 0.0, 0.0, 0.5 * pop)
+	_pose(crew_b, B_TV, _face(B_TV, TV_POS), t + 2.0, 0.0, 0.0, 0.5 * pop)
+	_wear(crew_a)
 
 
-## The friends look at the device on A's mitten, then at each other.
+## The friends look at the Echo on A's chest, then at each other.
 func _a_react(at: float, _k: float) -> void:
 	_base_shop(at)
 	_tv(1.0, at + 11.0)
 	_p["cup"].visible = false
-	var pa := Vector3(0.8, 0, -0.3)
-	var pb := Vector3(1.8, 0, -0.3)
-	var raise := _sm(0.4, 1.2, at)
+	var down := _sm(0.3, 0.8, at) * (1.0 - _sm(2.2, 2.6, at))
+	var touch := _sm(0.6, 1.0, at) * (1.0 - _sm(2.0, 2.5, at))
 	var turn := _sm(2.3, 2.8, at)
-	_pose(crew_a, pa, lerpf(0.0, -0.45, raise) - 0.4 * turn, t)
-	_pose(crew_b, pb, lerpf(0.0, 0.55, _sm(1.2, 1.8, at)) + 0.3 * turn, t + 2.0, false, 0.0, at > 1.3 and at < 2.4)
-	_hand(crew_a, 0, Vector3(-0.42 + 0.06 * raise, 0.47 + 0.22 * raise, -0.38 * raise))
-	_p["dev_wrist"].visible = true
-	(_p["dev_wrist"].get_meta("light") as OmniLight3D).light_energy = 0.8 + 0.8 * raise
+	var ya := lerp_angle(_face(A_TV, TV_POS), _face(A_TV, B_TV), 0.55 * turn)
+	_pose(crew_a, A_TV, ya, t, 0.0, 0.0, 0.0, down > 0.5)
+	_lean(crew_a, 0.12 * down)
+	var b := _wear(crew_a)
+	_hand_at(crew_a, 0, b.global_position + _dir(crew_a, Vector3(-0.08, -0.02, -0.08)), touch)
+	_puck_fx(b, 0.5 + 0.6 * touch * (0.6 + 0.4 * sin(t * 6.0)), t * (0.6 + 2.0 * touch))
+	var lean_in := _sm(1.2, 1.8, at)
+	var yb := lerp_angle(_face(B_TV, TV_POS), _face(B_TV, A_TV), 0.7 * lean_in)
+	_pose(crew_b, B_TV, yb, t + 2.0, 0.0, 0.0, 0.8 * _sm(1.25, 1.4, at) * (1.0 - _sm(2.2, 2.6, at)))
+	_lean(crew_b, 0.14 * lean_in * (1.0 - turn * 0.5))
 
 
 func _a_plans(at: float, _k: float) -> void:
@@ -1671,12 +2051,14 @@ func _a_plans(at: float, _k: float) -> void:
 	_p["cup"].visible = false
 	_tv(1.0, at + 15.0)
 	# B pins the last photo; A studies the board
-	var pb := Vector3(-2.35, 0, -0.85)
-	_pose(crew_b, pb, -PI / 2 + PI, t)
-	crew_b["root"].rotation.y = PI / 2
-	_hand(crew_b, 0, Vector3(-0.35, 0.95 - 0.1 * _sm(1.5, 2.2, at), -0.4))
-	_pose(crew_a, Vector3(-1.8, 0, 0.55), PI / 2 + 0.25, t + 1.0)
-	_p["dev_wrist"].visible = true
+	var pb := Vector3(-2.32, 0, -0.85)
+	_pose(crew_b, pb, PI / 2, t + 3.0)
+	var pin := _sm(1.5, 2.2, at)
+	_hand_at(crew_b, 0, Vector3(-2.93, 1.08 - 0.1 * pin, -1.0 + 0.04 * sin(at * 2.0)))
+	_lean(crew_b, 0.08)
+	var pa := Vector3(-2.15, 0, 1.0)
+	_pose(crew_a, pa, _face(pa, Vector3(-3.05, 0, -0.1)), t + 1.0)
+	_wear(crew_a)
 
 
 func _a_masks(at: float, _k: float) -> void:
@@ -1687,10 +2069,8 @@ func _a_masks(at: float, _k: float) -> void:
 
 
 func _masks(at: float) -> void:
-	var pa := Vector3(-0.42, 0, 0.55)
-	var pb := Vector3(0.42, 0, 0.55)
-	_pose(crew_a, pa, 0.0, t)
-	_pose(crew_b, pb, 0.0, t + 2.0)
+	_pose(crew_a, A_MASK, 0.0, t)
+	_pose(crew_b, B_MASK, 0.0, t + 2.0)
 	for i in 2:
 		var c: Dictionary = crew_a if i == 0 else crew_b
 		var m: Node3D = _p["mask_a" if i == 0 else "mask_b"]
@@ -1699,9 +2079,10 @@ func _masks(at: float) -> void:
 		m.position = Vector3(0, lerpf(1.45, 0.745, u), 0)
 		m.rotation.x = lerpf(-0.25, 0.0, u)
 		var hy := lerpf(1.3, 0.85, u) if u < 1.0 else lerpf(0.85, 0.47, _sm(1.6 + i * 0.4, 2.2 + i * 0.4, at))
-		_hand(c, 0, Vector3(-0.42, hy, -0.05))
-		_hand(c, 1, Vector3(0.42, hy, -0.05))
-	_p["dev_wrist"].visible = true
+		_hand(c, 0, Vector3(-0.44, hy, -0.05))
+		_hand(c, 1, Vector3(0.44, hy, -0.05))
+		_squash(c, 0.05 * _bump(1.45 + i * 0.4, 1.75 + i * 0.4, at))
+	_wear(crew_a)
 
 
 ## The crew grows: two echoes flicker in beside the masked friends under the skylight.
@@ -1711,20 +2092,23 @@ func _a_crew(at: float, _k: float) -> void:
 	_tv(1.0, at + 24.0)
 	_masks(9.0)
 	_p["sky_light"].light_energy = 4.5
-	var ghosts := [[ghost_a2, Vector3(-1.2, 0, 0.95), 1.2], [ghost_b, Vector3(1.2, 0, 0.95), 2.0]]
+	var ghosts := [[ghost_a2, Vector3(-1.85, 0, 0.75), 1.2], [ghost_b, Vector3(1.85, 0, 0.75), 2.0]]
 	for g in ghosts:
 		var c: Dictionary = g[0]
 		var st: float = g[2]
+		var p: Vector3 = g[1]
 		var vis := at > st + 0.25 or (at > st and fmod(at, 0.08) < 0.04)
-		_pose(c, g[1], _face(g[1], Vector3(0, 0, -2.0)), t + st)
+		_pose(c, p, _face(p, Vector3(p.x * 0.4, 0, -2.0)), t + st)
 		c["root"].visible = vis
 		var grow := _sm(st, st + 0.4, at)
 		c["root"].scale = Vector3(1.0, 0.3 + 0.7 * grow, 1.0)
-	(_p["dev_wrist"].get_meta("light") as OmniLight3D).light_energy = 2.0
+	_wear(ghost_a2)
+	_wear(crew_a)
 
 
 func _a_title(_at: float, _k: float) -> void:
 	pass
+
 
 
 # ---------------------------------------------------------------- skip + audio
@@ -1894,8 +2278,10 @@ func _draw_freeze(ci: CanvasItem, age: float) -> void:
 	ci.draw_rect(Rect2(0, r.position.y, r.position.x, r.size.y), col)
 	ci.draw_rect(Rect2(r.end.x, r.position.y, W - r.end.x, r.size.y), col)
 	ci.draw_rect(r, INK, false, 3.0)
-	if String(SHOTS[_shot]["id"]) == "tv_wrist":
-		# ring the CEO's wrist on the TV
+	if String(SHOTS[_shot]["id"]) == "knock":
+		_draw_arc_trail(ci, age)
+	if String(SHOTS[_shot]["id"]) == "tv_badge":
+		# ring the CEO's lapel badge on the TV
 		var wp := _tv_point(_tv_art.dev_px / Vector2(768, 432))
 		if not _cam.is_position_behind(wp):
 			var sp := _cam.unproject_position(wp) * Vector2(W, H) / Vector2(_vp.size)
@@ -1908,6 +2294,35 @@ func _draw_freeze(ci: CanvasItem, age: float) -> void:
 				ci.draw_line(sp + Vector2(30, -24), p + Vector2(-4, 6), Color(CYAN, 0.9), 2.0, true)
 				Gfx.rrect(ci, Rect2(p + Vector2(0, -12), Vector2(Gfx.text_w(Gfx.bold(), tag, 12) + 16, 22)), Color(INK, 0.9), 2)
 				ci.draw_string(Gfx.bold(), p + Vector2(8, 4), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, CYAN)
+
+
+## Knock freeze-frame: a dashed comic arc traces where the cup is going.
+func _draw_arc_trail(ci: CanvasItem, age: float) -> void:
+	var grow := clampf(age / 0.35, 0.0, 1.0)
+	var land := _cup_land()
+	var n := 26
+	var prev := Vector2.ZERO
+	var have := false
+	var last_dir := Vector2.RIGHT
+	for j in n + 1:
+		var f := float(j) / n
+		if f > grow:
+			break
+		var wp := _cup_fly(land * f) + Vector3(0, 0.11, 0)
+		if _cam.is_position_behind(wp):
+			continue
+		var sp := _cam.unproject_position(wp) * Vector2(W, H) / Vector2(_vp.size)
+		if have:
+			last_dir = (sp - prev).normalized()
+			if j % 2 == 1:
+				ci.draw_line(prev, sp, Color(INK, 0.85), 9.0, true)
+				ci.draw_line(prev, sp, Color(AMBER, 1.0), 5.0, true)
+		prev = sp
+		have = true
+	if have and grow >= 1.0:
+		var nrm := Vector2(-last_dir.y, last_dir.x)
+		var tip := prev + last_dir * 6.0
+		ci.draw_colored_polygon(PackedVector2Array([tip + last_dir * 14.0, tip + nrm * 9.0, tip - nrm * 9.0]), AMBER)
 
 
 func _tv_point(uv: Vector2) -> Vector3:
@@ -1949,11 +2364,11 @@ func _draw_skip(ci: CanvasItem) -> void:
 # ---------------------------------------------------------------- 2D art
 
 ## Aurum Bank's evening broadcast: the CEO, a round gold-suited banker, all smiles,
-## waving with the same device on the mitten.
+## waving, with the same Echo clipped to his lapel.
 class TvArt extends Node2D:
 	var tt := 0.0
 	var on := 1.0
-	var dev_px := Vector2(250, 170)
+	var dev_px := Vector2(354, 283)
 
 	func _draw() -> void:
 		var w := 768.0
@@ -1988,19 +2403,27 @@ class TvArt extends Node2D:
 			Gfx.ellipse(self, hc + Vector2(s * 52, 28), Vector2(14, 8), Color(1.0, 0.6, 0.55, 0.45), 16)
 		draw_arc(hc + Vector2(0, 26), 28, 0.25, PI - 0.25, 24, Color(0.25, 0.1, 0.1), 5.0, true)
 		draw_circle(hc + Vector2(20, 60), 6, Color(0.96, 0.74, 0.32))
-		# waving arm with the device on the mitten
+		# waving arm (a plain white mitten)
 		var wave := sin(tt * 5.0) * 0.18
 		var sh := bc + Vector2(-120, -120)
 		var hand := sh + Vector2(-60, -110).rotated(wave)
 		draw_line(sh, hand + Vector2(10, 20), Color(0.1, 0.12, 0.22), 46.0, true)
 		draw_circle(sh, 23, Color(0.1, 0.12, 0.22))
 		draw_circle(hand, 30, Color(0.98, 0.97, 0.95))
-		var dev := hand + Vector2(12, 28)
+		# the Echo on his lapel: the same puck as A's (clip, dark disc, cyan ring, core, notches)
+		var dev := bc + Vector2(-62, -88)
 		dev_px = dev
-		draw_circle(dev, 22, Color(0.06, 0.06, 0.08))
-		for g in 5:
-			draw_arc(dev, 18.0 + g * 4.0, 0, TAU, 32, Color(0.5, 0.93, 1.0, 0.6 - g * 0.11), 3.0, true)
-		draw_circle(dev, 9, Color(0.75, 0.98, 1.0))
+		var pulse := 0.5 + 0.5 * sin(tt * 2.6)
+		draw_rect(Rect2(dev + Vector2(-7, -27), Vector2(14, 9)), Color(0.62, 0.64, 0.68))
+		draw_circle(dev, 22, Color(0.09, 0.1, 0.13))
+		for g in 3:
+			draw_arc(dev, 22.0 + g * 4.0, 0, TAU, 40, Color(0.5, 0.93, 1.0, (0.3 - g * 0.1) * (0.6 + 0.4 * pulse)), 3.0, true)
+		draw_arc(dev, 17.5, 0, TAU, 40, Color(0.5, 0.93, 1.0), 4.0, true)
+		draw_circle(dev, 13, Color(0.035, 0.04, 0.055))
+		for k in 2:
+			var a := tt * 0.6 + k * PI
+			draw_line(dev + Vector2.from_angle(a - 0.5) * 10.0, dev + Vector2.from_angle(a + 0.5) * 10.0, Color(0.85, 1.0, 1.0), 2.5, true)
+		draw_circle(dev, 5.5, Color(0.75, 0.98, 1.0).lerp(Color.WHITE, 0.3 * pulse))
 		# lower third, LIVE chip, ticker
 		draw_rect(Rect2(0, 318, w * 0.74, 42), Color(0.96, 0.74, 0.32))
 		draw_string(Gfx.heading(), Vector2(22, 349), "AURUM BANK  ·  CEO AUGUSTIN VALE", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(0.05, 0.04, 0.03))

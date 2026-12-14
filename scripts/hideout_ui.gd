@@ -48,7 +48,7 @@ func close() -> void:
 	if g.state_name() == "BRIEFING" and g.recordings.is_empty() and prog.is_boss() \
 			and prog.local_code(_crew_seats().size()) != _code_at_open:
 		g.net.request("loadout", prog.local_code(_crew_seats().size()))
-		g.net.request("level", g.level_index)
+		g.net.request("level", g.level_arg(g.level_index))
 
 
 func _process(_d: float) -> void:
@@ -114,7 +114,7 @@ func entries(t: int) -> Array:
 
 
 func _cols(t: int) -> int:
-	return {0: 3, 2: 5, 3: 5}.get(t, 1)
+	return {0: prog.game.levels.size(), 2: 5, 3: 5}.get(t, 1)
 
 
 # ---------------------------------------------------------------- input
@@ -491,8 +491,11 @@ func _draw_contracts(es: Array) -> void:
 		var mult := Progression.contract_mult(i)
 		Gfx.pill(self, Vector2(r.end.x - 42, y - 4), "×%.2f" % mult, 11, Color(Gfx.GOLD, 0.14), Gfx.GOLD, 7)
 		y += 34
-		draw_string(Gfx.heading(), Vector2(x, y), (parts[1] if parts.size() > 1 else lv["name"]).to_upper(),
-			HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 22, Gfx.TEXT if on else Color(Gfx.TEXT, 0.85))
+		var title: String = (parts[1] if parts.size() > 1 else lv["name"]).to_upper()
+		var tsize := 22
+		while tsize > 14 and Gfx.text_w(Gfx.heading(), title, tsize) > cw - 40:
+			tsize -= 1
+		draw_string(Gfx.heading(), Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize, Gfx.TEXT if on else Color(Gfx.TEXT, 0.85))
 		y += 18
 		var best: int = g.best_stars(i)
 		for s in 3:
@@ -518,7 +521,7 @@ func _draw_contracts(es: Array) -> void:
 		draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.heading(), Progression.money(est), 22) + 8, y + 30), "+ bonuses",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
 		if on:
-			Gfx.key_hint(self, Vector2(r.end.x - 118, y + 28), "ENTER", "start", 11)
+			Gfx.key_hint(self, Vector2(r.end.x - 92, y + 8), "ENTER", "start", 10)
 	# Heat panel
 	var hr := Rect2(32, TOP + 262, 640, BOTTOM - TOP - 262)
 	_panel(hr, "HEAT", "how much attention the crew draws  ·  applies to every contract")

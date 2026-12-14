@@ -820,7 +820,7 @@ func start_contract(level_index: int) -> void:
 	if not g.net.active:
 		g.set_players(1)
 	g.net.request("loadout", local_code(g.net.occupied().size() if g.net.active else 1))
-	g.net.request("level", level_index)
+	g.net.request("level", g.level_arg(level_index))
 	close_hideout()
 
 
