@@ -81,6 +81,7 @@ var freeze_ticks := 0
 var _rewind_tick := 0
 var _save := ConfigFile.new()
 var _minimap_t := 0.0
+var _dash_cache := {}          # echo tag|path size -> the tablet's dashed path (render only)
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
 var _intro_quit := false
@@ -415,6 +416,7 @@ func load_level(i: int, crew := 0) -> void:
 
 
 func _prepare_loop() -> void:
+	_dash_cache.clear()
 	level.reset()
 	level.alarm = false
 	for c in actor_layer.get_children():
@@ -1137,6 +1139,7 @@ func _process(delta: float) -> void:
 	heist.guided = guided_labels
 	heist.viewer = local_view().actor
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
+	heist.fog_overview = state == State.BRIEFING     # the overview shows only what the crew has scouted
 	heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
 	_layout_views()
 	_update_cameras(delta)
@@ -1492,13 +1495,26 @@ func interact_prompt(v: PlayerView) -> String:
 
 
 ## Where this player should head next: the loot, or the exit once someone has it.
+## Per viewer, render only (never read by the sim). The loot marker and compass diamond
+## appear once someone (live or ghost) has seen the loot; until then: "FIND THE VAULT",
+## no direction. With the loot it points at the nearest exit the crew knows about.
 func objective(v: PlayerView) -> Dictionary:
 	for it in level.items:
 		if it["kind"] != "loot" or it["gone"]:
 			continue
 		if it["carrier"] == null:
+			if fog != null and not fog.is_seen(Level.cell_of(it["pos"])):
+				return {"label": "FIND THE VAULT", "col": Gfx.GOLD, "search": true}
 			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "LOOT", "col": Gfx.GOLD}
-		var c: Vector2 = Level.center(level.exit_cells[0])
+		var from: Vector2 = v.actor.position if v.actor != null else it["carrier"].position
+		var c := Vector2.INF
+		for e in level.exit_cells:
+			if fog != null and not fog.is_seen(e):
+				continue
+			if c == Vector2.INF or Level.center(e).distance_to(from) < c.distance_to(from):
+				c = Level.center(e)
+		if c == Vector2.INF:
+			c = Level.center(level.exit_cells[0])
 		var mine: bool = it["carrier"] == v.actor
 		return {"pos": Heist3D.p3(c, 1.4), "p2": c, "label": "EXIT" if mine else "EXIT (with loot)", "col": Gfx.GOOD}
 	return {}
@@ -1511,10 +1527,21 @@ func _draw_overlay() -> void:
 		for rec in recordings:
 			var name := ghost_tag(rec)
 			var base: Color = Gfx.PLAYER[rec["player"]]
-			var pts: PackedVector2Array = rec["path"]
-			for i in range(0, pts.size() - 4, 8):
-				var ahead: bool = state != State.PLAYING or i >= tick
-				overlay.draw_line(pts[i], pts[i + 4], Color(base, 0.3 if ahead else 0.08), 2.0)
+			# dashes cached per echo: two draw calls per path instead of one per dash
+			var key := "%s|%d" % [name, (rec["path"] as PackedVector2Array).size()]
+			if not _dash_cache.has(key):
+				var pts: PackedVector2Array = rec["path"]
+				var dash := PackedVector2Array()
+				for i in range(0, pts.size() - 4, 8):
+					dash.append(pts[i])
+					dash.append(pts[i + 4])
+				_dash_cache[key] = dash
+			var dashes: PackedVector2Array = _dash_cache[key]
+			var split := 0 if state != State.PLAYING else clampi(ceili(tick / 8.0), 0, dashes.size() / 2) * 2
+			if split > 0:
+				overlay.draw_multiline(dashes.slice(0, split), Color(base, 0.08), 2.0)
+			if split < dashes.size():
+				overlay.draw_multiline(dashes.slice(split), Color(base, 0.3), 2.0)
 			for m in rec["marks"]:
 				var done: bool = m["tick"] < tick and state == State.PLAYING
 				var c := Color(base, 0.3 if done else 0.95)

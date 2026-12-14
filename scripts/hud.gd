@@ -326,6 +326,7 @@ func _draw_tablet(t: float) -> void:
 		var s := "NEXT: %s" % objs["label"]
 		var w := Gfx.text_w(Gfx.bold(), s, 12)
 		ci.draw_string(Gfx.bold(), lr - Vector2(w, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, objs["col"])
+	if objs.has("p2"):     # only once the crew has seen it (never a ring in unscouted black)
 		var op: Vector2 = mr.position + Vector2(objs["p2"]) * (mr.size.x / (game.level.w * Level.TILE))
 		var pulse := 0.5 + 0.5 * sin(t * 5.0)
 		ci.draw_arc(op, 9 + pulse * 5, 0, TAU, 28, Color(objs["col"], 0.9 - pulse * 0.5), 2.0)
@@ -548,6 +549,15 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 func _draw_objective(v: PlayerView, t: float) -> void:
 	var obj: Dictionary = game.objective(v)
 	if obj.is_empty():
+		return
+	if not obj.has("pos"):
+		# nobody has seen the loot yet: a goal, but no direction (scouting matters)
+		if game.get("tablet_up") == true:
+			return
+		var y := v.rect.position.y + (100.0 if game.net.active else 74.0) + 34.0
+		var a := 0.65 + 0.25 * sin(t * 2.4)
+		Gfx.text_c(ci, Gfx.bold(), Vector2(v.rect.get_center().x + 1, y + 1), obj["label"], 12, Color(0, 0, 0, 0.6))
+		Gfx.text_c(ci, Gfx.bold(), Vector2(v.rect.get_center().x, y), obj["label"], 12, Color(obj["col"], a))
 		return
 	var s: Vector3 = v.to_screen(obj["pos"])
 	var r: Rect2 = v.rect.grow(-40)
