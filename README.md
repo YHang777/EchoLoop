@@ -1,8 +1,8 @@
 # Echo Loop (prototype)
 
-A co-op time-loop heist. You and your partner play at the same time; every loop the level
-rewinds and both your runs become **ghosts** that join the crew, repeating exactly what you did.
-Heists need more hands than you have, so your past selves (and your partner's) are the plan.
+A co-op time-loop heist for 1–4 players. Your crew plays at the same time; every loop the level
+rewinds and all your runs become **ghosts** that join the crew, repeating exactly what you did.
+Heists need more hands than you have, so your past selves (and your crewmates') are the plan.
 
 ## Run it
 1. Open Godot 4.8, click **Import**, and pick `project.godot` in this folder.
@@ -10,18 +10,31 @@ Heists need more hands than you have, so your past selves (and your partner's) a
 
 Or from a terminal: `godot --path C:\Users\User\EchoLoop`
 
-## How to play (online co-op for 2, or solo)
+## How to play (online co-op for 2–4, or solo)
 **Goal:** crack the safe, grab the **$ loot** and get it out through the green **EXIT**.
 A marker on screen always points to it.
 
-- **Online:** one player picks **HOST ONLINE** on the title screen, the other picks **JOIN ONLINE**
-  and types the host's IP (shown on the host's screen). Same Wi-Fi works straight away; over the
-  internet the host must forward port 24680 (the Steam version will use Steam networking instead).
+- **Online:** one player picks **HOST ONLINE** on the title screen; up to 3 friends pick
+  **JOIN ONLINE** and type the host's IP (shown in the host's lobby). Same Wi-Fi works straight
+  away; over the internet the host must forward port 24680 (the Steam version will use Steam
+  networking instead). The **crew lobby** shows the 4 seats, names, ping and who is ready
+  (joiners press SPACE); the host picks the heist with A/D and starts with SPACE once all are ready.
+- **The crew:** **A** blue circle (host), **B** orange triangle, **C** mint square, **D** magenta
+  diamond. The shapes are used on the minimap and in the HUD, so colour is never the only cue.
+- **Joining later / leaving:** friends can join between loops (lobby, briefing, result cards),
+  never in the middle of one. Someone who drops out mid-loop just stands still from that moment
+  (and so does their ghost); their seat is free again at the next briefing. The crew size is
+  locked when a heist starts: press **R** in the briefing to restart it for the new crew.
 - Each heist needs **more people at the same moment than you have** (usually 3: two holding plates
   or flipping switches, one cracking the safe).
-- **Both players play at the same time** for one loop (35–45 s). When it ends (or someone presses
-  Enter), the level **rewinds** and each of you leaves a **ghost** that repeats exactly what you did.
-  Next loop the crew is you two **plus** your ghosts.
+- **Everyone plays at the same time** for one loop (45–55 s). When it ends, the level **rewinds**
+  and each of you leaves a **ghost** that repeats exactly what you did. Next loop the crew is all
+  of you **plus** your ghosts.
+- **End-loop vote:** press **Enter** when you're done ("I'm done", press again to take it back).
+  The loop ends when every connected, un-cuffed player is done, or when the timer runs out. The
+  HUD shows `DONE 2/3` and a tick under each done player in the crew row.
+- **Ghost cap:** at most 12 ghosts, so a heist has at most 1 + 12 / crew loops (4 players: 4,
+  3 players: 5, 2 players: 7; never more than the heist's own limit).
 - **The safe:** press E at it to start the lock-picking puzzle: press E (or click) when the pick
   is in the gold zone, 4 pins, a miss drops a pin. You stand still while picking.
 - **Spotter:** the safe is far easier when a crewmate (or a ghost!) stands at the green
@@ -51,7 +64,7 @@ A marker on screen always points to it.
 | E / gamepad A | use, grab, drop, crack the safe, set a pin, free a cuffed crewmate, snatch loot |
 | F / gamepad X | throw what you're holding, or shove (empty hands) |
 | Q / gamepad Y | ping (a beacon your ghost shows next loop) |
-| Enter | end the loop now (for both players) |
+| Enter | "I'm done": vote to end the loop (all live players must agree) |
 | Esc | back to the briefing / give up picking / leave |
 | Backspace | undo the previous loop |
 | V | first / third person · **M** mute · **R** restart |
@@ -66,11 +79,26 @@ It checks that each heist can be solved by 2 players in 2 loops, that it can't b
 one loop (you need your ghosts), that solo works in 3 loops, that bad timing gets you caught,
 and that a ghost can cause a paradox.
 
+The bot tests also cover 3 and 4 players: a trio and a quartet solving heists, seats C/D
+spawns, the ghost cap, and the end-loop vote (including disconnected and cuffed players).
+
 Online test (two copies of the game connect over the network and must end in exactly the same
 world state as an offline run):
 ```
 godot --headless --path . --script res://tests/net_test.gd -- host
 godot --headless --path . --script res://tests/net_test.gd -- join     (in a second terminal)
+```
+4-player online test (a host and 3 joiners, each a separate process; all four must end with the
+offline run's world hash). Variants: `-Drop` (seat D disconnects mid-loop; the other three must
+finish in sync) and `-Late` (D connects during loop 1 and joins for loop 2):
+```
+powershell -ExecutionPolicy Bypass -File tests\net4.ps1 [-Drop | -Late] [-Lag 100]
+```
+
+### Several copies on one PC
+```
+godot --path . -- host --name Ann              (opens the crew lobby at once)
+godot --path . -- join 127.0.0.1 --name Bo     (connects at once; repeat for C and D)
 ```
 
 Screenshots of every screen for visual review: `godot --path . --script res://tests/shots.gd` (writes `shots/`).
@@ -88,7 +116,7 @@ B / Start) for a second to skip. It never plays in tests, bot runs or headless.
 
 ## Code map
 - `scripts/game.gd`: loops, recording, ghosts, online/solo flow, input, cameras, safe puzzle hookup
-- `scripts/net.gd`: online play: deterministic lockstep over ENet (inputs only), host-run game flow, desync check
+- `scripts/net.gd`: online play for 1–4 seats: deterministic lockstep over ENet (inputs only; the host relays one bundle of all inputs per tick), ping-adaptive input delay, seats/lobby, joins between loops, mid-loop drops, desync check
 - `scripts/lockpick.gd`: the safe-cracking mini-game
 - `scripts/player_view.gd`: the local player's viewport, camera, arms and look angles
 - `scripts/heist3d.gd`: the 3D world built from the level data (themes, decorations, lighting, objects)

@@ -22,20 +22,22 @@ const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1
 #   bits 0-9   yaw (where you look, 1024 steps)
 #   bits 10-12 forward/back + 3      bits 13-15 strafe + 3   (each -3..3)
 #   bit 16 interact   bit 17 throw   bit 18 ping   bit 19 crack   bit 20 end   bit 21 sprint
-#   bit 22 use held (E is down this tick; INTERACT stays the press edge)
-#   bits 23-26 keypad digit this tick (0 none, 1-10 = digits 0-9, 15 = clear)
-#   bit 27 tablet raised (walk at half speed, can't use things)
+#   bit 22 gone (set by the host for a disconnected seat; never recorded)
+#   bit 23 use held (E is down this tick; INTERACT stays the press edge)
+#   bits 24-27 keypad digit this tick (0 none, 1-10 = digits 0-9, 15 = clear)
+#   bit 28 tablet raised (walk at half speed, can't use things)
 const INTERACT := 1 << 16
 const THROW := 1 << 17
 const PING := 1 << 18
 const CRACK := 1 << 19     # lock-picking puzzle solved this frame
-const END := 1 << 20       # "end the loop now" vote (never replayed by ghosts)
+const END := 1 << 20       # toggles "I'm done" for the end-loop vote (never replayed by ghosts)
 const SPRINT := 1 << 21    # hold to run
-const USE_HELD := 1 << 22  # E held down: bracing, holding a wheel spoke or a spring lever
-const DIGIT_SHIFT := 23
-const DIGIT_MASK := 15 << 23
+const GONE := 1 << 22      # this seat disconnected: stands still, doesn't count in the vote
+const USE_HELD := 1 << 23  # E held down: bracing, holding a wheel spoke or a spring lever
+const DIGIT_SHIFT := 24
+const DIGIT_MASK := 15 << 24
 const DIGIT_CLEAR := 15
-const TABLET := 1 << 27    # planning tablet up: slow walk, hands busy
+const TABLET := 1 << 28    # planning tablet up: slow walk, hands busy
 const TABLET_SPEED := 0.5
 const NEUTRAL := (AXIS << 10) | (AXIS << 13)   # standing still, looking east (0 would mean "walk back-left")
 
@@ -252,10 +254,10 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([dir * 15.0, side * 6.0 + dir * 3.0, -side * 6.0 + dir * 3.0]),
 		Color(base, 0.55 if is_ghost else 0.9))
 	if is_ghost:
-		draw_arc(Vector2.ZERO, 7.0, 0, TAU, 20, Color(base, 0.85), 2.5)
+		Gfx.player_shape(self, player, Vector2.ZERO, 7.0, Color(base, 0.85), 2.5)
 	else:
-		draw_circle(Vector2.ZERO, 8.0, Color(0.02, 0.02, 0.03, 0.8))
-		draw_circle(Vector2.ZERO, 6.5, base)
+		Gfx.player_shape(self, player, Vector2.ZERO, 8.5, Color(0.02, 0.02, 0.03, 0.8))
+		Gfx.player_shape(self, player, Vector2.ZERO, 6.5, base)
 	if held != null:
 		draw_circle(Vector2(8, -8), 3.5, Gfx.GOLD)
 	if alert or cuffed:

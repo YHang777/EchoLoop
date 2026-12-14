@@ -46,11 +46,18 @@ func _shots() -> void:
 	await _wait(5)
 	game.menu_sel = 1
 	await _snap("1_title")
-	game.lobby_msg = "Waiting for your friend to join...\nTell them your IP: 192.168.1.23   (port 24680)"
+	game.lobby_msg = ""
 	game.state = game.State.LOBBY
 	game.net.is_host = true
+	game.net.active = true       # fake a 3-of-4 crew lobby (no real connection)
+	game.net.seat_peer = [1, 2, 3, 0]
+	game.net.seat_name = ["Ann", "Bo", "Cy", ""]
+	game.net.seat_ready = [true, true, false, false]
+	game.net.seat_ping = [0, 34, 81, 0]
 	await _snap("1b_lobby_host")
+	game.net.active = false
 	game.net.is_host = false
+	game.net.seat_peer = [0, 0, 0, 0]
 
 	var l1_hold_p := [V(2, 13)]
 	var l1_hold_q := [V(2, 9), V(28, 9), V(28, 13), V(25, 13)]
@@ -115,6 +122,20 @@ func _shots() -> void:
 		game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL])
 	await _wait(40)
 	await _snap("6_busted")
+
+	# four players, loop 2 of level 3: 4 live + 4 ghosts, two of them voted "done"
+	game.set_players(4)
+	game.load_level(2)
+	_loop([[V(2, 8), V(10, 8)], [V(2, 8), V(11, 8), V(11, 13)], [V(4, 3), V(4, 6)], [V(4, 6), V(3, 14)]])
+	game.start_turn()
+	game.freeze_ticks = 0
+	for i in 120:
+		game.sim_tick([Actor.encode(1, 0, 0, false, false, false), Actor.NEUTRAL, Actor.NEUTRAL, Actor.NEUTRAL])
+	game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL | Actor.END, Actor.NEUTRAL | Actor.END, Actor.NEUTRAL])
+	_look(PI, -0.15)
+	await _snap("6b_four_players")
+	game.state = game.State.BRIEFING
+	await _snap("6c_four_briefing")
 
 	# solo, level 3 safe + guard
 	game.set_players(1)

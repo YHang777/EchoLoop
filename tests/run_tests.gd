@@ -68,6 +68,16 @@ func _run_all() -> void:
 	_coop_tests()
 	_heist4_tests()
 
+	# ---- 3 and 4 live players
+	_expect("L3 trio: lever + plates + robber, all live in one loop", 2, 3, [[l3_a1, l3_b1, l3_rob]], "WON")
+	var c1 := [V(4, 3), V(4, 6), {"ping": 1}]
+	var d1 := [V(4, 6), V(3, 14)]
+	_expect("L3 quad: A+B hold, C+D scout; then C robs past 3 ghosts", 2, 4, [
+		[l3_a1, l3_b1, c1, d1], [[], [], l3_rob, [V(4, 9), {"ping": 1}, V(4, 2)]],
+	], "WON")
+	_expect("L1 quad: hold, hold, rob, idle: one loop is enough with 4", 0, 4, [[l1_hold_p, l1_hold_q, l1_rob, []]], "WON")
+	_four_player_tests()
+
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -155,6 +165,12 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		st["step"] += 1
 	elif s.has("use"):
 		input = Actor.encode(0, 0, 0, true, false, false)
+		st["step"] += 1
+	elif s.has("ping"):
+		input = Actor.encode(0, 0, 0, false, false, true)
+		st["step"] += 1
+	elif s.has("done"):
+		input = Actor.NEUTRAL | Actor.END
 		st["step"] += 1
 	elif s.has("throw"):
 		var dir: Vector2 = Vector2(s["throw"])
@@ -270,6 +286,66 @@ func _check_weight() -> void:
 		"(ended at %s)" % str(Level.cell_of(a.position)))
 
 
+## Seats C/D, crew size lock, ghost cap and the end-loop vote.
+func _four_player_tests() -> void:
+	for li in game.levels.size():
+		game.set_players(4)
+		game.load_level(li)
+		var cells := {}
+		var ok: bool = game.level.crew_size == 4
+		for p in Gfx.SEATS:
+			var c: Vector2i = Level.cell_of(game.level.spawns.get(p, Vector2(-99, -99)))
+			ok = ok and game.level.tile_at(c) == Level.FLOOR and not cells.has(c)
+			cells[c] = true
+		_ok("L%d: four distinct floor spawns, crew_size 4" % (li + 1), ok, str(cells.keys()))
+	var want := {1: 6, 2: 6, 3: 5, 4: 4}
+	var got := {}
+	for n in [1, 2, 3, 4]:
+		game.set_players(n)
+		game.load_level(0)
+		got[n] = game.max_loops()
+	_ok("max loops = min(level, 1 + 12 / crew)", got == want, str(got))
+	game.set_players(2)
+	game.load_level(2)
+	_ok("duo on an 8-loop level gets 7 loops (12 ghosts)", game.max_loops() == 7, "(%d)" % game.max_loops())
+	# ghost cap: 4 players, 4 loops of standing around -> 12 ghosts, then out of loops
+	game.set_players(4)
+	game.load_level(0)
+	var ghosts_seen := 0
+	for i in 4:
+		game.start_turn()
+		ghosts_seen = game.ghosts.size()
+		_play([], 60)
+		game.sim_tick([Actor.NEUTRAL | Actor.END, Actor.NEUTRAL | Actor.END, Actor.NEUTRAL | Actor.END, Actor.NEUTRAL | Actor.END])
+	_ok("4p: 12 ghosts in loop 4, then OUT OF LOOPS", ghosts_seen == 12 and game.state_name() == "OUT_OF_TURNS",
+		"(%d ghosts, %s)" % [ghosts_seen, game.state_name()])
+	# vote: every live player must be done; Enter again takes it back
+	var N := Actor.NEUTRAL
+	var E := Actor.NEUTRAL | Actor.END
+	game.set_players(3)
+	game.load_level(0)
+	game.start_turn()
+	game.sim_tick([E, E, N])
+	var after_two: String = game.state_name()
+	game.sim_tick([E, N, N])          # A changes their mind
+	game.sim_tick([N, N, E])
+	var after_undo: String = game.state_name()
+	game.sim_tick([E, N, N])
+	_ok("end-loop vote: 2/3 keeps playing, un-done blocks, 3/3 ends the loop",
+		after_two == "PLAYING" and after_undo == "PLAYING" and game.state_name() == "BRIEFING" and game.loop_no == 2,
+		"(%s, %s, %s loop %d)" % [after_two, after_undo, game.state_name(), game.loop_no])
+	# a disconnected (GONE) or cuffed player doesn't block the vote
+	game.start_turn()
+	game.sim_tick([N, N, N | Actor.GONE])
+	game.level.cuff(game.lives[1], "the test")
+	game.sim_tick([E, N, N | Actor.GONE])
+	_ok("vote skips a disconnected and a cuffed player", game.state_name() == "BRIEFING" and game.loop_no == 3,
+		"(%s loop %d)" % [game.state_name(), game.loop_no])
+	var rec: Dictionary = game.recordings[game.recordings.size() - 1]
+	_ok("a disconnected seat's ghost stands still (GONE is never recorded)",
+		rec["player"] == "C" and not (rec["frames"][0] & Actor.GONE) and (rec["frames"][0] >> 10) & 63 == (Actor.NEUTRAL >> 10) & 63)
+
+
 func _ok(name: String, cond: bool, info := "") -> void:
 	if cond:
 		print("PASS  %s  %s" % [name, info])
@@ -361,7 +437,7 @@ func _put(a: Actor, c: Vector2i, off := Vector2.ZERO) -> void:
 
 
 ## Runs n ticks; fn(t) returns the live inputs for loop tick t.
-func _run(n: int, fn: Callable) -> void:
+func _ticks(n: int, fn: Callable) -> void:
 	for i in n:
 		if not game.is_playing():
 			return
@@ -391,7 +467,7 @@ func _coop_tests() -> void:
 	game.sim_tick([E])
 	_ok("tablet up: E does nothing; tablet down: E grabs", no_grab and a.held != null)
 	_put(a, Vector2i(5, 4))
-	_run(20, func(_t): return [Actor.encode(1, 0, 0, false, false, false) | Actor.TABLET])
+	_ticks(20, func(_t): return [Actor.encode(1, 0, 0, false, false, false) | Actor.TABLET])
 	var x0 := a.position.x
 	game.sim_tick([Actor.encode(1, 0, 0, false, false, false) | Actor.TABLET])
 	_ok("tablet up: you walk at half speed", absf((a.position.x - x0) / Actor.WALK - 0.5) < 0.05, "(%.2f px/tick)" % (a.position.x - x0))
@@ -402,26 +478,26 @@ func _coop_tests() -> void:
 	_put(game.lives[0], Vector2i(38, 16))
 	_put(game.lives[1], Vector2i(48, 16))
 	game.sim_tick([E, N])
-	_run(59, func(_t): return [N, N])
+	_ticks(59, func(_t): return [N, N])
 	game.sim_tick([N, E])
 	_ok("dual keys: turns 1 s apart do nothing", not _door_open(ekey))
-	_run(10, func(_t): return [N, N])
+	_ticks(10, func(_t): return [N, N])
 	game.sim_tick([E, N])
 	_ok("dual keys: turned within 0.5 s, the door latches open", _door_open(ekey))
-	_run(120, func(_t): return [N, N])
+	_ticks(120, func(_t): return [N, N])
 	_ok("dual keys: and it stays open (latch)", _door_open(ekey))
 	# ghost: A turns at 0:00.5 in loop 1; next loop live B syncs with A's ghost
 	for lag in [20, 70]:
 		_fresh(2)
 		_put(game.lives[0], Vector2i(38, 16))
 		_put(game.lives[1], Vector2i(48, 16))
-		_run(60, func(t): return [E if t == 30 else N, N])
+		_ticks(60, func(t): return [E if t == 30 else N, N])
 		game._end_loop()
 		game.start_turn()
 		_put(game.ghosts[0], Vector2i(38, 16))
 		_put(game.ghosts[1], Vector2i(48, 16))
 		_put(game.lives[1], Vector2i(48, 16))
-		_run(140, func(t): return [N, E if t == 30 + lag else N])
+		_ticks(140, func(t): return [N, E if t == 30 + lag else N])
 		if lag == 20:
 			_ok("dual keys: sync with your own ghost (0.33 s after it)", _door_open(ekey))
 		else:
@@ -432,26 +508,26 @@ func _coop_tests() -> void:
 	_fresh(2)
 	_put(game.lives[0], Vector2i(44, 24))
 	_put(game.lives[1], Vector2i(45, 23))
-	_run(200, func(_t): return [H, N])
+	_ticks(200, func(_t): return [H, N])
 	var wh: Dictionary = game.level.wheels[0]
 	_ok("wheel: one pair of hands isn't enough", wh["progress"] == 0 and not _door_open(vdoor))
-	_run(150, func(_t): return [H, H])
+	_ticks(150, func(_t): return [H, H])
 	var mid: int = wh["progress"]
-	_run(50, func(_t): return [H, N])
+	_ticks(50, func(_t): return [H, N])
 	_ok("wheel: it spins back when someone lets go", wh["progress"] == mid - 200, "(%d -> %d)" % [mid, wh["progress"]])
-	_run(300, func(_t): return [H, H])
+	_ticks(300, func(_t): return [H, H])
 	_ok("wheel: two hands for 5 s latch the vault door", wh["done"] and _door_open(vdoor))
 	# ghost holds one spoke, live player the other
 	for late in [false, true]:
 		_fresh(2)
 		_put(game.lives[1], Vector2i(45, 23))
-		_run(500, func(_t): return [N, H])
+		_ticks(500, func(_t): return [N, H])
 		game._end_loop()
 		game.start_turn()
 		_put(game.ghosts[1], Vector2i(45, 23))
 		_put(game.lives[0], Vector2i(44, 24))
 		var from := 300 if late else 100
-		_run(420, func(t): return [H if t >= from else N, N])
+		_ticks(420, func(t): return [H if t >= from else N, N])
 		if late:
 			_ok("wheel: your ghost let go before you got there", not game.level.wheels[0]["done"])
 		else:
@@ -486,44 +562,44 @@ func _coop_tests() -> void:
 	_ok("keypad: a new attempt seed gives a new code", other)
 	_put(game.lives[0], Vector2i(34, 12))
 	var wrong: Array = [(code[0] + 1) % 10, code[1], code[2], code[3]]
-	_run(6, func(t): return [N | (Actor.digit_bits(wrong[t]) if t < 4 else 0), N])
+	_ticks(6, func(t): return [N | (Actor.digit_bits(wrong[t]) if t < 4 else 0), N])
 	_ok("keypad: a wrong code is a strike, no alarm yet", not _door_open(ddoor) and game.level.keypads[0]["strikes"] == 1
 		and game.level.police_ticks < 0)
-	_run(6, func(t): return [N | (Actor.digit_bits(code[t - 6]) if t >= 6 and t < 10 else 0), N])
+	_ticks(6, func(t): return [N | (Actor.digit_bits(code[t - 6]) if t >= 6 and t < 10 else 0), N])
 	_ok("keypad: the right code latches the door", _door_open(ddoor))
 	_fresh(2)
 	_put(game.lives[0], Vector2i(34, 12))
-	_run(10, func(t): return [N | (Actor.digit_bits(wrong[t % 4]) if t < 8 else 0), N])
+	_ticks(10, func(t): return [N | (Actor.digit_bits(wrong[t % 4]) if t < 8 else 0), N])
 	_ok("keypad: two wrong codes call the police", game.level.police_ticks > 0)
 	_fresh(2)
 	_put(game.lives[0], Vector2i(34, 12))
-	_run(40, func(t): return [N | (Actor.digit_bits(code[t - 20]) if t >= 20 and t < 24 else 0), N])
+	_ticks(40, func(t): return [N | (Actor.digit_bits(code[t - 20]) if t >= 20 and t < 24 else 0), N])
 	game._end_loop()
 	game.start_turn()
 	_put(game.ghosts[0], Vector2i(34, 12))
-	_run(19, func(_t): return [N, N])
+	_ticks(19, func(_t): return [N, N])
 	var before := _door_open(ddoor)
-	_run(10, func(_t): return [N, N])
+	_ticks(10, func(_t): return [N, N])
 	_ok("keypad: your ghost re-types the code at the same moment", not before and _door_open(ddoor))
 
 	# ---- leg-up vent (V (12,3): brace on (11,3) facing east, climb to the crawl cell (13,3))
 	_fresh(2)
 	_put(game.lives[0], Vector2i(10, 3))
 	_put(game.lives[1], Vector2i(11, 3))
-	_run(40, func(t): return [E if t == 5 else N, N])
+	_ticks(40, func(t): return [E if t == 5 else N, N])
 	_ok("vent: no one braces, you can't climb in", game.lives[0].cell() == Vector2i(10, 3))
-	_run(50, func(t): return [E if t == 50 else N, H])
+	_ticks(50, func(t): return [E if t == 50 else N, H])
 	_ok("vent: a crewmate braces, you climb through", game.lives[0].cell() == Vector2i(13, 3), str(game.lives[0].cell()))
 	_ok("vent: the crawl space is slow", is_equal_approx(game.level.speed_mult(game.lives[0]), 0.6))
 	for when in [40, 200]:
 		_fresh(2)
 		_put(game.lives[1], Vector2i(11, 3))
-		_run(240, func(t): return [N, H if t < 120 else Actor.encode(-1, 0, 0, false, false, false)])
+		_ticks(240, func(t): return [N, H if t < 120 else Actor.encode(-1, 0, 0, false, false, false)])
 		game._end_loop()
 		game.start_turn()
 		_put(game.ghosts[1], Vector2i(11, 3))
 		_put(game.lives[0], Vector2i(10, 3))
-		_run(260, func(t): return [E if t == when else N, N])
+		_ticks(260, func(t): return [E if t == when else N, N])
 		if when == 40:
 			_ok("vent: be your own ladder (climb on your ghost)", game.lives[0].cell() == Vector2i(13, 3))
 		else:
@@ -546,7 +622,7 @@ func _coop_tests() -> void:
 	_put(game.lives[1], Vector2i(26, 12))
 	gem["carrier"] = game.lives[0]
 	game.lives[0].held = gem
-	_run(40, func(t): return [E if t == 20 else N, N])
+	_ticks(40, func(t): return [E if t == 20 else N, N])
 	game._end_loop()
 	for receiver in [true, false]:
 		game.start_turn()
@@ -556,7 +632,7 @@ func _coop_tests() -> void:
 		gem["carrier"] = game.ghosts[0]
 		game.ghosts[0].held = gem
 		_put(game.lives[1], Vector2i(20, 12), Vector2(24, 0) if receiver else Vector2(0, 96))
-		_run(40, func(_t): return [N, N])
+		_ticks(40, func(_t): return [N, N])
 		if receiver:
 			_ok("echo relay: your ghost hands you the loot at its recorded moment", game.lives[1].held == gem)
 		else:
@@ -567,22 +643,22 @@ func _coop_tests() -> void:
 	var gdoor := Vector2i(41, 27)
 	_fresh(2)
 	_put(game.lives[1], dm_cell)
-	_run(30, func(_t): return [N, N])
+	_ticks(30, func(_t): return [N, N])
 	_put(game.lives[0], dm_cell, Vector2(-4, 0))
 	game.sim_tick([N, N])
 	_put(game.lives[1], dm_cell + Vector2i(-2, 0))
-	_run(60, func(_t): return [N, N])
+	_ticks(60, func(_t): return [N, N])
 	_ok("dead-man: swap on the plate, door stays open, no alarm", _door_open(gdoor) and game.level.police_ticks < 0)
 	_put(game.lives[0], dm_cell + Vector2i(-2, 0))
-	_run(14, func(_t): return [N, N])
+	_ticks(14, func(_t): return [N, N])
 	_ok("dead-man: leave it empty and the alarm goes off", game.level.police_ticks > 0 and game.level.deadmen[0]["tripped"])
 	_put(game.lives[0], dm_cell)
-	_run(30, func(_t): return [N, N])
+	_ticks(30, func(_t): return [N, N])
 	_ok("dead-man: once tripped, its door stays locked", not _door_open(gdoor))
 	for relieve_at in [100, 140]:
 		_fresh(2)
 		_put(game.lives[1], dm_cell)
-		_run(200, func(t): return [N, N if t < 110 else Actor.encode(-1, 0, 0, false, false, false)])
+		_ticks(200, func(t): return [N, N if t < 110 else Actor.encode(-1, 0, 0, false, false, false)])
 		game._end_loop()
 		game.start_turn()
 		_put(game.ghosts[1], dm_cell)
@@ -624,7 +700,7 @@ func _coop_tests() -> void:
 	_put(game.lives[0], Vector2i(7, 1))
 	game.sim_tick([N, N])
 	_put(game.lives[0], Vector2i(8, 2))
-	_run(60, func(_t): return [N, N])
+	_ticks(60, func(_t): return [N, N])
 	_ok("latch: a latched plate keeps its door open after you step off", _door_open(Vector2i(6, 3)))
 	_ok("crew tags: a 3-4 player plate is not there for 2", game.level.plates.size() == 3)
 	game.levels.pop_back()

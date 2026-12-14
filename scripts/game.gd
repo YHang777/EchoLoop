@@ -1,10 +1,10 @@
 extends Node2D
 ## Echo Loop: co-op time-loop heist.
 ##
-## Online co-op: each player on their own PC, both playing at the same time. When
-## the loop ends, the level rewinds and every player's run becomes a ghost that
-## replays it exactly. Each loop the crew grows: you + your partner + all your
-## ghosts, so heists that need more hands than you have become possible.
+## Online co-op for 1-4: each player on their own PC, all playing at the same time.
+## When the loop ends, the level rewinds and every player's run becomes a ghost that
+## replays it exactly. Each loop the crew grows: you + your crew + all your ghosts,
+## so heists that need more hands than you have become possible.
 ## Solo: you team up with your own ghosts.
 ##
 ## The simulation is deterministic and runs on recorded input, so online play
@@ -17,8 +17,9 @@ const SAVE_PATH := "user://echo_loop_save.cfg"
 const TURN_SPEED := 2.6       # keyboard turning (player 2), radians per second
 const PAD_LOOK := 3.2
 # render layers: who can see what in split screen
-const L_SELF := {"A": 2, "B": 4}     # your own body: hidden from your first-person camera
-const L_ARMS := {"A": 8, "B": 16}    # your arms + held item: only in your camera
+const L_SELF := {"A": 2, "B": 4, "C": 32, "D": 64}       # your own body: hidden from your first-person camera
+const L_ARMS := {"A": 8, "B": 16, "C": 128, "D": 256}    # your arms + held item: only in your camera
+const GHOST_CAP := 12          # ghost bodies at most: max loops = 1 + 12 / crew size
 const ALL_LAYERS := 0xFFFFF
 const MINIMAP_PX := Vector2(880, 500)   # the planning tablet's map texture (fits any map size)
 const MINIMAP_HZ := 12.0
@@ -35,7 +36,7 @@ var actor_layer: Node2D
 var hud: Hud
 var heist: Heist3D
 var minimap_vp: SubViewport
-var views: Array = []          # PlayerView for A and B
+var views: Array = []          # PlayerView per seat A-D (only the local one renders)
 var sfx: Sfx
 var third_person := false
 var mouse_sens := 0.0025       # radians per mouse count at sensitivity 1.0
@@ -45,7 +46,11 @@ var fov := 72.0                # first person (vertical degrees); third person u
 var settings_open := false
 var settings_sel := 0
 var state: State = State.BRIEFING
-var players: Array = ["A"]
+var players: Array = ["A"]     # seat letters of the live players, in seat order (lane i = players[i])
+var done: Array = []           # per lane: voted "I'm done" (Enter) this loop; part of the simulation
+var gone: Array = []           # per lane: disconnected this loop (stands still, no vote)
+var crew_lock := 0             # crew size of the current attempt (level.crew_size)
+var auto_net := ""             # command line: "host" / "join" (several copies on one PC)
 var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
 var menu_sel := 0              # title: 0 solo, 1 host, 2 join, 3 settings, 4 story
@@ -121,7 +126,7 @@ func _ready() -> void:
 	heist = Heist3D.new()
 	heist.game = self
 	add_child(heist)
-	for i in 2:
+	for i in Gfx.SEATS.size():
 		views.append(_make_view(i))
 	if not test_mode:
 		sfx = Sfx.new()
@@ -135,10 +140,11 @@ func _ready() -> void:
 	load_level(0)
 	if not test_mode:
 		state = State.TITLE
+		_parse_net_args()
 		# the story intro: once on first launch (never in tests / bots / headless), or `-- intro`
 		if "intro" in OS.get_cmdline_user_args():
 			play_intro(true)
-		elif not bot_driven and DisplayServer.get_name() != "headless" \
+		elif auto_net == "" and not bot_driven and DisplayServer.get_name() != "headless" \
 				and not bool(_save.get_value("progress", "intro_seen", false)):
 			play_intro()
 
@@ -159,6 +165,27 @@ func play_intro(quit_after := false) -> void:
 	add_child(intro)
 
 
+## Local testing: several copies on one PC.
+##   godot --path . -- host [--name Ann]          (opens the lobby at once)
+##   godot --path . -- join 127.0.0.1 [--name Bo]  (connects at once)
+func _parse_net_args() -> void:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--name")
+	if i >= 0 and i + 1 < args.size():
+		net.my_name = args[i + 1]
+	if "host" in args:
+		auto_net = "host"
+		_host()
+	elif "join" in args:
+		auto_net = "join"
+		var j := args.find("join")
+		if j + 1 < args.size() and not args[j + 1].begins_with("--"):
+			join_ip = args[j + 1]
+		typing_ip = false
+		state = State.LOBBY
+		_join()
+
+
 func _on_intro_finished(_skipped: bool) -> void:
 	intro.queue_free()
 	intro = null
@@ -172,7 +199,7 @@ func _on_intro_finished(_skipped: bool) -> void:
 func _make_view(i: int) -> PlayerView:
 	var v := PlayerView.new()
 	v.index = i
-	v.player = ["A", "B"][i]
+	v.player = Gfx.SEATS[i]
 	v.vp = SubViewport.new()
 	v.vp.size = Vector2i(1152, 648)
 	v.vp.msaa_3d = Viewport.MSAA_4X
@@ -216,7 +243,7 @@ func _setup_input() -> void:
 # ---------------------------------------------------------------- level / loops
 
 func set_players(n: int) -> void:
-	players = ["A", "B"] if n >= 2 else ["A"]
+	players = Gfx.SEATS.slice(0, clampi(n, 1, Gfx.SEATS.size()))
 
 
 func local_view() -> PlayerView:
@@ -227,11 +254,22 @@ func local_view() -> PlayerView:
 func run_cmd(cmd: String, arg: int) -> void:
 	match cmd:
 		"level":
-			set_players(2 if net.active else players.size())
+			if net.active:
+				players = net.occupied()
 			level_seed = arg >> 8           # the attempt's seed rides along with the level index
 			load_level(arg & 255)
 		"start":
-			start_turn()
+			start_turn(arg)
+		"seats":
+			# the crew changed between loops (someone joined or left); arg = bitmask of seats.
+			# The attempt's locked crew size stays: R restarts the heist for the new crew.
+			var ps: Array = []
+			for s in Gfx.SEATS.size():
+				if arg & (1 << s):
+					ps.append(Gfx.SEATS[s])
+			players = ps
+			if state in [State.BRIEFING, State.FAILED, State.WON, State.REWIND]:
+				_show_briefing()
 		"undo":
 			undo_turn()
 		"briefing":
@@ -244,9 +282,38 @@ func level_arg(i: int) -> int:
 
 
 func _on_net_joined() -> void:
-	lobby_msg = "Connected!" if net.is_host else "Connected! Waiting for the host to pick a heist..."
-	if net.is_host:
-		net.request("level", level_arg(hud.title_sel))
+	lobby_msg = "" if net.is_host else "Connected! Press SPACE when you're ready."
+
+
+## Everything a player joining between loops needs to rebuild this attempt.
+func snapshot() -> PackedByteArray:
+	var recs: Array = []
+	for r in recordings:
+		recs.append({"player": r["player"], "loop": r["loop"], "frames": r["frames"], "path": r["path"], "marks": r["marks"]})
+	var d := {"state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
+		"recordings": recs}
+	var raw := var_to_bytes(d)
+	var out := PackedByteArray()
+	out.resize(4)
+	out.encode_u32(0, raw.size())
+	return out + raw.compress(FileAccess.COMPRESSION_ZSTD)
+
+
+func apply_snapshot(bytes: PackedByteArray) -> void:
+	var raw := bytes.slice(4).decompress(bytes.decode_u32(0), FileAccess.COMPRESSION_ZSTD)
+	var d: Dictionary = bytes_to_var(raw)
+	players = d["players"]
+	level_seed = int(d.get("seed", 0))
+	load_level(int(d["level"]), int(d["crew"]))
+	recordings = d["recordings"]
+	loop_no = int(d["loop"])
+	_show_briefing()
+	match String(d["state"]):
+		"LOBBY", "TITLE":
+			state = State.LOBBY
+		"OUT_OF_TURNS":
+			state = State.OUT_OF_TURNS
+			message = "OUT OF LOOPS"
 
 
 func _on_net_left(reason: String) -> void:
@@ -266,10 +333,15 @@ func _host() -> void:
 	if err != "":
 		title_msg = err
 		return
-	var ips := Net.local_ips()
-	lobby_msg = "Waiting for your friend to join...\nTell them your IP: %s   (port %d)" % [
-		", ".join(ips) if not ips.is_empty() else "127.0.0.1", Net.PORT]
+	players = ["A"]
+	lobby_msg = ""
 	state = State.LOBBY
+
+
+## The host's address(es) to tell the crew.
+func host_ip_text() -> String:
+	var ips := Net.local_ips()
+	return "%s   (port %d)" % [", ".join(ips) if not ips.is_empty() else "127.0.0.1", Net.PORT]
 
 
 func _join() -> void:
@@ -287,24 +359,28 @@ func is_solo() -> bool:
 	return players.size() == 1
 
 
+## At most GHOST_CAP ghosts: 1 + 12 / N loops (4p: 4, 3p: 5, 2p: 7, solo: 13; never more than the level's own limit).
 func max_loops() -> int:
-	return int(level.def["max_loops"])
+	var n := maxi(maxi(crew_lock, players.size()), 1)
+	return mini(int(level.def["max_loops"]), 1 + GHOST_CAP / n)
 
 
 func par() -> int:
 	return int(level.def["par_solo"] if is_solo() else level.def["par"])
 
 
-func load_level(i: int) -> void:
+## Starts an attempt. The crew size is locked here (level.crew_size) unless given.
+func load_level(i: int, crew := 0) -> void:
 	level_index = clampi(i, 0, levels.size() - 1)
+	crew_lock = crew if crew > 0 else players.size()
 	ghosts.clear()
 	lives.clear()
 	if level:
 		level.get_parent().remove_child(level)
 		level.free()
 	level = Level.new()
+	level.crew_size = crew_lock
 	minimap_vp.add_child(level)
-	level.crew_size = clampi(players.size(), 1, 4)
 	level.level_seed = level_seed
 	level.load_level(levels[level_index])
 	fog.setup(level)
@@ -336,6 +412,8 @@ func _prepare_loop() -> void:
 	tick = 0
 	pings.clear()
 	spotted_actor = null
+	done.clear()
+	gone.clear()
 	for rec in recordings:
 		var g := _spawn(rec["player"], ghost_tag(rec), true)
 		g.frames = rec["frames"]
@@ -347,10 +425,13 @@ func _prepare_loop() -> void:
 		var a := _spawn(p, p, false)
 		a.facing = Vector2.RIGHT
 		lives.append(a)
+		done.append(false)
+		gone.append(false)
 		cur.append({"frames": PackedInt32Array(), "path": PackedVector2Array(), "marks": []})
-		views[i].actor = a
-		views[i].yaw = 0.0
-		views[i].pitch = -0.08
+		var v: PlayerView = views[Gfx.SEATS.find(p)]
+		v.actor = a
+		v.yaw = 0.0
+		v.pitch = -0.08
 	heist.rebuild_paths(recordings)
 	fog.reveal(ghosts + lives)
 
@@ -379,11 +460,11 @@ func _show_briefing() -> void:
 	message = "%s - loop %d - %d live - %d ghosts" % [level.def["name"], loop_no, lives.size(), ghosts.size()]
 
 
-func start_turn() -> void:
+func start_turn(delay := 0) -> void:
 	caught_log.clear()
 	_prepare_loop()
 	if net.active:
-		net.begin_loop()
+		net.begin_loop(delay)
 	lockpick = null
 	keypad_open = false
 	_digit_queue.clear()
@@ -393,7 +474,7 @@ func start_turn() -> void:
 	freeze_ticks = 0 if test_mode else FREEZE_TICKS
 	fx_turn_start = Gfx.now()
 	for v in views:
-		v.cam_xform = views[0].cam_xform
+		v.cam_xform = local_view().cam_xform
 
 
 func undo_turn() -> void:
@@ -433,11 +514,10 @@ func split_active() -> bool:
 func _physics_process(_delta: float) -> void:
 	if bot_driven or (test_mode and not net.active):
 		return
-	if not deferred_cmds.is_empty() and state != State.PLAYING:
-		var cmds := deferred_cmds.duplicate()
-		deferred_cmds.clear()
-		for c in cmds:
-			run_cmd(c[0], c[1])
+	while not deferred_cmds.is_empty() and state != State.PLAYING:
+		var c: Array = deferred_cmds.pop_front()
+		run_cmd(c[0], c[1])
+	net.poll()
 	if state == State.REWIND:
 		_rewind_step()
 		return
@@ -453,7 +533,7 @@ func _physics_process(_delta: float) -> void:
 	if not net.active:
 		sim_tick([_local_frame()])
 		return
-	# online lockstep: schedule our input ahead, then simulate every tick we have both inputs for
+	# online lockstep: schedule our input ahead, then simulate every tick whose bundle has arrived
 	net.push_local(tick, _local_frame())
 	for k in 4:
 		var ins := net.inputs_at(tick)
@@ -646,11 +726,14 @@ func sim_tick(inputs: Array) -> void:
 		else:
 			g.prev_position = g.position   # recording finished: stand still
 			g.walking = false
-	var end_vote := false
 	for i in lives.size():
 		var f: int = inputs[i] if i < inputs.size() else Actor.NEUTRAL
+		if f & Actor.GONE:
+			gone[i] = true
+			done[i] = false
+			f &= ~Actor.GONE
 		if f & Actor.END:
-			end_vote = true
+			done[i] = not done[i]
 			f &= ~Actor.END
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs
 			f = (f & (1023 | Actor.PING)) | Actor.NEUTRAL
@@ -678,8 +761,36 @@ func sim_tick(inputs: Array) -> void:
 		_fail(seen)
 	elif level.loot_escaped():
 		_win()
-	elif tick >= loop_ticks or end_vote:
+	elif tick >= loop_ticks or vote_passed():
 		_end_loop()
+
+
+## Who votes on ending the loop: connected, un-cuffed live players (if everyone is
+## cuffed, the cuffed ones vote). Returns lane indices.
+func voters() -> Array:
+	var out: Array = []
+	for i in lives.size():
+		if not gone[i] and not lives[i].cuffed:
+			out.append(i)
+	if out.is_empty():
+		for i in lives.size():
+			if not gone[i]:
+				out.append(i)
+	return out
+
+
+func votes_done() -> int:
+	var n := 0
+	for i in voters():
+		if done[i]:
+			n += 1
+	return n
+
+
+## The loop ends early once every voter has pressed Enter ("I'm done").
+func vote_passed() -> bool:
+	var v := voters()
+	return not v.is_empty() and votes_done() == v.size()
 
 
 ## Checksum of everything that matters, to detect online desyncs.
@@ -690,6 +801,8 @@ func world_hash() -> int:
 		h = (h * 31 + int(a.position.y * 8.0)) % 1000000007
 	for it in level.items:
 		h = (h * 31 + int(it["pos"].x) + int(it["gone"]) * 7) % 1000000007
+	for i in done.size():
+		h = (h * 31 + int(done[i]) + int(gone[i]) * 2) % 1000000007
 	return level.hash_into(h)
 
 
@@ -706,11 +819,7 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 
 
 func _push_feed(text: String) -> void:
-	var col := Gfx.TEXT
-	if text.begins_with("A"):
-		col = Gfx.PLAYER["A"]
-	elif text.begins_with("B"):
-		col = Gfx.PLAYER["B"]
+	var col: Color = Gfx.PLAYER.get(text.left(1), Gfx.TEXT)
 	feed.push_front({"text": text, "time": Gfx.now(), "color": col})
 	if feed.size() > 4:
 		feed.pop_back()
@@ -772,7 +881,7 @@ func _end_loop() -> void:
 	for i in lives.size():
 		recordings.append({"player": players[i], "loop": loop_no, "frames": cur[i]["frames"],
 			"path": cur[i]["path"], "marks": cur[i]["marks"]})
-	if loop_no >= max_loops():
+	if loop_no >= max_loops() or recordings.size() > GHOST_CAP:   # next loop would exceed the ghost cap
 		state = State.OUT_OF_TURNS
 		fx_card_at = Gfx.now()
 		message = "OUT OF LOOPS"
@@ -913,7 +1022,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		State.LOBBY:
 			if k == KEY_ESCAPE:
 				net.leave()
+				set_players(1)
 				state = State.TITLE
+			elif net.active and net.is_host:
+				if k in [KEY_A, KEY_LEFT]:
+					hud.title_sel = posmod(hud.title_sel - 1, levels.size())
+				elif k in [KEY_D, KEY_RIGHT]:
+					hud.title_sel = posmod(hud.title_sel + 1, levels.size())
+				elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+					if net.all_ready():
+						net.request("level", level_arg(hud.title_sel))
+					else:
+						lobby_msg = "Waiting for everyone to be ready."
+			elif net.active and k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+				net.set_ready(not net.seat_ready[net.local_idx])
 			return
 		State.BRIEFING:
 			if k == KEY_O:
@@ -930,7 +1052,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				net.request("level", level_arg(posmod(level_index - 1, levels.size())))
 		State.PLAYING:
 			if k == KEY_ENTER or k == KEY_KP_ENTER:
-				_pending_bits |= Actor.END     # ends the loop on both PCs at the same tick
+				_pending_bits ^= Actor.END     # toggles "I'm done"; the loop ends when every live player is done
 			elif k == KEY_ESCAPE:
 				net.request("briefing")
 				return
@@ -1165,7 +1287,9 @@ func _update_cameras(delta: float) -> void:
 		if since < 0.4:
 			var amp := 0.12 * (1.0 - since / 0.4)
 			v.cam.global_position += Vector3(randf_range(-amp, amp), randf_range(-amp, amp), randf_range(-amp, amp))
-		var mask := ALL_LAYERS & ~L_ARMS["A"] & ~L_ARMS["B"]
+		var mask := ALL_LAYERS
+		for p in L_ARMS:
+			mask &= ~L_ARMS[p]
 		if playing and v.actor:
 			mask |= L_ARMS[v.player]
 			if not third_person:

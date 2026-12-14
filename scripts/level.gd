@@ -18,6 +18,7 @@ var h := 0
 var grid: Array = []
 var exit_cells: Array = []
 var spawns := {}
+var crew_size := 1             # live players this attempt (1-4), locked when the attempt starts; set before load_level()
 var plates: Array = []
 var buttons: Array = []
 var levers: Array = []
@@ -29,7 +30,6 @@ var guards: Array = []
 var cams: Array = []
 var terminals: Array = []     # cells: someone standing here guides the safe cracker
 # --- co-op mechanisms (see docs/COOP_DESIGN.md section B)
-var crew_size := 2            # live players this attempt (1-4); crew-tagged map parts read it at load
 var level_seed := 0           # fixed for an attempt: keypad codes and seeded variants are pure functions of it
 var dualkeys: Array = []      # {cell, ch, window, last}: every slot turned within `window` ticks -> latch
 var keypads: Array = []       # {cell, code, ch, len, max_strikes, entered, strikes, solved}
@@ -114,6 +114,7 @@ func load_level(d: Dictionary) -> void:
 						push_warning("Unknown map char '%s' at %s" % [c, cell])
 			row.append(t)
 		grid.append(row)
+	_fill_spawns(rows)
 	for pc in pending:
 		_add_legend(pc[0], pc[1])
 	for kp in keypads:
@@ -153,6 +154,36 @@ func load_level(d: Dictionary) -> void:
 			"ch": int(cd.get("ch", 0)), "angle": 0.0, "on": true, "sus": 0.0,
 		})
 	reset()
+
+
+## Maps without '2'/'3'/'4' get those spawns on a free floor tile ('.') next to
+## '1' (B, C) or '2' (D): the first free one in a fixed search order, so every PC agrees.
+func _fill_spawns(rows: Array) -> void:
+	if not spawns.has("A"):
+		spawns["A"] = center(Vector2i(1, 1))
+	var order := {"B": ["A", Vector2i(1, 0)], "C": ["A", Vector2i(0, 1)], "D": ["B", Vector2i(0, 1)]}
+	for p in ["B", "C", "D"]:
+		if spawns.has(p):
+			continue
+		var from := cell_of(spawns[order[p][0]])
+		var used := {}
+		for q in spawns:
+			used[cell_of(spawns[q])] = true
+		var found := from
+		var dirs: Array = [order[p][1], Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
+		for r in range(1, 6):
+			var hit := false
+			for d in dirs + [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+				var c: Vector2i = from + d * r
+				if c.y < 0 or c.y >= rows.size() or c.x < 0 or c.x >= String(rows[c.y]).length():
+					continue
+				if String(rows[c.y])[c.x] == "." and not used.has(c):
+					found = c
+					hit = true
+					break
+			if hit:
+				break
+		spawns[p] = center(found)
 
 
 func _make_item(kind: String, cell: Vector2i) -> Dictionary:
