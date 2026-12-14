@@ -72,6 +72,9 @@ func reveal(actors: Array) -> void:
 		if a == null or not is_instance_valid(a):
 			continue
 		var c: Vector2i = a.cell()
+		if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
+			push_warning("fog: %s off the map at %s (w=%d h=%d)" % [a.tag, c, w, h])
+			continue
 		var key := "%d,%d|%s" % [c.x, c.y, sig]
 		var cells: PackedInt32Array = _cache.get(key, PackedInt32Array())
 		if cells.is_empty():
