@@ -1142,6 +1142,12 @@ func _process(delta: float) -> void:
 	heist.focus_actor = local_view().actor if lockpick != null else null
 	heist.guided = guided_labels
 	heist.viewer = local_view().actor
+	heist.eyes.clear()
+	for v in views:
+		if v.active and v.actor and playing:
+			var cam: Vector3 = v.cam.global_position
+			var focus: Vector3 = Heist3D.p3(heist.render_pos(v.actor), TP_PIVOT) if third_person else cam
+			heist.eyes.append({"cam": cam, "focus": focus, "me": v.actor})
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
 	heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
 	_layout_views()

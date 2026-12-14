@@ -161,6 +161,10 @@ var _t := 0.0
 var self_layers := {}     # live Actor -> render layer (hidden from their own first-person camera)
 var _hints: Array = []    # [Label3D, Callable returning the text]
 var view_pos := Vector3(0, 100, 0)   # local camera, so labels hide when you're right next to them
+## Every active player camera: {"cam": Vector3, "focus": Vector3 (third person: the orbit point,
+## else the camera itself), "me": Actor}. Crew (not yourself) close to a camera, or between a
+## third-person camera and its player, dither out so they never fill the screen.
+var eyes: Array = []
 var ceiling_visible := true
 var hide_all_actors := false
 var focus_actor: Actor = null   # visual only: this crew member is lock-picking (squints at the lock)
@@ -1075,7 +1079,54 @@ func _make_character(a: Actor) -> Dictionary:
 		a.color.lerp(Color.WHITE, 0.3) if a.is_ghost else a.color, c["root"], Vector3(0, 1.6, 0))
 	c["alert"] = _label("!", 80, Gfx.DANGER, c["root"], Vector3(0, 1.8, 0))
 	c["alert"].visible = false
+	var shaded: Array = []
+	var lit: Array = []     # self-lit eye glints / earpiece LED (plain materials: hidden instead)
+	for m: MeshInstance3D in c["root"].find_children("*", "MeshInstance3D", true, false):
+		(shaded if m.material_override is ShaderMaterial else lit).append(m)
+	c["shaded"] = shaded
+	c["lit"] = lit
+	c["fade"] = 1.0
 	return c
+
+
+const NEAR_FADE := Vector2(0.7, 1.15)   # m from a camera to a crew member's body: gone .. solid
+const BODY_R := 0.55                     # m: a crew member's round body, for the sight-line test
+const OCCLUDE_GAP := 0.22                # rad of clear view past the body before it is solid again
+const OCCLUDE_MIN := 0.22                # an occluding crew mate stays a faint dither
+
+
+## How visible crew member `a` should be: the lowest over all player cameras.
+func _crew_fade(a: Actor, pos: Vector3) -> float:
+	var f := 1.0
+	var body := pos + Vector3(0, 0.6, 0)
+	for e in eyes:
+		if e["me"] == a:
+			continue
+		var cam: Vector3 = e["cam"]
+		var dc := cam.distance_to(body)
+		f = minf(f, smoothstep(NEAR_FADE.x, NEAR_FADE.y, dc))
+		var focus: Vector3 = e["focus"]
+		var seg := focus - cam
+		var to := body - cam
+		var along := to.dot(seg.normalized()) if seg.length_squared() > 0.01 else -1.0
+		if along > 0.0 and along < seg.length() + 0.6:
+			# in front of the player on the third-person sight line (or standing in them):
+			# compare the angle off the sight line with the body's angular size from the lens
+			var gap := to.angle_to(seg) - atan(BODY_R / maxf(dc, 0.1))
+			var faint := OCCLUDE_MIN * smoothstep(1.2, 1.9, dc)    # right at the lens: gone
+			f = minf(f, lerpf(faint, 1.0, smoothstep(0.0, OCCLUDE_GAP, gap)))
+	return f
+
+
+func _apply_fade(c: Dictionary, f: float) -> void:
+	f = snappedf(f, 0.05)
+	if is_equal_approx(f, c["fade"]):
+		return
+	c["fade"] = f
+	for m: MeshInstance3D in c["shaded"]:
+		m.set_instance_shader_parameter("fade", f)
+	for m: MeshInstance3D in c["lit"]:
+		m.visible = f > 0.5
 
 
 # ---------------------------------------------------------------- per-frame update
@@ -1241,6 +1292,7 @@ func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
 
 func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 	var alive := {}
+	var tagged: Array = []     # ghosts whose name tag may show
 	for a in actors:
 		if a == null or not is_instance_valid(a):
 			continue
@@ -1261,6 +1313,9 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			var k := 1.0 - float(a.climb) / Level.CLIMB_TICKS
 			node.position = p3(a.climb_from.lerp(a.climb_to, smoothstep(0.35, 1.0, k)), sin(clampf(k * 1.4, 0.0, 1.0) * PI * 0.5) * 0.55)
 		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
+		var fade := _crew_fade(a, node.position) if playing else 1.0
+		_apply_fade(c, fade)
+		node.visible = node.visible and fade > 0.01
 		_hold_ring(a, node)
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
 		Cute.animate_thief(c, delta, _t, a.walking and playing, a.alert or a.cuffed, loot,
@@ -1275,11 +1330,62 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			c["cuffs"] = cuffs
 		if c.has("cuffs"):
 			c["cuffs"].visible = a.cuffed
-		c["tag"].visible = a.is_ghost
+		c["tag"].visible = false
+		if a.is_ghost and node.visible and c["fade"] > 0.5:
+			tagged.append(c)
+	_update_tags(tagged, playing and not eyes.is_empty())
 	for id in _chars.keys():
 		if not alive.has(id):
 			_chars[id]["root"].queue_free()
 			_chars.erase(id)
+
+
+const TAG_MERGE := 1.1            # m: echoes closer than this share one tag ("A ×3")
+const TAG_FADE := Vector2(9.0, 16.0)   # m from the camera: tags fade out over this range
+const TAG_OWN_NEAR := 2.5         # m: your own echoes' tags hide when they're this close to you
+
+
+## Ghost name tags: your own echoes next to you are untagged, crowded echoes share one
+## tag, and far tags fade out, so tags never stack into unreadable text.
+func _update_tags(tagged: Array, in_view: bool) -> void:
+	var me_pos = null
+	if in_view and viewer != null and is_instance_valid(viewer):
+		me_pos = p3(render_pos(viewer))
+	var pending: Array = []
+	for c in tagged:
+		var a: Actor = c["actor"]
+		var pos: Vector3 = c["root"].position
+		if me_pos != null and a.player == viewer.player and pos.distance_to(me_pos) < TAG_OWN_NEAR:
+			continue
+		pending.append(c)
+	while not pending.is_empty():
+		var lead: Dictionary = pending.pop_front()
+		var lp: Vector3 = lead["root"].position
+		var group: Array = [lead]
+		for c in pending.duplicate():
+			if (c["root"].position as Vector3).distance_to(lp) < TAG_MERGE:
+				group.append(c)
+				pending.erase(c)
+		var counts := {}
+		var tags: Array = []
+		for c in group:
+			var a: Actor = c["actor"]
+			counts[a.player] = int(counts.get(a.player, 0)) + 1
+			tags.append(a.tag)
+		var text := ""
+		if group.size() == 1:
+			text = lead["actor"].tag
+		else:
+			var parts: Array = []
+			for p in counts:
+				parts.append("%s ×%d" % [p, counts[p]] if counts[p] > 1 else tags.filter(func(t): return t.begins_with(p))[0])
+			text = "  ".join(parts)
+		var l: Label3D = lead["tag"]
+		l.text = text
+		var k := 1.0 - smoothstep(TAG_FADE.x, TAG_FADE.y, lp.distance_to(view_pos)) if in_view else 1.0
+		l.modulate.a = k
+		l.outline_modulate.a = 0.8 * k
+		l.visible = k > 0.02
 
 
 func _update_fans() -> void:
