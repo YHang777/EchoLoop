@@ -1,40 +1,215 @@
-# Echo Loop (prototype)
+<p align="center">
+  <img src="docs/media/banner.jpg" alt="Echo Loop: the crew and their echoes in front of a SECOND RUN sign" width="100%">
+</p>
 
-A co-op time-loop heist for 1–4 players. Your crew plays at the same time; every loop the level
-rewinds and all your runs become **ghosts** that join the crew, repeating exactly what you did.
-Heists need more hands than you have, so your past selves (and your crewmates') are the plan.
+<h1 align="center">Echo Loop</h1>
 
-## Run it
-1. Open Godot 4.8, click **Import**, and pick `project.godot` in this folder.
-2. Press **F5**.
+<p align="center">
+  <b>A cute-but-modern co-op time-loop heist.</b><br>
+  Every loop rewinds. Every run you made comes back as a ghost and joins the crew.
+</p>
 
-Or from a terminal: `godot --path C:\Users\User\EchoLoop`
+<p align="center">
+  <img alt="Godot 4.8" src="https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white">
+  <img alt="Players 1-4" src="https://img.shields.io/badge/players-1%E2%80%934%20co--op-F5BD52">
+  <img alt="Online or solo" src="https://img.shields.io/badge/online%20%2B%20solo-ENet%20lockstep-5FD6A0">
+  <img alt="Platform Windows" src="https://img.shields.io/badge/platform-Windows-0078D6">
+  <img alt="Status prototype" src="https://img.shields.io/badge/status-prototype-8B949E">
+</p>
 
-## How to play (online co-op for 2–4, or solo)
-**Goal:** crack the safe, grab the **$ loot** and get it out through the green **EXIT**.
-A marker on screen always points to it.
+<p align="center">
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-how-a-heist-plays">How it plays</a> ·
+  <a href="#-screenshots">Screenshots</a> ·
+  <a href="#-controls">Controls</a> ·
+  <a href="#-playing-online">Online</a> ·
+  <a href="#-hideout-and-progression">Hideout</a> ·
+  <a href="#-tests">Tests</a> ·
+  <a href="#-roadmap">Roadmap</a>
+</p>
 
-- **Online:** one player picks **HOST ONLINE** on the title screen; up to 3 friends pick
-  **JOIN ONLINE** and type the host's IP (shown in the host's lobby). Same Wi-Fi works straight
-  away; over the internet the host must forward port 24680 (the Steam version will use Steam
-  networking instead). The **crew lobby** shows the 4 seats, names, ping and who is ready
-  (joiners press SPACE); the host picks the heist with A/D and starts with SPACE once all are ready.
+---
+
+## What is Echo Loop?
+
+A heist for **1–4 players**, online or solo. Every heist needs **more hands at the same moment
+than your crew has**: two people holding plates, two turning keys, one cracking the safe. So you
+cheat. Each loop lasts under a minute; when it ends, the level **rewinds** and each of you leaves
+an **echo** (a ghost) that repeats exactly what you did. Next loop the crew is all of you *plus*
+your ghosts. Your past selves are the plan.
+
+Ghosts are the most reliable teammates you'll ever have (perfect timing) and the least flexible
+(they can't dodge, adapt or notice the guard). Plan with them, protect them, and fix their
+mistakes, because you can't change them.
+
+## 🔁 How a heist plays
+
+```mermaid
+flowchart LR
+    B["📋 Briefing<br/>plan on the tablet"] --> L1["Loop 1<br/>everyone plays at once"]
+    L1 -->|"time's up or<br/>all vote 'I'm done'"| R(("⏪ rewind"))
+    R --> G["Your runs become<br/>ghosts"]
+    G --> L2["Loop 2<br/>you + your ghosts"]
+    L2 -->|rewind| L3["Loop 3…<br/>a bigger crew every time"]
+    L3 --> E{"Loot out<br/>through the EXIT?"}
+    E -->|yes| W["💰 Escaped"]
+    E -->|"busted, or a ghost<br/>hits a paradox"| U["Backspace: undo the loop<br/>or try again"]
+    U --> L2
+```
+
+1. **Briefing.** Pick the heist and read the intel. The map is fogged until someone has scouted it.
+2. **Loop 1 (45–55 s).** Everyone plays at the same time. Open what you can, scout, set things up.
+3. **Rewind.** Each live player leaves a ghost that replays their inputs exactly.
+4. **Loop 2 and on.** Sync with your past self: your ghost holds the plate while you run the door.
+   If you change something a ghost relied on, it gets caught. Go and rescue your past self.
+5. **Escape.** Crack the safe, carry the **$ loot** out through the green **EXIT** before the
+   police arrive.
+
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/media/crew_ghost_guard.jpg" alt="Crew A and B, an echo and a guard"></td>
+    <td width="33%"><img src="docs/media/third_person_legup.jpg" alt="Third-person view of a leg-up into a vent"></td>
+    <td width="33%"><img src="docs/media/intro_echo.jpg" alt="The story intro: meeting your own echo"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>The crew</b>: A, B, an echo of a past run, and a guard</sub></td>
+    <td align="center"><sub><b>Third person (V)</b>: one braces, the other climbs into the vent</sub></td>
+    <td align="center"><sub><b>Story intro</b>: "…wait. I've done this"</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/tablet_fog.jpg" alt="The planning tablet with fog of war"></td>
+    <td><img src="docs/media/vault_wheel.jpg" alt="The vault wheel co-op device"></td>
+    <td><img src="docs/media/lockpick_spotter.jpg" alt="The lock-pick minigame with a spotter"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Planning tablet (hold Tab)</b>: only what the crew has scouted</sub></td>
+    <td align="center"><sub><b>Vault wheel</b>: hold E together or it slips back</sub></td>
+    <td align="center"><sub><b>Crack the safe</b>: a spotter at the terminal shows the sweet spot</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/guard.jpg" alt="A guard with a flashlight next to a ghost"></td>
+    <td><img src="docs/media/police_timer.jpg" alt="Carrying a gold bar with the police on the way"></td>
+    <td><img src="docs/media/lobby_4p.jpg" alt="The four-seat crew lobby"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Guards</b> fill a ? while they watch you. Ghosts can't dodge</sub></td>
+    <td align="center"><sub><b>Alarm!</b> The police arrive 20 s after the first grab</sub></td>
+    <td align="center"><sub><b>Crew lobby</b>: 4 seats, ping, ready checks</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/payout.jpg" alt="The payout receipt after a heist"></td>
+    <td width="50%"><img src="docs/media/hideout_armory.jpg" alt="The hideout armory with loadouts"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Payout receipt</b>: bonuses, the fence's cut, Crew Fund / Personal Cut, Heat</sub></td>
+    <td align="center"><sub><b>Hideout armory (H)</b>: buy gadgets, set each player's loadout</sub></td>
+  </tr>
+</table>
+
+## ✨ Features
+
+| | |
+|---|---|
+| 👥 **1–4 players, online or solo** | Deterministic lockstep over ENet, seats A–D, friends can join between loops. Solo plays the same heists with only your own ghosts. |
+| 👻 **Your past runs are the crew** | Up to 12 ghosts replay every input exactly, including held buttons, hand-offs and pings. |
+| 🗺️ **Fog of war that remembers** | Whatever anyone (live or ghost) has scouted stays on the map for the whole attempt. Hold **Tab** for the planning tablet; a compass and objective marker stay on screen. |
+| 🔐 **Co-op devices** | Dual key console, vault wheel, keypad + sticky note, leg-up vent, echo relay hand-off, dead-man's plate, spring lever. |
+| 🕵️ **Discover, don't read** | Hidden passages (a seam, a draft, scuffs, a hum), colour- and shape-matched switches, floor conduits that pulse when powered, door lamps for missing channels. |
+| 🧷 **Lock-pick minigame** | Four pins, a gold zone, and a spotter at the terminal who shows the cracker the sweet spot. |
+| 🚨 **Guards, cameras, lasers** | Getting caught cuffs you instead of ending the run. A crewmate (or a ghost, by accident) can free you. The police arrive 20 s after the alarm. |
+| 🥚 **A cute round crew** | Egg-shaped burglars in striped jumpers and beanies; every colour also has a shape (● ▲ ■ ◆) so colour is never the only cue. |
+| 💼 **Hideout and payout** | A payout receipt after every heist (bonuses, fence cut, 70/30 Crew Fund / Personal Cut). A hideout with CONTRACTS, ARMORY, WORKSHOP, ECHO LAB (Rank 5) and FENCE tabs, 10 working items, Heat 0–5 for risk and reward, and Crew Rank. |
+| 🎬 **"Second Run"** | A ~90 s in-engine story intro on first launch. All sound and music are synthesized in code. |
+
+## 🚀 Quick start
+
+```
+git clone https://github.com/YHang777/EchoLoop.git
+godot --path EchoLoop
+```
+
+Or open **Godot 4.8**, click **Import**, pick `project.godot` in this folder, and press **F5**.
+
+On the title screen choose a heist (A/D), then **SOLO**, **HOST ONLINE**, **JOIN ONLINE**,
+**SETTINGS** or **STORY**.
+
+## 🎮 Controls
+
+| Action | Keyboard / mouse | Gamepad |
+|---|---|---|
+| Move (walk 4 m/s) | WASD | left stick (analog) |
+| Sprint (6 m/s, guards within 3 m hear you) | **Shift** | left stick click / LT |
+| Look | mouse | right stick |
+| Use, grab, drop / give, crack the safe, set a pin, free a cuffed crewmate, snatch loot | **E** | A |
+| **Hold** to brace, turn the vault wheel, keep a spring lever down | **hold E** | hold A |
+| Planning tablet (slow walk while it's up) | **hold Tab** | hold Back |
+| Throw what you're holding, or shove (empty hands) | F | X |
+| Ping (a beacon your ghost shows next loop) | Q | Y |
+| At a keypad: type a digit, clear | 0–9, Backspace | |
+| "I'm done": vote to end the loop (press again to take it back) | **Enter** | |
+| First / third person | **V** | |
+| Back to the briefing / give up picking / leave | Esc | B (lock-pick) |
+| Briefing: start loop · undo the previous loop · change heist | Space · Backspace · `[` `]` | Start · Back |
+| Settings: look sensitivity, invert Y, field of view, guided labels (saved) | **O** in the briefing, SETTINGS on the title | |
+| Hideout (from the title, briefing or results screens) | **H** | |
+| Mute · restart the heist (outside a loop) | M · R | |
+| Skip the story intro | hold Esc | hold B or Start |
+
+## 🌐 Playing online
+
+- **Host:** pick **HOST ONLINE** on the title screen. The crew lobby shows your IP and port.
+- **Join:** up to 3 friends pick **JOIN ONLINE** and type the host's IP.
+- Same Wi-Fi works straight away. Over the internet the host must forward **port 24680**
+  (the Steam version will use Steam networking instead).
+- The **crew lobby** shows the 4 seats, names, ping and who is ready (joiners press **Space**).
+  The host picks the heist with **A/D** and starts with **Space** once everyone is ready.
 - **The crew:** **A** blue circle (host), **B** orange triangle, **C** mint square, **D** magenta
-  diamond. The shapes are used on the tablet and in the HUD, so colour is never the only cue.
+  diamond. The shapes are used on the tablet and in the HUD.
+
+<details>
+<summary><b>Joining late, dropping out, the vote and the ghost cap</b></summary>
+
 - **Joining later / leaving:** friends can join between loops (lobby, briefing, result cards),
   never in the middle of one. Someone who drops out mid-loop just stands still from that moment
   (and so does their ghost); their seat is free again at the next briefing. The crew size is
   locked when a heist starts: press **R** in the briefing to restart it for the new crew.
-- Each heist needs **more people at the same moment than you have** (usually 3: two holding plates
-  or flipping switches, one cracking the safe).
-- **Everyone plays at the same time** for one loop (45–55 s). When it ends, the level **rewinds**
-  and each of you leaves a **ghost** that repeats exactly what you did. Next loop the crew is all
-  of you **plus** your ghosts.
 - **End-loop vote:** press **Enter** when you're done ("I'm done", press again to take it back).
   The loop ends when every connected, un-cuffed player is done, or when the timer runs out. The
   HUD shows `DONE 2/3` and a tick under each done player in the crew row.
 - **Ghost cap:** at most 12 ghosts, so a heist has at most 1 + 12 / crew loops (4 players: 4,
   3 players: 5, 2 players: 7; never more than the heist's own limit).
+
+</details>
+
+<details>
+<summary><b>Several copies on one PC</b></summary>
+
+```
+godot --path . -- host --name Ann              (opens the crew lobby at once)
+godot --path . -- join 127.0.0.1 --name Bo     (connects at once; repeat for C and D)
+```
+
+</details>
+
+## 🕹️ How to play
+
+**Goal:** crack the safe, grab the **$ loot** and get it out through the green **EXIT**.
+A marker on screen always points to it. There are four heists: *Hold the Doors*, *Over the Gap*,
+*Eyes Everywhere* and *The Harbour Exchange*.
+
+<details>
+<summary><b>The full rules</b> (safe, spotter, cuffs, police, weight, tells, tablet)</summary>
+
+- Each heist needs **more people at the same moment than you have** (usually 3: two holding plates
+  or flipping switches, one cracking the safe).
+- **Everyone plays at the same time** for one loop (45–55 s). When it ends, the level **rewinds**
+  and each of you leaves a **ghost** that repeats exactly what you did. Next loop the crew is all
+  of you **plus** your ghosts.
 - **The safe:** press E at it to start the lock-picking puzzle: press E (or click) when the pick
   is in the gold zone, 4 pins, a miss drops a pin. You stand still while picking.
 - **Spotter:** the safe is far easier when a crewmate (or a ghost!) stands at the green
@@ -58,106 +233,184 @@ A marker on screen always points to it.
 - **Planning tablet (hold Tab):** the map your crew has scouted (live or ghost, kept across loops
   of this attempt), crew, ghost marks and pings, and the next objective. You walk at half speed
   while it's up. During play a compass and an objective marker stay on screen.
-- **Co-op devices** (Heist 4, The Harbour Exchange, 52x30, 1–4 players):
-  - *Dual key console:* two keys far apart must be turned within half a second of each other
-    (live + ghost works).
-  - *Vault wheel:* hold **E** on its handles; it needs 2 people (3 with a crew of 4) at once and
-    slips back if you let go.
-  - *Keypad:* the code is split between a monitor and a sticky note in different rooms, readable
-    only up close, and changes every attempt. Type digits on the overlay; wrong codes call the police.
-  - *Leg-up vent:* one braces (hold **E** under the grille), the other presses **E** to climb into
-    the duct (empty-handed or carrying something light).
-  - *Echo relay:* **E** with something in your hands gives it to the crewmate in front of you, so
-    a ghost can hand you a key on cue.
-  - *Dead-man's plate:* once armed, leaving it empty for a moment trips the alarm and locks the
-    door it holds. Swap someone on before you step off.
-  - *Spring lever:* only stays down while someone holds **E** on it.
 - Guards and cameras fill a **?** while they watch you; lasers catch you instantly. If a *ghost* gets
   caught because someone changed what it relied on, it gets cuffed: go rescue your past self.
 - **Solo:** same heists, you team up with your own ghosts (one loop per extra person).
 
-| Input | Action |
+</details>
+
+<details>
+<summary><b>Co-op devices</b> (Heist 4, The Harbour Exchange, 52x30, 1–4 players)</summary>
+
+| Device | How it works |
 |---|---|
-| WASD / left stick | move (walk 4 m/s; the stick is analog) |
-| Shift / left stick click / LT | sprint (6 m/s, but guards within 3 m hear you) |
-| Mouse / right stick | look |
-| E / gamepad A | use, grab, drop / give, crack the safe, set a pin, free a cuffed crewmate, snatch loot; **hold** to brace, push a wheel, keep a spring lever down |
-| Tab / gamepad Back | hold: planning tablet (slow walk) |
-| 0-9, Backspace | at a keypad: type a digit, clear |
-| F / gamepad X | throw what you're holding, or shove (empty hands) |
-| Q / gamepad Y | ping (a beacon your ghost shows next loop) |
-| Enter | "I'm done": vote to end the loop (all live players must agree) |
-| Esc | back to the briefing / give up picking / leave |
-| Backspace | undo the previous loop |
-| V | first / third person · **M** mute · **R** restart |
-| O (briefing) / SETTINGS (title) | look sensitivity, invert Y, field of view, guided labels (saved) |
+| **Dual key console** | Two keys far apart must be turned within half a second of each other (live + ghost works). |
+| **Vault wheel** | Hold **E** on its handles; it needs 2 people (3 with a crew of 4) at once and slips back if you let go. |
+| **Keypad** | The code is split between a monitor and a sticky note in different rooms, readable only up close, and changes every attempt. Type digits on the overlay; wrong codes call the police. |
+| **Leg-up vent** | One braces (hold **E** under the grille), the other presses **E** to climb into the duct (empty-handed or carrying something light). |
+| **Echo relay** | **E** with something in your hands gives it to the crewmate in front of you, so a ghost can hand you a key on cue. |
+| **Dead-man's plate** | Once armed, leaving it empty for a moment trips the alarm and locks the door it holds. Swap someone on before you step off. |
+| **Spring lever** | Only stays down while someone holds **E** on it. |
 
-## Tests
-A bot plays every level through the real game code:
-```
-godot --headless --path . --script res://tests/run_tests.gd
-```
-It checks that each heist can be solved by 2 players in 2 loops, that it can't be done in
-one loop (you need your ghosts), that solo works in 3 loops, that bad timing gets you caught,
-and that a ghost can cause a paradox. Every co-op device is tested live and replayed by a ghost,
-plus fog memory across loops, and Heist 4 with 2 players (2 loops) and solo (3 loops).
+</details>
 
-Screenshots: `godot --path . --script res://tests/shots_coop.gd` writes `shots/coop_*.png`
-(each co-op device, the tells, the tablet and the HUD compass).
+## 💼 Hideout and progression
 
-The bot tests also cover 3 and 4 players: a trio and a quartet solving heists, seats C/D
-spawns, the ghost cap, and the end-loop vote (including disconnected and cuffed players).
+After every heist a **payout receipt** adds up the take, the bonuses and the fence's cut, then
+splits it 70/30 into the **Crew Fund** and each player's **Personal Cut**. Press **H** from the
+title, briefing or results screens to open the **hideout**:
 
-Online test (two copies of the game connect over the network and must end in exactly the same
-world state as an offline run):
-```
-godot --headless --path . --script res://tests/net_test.gd -- host
-godot --headless --path . --script res://tests/net_test.gd -- join     (in a second terminal)
-```
-4-player online test (a host and 3 joiners, each a separate process; all four must end with the
-offline run's world hash). Variants: `-Drop` (seat D disconnects mid-loop; the other three must
-finish in sync) and `-Late` (D connects during loop 1 and joins for loop 2):
-```
-powershell -ExecutionPolicy Bypass -File tests\net4.ps1 [-Drop | -Late] [-Lag 100]
-```
+| Tab | What it's for |
+|---|---|
+| **CONTRACTS** | Pick a heist and set your Heat |
+| **ARMORY** | Buy gadgets into the crew's stock and build each player's loadout |
+| **WORKSHOP** | Tools |
+| **ECHO LAB** | Echo-tech (opens at Crew Rank 5) |
+| **FENCE** | Sell, the Cleaner, recent jobs |
 
-### Several copies on one PC
-```
-godot --path . -- host --name Ann              (opens the crew lobby at once)
-godot --path . -- join 127.0.0.1 --name Bo     (connects at once; repeat for C and D)
-```
+**10 working items:** Tension Wrench Set, Contact Mic, Carry Harness, Police Scanner, Smoke Charge,
+Door Wedge, Echo Trim, Delay Line, Paradox Damper, Extra Loop Cell. A gadget you use once is used
+again by your ghost on every replay. **Heat 0–5** raises risk and reward; **Crew Rank** grows with
+reputation. The full design is in [docs/PROGRESSION.md](docs/PROGRESSION.md).
 
-Screenshots of every screen for visual review: `godot --path . --script res://tests/shots.gd` (writes `shots/`).
+## 🎬 Story intro ("Second Run")
 
-## Story intro ("Second Run")
 A ~90 s in-engine cinematic plays the first time the game is launched (then never again; the
-flag `intro_seen` lives under `[progress]` in `user://echo_loop_save.cfg` — delete that line to
+flag `intro_seen` lives under `[progress]` in `user://echo_loop_save.cfg`; delete that line to
 see it again). Replay it any time from **STORY** on the title screen. Hold **Esc** (or gamepad
 B / Start) for a second to skip. It never plays in tests, bot runs or headless.
+
+<details>
+<summary><b>Intro commands</b></summary>
+
 - Play it directly and quit: `godot --path . -- intro`
 - Record it as a video: `godot --path . --write-movie intro.avi -- intro` (add `--fixed-fps 30` for a lighter file)
 - Shot list, timings, captions and sound cues: the `SHOTS` table at the top of `scripts/cinematic.gd`
 - Headless check: `godot --headless --path . --script res://tests/intro_test.gd`
 - Stills of every shot: `godot --path . --script res://tests/playtest/intro_shots.gd` (writes `tests/playtest/shots/intro_*.png`)
 
-## Code map
-- `scripts/game.gd`: loops, recording, ghosts, online/solo flow, input, cameras, safe puzzle hookup
-- `scripts/net.gd`: online play for 1–4 seats: deterministic lockstep over ENet (inputs only; the host relays one bundle of all inputs per tick), ping-adaptive input delay, seats/lobby, joins between loops, mid-loop drops, desync check
-- `scripts/lockpick.gd`: the safe-cracking mini-game
-- `scripts/player_view.gd`: the local player's viewport, camera, arms and look angles
-- `scripts/heist3d.gd`: the 3D world built from the level data (themes, decorations, lighting, objects)
-- `scripts/cute.gd`: the characters (crew, holographic echo, guard) built from shared meshes + PBR materials, and their procedural walk/idle animation
-- `scripts/sfx.gd`: all sound effects and the music, synthesized in code (no audio files)
-- `scripts/cinematic.gd`: the story intro (data-driven shot list, its own 3D sets, comic captions, post effects)
-- `scripts/hud.gd`: all on-screen UI (title, briefing, top bar, timeline, tablet, compass, keypad, prompts, cards)
-- `scripts/level.gd`: the deterministic simulation (also drawn as the tablet map): map parsing, doors/plates/buttons/levers/lasers, guards, cameras, items
-- `scripts/fog.gd`: fog of war for the tablet (visual only; never read by the sim)
-- `scripts/actor.gd`: the player/ghost body (both use the same code); input = look direction + WASD
-- `scripts/gfx.gd`: palette, fonts, UI drawing helpers
-- `scripts/levels.gd`: level data as ASCII maps (easy to add levels)
+</details>
 
-## Adding a level
+## 🧪 Tests
+
+A bot plays every level through the real game code:
+
+```
+godot --headless --path . --script res://tests/run_tests.gd
+```
+
+It checks that each heist can be solved by 2 players in 2 loops, that it can't be done in one
+loop (you need your ghosts), that solo works in 3 loops, that bad timing gets you caught, and
+that a ghost can cause a paradox. Every co-op device is tested live and replayed by a ghost,
+plus fog memory across loops, and Heist 4 with 2 players (2 loops) and solo (3 loops). The bot
+tests also cover 3 and 4 players: a trio and a quartet solving heists, seats C/D spawns, the
+ghost cap, and the end-loop vote (including disconnected and cuffed players).
+
+<details>
+<summary><b>Online, 4-player and intro tests</b></summary>
+
+Online test (two copies of the game connect over the network and must end in exactly the same
+world state as an offline run):
+
+```
+godot --headless --path . --script res://tests/net_test.gd -- host
+godot --headless --path . --script res://tests/net_test.gd -- join     (in a second terminal)
+```
+
+4-player online test (a host and 3 joiners, each a separate process; all four must end with the
+offline run's world hash). Variants: `-Drop` (seat D disconnects mid-loop; the other three must
+finish in sync) and `-Late` (D connects during loop 1 and joins for loop 2):
+
+```
+powershell -ExecutionPolicy Bypass -File tests\net4.ps1 [-Drop | -Late] [-Lag 100]
+```
+
+Story intro (headless):
+
+```
+godot --headless --path . --script res://tests/intro_test.gd
+```
+
+</details>
+
+<details>
+<summary><b>Screenshots and README media</b> (need a GPU, not headless)</summary>
+
+| Command | Writes |
+|---|---|
+| `godot --path . --script res://tests/shots.gd` | `shots/*.png`: every screen for visual review |
+| `godot --path . --script res://tests/shots_coop.gd` | `shots/coop_*.png`: each co-op device, the tells, the tablet and the HUD compass |
+| `godot --path . --script res://tests/playtest/intro_shots.gd` | `tests/playtest/shots/intro_*.png`: every intro shot |
+| `godot --path . --script res://tests/playtest/char_shots.gd` | `tests/playtest/shots/c_*.png`: character review shots |
+| `godot --path . --script res://tests/playtest/readme_media.gd` | `docs/media/*.jpg`: the banner and gallery in this README (run the four above first) |
+
+If a script fails with "Could not find type", run `godot --headless --path . --import` once.
+
+</details>
+
+## 🗂️ Project structure
+
+| Path | What's there |
+|---|---|
+| `scripts/game.gd` | Loops, recording, ghosts, online/solo flow, input, cameras, safe puzzle hookup |
+| `scripts/net.gd` | Online play for 1–4 seats: deterministic lockstep over ENet (inputs only; the host relays one bundle of all inputs per tick), ping-adaptive input delay, seats/lobby, joins between loops, mid-loop drops, desync check |
+| `scripts/level.gd` | The deterministic simulation (also drawn as the tablet map): map parsing, doors/plates/buttons/levers/lasers, guards, cameras, items |
+| `scripts/levels.gd` | Level data as ASCII maps (easy to add levels) |
+| `scripts/actor.gd` | The player/ghost body (both use the same code); input = look direction + WASD |
+| `scripts/lockpick.gd` | The safe-cracking mini-game |
+| `scripts/fog.gd` | Fog of war for the tablet (visual only; never read by the sim) |
+| `scripts/player_view.gd` | The local player's viewport, camera, arms and look angles |
+| `scripts/heist3d.gd` | The 3D world built from the level data (themes, decorations, lighting, objects) |
+| `scripts/cute.gd` | The characters (crew, holographic echo, guard) built from shared meshes + PBR materials, and their procedural walk/idle animation |
+| `scripts/hud.gd` | All on-screen UI (title, briefing, top bar, timeline, tablet, compass, keypad, prompts, cards) |
+| `scripts/cinematic.gd` | The story intro (data-driven shot list, its own 3D sets, comic captions, post effects) |
+| `scripts/sfx.gd` | All sound effects and the music, synthesized in code (no audio files) |
+| `scripts/gfx.gd` | Palette, fonts, UI drawing helpers |
+| `tests/` | Bot tests, online tests, screenshot scripts; `tests/playtest/` holds playtest, perf and render-review scripts |
+| `docs/` | Design docs and `docs/media/` (README images) |
+
+<details>
+<summary><b>Adding a level</b></summary>
+
 Copy a block in `scripts/levels.gd`. The map key is at the top of that file.
 Add a bot solution to `tests/run_tests.gd` so you know it's solvable.
 
-See `DESIGN.md` for the long-term game plan.
+</details>
+
+## 📐 Design docs
+
+- [**DESIGN.md**](DESIGN.md): the long-term game plan (campaign districts, dailies, editor, Heat modifiers)
+- [**docs/COOP_DESIGN.md**](docs/COOP_DESIGN.md): co-op interaction design for 2–4 players (pillars, the interaction catalog, discoverability)
+- [**docs/PROGRESSION.md**](docs/PROGRESSION.md): meta-progression after the heist (hideout, payout, gear, Heat)
+
+## 🧭 Roadmap
+
+**Shipped in the prototype**
+
+- [x] Time-loop core: simultaneous play, rewind, ghosts that replay every input
+- [x] Online co-op for 1–4 (lockstep ENet, lobby, late join between loops, drop handling)
+- [x] Fog of war kept across loops, hold-Tab planning tablet, compass
+- [x] Co-op devices: dual keys, vault wheel, keypad + sticky note, leg-up vent, echo relay, dead-man's plate, spring lever
+- [x] Hidden passages and in-world tells, optional guided labels
+- [x] Lock-pick minigame with a spotter, guards / cameras / lasers, cuffing and rescue, police timer
+- [x] Cute round crew, holographic echoes, third-person camera
+- [x] "Second Run" story intro
+- [x] Progression MVP: payout receipt, hideout tabs, 10 items replayed by ghosts, Heat 0–5, Crew Rank
+
+**Next for progression** (see [PROGRESSION.md](docs/PROGRESSION.md))
+
+- [ ] The other 40 catalog items
+- [ ] Intel, perks and cosmetics
+- [ ] Contract modifiers
+- [ ] Dailies and per-heist mastery
+- [ ] A walkable hideout
+- [ ] Guard small talk
+- [ ] The two-person carry
+
+**Planned** (see [DESIGN.md](DESIGN.md))
+
+- [ ] Campaign of themed districts, each adding one mechanic
+- [ ] Weekly heists from stitched room chunks, with leaderboards
+- [ ] Heat modifiers / endless mode
+- [ ] Level editor and Workshop sharing
+- [ ] Steam networking instead of port forwarding
