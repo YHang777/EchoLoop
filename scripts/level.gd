@@ -69,6 +69,7 @@ const SUS_DECAY := 1.0 / 50.0
 const NOISE_RANGE := 1.5 * 32.0   # 3 m: guards hear anyone sprinting this close (with no wall between)
 var _door_at := {}
 var _lock_at := {}
+var gear: Gear = null         # progression hook: the crew's loadout in the sim (null = no gear)
 
 
 # ---------------------------------------------------------------- loading
@@ -153,6 +154,8 @@ func load_level(d: Dictionary) -> void:
 			"fov": deg_to_rad(float(cd.get("fov", 45.0))),
 			"ch": int(cd.get("ch", 0)), "angle": 0.0, "on": true, "sus": 0.0,
 		})
+	if gear:
+		gear.apply_heat(self)   # progression hook: Heat modifiers
 	reset()
 
 
@@ -369,6 +372,8 @@ func reset() -> void:
 		it["gone"] = false
 		it["thrower"] = null
 		it["locked"] = it["safe"]
+	if gear:
+		gear.reset(self)        # progression hook
 	_update_world([])
 	for g in guards:
 		g["prev"] = g["pos"]
@@ -435,16 +440,23 @@ func speed_mult(a: Actor) -> float:
 	var k := 0.6 if crawl.has(a.cell()) else 1.0
 	if a.held == null:
 		return k
-	return k * float(ITEMS.get(a.held["kind"], {}).get("weight", 1.0))
+	var w := float(ITEMS.get(a.held["kind"], {}).get("weight", 1.0))
+	return k * (gear.weight(a, w) if gear else w)   # progression hook: Carry Harness
 
 
 static func item_name(kind: String) -> String:
 	return ITEMS.get(kind, {}).get("name", kind)
 
 
+## Seconds from the alarm to the police (progression hook: Heat, Police Scanner).
+func police_seconds() -> float:
+	var s := float(def.get("police_seconds", POLICE_SECONDS))
+	return gear.police_seconds(s) if gear else s
+
+
 func _took(a: Actor, it: Dictionary) -> void:
 	if ITEMS.get(it["kind"], {}).get("valuable", false) and police_ticks < 0:
-		police_ticks = int(float(def.get("police_seconds", POLICE_SECONDS)) * 60)
+		police_ticks = int(police_seconds() * 60)
 		events.append("ALARM! %s set off the alarm. Police on the way!" % a.tag)
 		sounds.append(["siren", a.position])
 
@@ -452,6 +464,8 @@ func _took(a: Actor, it: Dictionary) -> void:
 ## Who (other than a) stands at a security terminal? They can see the safe's
 ## sweet spots and guide the cracker. Ghosts count too.
 func spotter_for(a: Actor) -> Actor:
+	if gear and gear.lockdown(self):   # progression hook: Heat 5 lockdown
+		return null
 	for c in terminals:
 		for o in _actors:
 			if o != a and not o.cuffed and _near(o, c, 1.25):
@@ -495,8 +509,10 @@ func cuff(a: Actor, by: String) -> void:
 	events.append("%s got cuffed by %s!%s Free them: E next to them" % [a.tag, by,
 		(" (dropped the %s)" % item_name(had["kind"])) if had != null else ""])
 	sounds.append(["alarm", a.position])
-	if police_ticks < 0:
-		police_ticks = int(float(def.get("police_seconds", POLICE_SECONDS)) * 60)
+	if gear and gear.damp(a):   # progression hook: Paradox Damper
+		events.append("Paradox Damper: %s's cuffs stayed quiet" % a.tag)
+	elif police_ticks < 0:
+		police_ticks = int(police_seconds() * 60)
 		events.append("ALARM! Police on the way!")
 		sounds.append(["siren", a.position])
 
@@ -839,6 +855,8 @@ func step(actors: Array) -> Dictionary:
 	if not seen.is_empty():
 		cuff(seen["actor"], seen["by"])
 		seen = {}
+	if gear:
+		gear.step(self)         # progression hook
 	if police_ticks > 0:
 		police_ticks -= 1
 		if police_ticks == 0:
@@ -876,6 +894,8 @@ func _update_world(actors: Array) -> void:
 			for a in actors:  # never close a door on someone
 				if a.overlaps_cell(dr["cell"]):
 					want = true
+		if dr.get("wedged", false):   # progression hook: Door Wedge
+			want = true
 		if want != dr["open"] and tick > 0:
 			sounds.append(["door", center(dr["cell"])])
 		dr["open"] = want
@@ -991,6 +1011,8 @@ func hash_into(hv: int) -> int:
 	for a in _actors:
 		parts.append(a.climb * 2 + int(a.use_held))
 		parts.append(0 if a.held == null else items.find(a.held) + 1)
+	if gear:
+		parts.append(gear.hash_state(self))   # progression hook: gadgets, wedges, charges
 	for p in parts:
 		hv = (hv * 31 + int(p) + 1000003) % 1000000007
 	return hv
@@ -1104,7 +1126,7 @@ func _detect(actors: Array) -> Dictionary:
 		var before: float = d["sus"]
 		d["watching"] = seen
 		if seen != null:
-			d["sus"] = minf(1.0, before + SUS_FILL)
+			d["sus"] = minf(1.0, before + SUS_FILL * (gear.sus_mult() if gear else 1.0))   # progression hook: Heat 4
 			if before == 0.0:
 				sounds.append(["huh", w[1]])
 			if d["sus"] >= 1.0:
@@ -1121,6 +1143,8 @@ func _sees(eye: Vector2, facing: float, fov: float, rng: float, p: Vector2) -> b
 	if dist > rng:
 		return false
 	if dist > 4.0 and absf(angle_difference(facing, to.angle())) > fov * 0.5:
+		return false
+	if gear and gear.smoked(eye, p):   # progression hook: Smoke Charge
 		return false
 	return _clear_line(eye, p)
 

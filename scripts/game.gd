@@ -82,6 +82,7 @@ var _rewind_tick := 0
 var _save := ConfigFile.new()
 var _minimap_t := 0.0
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
+var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
 var _intro_quit := false
 var fog := Fog.new()           # tablet fog of war: remembered for the attempt (visual only)
 var level_seed := 0            # seed of the current attempt (keypad codes, variants): sent with "level"
@@ -137,6 +138,12 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
+	prog = Progression.new()      # progression hook
+	prog.game = self
+	prog.persist = not test_mode
+	prog.save_path = SAVE_PATH
+	prog.load_from(_save)
+	add_child(prog)
 	load_level(0)
 	if not test_mode:
 		state = State.TITLE
@@ -274,6 +281,8 @@ func run_cmd(cmd: String, arg: int) -> void:
 			undo_turn()
 		"briefing":
 			_show_briefing()
+		_:
+			prog.run_cmd(self, cmd, arg)   # progression hook: "loadout", "trim", "delay"
 
 
 ## "level" command argument: level index + a fresh seed for the attempt (restart = new codes).
@@ -291,7 +300,7 @@ func snapshot() -> PackedByteArray:
 	for r in recordings:
 		recs.append({"player": r["player"], "loop": r["loop"], "frames": r["frames"], "path": r["path"], "marks": r["marks"]})
 	var d := {"state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
-		"recordings": recs}
+		"recordings": recs, "gear": level.gear.code if level.gear else 0}   # progression hook: gear
 	var raw := var_to_bytes(d)
 	var out := PackedByteArray()
 	out.resize(4)
@@ -303,6 +312,7 @@ func apply_snapshot(bytes: PackedByteArray) -> void:
 	var raw := bytes.slice(4).decompress(bytes.decode_u32(0), FileAccess.COMPRESSION_ZSTD)
 	var d: Dictionary = bytes_to_var(raw)
 	players = d["players"]
+	prog.synced_code = int(d.get("gear", 0))   # progression hook
 	level_seed = int(d.get("seed", 0))
 	load_level(int(d["level"]), int(d["crew"]))
 	recordings = d["recordings"]
@@ -362,7 +372,7 @@ func is_solo() -> bool:
 ## At most GHOST_CAP ghosts: 1 + 12 / N loops (4p: 4, 3p: 5, 2p: 7, solo: 13; never more than the level's own limit).
 func max_loops() -> int:
 	var n := maxi(maxi(crew_lock, players.size()), 1)
-	return mini(int(level.def["max_loops"]), 1 + GHOST_CAP / n)
+	return mini(int(level.def["max_loops"]) + prog.extra_loops(self), 1 + GHOST_CAP / n)   # progression hook: Extra Loop Cell
 
 
 func par() -> int:
@@ -371,6 +381,8 @@ func par() -> int:
 
 ## Starts an attempt. The crew size is locked here (level.crew_size) unless given.
 func load_level(i: int, crew := 0) -> void:
+	if prog and level:
+		prog.settle(self)          # progression hook: close the previous attempt (bust / walked away)
 	level_index = clampi(i, 0, levels.size() - 1)
 	crew_lock = crew if crew > 0 else players.size()
 	ghosts.clear()
@@ -380,6 +392,7 @@ func load_level(i: int, crew := 0) -> void:
 		level.free()
 	level = Level.new()
 	level.crew_size = crew_lock
+	level.gear = prog.begin_attempt(self)   # progression hook: this attempt's loadout + Heat
 	minimap_vp.add_child(level)
 	level.level_seed = level_seed
 	level.load_level(levels[level_index])
@@ -432,6 +445,7 @@ func _prepare_loop() -> void:
 		v.actor = a
 		v.yaw = 0.0
 		v.pitch = -0.08
+	prog.prepare_loop(self)       # progression hook: gadget charges left this loop
 	heist.rebuild_paths(recordings)
 	fog.reveal(ghosts + lives)
 
@@ -582,6 +596,7 @@ func _read_input(v: PlayerView) -> int:
 	var prompt := interact_prompt(v) if use and not tablet_up else ""
 	if prompt == "crack the safe":
 		lockpick = Lockpick.new()      # the safe needs the lock-picking puzzle, not a plain E
+		prog.tune_lockpick(lockpick, v.player)   # progression hook: crack tools
 		use = false
 	elif prompt == "use the keypad":
 		keypad_open = true             # digits are typed on the overlay and sent as input bits
@@ -852,6 +867,8 @@ func _apply(a: Actor, f: int) -> void:
 		_play("ping", 0.0 if not a.is_ghost else -6.0)
 		pings.append({"pos": a.position, "tag": a.tag, "until": tick + PING_TICKS, "color": a.color})
 		did = "ping!" if did == "" else did
+	if f & Gear.BITS:
+		did = prog.use_gadgets(self, a, f, did)   # progression hook: Smoke Charge / Door Wedge
 	var i := lives.find(a)
 	if did != "" and i >= 0:
 		cur[i]["marks"].append({"tick": tick, "pos": a.position, "text": did})
@@ -869,6 +886,7 @@ func _fail(seen: Dictionary) -> void:
 	if spotted_actor == null:
 		_play("siren")
 		message = "BUSTED! The police arrived at %s." % fmt_time(tick)
+		prog.on_result(self, "busted")   # progression hook
 		return
 	spotted_actor.alert = true
 	_play("paradox" if spotted_actor.is_ghost else "alarm")
@@ -929,6 +947,7 @@ func _win() -> void:
 	if not test_mode and last_stars > best_stars(level_index):
 		_save.set_value("stars", str(level_index), last_stars)
 		_save.save(SAVE_PATH)
+	prog.on_result(self, "won")   # progression hook: payout
 
 
 # ---------------------------------------------------------------- input
