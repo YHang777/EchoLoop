@@ -110,7 +110,7 @@ func _shots() -> void:
 	game.net.is_host = true
 	game.net.seat_peer = [1, 2, 3, 0]
 	prog.hideout.seat = 1
-	prog.hideout.sel[1] = 12 + 1
+	prog.hideout.sel[1] = _buy_rows() + 1
 	await _snap("4b_armory_crew")
 	game.net.active = false
 	game.net.is_host = false
@@ -196,7 +196,7 @@ func _flow() -> void:
 	prog.hideout.sel[1] = 0
 	await _key(KEY_ENTER)                     # buy a Smoke Charge
 	var bought: bool = int(prog.stock.get("smoke_charge", 0)) == 1 and prog.crew_fund == Progression.START_FUND - 60
-	prog.hideout.sel[1] = 12 + 3              # the KIT smoke row
+	prog.hideout.sel[1] = _buy_rows() + 3              # the KIT smoke row
 	await _key(KEY_D)
 	var packed: bool = int(prog.loadout["seats"][0]["smoke"]) == 1
 	await _key(KEY_Q)                         # -> CONTRACTS
@@ -207,3 +207,8 @@ func _flow() -> void:
 		and game.level.gear.smoke[0] == 1
 	print("FLOW %s  (opened %s, bought %s, packed %s, started %s)" % ["PASS" if opened and bought and packed and started else "FAIL",
 		opened, bought, packed, started])
+
+
+## Armory rows before the loadout rows (only the items for sale are listed).
+func _buy_rows() -> int:
+	return game.prog.hideout.entries(1).filter(func(e): return e["kind"] == "buy").size()
