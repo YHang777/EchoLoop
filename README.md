@@ -20,7 +20,7 @@ A marker on screen always points to it.
   networking instead). The **crew lobby** shows the 4 seats, names, ping and who is ready
   (joiners press SPACE); the host picks the heist with A/D and starts with SPACE once all are ready.
 - **The crew:** **A** blue circle (host), **B** orange triangle, **C** mint square, **D** magenta
-  diamond. The shapes are used on the minimap and in the HUD, so colour is never the only cue.
+  diamond. The shapes are used on the tablet and in the HUD, so colour is never the only cue.
 - **Joining later / leaving:** friends can join between loops (lobby, briefing, result cards),
   never in the middle of one. Someone who drops out mid-loop just stands still from that moment
   (and so does their ghost); their seat is free again at the next briefing. The crew size is
@@ -50,8 +50,28 @@ A marker on screen always points to it.
   20 seconds later. Get the loot out before then or you're **BUSTED**.
 - **Weight:** the money bag slows you 25%, a **gold bar** ($400 bonus) 45%, a **diamond** ($250) 8%.
   Bonus valuables count when carried out through the EXIT. Grab coins too.
-- Floating labels show what you can use: **STAND HERE** (plate), **PRESS [E]** (button),
-  **ON/OFF [E]** (lever), **NEEDS KEY**, **SAFE: CRACK IT**. Walls and decorations are scenery.
+- **Read the room, not labels:** a small **[E]** + icon appears only when you're close to something
+  and looking at it. Switches and what they drive share a colour and an engraved shape, a floor
+  conduit runs between them and pulses when powered, and lamps over each door frame show which
+  channels it still needs. Some passages are hidden: look for a seam in the wall, a draft, scuffs on
+  the floor, a soft hum or click. **Settings > Guided labels** brings back explicit labels.
+- **Planning tablet (hold Tab):** the map your crew has scouted (live or ghost, kept across loops
+  of this attempt), crew, ghost marks and pings, and the next objective. You walk at half speed
+  while it's up. During play a compass and an objective marker stay on screen.
+- **Co-op devices** (Heist 4, The Harbour Exchange, 52x30, 1–4 players):
+  - *Dual key console:* two keys far apart must be turned within half a second of each other
+    (live + ghost works).
+  - *Vault wheel:* hold **E** on its handles; it needs 2 people (3 with a crew of 4) at once and
+    slips back if you let go.
+  - *Keypad:* the code is split between a monitor and a sticky note in different rooms, readable
+    only up close, and changes every attempt. Type digits on the overlay; wrong codes call the police.
+  - *Leg-up vent:* one braces (hold **E** under the grille), the other presses **E** to climb into
+    the duct (empty-handed or carrying something light).
+  - *Echo relay:* **E** with something in your hands gives it to the crewmate in front of you, so
+    a ghost can hand you a key on cue.
+  - *Dead-man's plate:* once armed, leaving it empty for a moment trips the alarm and locks the
+    door it holds. Swap someone on before you step off.
+  - *Spring lever:* only stays down while someone holds **E** on it.
 - Guards and cameras fill a **?** while they watch you; lasers catch you instantly. If a *ghost* gets
   caught because someone changed what it relied on, it gets cuffed: go rescue your past self.
 - **Solo:** same heists, you team up with your own ghosts (one loop per extra person).
@@ -61,14 +81,16 @@ A marker on screen always points to it.
 | WASD / left stick | move (walk 4 m/s; the stick is analog) |
 | Shift / left stick click / LT | sprint (6 m/s, but guards within 3 m hear you) |
 | Mouse / right stick | look |
-| E / gamepad A | use, grab, drop, crack the safe, set a pin, free a cuffed crewmate, snatch loot |
+| E / gamepad A | use, grab, drop / give, crack the safe, set a pin, free a cuffed crewmate, snatch loot; **hold** to brace, push a wheel, keep a spring lever down |
+| Tab / gamepad Back | hold: planning tablet (slow walk) |
+| 0-9, Backspace | at a keypad: type a digit, clear |
 | F / gamepad X | throw what you're holding, or shove (empty hands) |
 | Q / gamepad Y | ping (a beacon your ghost shows next loop) |
 | Enter | "I'm done": vote to end the loop (all live players must agree) |
 | Esc | back to the briefing / give up picking / leave |
 | Backspace | undo the previous loop |
 | V | first / third person · **M** mute · **R** restart |
-| O (briefing) / SETTINGS (title) | look sensitivity, invert Y, field of view (saved) |
+| O (briefing) / SETTINGS (title) | look sensitivity, invert Y, field of view, guided labels (saved) |
 
 ## Tests
 A bot plays every level through the real game code:
@@ -77,7 +99,11 @@ godot --headless --path . --script res://tests/run_tests.gd
 ```
 It checks that each heist can be solved by 2 players in 2 loops, that it can't be done in
 one loop (you need your ghosts), that solo works in 3 loops, that bad timing gets you caught,
-and that a ghost can cause a paradox.
+and that a ghost can cause a paradox. Every co-op device is tested live and replayed by a ghost,
+plus fog memory across loops, and Heist 4 with 2 players (2 loops) and solo (3 loops).
+
+Screenshots: `godot --path . --script res://tests/shots_coop.gd` writes `shots/coop_*.png`
+(each co-op device, the tells, the tablet and the HUD compass).
 
 The bot tests also cover 3 and 4 players: a trio and a quartet solving heists, seats C/D
 spawns, the ghost cap, and the end-loop vote (including disconnected and cuffed players).
@@ -123,8 +149,9 @@ B / Start) for a second to skip. It never plays in tests, bot runs or headless.
 - `scripts/cute.gd`: the characters (crew, holographic echo, guard) built from shared meshes + PBR materials, and their procedural walk/idle animation
 - `scripts/sfx.gd`: all sound effects and the music, synthesized in code (no audio files)
 - `scripts/cinematic.gd`: the story intro (data-driven shot list, its own 3D sets, comic captions, post effects)
-- `scripts/hud.gd`: all on-screen UI (title, briefing, top bar, timeline, minimap, cards)
-- `scripts/level.gd`: the deterministic simulation (also drawn as the minimap): map parsing, doors/plates/buttons/levers/lasers, guards, cameras, items
+- `scripts/hud.gd`: all on-screen UI (title, briefing, top bar, timeline, tablet, compass, keypad, prompts, cards)
+- `scripts/level.gd`: the deterministic simulation (also drawn as the tablet map): map parsing, doors/plates/buttons/levers/lasers, guards, cameras, items
+- `scripts/fog.gd`: fog of war for the tablet (visual only; never read by the sim)
 - `scripts/actor.gd`: the player/ghost body (both use the same code); input = look direction + WASD
 - `scripts/gfx.gd`: palette, fonts, UI drawing helpers
 - `scripts/levels.gd`: level data as ASCII maps (easy to add levels)
