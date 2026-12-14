@@ -1,0 +1,4 @@
+L1 FP      process=44.34ms physics=7.54ms | 3D vp cpu=2.00 gpu=4.74 | root(HUD) cpu=0.07 gpu=0.07 | fps=70
+L1 noHUD   process=15.22ms physics=6.43ms | 3D vp cpu=2.03 gpu=4.28 | root(HUD) cpu=0.02 gpu=0.01 | fps=77
+L3 FP      process=29.69ms physics=8.87ms | 3D vp cpu=3.00 gpu=5.82 | root(HUD) cpu=0.08 gpu=0.09 | fps=37
+L3 noHUD   process=19.06ms physics=8.31ms | 3D vp cpu=2.93 gpu=5.87 | root(HUD) cpu=0.02 gpu=0.01 | fps=50

@@ -20,6 +20,8 @@ const PAD_LOOK := 3.2
 const L_SELF := {"A": 2, "B": 4}     # your own body: hidden from your first-person camera
 const L_ARMS := {"A": 8, "B": 16}    # your arms + held item: only in your camera
 const ALL_LAYERS := 0xFFFFF
+const MINIMAP_PX := Vector2(432, 230)
+const MINIMAP_HZ := 20.0
 
 enum State { TITLE, LOBBY, BRIEFING, PLAYING, REWIND, FAILED, WON, OUT_OF_TURNS }
 
@@ -36,12 +38,17 @@ var minimap_vp: SubViewport
 var views: Array = []          # PlayerView for A and B
 var sfx: Sfx
 var third_person := false
-var mouse_sens := 0.0025
+var mouse_sens := 0.0025       # radians per mouse count at sensitivity 1.0
+var look_sens := 1.0           # settings (persisted in SAVE_PATH [settings])
+var invert_y := false
+var fov := 72.0                # first person (vertical degrees); third person uses fov - 6
+var settings_open := false
+var settings_sel := 0
 var state: State = State.BRIEFING
 var players: Array = ["A"]
 var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
-var menu_sel := 0              # title: 0 solo, 1 host, 2 join
+var menu_sel := 0              # title: 0 solo, 1 host, 2 join, 3 settings, 4 story
 var join_ip := "127.0.0.1"
 var typing_ip := false
 var lobby_msg := ""
@@ -68,6 +75,9 @@ var last_stars := 0
 var freeze_ticks := 0
 var _rewind_tick := 0
 var _save := ConfigFile.new()
+var _minimap_t := 0.0
+var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
+var _intro_quit := false
 
 # visual timestamps
 var fx_spotted_at := -10.0
@@ -82,6 +92,9 @@ func _ready() -> void:
 	if not test_mode:
 		_save.load(SAVE_PATH)
 		join_ip = String(_save.get_value("settings", "join_ip", "127.0.0.1"))
+		look_sens = float(_save.get_value("settings", "sensitivity", 1.0))
+		invert_y = bool(_save.get_value("settings", "invert_y", false))
+		fov = float(_save.get_value("settings", "fov", 68.0))
 	net = Net.new()
 	net.name = "Net"
 	net.game = self
@@ -90,12 +103,14 @@ func _ready() -> void:
 	net.left.connect(_on_net_left)
 	net.failed.connect(_on_net_failed)
 	get_viewport().disable_3d = true     # 3D is drawn through the per-player viewports
+	# minimap: the 1024x544 map drawn at the size it is shown, refreshed at MINIMAP_HZ
 	minimap_vp = SubViewport.new()
-	minimap_vp.size = Vector2i(1024, 544)
+	minimap_vp.size = Vector2i(MINIMAP_PX)
 	minimap_vp.transparent_bg = true
-	minimap_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	minimap_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	minimap_vp.disable_3d = true
 	add_child(minimap_vp)
+	minimap_vp.canvas_transform = Transform2D().scaled(Vector2.ONE * MINIMAP_PX.x / 1024.0)
 	heist = Heist3D.new()
 	heist.game = self
 	add_child(heist)
@@ -113,6 +128,38 @@ func _ready() -> void:
 	load_level(0)
 	if not test_mode:
 		state = State.TITLE
+		# the story intro: once on first launch (never in tests / bots / headless), or `-- intro`
+		if "intro" in OS.get_cmdline_user_args():
+			play_intro(true)
+		elif not bot_driven and DisplayServer.get_name() != "headless" \
+				and not bool(_save.get_value("progress", "intro_seen", false)):
+			play_intro()
+
+
+## Plays the story cinematic over the title (local only; never during online play).
+func play_intro(quit_after := false) -> void:
+	if intro != null:
+		return
+	_intro_quit = quit_after
+	_save.set_value("progress", "intro_seen", true)
+	if not test_mode:
+		_save.save(SAVE_PATH)
+	if sfx:
+		sfx.music(false)
+	intro = Cinematic.new()
+	intro.sfx = sfx
+	intro.finished.connect(_on_intro_finished)
+	add_child(intro)
+
+
+func _on_intro_finished(_skipped: bool) -> void:
+	intro.queue_free()
+	intro = null
+	if _intro_quit:
+		get_tree().quit()
+		return
+	if sfx:
+		sfx.music(true)
 
 
 func _make_view(i: int) -> PlayerView:
@@ -121,13 +168,13 @@ func _make_view(i: int) -> PlayerView:
 	v.player = ["A", "B"][i]
 	v.vp = SubViewport.new()
 	v.vp.size = Vector2i(1152, 648)
-	v.vp.msaa_3d = Viewport.MSAA_2X
-	v.vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	v.vp.msaa_3d = Viewport.MSAA_4X
+	v.vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(v.vp)
 	v.cam = Camera3D.new()
-	v.cam.fov = 74.0
-	v.cam.near = 0.05
+	v.cam.fov = fov
+	v.cam.near = 0.03
 	v.vp.add_child(v.cam)
 	v.cam.make_current()
 	v.held = Node3D.new()
@@ -140,9 +187,9 @@ func _make_view(i: int) -> PlayerView:
 func _setup_input() -> void:
 	var keys := {
 		"p1_up": [KEY_W, KEY_UP], "p1_down": [KEY_S, KEY_DOWN], "p1_left": [KEY_A, KEY_LEFT], "p1_right": [KEY_D, KEY_RIGHT],
-		"p1_use": [KEY_E], "p1_throw": [KEY_F], "p1_ping": [KEY_Q],
+		"p1_use": [KEY_E], "p1_throw": [KEY_F], "p1_ping": [KEY_Q], "p1_sprint": [KEY_SHIFT],
 	}
-	var pad := {"p1_use": JOY_BUTTON_A, "p1_throw": JOY_BUTTON_X, "p1_ping": JOY_BUTTON_Y}
+	var pad := {"p1_use": JOY_BUTTON_A, "p1_throw": JOY_BUTTON_X, "p1_ping": JOY_BUTTON_Y, "p1_sprint": JOY_BUTTON_LEFT_STICK}
 	for act in keys:
 		if InputMap.has_action(act):
 			continue
@@ -415,19 +462,22 @@ func _read_input(v: PlayerView) -> int:
 		lockpick = null
 	if lockpick != null:
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # hands busy: stand still
-	var fwd := int(Input.is_action_pressed("p1_up")) - int(Input.is_action_pressed("p1_down"))
-	var strafe := int(Input.is_action_pressed("p1_right")) - int(Input.is_action_pressed("p1_left"))
+	var fwd := (int(Input.is_action_pressed("p1_up")) - int(Input.is_action_pressed("p1_down"))) * Actor.AXIS
+	var strafe := (int(Input.is_action_pressed("p1_right")) - int(Input.is_action_pressed("p1_left"))) * Actor.AXIS
 	var stick := _pad_stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
-	if absf(stick.y) > 0.4:
-		fwd -= int(signf(stick.y))
-	if absf(stick.x) > 0.4:
-		strafe += int(signf(stick.x))
+	if stick != Vector2.ZERO:
+		# analog: rescale past the dead zone, then quantise each axis to 4 levels (sim stays deterministic)
+		var m := clampf((stick.length() - 0.25) / 0.7, 0.0, 1.0)
+		var s := stick.normalized() * m
+		fwd -= roundi(s.y * Actor.AXIS)
+		strafe += roundi(s.x * Actor.AXIS)
 	var use := Input.is_action_just_pressed("p1_use")
 	if use and interact_prompt(v) == "crack the safe":
 		lockpick = Lockpick.new()      # the safe needs the lock-picking puzzle, not a plain E
 		use = false
-	return Actor.encode(clampi(fwd, -1, 1), clampi(strafe, -1, 1), yaw_q, use,
-		Input.is_action_just_pressed("p1_throw"), Input.is_action_just_pressed("p1_ping"))
+	var sprint := Input.is_action_pressed("p1_sprint") or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5
+	return Actor.encode_axes(fwd, strafe, yaw_q, use, Input.is_action_just_pressed("p1_throw"),
+		Input.is_action_just_pressed("p1_ping"), sprint)
 
 
 ## Gamepad look for the local player. Runs every frame for smoothness.
@@ -436,14 +486,72 @@ func _turn_input(delta: float) -> void:
 		return
 	var v := local_view()
 	var look := _pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
-	v.yaw = wrapf(v.yaw + look.x * PAD_LOOK * delta, -PI, PI)
-	v.pitch = clampf(v.pitch - look.y * PAD_LOOK * 0.6 * delta, -1.2, 1.2)
+	v.yaw = wrapf(v.yaw + look.x * PAD_LOOK * look_sens * delta, -PI, PI)
+	v.pitch = _clamp_pitch(v.pitch - look.y * PAD_LOOK * 0.6 * look_sens * delta * (-1.0 if invert_y else 1.0))
+
+
+## Third person can't look as far up/down (the camera would leave the room), and the
+## angle itself is clamped so there is no dead zone when turning back.
+func _clamp_pitch(p: float) -> float:
+	return clampf(p, -1.1, 0.6) if third_person else clampf(p, -1.35, 1.35)
+
+
+# ---------------------------------------------------------------- settings
+
+const SETTINGS_ROWS := ["Look sensitivity", "Invert Y", "Field of view", "Done"]
+
+
+func settings_value(i: int) -> String:
+	match i:
+		0: return "%.1fx" % look_sens
+		1: return "On" if invert_y else "Off"
+		2: return "%d°" % roundi(fov)
+	return ""
+
+
+func _settings_input(event: InputEvent) -> void:
+	var k := -1
+	if event is InputEventKey and event.pressed:
+		k = event.physical_keycode
+	elif event is InputEventJoypadButton and event.pressed:
+		k = {JOY_BUTTON_DPAD_UP: KEY_W, JOY_BUTTON_DPAD_DOWN: KEY_S, JOY_BUTTON_DPAD_LEFT: KEY_A,
+			JOY_BUTTON_DPAD_RIGHT: KEY_D, JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE}.get(event.button_index, -1)
+	if k < 0:
+		return
+	var dir := 0
+	match k:
+		KEY_W, KEY_UP: settings_sel = posmod(settings_sel - 1, SETTINGS_ROWS.size())
+		KEY_S, KEY_DOWN: settings_sel = posmod(settings_sel + 1, SETTINGS_ROWS.size())
+		KEY_A, KEY_LEFT: dir = -1
+		KEY_D, KEY_RIGHT: dir = 1
+		KEY_ESCAPE, KEY_O:
+			_close_settings()
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if settings_sel == 3:
+				_close_settings()
+			else:
+				dir = 1
+	if dir != 0:
+		match settings_sel:
+			0: look_sens = clampf(snappedf(look_sens + 0.1 * dir, 0.1), 0.2, 3.0)
+			1: invert_y = not invert_y
+			2: fov = clampf(fov + 2.0 * dir, 56.0, 90.0)
+
+
+func _close_settings() -> void:
+	settings_open = false
+	_save.set_value("settings", "sensitivity", look_sens)
+	_save.set_value("settings", "invert_y", invert_y)
+	_save.set_value("settings", "fov", fov)
+	if not test_mode:
+		_save.save(SAVE_PATH)
 
 
 func _lockpick_press() -> void:
 	if lockpick == null or lockpick.done:
 		return
 	var r := lockpick.press()
+	local_view().use_at = Gfx.now()
 	match r:
 		"hit": _play("button", -2.0, 1.0 + lockpick.pin * 0.15)
 		"miss": _play("drop", 0.0, 0.8)
@@ -536,6 +644,10 @@ func _push_feed(text: String) -> void:
 
 func _apply(a: Actor, f: int) -> void:
 	a.apply_move(f)
+	if f & (Actor.INTERACT | Actor.THROW) and not a.is_ghost:
+		for v in views:
+			if v.actor == a:
+				v.use_at = Gfx.now()    # visual only: the first-person hand reaches out
 	var did := ""
 	if f & Actor.INTERACT:
 		did = level.interact(a)
@@ -632,8 +744,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if lockpick != null:
 			return
 		var v := local_view()
-		v.yaw = wrapf(v.yaw + event.relative.x * mouse_sens, -PI, PI)
-		v.pitch = clampf(v.pitch - event.relative.y * mouse_sens, -1.35, 1.35)
+		var k := mouse_sens * look_sens
+		v.yaw = wrapf(v.yaw + event.relative.x * k, -PI, PI)
+		v.pitch = _clamp_pitch(v.pitch - event.relative.y * k * (-1.0 if invert_y else 1.0))
+		return
+	if settings_open:
+		_settings_input(event)
 		return
 	if event is InputEventMouseButton and event.pressed and state == State.PLAYING:
 		if lockpick != null and event.button_index == MOUSE_BUTTON_LEFT:
@@ -687,9 +803,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k in [KEY_D, KEY_RIGHT]:
 				hud.title_sel = posmod(hud.title_sel + 1, levels.size())
 			elif k in [KEY_W, KEY_UP]:
-				menu_sel = posmod(menu_sel - 1, 3)
+				menu_sel = posmod(menu_sel - 1, 5)
 			elif k in [KEY_S, KEY_DOWN]:
-				menu_sel = posmod(menu_sel + 1, 3)
+				menu_sel = posmod(menu_sel + 1, 5)
 			elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 				title_msg = ""
 				match menu_sel:
@@ -702,6 +818,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						typing_ip = true
 						lobby_msg = ""
 						state = State.LOBBY
+					3:
+						settings_open = true
+						settings_sel = 0
+					4:
+						play_intro()
 			return
 		State.LOBBY:
 			if k == KEY_ESCAPE:
@@ -709,6 +830,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				state = State.TITLE
 			return
 		State.BRIEFING:
+			if k == KEY_O:
+				settings_open = true
+				settings_sel = 0
+				return
 			if k == KEY_SPACE:
 				net.request("start")
 			elif k == KEY_BACKSPACE:
@@ -736,6 +861,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				net.request("undo")
 	if k == KEY_V:
 		third_person = not third_person
+		local_view().pitch = _clamp_pitch(local_view().pitch)
+		local_view().tp_dist = 0.6
 	elif k == KEY_M and sfx:
 		sfx.toggle_mute()
 	if k == KEY_ESCAPE and state != State.PLAYING:
@@ -753,6 +880,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if level == null or test_mode:
+		return
+	if intro != null:
+		for v in views:
+			v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED     # hidden under the film
 		return
 	var playing := state == State.PLAYING
 	var want_mouse := Input.MOUSE_MODE_CAPTURED if playing else Input.MOUSE_MODE_VISIBLE
@@ -772,21 +903,34 @@ func _process(delta: float) -> void:
 	heist.self_layers = self_layers
 	heist.ceiling_visible = playing
 	heist.hide_all_actors = state == State.TITLE
+	heist.focus_actor = local_view().actor if lockpick != null else null
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
 	heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
 	_layout_views()
 	_update_cameras(delta)
 	heist.view_pos = local_view().cam.global_position
 	for v in views:
+		_update_bob(v, delta)
 		_update_held_view(v)
 		_update_fp_arms(v)
-		if playing and v.actor and v.actor.walking and freeze_ticks == 0:
-			v.step_t -= delta
-			if v.step_t <= 0.0:
-				v.step_t = 0.26
-				_play("step", -8.0, randf_range(0.85, 1.2))
+	_refresh_minimap(delta)
+
+
+## The minimap's static floor/walls are recorded once; the moving parts are
+## re-recorded and the viewport re-rendered only MINIMAP_HZ times a second.
+func _refresh_minimap(delta: float) -> void:
+	if state in [State.TITLE, State.LOBBY, State.BRIEFING]:
+		return
+	_minimap_t -= delta
+	if _minimap_t > 0.0:
+		return
+	_minimap_t = 1.0 / MINIMAP_HZ
+	level.queue_redraw()
 	if overlay:
 		overlay.queue_redraw()
+	for a in actor_layer.get_children():
+		a.queue_redraw()
+	minimap_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _layout_views() -> void:
@@ -811,27 +955,70 @@ func _overhead_xform() -> Transform3D:
 	return t.looking_at(c + shift + Vector3(0, 0, 2.0), Vector3.UP)
 
 
+## Head bob and footsteps, driven by distance actually walked (render-only).
+## One step per half cycle of v.bob; the head is lowest when a foot lands.
+func _update_bob(v: PlayerView, delta: float) -> void:
+	var spd := 0.0
+	if state == State.PLAYING and v.actor and freeze_ticks == 0:
+		spd = v.actor.vel.length() * 60.0 * Heist3D.S        # m/s
+	v.bob_amp = move_toward(v.bob_amp, clampf(spd / 4.0, 0.0, 1.25), delta / 0.15)
+	var stride := 0.72 if spd < 4.6 else 0.95                  # metres per step
+	var before := v.bob
+	v.bob += spd * delta / stride * PI
+	if floorf(before / PI) != floorf(v.bob / PI) and v.active:
+		_play("step", -10.0 if spd < 4.6 else -5.0, randf_range(0.9, 1.1) * (1.0 if spd < 4.6 else 1.12))
+
+
 func _fps_xform(v: PlayerView) -> Transform3D:
 	var p := heist.render_pos(v.actor)
-	var moving := v.actor.walking and freeze_ticks == 0
-	v.bob += get_process_delta_time() * (11.0 if moving else 0.0)
-	var bob := sin(v.bob) * 0.035 if moving else 0.0
+	var y := -cos(2.0 * v.bob) * 0.01 * v.bob_amp     # 2 cm peak to peak, trough at each footfall
+	var x := sin(v.bob) * 0.01 * v.bob_amp            # 1 cm side to side, once per stride
 	var t := Transform3D()
 	t.basis = Basis.from_euler(Vector3(v.pitch, Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
-	t.origin = Heist3D.p3(p, Heist3D.EYE + bob)
+	t.origin = Heist3D.p3(p, Heist3D.EYE + y) + t.basis.x * x
 	return t
 
 
-func _tp_xform(v: PlayerView) -> Transform3D:
+const TP_PIVOT := 0.85      # m: orbit point (the small crew figure's face)
+const TP_SHOULDER := 0.45   # m: over the right shoulder, so the crosshair isn't on your head
+const TP_DIST := 2.2
+const TP_RADIUS := 0.2      # camera "sphere" kept this far from walls (props hug walls within ~0.3 m)
+
+
+## Over-the-shoulder camera. Collides with walls / closed doors / the ceiling: pulls in
+## at once when blocked, eases back out at ~8/s so the distance never pops.
+func _tp_xform(v: PlayerView, delta: float) -> Transform3D:
 	var p := heist.render_pos(v.actor)
 	var t := Transform3D()
-	t.basis = Basis.from_euler(Vector3(clampf(v.pitch - 0.22, -0.9, 0.2), Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
-	var back := Vector2.from_angle(v.yaw + PI)
-	var room: float = level._ray_len(p, back.angle(), 56.0) * Heist3D.S - 0.35
-	var dist := clampf(room, 0.6, 3.0)
-	t.origin = Heist3D.p3(p, 1.1) + t.basis.z * dist
-	t.origin.y = minf(t.origin.y, 1.75)    # stay under the hanging lamps
+	t.basis = Basis.from_euler(Vector3(v.pitch - 0.1, Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
+	var head := Heist3D.p3(p, TP_PIVOT)
+	var side := _cam_cast(head, t.basis.x, TP_SHOULDER)
+	var pivot := head + t.basis.x * side
+	var want := _cam_cast(pivot, t.basis.z, TP_DIST)
+	if want < v.tp_dist:
+		v.tp_dist = want
+	else:
+		v.tp_dist = lerpf(v.tp_dist, want, 1.0 - exp(-8.0 * delta))
+	t.origin = pivot + t.basis.z * v.tp_dist
 	return t
+
+
+## How far a sphere of TP_RADIUS can travel from `from` along `dir` (up to `max_d`)
+## before touching a wall, a closed door, the floor or the ceiling. Uses the level grid.
+func _cam_cast(from: Vector3, dir: Vector3, max_d: float) -> float:
+	var r := TP_RADIUS / Heist3D.S
+	var d := 0.0
+	while d < max_d:
+		var nd := minf(d + 0.05, max_d)
+		var q := from + dir * nd
+		if q.y > Heist3D.WALL_H - TP_RADIUS or q.y < TP_RADIUS:
+			return maxf(d, 0.0)
+		var c := Vector2(q.x, q.z) / Heist3D.S
+		for o in [Vector2(-r, -r), Vector2(r, -r), Vector2(-r, r), Vector2(r, r)]:
+			if level.blocks_sight(Level.cell_of(c + o)):
+				return maxf(d, 0.0)
+		d = nd
+	return max_d
 
 
 func _update_cameras(delta: float) -> void:
@@ -864,7 +1051,8 @@ func _update_cameras(delta: float) -> void:
 		if not v.active:
 			continue
 		if playing and v.actor:
-			var fpx := _tp_xform(v) if third_person else _fps_xform(v)
+			var fpx := _tp_xform(v, delta) if third_person else _fps_xform(v)
+			v.cam.fov = fov - 6.0 if third_person else fov
 			if freeze_ticks > 0:
 				var k := 1.0 - float(freeze_ticks) / FREEZE_TICKS
 				k = k * k * (3.0 - 2.0 * k)
@@ -884,45 +1072,72 @@ func _update_cameras(delta: float) -> void:
 			mask |= L_ARMS[v.player]
 			if not third_person:
 				mask &= ~L_SELF[v.player]
+			elif v.tp_dist < 0.75:
+				mask &= ~L_SELF[v.player]    # camera squeezed against a wall: don't fill the screen with yourself
 		v.cam.cull_mask = mask
 
 
 func _update_fp_arms(v: PlayerView) -> void:
-	var show := state == State.PLAYING and v.actor != null and v.active and not third_person
+	var show := state == State.PLAYING and v.actor != null and v.active and not third_person and not v.actor.cuffed
 	v.arms.visible = show
 	if not show:
 		return
 	if not v.arms_built:
-		var col: Color = Gfx.PLAYER[v.player]
-		var sleeve := Cute.toon(col, Color(0.97, 0.96, 0.93), 14.0, 0.3, false)
-		var glove := Cute.toon(Color(0.98, 0.98, 1.0), Color.WHITE, 0.0, 0.6, false)
+		# the crew's floating mittens: striped cuff in the player colour + white mitten
 		for side in [-1.0, 1.0]:
-			var arm := Node3D.new()
+			var arm := Cute.fp_arm(Gfx.PLAYER[v.player], side)
 			arm.name = "L" if side < 0 else "R"
-			arm.rotation = Vector3(-1.25, 0.18 * -side, 0)
 			v.arms.add_child(arm)
-			var cap := CapsuleMesh.new()
-			cap.radius = 0.034
-			cap.height = 0.34
-			var parts := [[cap, sleeve, Vector3(0, 0.12, 0)], [Cute.sphere(0.052), glove, Vector3(0, 0.3, 0)],
-				[Cute.sphere(0.022), glove, Vector3(-0.045 * side, 0.29, -0.015)]]
-			for part in parts:
-				var m := MeshInstance3D.new()
-				m.mesh = part[0]
-				m.material_override = part[1]
-				m.position = part[2]
+			Heist3D.set_layers(arm, L_ARMS[v.player])
+			for m in arm.find_children("*", "MeshInstance3D", true, false):
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				m.layers = L_ARMS[v.player]
-				arm.add_child(m)
 		v.arms_built = true
-	var moving := v.actor.walking and freeze_ticks == 0
-	var sway := sin(v.bob) * (0.025 if moving else 0.0)
-	var holding := v.actor.held != null
+	var now := Gfx.now()
+	var dt := get_process_delta_time()
+	var picking := lockpick != null and v == local_view()
+	var kind: String = v.actor.held["kind"] if v.actor.held != null else ""
+	var use_k := 0.0                              # reach / press: out and back in 0.32 s
+	var since := now - v.use_at
+	if since < 0.32:
+		use_k = sin(since / 0.32 * PI)
+	var walk := v.bob_amp
 	for arm in v.arms.get_children():
 		var side := -1.0 if arm.name == "L" else 1.0
-		var reach := 0.12 if holding else 0.0
-		arm.position = Vector3(0.3 * side - side * reach * 0.8, -0.46 + sway * side + reach * 0.6, -0.5 - reach)
-		arm.visible = holding or side > 0.0 or moving
+		var right := side > 0.0
+		# rest pose: low in the lower right, mitten pointing ahead and a little inward
+		var pos := Vector3(0.22 * side, -0.17, -0.43)
+		var rot := Vector3(-0.85, 0.15 * side, 0.35 * side)
+		var shown := right or walk > 0.3
+		if picking:
+			pos = Vector3(0.07, -0.15, -0.4) if right else Vector3(-0.12, -0.19, -0.44)
+			rot = Vector3(-1.1, 0.0, 0.55 * side)
+			pos += Vector3(sin(now * 7.0) * 0.004, sin(now * 11.0 + side) * 0.003, 0) * (1.0 if right else 0.4)
+			shown = true
+		elif kind == "loot":
+			pos = Vector3(0.17 * side, -0.2, -0.56)        # gripping the sack from both sides
+			rot = Vector3(-1.0, 0.0, 0.95 * side)
+			shown = true
+		elif kind != "":
+			pos = Vector3(0.11 * side, -0.21, -0.52)       # cupping the item
+			rot = Vector3(-1.05, 0.0, 1.0 * side)
+			shown = true
+		else:
+			# walk: mittens swing in opposite phase and bob with the steps
+			pos += Vector3(0.0, absf(cos(v.bob)) * 0.012 * walk, sin(v.bob) * 0.035 * walk * side)
+			rot.x += sin(v.bob) * 0.12 * walk * side
+		# idle breathing sway
+		pos += Vector3(sin(now * 0.9 + side) * 0.003, sin(now * 1.7 + side) * 0.005, 0.0)
+		if right:
+			pos += Vector3(-0.05, 0.07, -0.14) * use_k
+			rot.x -= 0.35 * use_k
+		var k := 1.0 - exp(-dt * 14.0)
+		if not arm.visible and shown:
+			arm.position = pos + Vector3(0, -0.15, 0.05)  # slide in from below
+			arm.rotation = rot
+		arm.position = arm.position.lerp(pos, k)
+		arm.rotation = arm.rotation.lerp(rot, k)
+		arm.visible = shown
+		arm.get_node("pick").visible = picking and right
 
 
 func _update_held_view(v: PlayerView) -> void:

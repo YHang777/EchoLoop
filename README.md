@@ -45,7 +45,8 @@ A marker on screen always points to it.
 
 | Input | Action |
 |---|---|
-| WASD / left stick | move |
+| WASD / left stick | move (walk 4 m/s; the stick is analog) |
+| Shift / left stick click / LT | sprint (6 m/s, but guards within 3 m hear you) |
 | Mouse / right stick | look |
 | E / gamepad A | use, grab, drop, crack the safe, set a pin, free a cuffed crewmate, snatch loot |
 | F / gamepad X | throw what you're holding, or shove (empty hands) |
@@ -54,6 +55,7 @@ A marker on screen always points to it.
 | Esc | back to the briefing / give up picking / leave |
 | Backspace | undo the previous loop |
 | V | first / third person · **M** mute · **R** restart |
+| O (briefing) / SETTINGS (title) | look sensitivity, invert Y, field of view (saved) |
 
 ## Tests
 A bot plays every level through the real game code:
@@ -73,14 +75,26 @@ godot --headless --path . --script res://tests/net_test.gd -- join     (in a sec
 
 Screenshots of every screen for visual review: `godot --path . --script res://tests/shots.gd` (writes `shots/`).
 
+## Story intro ("Second Run")
+A ~90 s in-engine cinematic plays the first time the game is launched (then never again; the
+flag `intro_seen` lives under `[progress]` in `user://echo_loop_save.cfg` — delete that line to
+see it again). Replay it any time from **STORY** on the title screen. Hold **Esc** (or gamepad
+B / Start) for a second to skip. It never plays in tests, bot runs or headless.
+- Play it directly and quit: `godot --path . -- intro`
+- Record it as a video: `godot --path . --write-movie intro.avi -- intro` (add `--fixed-fps 30` for a lighter file)
+- Shot list, timings, captions and sound cues: the `SHOTS` table at the top of `scripts/cinematic.gd`
+- Headless check: `godot --headless --path . --script res://tests/intro_test.gd`
+- Stills of every shot: `godot --path . --script res://tests/playtest/intro_shots.gd` (writes `tests/playtest/shots/intro_*.png`)
+
 ## Code map
 - `scripts/game.gd`: loops, recording, ghosts, online/solo flow, input, cameras, safe puzzle hookup
 - `scripts/net.gd`: online play: deterministic lockstep over ENet (inputs only), host-run game flow, desync check
 - `scripts/lockpick.gd`: the safe-cracking mini-game
 - `scripts/player_view.gd`: the local player's viewport, camera, arms and look angles
 - `scripts/heist3d.gd`: the 3D world built from the level data (themes, decorations, lighting, objects)
-- `scripts/cute.gd`: the cartoon characters (burglar, ghost, guard), toon + outline shaders, their animation
+- `scripts/cute.gd`: the characters (crew, holographic echo, guard) built from shared meshes + PBR materials, and their procedural walk/idle animation
 - `scripts/sfx.gd`: all sound effects and the music, synthesized in code (no audio files)
+- `scripts/cinematic.gd`: the story intro (data-driven shot list, its own 3D sets, comic captions, post effects)
 - `scripts/hud.gd`: all on-screen UI (title, briefing, top bar, timeline, minimap, cards)
 - `scripts/level.gd`: the deterministic simulation (also drawn as the minimap): map parsing, doors/plates/buttons/levers/lasers, guards, cameras, items
 - `scripts/actor.gd`: the player/ghost body (both use the same code); input = look direction + WASD

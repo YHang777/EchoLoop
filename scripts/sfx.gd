@@ -192,3 +192,176 @@ func _build_music() -> void:
 		_note(b, (4.0 + m[0]) * beat, beat * 0.9, f, f, "sine", 0.1, 0.005, 1.8)
 	_streams["music"] = _wav(b, true)
 	_music.stream = _streams["music"]
+
+
+# ---------------------------------------------------------------- story intro (built on demand)
+
+var _intro_task := -1
+var _intro_built := {}
+
+
+## Builds the intro's music and sound effects on a worker thread (the game never needs
+## them, so they cost nothing at startup). `wait` blocks until they are ready.
+func build_intro(wait := false) -> void:
+	if _streams.has("intro_music"):
+		return
+	if _intro_task < 0:
+		_intro_task = WorkerThreadPool.add_task(_build_intro)
+	if wait:
+		WorkerThreadPool.wait_for_task_completion(_intro_task)
+		intro_ready()
+
+
+func intro_ready() -> bool:
+	if _streams.has("intro_music"):
+		return true
+	if _intro_built.is_empty():
+		return false
+	WorkerThreadPool.wait_for_task_completion(_intro_task)
+	_streams.merge(_intro_built)
+	return true
+
+
+func stream(name: String) -> AudioStream:
+	return _streams.get(name)
+
+
+func _build_intro() -> void:
+	var d := {}
+	var b: PackedFloat32Array
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	# rain: soft hiss + scattered droplets (loop)
+	b = _buf(3.0)
+	_noise(b, 0, 3.0, 0.2, 0.45, 0.45, 0.0)
+	_noise(b, 0, 3.0, 0.1, 0.06, 0.06, 0.0)
+	for i in 70:
+		_noise(b, rng.randf_range(0.0, 2.95), 0.03, rng.randf_range(0.05, 0.16), 0.85, 0.6, 3.0)
+	d["rain"] = _wav(b, true)
+	# police drone rotor buzz (loop)
+	b = _buf(2.0)
+	_note(b, 0, 2.0, 118, 118, "saw", 0.08, 0.01, 0.0)
+	_note(b, 0, 2.0, 236.5, 236.5, "square", 0.025, 0.01, 0.0)
+	_noise(b, 0, 2.0, 0.08, 0.3, 0.3, 0.0)
+	d["drone"] = _wav(b, true)
+	# far sirens, two-tone wail (loop)
+	b = _buf(4.0)
+	_note(b, 0, 2.0, 560, 840, "tri", 0.2, 0.25, 0.0)
+	_note(b, 2.0, 2.0, 840, 560, "tri", 0.2, 0.25, 0.0)
+	_note(b, 0.5, 2.0, 700, 1000, "tri", 0.08, 0.3, 0.0)
+	_note(b, 2.5, 1.5, 1000, 760, "tri", 0.08, 0.3, 0.0)
+	d["sirens"] = _wav(b, true)
+	# skylight crash: glass burst + tinkles
+	b = _buf(1.6)
+	_noise(b, 0, 0.55, 0.55, 0.95, 0.6, 2.2)
+	for i in 22:
+		var f := rng.randf_range(2400.0, 6200.0)
+		_note(b, rng.randf_range(0.0, 1.0), 0.3, f, f * 0.98, "sine", 0.07, 0.001, 3.0)
+	d["glass"] = _wav(b)
+	b = _buf(1.0); _note(b, 0, 0.9, 95, 30, "sine", 0.9, 0.002, 1.6); _noise(b, 0, 0.25, 0.55, 0.3, 0.05, 2.0)
+	d["impact"] = _wav(b)
+	# title boom
+	b = _buf(3.2)
+	_note(b, 0, 3.2, 58, 27, "sine", 0.85, 0.003, 1.2)
+	_note(b, 0, 2.6, 116, 54, "tri", 0.22, 0.003, 2.0)
+	_noise(b, 0, 1.4, 0.3, 0.07, 0.01, 1.4)
+	for f in [440.0, 554.4, 659.3, 880.0]:
+		_note(b, 0.02, 3.0, f, f, "sine", 0.05, 0.01, 1.6)
+	d["boom"] = _wav(b)
+	# swell (reversed noise) into a hit
+	b = _buf(1.2); _noise(b, 0, 1.2, 0.4, 0.04, 0.45, 1.4); b.reverse()
+	d["whoosh"] = _wav(b)
+	# tape rewind: falling saws + chirps
+	b = _buf(2.6)
+	_note(b, 0, 2.6, 1700, 120, "saw", 0.12, 0.01, 0.3)
+	_note(b, 0, 2.6, 850, 60, "square", 0.05, 0.01, 0.3)
+	_noise(b, 0, 2.6, 0.14, 0.3, 0.05, 0.4)
+	for i in 10:
+		_note(b, i * 0.24, 0.2, 2600, 700, "sine", 0.07, 0.002, 1.5)
+	d["rewind_long"] = _wav(b)
+	b = _buf(0.7); _noise(b, 0, 0.7, 0.22, 0.4, 0.12, 0.8); d["paper"] = _wav(b)
+	b = _buf(0.6)
+	_note(b, 0, 0.05, 2600, 2600, "square", 0.1, 0.001, 1.0)
+	_noise(b, 0.02, 0.45, 0.2, 0.9, 0.7, 2.0)
+	_note(b, 0.05, 0.5, 60, 60, "sine", 0.25, 0.01, 1.0)
+	d["tv_on"] = _wav(b)
+	# device clamps on: click + rising cyan chime
+	b = _buf(1.5)
+	_noise(b, 0, 0.03, 0.5, 0.9, 0.9)
+	_note(b, 0, 0.08, 1400, 900, "tri", 0.3)
+	for i in 3:
+		var f: float = [660.0, 990.0, 1320.0][i]
+		_note(b, 0.08 + i * 0.08, 1.2, f, f, "sine", 0.2, 0.01, 2.0)
+	d["clamp"] = _wav(b)
+	b = _buf(0.5); _note(b, 0, 0.4, 2300, 2300, "sine", 0.25, 0.001, 3.0); _note(b, 0, 0.3, 3460, 3460, "sine", 0.12, 0.001, 3.0)
+	d["clink"] = _wav(b)
+	b = _buf(0.9)
+	_noise(b, 0, 0.3, 0.45, 0.9, 0.5, 2.0)
+	for i in 9:
+		var f := rng.randf_range(1800.0, 4200.0)
+		_note(b, rng.randf_range(0.0, 0.4), 0.25, f, f, "sine", 0.08, 0.001, 3.0)
+	d["shatter"] = _wav(b)
+	# freeze-frame stinger
+	b = _buf(1.3)
+	_noise(b, 0, 0.08, 0.45, 0.6, 0.2, 2.0)
+	for f in [220.0, 261.6, 329.6]:
+		_note(b, 0, 1.2, f, f, "saw", 0.07, 0.002, 2.2)
+	_note(b, 0, 0.35, 110, 55, "sine", 0.55, 0.002, 2.0)
+	d["stinger"] = _wav(b)
+	# echo shimmer
+	b = _buf(2.4)
+	var sh := [880.0, 1108.7, 1318.5, 1760.0]
+	for i in sh.size():
+		_note(b, i * 0.09, 2.2, sh[i], sh[i] * 1.003, "sine", 0.06, 0.35, 1.3)
+	d["shimmer"] = _wav(b)
+	d["intro_music"] = _intro_music()
+	_intro_built = d
+
+
+## Moody synth loop: Am9 - Fmaj7 - Cmaj7 - Em7 pads, a soft pulsing bass, a sparse
+## echoing bell arpeggio and quiet ticks. 8 bars at 76 bpm (~25 s), loops seamlessly.
+func _intro_music() -> AudioStreamWAV:
+	var beat := 60.0 / 76.0
+	var bar := beat * 4.0
+	var n := int(bar * 8.0 * RATE)
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var chords := [[57, 64, 67, 71], [53, 57, 60, 64], [48, 55, 59, 64], [52, 55, 59, 62]]
+	var roots := [45, 41, 48, 40]
+	var tail := int(0.8 * RATE)
+	for ci in 4:
+		var s0 := int(ci * 2.0 * bar * RATE)
+		var ln := int(2.0 * bar * RATE)
+		for midi in chords[ci]:
+			var f := 440.0 * pow(2.0, (midi - 69) / 12.0)
+			var d1 := f / RATE * 1.004
+			var d2 := f / RATE * 0.996
+			var p1 := 0.0
+			var p2 := 0.37
+			for i in ln + tail:
+				var env := minf(1.0, i / (1.1 * RATE))
+				if i >= ln:
+					env *= 1.0 - float(i - ln) / tail
+				p1 += d1
+				p2 += d2
+				var lfo := 0.8 + 0.2 * sin(float(i) / RATE * 1.3)
+				b[(s0 + i) % n] += (sin(p1 * TAU) + sin(p2 * TAU) * 0.8) * 0.03 * env * lfo
+		# bass pulse on every beat (accent on 1)
+		var fr := 440.0 * pow(2.0, (int(roots[ci]) - 69) / 12.0)
+		for k in 8:
+			_note(b, ci * 2.0 * bar + k * beat, beat * 0.95, fr, fr, "sine", 0.32 if k % 4 == 0 else 0.2, 0.02, 1.8)
+			_note(b, ci * 2.0 * bar + k * beat, beat * 0.5, fr * 2.0, fr * 2.0, "tri", 0.04, 0.01, 2.5)
+		# bell arpeggio in eighths (sparse), with a dotted-eighth echo
+		var notes: Array = chords[ci]
+		for k in 16:
+			if k % 3 == 2:
+				continue
+			var m: int = notes[(k * 2 + ci) % 4] + 12
+			var f := 440.0 * pow(2.0, (m - 69) / 12.0)
+			var st := ci * 2.0 * bar + k * beat / 2.0
+			if st + 0.6 + beat * 0.75 < bar * 8.0:
+				_note(b, st, 0.6, f, f, "sine", 0.05, 0.003, 3.0)
+				_note(b, st + beat * 0.75, 0.6, f, f, "sine", 0.022, 0.003, 3.0)
+	for k in 64:
+		_noise(b, k * beat / 2.0 + beat / 4.0, 0.03, 0.035 if k % 2 == 1 else 0.02, 0.95, 0.95, 4.0)
+	return _wav(b, true)

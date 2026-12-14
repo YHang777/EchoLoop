@@ -1,0 +1,6 @@
+baseline                     fps=  35.4 avg=28.27ms p99=37.29ms max= 43.94ms draws= 3694 prims=1486938 objs=4992 nodes=846
+no omni shadows (19)         fps=  40.8 avg=24.51ms p99=34.92ms max= 38.29ms draws= 2368 prims= 561648 objs=3636 nodes=846
+no volumetric fog            fps=  36.4 avg=27.47ms p99=35.06ms max= 45.72ms draws= 3670 prims=1475423 objs=4968 nodes=846
+no SSAO                      fps=  41.5 avg=24.12ms p99=39.08ms max= 43.93ms draws= 3705 prims=1492899 objs=5004 nodes=846
+no outline pass (328 mats)   fps=  39.7 avg=25.22ms p99=39.98ms max= 47.42ms draws= 2848 prims=1100708 objs=4089 nodes=846
+no outline+omni shadow+fog   fps=  45.3 avg=22.06ms p99=31.76ms max= 37.41ms draws= 1966 prims= 384801 objs=3192 nodes=846

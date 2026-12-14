@@ -1,0 +1,8 @@
+L1 baseline                  fps=  68.1 avg=14.68ms p99=19.76ms max= 22.78ms draws= 3119 prims=1164280 objs=4116 nodes=712
+L1 minimap frozen            fps= 155.3 avg= 6.44ms p99=10.99ms max= 11.98ms draws= 1985 prims=1154579 objs=2230 nodes=712
+L1 +HUD not redrawn          fps= 167.1 avg= 5.99ms p99=10.23ms max= 11.01ms draws= 1983 prims=1152228 objs=2227 nodes=712
+  sim_tick avg: 0.015 ms
+L3 baseline                  fps=  40.0 avg=25.01ms p99=33.59ms max= 36.00ms draws= 4157 prims=1743083 objs=5480 nodes=846
+L3 minimap frozen            fps=  75.8 avg=13.19ms p99=19.15ms max= 20.19ms draws= 2980 prims=1718592 objs=3246 nodes=846
+L3 +HUD not redrawn          fps=  90.2 avg=11.09ms p99=16.14ms max= 18.09ms draws= 2991 prims=1724495 objs=3257 nodes=846
+  sim_tick avg: 0.023 ms

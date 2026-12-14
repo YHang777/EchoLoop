@@ -1,0 +1,13 @@
+== window (1600, 900)  adapter: NVIDIA GeForce GTX 1660 Ti with Max-Q Design
+L1 briefing overhead         fps= 410.0 avg= 2.44ms p99= 3.89ms max=  5.63ms draws=  214 prims=  45055 objs= 876 nodes=626
+  census: { "MeshInstance3D": 414, "MultiMeshInstance3D": 4, "OmniLight3D": 39, "SpotLight3D": 0, "Label3D": 34, "shadow_lights": 5, "outlined_meshes": 0 }
+L1 FP idle, looking around   fps= 337.7 avg= 2.96ms p99= 3.42ms max=  5.00ms draws=  248 prims=  28047 objs= 527 nodes=642
+L1 TP idle, looking around   fps= 326.0 avg= 3.07ms p99= 4.72ms max=  6.35ms draws=  258 prims=  40457 objs= 545 nodes=642
+L1 FP walking                fps= 330.6 avg= 3.02ms p99= 3.90ms max=  7.96ms draws=  246 prims=  25850 objs= 529 nodes=642
+L1 TP walking                fps= 313.9 avg= 3.19ms p99= 5.04ms max=  7.86ms draws=  264 prims=  37112 objs= 556 nodes=642
+L3 briefing overhead         fps= 476.3 avg= 2.10ms p99= 2.52ms max=  4.42ms draws=  100 prims=  27095 objs= 603 nodes=776
+  census: { "MeshInstance3D": 514, "MultiMeshInstance3D": 4, "OmniLight3D": 46, "SpotLight3D": 2, "Label3D": 37, "shadow_lights": 6, "outlined_meshes": 0 }
+L3 FP idle, looking around   fps= 295.2 avg= 3.39ms p99= 8.04ms max=  8.63ms draws=  365 prims=  79511 objs= 717 nodes=776
+L3 TP idle, looking around   fps= 305.1 avg= 3.28ms p99= 6.20ms max=  7.12ms draws=  379 prims=  93607 objs= 735 nodes=776
+L3 FP walking                fps= 283.9 avg= 3.52ms p99= 8.46ms max= 11.71ms draws=  378 prims=  80948 objs= 734 nodes=776
+L3 TP walking                fps= 276.6 avg= 3.62ms p99= 9.23ms max= 12.13ms draws=  387 prims=  89187 objs= 751 nodes=776

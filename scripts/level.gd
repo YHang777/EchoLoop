@@ -47,6 +47,7 @@ const ITEMS := {
 }
 const SUS_FILL := 1.0 / 24.0  # 0.4 s of being watched -> caught
 const SUS_DECAY := 1.0 / 50.0
+const NOISE_RANGE := 1.5 * 32.0   # 3 m: guards hear anyone sprinting this close (with no wall between)
 var _door_at := {}
 var _lock_at := {}
 
@@ -498,7 +499,6 @@ func step(actors: Array) -> Dictionary:
 		if police_ticks == 0:
 			seen = {"actor": null, "by": "police"}
 	tick += 1
-	queue_redraw()
 	return seen
 
 
@@ -634,6 +634,12 @@ func _detect(actors: Array) -> Dictionary:
 				if _sees(w[1], w[2], w[3], w[4], a.position):
 					seen = a
 					break
+			if seen == null and w[5] == "the guard":
+				# running footsteps carry: a guard turns on anyone sprinting nearby
+				for a in actors:
+					if a.sprinting and a.position.distance_to(w[1]) < NOISE_RANGE and _clear_line(w[1], a.position):
+						seen = a
+						break
 		var before: float = d["sus"]
 		d["watching"] = seen
 		if seen != null:
@@ -681,6 +687,7 @@ func _ray_len(eye: Vector2, ang: float, rng: float) -> float:
 
 var alarm := false            # set by the game when someone is spotted
 var _door_vis := {}           # Vector2i -> 0..1 how open the door looks
+var _static: Node2D           # floor + walls, recorded once
 
 
 func _ch_color(ch: int) -> Color:
@@ -694,7 +701,6 @@ func _process(delta: float) -> void:
 	for lk in locks:
 		var c: Vector2i = lk["cell"]
 		_door_vis[c] = move_toward(_door_vis.get(c, 0.0), 1.0 if lk["open"] else 0.0, delta * 4.0)
-	queue_redraw()
 
 
 func _is_wall(x: int, y: int) -> bool:
@@ -703,7 +709,11 @@ func _is_wall(x: int, y: int) -> bool:
 
 func _draw() -> void:
 	var t := Gfx.now()
-	_draw_floor_and_walls()
+	if _static == null:
+		_static = Node2D.new()
+		_static.z_index = -1
+		_static.draw.connect(func(): _draw_floor_and_walls(_static))
+		add_child(_static)
 	_draw_wires(t)
 	_draw_exits(t)
 	for p in plates:
@@ -734,7 +744,9 @@ func _draw() -> void:
 		_draw_camera(c, t)
 
 
-func _draw_floor_and_walls() -> void:
+## Static minimap layer (floor + walls): drawn once per level onto its own canvas item,
+## so the 20 Hz minimap refresh only re-records the moving parts.
+func _draw_floor_and_walls(ci: CanvasItem) -> void:
 	# floor
 	for y in h:
 		for x in w:
@@ -742,21 +754,21 @@ func _draw_floor_and_walls() -> void:
 			match grid[y][x]:
 				FLOOR:
 					var shade := 0.0 if (x + y) % 2 == 0 else 0.012
-					draw_rect(r, Color(0.105 + shade, 0.115 + shade, 0.155 + shade))
-					draw_rect(r, Color(1, 1, 1, 0.025), false, 1.0)
+					ci.draw_rect(r, Color(0.105 + shade, 0.115 + shade, 0.155 + shade))
+					ci.draw_rect(r, Color(1, 1, 1, 0.025), false, 1.0)
 				CHASM:
-					draw_rect(r, Color(0.008, 0.008, 0.02))
+					ci.draw_rect(r, Color(0.008, 0.008, 0.02))
 					if tile_at(Vector2i(x, y - 1)) != CHASM:
-						draw_rect(Rect2(r.position, Vector2(TILE, 7)), Color(0.08, 0.09, 0.13))
-						draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(TILE, 5)), Color(0.04, 0.04, 0.07))
+						ci.draw_rect(Rect2(r.position, Vector2(TILE, 7)), Color(0.08, 0.09, 0.13))
+						ci.draw_rect(Rect2(r.position + Vector2(0, 7), Vector2(TILE, 5)), Color(0.04, 0.04, 0.07))
 					var sp := Vector2(fmod(x * 13.7 + y * 7.1, 26.0) + 3, fmod(x * 5.3 + y * 11.9, 18.0) + 12)
-					draw_circle(r.position + sp, 0.8, Color(0.4, 0.45, 0.7, 0.35))
+					ci.draw_circle(r.position + sp, 0.8, Color(0.4, 0.45, 0.7, 0.35))
 	# soft shadow cast by walls onto the floor below them
 	for y in h:
 		for x in w:
 			if grid[y][x] != WALL and _is_wall(x, y - 1):
-				draw_rect(Rect2(x * TILE, y * TILE, TILE, 7), Color(0, 0, 0, 0.28))
-				draw_rect(Rect2(x * TILE, y * TILE + 7, TILE, 5), Color(0, 0, 0, 0.12))
+				ci.draw_rect(Rect2(x * TILE, y * TILE, TILE, 7), Color(0, 0, 0, 0.28))
+				ci.draw_rect(Rect2(x * TILE, y * TILE + 7, TILE, 5), Color(0, 0, 0, 0.12))
 	# walls: top face + front face where the floor is in front
 	for y in h:
 		for x in w:
@@ -765,18 +777,18 @@ func _draw_floor_and_walls() -> void:
 			var r := Rect2(x * TILE, y * TILE, TILE, TILE)
 			var front := not _is_wall(x, y + 1) and y + 1 < h
 			var top := Rect2(r.position, Vector2(TILE, TILE - (9 if front else 0)))
-			draw_rect(top, Color(0.2, 0.225, 0.3))
+			ci.draw_rect(top, Color(0.2, 0.225, 0.3))
 			if front:
-				draw_rect(Rect2(r.position + Vector2(0, TILE - 9), Vector2(TILE, 9)), Color(0.13, 0.145, 0.2))
-				draw_line(r.position + Vector2(0, TILE - 9), r.position + Vector2(TILE, TILE - 9), Color(0.32, 0.36, 0.47), 1.0)
+				ci.draw_rect(Rect2(r.position + Vector2(0, TILE - 9), Vector2(TILE, 9)), Color(0.13, 0.145, 0.2))
+				ci.draw_line(r.position + Vector2(0, TILE - 9), r.position + Vector2(TILE, TILE - 9), Color(0.32, 0.36, 0.47), 1.0)
 			# edge highlights where the wall meets open space
 			var hi := Color(0.34, 0.38, 0.5)
 			if not _is_wall(x, y - 1):
-				draw_line(r.position, r.position + Vector2(TILE, 0), hi, 2.0)
+				ci.draw_line(r.position, r.position + Vector2(TILE, 0), hi, 2.0)
 			if not _is_wall(x - 1, y):
-				draw_line(r.position, r.position + Vector2(0, top.size.y), Color(hi, 0.6), 1.0)
+				ci.draw_line(r.position, r.position + Vector2(0, top.size.y), Color(hi, 0.6), 1.0)
 			if not _is_wall(x + 1, y):
-				draw_line(r.position + Vector2(TILE - 1, 0), r.position + Vector2(TILE - 1, top.size.y), Color(0, 0, 0, 0.3), 1.0)
+				ci.draw_line(r.position + Vector2(TILE - 1, 0), r.position + Vector2(TILE - 1, top.size.y), Color(0, 0, 0, 0.3), 1.0)
 
 
 ## Faint wires from each switch to the things it controls, so cause -> effect is readable.

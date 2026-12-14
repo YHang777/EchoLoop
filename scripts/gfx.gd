@@ -1,34 +1,54 @@
 class_name Gfx
 extends RefCounted
-## Shared look: palette, fonts and small drawing helpers.
+## Shared look: a restrained palette (near-black panels, one amber accent), clean
+## sans-serif type and small drawing helpers.
 
-const BG := Color(0.043, 0.051, 0.078)
-const PANEL := Color(0.07, 0.08, 0.115, 0.94)
-const PANEL_EDGE := Color(0.25, 0.29, 0.4)
-const TEXT := Color(0.92, 0.94, 1.0)
-const TEXT_DIM := Color(0.6, 0.64, 0.74)
-const GOLD := Color(1.0, 0.8, 0.25)
-const DANGER := Color(1.0, 0.27, 0.3)
-const GOOD := Color(0.35, 0.95, 0.55)
-const PLAYER := {"A": Color(0.33, 0.66, 1.0), "B": Color(1.0, 0.58, 0.22)}
-const GHOST_TINT := Color(0.75, 0.95, 1.0)
+const BG := Color(0.035, 0.038, 0.045)
+const PANEL := Color(0.045, 0.05, 0.06, 0.86)
+const PANEL_EDGE := Color(1, 1, 1, 0.09)
+const TEXT := Color(0.93, 0.94, 0.95)
+const TEXT_DIM := Color(0.62, 0.65, 0.7)
+const GOLD := Color(0.96, 0.74, 0.32)      # accent: amber
+const DANGER := Color(0.94, 0.3, 0.3)
+const GOOD := Color(0.38, 0.86, 0.6)
+const PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3)}
+const GHOST_TINT := Color(0.62, 0.9, 1.0)
 
-static var _bold: FontVariation
+static var _bold: Font
 static var _regular: Font
+static var _heading: Font
+static var _boxes := {}
+
+
+## Clean sans-serif UI fonts from the OS (no bundled files); Godot's default font if missing.
+static func _sys(names: Array, weight: int) -> Font:
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(names)
+	f.font_weight = weight
+	f.fallbacks = [ThemeDB.fallback_font]
+	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	f.hinting = TextServer.HINTING_LIGHT
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	return f
 
 
 static func bold() -> Font:
 	if _bold == null:
-		_bold = FontVariation.new()
-		_bold.base_font = ThemeDB.fallback_font
-		_bold.variation_embolden = 0.9
+		_bold = _sys(["Segoe UI Semibold", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 600)
 	return _bold
 
 
 static func font() -> Font:
 	if _regular == null:
-		_regular = ThemeDB.fallback_font
+		_regular = _sys(["Segoe UI", "Inter", "Helvetica Neue", "Arial"], 400)
 	return _regular
+
+
+## Condensed display face for titles and big numbers.
+static func heading() -> Font:
+	if _heading == null:
+		_heading = _sys(["Bahnschrift", "DIN Alternate", "Roboto Condensed", "Segoe UI Semibold", "Arial"], 600)
+	return _heading
 
 
 static func now() -> float:
@@ -43,15 +63,22 @@ static func ellipse(ci: CanvasItem, c: Vector2, r: Vector2, col: Color, n := 20)
 	ci.draw_colored_polygon(pts, col)
 
 
-## Rounded rectangle (filled, optional border).
-static func rrect(ci: CanvasItem, r: Rect2, col: Color, radius := 8.0, border := Color(0, 0, 0, 0), bw := 0.0) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(int(radius))
-	sb.anti_aliasing = true
-	if bw > 0.0:
-		sb.border_color = border
-		sb.set_border_width_all(int(bw))
+## Rounded rectangle (filled, optional border). Style boxes are cached: building a
+## new StyleBoxFlat per call was a measurable part of the HUD's frame time.
+static func rrect(ci: CanvasItem, r: Rect2, col: Color, radius := 4.0, border := Color(0, 0, 0, 0), bw := 0.0) -> void:
+	var key := [col, int(radius), border, int(bw)]
+	var sb: StyleBoxFlat = _boxes.get(key)
+	if sb == null:
+		if _boxes.size() > 512:
+			_boxes.clear()
+		sb = StyleBoxFlat.new()
+		sb.bg_color = col
+		sb.set_corner_radius_all(int(radius))
+		sb.anti_aliasing = true
+		if bw > 0.0:
+			sb.border_color = border
+			sb.set_border_width_all(int(bw))
+		_boxes[key] = sb
 	ci.draw_style_box(sb, r)
 
 
@@ -77,14 +104,13 @@ static func pill(ci: CanvasItem, center: Vector2, s: String, size: int, bg: Colo
 
 
 ## Keyboard key chip + caption, drawn from a left point. Returns the width used.
-static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13) -> float:
+static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0) -> float:
 	var f := bold()
-	var kw := maxf(text_w(f, key, size) + 12.0, 22.0)
-	var r := Rect2(left + Vector2(0, -size * 0.85), Vector2(kw, size + 9))
-	rrect(ci, Rect2(r.position + Vector2(0, 2), r.size), Color(0, 0, 0, 0.5), 5)
-	rrect(ci, r, Color(0.86, 0.88, 0.95), 5)
-	text_c(ci, f, r.get_center(), key, size, Color(0.1, 0.11, 0.16))
-	ci.draw_string(font(), left + Vector2(kw + 7, size * 0.45), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size, TEXT_DIM)
+	var kw := maxf(text_w(f, key, size) + 10.0, 20.0)
+	var r := Rect2(left + Vector2(0, -size * 0.9), Vector2(kw, size + 7))
+	rrect(ci, r, Color(1, 1, 1, 0.1 * alpha), 3, Color(1, 1, 1, 0.28 * alpha), 1)
+	text_c(ci, f, r.get_center(), key, size - 1, Color(TEXT, alpha))
+	ci.draw_string(font(), left + Vector2(kw + 6, size * 0.4), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(TEXT_DIM, alpha))
 	return kw + 14.0 + text_w(font(), caption, size)
 
 

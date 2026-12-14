@@ -4,8 +4,10 @@ extends Node3D
 ## the simulation still runs in Level (2D) so ghosts stay deterministic.
 
 const S := 2.0 / 32.0      # metres per simulation pixel (1 tile = 2 m)
-const WALL_H := 2.8
-const EYE := 1.05          # chibi eye height: guards tower over you
+const WALL_H := 2.3          # walls / ceiling sized for the small chibi crew (render only)
+const PROP_K := 0.72         # furniture, signs and gadgets are scaled to the crew (render only)
+const EYE := 1.0           # first-person eye at the crew figure's own eye level (~1.29 m tall)
+const KEY_SHADOWS := 5     # only this many ceiling lights cast shadows (plus the guards' flashlights)
 
 const THEMES := {
 	"bank": {
@@ -34,8 +36,8 @@ const THEMES := {
 	},
 }
 
-const GUARD_LINES := ["Zzz...", "Mmm, donut.", "*yawn*", "Quiet night...", "Did that painting move?",
-	"I love this job.", "Ghosts aren't real.", "Need more coffee."]
+const GUARD_LINES := ["Quiet night.", "Control, all clear.", "...", "Copy that.", "Did something move?",
+	"Two more hours.", "Checking the east wing.", "Radio check."]
 
 const FLOOR_SHADER := """
 shader_type spatial;
@@ -154,7 +156,10 @@ var _hints: Array = []    # [Label3D, Callable returning the text]
 var view_pos := Vector3(0, 100, 0)   # local camera, so labels hide when you're right next to them
 var ceiling_visible := true
 var hide_all_actors := false
+var focus_actor: Actor = null   # visual only: this crew member is lock-picking (squints at the lock)
 var _special := {}
+var _fan_tick := -1
+const PLAY_AMBIENT := 0.25
 
 
 static func p3(p: Vector2, y := 0.0) -> Vector3:
@@ -222,9 +227,23 @@ func _add(mesh: Mesh, mat: Material, parent: Node3D, pos := Vector3.ZERO, scl :=
 
 
 func _box(size: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = size
-	return b
+	return Cute.box(size)
+
+
+static var _glow_cache := {}
+
+
+## Shared (never mutated) emissive material.
+static func glow_mat(col: Color, energy := 2.0) -> StandardMaterial3D:
+	var key := [col, energy]
+	if not _glow_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col.darkened(0.3)
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = energy
+		_glow_cache[key] = m
+	return _glow_cache[key]
 
 
 func _label(text: String, size: int, col: Color, parent: Node3D, pos: Vector3, billboard := true) -> Label3D:
@@ -288,6 +307,7 @@ func build(lv: Level) -> void:
 	_doors.clear(); _plates.clear(); _buttons.clear(); _levers.clear(); _lasers.clear()
 	_items.clear(); _guards.clear(); _cams.clear(); _chars.clear(); _wire_mats.clear(); _hints.clear(); _safes.clear()
 	_special.clear()
+	_fan_tick = -1
 	for c in level.exit_cells: _special[c] = true
 	for p in level.plates: _special[p["cell"]] = true
 	for b in level.buttons: _special[b["cell"]] = true
@@ -318,34 +338,35 @@ func build(lv: Level) -> void:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.05, 0.05, 0.08)
+	env.background_color = Color(0.02, 0.022, 0.03)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.73, 0.8)
-	env.ambient_light_energy = 0.75
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.ambient_light_color = Color(0.55, 0.6, 0.72)
+	env.ambient_light_energy = PLAY_AMBIENT
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.02
-	env.glow_hdr_threshold = 1.1
+	env.glow_intensity = 0.45
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.2
 	env.ssao_enabled = true
-	env.ssao_intensity = 1.8
-	env.ssao_radius = 0.9
+	env.ssao_intensity = 1.0
+	env.ssao_radius = 0.8
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_albedo = Color(0.9, 0.88, 0.85)
+	env.volumetric_fog_density = 0.004
+	env.volumetric_fog_albedo = Color(0.85, 0.86, 0.9)
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.0
+	env.adjustment_contrast = 1.06
 	_env_node = WorldEnvironment.new()
 	_env_node.environment = env
 	add_child(_env_node)
 
+	# faint cool fill from above (no shadows: the ceiling lights do the shadowing)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-62, 30, 0)
-	sun.light_color = Color(1.0, 0.95, 0.88)
-	sun.light_energy = 0.35
-	sun.shadow_enabled = true
+	sun.light_color = Color(0.75, 0.82, 1.0)
+	sun.light_energy = 0.12
+	sun.shadow_enabled = false
 	add_child(sun)
 
 	_alarm_light = _light(self, center3() + Vector3(0, 2.2, 0), Gfx.DANGER, 0.0, 60.0)
@@ -355,8 +376,8 @@ func set_overhead(on: bool) -> void:
 	if _env_node == null:
 		return
 	var env := _env_node.environment
-	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else 0.006, 0.1)
-	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.1 if on else 0.75, 0.1)
+	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else 0.004, 0.1)
+	env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.85 if on else PLAY_AMBIENT, 0.1)
 
 
 func _build_geometry() -> void:
@@ -406,20 +427,38 @@ func _build_geometry() -> void:
 	var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), _mat(theme["ceiling"], 0.9),
 		_ceiling_root, center3() + Vector3(0, WALL_H + 0.05, 0))
 	ceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shade := Cute.toon(theme["trim"].darkened(0.2), Color.WHITE, 0.0, 0.8)
-	var bulb := _glow(theme["light"], 3.0)
-	var shade_mesh := Cute.cyl(0.12, 0.28, 0.4)
+	# recessed ceiling panels (one MultiMesh) over fewer, stronger lights: pools of
+	# light with real darkness between them. Only a few key lights cast shadows.
+	var lamp_cells: Array = []
 	for c in floor_cells + carpet_cells:
-		if c.x % 4 == 2 and c.y % 3 == 1:
-			var lamp := Node3D.new()
-			lamp.position = c3(c, WALL_H)
-			_ceiling_root.add_child(lamp)
-			_add(Cute.cyl(0.012, 0.5), _mat(Color(0.1, 0.1, 0.1)), lamp, Vector3(0, -0.25, 0))
-			_add(shade_mesh, shade, lamp, Vector3(0, -0.6, 0))
-			_add(Cute.sphere(0.1), bulb, lamp, Vector3(0, -0.72, 0))
-			var l := _light(self, c3(c, WALL_H - 0.85), theme["light"], 1.6, 8.5)
-			l.omni_attenuation = 1.3
-			l.shadow_enabled = c.x % 8 == 2
+		if c.x % 6 == 3 and c.y % 4 == 1:
+			lamp_cells.append(c)
+	lamp_cells.sort_custom(func(a, b): return a.y * 1000 + a.x < b.y * 1000 + b.x)
+	var key := {}
+	if not lamp_cells.is_empty():
+		var n := mini(KEY_SHADOWS, lamp_cells.size())
+		for i in n:
+			key[lamp_cells[int((i + 0.5) * lamp_cells.size() / n)]] = true
+	var panel := MultiMesh.new()
+	panel.transform_format = MultiMesh.TRANSFORM_3D
+	panel.mesh = _box(Vector3(1.1, 0.04, 0.5))
+	panel.instance_count = lamp_cells.size()
+	for i in lamp_cells.size():
+		var c: Vector2i = lamp_cells[i]
+		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - 0.02)))
+		var l := _light(self, c3(c, WALL_H - 0.35), theme["light"], 3.2, 6.5)
+		l.omni_attenuation = 1.6
+		l.light_specular = 0.6
+		l.light_volumetric_fog_energy = 0.6
+		if key.has(c):
+			l.shadow_enabled = true
+			l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+			l.shadow_blur = 1.5
+	var pmi := MultiMeshInstance3D.new()
+	pmi.multimesh = panel
+	pmi.material_override = glow_mat(theme["light"], 1.6)
+	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ceiling_root.add_child(pmi)
 
 	if not chasm_cells.is_empty():
 		var pit_mat := _mat(Color(0.12, 0.12, 0.15), 0.9)
@@ -452,7 +491,7 @@ func _build_geometry() -> void:
 	for c in level.exit_cells:
 		_add(_box(Vector3(1.9, 0.04, 1.9)), _glow(Gfx.GOOD, 1.6), self, c3(c, 0.02))
 		_light(self, c3(c, 1.2), Gfx.GOOD, 2.5, 6.0)
-		var sign := _label("EXIT", 64, Color(0.6, 1.0, 0.7), self, c3(c, 2.1))
+		var sign := _label("EXIT", 64, Color(0.6, 1.0, 0.7), self, c3(c, 1.75))
 		sign.fixed_size = false
 		sign.pixel_size = 0.009
 
@@ -510,6 +549,7 @@ func _build_decor() -> void:
 				var node := Node3D.new()
 				node.position = c3(Vector2i(x, y)) + Vector3(d.x, 0, d.y) * 1.0
 				node.rotation.y = atan2(float(d.x), float(d.y))
+				node.scale = Vector3.ONE * PROP_K
 				add_child(node)
 				match kind:
 					"plant": _prop_plant(node, h)
@@ -532,34 +572,36 @@ func _build_decor() -> void:
 
 
 func _prop_plant(n: Node3D, h: int) -> void:
-	var pot := Cute.toon(Color(0.78, 0.42, 0.26), Color.WHITE, 0.0, 0.2)
-	var leaf := Cute.toon(Color(0.3, 0.68, 0.32).lerp(Color(0.5, 0.8, 0.3), (h % 7) / 7.0), Color.WHITE, 0.0, 0.3)
-	_add(Cute.cyl(0.2, 0.36, 0.15), pot, n, Vector3(0, 0.18, 0.28))
-	_add(Cute.sphere(0.25), leaf, n, Vector3(0, 0.6, 0.28))
-	_add(Cute.sphere(0.2), leaf, n, Vector3(0.12, 0.82, 0.25))
-	_add(Cute.sphere(0.18), leaf, n, Vector3(-0.12, 0.78, 0.3))
-	if h % 2 == 0:
-		_add(Cute.sphere(0.15), leaf, n, Vector3(0, 1.0, 0.28))
+	# tall planter with blade leaves (snake plant)
+	_add(Cute.cyl(0.17, 0.5, 0.14), Cute.pbr(Color(0.12, 0.12, 0.125), 0.55), n, Vector3(0, 0.25, 0.24))
+	_add(Cute.cyl(0.155, 0.02), Cute.pbr(Color(0.08, 0.065, 0.05), 0.95), n, Vector3(0, 0.49, 0.24))
+	var leaf := Cute.pbr(Color(0.18, 0.3, 0.17).lerp(Color(0.26, 0.34, 0.16), (h % 7) / 7.0), 0.6)
+	for i in 7:
+		var a := float(i) / 7.0 * TAU + h
+		var hgt := 0.55 + float((h + i * 37) % 5) * 0.07
+		var b := _add(_box(Vector3(0.05, hgt, 0.012)), leaf, n, Vector3(cos(a) * 0.05, 0.5 + hgt / 2.0, 0.24 + sin(a) * 0.05))
+		b.rotation = Vector3(sin(a) * 0.22, -a, cos(a) * 0.22)
 
 
 func _prop_painting(n: Node3D, h: int) -> void:
-	var frame := Cute.toon(theme["trim"], Color.WHITE, 0.0, 0.8)
+	# thin dark frame, muted abstract canvas (colour fields)
+	var frame := Cute.pbr(Color(0.06, 0.06, 0.065), 0.4, 0.3)
 	var w := 0.9 + (h % 3) * 0.2
-	_add(_box(Vector3(w + 0.14, 0.86, 0.06)), frame, n, Vector3(0, 1.75, 0.03))
-	var bg := Color.from_hsv((h % 100) / 100.0, 0.35, 0.95)
-	_add(_box(Vector3(w, 0.72, 0.02)), _mat(bg, 0.9), n, Vector3(0, 1.75, 0.065))
-	var a := Color.from_hsv(fmod((h % 100) / 100.0 + 0.45, 1.0), 0.7, 0.85)
-	var b := Color.from_hsv(fmod((h % 100) / 100.0 + 0.2, 1.0), 0.6, 0.7)
+	_add(_box(Vector3(w + 0.06, 0.8, 0.04)), frame, n, Vector3(0, 1.72, 0.02))
+	var hue := (h % 100) / 100.0
+	_add(_box(Vector3(w, 0.74, 0.02)), Cute.pbr(Color.from_hsv(hue, 0.12, 0.82), 0.9), n, Vector3(0, 1.72, 0.045))
+	var a := Color.from_hsv(fmod(hue + 0.5, 1.0), 0.35, 0.5)
+	var b := Color.from_hsv(fmod(hue + 0.08, 1.0), 0.25, 0.25)
 	match h % 3:
 		0:
-			_add(Cute.sphere(0.12), _mat(Color(1.0, 0.8, 0.3)), n, Vector3(w * 0.25, 1.9, 0.07), Vector3(1, 1, 0.15))
-			_add(Cute.sphere(0.4), _mat(b), n, Vector3(-w * 0.15, 1.42, 0.07), Vector3(1.2, 0.5, 0.05))
+			_add(_box(Vector3(w * 0.45, 0.5, 0.01)), Cute.pbr(a, 0.9), n, Vector3(-w * 0.18, 1.72, 0.058))
+			_add(_box(Vector3(w * 0.25, 0.25, 0.01)), Cute.pbr(b, 0.9), n, Vector3(w * 0.25, 1.6, 0.058))
 		1:
-			_add(Cute.sphere(0.15), _mat(Color(1.0, 0.82, 0.68)), n, Vector3(0, 1.85, 0.07), Vector3(1, 1.15, 0.1))
-			_add(Cute.sphere(0.25), _mat(a), n, Vector3(0, 1.45, 0.07), Vector3(1.1, 0.6, 0.05))
+			_add(_box(Vector3(w * 0.9, 0.12, 0.01)), Cute.pbr(a, 0.9), n, Vector3(0, 1.62, 0.058))
+			_add(_box(Vector3(w * 0.9, 0.05, 0.01)), Cute.pbr(b, 0.9), n, Vector3(0, 1.84, 0.058))
 		_:
-			_add(_box(Vector3(0.3, 0.3, 0.01)), _mat(a), n, Vector3(-0.15, 1.82, 0.078))
-			_add(Cute.sphere(0.13), _mat(b), n, Vector3(0.2, 1.62, 0.07), Vector3(1, 1, 0.1))
+			_add(Cute.cyl(0.2, 0.01), Cute.pbr(a, 0.9), n, Vector3(-w * 0.1, 1.74, 0.058)).rotation.x = PI / 2
+			_add(_box(Vector3(0.04, 0.6, 0.01)), Cute.pbr(b, 0.9), n, Vector3(w * 0.3, 1.72, 0.058))
 
 
 func _prop_sign(n: Node3D, text: String, h: int) -> void:
@@ -666,9 +708,11 @@ func _prop_gold(n: Node3D) -> void:
 
 
 func _prop_sconce(n: Node3D) -> void:
-	_add(Cute.cyl(0.08, 0.2, 0.14), Cute.toon(theme["trim"], Color.WHITE, 0.0, 0.8), n, Vector3(0.95, 2.15, 0.08))
-	_add(Cute.sphere(0.08), _glow(theme["light"], 3.0), n, Vector3(0.95, 2.3, 0.1))
-	_light(n, Vector3(0.95, 2.3, 0.3), theme["light"], 0.9, 4.0)
+	# slim wall washer
+	_add(_box(Vector3(0.36, 0.06, 0.08)), Cute.pbr(Color(0.08, 0.08, 0.09), 0.4, 0.6), n, Vector3(0.95, 2.25, 0.04))
+	_add(_box(Vector3(0.32, 0.015, 0.06)), glow_mat(theme["light"], 4.0), n, Vector3(0.95, 2.215, 0.05))
+	var l := _light(n, Vector3(0.95, 2.1, 0.3), theme["light"], 1.2, 3.5)
+	l.light_specular = 0.4
 
 
 # ---------------------------------------------------------------- gameplay objects
@@ -711,6 +755,7 @@ func _build_objects() -> void:
 	for b in level.buttons:
 		var root := Node3D.new()
 		root.position = c3(b["cell"])
+		root.scale = Vector3.ONE * PROP_K
 		add_child(root)
 		var col := _ch_color(b["ch"])
 		_add(Cute.cyl(0.26, 0.9, 0.34), Cute.toon(Color(0.9, 0.9, 0.93), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.45, 0))
@@ -725,6 +770,7 @@ func _build_objects() -> void:
 	for l in level.levers:
 		var root := Node3D.new()
 		root.position = c3(l["cell"])
+		root.scale = Vector3.ONE * PROP_K
 		add_child(root)
 		_add(_box(Vector3(0.7, 0.85, 0.4)), Cute.toon(Color(0.95, 0.75, 0.2), Color(0.12, 0.12, 0.12), 6.0, 0.4), root, Vector3(0, 0.43, 0))
 		var pivot := Node3D.new()
@@ -745,7 +791,7 @@ func _build_objects() -> void:
 		var lkd: Dictionary = lk
 		for side in [-1.0, 1.0]:
 			var off := Vector3(0, 0, 0.45 * side) if _horizontal(lk["cell"]) else Vector3(0.45 * side, 0, 0)
-			_hint(self, c3(lk["cell"], 2.3) + off, Gfx.GOLD, func():
+			_hint(self, c3(lk["cell"], 1.8) + off, Gfx.GOLD, func():
 				return "" if lkd["open"] else "NEEDS KEY")
 
 	for z in level.lasers:
@@ -884,6 +930,7 @@ func _make_item(kind: String) -> Node3D:
 func _make_safe(it: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.position = p3(it["start"])
+	root.scale = Vector3.ONE * 0.8
 	add_child(root)
 	var steel := Cute.toon(Color(0.42, 0.45, 0.52), Color.WHITE, 0.0, 0.85)
 	var dark := Cute.toon(Color(0.16, 0.17, 0.2), Color.WHITE, 0.0, 0.5)
@@ -912,6 +959,7 @@ func _make_safe(it: Dictionary) -> Dictionary:
 func _make_terminal(cell: Vector2i) -> void:
 	var root := Node3D.new()
 	root.position = p3(Level.center(cell))
+	root.scale = Vector3.ONE * 0.8
 	add_child(root)
 	var wood := Cute.toon(Color(0.36, 0.25, 0.18), Color.WHITE, 0.0, 0.6)
 	var dark := Cute.toon(Color(0.12, 0.13, 0.16), Color.WHITE, 0.0, 0.5)
@@ -940,22 +988,23 @@ func _make_guard() -> Dictionary:
 	var c := Cute.guard()
 	add_child(c["root"])
 	var spot := SpotLight3D.new()
-	spot.position = Vector3(0, 0, -0.2)
-	spot.rotation.x = deg_to_rad(-12)
+	spot.position = Vector3(0, 0, -0.31)
+	spot.rotation.x = deg_to_rad(-14)
+	spot.shadow_blur = 1.5
 	spot.light_color = Color(1.0, 0.93, 0.75)
 	spot.light_energy = 5.0
 	spot.shadow_enabled = true
 	spot.light_volumetric_fog_energy = 1.5
 	c["rhand"].add_child(spot)
 	c["spot"] = spot
-	c["sign"] = _label("", 90, Gfx.GOLD, c["root"], Vector3(0, 2.6, 0))
-	c["bubble"] = _label("", 34, Color(1, 1, 1), c["root"], Vector3(0, 2.25, 0))
+	c["sign"] = _label("", 80, Gfx.GOLD, c["root"], Vector3(0, 2.0, 0))
+	c["bubble"] = _label("", 26, Color(0.9, 0.92, 0.95), c["root"], Vector3(0, 1.75, 0))
 	return c
 
 
 func _make_camera(c: Dictionary) -> Dictionary:
 	var root := Node3D.new()
-	root.position = p3(c["pos"], 2.4)
+	root.position = p3(c["pos"], WALL_H - 0.4)
 	add_child(root)
 	_add(_box(Vector3(0.3, 0.3, 0.3)), Cute.toon(Color(0.3, 0.3, 0.35)), root, Vector3(0, 0.25, 0))
 	var head := Node3D.new()
@@ -984,10 +1033,11 @@ func _make_character(a: Actor) -> Dictionary:
 	c["actor"] = a
 	c["seed"] = float(hash(a.tag) % 100) * 0.13
 	if a.is_ghost:
-		_light(c["root"], Vector3(0, 0.7, 0), a.color.lerp(Gfx.GHOST_TINT, 0.4), 0.7, 2.5)
-	c["tag"] = _label(a.tag if a.is_ghost else "PLAYER " + a.player, 30,
+		for m in c["root"].find_children("*", "MeshInstance3D", true, false):
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c["tag"] = _label(a.tag if a.is_ghost else "PLAYER " + a.player, 26,
 		a.color.lerp(Color.WHITE, 0.3) if a.is_ghost else a.color, c["root"], Vector3(0, 1.6, 0))
-	c["alert"] = _label("!", 90, Gfx.DANGER, c["root"], Vector3(0, 2.0, 0))
+	c["alert"] = _label("!", 80, Gfx.DANGER, c["root"], Vector3(0, 1.8, 0))
 	c["alert"].visible = false
 	return c
 
@@ -1065,7 +1115,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 				node.visible = false     # worn as a bag on the back
 				continue
 			var cp := render_pos(carrier)
-			node.position = p3(cp, 0.75) + Vector3(carrier.facing.x, 0, carrier.facing.y) * 0.5
+			node.position = p3(cp, 0.62) + Vector3(carrier.facing.x, 0, carrier.facing.y) * 0.48
 			spin.rotation.y = yaw_of(carrier.facing)
 		else:
 			var flying: bool = it["fly"] > 0.0
@@ -1162,13 +1212,14 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		node.position = p3(render_pos(a))
 		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
-		Cute.animate_thief(c, delta, _t, a.walking and playing, a.alert or a.cuffed, loot)
+		Cute.animate_thief(c, delta, _t, a.walking and playing, a.alert or a.cuffed, loot,
+			a.held != null and not loot, a.cuffed, a == focus_actor)
 		c["alert"].visible = a.alert or a.cuffed
-		c["alert"].text = "HELP!" if a.cuffed else "!"
-		c["alert"].font_size = 40 if a.cuffed else 90
-		c["alert"].position.y = 1.7 if a.cuffed else 2.0
+		c["alert"].text = "HELP" if a.cuffed else "!"
+		c["alert"].font_size = 40 if a.cuffed else 80
+		c["alert"].position.y = 1.6 if a.cuffed else 1.8
 		if a.cuffed and not c.has("cuffs"):
-			var cuffs := _add(Cute.torus(0.06, 0.1), _mat(Color(0.8, 0.82, 0.9), 0.3, 0.9), c["pivot"], Vector3(0, 0.95, 0.15))
+			var cuffs := _add(Cute.torus(0.045, 0.075), Cute.pbr(Color(0.75, 0.77, 0.8), 0.25, 1.0), c["pivot"], Vector3(0, 0.5, 0.4))
 			cuffs.rotation.x = PI / 2
 			c["cuffs"] = cuffs
 		if c.has("cuffs"):
@@ -1181,6 +1232,9 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 
 
 func _update_fans() -> void:
+	if level.tick == _fan_tick:
+		return      # the cones only change when the simulation steps
+	_fan_tick = level.tick
 	_fan_mesh.clear_surfaces()
 	var cones: Array = []
 	for g in level.guards:
@@ -1238,7 +1292,7 @@ func rebuild_paths(recordings: Array) -> void:
 	for c in _paths_root.get_children():
 		c.free()
 	var counts := {"A": 0, "B": 0}
-	var dot := Cute.cyl(0.08, 0.01)
+	var dot := Cute.cyl(0.045, 0.01)
 	for rec in recordings:
 		counts[rec["player"]] += 1
 		var name := "%s%d" % [rec["player"], counts[rec["player"]]]
@@ -1260,7 +1314,7 @@ func rebuild_paths(recordings: Array) -> void:
 			mm.set_instance_transform(i, Transform3D(Basis(), p3(picks[i], 0.015)))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _glow(col, 1.6)
+		mmi.material_override = _glow(col, 0.9)
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_paths_root.add_child(mmi)
 		for m in rec["marks"]:

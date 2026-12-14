@@ -94,18 +94,28 @@ func _expect(name: String, level_idx: int, n_players: int, loops: Array, want: S
 
 
 ## Bot input: looks east (yaw 0) so forward = +x and strafe-right = +y on the map.
+## Bots sprint unless the plan says {"walk": true}, and brake early so momentum
+## doesn't carry them past a waypoint.
 func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
+	var run: bool = not st.get("walk", false)
 	var input: int = Actor.encode(0, 0, 0, false, false, false)
 	if st["step"] >= plan.size():
 		return input
 	var s = plan[st["step"]]
 	if s is Vector2i:
 		var d: Vector2 = Vector2(s) * 32.0 + Vector2(16, 16) - a.position
-		var dx := 0 if absf(d.x) < 1.2 else int(signf(d.x))
-		var dy := 0 if absf(d.y) < 1.2 else int(signf(d.y))
-		if dx == 0 and dy == 0:
+		var brake := Actor.RUN / Actor.STOP_TICKS
+		var bx := a.vel.x * a.vel.x / (2.0 * brake) + absf(a.vel.x)
+		var by := a.vel.y * a.vel.y / (2.0 * brake) + absf(a.vel.y)
+		var dx := 0 if absf(d.x) < maxf(1.5, bx) else int(signf(d.x))
+		var dy := 0 if absf(d.y) < maxf(1.5, by) else int(signf(d.y))
+		if absf(d.x) < 2.5 and absf(d.y) < 2.5:
 			st["step"] += 1
-		input = Actor.encode(dx, dy, 0, false, false, false)
+		input = Actor.encode(dx, dy, 0, false, false, false, run and (dx != 0 or dy != 0))
+	elif s.has("walk"):
+		st["walk"] = s["walk"]
+		st["step"] += 1
+		return bot_frame(plan, st, a)
 	elif s.has("crack"):
 		input = Actor.encode(0, 0, 0, false, false, false) | Actor.CRACK
 		st["step"] += 1
@@ -122,25 +132,49 @@ func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	return input
 
 
-## Carrying a gold bar should slow you to 55% speed.
+## Walking takes a few ticks to reach full speed; carrying a gold bar should then
+## slow you to 55% speed. Sprinting is 1.5x walking.
 func _check_weight() -> void:
 	game.set_players(1)
 	game.load_level(0)
 	game.start_turn()
 	var a: Actor = game.lives[0]
-	var x0 := a.position.x
-	game.sim_tick([Actor.encode(1, 0, 0, false, false, false)])
-	var free := a.position.x - x0
-	a.held = {"kind": "gold"}
-	x0 = a.position.x
-	game.sim_tick([Actor.encode(1, 0, 0, false, false, false)])
-	var loaded := a.position.x - x0
+	var speeds: Array = []
+	for cfg in [[false, null], [false, {"kind": "gold"}], [true, null]]:
+		a.position = Level.center(Vector2i(10, 9))
+		a.vel = Vector2.ZERO
+		a.held = cfg[1]
+		for i in 15:
+			game.sim_tick([Actor.encode(1, 0, 0, false, false, false, cfg[0])])
+		var x0 := a.position.x
+		game.sim_tick([Actor.encode(1, 0, 0, false, false, false, cfg[0])])
+		speeds.append(a.position.x - x0)
 	a.held = null
-	if absf(loaded / free - 0.55) < 0.05:
-		print("PASS  heavy gold bar slows you down  (%.2f px/tick -> %.2f)" % [free, loaded])
-	else:
-		failures += 1
-		print("FAIL  heavy gold bar: speed %.2f -> %.2f" % [free, loaded])
+	var free: float = speeds[0]
+	var loaded: float = speeds[1]
+	_ok("heavy gold bar slows you down", absf(loaded / free - 0.55) < 0.05, "(%.2f px/tick -> %.2f)" % [free, loaded])
+	_ok("walk is 4 m/s, sprint is 6 m/s", absf(free * 60.0 / 16.0 - 4.0) < 0.05 and absf(speeds[2] * 60.0 / 16.0 - 6.0) < 0.05,
+		"(%.2f, %.2f m/s)" % [free * 60.0 / 16.0, speeds[2] * 60.0 / 16.0])
+	# acceleration: full speed in ~0.1 s, stop in under 0.1 s
+	a.position = Level.center(Vector2i(10, 9))
+	a.vel = Vector2.ZERO
+	var ticks_to_full := 0
+	while a.vel.length() < Actor.WALK - 0.001 and ticks_to_full < 60:
+		game.sim_tick([Actor.encode(1, 0, 0, false, false, false)])
+		ticks_to_full += 1
+	var ticks_to_stop := 0
+	while a.walking and ticks_to_stop < 60:
+		game.sim_tick([Actor.NEUTRAL])
+		ticks_to_stop += 1
+	_ok("acceleration is quick but not instant", ticks_to_full >= 3 and ticks_to_full <= 8 and ticks_to_stop <= 6,
+		"(%d ticks to full speed, %d to stop)" % [ticks_to_full, ticks_to_stop])
+	# corner nudge: walking into a 1-tile doorway 14 px off-centre slides you through instead of snagging
+	a.position = Level.center(Vector2i(28, 13)) + Vector2(14, 0)
+	a.vel = Vector2.ZERO
+	for i in 60:
+		game.sim_tick([Actor.encode(1, 0, Actor.yaw_to_q(-PI / 2), false, false, false)])
+	_ok("corner nudge slides you through an off-centre doorway", a.position.y < Level.center(Vector2i(28, 12)).y - 16.0,
+		"(ended at %s)" % str(Level.cell_of(a.position)))
 
 
 func _ok(name: String, cond: bool, info := "") -> void:

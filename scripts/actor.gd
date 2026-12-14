@@ -5,21 +5,30 @@ extends Node2D
 ## deterministic, a ghost repeats its run exactly, unless the world is different
 ## this time (a door closed, the key is gone...). That difference is the game.
 
-const SPEED := 1.6     # pixels per tick (60 ticks/s). 32 px = 1 tile = 2 m -> 6 m/s
-const HALF := 9.0      # half size of the collision box
+# Movement is integrated in fixed 1/60 s ticks with velocities quantised to 1/256 px,
+# so it stays bit-identical on every PC (lockstep) and when a ghost replays it.
+const WALK := 16.0 / 15.0  # pixels per tick: 64 px/s, 32 px = 1 tile = 2 m -> 4.0 m/s
+const RUN := 1.6           # sprint: 6.0 m/s, but guards hear you (see Level.NOISE_RANGE)
+const ACCEL_TICKS := 6.0   # standstill -> full speed in 0.10 s
+const STOP_TICKS := 4.0    # full sprint -> standstill in ~0.07 s
+const VEL_Q := 256.0       # velocity quantum (1/256 px per tick)
+const HALF := 5.6          # half size of the collision box: 11.2 px = 0.7 m
+const NUDGE := 7           # corner forgiveness: slide around corners clipped by up to 7 px
 const RADIUS := 11.0
 const YAW_STEPS := 1024
+const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1/3, 2/3, full)
 
 # One frame of input packed into an int:
 #   bits 0-9   yaw (where you look, 1024 steps)
-#   bits 10-11 forward/back + 1      bits 12-13 strafe + 1
-#   bit 14 interact   bit 15 throw   bit 16 ping
-const INTERACT := 1 << 14
-const THROW := 1 << 15
-const PING := 1 << 16
-const CRACK := 1 << 17     # lock-picking puzzle solved this frame
-const END := 1 << 18       # "end the loop now" vote (never replayed by ghosts)
-const NEUTRAL := (1 << 10) | (1 << 12)   # standing still, looking east (0 would mean "walk back-left")
+#   bits 10-12 forward/back + 3      bits 13-15 strafe + 3   (each -3..3)
+#   bit 16 interact   bit 17 throw   bit 18 ping   bit 19 crack   bit 20 end   bit 21 sprint
+const INTERACT := 1 << 16
+const THROW := 1 << 17
+const PING := 1 << 18
+const CRACK := 1 << 19     # lock-picking puzzle solved this frame
+const END := 1 << 20       # "end the loop now" vote (never replayed by ghosts)
+const SPRINT := 1 << 21    # hold to run
+const NEUTRAL := (AXIS << 10) | (AXIS << 13)   # standing still, looking east (0 would mean "walk back-left")
 
 var player := "A"
 var tag := "A"
@@ -33,6 +42,8 @@ var prev_position := Vector2.ZERO   # position at the previous tick (for smooth 
 var walking := false
 var cuffed := false                 # caught: can't move or act until a crewmate frees you
 var push := Vector2.ZERO            # shove impulse (px per tick), fades out
+var vel := Vector2.ZERO             # current walking velocity (px per tick, quantised)
+var sprinting := false              # running this tick: louder, guards nearby hear it
 var frame_i := 0                    # ghosts: next recorded frame to replay
 var shove_cd := 0                   # ticks until you can shove again
 
@@ -54,35 +65,65 @@ static func q_to_yaw(q: int) -> float:
 	return q * TAU / YAW_STEPS
 
 
-static func encode(fwd: int, strafe: int, yaw_q: int, interact: bool, throw: bool, ping: bool) -> int:
-	return (yaw_q & 1023) | ((fwd + 1) << 10) | ((strafe + 1) << 12) | (INTERACT if interact else 0) \
-		| (THROW if throw else 0) | (PING if ping else 0)
+static func encode(fwd: int, strafe: int, yaw_q: int, interact: bool, throw: bool, ping: bool, sprint := false) -> int:
+	return encode_axes(fwd * AXIS, strafe * AXIS, yaw_q, interact, throw, ping, sprint)
 
 
-## Apply the movement part of an input frame (yaw + WASD relative to yaw).
+## Like encode() but with analog axes already quantised to -AXIS..AXIS.
+static func encode_axes(fwd_q: int, strafe_q: int, yaw_q: int, interact: bool, throw: bool, ping: bool, sprint := false) -> int:
+	return (yaw_q & 1023) | ((clampi(fwd_q, -AXIS, AXIS) + AXIS) << 10) | ((clampi(strafe_q, -AXIS, AXIS) + AXIS) << 13) \
+		| (INTERACT if interact else 0) | (THROW if throw else 0) | (PING if ping else 0) | (SPRINT if sprint else 0)
+
+
+static func _q(v: Vector2) -> Vector2:
+	return Vector2(roundf(v.x * VEL_Q), roundf(v.y * VEL_Q)) / VEL_Q
+
+
+## Apply the movement part of an input frame (yaw + stick/WASD relative to yaw).
+## Accelerates towards the wished velocity, so starts and stops are quick but not instant.
 func apply_move(f: int) -> void:
 	prev_position = position
+	sprinting = false
 	if shove_cd > 0:
 		shove_cd -= 1
 	if push.length() > 0.05:
 		var p := push
 		push *= 0.84
-		_move_axis(Vector2(p.x, 0))
-		_move_axis(Vector2(0, p.y))
+		vel = Vector2.ZERO
+		_move_axis(Vector2(p.x, 0), false)
+		_move_axis(Vector2(0, p.y), false)
 		walking = true
 		return
 	push = Vector2.ZERO
 	if cuffed:
+		vel = Vector2.ZERO
 		walking = false
 		return
 	facing = Vector2.from_angle(q_to_yaw(f & 1023))
-	var fwd := ((f >> 10) & 3) - 1
-	var strafe := ((f >> 12) & 3) - 1
-	walking = fwd != 0 or strafe != 0
-	if not walking:
-		return
+	var fwd := ((f >> 10) & 7) - AXIS
+	var strafe := ((f >> 13) & 7) - AXIS
 	var right := facing.rotated(PI / 2.0)
-	move_world((facing * fwd + right * strafe).normalized())
+	var wish := facing * fwd + right * strafe
+	var target := Vector2.ZERO
+	var top := WALK
+	if fwd != 0 or strafe != 0:
+		var mag := minf(wish.length() / AXIS, 1.0)
+		if (f & SPRINT) and mag > 0.9:
+			top = RUN
+		target = wish.normalized() * mag * top * level.speed_mult(self)
+	var slowing := target.length_squared() < vel.length_squared() - 0.0001 or target.dot(vel) < 0.0
+	var step := RUN / STOP_TICKS if slowing else top / ACCEL_TICKS
+	vel = _q(vel.move_toward(target, step))
+	walking = vel.length_squared() > 0.0025
+	if not walking:
+		vel = Vector2.ZERO
+		return
+	sprinting = vel.length() > WALK * 1.05
+	if not _move_axis(Vector2(vel.x, 0), absf(vel.y) < 0.2):
+		vel.x = 0.0
+	if not _move_axis(Vector2(0, vel.y), absf(vel.x) < 0.2):
+		vel.y = 0.0
+	mark_walking()
 
 
 func _ready() -> void:
@@ -102,13 +143,6 @@ func overlaps_cell(c: Vector2i) -> bool:
 	return rect_at(position).intersects(Rect2(Vector2(c) * Level.TILE, Vector2(Level.TILE, Level.TILE)))
 
 
-func move_world(dir: Vector2) -> void:
-	var v := dir * SPEED * level.speed_mult(self)
-	_move_axis(Vector2(v.x, 0))
-	_move_axis(Vector2(0, v.y))
-	mark_walking()
-
-
 func mark_walking() -> void:
 	_walk_until = Gfx.now() + 0.09
 	_move_count += 1
@@ -118,102 +152,71 @@ func mark_walking() -> void:
 			trail.pop_front()
 
 
-func _move_axis(d: Vector2) -> void:
+## Moves along one axis in 1 px sub-steps. Returns false if a wall stopped it.
+## With nudge on, clipping a corner by a few pixels slides you around it instead.
+func _move_axis(d: Vector2, nudge := true) -> bool:
 	var dist := d.length()
 	if dist == 0.0:
-		return
+		return true
 	var step := d / dist
 	var moved := 0.0
 	while moved < dist:
 		var s := minf(1.0, dist - moved)
 		var np := position + step * s
 		if level.blocks_actor(rect_at(np)):
-			return
-		position = np
+			if not nudge or not _nudge(step):
+				return false
+		else:
+			position = np
 		moved += s
+	return true
+
+
+## Blocked moving along `step`: if a gap opens within NUDGE px to either side,
+## slide 1 px towards it (nearest gap first, then the lower sign: deterministic).
+func _nudge(step: Vector2) -> bool:
+	var perp := Vector2(absf(step.y), absf(step.x))
+	for o in range(1, NUDGE + 1):
+		for sg in [-1.0, 1.0]:
+			if not level.blocks_actor(rect_at(position + perp * (o * sg) + step)):
+				var np: Vector2 = position + perp * sg
+				if level.blocks_actor(rect_at(np)):
+					continue
+				position = np
+				return true
+	return false
 
 
 # ---------------------------------------------------------------- drawing
+# Minimap marker only. Redrawn by the game at the minimap rate (~20 Hz), not every frame.
 
 func _process(delta: float) -> void:
 	if Gfx.now() < _walk_until:
 		_walk_phase += delta * 16.0
 	elif trail.size() > 0 and Engine.get_process_frames() % 6 == 0:
 		trail.pop_front()
-	queue_redraw()
 
 
 func _draw() -> void:
-	var t := Gfx.now()
-	var walking := t < _walk_until
-	var pop := clampf((t - _born) * 5.0, 0.0, 1.0)
-	var s := 1.0 + 0.25 * sin(pop * PI) if pop < 1.0 else 1.0
 	var base := color
-	var a := 1.0
 	if is_ghost:
-		base = color.lerp(Gfx.GHOST_TINT, 0.3)
-		a = 0.52 + 0.08 * sin(t * 7.0 + _seed)
-
-	# afterimage trail (ghosts)
-	if is_ghost:
+		base = color.lerp(Gfx.GHOST_TINT, 0.35)
 		for i in trail.size():
 			var k := float(i + 1) / (trail.size() + 1)
-			draw_circle((trail[i] as Vector2) - position + Vector2(0, -2), 4.0 + 5.0 * k, Color(base, 0.10 * k))
-
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
-	var bob := absf(sin(_walk_phase)) * 1.6 if walking else 0.0
-	var stride := sin(_walk_phase) * 2.8 if walking else 0.0
-
-	# shadow
-	Gfx.ellipse(self, Vector2(0, 10), Vector2(10, 3.6), Color(0, 0, 0, 0.38 * (0.5 if is_ghost else 1.0)))
-	# feet
-	var foot := base.darkened(0.6)
-	var side := Vector2(-facing.y, facing.x) if facing.length() > 0 else Vector2.RIGHT
-	draw_circle(Vector2(0, 8) + side * 4.0 + facing * stride, 2.8, Color(foot, a))
-	draw_circle(Vector2(0, 8) - side * 4.0 - facing * stride, 2.8, Color(foot, a))
-	# body / cloak
-	draw_circle(Vector2(0, 2 - bob), 9.0, Color(base.darkened(0.25), a))
-	draw_circle(Vector2(0, 1 - bob), 8.0, Color(base.darkened(0.1), a))
-	# head (hood)
-	var head := Vector2(0, -6 - bob)
-	draw_circle(head, 8.2, Color(base, a))
-	if facing.y > -0.55:
-		# mask band + eyes looking where we walk
-		var look := Vector2(facing.x * 2.6, maxf(facing.y, 0.0) * 1.2)
-		var band := Rect2(head + Vector2(-7.2 + look.x * 0.4, -3.2), Vector2(14.4, 5.4))
-		draw_rect(band, Color(0.07, 0.07, 0.11, a))
-		var blink := fmod(t + _seed * 0.37, 3.7) < 0.12
-		var eye_h := 0.5 if blink else 1.8
-		for ex in [-3.0, 3.0]:
-			Gfx.ellipse(self, head + look + Vector2(ex, -0.5), Vector2(1.7, eye_h), Color(1, 1, 1, a), 10)
-	else:
-		draw_circle(head + Vector2(0, 2.5), 2.2, Color(base.darkened(0.35), a))
-	draw_circle(head + Vector2(-3, -3.5), 2.4, Color(1, 1, 1, 0.28 * a))
-
-	# ghost scanlines
+			draw_circle((trail[i] as Vector2) - position, 2.0 + 3.0 * k, Color(base, 0.12 * k))
+	var dir := facing if facing.length() > 0.0 else Vector2.RIGHT
+	var side := dir.orthogonal()
+	# heading wedge + body dot (ghosts: hollow ring)
+	draw_colored_polygon(PackedVector2Array([dir * 15.0, side * 6.0 + dir * 3.0, -side * 6.0 + dir * 3.0]),
+		Color(base, 0.55 if is_ghost else 0.9))
 	if is_ghost:
-		var off := fmod(t * 14.0, 6.0)
-		for i in 4:
-			var yy := -14.0 + i * 6.0 + off
-			draw_line(Vector2(-8, yy), Vector2(8, yy), Color(1, 1, 1, 0.12), 1.0)
-
-	# held item above the head
+		draw_arc(Vector2.ZERO, 7.0, 0, TAU, 20, Color(base, 0.85), 2.5)
+	else:
+		draw_circle(Vector2.ZERO, 8.0, Color(0.02, 0.02, 0.03, 0.8))
+		draw_circle(Vector2.ZERO, 6.5, base)
 	if held != null:
-		Gfx.draw_item(self, Vector2(0, -25 - bob), held["kind"], t)
-
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# name tag
-	var tag_y := -40.0 if held != null else -28.0
+		draw_circle(Vector2(8, -8), 3.5, Gfx.GOLD)
+	if alert or cuffed:
+		draw_arc(Vector2.ZERO, 12.0, 0, TAU, 24, Gfx.DANGER, 2.5)
 	if is_ghost:
-		Gfx.pill(self, Vector2(0, tag_y), tag, 11, Color(0, 0, 0, 0.45), Color(base, 0.9), 5)
-	else:
-		Gfx.pill(self, Vector2(0, tag_y), "YOU  " + player, 11, Color(color, 0.95), Color(0.06, 0.06, 0.1), 6)
-		var y := tag_y - 13.0 - absf(sin(t * 4.0)) * 3.0
-		draw_colored_polygon(PackedVector2Array([Vector2(-5, y - 5), Vector2(5, y - 5), Vector2(0, y + 1)]), color)
-
-	if alert:
-		var p := Vector2(0, tag_y - 24)
-		var pulse := 1.0 + 0.15 * sin(t * 20.0)
-		draw_circle(p, 11 * pulse, Gfx.DANGER)
-		Gfx.text_c(self, Gfx.bold(), p + Vector2(0, 1), "!", 18, Color.WHITE)
+		Gfx.text_c(self, Gfx.bold(), Vector2(0, -18), tag, 14, Color(base, 0.9))

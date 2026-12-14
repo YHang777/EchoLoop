@@ -14,8 +14,10 @@ var arms_built := false
 var actor: Actor
 var yaw := 0.0
 var pitch := -0.08
-var bob := 0.0
-var step_t := 0.0
+var bob := 0.0          # walk cycle phase (radians; one footstep per PI), driven by distance walked
+var bob_amp := 0.0      # 0 standing .. 1 walking (eases over 0.15 s)
+var tp_dist := 2.2      # third-person camera distance (smoothed)
+var use_at := -10.0     # visual only: when this player last pressed use / throw / a lock pin (hand reach)
 var cam_xform := Transform3D()
 var rect := Rect2(0, 0, 1152, 648)   # where it is drawn, in HUD coordinates
 var active := false
