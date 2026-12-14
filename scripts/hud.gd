@@ -205,18 +205,42 @@ func _draw_crew_row(p: Vector2) -> float:
 
 ## "End loop" vote during a loop: how many live players pressed Enter.
 func _draw_vote(t: float) -> void:
-	var voters: Array = game.voters()
-	if voters.is_empty() or game.lives.size() < 2 and game.votes_done() == 0:
+	if not _vote_shown():
 		return
+	var voters: Array = game.voters()
 	var me: int = game.players.find(Gfx.SEATS[game.net.local_idx])
 	var mine: bool = me >= 0 and me < game.done.size() and game.done[me]
 	var txt := "DONE %d/%d" % [game.votes_done(), voters.size()]
 	txt += "  ·  ENTER " + ("not done" if mine else "I'm done")
-	Gfx.pill(ci, Vector2(W / 2.0, 604), txt, 11, Color(0, 0, 0, 0.5), Gfx.GOOD if mine else Gfx.TEXT_DIM, 8)
+	Gfx.pill(ci, Vector2(W / 2.0, _bottom_y("vote")), txt, 11, Color(0, 0, 0, 0.5), Gfx.GOOD if mine else Gfx.TEXT_DIM, 8)
 	if game.net.active and Time.get_ticks_msec() - game.net.last_bundle_ms > 1000:
 		var who: Array = game.net.waiting_for()
 		var msg := "Waiting for %s..." % ", ".join(who) if not who.is_empty() else "Waiting for the host..."
 		Gfx.pill(ci, Vector2(W / 2.0, 140), msg, 13, Color(0, 0, 0, 0.6), Gfx.GOLD, 9)
+
+
+func _vote_shown() -> bool:
+	var voters: Array = game.voters()
+	return not (voters.is_empty() or game.lives.size() < 2 and game.votes_done() == 0)
+
+
+## First-loop controls hint opacity (fades out after ~12 s).
+func _hints_k() -> float:
+	var show := 1.0 if game.loop_no == 1 else 0.0
+	return show * clampf((14.0 * 60.0 - game.tick) / 120.0, 0.0, 1.0)
+
+
+## The bottom HUD stacks upward from the timeline without overlaps:
+## timeline (616) < controls hint bar (576..600) < "DONE" vote pill < "Carrying" pill.
+## Returns the centre y of the pill `what` ("vote" or "carry").
+func _bottom_y(what: String) -> float:
+	var top := 576.0 if _hints_k() > 0.0 else 612.0
+	var vote_y := top - 17.0
+	if what == "vote":
+		return vote_y
+	if game.state_name() == "PLAYING" and _vote_shown():
+		top = vote_y - 15.0
+	return minf(556.0, top - 20.0)
 
 
 ## Bonus valuables carried out + coins (the main loot is added when you escape).
@@ -482,11 +506,10 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		if wt < 0.99:
 			txt += "  ·  %d%% slower" % roundi((1.0 - wt) * 100.0)
 		txt += "  ·  F throw"
-		Gfx.pill(ci, Vector2(c.x, r.end.y - 92), txt, 12, Color(0.05, 0.05, 0.06, 0.75), Gfx.GOLD if wt > 0.7 else Color(1.0, 0.62, 0.3), 9)
+		Gfx.pill(ci, Vector2(c.x, _bottom_y("carry")), txt, 12, Color(0.05, 0.05, 0.06, 0.75), Gfx.GOLD if wt > 0.7 else Color(1.0, 0.62, 0.3), 9)
 
 	# controls: only during the first loop, fading out after ~12 s
-	var show := 1.0 if game.loop_no == 1 else 0.0
-	show *= clampf((14.0 * 60.0 - game.tick) / 120.0, 0.0, 1.0)
+	var show := _hints_k()
 	if show <= 0.0:
 		return
 	var keys: Array = [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use (hold)"], ["F", "throw / shove"], ["Q", "ping"],

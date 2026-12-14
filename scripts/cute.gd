@@ -12,7 +12,7 @@ extends RefCounted
 ##   ghost - the same thief, washed out, self-lit and wrapped in a hologram shell
 ## Models are built in the first edition's units and scaled up uniformly (THIEF_SCALE /
 ## GUARD_SCALE) to sit in the adult-scale world seen from the 1.62 m first-person eye.
-## First-person mittens: fp_arm().
+## First-person view: fp_mitt() floating mittens and an fp_belly() body hint.
 ##
 ## Meshes and materials are cached and shared (one per parameter set); tiny parts get
 ## fewer segments. Props use plain PBR via pbr() / toon().
@@ -479,25 +479,39 @@ static func guard() -> Dictionary:
 		"rhand": rhand, "lhand": lhand, "radio": radio, "donut": radio, "phase": 0.0}
 
 
-## First-person mitten (same satin as the crew): a short striped cuff in the player's
-## colour with a ribbed edge, a soft rounded mitten with a distinct thumb, pointing +Y.
-## A lock pick ("pick") is hidden in it for the lock-picking pose.
-static func fp_arm(col: Color, side: float) -> Node3D:
-	var arm := Node3D.new()
-	var lift := 0.1
-	var sleeve := satin(col, 0.55, CREAM, 24.0, 0.0, lift, 0.4)
-	var rib := satin(col.darkened(0.18), 0.75, col.darkened(0.32), 0.0, 40.0, lift, 0.3)
-	var mitt := satin(Color(0.97, 0.96, 0.94), 0.5, Color.WHITE, 0.0, 0.0, lift, 0.35)
-	_mi(capsule(0.043, 0.13), sleeve, arm, Vector3(0, -0.085, 0.0))
-	_mi(torus(0.03, 0.05), rib, arm, Vector3(0, -0.035, 0))
-	_mi(csphere(0.046), mitt, arm, Vector3(0, 0.03, 0), Vector3(1.0, 1.28, 0.78))
-	_mi(csphere(0.024), mitt, arm, Vector3(-0.044 * side, 0.01, -0.012), Vector3(1, 1.4, 1), Vector3(0, 0, 0.6 * side))
-	var pick := _joint(arm, Vector3(-0.01 * side, 0.07, -0.03))
+## First-person floating mitten: exactly the crew's third-person mitten (same mesh,
+## proportions and thumb), no arm. `side` -1 left / +1 right; the thumb points inward,
+## as on the figure. Built at model scale: the caller scales it down to FP_MITT_SCALE.
+## Children: "squash" (scaled for squash & stretch) holding the mitten, and "pick", a
+## small lock pick (hidden) for the lock-picking pose. A little extra self-light keeps
+## it readable in dark rooms.
+static func fp_mitt(col: Color, side: float) -> Node3D:
+	var root := Node3D.new()
+	var sq := _joint(root, Vector3.ZERO)
+	sq.name = "squash"
+	var mitt := satin(Color(0.97, 0.96, 0.94), 0.5, Color.WHITE, 0.0, 0.0, 0.09, 0.45)
+	_mi(csphere(0.095), mitt, sq, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
+	_mi(csphere(0.042), mitt, sq, Vector3(-0.05 * side, 0.035, -0.06), Vector3(1, 1.2, 1))
+	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))
 	pick.name = "pick"
-	_mi(cyl(0.005, 0.15), satin(Color(0.86, 0.88, 0.92), 0.18, Color.WHITE, 0.0, 0.0, 0.35, 0.4, 0.9), pick, Vector3(0, 0.075, 0))
-	_mi(cyl(0.013, 0.045), satin(col.darkened(0.2), 0.5, Color.WHITE, 0.0, 0.0, lift), pick, Vector3(0, -0.005, 0))
+	pick.rotation = Vector3(-PI / 2 + 0.7, 0.0, 0.5 * side)
+	_mi(cyl(0.014, 0.42), satin(Color(0.86, 0.88, 0.92), 0.18, Color.WHITE, 0.0, 0.0, 0.35, 0.4, 0.9), pick, Vector3(0, 0.23, 0))
+	_mi(csphere(0.022), satin(Color(0.86, 0.88, 0.92), 0.18, Color.WHITE, 0.0, 0.0, 0.35, 0.4, 0.9), pick, Vector3(0.012 * side, 0.44, 0))
+	_mi(cyl(0.028, 0.08), satin(col.darkened(0.1), 0.5, Color.WHITE, 0.0, 0.0, 0.1), pick, Vector3(0, 0.0, 0))
+	_mi(csphere(0.03), satin(col.darkened(0.1), 0.5, Color.WHITE, 0.0, 0.0, 0.1), pick, Vector3(0, -0.04, 0))
 	pick.visible = false
-	return arm
+	return root
+
+
+## First-person hint of your own round striped body along the bottom of the screen
+## (the same striped satin as the figure's egg body). Built at model scale.
+static func fp_belly(col: Color) -> Node3D:
+	var root := Node3D.new()
+	var m := _thief_palette(col, false)
+	var sq := _joint(root, Vector3.ZERO)
+	sq.name = "squash"
+	_mi(csphere(0.42), m["body"], sq, Vector3.ZERO, Vector3(1.0, 1.12, 0.95))
+	return root
 
 
 # ---------------------------------------------------------------- animation (visual only)

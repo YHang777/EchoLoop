@@ -831,6 +831,9 @@ func _apply(a: Actor, f: int) -> void:
 		for v in views:
 			if v.actor == a:
 				v.use_at = Gfx.now()    # visual only: the first-person hand reaches out
+				if f & Actor.THROW and a.held != null:
+					v.throw_at = v.use_at
+					v.throw_kind = a.held["kind"]
 	var did := ""
 	if f & Actor.INTERACT:
 		did = level.interact(a)
@@ -1299,85 +1302,168 @@ func _update_cameras(delta: float) -> void:
 		v.cam.cull_mask = mask
 
 
+const FP_MITT_SCALE := 0.3    # the figure's mitten, shrunk to sit ~0.4 m from the eye
+const FP_BELLY_SCALE := 0.62
+
+
+## First-person view of your own figure: the crew's two floating round mittens (no arms)
+## beside a hint of the round striped belly along the bottom edge. Same hop / squash
+## language as the third-person animation, synced to the footsteps (v.bob).
 func _update_fp_arms(v: PlayerView) -> void:
 	var show := state == State.PLAYING and v.actor != null and v.active and not third_person and not v.actor.cuffed
 	v.arms.visible = show
 	if not show:
 		return
+	var col: Color = Gfx.PLAYER[v.player]
 	if not v.arms_built:
-		# the crew's floating mittens: striped cuff in the player colour + white mitten
-		for side in [-1.0, 1.0]:
-			var arm := Cute.fp_arm(Gfx.PLAYER[v.player], side)
-			arm.name = "L" if side < 0 else "R"
-			v.arms.add_child(arm)
-			Heist3D.set_layers(arm, L_ARMS[v.player])
-			for m in arm.find_children("*", "MeshInstance3D", true, false):
-				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for side: float in [-1.0, 1.0]:
+			var m := Cute.fp_mitt(col, side)
+			m.name = "L" if side < 0 else "R"
+			m.scale = Vector3.ONE * FP_MITT_SCALE
+			v.arms.add_child(m)
+		var belly := Cute.fp_belly(col)
+		belly.name = "belly"
+		belly.scale = Vector3(1.5, 0.75, 1.0) * FP_BELLY_SCALE   # a broad, low curve
+		v.arms.add_child(belly)
+		# a soft fill that lights only your own mittens / held item, so they read in dark rooms
+		var fill := OmniLight3D.new()
+		fill.name = "fill"
+		fill.position = Vector3(0.0, 0.15, 0.25)
+		fill.omni_range = 1.5
+		fill.light_energy = 0.5
+		fill.light_cull_mask = L_ARMS[v.player]
+		fill.shadow_enabled = false
+		v.arms.add_child(fill)
+		Heist3D.set_layers(v.arms, L_ARMS[v.player])
+		for mi in v.arms.find_children("*", "MeshInstance3D", true, false):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		v.arms_built = true
 	var now := Gfx.now()
 	var dt := get_process_delta_time()
 	var picking := lockpick != null and v == local_view()
 	var kind: String = v.actor.held["kind"] if v.actor.held != null else ""
-	var use_k := 0.0                              # reach / press: out and back in 0.32 s
-	var since := now - v.use_at
-	if since < 0.32:
-		use_k = sin(since / 0.32 * PI)
-	var walk := v.bob_amp
-	for arm in v.arms.get_children():
-		var side := -1.0 if arm.name == "L" else 1.0
+	var gripping: bool = v.actor.use_held and kind == "" and not picking
+	var walk := clampf(v.bob_amp, 0.0, 1.0)
+	var s := absf(sin(v.bob))                     # 0 at a footfall .. 1 at the top of a hop
+	var land := pow(1.0 - s, 6.0) * walk          # squash right at touchdown
+	var breathe := sin(now * 2.2) * (1.0 - walk)
+	# use: a quick squash (first third) then a reach toward the crosshair, 0.34 s
+	var use_t := (now - v.use_at) / 0.34
+	var squash_k := 0.0
+	var reach_k := 0.0
+	if use_t >= 0.0 and use_t < 1.0 and now - v.throw_at > 0.5:
+		squash_k = sin(clampf(use_t / 0.3, 0.0, 1.0) * PI)
+		reach_k = sin(clampf((use_t - 0.2) / 0.8, 0.0, 1.0) * PI)
+	# throw: wind-up (back and up) then a toss forward, 0.5 s
+	var thr_t := (now - v.throw_at) / 0.5
+	var wind_k := 0.0
+	var toss_k := 0.0
+	if thr_t >= 0.0 and thr_t < 1.0:
+		wind_k = smoothstep(0.0, 0.25, thr_t) * (1.0 - smoothstep(0.25, 0.4, thr_t))
+		toss_k = smoothstep(0.25, 0.42, thr_t) * (1.0 - smoothstep(0.55, 1.0, thr_t))
+	for side: float in [-1.0, 1.0]:
+		var m: Node3D = v.arms.get_node("L" if side < 0 else "R")
 		var right := side > 0.0
-		# rest pose: low in the lower right, mitten pointing ahead and a little inward
-		var pos := Vector3(0.22 * side, -0.17, -0.43)
-		var rot := Vector3(-0.85, 0.15 * side, 0.35 * side)
-		var shown := right or walk > 0.3
+		# rest: floating at the lower sides, beside the round body, thumbs inward
+		var pos := Vector3(0.25 * side, -0.15, -0.42)
+		var rot := Vector3(-0.15, 0.5 * side, -0.2 * side)
+		var sq := Vector3.ONE
 		if picking:
-			pos = Vector3(0.07, -0.15, -0.4) if right else Vector3(-0.12, -0.19, -0.44)
-			rot = Vector3(-1.1, 0.0, 0.55 * side)
-			pos += Vector3(sin(now * 7.0) * 0.004, sin(now * 11.0 + side) * 0.003, 0) * (1.0 if right else 0.4)
-			shown = true
+			pos = Vector3(0.07, -0.15, -0.4) if right else Vector3(-0.1, -0.17, -0.41)
+			rot = Vector3(-0.3, 0.6 * side, -0.15 * side)
+			pos += Vector3(sin(now * 7.0) * 0.003, sin(now * 11.0 + side) * 0.003, 0) * (1.0 if right else 0.4)
 		elif kind == "loot":
-			pos = Vector3(0.17 * side, -0.2, -0.56)        # gripping the sack from both sides
-			rot = Vector3(-1.0, 0.0, 0.95 * side)
-			shown = true
+			pos = Vector3(0.125 * side, -0.185, -0.47)    # both mittens hug the sack, low
+			rot = Vector3(-0.1, 0.9 * side, 0.1 * side)
+			sq = Vector3(1.06, 0.94, 1.0)
 		elif kind != "":
-			pos = Vector3(0.11 * side, -0.21, -0.52)       # cupping the item
-			rot = Vector3(-1.05, 0.0, 1.0 * side)
-			shown = true
-		else:
-			# walk: mittens swing in opposite phase and bob with the steps
-			pos += Vector3(0.0, absf(cos(v.bob)) * 0.012 * walk, sin(v.bob) * 0.035 * walk * side)
-			rot.x += sin(v.bob) * 0.12 * walk * side
-		# idle breathing sway
-		pos += Vector3(sin(now * 0.9 + side) * 0.003, sin(now * 1.7 + side) * 0.005, 0.0)
+			var wide := 0.085 if kind == "gold" else 0.07
+			pos = Vector3(wide * side, -0.175, -0.43)      # both mittens hold it in front, low
+			rot = Vector3(-0.1, 0.9 * side, 0.1 * side)
+			sq = Vector3(1.05, 0.95, 1.0)
+		elif gripping:
+			# hold E (wheel spoke, dual key, leg-up): both mittens clamp forward, straining
+			pos = Vector3(0.11 * side, -0.13, -0.46)
+			rot = Vector3(-0.6, 0.7 * side, -0.1 * side)
+			sq = Vector3(1.1, 0.88, 1.08)
+			pos.x -= 0.006 * side * (0.5 + 0.5 * sin(now * 18.0))
+		# walk: a hop-bob in sync with the footsteps, opposite-phase swing (as on the figure)
+		pos.y += (0.016 * s - 0.012 * land) * walk
+		if kind == "" and not picking and not gripping:
+			pos.z += sin(v.bob) * 0.03 * walk * side
+			rot.x += sin(v.bob) * 0.15 * walk * side
+		var sy := 1.0 + 0.06 * s * walk - 0.14 * land
+		sq *= Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy))
+		# idle: a gentle float and breathe
+		pos.y += 0.006 * sin(now * 2.2 + side * 1.3) * (1.0 - walk)
+		pos.x += 0.002 * sin(now * 0.9 + side)
+		sq *= Vector3(1.0 - 0.015 * breathe, 1.0 + 0.025 * breathe, 1.0)
+		if right or kind != "" or gripping:
+			# use: squash, then reach toward the crosshair (the off mitten helps a little)
+			var w := 1.0 if right else 0.35
+			sq *= Vector3(1.0 + 0.22 * squash_k * w, 1.0 - 0.25 * squash_k * w, 1.0 + 0.1 * squash_k * w)
+			pos += Vector3(-pos.x * 0.55, 0.09 - (pos.y + 0.2) * 0.3, -0.1) * reach_k * w
+			rot.x -= 0.45 * reach_k * w
+			sq *= Vector3(1.0 - 0.08 * reach_k * w, 1.0, 1.0 + 0.18 * reach_k * w)
 		if right:
-			pos += Vector3(-0.05, 0.07, -0.14) * use_k
-			rot.x -= 0.35 * use_k
-		var k := 1.0 - exp(-dt * 14.0)
-		if not arm.visible and shown:
-			arm.position = pos + Vector3(0, -0.15, 0.05)  # slide in from below
-			arm.rotation = rot
-		arm.position = arm.position.lerp(pos, k)
-		arm.rotation = arm.rotation.lerp(rot, k)
-		arm.visible = shown
-		arm.get_node("pick").visible = picking and right
+			pos += Vector3(0.03, 0.06, 0.025) * wind_k + Vector3(-0.1, 0.06, -0.14) * toss_k
+			rot.x += 0.5 * wind_k - 0.8 * toss_k
+		else:
+			pos += Vector3(-0.01, 0.0, 0.03) * wind_k + Vector3(0.02, 0.02, -0.04) * toss_k
+		# never wander off: keep each mitten in its corner of the lower screen
+		pos.x = clampf(pos.x * side, -0.02, 0.3) * side
+		pos.y = clampf(pos.y, -0.27, -0.05)
+		pos.z = clampf(pos.z, -0.6, -0.33)
+		var k := 1.0 - exp(-dt * 16.0)
+		if not m.visible:
+			m.position = pos + Vector3(0, -0.12, 0.04)  # float up from below
+			m.rotation = rot
+		m.visible = true
+		m.position = m.position.lerp(pos, k)
+		m.rotation = m.rotation.lerp(rot, k)
+		var sqn: Node3D = m.get_node("squash")
+		sqn.scale = sqn.scale.lerp(sq, minf(1.0, dt * 30.0))
+		m.get_node("squash/pick").visible = picking and right
+	# belly: tied to the body (not the head), so looking down shows more of it
+	var belly: Node3D = v.arms.get_node("belly")
+	var bsy := 1.0 + 0.04 * s * walk - 0.08 * land + 0.012 * breathe
+	var body := Vector3(0.0, -0.485 - 0.012 * land, -0.42)
+	var tilt := clampf(v.pitch, -0.35, 0.35) * 0.35   # a little more belly when looking down
+	belly.position = Basis(Vector3.RIGHT, -tilt) * body
+	belly.rotation = Vector3(-tilt, 0.0, sin(v.bob) * 0.05 * walk)
+	belly.get_node("squash").scale = Vector3(1.0 / sqrt(bsy), bsy, 1.0 / sqrt(bsy))
 
 
 func _update_held_view(v: PlayerView) -> void:
 	var kind := ""
-	if state == State.PLAYING and v.actor and v.actor.held != null and not third_person:
-		kind = v.actor.held["kind"]
+	var thr_t := (Gfx.now() - v.throw_at) / 0.5
+	if state == State.PLAYING and v.actor and not third_person:
+		if v.actor.held != null:
+			kind = v.actor.held["kind"]
+		elif thr_t >= 0.0 and thr_t < 0.3:
+			kind = v.throw_kind                 # keep it in the mittens through the wind-up
 	if kind != v.held_kind:
 		for c in v.held.get_children():
 			c.free()
 		if kind != "":
 			var n := heist._make_item(kind)
-			n.scale = Vector3.ONE * {"gold": 0.32, "loot": 0.4}.get(kind, 0.6)
+			n.scale = Vector3.ONE * {"gold": 0.26, "loot": 0.25}.get(kind, 0.45)
+			for l in n.find_children("*", "Light3D", true, false):
+				l.free()                        # its sparkle light would flare your mittens up close
 			v.held.add_child(n)
 			Heist3D.set_layers(n, L_ARMS[v.player])
 		v.held_kind = kind
 	if kind != "":
-		v.held.position = Vector3(0.0, -0.2 + sin(v.bob) * 0.01, -0.62)
-		v.held.rotation = Vector3(0.2, 0.6 + sin(Gfx.now()) * 0.05, 0)
+		var s := absf(sin(v.bob))
+		var walk := clampf(v.bob_amp, 0.0, 1.0)
+		var low := -0.19 if kind == "loot" else -0.18
+		v.held.position = Vector3(0.0, low + (0.016 * s - 0.012 * pow(1.0 - s, 6.0)) * walk, -0.49 if kind == "loot" else -0.44)
+		v.held.rotation = Vector3(0.15, 0.5 + sin(Gfx.now()) * 0.04, 0)
+		if v.actor.held == null and thr_t < 0.3 and v.arms.has_node("R"):
+			# wind-up: the item rides back and up in the throwing mitten
+			var wk := smoothstep(0.0, 0.25, thr_t)
+			var r: Vector3 = v.arms.get_node("R").position + Vector3(-0.045, 0.01, -0.02)
+			v.held.position = v.held.position.lerp(r, wk)
 
 
 func interact_prompt(v: PlayerView) -> String:
