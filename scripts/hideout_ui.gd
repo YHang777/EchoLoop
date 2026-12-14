@@ -304,7 +304,7 @@ func _draw() -> void:
 	_hits.clear()
 	_tab_hits.clear()
 	var a := clampf((Gfx.now() - _t0) * 6.0, 0.0, 1.0)
-	draw_rect(Rect2(0, 0, W, H), Color(0.022, 0.025, 0.031, 0.975))
+	draw_rect(Rect2(0, 0, W, H), Color(0.022, 0.025, 0.031))
 	# a faint warm light from the top left, like a lamp over the planning table
 	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(720, 0), Vector2(0, 420)]),
 		PackedColorArray([Color(Gfx.GOLD, 0.06), Color(Gfx.GOLD, 0.0), Color(Gfx.GOLD, 0.0)]))
@@ -582,6 +582,13 @@ func _draw_bringing(p: Vector2, width: float) -> void:
 	if prog.loadout["cell"]:
 		_icon_tile(Vector2(p.x + width - 90, y - 4), "extra_loop_cell", 26, Gfx.GOLD, Color(Gfx.GOLD, 0.1))
 		draw_string(Gfx.bold(), Vector2(p.x + width - 72, y + 1), "+1 LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOLD)
+	var notes := ["A gadget an echo used is used again every loop, for one charge.",
+		"Walk away from a bust and the whole kit is lost."]
+	y = maxf(y + 34, p.y + 118)
+	for nline in notes:
+		draw_circle(Vector2(p.x + 3, y - 4), 1.8, Color(Gfx.TEXT_DIM, 0.7))
+		draw_string(Gfx.font(), Vector2(p.x + 12, y), nline, HORIZONTAL_ALIGNMENT_LEFT, width - 12, 11, Color(Gfx.TEXT_DIM, 0.85))
+		y += 19
 
 
 # ---------------------------------------------------------------- ARMORY
@@ -677,8 +684,10 @@ func _draw_armory(es: Array) -> void:
 				if kind == "smoke":
 					# kit capacity
 					var used: int = prog.kit_used(seat)
+					draw_string(Gfx.font(), Vector2(row.end.x - 150, cy + 4), "CAPACITY %d/%d" % [used, Progression.KIT_CAP],
+						HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 					for k in Progression.KIT_CAP:
-						draw_rect(Rect2(row.end.x - 70 + k * 12, row.position.y - 6, 9, 5), Gfx.GOLD if k < used else Color(1, 1, 1, 0.12))
+						draw_rect(Rect2(row.end.x - 62 + k * 12, cy - 2, 9, 6), Gfx.GOLD if k < used else Color(1, 1, 1, 0.12))
 			"echo":
 				var id: String = rows[j][2]
 				_value_row(row, vx, id, Progression.item(id).get("name", "Nothing slotted") if id != "" else "Nothing slotted", id == "",
@@ -844,7 +853,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 48, 12, Gfx.TEXT_DIM)
 	if lab_locked:
 		var lr := Rect2(32, TOP + 74, W - 64, BOTTOM - TOP - 74)
-		Gfx.rrect(self, lr, Color(0.02, 0.022, 0.028, 0.86), 6)
+		Gfx.rrect(self, lr, Color(0.022, 0.025, 0.031, 0.95), 6)
 		var c := lr.get_center() + Vector2(0, -20)
 		_lock_glyph(c + Vector2(0, -34), 26, Color(Gfx.GHOST_TINT, 0.8))
 		Gfx.text_c(self, Gfx.heading(), c + Vector2(0, 14), "THE ECHO LAB OPENS AT CREW RANK %d" % Progression.LAB_RANK, 22, Gfx.TEXT)

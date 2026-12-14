@@ -752,6 +752,7 @@ func _settle_won(g) -> void:
 	_apply_result(p["fund"], p["cut_each"], rep_gain, heat_delta, lost)
 	clears[str(g.level_index)] = int(clears.get(str(g.level_index), 0)) + 1
 	last_payout = {"result": "won", "level": String(lv["name"]), "level_index": g.level_index, "loops": g.loop_no,
+		"stars": g.last_stars,
 		"par": g.par(), "d": d, "p": p, "rep": rep_gain, "first": first, "rank_before": rank_of(rep - rep_gain),
 		"rep_before": rep - rep_gain, "heat_before": heat_before, "heat_after": clampi(heat_before + heat_delta, 0, 5),
 		"lost": lost, "crew": g.players.size(), "boss": is_boss()}
@@ -803,9 +804,10 @@ func _finish(g) -> void:
 	save()
 	if not g.test_mode and payout_ui:
 		payout_ui.show_receipt()
-	# online host: the new Heat / stock applies from the next heist
+	# online host: the new Heat / stock applies from the next heist. Deferred: a settle can run
+	# inside load_level, and the clients have already loaded this heist with the old code.
 	if g.net.active and g.net.is_host:
-		g.net.request("loadout", local_code(g.players.size()))
+		g.net.request.call_deferred("loadout", local_code(g.players.size()))
 
 
 # ---------------------------------------------------------------- flow
@@ -823,9 +825,10 @@ func start_contract(level_index: int) -> void:
 
 
 func open_hideout(tab := -1) -> void:
-	if game.state not in [game.State.PLAYING, game.State.REWIND]:
-		if game.state in [game.State.FAILED, game.State.OUT_OF_TURNS, game.State.TITLE]:
-			settle(game)
+	if game.state in [game.State.FAILED, game.State.OUT_OF_TURNS, game.State.TITLE]:
+		settle(game)
+		if payout_ui.visible:
+			return          # the receipt first; SPACE on it opens the hideout
 	hideout.open(tab)
 
 

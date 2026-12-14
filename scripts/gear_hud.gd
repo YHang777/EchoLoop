@@ -56,11 +56,12 @@ func _draw() -> void:
 
 func _draw_title_chip() -> void:
 	var r := Rect2(W - 300, 18, 282, 54)
+	draw_string(Gfx.font(), r.position + Vector2(178, 44), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 	Gfx.rrect(self, r, Color(Gfx.PANEL, 0.8), 6, Gfx.PANEL_EDGE, 1)
 	var kw := Gfx.key_hint(self, r.position + Vector2(14, 22), "H", "HIDEOUT", 12)
 	draw_string(Gfx.font(), r.position + Vector2(14, 44), "CREW FUND", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 	draw_string(Gfx.heading(), r.position + Vector2(72, 45), Progression.money(prog.crew_fund), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.GOLD)
-	draw_string(Gfx.font(), r.position + Vector2(150, 44), "RANK %d" % prog.rank(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	draw_string(Gfx.font(), r.position + Vector2(130, 44), "RANK %d" % prog.rank(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 	_heat_bars(r.position + Vector2(208, 37), prog.heat, 9.0, 7.0)
 	draw_string(Gfx.font(), r.position + Vector2(kw + 22, 26), "armory · workshop · contracts", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 		Color(Gfx.TEXT_DIM, 0.7))
@@ -82,7 +83,9 @@ func _draw_loadout_card() -> void:
 	var gear: Gear = g.level.gear
 	if gear == null:
 		return
-	var r := Rect2(W - 24 - 318, 446, 318, 152)
+	var shown := mini(g.players.size(), 3)
+	var hgt := 108.0 + shown * 22.0
+	var r := Rect2(W - 24 - 318, 598 - hgt, 318, hgt)
 	Gfx.rrect(self, r, Color(Gfx.PANEL, 0.9), 6, Gfx.PANEL_EDGE, 1)
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(Gfx.GOLD, 0.9))
 	var x := r.position.x + 16
@@ -222,7 +225,9 @@ func _draw_editor() -> void:
 		if sel:
 			if trim:
 				var cx: float = bar.position.x + bar_w * edit_ticks / loop
-				draw_rect(Rect2(cx, bar.position.y, bar.end.x - cx, 10), Color(Gfx.DANGER, 0.35))
+				var ex: float = bar.position.x + bar_w * len_f / loop
+				draw_rect(Rect2(cx, bar.position.y, maxf(ex - cx, 0.0), 10), Color(0.05, 0.05, 0.06, 0.85))
+				draw_rect(Rect2(cx, bar.position.y + 4, maxf(ex - cx, 0.0), 2), Color(Gfx.DANGER, 0.5))
 				draw_rect(Rect2(cx - 1, bar.position.y - 5, 2, 20), Gfx.DANGER)
 				draw_string(Gfx.bold(), Vector2(cx + 5, bar.position.y - 3), "cut %s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.DANGER)
 			elif edit_ticks > 0:
@@ -251,7 +256,7 @@ func _draw_gadgets() -> void:
 		return
 	var s := Gear.seat_of(me.player)
 	var x := 16.0
-	var y := 566.0
+	var y := 524.0
 	for k in 2:
 		if int([gear.smoke, gear.wedge][k][s]) <= 0:
 			continue

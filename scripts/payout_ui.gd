@@ -64,7 +64,7 @@ func _draw() -> void:
 	var won: bool = p["result"] == "won"
 	var accent: Color = Gfx.GOLD if won else (Gfx.DANGER if p["result"] == "busted" else Gfx.TEXT_DIM)
 	var r := Rect2(W / 2.0 - 290, 30 + (1.0 - a) * 14.0, 580, 588)
-	Gfx.rrect(self, r, Color(0.04, 0.044, 0.054, 0.97 * a), 6, Color(1, 1, 1, 0.09 * a), 1)
+	Gfx.rrect(self, r, Color(0.04, 0.044, 0.054, a), 6, Color(1, 1, 1, 0.09 * a), 1)
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(accent, a))
 	var x0 := r.position.x + 32
 	var x1 := r.end.x - 32
@@ -188,6 +188,16 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		draw_string(Gfx.heading(), Vector2(x1 - aw, y + 27), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.GHOST_TINT)
 		draw_string(Gfx.font(), Vector2(x1 - aw - 8 - Gfx.text_w(Gfx.font(), cut, 10), y + 26), cut, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 			Gfx.TEXT_DIM)
+	# stars + loops
+	y += 62
+	i += 1
+	var ks := _reveal(i)
+	if ks > 0.0:
+		var stars: int = int(p.get("stars", 0))
+		for s in 3:
+			Gfx.star(self, Vector2(cx - 92 + s * 20, y - 4), 7.0, Color(Gfx.GOLD if s < stars else Color(1, 1, 1, 0.15), ks))
+		draw_string(Gfx.font(), Vector2(cx - 30, y + 1), "escaped in loop %d  ·  par %d" % [p["loops"], p["par"]],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, ks))
 
 
 func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> void:
