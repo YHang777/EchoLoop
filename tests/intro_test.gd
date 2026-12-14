@@ -3,8 +3,14 @@ extends SceneTree
 ## fast-forwarded, sets the `intro_seen` flag, hands back to the title, and can be skipped.
 ## Run:  godot --headless --path . --script res://tests/intro_test.gd
 
+const CREW_R := 0.5          # crew footprint radius (mesh AABB: 1.07 m across mittens, 0.84 m deep)
+const GHOST_R := 0.52        # ghost hologram shell
+const PROPS := [Rect2(0.35, -1.795, 1.9, 0.65), Rect2(-2.05, -1.85, 1.2, 0.7)]   # bench, press (x, z)
+const BODY_R := 0.4          # body radius at prop height
+
 var game
 var failures := 0
+var overlaps: Array = []
 var ended := false
 var was_skipped := false
 
@@ -27,6 +33,50 @@ func _check(ok: bool, what: String) -> void:
 		failures += 1
 
 
+## Every frame of the shop: visible characters keep their footprints apart and stay out of
+## the bench / press / walls. The echo peeling out of A at the start of "echo" is deliberate.
+func _audit(cin: Cinematic) -> void:
+	var sh: Dictionary = Cinematic.SHOTS[cin.shot_index_at(cin.t)]
+	if sh["set"] != "shop":
+		return
+	var lt: float = cin.t - cin.shot_mid(cin.shot_index_at(cin.t)) + float(sh["dur"]) * 0.5
+	var cast := {"A": cin.crew_a, "B": cin.crew_b, "courier": cin.courier, "echoA": cin.ghost_a, "echoA2": cin.ghost_a2, "echoB": cin.ghost_b}
+	var names: Array = []
+	for n in cast:
+		if (cast[n]["root"] as Node3D).visible:
+			names.append(n)
+	for i in names.size():
+		var a: Dictionary = cast[names[i]]
+		var pa: Vector3 = a["root"].position
+		if pa.y > 0.4:
+			continue      # airborne (the courier dropping in / leaping out)
+		for j in range(i + 1, names.size()):
+			var b: Dictionary = cast[names[j]]
+			var pb: Vector3 = b["root"].position
+			if pb.y > 0.4:
+				continue
+			if sh["id"] == "echo" and lt < 0.75 and "A" in [names[i], names[j]] and "echoA" in [names[i], names[j]]:
+				continue
+			var need := (GHOST_R if a["ghost"] else CREW_R) + (GHOST_R if b["ghost"] else CREW_R)
+			var d := Vector2(pa.x - pb.x, pa.z - pb.z).length()
+			if d < need:
+				_hit("%s/%s %s@%.2f d=%.2f" % [names[i], names[j], sh["id"], lt, d])
+		for r in PROPS:
+			var q := Vector2(clampf(pa.x, r.position.x, r.end.x), clampf(pa.z, r.position.y, r.end.y))
+			if q.distance_to(Vector2(pa.x, pa.z)) < BODY_R:
+				_hit("%s/prop %s@%.2f" % [names[i], sh["id"], lt])
+		if absf(pa.x) > 3.1 - CREW_R or pa.z < -2.2 + BODY_R or pa.z > 2.2 - BODY_R:
+			_hit("%s/wall %s@%.2f" % [names[i], sh["id"], lt])
+
+
+func _hit(s: String) -> void:
+	var key := s.get_slice("@", 0)
+	for o in overlaps:
+		if String(o).get_slice("@", 0) == key:
+			return
+	overlaps.append(s)
+
+
 func _run() -> void:
 	await process_frame
 	game.state = game.State.TITLE
@@ -44,9 +94,12 @@ func _run() -> void:
 	while game.intro != null and steps < 5000:
 		cin.advance(1.0 / 30.0)
 		seen_shots[cin.shot_index_at(cin.t)] = true
+		_audit(cin)
 		steps += 1
 		if steps % 120 == 0:
 			await process_frame
+	_check(overlaps.is_empty(), "no characters interpenetrate each other or the furniture (%d hits%s)" % [overlaps.size(),
+		"" if overlaps.is_empty() else ": " + ", ".join(overlaps.slice(0, 6))])
 	_check(ended and not was_skipped, "cinematic reaches the end (not skipped)")
 	_check(seen_shots.size() == Cinematic.SHOTS.size(), "every shot played (%d/%d)" % [seen_shots.size(), Cinematic.SHOTS.size()])
 	_check(game.intro == null, "control returns to the game")
