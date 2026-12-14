@@ -26,6 +26,7 @@ var drop_mode := false     # 4th arg: "drop" = someone will disconnect mid-loop;
 var quit_at := 0           # ... and disconnect at this tick of loop 1
 var late := false          # 4th arg "late": D joins between loop 1 and loop 2 (snapshot + seats command)
 var _recs: Array = []      # per loop: [frames per lane]
+var gear_code := 0         # progression: the crew loadout every copy plays with (sent with "loadout")
 
 
 func _initialize() -> void:
@@ -57,7 +58,7 @@ func _bot(_v) -> int:
 
 func _loops() -> Array:
 	# Level 3: lever, plates, guard, safe, police
-	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)]
+	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13), {"smoke": 1}]
 	var l3_b1 := [V(2, 8), V(11, 8), V(11, 13), V(26, 13)]
 	var l3_rob := [V(2, 8), V(12, 8), V(12, 7), {"until": 10.2}, V(24, 7), V(24, 3), {"crack": 1}, {"use": 1}, V(24, 7),
 		V(19, 7), {"until": 20.2}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
@@ -81,6 +82,10 @@ func _run() -> void:
 	for plans in loops:
 		for i in plans.size():
 			plans[i] = [{"until": float(wait) / 60.0}] + plans[i]
+	# progression: tools, a smoke charge (A throws it; its ghost throws it again) and the Paradox Damper
+	gear_code = Gear.encode([{"tools": Gear.T_SCANNER | Gear.T_WRENCH, "smoke": 1}, {"tools": Gear.T_HARNESS, "wedge": 1},
+		{"smoke": 1}, {}], 3, false, 0)
+	game.run_cmd("loadout", gear_code)
 	game.set_players(crew - 1 if late else crew)
 	game.load_level(2)
 	for plans in loops:
@@ -97,10 +102,11 @@ func _run() -> void:
 				recs.append(c["frames"])
 		_recs.append(recs)
 	var want := "%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()]
-	print("OFFLINE ", want)
+	print("OFFLINE ", want, "  smoke/wedge uses ", Progression.count_uses(game.recordings))
 
 	# 2. the same inputs over the network
 	game.input_override = _bot
+	game.run_cmd("loadout", 0)
 	game.set_players(1)
 	game.load_level(0)
 	game.state = game.State.TITLE
@@ -130,6 +136,7 @@ func _run() -> void:
 		return
 	print("  [%s] seat %s, crew %s" % [role, Gfx.SEATS[game.net.local_idx], str(game.net.occupied())])
 	if role == "host":
+		game.net.request("loadout", gear_code)
 		game.net.request("level", 2)
 	var started := 0
 	var last := ""
@@ -154,7 +161,8 @@ func _run() -> void:
 			break
 	var got := "%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()]
 	print("ONLINE  ", got, "  crew=", game.level.crew_size, "  desync=", game.net.desynced)
-	var ok: bool = got == want and not game.net.desynced and game.level.crew_size == (crew - 1 if late else crew)
+	var ok: bool = got == want and not game.net.desynced and game.level.crew_size == (crew - 1 if late else crew) \
+		and game.level.gear.code == gear_code
 	if drop_mode:
 		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and game.ghosts.size() == crew
 		print("  [%s] after the drop: crew %s, ghosts %d, players %s" % [role, str(game.net.occupied()), game.ghosts.size(),

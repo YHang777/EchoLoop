@@ -1,0 +1,899 @@
+class_name Progression
+extends Node
+## Meta-progression ("after the heist"), MVP slice of docs/PROGRESSION.md:
+## the item catalog, the wallet (Crew Fund, Personal Cut, Rep / Crew Rank, Heat),
+## owned items + loadout, the payout after a heist, the hideout menu and the
+## "loadout" / "trim" / "delay" net commands.
+##
+## Saved under [progression] in the game's own ConfigFile (user://echo_loop_save.cfg);
+## other sections ([progress], [settings], [stars]) are left alone.
+##
+## Only these 10 items work in the MVP: Tension Wrench Set, Contact Mic, Carry Harness,
+## Police Scanner, Smoke Charge, Door Wedge, Echo Trim, Delay Line, Paradox Damper,
+## Extra Loop Cell. The rest of the catalog is data (shown as "coming soon").
+## The simulation side lives in gear.gd.
+
+const SECTION := "progression"
+const START_FUND := 500
+const FENCE_CUT := 0.25
+const CREW_SHARE := 0.70
+const BAIL := 150
+const KIT_CAP := 4
+const TOOL_SLOTS := 2
+const SELL_BACK := 0.5
+const CLEANER := 300              # $ x current Heat to drop it by 1
+const LAB_RANK := 5               # Echo Lab opens at this Crew Rank
+const WORKSHOP_PRICE := {2: 2000, 3: 8000}
+const MAX_DELAY_TICKS := 180      # Delay Line: up to 3 s per ghost
+const GearHud := preload("res://scripts/gear_hud.gd")
+const PayoutUi := preload("res://scripts/payout_ui.gd")
+const HideoutUi := preload("res://scripts/hideout_ui.gd")
+const GearFx := preload("res://scripts/gear_fx.gd")
+const LOCKPICK_TOOLS := ["tension_wrench", "contact_mic", "steady_rig", "thermal_drill"]
+
+## The whole catalog (docs/PROGRESSION.md section 3). "mvp" items work; the others are data.
+## req: "" (start), "rank:N", "ws:N" (Workshop tier), "lab:N" (Echo Lab tier), "later" (district / mastery).
+const CATALOG := [
+	# ---- 3.1 gadgets (consumable, bought into stock, brought in the kit)
+	{"id": "smoke_charge", "name": "Smoke Charge", "cat": "gadget", "price": 60, "kit": 2, "req": "", "mvp": true,
+		"desc": "Throw it ahead of you: for 4 s a cloud 3 m wide blocks guards' and cameras' sight and wipes their suspicion. Your ghost throws it again every loop."},
+	{"id": "camera_jammer", "name": "Camera Jammer", "cat": "gadget", "price": 80, "kit": 1, "req": "", "mvp": false,
+		"desc": "Switches off one camera within 4 tiles for 8 s."},
+	{"id": "door_wedge", "name": "Door Wedge", "cat": "gadget", "price": 50, "kit": 1, "req": "", "mvp": true,
+		"desc": "Use at an open door: it stays open for the rest of the loop, even when its plate is let go. Not for key-locked doors."},
+	{"id": "pressure_weight", "name": "Pressure Weight", "cat": "gadget", "price": 200, "kit": 3, "req": "rank:6", "mvp": false,
+		"desc": "A heavy weight that holds a plate down. One per crew."},
+	{"id": "laser_prism", "name": "Laser Prism", "cat": "gadget", "price": 90, "kit": 2, "req": "later", "mvp": false,
+		"desc": "Place on a laser: it is off for 6 s."},
+	{"id": "button_clip", "name": "Button Clip", "cat": "gadget", "price": 40, "kit": 1, "req": "", "mvp": false,
+		"desc": "Doubles a button's timer for one press."},
+	{"id": "grapple_line", "name": "Grapple Line", "cat": "gadget", "price": 120, "kit": 2, "req": "later", "mvp": false,
+		"desc": "Cross one chasm tile in a straight line."},
+	{"id": "decoy_phone", "name": "Decoy Phone", "cat": "gadget", "price": 70, "kit": 2, "req": "rank:4", "mvp": false,
+		"desc": "Thrown; rings for 3 s and turns nearby guards toward it."},
+	{"id": "cuff_shim", "name": "Cuff Shim", "cat": "gadget", "price": 100, "kit": 1, "req": "rank:3", "mvp": false,
+		"desc": "The first time you're cuffed, you free yourself after 3 s."},
+	{"id": "scanner_spoof", "name": "Scanner Spoof", "cat": "gadget", "price": 150, "kit": 2, "req": "rank:8", "mvp": false,
+		"desc": "After the alarm, push the police back by 6 s. One per heist."},
+	# ---- 3.2 tools (permanent, Workshop)
+	{"id": "tension_wrench", "name": "Tension Wrench Set", "cat": "tool", "price": 600, "req": "", "mvp": true,
+		"desc": "Lock-pick sweet spot 20% wider on every pin."},
+	{"id": "contact_mic", "name": "Contact Mic", "cat": "tool", "price": 900, "req": "ws:1", "mvp": true,
+		"desc": "Cracking blind, the pick ticks audibly in the sweet spot and the needle slows (x0.8 to x0.65)."},
+	{"id": "steady_rig", "name": "Steady Rig", "cat": "tool", "price": 1200, "req": "ws:2", "mvp": false,
+		"desc": "Your first missed press per safe doesn't drop a pin."},
+	{"id": "carry_harness", "name": "Carry Harness", "cat": "tool", "price": 800, "req": "", "mvp": true,
+		"desc": "Loot weight penalties cut by 40%: money bag 75% to 85% speed, gold 55% to 73%."},
+	{"id": "soft_soles", "name": "Soft Soles", "cat": "tool", "price": 700, "req": "ws:1", "mvp": false,
+		"desc": "Guards and cameras fill suspicion 25% slower on you."},
+	{"id": "pitching_brace", "name": "Pitching Arm Brace", "cat": "tool", "price": 500, "req": "later", "mvp": false,
+		"desc": "Throw range +35%."},
+	{"id": "shoulder_pads", "name": "Shoulder Pads", "cat": "tool", "price": 400, "req": "", "mvp": false,
+		"desc": "Shove cooldown -40%, shove impulse +30%."},
+	{"id": "spotter_earpiece", "name": "Spotter Earpiece", "cat": "tool", "price": 1000, "req": "ws:2", "mvp": false,
+		"desc": "The spotter's terminal range doubles."},
+	{"id": "police_scanner", "name": "Police Scanner", "cat": "tool", "price": 1100, "req": "ws:2", "mvp": true,
+		"desc": "The police arrive 4 s later on every heist, and the HUD shows the exact ETA."},
+	{"id": "thermal_drill", "name": "Thermal Drill", "cat": "tool", "price": 2500, "req": "ws:3", "mvp": false,
+		"desc": "Opens a safe in 12 s with no lock-pick. Loud."},
+	# ---- 3.3 echo-tech (one crew echo slot)
+	{"id": "echo_trim", "name": "Echo Trim", "cat": "echo", "price": 1500, "req": "lab:1", "mvp": true,
+		"desc": "In the briefing, cut the tail of any echo's recording: it stops there and stands still for the rest of the loop."},
+	{"id": "delay_line", "name": "Delay Line", "cat": "echo", "price": 1500, "req": "lab:1", "mvp": true,
+		"desc": "In the briefing, start any echo up to 3 s later. Fixes timing without replaying a loop."},
+	{"id": "echo_anchor", "name": "Echo Anchor", "cat": "echo", "price": 2000, "req": "lab:1", "mvp": false,
+		"desc": "Drop an anchor: next loop your echo holds that spot for 2 s."},
+	{"id": "extra_loop_cell", "name": "Extra Loop Cell", "cat": "consumable", "price": 300, "req": "", "mvp": true,
+		"desc": "+1 loop for this heist. Par doesn't change, so stars still need a clean plan. Only spent if you use the extra loop."},
+	{"id": "loop_stretcher", "name": "Loop Stretcher", "cat": "consumable", "price": 250, "req": "", "mvp": false,
+		"desc": "+5 s of loop time for this heist."},
+	{"id": "paradox_damper", "name": "Paradox Damper", "cat": "echo", "price": 2500, "req": "lab:1", "mvp": true,
+		"desc": "The first time an echo is cuffed each loop, the police aren't called. Your past mistakes stop ending your present."},
+	{"id": "phase_coat", "name": "Phase Coat", "cat": "echo", "price": 3000, "req": "lab:2", "mvp": false,
+		"desc": "Your echoes are invisible to cameras."},
+	{"id": "echo_swap", "name": "Echo Swap", "cat": "echo", "price": 4000, "req": "lab:2", "mvp": false,
+		"desc": "Once per loop, swap places with one of your echoes."},
+	{"id": "stasis_field", "name": "Stasis Field", "cat": "echo", "price": 3500, "req": "lab:2", "mvp": false,
+		"desc": "Once per loop, freeze nearby echoes for 3 s."},
+	{"id": "chrono_scrubber", "name": "Chrono Scrubber", "cat": "echo", "price": 2000, "req": "lab:1", "mvp": false,
+		"desc": "Scrub a timeline in the briefing and see every echo, guard and door at that second."},
+	{"id": "residual_copy", "name": "Residual Copy", "cat": "echo", "price": 5000, "req": "lab:3", "mvp": false,
+		"desc": "Holding a key when the loop ends leaves an echo copy at your spawn."},
+	{"id": "splice_point", "name": "Splice Point", "cat": "echo", "price": 6000, "req": "lab:3", "mvp": false,
+		"desc": "Take over one of your echoes from a chosen second."},
+	# ---- 3.4 intel (per contract)
+	{"id": "guard_rota", "name": "Guard Rota", "cat": "intel", "price": 150, "req": "", "mvp": false,
+		"desc": "Guard routes and timetables on the minimap."},
+	{"id": "camera_schematics", "name": "Camera Schematics", "cat": "intel", "price": 150, "req": "", "mvp": false,
+		"desc": "Camera cones and their switches are shown."},
+	{"id": "inside_man", "name": "Inside Man", "cat": "intel", "price": 400, "req": "rank:7", "mvp": false,
+		"desc": "One chosen door starts wedged open."},
+	{"id": "partial_combination", "name": "Partial Combination", "cat": "intel", "price": 350, "req": "rank:4", "mvp": false,
+		"desc": "The safe's first pin is already set."},
+	{"id": "bent_cop", "name": "Bent Cop", "cat": "intel", "price": 500, "req": "rank:9", "mvp": false,
+		"desc": "Police +8 s for this contract."},
+	{"id": "hot_tip", "name": "Hot Tip", "cat": "intel", "price": 250, "req": "rank:5", "mvp": false,
+		"desc": "One extra bonus valuable on the map."},
+	{"id": "alternate_entry", "name": "Alternate Entry", "cat": "intel", "price": 300, "req": "later", "mvp": false,
+		"desc": "A second spawn point."},
+	# ---- 3.5 crew perks (points)
+	{"id": "light_feet", "name": "Light Feet", "cat": "perk", "price": 1, "req": "rank:3", "mvp": false,
+		"desc": "+5% move speed with empty hands."},
+	{"id": "packmule", "name": "Packmule", "cat": "perk", "price": 2, "req": "rank:6", "mvp": false,
+		"desc": "Diamonds and coins don't slow you."},
+	{"id": "quick_hands", "name": "Quick Hands", "cat": "perk", "price": 1, "req": "rank:3", "mvp": false,
+		"desc": "Snatch and rescue range +50%."},
+	{"id": "cool_head", "name": "Cool Head", "cat": "perk", "price": 2, "req": "rank:8", "mvp": false,
+		"desc": "Suspicion on you decays twice as fast."},
+	{"id": "ghost_whisperer", "name": "Ghost Whisperer", "cat": "perk", "price": 1, "req": "rank:4", "mvp": false,
+		"desc": "Echo action marks show a countdown in the world."},
+	{"id": "silver_tongue", "name": "Silver Tongue", "cat": "perk", "price": 2, "req": "rank:10", "mvp": false,
+		"desc": "The fence takes 5% less."},
+	# ---- 3.6 cosmetics (Personal Cut)
+	{"id": "tailored_suit", "name": "Tailored Suit", "cat": "cosmetic", "price": 1500, "req": "", "mvp": false,
+		"desc": "Charcoal, navy or oxblood. Your echoes wear it too."},
+	{"id": "matte_mask", "name": "Matte Mask", "cat": "cosmetic", "price": 800, "req": "", "mvp": false,
+		"desc": "Ceramic white, carbon or brushed gold."},
+	{"id": "echo_tint", "name": "Echo Tint", "cat": "cosmetic", "price": 600, "req": "lab:1", "mvp": false,
+		"desc": "Colour and trail of your echoes."},
+	{"id": "lounge_decor", "name": "Lounge Decor", "cat": "cosmetic", "price": 500, "req": "", "mvp": false,
+		"desc": "Vinyl player, leather sofa, neon crew sign."},
+	{"id": "trophy_case", "name": "Trophy Case", "cat": "cosmetic", "price": 2000, "req": "rank:5", "mvp": false,
+		"desc": "Every bonus valuable you've carried out, on display."},
+]
+
+## Heat 0-5: what each level adds (cumulative) and its payout multiplier.
+const HEAT_RULES := [
+	"No extra security",
+	"Police arrive 2 s sooner",
+	"Cameras sweep 20% faster",
+	"One extra guard (heists with guards)",
+	"Guards and cameras notice you 25% faster",
+	"Lockdown: the terminal is offline for the first 10 s",
+]
+
+var game                          # game.gd
+var cfg: ConfigFile               # the game's save file object (shared)
+var save_path := "user://echo_loop_save.cfg"
+var persist := true               # false in tests: never write to disk
+
+# ---- wallet + inventory (saved)
+var crew_fund := START_FUND
+var personal := 0
+var rep := 0
+var heat := 0
+var owned := {}                   # tool / echo id -> true
+var stock := {}                   # consumable id -> count
+var workshop := 1
+var clears := {}                  # "level index" -> wins
+var history: Array = []           # last payouts (short summaries)
+var loadout := {}                 # {"seats": [{tools: [ids], smoke, wedge} x4], "echo": id, "cell": bool}
+
+# ---- session
+var synced_code := 0              # the loadout every PC simulates with (set by the "loadout" command)
+var attempt := {}                 # the heist attempt in progress (for settling it)
+var last_payout := {}             # the receipt shown on the payout screen
+var hideout: Control
+var payout_ui: Control
+var gear_hud: Control
+var gear_fx: Node
+var _layer: CanvasLayer
+
+
+static func item(id: String) -> Dictionary:
+	for it in CATALOG:
+		if it["id"] == id:
+			return it
+	return {}
+
+
+static func items_in(cat: String) -> Array:
+	return CATALOG.filter(func(it): return it["cat"] == cat)
+
+
+static func money(v: int) -> String:
+	var s := str(absi(v))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("-$" if v < 0 else "$") + s + out
+
+
+## Total Rep needed to reach a Crew Rank: 100, 250, 450, 700, ...
+static func rep_for_rank(r: int) -> int:
+	return 25 * (r - 1) * (r + 2)
+
+
+static func rank_of(rp: int) -> int:
+	var r := 1
+	while r < 50 and rp >= rep_for_rank(r + 1):
+		r += 1
+	return r
+
+
+static func contract_mult(level_index: int) -> float:
+	return 1.0 + 0.15 * level_index
+
+
+func _init() -> void:
+	reset_state()
+
+
+func reset_state() -> void:
+	crew_fund = START_FUND
+	personal = 0
+	rep = 0
+	heat = 0
+	owned = {}
+	stock = {}
+	workshop = 1
+	clears = {}
+	history = []
+	loadout = empty_loadout()
+	synced_code = 0
+	attempt = {}
+	last_payout = {}
+
+
+static func empty_loadout() -> Dictionary:
+	var seats: Array = []
+	for i in 4:
+		seats.append({"tools": [], "smoke": 0, "wedge": 0})
+	return {"seats": seats, "echo": "", "cell": false}
+
+
+func rank() -> int:
+	return rank_of(rep)
+
+
+func _ready() -> void:
+	_layer = CanvasLayer.new()
+	_layer.layer = 5
+	add_child(_layer)
+	gear_hud = GearHud.new()
+	gear_hud.prog = self
+	_layer.add_child(gear_hud)
+	payout_ui = PayoutUi.new()
+	payout_ui.prog = self
+	_layer.add_child(payout_ui)
+	hideout = HideoutUi.new()
+	hideout.prog = self
+	_layer.add_child(hideout)
+	gear_fx = GearFx.new()
+	gear_fx.prog = self
+	add_child(gear_fx)
+
+
+# ---------------------------------------------------------------- save / load
+
+func load_from(c: ConfigFile) -> void:
+	cfg = c
+	reset_state()
+	crew_fund = int(c.get_value(SECTION, "crew_fund", START_FUND))
+	personal = int(c.get_value(SECTION, "personal_cut", 0))
+	rep = int(c.get_value(SECTION, "rep", 0))
+	heat = clampi(int(c.get_value(SECTION, "heat", 0)), 0, 5)
+	owned = c.get_value(SECTION, "owned", {}).duplicate()
+	stock = c.get_value(SECTION, "stock", {}).duplicate()
+	workshop = clampi(int(c.get_value(SECTION, "workshop", 1)), 1, 3)
+	clears = c.get_value(SECTION, "clears", {}).duplicate()
+	history = c.get_value(SECTION, "history", []).duplicate()
+	var lo = c.get_value(SECTION, "loadout") if c.has_section_key(SECTION, "loadout") else null
+	if lo is Dictionary and lo.has("seats"):
+		loadout = lo.duplicate(true)
+	_sanitize_loadout()
+
+
+func save_to(c: ConfigFile) -> void:
+	c.set_value(SECTION, "crew_fund", crew_fund)
+	c.set_value(SECTION, "personal_cut", personal)
+	c.set_value(SECTION, "rep", rep)
+	c.set_value(SECTION, "heat", heat)
+	c.set_value(SECTION, "owned", owned)
+	c.set_value(SECTION, "stock", stock)
+	c.set_value(SECTION, "workshop", workshop)
+	c.set_value(SECTION, "clears", clears)
+	c.set_value(SECTION, "history", history)
+	c.set_value(SECTION, "loadout", loadout)
+
+
+func save() -> void:
+	if cfg == null:
+		return
+	save_to(cfg)
+	if persist:
+		cfg.save(save_path)
+
+
+# ---------------------------------------------------------------- shop rules
+
+## "" if this item can be bought now, else the reason.
+func lock_reason(id: String) -> String:
+	var it := item(id)
+	if it.is_empty():
+		return "Unknown item"
+	if not it["mvp"]:
+		return "Coming soon"
+	var req: String = it["req"]
+	if req.begins_with("rank:") and rank() < int(req.get_slice(":", 1)):
+		return "Crew Rank %s" % req.get_slice(":", 1)
+	if req.begins_with("ws:") and workshop < int(req.get_slice(":", 1)):
+		return "Workshop %s" % ["I", "II", "III"][int(req.get_slice(":", 1)) - 1]
+	if req.begins_with("lab:") and rank() < LAB_RANK:
+		return "Echo Lab (Crew Rank %d)" % LAB_RANK
+	return ""
+
+
+func is_consumable(id: String) -> bool:
+	return item(id).get("cat", "") in ["gadget", "consumable"]
+
+
+func can_buy(id: String) -> String:
+	var r := lock_reason(id)
+	if r != "":
+		return r
+	if not is_consumable(id) and owned.has(id):
+		return "Owned"
+	if int(item(id)["price"]) > crew_fund:
+		return "Not enough in the Crew Fund"
+	return ""
+
+
+func buy(id: String) -> bool:
+	if can_buy(id) != "":
+		return false
+	crew_fund -= int(item(id)["price"])
+	if is_consumable(id):
+		stock[id] = int(stock.get(id, 0)) + 1
+	else:
+		owned[id] = true
+	save()
+	return true
+
+
+func sell_price(id: String) -> int:
+	return int(int(item(id).get("price", 0)) * SELL_BACK)
+
+
+func sell(id: String) -> bool:
+	if is_consumable(id):
+		if int(stock.get(id, 0)) <= 0:
+			return false
+		stock[id] = int(stock[id]) - 1
+	else:
+		if not owned.has(id):
+			return false
+		owned.erase(id)
+		if loadout["echo"] == id:
+			loadout["echo"] = ""
+	crew_fund += sell_price(id)
+	_sanitize_loadout()
+	save()
+	return true
+
+
+func cleaner_price() -> int:
+	return CLEANER * heat
+
+
+func clean_heat() -> bool:
+	if heat <= 0 or crew_fund < cleaner_price():
+		return false
+	crew_fund -= cleaner_price()
+	heat -= 1
+	save()
+	return true
+
+
+func workshop_upgrade_price() -> int:
+	return int(WORKSHOP_PRICE.get(workshop + 1, 0))
+
+
+func upgrade_workshop() -> bool:
+	var p := workshop_upgrade_price()
+	if p <= 0 or crew_fund < p:
+		return false
+	crew_fund -= p
+	workshop += 1
+	save()
+	return true
+
+
+# ---------------------------------------------------------------- loadout
+
+func kit_used(seat: int) -> int:
+	var s: Dictionary = loadout["seats"][seat]
+	return int(s["smoke"]) * int(item("smoke_charge")["kit"]) + int(s["wedge"]) * int(item("door_wedge")["kit"])
+
+
+## Total of a consumable assigned across seats (the crew shares one stock).
+func assigned(key: String, seats_in_use := 4) -> int:
+	var n := 0
+	for i in seats_in_use:
+		n += int(loadout["seats"][i][key])
+	return n
+
+
+func set_tool(seat: int, slot: int, id: String) -> void:
+	var tl: Array = loadout["seats"][seat]["tools"]
+	while tl.size() <= slot:
+		tl.append("")
+	tl[slot] = id
+	_sanitize_loadout()
+
+
+## Tools a seat may put in a slot (owned, not already in the other slot, max one lock-pick tool).
+func tool_choices(seat: int, slot: int) -> Array:
+	var out: Array = [""]
+	var tl: Array = loadout["seats"][seat]["tools"]
+	var other: String = tl[1 - slot] if tl.size() > 1 - slot else ""
+	for it in items_in("tool"):
+		var id: String = it["id"]
+		if not owned.has(id) or id == other:
+			continue
+		if id in LOCKPICK_TOOLS and other in LOCKPICK_TOOLS:
+			continue
+		out.append(id)
+	return out
+
+
+func cycle_tool(seat: int, slot: int, dir: int) -> void:
+	var tl: Array = loadout["seats"][seat]["tools"]
+	var cur: String = tl[slot] if tl.size() > slot else ""
+	var ch := tool_choices(seat, slot)
+	var i := ch.find(cur)
+	set_tool(seat, slot, ch[posmod(i + dir, ch.size())])
+	save()
+
+
+func change_kit(seat: int, key: String, dir: int) -> bool:
+	var s: Dictionary = loadout["seats"][seat]
+	var id := "smoke_charge" if key == "smoke" else "door_wedge"
+	var n: int = int(s[key]) + dir
+	if n < 0:
+		return false
+	if dir > 0:
+		if assigned(key) + 1 > int(stock.get(id, 0)):
+			return false
+		if kit_used(seat) + int(item(id)["kit"]) > KIT_CAP:
+			return false
+	s[key] = n
+	save()
+	return true
+
+
+func echo_choices() -> Array:
+	var out: Array = [""]
+	for it in items_in("echo"):
+		if owned.has(it["id"]) and it["mvp"]:
+			out.append(it["id"])
+	return out
+
+
+func cycle_echo(dir: int) -> void:
+	var ch := echo_choices()
+	loadout["echo"] = ch[posmod(ch.find(loadout["echo"]) + dir, ch.size())]
+	save()
+
+
+func toggle_cell() -> void:
+	loadout["cell"] = not loadout["cell"] and int(stock.get("extra_loop_cell", 0)) > 0
+	save()
+
+
+## Drops anything no longer owned / in stock / over capacity.
+func _sanitize_loadout() -> void:
+	if not loadout.has("seats") or loadout["seats"].size() < 4:
+		loadout = empty_loadout()
+	for s in loadout["seats"]:
+		var keep: Array = []
+		for id in s.get("tools", []):
+			if id != "" and owned.has(id) and not keep.has(id) and keep.size() < TOOL_SLOTS:
+				if id in LOCKPICK_TOOLS and keep.any(func(k): return k in LOCKPICK_TOOLS):
+					continue
+				keep.append(id)
+		s["tools"] = keep
+		s["smoke"] = clampi(int(s.get("smoke", 0)), 0, 7)
+		s["wedge"] = clampi(int(s.get("wedge", 0)), 0, 7)
+	for key in ["smoke", "wedge"]:
+		var id := "smoke_charge" if key == "smoke" else "door_wedge"
+		var have := int(stock.get(id, 0))
+		for s in loadout["seats"]:
+			var take := mini(int(s[key]), have)
+			s[key] = take
+			have -= take
+	for i in 4:
+		while kit_used(i) > KIT_CAP:
+			var s: Dictionary = loadout["seats"][i]
+			if int(s["smoke"]) > 0:
+				s["smoke"] = int(s["smoke"]) - 1
+			else:
+				s["wedge"] = int(s["wedge"]) - 1
+	if loadout.get("echo", "") != "" and not owned.has(loadout["echo"]):
+		loadout["echo"] = ""
+	if not loadout.has("echo"):
+		loadout["echo"] = ""
+	loadout["cell"] = bool(loadout.get("cell", false)) and int(stock.get("extra_loop_cell", 0)) > 0
+
+
+## The loadout + Heat as one int for the "loadout" command (see Gear.encode).
+func local_code(crew := 4) -> int:
+	var seats: Array = []
+	for i in 4:
+		var s: Dictionary = loadout["seats"][i]
+		var bits := 0
+		if i < crew:
+			for id in s["tools"]:
+				for b in Gear.TOOL_IDS:
+					if Gear.TOOL_IDS[b] == id:
+						bits |= b
+		seats.append({"tools": bits, "smoke": int(s["smoke"]) if i < crew else 0, "wedge": int(s["wedge"]) if i < crew else 0})
+	var e := Gear.ECHO_IDS.find(loadout["echo"])
+	return Gear.encode(seats, maxi(e, 0), bool(loadout["cell"]), heat)
+
+
+## Who decides crew things (fund, stock, Heat): offline, or the host online.
+func is_boss() -> bool:
+	return game == null or not game.net.active or game.net.is_host
+
+
+# ---------------------------------------------------------------- game hooks
+
+## game.load_level() (after settle()): builds this attempt's Gear.
+func begin_attempt(g) -> Gear:
+	var code: int = synced_code
+	if not g.test_mode and not g.net.active:
+		code = local_code(g.players.size())     # offline: always the saved loadout + current Heat
+		synced_code = code
+	attempt = {"open": true, "code": code, "level": g.level_index, "busted": false, "won": false,
+		"crew": g.players.size()}
+	return Gear.new(code)
+
+
+## game._prepare_loop(): each live player's charges = brought - used by their kept recordings.
+func prepare_loop(g) -> void:
+	var gear: Gear = g.level.gear
+	if gear == null:
+		return
+	gear.charges.clear()
+	for a in g.lives:
+		var s := Gear.seat_of(a.player)
+		var used := count_uses(g.recordings, a.player)
+		gear.charges[a.tag] = [maxi(int(gear.smoke[s]) - used[0], 0), maxi(int(gear.wedge[s]) - used[1], 0)]
+
+
+## [smoke, wedge] uses in a player's recordings.
+static func count_uses(recs: Array, player := "") -> Array:
+	var n := [0, 0]
+	for r in recs:
+		if player != "" and r["player"] != player:
+			continue
+		for f in r["frames"]:
+			if f & Gear.SMOKE:
+				n[0] += 1
+			if f & Gear.WEDGE:
+				n[1] += 1
+	return n
+
+
+## game._apply(): gadget bits. A live player's failed gadget bit is removed from the recording.
+func use_gadgets(g, a: Actor, f: int, did: String) -> String:
+	var gear: Gear = g.level.gear
+	if gear == null:
+		return did
+	var r := gear.use(g.level, a, f)
+	if r["fail"] != 0 and not a.is_ghost:
+		var i: int = g.lives.find(a)
+		if i >= 0:
+			var fr: PackedInt32Array = g.cur[i]["frames"]
+			if not fr.is_empty():
+				fr[fr.size() - 1] = fr[fr.size() - 1] & ~int(r["fail"])
+				g.cur[i]["frames"] = fr
+	return r["did"] if r["did"] != "" else did
+
+
+## Max loops without an Extra Loop Cell.
+static func base_max_loops(g) -> int:
+	var n: int = maxi(maxi(g.crew_lock, g.players.size()), 1)
+	return mini(int(g.level.def["max_loops"]), 1 + g.GHOST_CAP / n)
+
+
+func extra_loops(g) -> int:
+	return 1 if g.level != null and g.level.gear != null and g.level.gear.cell else 0
+
+
+func tune_lockpick(lp: Lockpick, player: String) -> void:
+	var gear: Gear = game.level.gear if game and game.level else null
+	if lp == null or gear == null:
+		return
+	lp.tune(1.2 if gear.has_tool(player, Gear.T_WRENCH) else 1.0,
+		0.65 if gear.has_tool(player, Gear.T_MIC) else 0.8, gear.has_tool(player, Gear.T_MIC))
+
+
+## Net commands (run on every PC, in order).
+func run_cmd(g, cmd: String, arg: int) -> void:
+	match cmd:
+		"loadout":
+			synced_code = arg
+		"trim":
+			_edit_recording(g, arg / 100000, arg % 100000, false)
+		"delay":
+			_edit_recording(g, arg / 100000, arg % 100000, true)
+
+
+## Echo Trim (cut the recording at tick t) or Delay Line (start it t ticks later).
+func _edit_recording(g, idx: int, t: int, delay: bool) -> void:
+	if idx < 0 or idx >= g.recordings.size() or g.state == g.State.PLAYING:
+		return
+	var gear: Gear = g.level.gear
+	var need := "delay_line" if delay else "echo_trim"
+	if gear == null or gear.echo_id() != need:
+		return
+	var rec: Dictionary = g.recordings[idx]
+	var frames: PackedInt32Array = rec["frames"]
+	var path: PackedVector2Array = rec["path"]
+	if delay:
+		var n := clampi(t, 0, MAX_DELAY_TICKS - int(rec.get("delay", 0)))
+		if n <= 0 or frames.is_empty():
+			return
+		var hold := PackedInt32Array()
+		hold.resize(n)
+		hold.fill((frames[0] & 1023) | Actor.NEUTRAL)
+		rec["frames"] = hold + frames
+		var p0 := PackedVector2Array()
+		p0.resize(n)
+		p0.fill(path[0] if not path.is_empty() else Vector2.ZERO)
+		rec["path"] = p0 + path
+		var marks: Array = []
+		for m in rec["marks"]:
+			var m2: Dictionary = m.duplicate()
+			m2["tick"] = int(m["tick"]) + n
+			marks.append(m2)
+		rec["marks"] = marks
+		rec["delay"] = int(rec.get("delay", 0)) + n
+	else:
+		if t >= frames.size() or t < 0:
+			return
+		rec["frames"] = frames.slice(0, t)
+		rec["path"] = path.slice(0, mini(t, path.size()))
+		rec["marks"] = rec["marks"].filter(func(m): return int(m["tick"]) < t)
+		rec["trim"] = t
+	g._show_briefing()
+
+
+# ---------------------------------------------------------------- results + payout
+
+## game._win() / game._fail() (police). A bust only sticks if the crew walks away from it.
+func on_result(g, result: String) -> void:
+	if attempt.is_empty():
+		return
+	if result == "busted":
+		attempt["busted"] = true
+		return
+	if result == "won" and attempt.get("open", false):
+		attempt["won"] = true
+		_settle_won(g)
+
+
+## Close the current attempt if it wasn't won: busted, out of loops / walked away, or nothing.
+func settle(g) -> void:
+	if attempt.is_empty() or not attempt.get("open", false):
+		return
+	attempt["open"] = false
+	var gear := Gear.new(int(attempt["code"]))
+	var loops: int = _loops_played(g)
+	if attempt["busted"]:
+		_settle_lost(g, gear, "busted", loops)
+	elif not g.recordings.is_empty():
+		_settle_lost(g, gear, "out", loops)
+
+
+func _loops_played(g) -> int:
+	var n := 0
+	for r in g.recordings:
+		n = maxi(n, int(r["loop"]))
+	return n + (1 if g.state in [g.State.FAILED, g.State.WON] else 0)
+
+
+static func compute_payout(d: Dictionary) -> Dictionary:
+	var take: int = int(d.get("loot", 0)) + int(d.get("haul", 0)) + int(d.get("coins", 0)) * 10
+	var mult: float = float(d.get("contract", 1.0)) * (1.0 + 0.1 * int(d.get("heat", 0)))
+	var gross := roundi(take * mult)
+	var bonus := {}
+	if d.get("ghost_job", false):
+		bonus["Ghost Job"] = roundi(take * 0.25)
+	if d.get("clean", false):
+		bonus["Clean Plan"] = roundi(take * 0.15)
+	if d.get("no_cuffs", false):
+		bonus["No Cuffs"] = roundi(take * 0.10)
+	var bsum := 0
+	for k in bonus:
+		bsum += bonus[k]
+	var fence := roundi(gross * float(d.get("fence", FENCE_CUT)))
+	var bail: int = int(d.get("cuffed", 0)) * BAIL
+	var net := maxi(gross + bsum - fence - bail, 0)
+	var fund := roundi(net * CREW_SHARE)
+	var crew: int = maxi(int(d.get("crew", 1)), 1)
+	return {"take": take, "mult": mult, "gross": gross, "bonus": bonus, "bonus_sum": bsum, "fence": fence,
+		"bail": bail, "net": net, "fund": fund, "cut_total": net - fund, "cut_each": (net - fund) / crew}
+
+
+func _settle_won(g) -> void:
+	attempt["open"] = false
+	var gear: Gear = g.level.gear
+	var lv: Dictionary = g.level.def
+	var loot := 0
+	for it in g.level.items:
+		if it["kind"] == "loot" and not it["gone"]:
+			loot = int(Level.ITEMS["loot"]["value"])
+	var cuffed_end := 0
+	for a in g.ghosts + g.lives:
+		if a.cuffed:
+			cuffed_end += 1
+	var cuffs: int = gear.cuffs if gear else g.caught_log.size()
+	var ghost_job: bool = cuffs == 0 and (gear == null or gear.max_sus <= 0.0)
+	var d := {"loot": loot, "haul": g.level.haul, "coins": g.level.coins_taken,
+		"contract": contract_mult(g.level_index), "heat": gear.heat if gear else 0,
+		"ghost_job": ghost_job, "clean": g.loop_no <= g.par(), "no_cuffs": cuffs == 0,
+		"cuffed": cuffed_end, "crew": g.players.size()}
+	var p := compute_payout(d)
+	var first: bool = int(clears.get(str(g.level_index), 0)) == 0
+	var rep_gain: int = 20 + p["net"] / 10 + (100 if first else 0)
+	var heat_before: int = gear.heat if gear else heat
+	var heat_delta := -1 if ghost_job else (1 if cuffs > 0 else 0)
+	# kit: what the final timeline really used (kept recordings + this loop)
+	var recs: Array = g.recordings.duplicate()
+	for i in g.lives.size():
+		recs.append({"player": g.players[i], "frames": g.cur[i]["frames"]})
+	var used := count_uses(recs)
+	var cell_used: bool = gear != null and gear.cell and g.loop_no > base_max_loops(g)
+	var lost := {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
+	_apply_result(p["fund"], p["cut_each"], rep_gain, heat_delta, lost)
+	clears[str(g.level_index)] = int(clears.get(str(g.level_index), 0)) + 1
+	last_payout = {"result": "won", "level": String(lv["name"]), "level_index": g.level_index, "loops": g.loop_no,
+		"par": g.par(), "d": d, "p": p, "rep": rep_gain, "first": first, "rank_before": rank_of(rep - rep_gain),
+		"rep_before": rep - rep_gain, "heat_before": heat_before, "heat_after": clampi(heat_before + heat_delta, 0, 5),
+		"lost": lost, "crew": g.players.size(), "boss": is_boss()}
+	_finish(g)
+
+
+func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
+	var lost := {}
+	if why == "busted":
+		var crew: int = int(attempt.get("crew", 4))
+		var sm := 0
+		var wd := 0
+		for s in mini(crew, 4):
+			sm += int(gear.smoke[s])
+			wd += int(gear.wedge[s])
+		lost = {"smoke_charge": sm, "door_wedge": wd, "extra_loop_cell": 1 if gear.cell else 0}
+	else:
+		var used := count_uses(g.recordings)
+		var cell_used: bool = gear.cell and loops > base_max_loops(g)
+		lost = {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
+	var rep_gain := (20 + 10 * loops) / 2
+	var heat_delta := 2 if why == "busted" else 0
+	var lvl: Dictionary = g.levels[int(attempt.get("level", g.level_index))]
+	_apply_result(0, 0, rep_gain, heat_delta, lost)
+	last_payout = {"result": why, "level": String(lvl["name"]), "level_index": int(attempt.get("level", 0)),
+		"loops": loops, "rep": rep_gain, "rank_before": rank_of(rep - rep_gain), "rep_before": rep - rep_gain,
+		"heat_before": gear.heat, "heat_after": clampi(gear.heat + heat_delta, 0, 5), "lost": lost,
+		"crew": int(attempt.get("crew", 1)), "boss": is_boss()}
+	_finish(g)
+
+
+func _apply_result(fund: int, cut_each: int, rep_gain: int, heat_delta: int, lost: Dictionary) -> void:
+	personal += cut_each
+	rep += rep_gain
+	if is_boss():
+		crew_fund += fund
+		heat = clampi(heat + heat_delta, 0, 5)
+		for id in lost:
+			if int(lost[id]) > 0:
+				stock[id] = maxi(int(stock.get(id, 0)) - int(lost[id]), 0)
+		_sanitize_loadout()
+
+
+func _finish(g) -> void:
+	history.push_front({"result": last_payout["result"], "level": last_payout["level"],
+		"net": int(last_payout.get("p", {}).get("net", 0)), "heat": last_payout["heat_after"]})
+	if history.size() > 6:
+		history.resize(6)
+	save()
+	if not g.test_mode and payout_ui:
+		payout_ui.show_receipt()
+	# online host: the new Heat / stock applies from the next heist
+	if g.net.active and g.net.is_host:
+		g.net.request("loadout", local_code(g.players.size()))
+
+
+# ---------------------------------------------------------------- flow
+
+## Starts a contract from the hideout: syncs the loadout, then loads the heist on every PC.
+func start_contract(level_index: int) -> void:
+	var g = game
+	if g.net.active and not g.net.is_host:
+		return
+	if not g.net.active:
+		g.set_players(1)
+	g.net.request("loadout", local_code(g.net.occupied().size() if g.net.active else 1))
+	g.net.request("level", level_index)
+	close_hideout()
+
+
+func open_hideout(tab := -1) -> void:
+	if game.state not in [game.State.PLAYING, game.State.REWIND]:
+		if game.state in [game.State.FAILED, game.State.OUT_OF_TURNS, game.State.TITLE]:
+			settle(game)
+	hideout.open(tab)
+
+
+func close_hideout() -> void:
+	hideout.close()
+
+
+func ui_blocking() -> bool:
+	return (hideout and hideout.visible) or (payout_ui and payout_ui.visible)
+
+
+## The loadout may change only between heists (no recordings yet).
+func loadout_locked() -> bool:
+	return game != null and not game.recordings.is_empty() and attempt.get("open", false)
+
+
+func _process(_delta: float) -> void:
+	if game == null:
+		return
+	# walked away to the title: the attempt ends here
+	if game.state == game.State.TITLE and attempt.get("open", false) and (not game.recordings.is_empty() or attempt["busted"]):
+		settle(game)
+	# Contact Mic: an audible tick when the needle enters the sweet spot (cracking blind)
+	var lp: Lockpick = game.lockpick
+	if lp != null and lp.ticked:
+		lp.ticked = false
+		if lp.blind:
+			game._play("button", -6.0, 2.4)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if game == null or game.intro != null:
+		return
+	if hideout.visible:
+		hideout.handle(event)
+		get_viewport().set_input_as_handled()
+		return
+	if payout_ui.visible:
+		if payout_ui.handle(event):
+			get_viewport().set_input_as_handled()
+		return
+	if gear_hud.editing:
+		gear_hud.handle_edit(event)
+		get_viewport().set_input_as_handled()
+		return
+	if game.settings_open or game.typing_ip:
+		return
+	var k := -1
+	if event is InputEventKey and event.pressed and not event.echo:
+		k = event.physical_keycode
+	elif event is InputEventJoypadButton and event.pressed:
+		k = {JOY_BUTTON_DPAD_UP: KEY_1, JOY_BUTTON_DPAD_DOWN: KEY_2}.get(event.button_index, -1)
+	if k < 0:
+		return
+	var st: String = game.state_name()
+	match st:
+		"PLAYING":
+			if game.lockpick == null and (k == KEY_1 or k == KEY_2):
+				game._pending_bits |= Gear.SMOKE if k == KEY_1 else Gear.WEDGE
+				get_viewport().set_input_as_handled()
+		"TITLE", "BRIEFING", "WON", "FAILED", "OUT_OF_TURNS":
+			if k == KEY_H:
+				open_hideout(0 if st != "BRIEFING" else -1)
+				get_viewport().set_input_as_handled()
+			elif k == KEY_T and st == "BRIEFING" and gear_hud.can_edit():
+				gear_hud.begin_edit()
+				get_viewport().set_input_as_handled()
+		"LOBBY":
+			# the host starts the heist: send the loadout first (the game sends "level" right after)
+			if game.net.active and game.net.is_host and k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and game.net.all_ready():
+				game.net.request("loadout", local_code(game.net.occupied().size()))

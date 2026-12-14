@@ -18,6 +18,12 @@ var flash := 0.0
 var done := false
 var done_at := 0.0
 var blind := true     # no crewmate at the security terminal: the sweet spot is hidden
+# progression tools (set by Progression.tune_lockpick right after creation)
+var width_mult := 1.0   # Tension Wrench Set: sweet spot +20%
+var blind_speed := 0.8  # Contact Mic: 0.65 (slower needle when cracking blind)
+var mic := false        # Contact Mic: an audible tick while the needle is in the sweet spot
+var ticked := false     # mic: true on the frame the needle enters the sweet spot (read + cleared by the listener)
+var _was_in := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -34,7 +40,7 @@ func _init() -> void:
 
 func _new_pin() -> void:
 	var k := float(pin) / float(PINS - 1)
-	width = lerpf(0.24, 0.11, k)
+	width = lerpf(0.24, 0.11, k) * width_mult
 	speed = lerpf(0.75, 1.55, k)
 	zone = _zones[pin] if pin < _zones.size() else 0.5
 
@@ -42,7 +48,7 @@ func _new_pin() -> void:
 func update(delta: float) -> void:
 	if done:
 		return
-	needle += dir * speed * (0.8 if blind else 1.0) * delta
+	needle += dir * speed * (blind_speed if blind else 1.0) * delta
 	if needle > 1.0:
 		needle = 1.0
 		dir = -1.0
@@ -51,6 +57,18 @@ func update(delta: float) -> void:
 		dir = 1.0
 	shake = maxf(0.0, shake - delta * 3.0)
 	flash = maxf(0.0, flash - delta * 3.0)
+	var inside := in_zone()
+	if mic and inside and not _was_in:
+		ticked = true
+	_was_in = inside
+
+
+## Applies the crack tools: width multiplier and blind needle speed.
+func tune(wmult: float, bspeed: float, has_mic: bool) -> void:
+	width_mult = wmult
+	blind_speed = bspeed
+	mic = has_mic
+	_new_pin()
 
 
 ## Returns "hit", "miss" or "done".

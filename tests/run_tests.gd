@@ -75,6 +75,7 @@ func _run_all() -> void:
 	], "WON")
 	_expect("L1 quad: hold, hold, rob, idle: one loop is enough with 4", 0, 4, [[l1_hold_p, l1_hold_q, l1_rob, []]], "WON")
 	_four_player_tests()
+	load("res://tests/progression_test.gd").new().run(self)   # progression MVP: items, payout, save, Heat
 
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(0 if failures == 0 else 1)
@@ -134,6 +135,9 @@ func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		st["step"] += 1
 	elif s.has("ping"):
 		input = Actor.encode(0, 0, 0, false, false, true)
+		st["step"] += 1
+	elif s.has("smoke") or s.has("wedge"):   # progression: gadget bits
+		input = Actor.encode(0, 0, 0, false, false, false) | (Gear.SMOKE if s.has("smoke") else Gear.WEDGE)
 		st["step"] += 1
 	elif s.has("done"):
 		input = Actor.NEUTRAL | Actor.END
