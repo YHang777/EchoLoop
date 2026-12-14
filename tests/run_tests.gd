@@ -19,35 +19,20 @@ func _initialize() -> void:
 
 
 func _run_all() -> void:
-	# ---- Level 1: two plates hold two doors -> needs 3 people at once.
-	var l1_hold_p := [V(2, 13)]
-	var l1_hold_q := [V(2, 9), V(28, 9), V(28, 13), V(25, 13)]
-	var l1_rob := [V(2, 9), V(18, 9), V(18, 5), V(19, 5), {"crack": 1}, {"use": 1}, V(18, 5), V(18, 9), V(28, 9), V(28, 13), V(19, 13)]
-	_expect("L1 duo: hold both plates, then rob with your ghosts", 0, 2, [
-		[l1_hold_p, l1_hold_q],
-		[l1_rob, []],
-	], "WON")
-	_expect("L1 duo can't do it in one loop (needs 3 people)", 0, 2, [
-		[l1_hold_p, l1_rob],
-	], "BRIEFING")
-	_expect("L1 solo: three loops, two ghosts", 0, 1, [
-		[l1_hold_p], [l1_hold_q], [l1_rob],
-	], "WON")
+	# ---- Level 1: two plates hold two doors (crews of 3-4: one more plate each), a camera in the airlock.
+	var R1 := ref_plans(0, 2)
+	var l1_rob: Array = R1["loops"][1][0]
+	_expect("L1 duo: hold both plates, then rob with your ghosts", 0, 2, R1["loops"], "WON")
+	_expect("L1 duo can't do it in one loop (needs 3 people)", 0, 2, [R1["one"]], "BRIEFING")
+	_expect("L1 solo: three loops, two ghosts", 0, 1, ref_plans(0, 1)["loops"], "WON")
 	var no_crack := l1_rob.filter(func(st): return not (st is Dictionary and st.has("crack")))
-	_expect("L1 the safe must be cracked first (E alone does nothing)", 0, 2, [
-		[l1_hold_p, l1_hold_q], [no_crack, []],
-	], "BRIEFING")
-	_expect("L1 taking the loot and dawdling: police bust you", 0, 2, [
-		[l1_hold_p, l1_hold_q], [[V(2, 9), V(18, 9), V(18, 5), V(19, 5), {"crack": 1}, {"use": 1}], []],
-	], "BUSTED")
+	_expect("L1 the safe must be cracked first (E alone does nothing)", 0, 2, [R1["loops"][0], [no_crack, []]], "BRIEFING")
+	var dawdle := l1_rob.slice(0, l1_rob.find({"use": 1}) + 1)
+	_expect("L1 taking the loot and dawdling: police bust you", 0, 2, [R1["loops"][0], [dawdle, []]], "BUSTED")
 	_check_weight()
 
-	# ---- Level 2: button (timed gap door), plate (vault laser), key, loot.
-	var l2_a1 := [V(13, 2), {"use": 1}, V(13, 6), {"throw": V(0, 1)}, V(27, 6), {"until": 10.0}, {"use": 1}]
-	var l2_b1 := [V(2, 6), {"until": 10.05}, V(2, 10), V(10, 10), V(10, 14)]
-	var l2_a2 := [V(2, 6), {"until": 10.05}, V(2, 10), V(13, 10), V(13, 12), {"use": 1}, V(13, 11), V(24, 11),
-		{"use": 1}, V(24, 13), V(24, 14), V(27, 14), {"crack": 1}, {"use": 1}, V(24, 14), V(24, 11), V(3, 11), V(3, 14)]
-	_expect("L2 duo: button + plate, then rob", 1, 2, [[l2_a1, l2_b1], [l2_a2, []]], "WON")
+	# ---- Level 2: button (timed gate), plate (vault laser), key, loot, a guard by the strongroom.
+	_expect("L2 duo: button + plate, then rob past the guard", 1, 2, ref_plans(1, 2)["loops"], "WON")
 
 	# ---- Level 3: lever (camera), plate (laser), plate (vault door), guard timing.
 	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)]
@@ -69,13 +54,8 @@ func _run_all() -> void:
 	_heist4_tests()
 
 	# ---- 3 and 4 live players
-	_expect("L3 trio: lever + plates + robber, all live in one loop", 2, 3, [[l3_a1, l3_b1, l3_rob]], "WON")
-	var c1 := [V(4, 3), V(4, 6), {"ping": 1}]
-	var d1 := [V(4, 6), V(3, 14)]
-	_expect("L3 quad: A+B hold, C+D scout; then C robs past 3 ghosts", 2, 4, [
-		[l3_a1, l3_b1, c1, d1], [[], [], l3_rob, [V(4, 9), {"ping": 1}, V(4, 2)]],
-	], "WON")
-	_expect("L1 quad: hold, hold, rob, idle: one loop is enough with 4", 0, 4, [[l1_hold_p, l1_hold_q, l1_rob, []]], "WON")
+	_expect("L3 trio: lever + the two old plates + robber live is one body short now", 2, 3, [[l3_a1, l3_b1, l3_rob]], "BRIEFING")
+	_crew_scaling_tests()
 	_four_player_tests()
 	load("res://tests/progression_test.gd").new().run(self)   # progression MVP: items, payout, save, Heat
 
@@ -98,7 +78,7 @@ func _expect(name: String, level_idx: int, n_players: int, loops: Array, want: S
 		got = "PARADOX"
 	if got == "FAILED" and game.message.begins_with("BUSTED"):
 		got = "BUSTED"
-	if got == want:
+	if got == want or (want == "NOT WON" and got != "WON"):
 		print("PASS  %s  (%s, %s)" % [name, got, game.last_event])
 	else:
 		failures += 1
@@ -129,6 +109,12 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 			if not st.has("h_go"):
 				st["step"] += 1
 		else:
+			if st.get("sneak", false):
+				var hide := _sneak_wait(st["path"], a)
+				if hide == 1:
+					return input
+				if hide == 2:
+					run = false
 			return _seek(st["path"][0], a, run, st)
 	if st["step"] >= plan.size():
 		return input
@@ -157,6 +143,10 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		if absf(d.x) < 2.5 and absf(d.y) < 2.5:
 			st["step"] += 1
 		input = Actor.encode(dx, dy, 0, false, false, false, run and (dx != 0 or dy != 0))
+	elif s.has("sneak"):
+		st["sneak"] = s["sneak"]
+		st["step"] += 1
+		return bot_frame(plan, st, a)
 	elif s.has("walk"):
 		st["walk"] = s["walk"]
 		st["step"] += 1
@@ -183,6 +173,11 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	elif s.has("until"):
 		if game.tick >= int(float(s["until"]) * 60):
 			st["step"] += 1
+	elif s.has("phase"):          # wait for a point in a guard's / camera's cycle: [period s, from s, to s]
+		var ph: Array = s["phase"]
+		var m := fmod(game.tick / 60.0, float(ph[0]))
+		if m >= float(ph[1]) and m < float(ph[2]):
+			st["step"] += 1
 	elif s.has("until_open"):
 		if game.level._door_at[s["until_open"]]["open"]:
 			st["step"] += 1
@@ -200,6 +195,72 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		st["typing"] = s["digits"].duplicate()
 		st["step"] += 1
 	return input
+
+
+## Sneaking bots ({"sneak": true}) read the guards' and cameras' fixed timetable: they wait
+## in a safe spot until the next stretch of their route stays out of sight, and walk
+## (quietly) near a guard. Returns 0 go, 1 wait, 2 go but walk.
+const SNEAK_LOOK := 150      # ticks of route checked ahead
+
+
+func _sneak_wait(path: Array, a: Actor) -> int:
+	var lv: Level = game.level
+	if lv.guards.is_empty() and lv.cams.is_empty():
+		return 0
+	var pts: Array = [a.position]
+	for c in path:
+		pts.append(Level.center(c))
+	var quiet := false
+	for g in lv.guards:
+		if (g["pos"] as Vector2).distance_to(a.position) < Level.NOISE_RANGE + 40.0:
+			quiet = true
+	var v: float = (Actor.WALK if quiet else Actor.RUN) * lv.speed_mult(a)
+	var here_seen := false
+	for k in range(0, 40, 4):
+		if _watched(a.position, lv.tick + k):
+			here_seen = true
+			break
+	var ahead_seen := false
+	for k in range(0, SNEAK_LOOK, 3):
+		if _watched(_along(pts, v * k), lv.tick + k):
+			ahead_seen = true
+			break
+	if ahead_seen and not here_seen:
+		return 1
+	return 2 if quiet else 0
+
+
+func _along(pts: Array, d: float) -> Vector2:
+	for i in range(1, pts.size()):
+		var seg: float = (pts[i - 1] as Vector2).distance_to(pts[i])
+		if d <= seg:
+			return (pts[i - 1] as Vector2).lerp(pts[i], d / maxf(seg, 0.001))
+		d -= seg
+	return pts[pts.size() - 1]
+
+
+## Would any guard or camera see point p at level tick t? (pure: their routes are a timetable)
+func _watched(p: Vector2, t: int) -> bool:
+	var lv: Level = game.level
+	for c in lv.cams:
+		if not c["on"]:
+			continue
+		var ang := lerpf(c["a0"], c["a1"], 0.5 - 0.5 * cos(TAU * t / float(c["period"])))
+		if lv._sees(c["pos"], ang, c["fov"], c["range"] + 8.0, p):
+			return true
+	var t0 := lv.tick
+	for g in lv.guards:
+		var keep := [g["pos"], g["dir"], g["prev"]]
+		lv.tick = t
+		lv._update_guard(g)
+		var seen := lv._sees(g["pos"], (g["dir"] as Vector2).angle(), g["fov"] + 0.2, g["range"] + 8.0, p)
+		lv.tick = t0
+		g["pos"] = keep[0]
+		g["dir"] = keep[1]
+		g["prev"] = keep[2]
+		if seen:
+			return true
+	return false
 
 
 func _seek(target: Vector2i, a: Actor, run: bool, st: Dictionary) -> int:
@@ -542,8 +603,8 @@ func _coop_tests() -> void:
 	var lv2 := Level.new()
 	lv2.crew_size = 2
 	lv2.load_level(game.levels[H4])
-	_ok("crew tags: 4 players get the extra plate, camera and a 3-hand wheel",
-		lv4.plates.size() == 1 and lv4.cams.size() == 2 and lv4.wheels[0]["need"] == 3
+	_ok("crew tags: 4 players get the extra plate, camera and a 4-hand wheel",
+		lv4.plates.size() == 1 and lv4.cams.size() == 2 and lv4.wheels[0]["need"] == 4
 		and lv2.plates.size() == 0 and lv2.cams.size() == 1 and lv2.wheels[0]["need"] == 2)
 	lv4.free()
 	lv2.free()
@@ -784,5 +845,88 @@ func _heist4_tests() -> void:
 		times[route] = game.tick / 60.0
 	var police := float(game.levels[H4]["police_seconds"])
 	_ok("H4 with the loot, the lobby exit is out of reach and the loading bay isn't", times["lobby"] > police
-		and times["secret"] < police * 0.5, "(lobby %.1f s, loading bay %.1f s, police %d s)" % [times["lobby"], times["secret"], police])
+		and times["secret"] < police - 3.0, "(lobby %.1f s, loading bay %.1f s, police %d s)" % [times["lobby"], times["secret"], police])
 
+
+
+# ---------------------------------------------------------------- reference plans
+
+## Every heist scales with the crew: the busiest moment needs one more body than you have
+## live (solo: three), so crews of 2-4 can't do it in one loop, and the reference plans
+## win within the loop limit for 1-4 players. Crew-tagged parts (plates, AND-doors,
+## lasers, wheel hands) only exist for the crew sizes that need them.
+func _crew_scaling_tests() -> void:
+	for h in 4:
+		for n in [1, 2, 3, 4]:
+			var R := ref_plans(h, n)
+			game.set_players(n)
+			game.load_level(h)
+			var fits: bool = R["loops"].size() <= game.max_loops()
+			_expect("H%d crew %d: the reference plan wins in %d loops%s" % [h + 1, n, R["loops"].size(), "" if fits else " (TOO MANY)"],
+				h, n, R["loops"], "WON")
+			if not fits:
+				failures += 1
+			if n >= 2:
+				_expect("H%d crew %d can't do it in one loop (one body short)" % [h + 1, n], h, n, [R["one"]], "NOT WON")
+	var lv := Level.new()
+	var peaks := {}
+	for n in [1, 2, 3, 4]:
+		lv.crew_size = n
+		peaks[n] = lv.chs_for({"ch": 1, "crew_ch": {"3": [1, 3], "4": [1, 3, 4]}}).size()
+	lv.free()
+	_ok("crew_ch: a door needs one more channel per extra crew member", peaks == {1: 1, 2: 1, 3: 2, 4: 3}, str(peaks))
+
+
+## The reference bot plan for every heist and crew size (1-4 live players):
+## {"loops": [[plan per seat], ...], "one": [plan per seat]} where "one" is the best
+## single-loop try with everyone live (it must fail: the busiest moment needs one more
+## body than the crew has). Solo takes three loops, every crew of 2-4 two.
+func ref_plans(h: int, n: int) -> Dictionary:
+	var holders: Array = []    # one plan per body that must hold something at the busiest moment
+	var rob: Array = []
+	match h:
+		0:
+			for c in [V(2, 13), V(25, 13), V(10, 1), V(30, 1)]:
+				holders.append([{"sneak": true}, {"go": c}])
+			rob = [{"sneak": true}, {"go": V(14, 9)}, {"until_open": V(18, 8)}, {"until_open": V(18, 6)}, {"go": V(19, 5)},
+				{"crack": 1}, {"use": 1}, {"go": V(19, 13)}]
+		1:
+			# the presser grabs the key, throws it over the water and opens the gate for the others
+			var press := [V(13, 2), {"use": 1}, V(13, 6), {"throw": V(0, 1)}, V(27, 6), {"until": 10.0}, {"use": 1}]
+			var cross := [V(2, 6), {"until": 10.05}, V(2, 10)]
+			holders.append(press)
+			holders.append(cross + [{"sneak": true}, {"go": V(10, 14)}])
+			holders.append([{"go": V(17, 3)}])
+			holders.append([{"go": V(7, 1)}])
+			rob = cross + [{"sneak": true}, {"go": V(13, 12)}, {"use": 1}, {"go": V(24, 11)}, {"use": 1}, {"go": V(27, 14)},
+				{"crack": 1}, {"use": 1}, {"go": V(3, 14)}]
+		2:
+			holders.append([V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)])
+			holders.append([V(2, 8), V(11, 8), V(11, 13), V(26, 13)])
+			holders.append([{"sneak": true}, {"go": V(8, 15)}])
+			holders.append([{"sneak": true}, {"go": V(29, 1)}])
+			# the guard paces x=16 on a 5 s cycle: slip past right behind him (0.2 s into it)
+			rob = [V(2, 8), V(12, 8), V(12, 7), {"until_open": V(24, 6)}, {"phase": [5.0, 0.2, 0.4]}, V(24, 7), V(24, 3),
+				{"crack": 1}, {"use": 1}, V(24, 7), V(19, 7), {"phase": [5.0, 0.2, 0.4]}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
+		3:
+			var P := h4_plans()
+			if n == 1:
+				return {"loops": P["solo"], "one": [P["a2"]]}
+			# 3-4 crew: a third / fourth spoke, and the plate-switched camera over the key room
+			var spoke := func(c: Vector2i, wait: Vector2i) -> Array:
+				return [{"go": V(11, 18)}, {"go": V(30, 18)}, {"go": V(33, 13)}, {"until_open": V(35, 14)}, {"sneak": true},
+					{"go": wait}, {"until_open": V(45, 21)}, {"go": c}, {"hold": true}]
+			holders = [P["a1"], P["b1"], spoke.call(V(46, 24), V(42, 16)), spoke.call(V(45, 25), V(44, 16))]
+			rob = P["a2"]
+			if n >= 3:
+				holders[1] = (P["b1"] as Array).slice(0, 9) + [{"sneak": true}, {"go": V(43, 16)}, {"until_open": V(45, 21)},
+					{"go": V(45, 23)}, {"hold": true}]
+				rob = (rob as Array).slice(0, 3) + [{"sneak": true}] + (rob as Array).slice(3)
+	if n == 1:
+		return {"loops": [[holders[0]], [holders[1]], [rob]], "one": [rob]}
+	var l1: Array = holders.slice(0, n)
+	var l2: Array = [rob]
+	for i in n - 1:
+		l2.append([])
+	# everyone live at once: the robber plus every holder but the last (one body short)
+	return {"loops": [l1, l2], "one": holders.slice(0, n - 1) + [rob]}

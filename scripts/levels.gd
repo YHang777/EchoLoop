@@ -2,9 +2,13 @@ class_name Levels
 extends RefCounted
 ## Level data. Maps can be any size (the first three are 32 x 17, heist 4 is 52 x 30).
 ##
-## Design rule: every heist needs MORE people at the same moment than you have
-## (usually 3). Two players can't do it in one loop; with last loop's ghosts
-## holding plates for you, you can. Solo players need one loop per person.
+## Design rule: the busiest moment of every heist needs one more body than the crew
+## has live (solo: three). Crews of 2-4 can't do it in one loop; with last loop's
+## ghosts holding plates for you, you can. Solo players need one loop per body.
+## Crew-tagged parts ("crew", "crew_ch", per-crew "hands") add one holder per extra
+## live player, so this holds for 1-4 players (tests/run_tests.gd ref_plans()).
+## Timing target (reference bot plans, tests/playtest/balance.gd): 6-9 s of slack for
+## cracking the safe and 3-6 s of police time left at the escape.
 ##
 ## Fixed characters:
 ##   #  wall          .  floor        ~  chasm (blocks people, items fly over it)
@@ -37,7 +41,8 @@ extends RefCounted
 ##               locks the channel off for the loop
 ## Options on any entry:
 ##   "latch": true       the channel stays on once it has been on
-##   "ch": [1, 2]        (doors) open only while ALL channels are on
+##   "ch": [1, 2]        (doors, lasers) open / off only while ALL channels are on
+##   "crew_ch": {"3": [1, 3], "4": [1, 3, 4]}   (doors, lasers) channels for bigger crews
 ##   "hold": true        (levers) spring lever: on only while someone holds E at it
 ##   "crew": [min, max]  only exists for that crew size (live players, 1-4)
 ##   "secret": true, "tell": "seam" | "scratch" | "draft"   looks like scenery until found
@@ -56,14 +61,14 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "bank",
 			"signs": ["TELLERS: CLOSED", "VAULT HOURS: NEVER", "PLEASE WAIT HERE", "SMILE! :)", "NO LOITERING", "FREE PENS (NOT REALLY)"],
-			"loop_seconds": 45,
-			"police_seconds": 20,
+			"loop_seconds": 37,
+			"police_seconds": 17,
 			"max_loops": 6,
 			"par": 2,
 			"par_solo": 3,
 			"map": [
 				"################################",
-				"#.......#..........c...........#",
+				"#.......#.r........c..........s#",
 				"#.1.....#......................#",
 				"#.......#.....#########........#",
 				"#.2.....#.....#.c..$.J#.....C..#",
@@ -82,12 +87,16 @@ static func all() -> Array:
 			],
 			"legend": {
 				"p": {"type": "plate", "ch": 1},
-				"d": {"type": "door", "ch": 1},
+				"d": {"type": "door", "ch": 1, "crew_ch": {"3": [1, 3]}},
 				"q": {"type": "plate", "ch": 2},
-				"e": {"type": "door", "ch": 2},
+				"e": {"type": "door", "ch": 2, "crew_ch": {"4": [2, 4]}},
+				"r": {"type": "plate", "ch": 3, "crew": [3, 4]},
+				"s": {"type": "plate", "ch": 4, "crew": [4, 4]},
 			},
 			"guards": [],
-			"cameras": [],
+			"cameras": [
+				{"cell": [21, 7], "from": 140.0, "to": 260.0, "period": 6.0, "range": 5.0, "fov": 50.0},
+			],
 		},
 		{
 			"name": "2. Over the Gap",
@@ -95,16 +104,16 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "docks",
 			"signs": ["MIND THE GAP", "DO NOT THROW KEYS", "FRAGILE", "THIS SIDE UP", "CAUTION: VERY DEEP HOLE", "DOCK 7"],
-			"loop_seconds": 50,
-			"police_seconds": 20,
+			"loop_seconds": 47,
+			"police_seconds": 22,
 			"max_loops": 6,
 			"par": 2,
 			"par_solo": 3,
 			"map": [
 				"################################",
-				"#.............................c#",
+				"#......s......................c#",
 				"#.1..........K.................#",
-				"#.....................C........#",
+				"#................r....C........#",
 				"#.2............................#",
 				"#..........................b...#",
 				"#...................c..........#",
@@ -121,11 +130,15 @@ static func all() -> Array:
 			],
 			"legend": {
 				"b": {"type": "button", "ch": 1, "seconds": 2.5},
-				"T": {"type": "door", "ch": 1, "secret": true, "tell": "seam"},
+				"T": {"type": "door", "ch": 1, "crew_ch": {"3": [1, 3], "4": [1, 3, 4]}, "secret": true, "tell": "seam"},
 				"q": {"type": "plate", "ch": 2},
 				"=": {"type": "laser", "ch": 2},
+				"r": {"type": "plate", "ch": 3, "crew": [3, 4]},
+				"s": {"type": "plate", "ch": 4, "crew": [4, 4]},
 			},
-			"guards": [],
+			"guards": [
+				{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0},
+			],
 			"cameras": [],
 		},
 		{
@@ -134,14 +147,14 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "museum",
 			"signs": ["PLEASE DO NOT TOUCH", "MODERN ART (?)", "GIFT SHOP ->", "NO FLASH PHOTOGRAPHY", "PRICELESS. PROBABLY.", "QUIET PLEASE"],
-			"loop_seconds": 55,
-			"police_seconds": 20,
+			"loop_seconds": 44,
+			"police_seconds": 19.5,
 			"max_loops": 8,
 			"par": 2,
 			"par_solo": 3,
 			"map": [
 				"################################",
-				"#.....#.c........#.............#",
+				"#.....#.c........#...........u.#",
 				"#.1...#....s.....#...#######...#",
 				"#.....#..........#...#c.$.J#...#",
 				"#.2...#..........#...###=###...#",
@@ -155,15 +168,17 @@ static func all() -> Array:
 				"#..X..#..............#.........#",
 				"#.....#.......q...........r....#",
 				"#.....#..............#........C#",
-				"#.....#............c.#.........#",
+				"#.....#.t..........c.#.........#",
 				"################################",
 			],
 			"legend": {
 				"s": {"type": "lever", "ch": 2},
 				"q": {"type": "plate", "ch": 3},
-				"=": {"type": "laser", "ch": 3},
+				"=": {"type": "laser", "ch": 3, "crew_ch": {"4": [3, 6]}},
 				"r": {"type": "plate", "ch": 4},
-				"d": {"type": "door", "ch": 4},
+				"d": {"type": "door", "ch": 4, "crew_ch": {"3": [4, 5]}},
+				"t": {"type": "plate", "ch": 5, "crew": [3, 4]},
+				"u": {"type": "plate", "ch": 6, "crew": [4, 4]},
 			},
 			"guards": [
 				{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0},
@@ -179,12 +194,12 @@ static func all() -> Array:
 			"theme": "bank",
 			"signs": ["TWO-PERSON RULE", "HARBOUR EXCHANGE EST. 1891", "NO BOATS IN THE LOBBY", "LOADING BAY ->",
 				"WET FLOOR (ALWAYS)", "QUEUE HERE", "BACK IN 5 MIN", "ROPE IS NOT A TOY"],
-			"loop_seconds": 55,
-			"police_seconds": 20,
+			"loop_seconds": 60,
+			"police_seconds": 11,
 			"max_loops": 6,
 			"par": 2,
 			"par_solo": 3,
-			"peak": {"1": 3, "2": 3, "3": 3, "4": 4},
+			"peak": {"1": 3, "2": 3, "3": 4, "4": 5},
 			"map": [
 				"####################################################",
 				"#...........##.............##......................#",
@@ -228,7 +243,7 @@ static func all() -> Array:
 				"e": {"type": "door", "ch": 2, "latch": true},
 				"n": {"type": "lever", "ch": 4, "hold": true},
 				"g": {"type": "door", "ch": 4},
-				"O": {"type": "wheel_hub", "ch": 3, "spin_s": 5.0, "hands": {"1": 2, "2": 2, "3": 2, "4": 3}},
+				"O": {"type": "wheel_hub", "ch": 3, "spin_s": 5.0, "hands": {"1": 2, "2": 2, "3": 3, "4": 4}},
 				"w": {"type": "wheel_spoke"},
 				"v": {"type": "door", "ch": 3, "latch": true},
 				"q": {"type": "plate", "ch": 5, "crew": [3, 4]},
@@ -242,7 +257,7 @@ static func all() -> Array:
 			],
 			"cameras": [
 				{"cell": [14, 9], "from": -10.0, "to": 80.0, "period": 5.0, "range": 7.0, "fov": 40.0},
-				{"cell": [50, 20], "from": 160.0, "to": 220.0, "period": 4.0, "range": 8.0, "fov": 45.0, "ch": 5, "crew": [3, 4]},
+				{"cell": [50, 20], "from": 225.0, "to": 285.0, "period": 6.0, "range": 8.0, "fov": 45.0, "ch": 5, "crew": [3, 4]},
 			],
 		},
 	]

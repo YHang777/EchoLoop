@@ -223,8 +223,24 @@ static func _chs(info: Dictionary) -> Array:
 	return (c as Array).map(func(x): return int(x)) if c is Array else [int(c)]
 
 
+## Channels of a door / laser for this crew size. `"crew_ch": {"3": [1, 3], "4": [1, 3, 4]}`
+## (bigger crews: the entry with the largest size <= crew_size) replaces "ch", so the same
+## door can need one more plate held for every extra live player.
+func chs_for(info: Dictionary) -> Array:
+	var best := -1
+	var out := _chs(info)
+	var cc: Dictionary = info.get("crew_ch", {})
+	for k in cc:
+		var n := int(k)
+		if n <= crew_size and n > best:
+			best = n
+			var v = cc[k]
+			out = (v as Array).map(func(x): return int(x)) if v is Array else [int(v)]
+	return out
+
+
 func _add_legend(cell: Vector2i, info: Dictionary) -> void:
-	var chs := _chs(info)
+	var chs := chs_for(info)
 	var ch: int = chs[0]
 	var kind: String = info["type"]
 	if info.has("variant"):
@@ -255,7 +271,7 @@ func _add_legend(cell: Vector2i, info: Dictionary) -> void:
 			doors.append(dr)
 			_door_at[cell] = dr
 		"laser":
-			lasers.append({"cell": cell, "ch": ch, "active": true})
+			lasers.append({"cell": cell, "ch": ch, "chs": chs, "active": true})
 		"dualkey":
 			dualkeys.append({"cell": cell, "ch": ch, "window": int(float(info.get("window", 0.5)) * 60), "last": -9999})
 			latch_chs[ch] = true
@@ -900,7 +916,11 @@ func _update_world(actors: Array) -> void:
 			sounds.append(["door", center(dr["cell"])])
 		dr["open"] = want
 	for lz in lasers:
-		lz["active"] = not channels.get(lz["ch"], false)
+		var off := true            # a laser is off only while ALL its channels are on
+		for c in lz["chs"]:
+			if not channels.get(c, false):
+				off = false
+		lz["active"] = not off
 	for g in guards:
 		_update_guard(g)
 	for c in cams:
@@ -1173,8 +1193,12 @@ func _ray_len(eye: Vector2, ang: float, rng: float) -> float:
 var alarm := false            # set by the game when someone is spotted
 var fog = null                # Fog: the tablet only draws what the crew has scouted (null = everything)
 var _door_vis := {}           # Vector2i -> 0..1 how open the door looks
-var _static: Node2D           # floor + walls, recorded once
-var _fog_v := -1              # fog version the static layer was recorded at
+var _static: Node2D           # floor + walls, recorded once (again only when a secret is found)
+var _found_n := -1            # secrets found when the static layer was recorded
+var _mask: Node2D             # tablet fog: one w x h texture over the static layer (unscouted = dark)
+var _mask_img: Image
+var _mask_tex: ImageTexture
+var _mask_fog = null          # the Fog the mask was built from
 
 
 func _ch_color(ch: int) -> Color:
@@ -1201,9 +1225,10 @@ func _draw() -> void:
 		_static.z_index = -1
 		_static.draw.connect(func(): _draw_floor_and_walls(_static))
 		add_child(_static)
-	if fog != null and fog.version != _fog_v:
-		_fog_v = fog.version
+	if fog != null and fog.found.size() != _found_n:
+		_found_n = fog.found.size()
 		_static.queue_redraw()
+	_update_mask()
 	_draw_wires(t)
 	_draw_exits(t)
 	for p in plates:
@@ -1254,14 +1279,56 @@ func _in_sight(c: Vector2i) -> bool:
 	return fog == null or fog.is_visible(c)
 
 
-## Static minimap layer (floor + walls): drawn once per level onto its own canvas item,
-## so the 20 Hz minimap refresh only re-records the moving parts.
+## Tablet fog as a texture: one pixel per cell, dark where nobody has scouted. Updated
+## incrementally from the cells the fog newly saw, so scouting never re-records the
+## static layer (the 12 Hz tablet refresh only re-records the moving parts).
+func _update_mask() -> void:
+	if fog == null:
+		if _mask != null:
+			_mask.visible = false
+		return
+	if _mask == null or _mask_fog != fog:
+		_mask_fog = fog
+		_mask_img = Image.create(w, h, false, Image.FORMAT_RGBA8)
+		_mask_img.fill(Color(0.02, 0.024, 0.034, 1.0))
+		for i in w * h:
+			if fog.seen[i] == 1:
+				_unmask(i)
+		fog.fresh.clear()
+		_mask_tex = ImageTexture.create_from_image(_mask_img)
+		if _mask == null:
+			_mask = Node2D.new()
+			_mask.z_index = -1
+			_mask.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_mask.draw.connect(func(): _mask.draw_texture_rect(_mask_tex, Rect2(0, 0, w * TILE, h * TILE), false))
+			add_child(_mask)
+		_mask.visible = true
+		_mask.queue_redraw()
+	elif not fog.fresh.is_empty():
+		for i in fog.fresh:
+			_unmask(i)
+		fog.fresh.clear()
+		_mask_tex.update(_mask_img)
+
+
+## A scouted cell shows, and so do the walls (and still-hidden secrets) around it.
+func _unmask(i: int) -> void:
+	var c := Vector2i(i % w, i / w)
+	_mask_img.set_pixel(c.x, c.y, Color(0, 0, 0, 0))
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		var n: Vector2i = c + d
+		if n.x >= 0 and n.y >= 0 and n.x < w and n.y < h and (grid[n.y][n.x] == WALL or fog.hidden(n)):
+			_mask_img.set_pixel(n.x, n.y, Color(0, 0, 0, 0))
+
+
+## Static minimap layer (floor + walls of the whole map): drawn once per level onto its own
+## canvas item; the fog mask on top hides what hasn't been scouted.
 func _draw_floor_and_walls(ci: CanvasItem) -> void:
 	# floor
 	for y in h:
 		for x in w:
 			var r := Rect2(x * TILE, y * TILE, TILE, TILE)
-			if not _known(Vector2i(x, y)) and not (fog != null and fog.hidden(Vector2i(x, y)) and fog.is_seen(Vector2i(x, y))):
+			if fog != null and fog.hidden(Vector2i(x, y)):
 				continue
 			match grid[y][x]:
 				FLOOR:
@@ -1287,8 +1354,6 @@ func _draw_floor_and_walls(ci: CanvasItem) -> void:
 			var hid: bool = fog != null and fog.hidden(Vector2i(x, y))
 			if grid[y][x] != WALL and not hid:
 				continue
-			if fog != null and not fog.is_seen(Vector2i(x, y)) and not _seen_near(x, y):
-				continue
 			var r := Rect2(x * TILE, y * TILE, TILE, TILE)
 			var front := not _is_wall(x, y + 1) and y + 1 < h
 			var top := Rect2(r.position, Vector2(TILE, TILE - (9 if front else 0)))
@@ -1306,19 +1371,11 @@ func _draw_floor_and_walls(ci: CanvasItem) -> void:
 				ci.draw_line(r.position + Vector2(TILE - 1, 0), r.position + Vector2(TILE - 1, top.size.y), Color(0, 0, 0, 0.3), 1.0)
 	# crawl spaces: a dashed duct outline
 	for c in crawl:
-		if _known(c):
+		if not (fog != null and fog.hidden(c)):
 			var r := Rect2(Vector2(c) * TILE, Vector2(TILE, TILE)).grow(-5)
 			ci.draw_rect(r, Color(0.3, 0.32, 0.38, 0.5))
 			for i in 4:
 				ci.draw_line(r.position + Vector2(0, 4 + i * 6), r.position + Vector2(r.size.x, 4 + i * 6), Color(0.55, 0.58, 0.66, 0.6), 1.0)
-
-
-## Walls are drawn once a neighbouring floor tile has been scouted (rays stop at walls).
-func _seen_near(x: int, y: int) -> bool:
-	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
-		if fog.is_seen(Vector2i(x, y) + d):
-			return true
-	return false
 
 
 ## Faint wires from each switch to the things it controls, so cause -> effect is readable.
@@ -1332,9 +1389,11 @@ func _draw_wires(t: float) -> void:
 		sources.append([l["cell"], l["ch"]])
 	var targets: Array = []
 	for dr in doors:
-		targets.append([dr["cell"], dr["ch"]])
+		for ch in dr["chs"]:
+			targets.append([dr["cell"], ch])
 	for lz in lasers:
-		targets.append([lz["cell"], lz["ch"]])
+		for ch in lz["chs"]:
+			targets.append([lz["cell"], ch])
 	for c in cams:
 		if c["ch"] != 0:
 			targets.append([cell_of(c["pos"]), c["ch"]])
@@ -1366,6 +1425,8 @@ func _dashed(a: Vector2, b: Vector2, col: Color, t: float) -> void:
 
 func _draw_exits(t: float) -> void:
 	for c in exit_cells:
+		if not _known(c):
+			continue
 		var r := Rect2(Vector2(c) * TILE, Vector2(TILE, TILE))
 		var pulse := 0.5 + 0.5 * sin(t * 3.0)
 		draw_rect(r, Color(0.15, 0.75, 0.4, 0.22 + 0.12 * pulse))

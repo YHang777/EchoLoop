@@ -107,7 +107,8 @@ func _scanner() -> void:
 	var plain := _grab_loot_police()
 	_with(0, 1, [_seat(Gear.T_SCANNER)])
 	var scan := _grab_loot_police()
-	t._ok("Police Scanner: police 4 s later", plain == 20 * 60 - 1 and scan == 24 * 60 - 1, "(%d -> %d ticks)" % [plain, scan])
+	var base := int(float(game.levels[0]["police_seconds"]) * 60)
+	t._ok("Police Scanner: police 4 s later", plain == base - 1 and scan == base + 4 * 60 - 1, "(%d -> %d ticks)" % [plain, scan])
 
 
 func _smoke() -> void:
@@ -242,7 +243,8 @@ func _heat() -> void:
 		police.append(game.level.police_seconds())
 		cam_period.append(snappedf(float(game.level.cams[0]["period"]), 0.01))
 		guards.append(game.level.guards.size())
-	t._ok("Heat 1: police 2 s sooner", police[0] == 20.0 and police[1] == 18.0, str(police))
+	var p0 := float(game.levels[2]["police_seconds"])
+	t._ok("Heat 1: police 2 s sooner", police[0] == p0 and police[1] == p0 - 2.0, str(police))
 	t._ok("Heat 2: cameras sweep 20% faster", is_equal_approx(cam_period[1] / cam_period[2], 1.2), str(cam_period))
 	t._ok("Heat 3: one extra guard", guards[2] == 1 and guards[3] == 2 and guards[5] == 2, str(guards))
 	# Heat 4: suspicion fills 25% faster (same watcher, same spot)
@@ -300,11 +302,7 @@ func _settle() -> void:
 	prog.reset_state()
 	var fund0 := prog.crew_fund
 	game.run_cmd("loadout", 0)
-	var hold_p := [t.V(2, 13)]
-	var hold_q := [t.V(2, 9), t.V(28, 9), t.V(28, 13), t.V(25, 13)]
-	var rob := [t.V(2, 9), t.V(18, 9), t.V(18, 5), t.V(19, 5), {"crack": 1}, {"use": 1}, t.V(18, 5), t.V(18, 9), t.V(28, 9),
-		t.V(28, 13), t.V(19, 13)]
-	t._expect("L1 duo heist for the payout", 0, 2, [[hold_p, hold_q], [rob, []]], "WON")
+	t._expect("L1 duo heist for the payout", 0, 2, t.ref_plans(0, 2)["loops"], "WON")
 	var lp: Dictionary = prog.last_payout
 	var q: Dictionary = lp.get("p", {})
 	t._ok("a won heist pays the Crew Fund 70% and the Personal Cut 30% / crew, plus Rep",

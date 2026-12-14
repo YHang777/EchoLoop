@@ -18,6 +18,7 @@ var now := PackedByteArray()    # visible at the last update
 var found := {}                 # secret cell -> true
 var links := {}                 # "sx,sy>tx,ty" -> true (discovered cause -> effect)
 var version := 0                # bumps whenever the remembered map changes (tablet redraw)
+var fresh := PackedInt32Array() # cells newly seen since the tablet last looked (incremental fog mask)
 var _cache := {}                # "cell|doors" -> PackedInt32Array of visible cell indices
 
 
@@ -32,7 +33,22 @@ func setup(lv: Level) -> void:
 	found.clear()
 	links.clear()
 	_cache.clear()
+	fresh = PackedInt32Array()
+	# the exit you came in through is known from the start
+	var e := entry_exit(lv)
+	if e.x >= 0:
+		seen[e.y * w + e.x] = 1
 	version += 1
+
+
+## The exit nearest seat A's spawn: the way the crew came in.
+static func entry_exit(lv: Level) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var sp: Vector2 = lv.spawns.get("A", Vector2.ZERO)
+	for c in lv.exit_cells:
+		if best.x < 0 or Level.center(c).distance_to(sp) < Level.center(best).distance_to(sp):
+			best = c
+	return best
 
 
 ## Same attempt, rebuilt Level object (undo / next loop keep the memory).
@@ -84,6 +100,7 @@ func reveal(actors: Array) -> void:
 			now[i] = 1
 			if seen[i] == 0:
 				seen[i] = 1
+				fresh.append(i)
 				version += 1
 	_discover()
 
@@ -163,7 +180,9 @@ static func links_of(lv: Level) -> Array:
 	for d in lv.doors:
 		for ch in d["chs"]:
 			targets.append([d["cell"], ch])
-	for z in lv.lasers: targets.append([z["cell"], z["ch"]])
+	for z in lv.lasers:
+		for ch in z.get("chs", [z["ch"]]):
+			targets.append([z["cell"], ch])
 	for c in lv.cams:
 		if c["ch"] != 0:
 			targets.append([Level.cell_of(c["pos"]), c["ch"]])
