@@ -1291,7 +1291,7 @@ func _update_pings(pings: Array) -> void:
 func rebuild_paths(recordings: Array) -> void:
 	for c in _paths_root.get_children():
 		c.free()
-	var counts := {"A": 0, "B": 0}
+	var counts := {"A": 0, "B": 0, "C": 0, "D": 0}
 	var dot := Cute.cyl(0.045, 0.01)
 	for rec in recordings:
 		counts[rec["player"]] += 1

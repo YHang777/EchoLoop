@@ -99,6 +99,8 @@ func _draw_slow(t: float) -> void:
 	_draw_timeline(t)
 	if st != "BRIEFING":
 		_draw_feed(t)
+	if st == "PLAYING":
+		_draw_vote(t)
 	match st:
 		"BRIEFING":
 			_draw_briefing(t)
@@ -165,11 +167,9 @@ func _draw_top_bar(t: float) -> void:
 	var cx := x0 + max_loops * 18 + 56
 	ci.draw_string(Gfx.font(), Vector2(cx, 25), "CREW", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	cx += 42
-	for a in game.lives:
-		ci.draw_circle(Vector2(cx, 20), 5, a.color)
-		cx += 16
+	cx = _draw_crew_row(Vector2(cx, 20))
 	for g in game.ghosts:
-		ci.draw_arc(Vector2(cx, 20), 4.5, 0, TAU, 16, Color(g.color.lerp(Gfx.GHOST_TINT, 0.4), 0.9), 1.5)
+		Gfx.player_shape(ci, g.player, Vector2(cx, 20), 4.5, Color(g.color.lerp(Gfx.GHOST_TINT, 0.4), 0.9), 1.5)
 		cx += 14
 
 	ci.draw_string(Gfx.font(), Vector2(912, 25), "HAUL", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
@@ -181,6 +181,41 @@ func _draw_top_bar(t: float) -> void:
 
 	var frac := 1.0 - float(game.tick) / maxf(game.loop_ticks, 1)
 	ci.draw_rect(Rect2(0, 40, W * frac, 2), Gfx.DANGER if urgent else Color(Gfx.GOLD, 0.8))
+
+
+## Live crew chips (up to 4): shape + colour, a tick when done, red when cuffed,
+## hollow when disconnected. Returns the x after the row.
+func _draw_crew_row(p: Vector2) -> float:
+	var playing: bool = game.state_name() == "PLAYING"
+	for i in game.lives.size():
+		var a: Actor = game.lives[i]
+		var is_gone: bool = i < game.gone.size() and game.gone[i]
+		if is_gone:
+			Gfx.player_shape(ci, a.player, p, 5.5, Color(a.color, 0.5), 1.5)
+		else:
+			Gfx.player_shape(ci, a.player, p, 5.5, a.color)
+		if a.cuffed:
+			ci.draw_arc(p, 8.0, 0, TAU, 16, Gfx.DANGER, 1.5)
+		if playing and i < game.done.size() and game.done[i]:
+			ci.draw_polyline(PackedVector2Array([p + Vector2(-3, 10), p + Vector2(-1, 12), p + Vector2(3, 8)]), Gfx.GOOD, 1.5)
+		p.x += 18
+	return p.x
+
+
+## "End loop" vote during a loop: how many live players pressed Enter.
+func _draw_vote(t: float) -> void:
+	var voters: Array = game.voters()
+	if voters.is_empty() or game.lives.size() < 2 and game.votes_done() == 0:
+		return
+	var me: int = game.players.find(Gfx.SEATS[game.net.local_idx])
+	var mine: bool = me >= 0 and me < game.done.size() and game.done[me]
+	var txt := "DONE %d/%d" % [game.votes_done(), voters.size()]
+	txt += "  ·  ENTER " + ("not done" if mine else "I'm done")
+	Gfx.pill(ci, Vector2(W / 2.0, 604), txt, 11, Color(0, 0, 0, 0.5), Gfx.GOOD if mine else Gfx.TEXT_DIM, 8)
+	if game.net.active and Time.get_ticks_msec() - game.net.last_bundle_ms > 1000:
+		var who: Array = game.net.waiting_for()
+		var msg := "Waiting for %s..." % ", ".join(who) if not who.is_empty() else "Waiting for the host..."
+		Gfx.pill(ci, Vector2(W / 2.0, 140), msg, 13, Color(0, 0, 0, 0.6), Gfx.GOLD, 9)
 
 
 ## Bonus valuables carried out + coins (the main loot is added when you escape).
@@ -272,7 +307,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		Gfx.rrect(ci, cr, Color(0.06, 0.02, 0.03, 0.82), 4, Color(Gfx.DANGER, 0.7), 1)
 		Gfx.text_c(ci, Gfx.bold(), cr.get_center() + Vector2(0, -10), "CUFFED", 22, Gfx.DANGER)
 		Gfx.text_c(ci, Gfx.font(), cr.get_center() + Vector2(0, 14),
-			"A crewmate (or a ghost) must press E next to you.   ENTER  end loop", 12, Gfx.TEXT)
+			"A crewmate (or a ghost) must press E next to you.   ENTER  I'm done", 12, Gfx.TEXT)
 	var prompt: String = game.interact_prompt(v)
 	if prompt != "":
 		var f := Gfx.font()
@@ -295,7 +330,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 	if show <= 0.0:
 		return
 	var keys: Array = [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use / snatch"], ["F", "throw / shove"], ["Q", "ping"],
-		["ENTER", "end loop"], ["V", "camera"]]
+		["ENTER", "I'm done"], ["V", "camera"]]
 	var total := 0.0
 	for k in keys:
 		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 11) + 10.0, 20.0) + 14.0 + Gfx.text_w(Gfx.font(), k[1], 11)
@@ -426,7 +461,7 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 
 func _draw_lobby(t: float) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.022, 0.03, 0.75))
-	var r := Rect2(W / 2.0 - 280, 180, 560, 280)
+	var r := Rect2(W / 2.0 - 280, 170, 560, 300)
 	Gfx.rrect(ci, r, Gfx.PANEL, 6, Gfx.PANEL_EDGE, 1)
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
 	var cx := r.get_center().x
@@ -442,16 +477,52 @@ func _draw_lobby(t: float) -> void:
 				HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 13, -1, Gfx.DANGER)
 		_draw_keys(Vector2(r.position.x, r.end.y - 26), [["ENTER", "connect"], ["ESC", "back"]], r.size.x)
 		return
-	var title := "HOSTING" if game.net.is_host else "JOINING"
-	Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 46), title, 24, Gfx.TEXT)
-	var dots := ".".repeat(int(t * 2.0) % 4)
-	ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 30, r.position.y + 94), game.lobby_msg + dots,
-		HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 15, -1, Gfx.TEXT)
-	if game.net.is_host:
-		ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 30, r.position.y + 180),
-			"Same network: share the IP above. Over the internet, forward port %d on your router." % Net.PORT,
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 12, -1, Gfx.TEXT_DIM)
-	_draw_keys(Vector2(r.position.x, r.end.y - 26), [["ESC", "cancel"]], r.size.x)
+	if not game.net.active:
+		Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 46), "JOINING", 24, Gfx.TEXT)
+		var dots := ".".repeat(int(t * 2.0) % 4)
+		ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 30, r.position.y + 110), game.lobby_msg + dots,
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 15, -1, Gfx.TEXT)
+		_draw_keys(Vector2(r.position.x, r.end.y - 26), [["ESC", "cancel"]], r.size.x)
+		return
+	_draw_lobby_seats(r)
+
+
+## The crew lobby: 4 seats (shape, colour, name, ready, ping), the host's IP and the heist.
+func _draw_lobby_seats(r: Rect2) -> void:
+	var net: Net = game.net
+	var cx := r.get_center().x
+	Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 34), "CREW LOBBY", 22, Gfx.TEXT)
+	var lv: Dictionary = game.levels[title_sel if net.is_host else game.level_index]
+	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 58), "Host IP: " + game.host_ip_text() if net.is_host
+		else "Seat %s  ·  waiting for the host to pick a heist" % Gfx.SEATS[net.local_idx], 12, Gfx.TEXT_DIM)
+	for s in Net.MAX_SEATS:
+		var p: String = Gfx.SEATS[s]
+		var row := Rect2(r.position.x + 40, r.position.y + 76 + s * 34, r.size.x - 80, 28)
+		var taken: bool = net.seat_peer[s] != 0
+		Gfx.rrect(ci, row, Color(1, 1, 1, 0.06 if taken else 0.025), 4,
+			Color(Gfx.PLAYER[p], 0.7) if s == net.local_idx else Color(0, 0, 0, 0), 1)
+		Gfx.player_shape(ci, p, row.position + Vector2(18, 14), 7, Gfx.PLAYER[p] if taken else Color(Gfx.PLAYER[p], 0.3))
+		ci.draw_string(Gfx.bold(), row.position + Vector2(36, 19), p, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.PLAYER[p])
+		if not taken:
+			ci.draw_string(Gfx.font(), row.position + Vector2(60, 19), "open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+				Gfx.TEXT_DIM)
+			continue
+		var nm: String = net.seat_name[s] + ("  (you)" if s == net.local_idx else "") + ("  · host" if s == 0 else "")
+		ci.draw_string(Gfx.font(), row.position + Vector2(60, 19), nm, HORIZONTAL_ALIGNMENT_LEFT, 260, 13, Gfx.TEXT)
+		if s > 0:
+			ci.draw_string(Gfx.font(), row.position + Vector2(row.size.x - 170, 19), "%d ms" % net.seat_ping[s],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+		var rd: bool = net.seat_ready[s]
+		Gfx.pill(ci, Vector2(row.end.x - 48, row.get_center().y), "READY" if rd else "NOT READY", 10,
+			Color(Gfx.GOOD, 0.25) if rd else Color(1, 1, 1, 0.08), Gfx.GOOD if rd else Gfx.TEXT_DIM, 7)
+	var hy := r.position.y + 226
+	if net.is_host:
+		Gfx.text_c(ci, Gfx.bold(), Vector2(cx, hy), "<  HEIST: %s  >" % String(lv["name"]).to_upper(), 13, Gfx.GOLD)
+	if game.lobby_msg != "":
+		Gfx.text_c(ci, Gfx.font(), Vector2(cx, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
+	var keys: Array = [["A / D", "heist"], ["SPACE", "start"], ["ESC", "close lobby"]] if net.is_host \
+		else [["SPACE", "ready"], ["ESC", "leave"]]
+	_draw_keys(Vector2(r.position.x, r.end.y - 14), keys, r.size.x)
 
 
 # ---------------------------------------------------------------- banners & cards
@@ -530,7 +601,7 @@ func _draw_briefing(t: float) -> void:
 	var y := r.position.y + 36
 	var mode := "SOLO"
 	if game.net.active:
-		mode = "ONLINE  ·  YOU ARE %s" % ["A", "B"][game.net.local_idx]
+		mode = "ONLINE  ·  YOU ARE %s" % Gfx.SEATS[game.net.local_idx]
 	ci.draw_string(Gfx.font(), Vector2(x, y), "HEIST %d   ·   LOOP %d OF %d   ·   %s" % [game.level_index + 1, game.loop_no,
 		game.max_loops(), mode], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
 	var best: int = game.best_stars(game.level_index)
@@ -550,14 +621,19 @@ func _draw_briefing(t: float) -> void:
 	y += 24
 	var cx := x
 	for a in game.lives:
-		var you: bool = game.net.active and a.player == ["A", "B"][game.net.local_idx]
+		var you: bool = game.net.active and a.player == Gfx.SEATS[game.net.local_idx]
 		var name: String = ("YOU (%s)" % a.player) if you else (a.player if game.is_solo() else "PLAYER " + a.player)
-		ci.draw_circle(Vector2(cx + 5, y - 4), 5, a.color)
+		if game.lives.size() > 2:
+			name = ("YOU" if you else a.player)
+		Gfx.player_shape(ci, a.player, Vector2(cx + 5, y - 4), 5, a.color)
 		ci.draw_string(Gfx.bold(), Vector2(cx + 15, y + 1), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 		cx += Gfx.text_w(Gfx.bold(), name, 12) + 30
 	for g in game.ghosts:
 		var gc: Color = g.color.lerp(Gfx.GHOST_TINT, 0.4)
-		ci.draw_arc(Vector2(cx + 5, y - 4), 4.5, 0, TAU, 16, gc, 1.5)
+		if cx > r.end.x - 60:
+			cx = x
+			y += 20
+		Gfx.player_shape(ci, g.player, Vector2(cx + 5, y - 4), 4.5, gc, 1.5)
 		ci.draw_string(Gfx.bold(), Vector2(cx + 15, y + 1), g.tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, gc)
 		cx += Gfx.text_w(Gfx.bold(), g.tag, 12) + 30
 	y += 26

@@ -22,12 +22,14 @@ const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1
 #   bits 0-9   yaw (where you look, 1024 steps)
 #   bits 10-12 forward/back + 3      bits 13-15 strafe + 3   (each -3..3)
 #   bit 16 interact   bit 17 throw   bit 18 ping   bit 19 crack   bit 20 end   bit 21 sprint
+#   bit 22 gone (set by the host for a disconnected seat; never recorded)
 const INTERACT := 1 << 16
 const THROW := 1 << 17
 const PING := 1 << 18
 const CRACK := 1 << 19     # lock-picking puzzle solved this frame
-const END := 1 << 20       # "end the loop now" vote (never replayed by ghosts)
+const END := 1 << 20       # toggles "I'm done" for the end-loop vote (never replayed by ghosts)
 const SPRINT := 1 << 21    # hold to run
+const GONE := 1 << 22      # this seat disconnected: stands still, doesn't count in the vote
 const NEUTRAL := (AXIS << 10) | (AXIS << 13)   # standing still, looking east (0 would mean "walk back-left")
 
 var player := "A"
@@ -210,10 +212,10 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([dir * 15.0, side * 6.0 + dir * 3.0, -side * 6.0 + dir * 3.0]),
 		Color(base, 0.55 if is_ghost else 0.9))
 	if is_ghost:
-		draw_arc(Vector2.ZERO, 7.0, 0, TAU, 20, Color(base, 0.85), 2.5)
+		Gfx.player_shape(self, player, Vector2.ZERO, 7.0, Color(base, 0.85), 2.5)
 	else:
-		draw_circle(Vector2.ZERO, 8.0, Color(0.02, 0.02, 0.03, 0.8))
-		draw_circle(Vector2.ZERO, 6.5, base)
+		Gfx.player_shape(self, player, Vector2.ZERO, 8.5, Color(0.02, 0.02, 0.03, 0.8))
+		Gfx.player_shape(self, player, Vector2.ZERO, 6.5, base)
 	if held != null:
 		draw_circle(Vector2(8, -8), 3.5, Gfx.GOLD)
 	if alert or cuffed:

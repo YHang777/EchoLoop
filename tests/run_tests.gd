@@ -122,6 +122,12 @@ func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	elif s.has("use"):
 		input = Actor.encode(0, 0, 0, true, false, false)
 		st["step"] += 1
+	elif s.has("ping"):
+		input = Actor.encode(0, 0, 0, false, false, true)
+		st["step"] += 1
+	elif s.has("done"):
+		input = Actor.NEUTRAL | Actor.END
+		st["step"] += 1
 	elif s.has("throw"):
 		var dir: Vector2 = Vector2(s["throw"])
 		input = Actor.encode(0, 0, Actor.yaw_to_q(dir.angle()), false, true, false)

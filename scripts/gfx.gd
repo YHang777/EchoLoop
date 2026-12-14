@@ -11,7 +11,11 @@ const TEXT_DIM := Color(0.62, 0.65, 0.7)
 const GOLD := Color(0.96, 0.74, 0.32)      # accent: amber
 const DANGER := Color(0.94, 0.3, 0.3)
 const GOOD := Color(0.38, 0.86, 0.6)
-const PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3)}
+const PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3),
+	"C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)}
+const SEATS := ["A", "B", "C", "D"]          # seat 0 = host
+## Colour-blind friendly marker per player: A circle, B triangle, C square, D diamond.
+const SHAPE := {"A": "circle", "B": "triangle", "C": "square", "D": "diamond"}
 const GHOST_TINT := Color(0.62, 0.9, 1.0)
 
 static var _bold: Font
@@ -112,6 +116,33 @@ static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String
 	text_c(ci, f, r.get_center(), key, size - 1, Color(TEXT, alpha))
 	ci.draw_string(font(), left + Vector2(kw + 6, size * 0.4), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(TEXT_DIM, alpha))
 	return kw + 14.0 + text_w(font(), caption, size)
+
+
+## A player's marker shape (see SHAPE) centred on c with "radius" r.
+## Filled, or an outline of width `width` when width > 0.
+static func player_shape(ci: CanvasItem, player: String, c: Vector2, r: float, col: Color, width := 0.0, rot := 0.0) -> void:
+	var pts := PackedVector2Array()
+	match SHAPE.get(player, "circle"):
+		"triangle":
+			for i in 3:
+				pts.append(c + Vector2.from_angle(rot - PI / 2 + TAU * i / 3.0) * r * 1.2)
+		"square":
+			for i in 4:
+				pts.append(c + Vector2.from_angle(rot + PI / 4 + TAU * i / 4.0) * r * 1.1)
+		"diamond":
+			for i in 4:
+				pts.append(c + Vector2.from_angle(rot + TAU * i / 4.0) * Vector2(r * 1.25, r * 1.25) * Vector2(0.85 if i % 2 == 0 else 1.0, 1.0))
+		_:
+			if width > 0.0:
+				ci.draw_arc(c, r, 0, TAU, 20, col, width)
+			else:
+				ci.draw_circle(c, r, col)
+			return
+	if width > 0.0:
+		pts.append(pts[0])
+		ci.draw_polyline(pts, col, width)
+	else:
+		ci.draw_colored_polygon(pts, col)
 
 
 static func star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
