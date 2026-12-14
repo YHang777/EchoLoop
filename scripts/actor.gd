@@ -23,6 +23,9 @@ const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1
 #   bits 10-12 forward/back + 3      bits 13-15 strafe + 3   (each -3..3)
 #   bit 16 interact   bit 17 throw   bit 18 ping   bit 19 crack   bit 20 end   bit 21 sprint
 #   bit 22 gone (set by the host for a disconnected seat; never recorded)
+#   bit 23 use held (E is down this tick; INTERACT stays the press edge)
+#   bits 24-27 keypad digit this tick (0 none, 1-10 = digits 0-9, 15 = clear)
+#   bit 28 tablet raised (walk at half speed, can't use things)
 const INTERACT := 1 << 16
 const THROW := 1 << 17
 const PING := 1 << 18
@@ -30,6 +33,12 @@ const CRACK := 1 << 19     # lock-picking puzzle solved this frame
 const END := 1 << 20       # toggles "I'm done" for the end-loop vote (never replayed by ghosts)
 const SPRINT := 1 << 21    # hold to run
 const GONE := 1 << 22      # this seat disconnected: stands still, doesn't count in the vote
+const USE_HELD := 1 << 23  # E held down: bracing, holding a wheel spoke or a spring lever
+const DIGIT_SHIFT := 24
+const DIGIT_MASK := 15 << 24
+const DIGIT_CLEAR := 15
+const TABLET := 1 << 28    # planning tablet up: slow walk, hands busy
+const TABLET_SPEED := 0.5
 const NEUTRAL := (AXIS << 10) | (AXIS << 13)   # standing still, looking east (0 would mean "walk back-left")
 
 var player := "A"
@@ -48,6 +57,11 @@ var vel := Vector2.ZERO             # current walking velocity (px per tick, qua
 var sprinting := false              # running this tick: louder, guards nearby hear it
 var frame_i := 0                    # ghosts: next recorded frame to replay
 var shove_cd := 0                   # ticks until you can shove again
+var use_held := false               # E held this tick (and hands free to use it)
+var tablet := false                 # planning tablet raised this tick
+var climb := 0                      # ticks left climbing into a vent (frozen meanwhile)
+var climb_from := Vector2.ZERO
+var climb_to := Vector2.ZERO
 
 # --- visual only (never affects the simulation)
 var alert := false
@@ -77,6 +91,20 @@ static func encode_axes(fwd_q: int, strafe_q: int, yaw_q: int, interact: bool, t
 		| (INTERACT if interact else 0) | (THROW if throw else 0) | (PING if ping else 0) | (SPRINT if sprint else 0)
 
 
+## Keypad digit bits for one frame: d = 0..9, or DIGIT_CLEAR.
+static func digit_bits(d: int) -> int:
+	var code := DIGIT_CLEAR if d == DIGIT_CLEAR else clampi(d, 0, 9) + 1
+	return code << DIGIT_SHIFT
+
+
+## The keypad digit in a frame: -1 none, 0..9, or DIGIT_CLEAR.
+static func digit_of(f: int) -> int:
+	var code := (f & DIGIT_MASK) >> DIGIT_SHIFT
+	if code == 0:
+		return -1
+	return DIGIT_CLEAR if code == DIGIT_CLEAR else code - 1
+
+
 static func _q(v: Vector2) -> Vector2:
 	return Vector2(roundf(v.x * VEL_Q), roundf(v.y * VEL_Q)) / VEL_Q
 
@@ -97,9 +125,21 @@ func apply_move(f: int) -> void:
 		walking = true
 		return
 	push = Vector2.ZERO
+	tablet = (f & TABLET) != 0 and not cuffed
+	use_held = (f & USE_HELD) != 0 and not cuffed and not tablet and climb == 0
 	if cuffed:
+		climb = 0
 		vel = Vector2.ZERO
 		walking = false
+		return
+	if climb > 0:
+		# hauled up into a vent by a crewmate: frozen until you pop out on the far side
+		climb -= 1
+		vel = Vector2.ZERO
+		walking = false
+		if climb == 0:
+			position = climb_to
+			prev_position = position
 		return
 	facing = Vector2.from_angle(q_to_yaw(f & 1023))
 	var fwd := ((f >> 10) & 7) - AXIS
@@ -113,6 +153,8 @@ func apply_move(f: int) -> void:
 		if (f & SPRINT) and mag > 0.9:
 			top = RUN
 		target = wish.normalized() * mag * top * level.speed_mult(self)
+		if tablet:
+			target *= TABLET_SPEED
 	var slowing := target.length_squared() < vel.length_squared() - 0.0001 or target.dot(vel) < 0.0
 	var step := RUN / STOP_TICKS if slowing else top / ACCEL_TICKS
 	vel = _q(vel.move_toward(target, step))
