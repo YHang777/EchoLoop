@@ -110,6 +110,14 @@ var fx_card_at := -10.0
 
 
 func _ready() -> void:
+	# crash-safe launch: after a crash, restart once in safe mode (Compatibility, low)
+	if not test_mode and not bot_driven and DisplayServer.get_name() != "headless" \
+			and not ("--no-save" in OS.get_cmdline_user_args() or "--no-safe-mode" in OS.get_cmdline_user_args()):
+		if Gfx.boot(get_tree()):
+			set_process(false)
+			set_physics_process(false)
+			set_process_unhandled_input(false)
+			return
 	RenderingServer.set_default_clear_color(Gfx.BG)
 	_setup_input()
 	levels = Levels.all()
@@ -166,6 +174,10 @@ func _ready() -> void:
 		elif auto_net == "" and not bot_driven and DisplayServer.get_name() != "headless" \
 				and not bool(_save.get_value("progress", "intro_seen", false)):
 			play_intro()
+
+
+func _exit_tree() -> void:
+	Gfx.mark_clean_exit()     # (a crash never gets here: see Gfx.boot)
 
 
 ## Writes the settings / stars save, unless this run must not touch the user's save.

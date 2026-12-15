@@ -1,0 +1,67 @@
+== Echo Loop bench [before]  2026-12-15T22:41:23
+   window (1920, 1080)  vsync off  adapter NVIDIA GeForce GTX 1660 Ti with Max-Q Design (1.4.357)  driver vulkan forward_plus  ["NVIDIA", "32.0.16.2114"]
+   cpu Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz x12  screen 180 Hz  quality high
+== Heist 1: 1. Hold the Doors  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  276.1 fps | 1%  142.3 | 0.1%  126.0 | p50  3.31 p95  5.19 p99  6.15 max   7.94 ms (n=828)  gpu 2.75 | process 29.19 physics 0.15 render-cpu 0.66 ms | draws 416
+  flythrough                     avg  227.1 fps | 1%  142.6 | 0.1%  131.1 | p50  4.34 p95  5.40 p99  6.64 max   7.65 ms (n=2043)  gpu 3.71 | process 16.32 physics 0.17 render-cpu 0.44 ms | draws 147
+  live FP (16 bodies)            avg  217.4 fps | 1%  139.1 | 0.1%  116.7 | p50  4.48 p95  5.97 p99  6.72 max   9.15 ms (n=1630)  gpu 3.76 | process 7.32 physics 0.85 render-cpu 0.55 ms | draws 190
+  live TP                        avg  210.8 fps | 1%  132.5 | 0.1%  114.5 | p50  4.62 p95  6.13 p99  6.85 max   9.00 ms (n=1581)  gpu 3.98 | process 7.93 physics 0.86 render-cpu 0.60 ms | draws 226
+  tablet up                      avg  181.0 fps | 1%   91.6 | 0.1%   88.0 | p50  5.19 p95  7.72 p99 10.56 max  11.36 ms (n=543)  gpu 4.12 | process 9.70 physics 0.96 render-cpu 0.83 ms | draws 338
+  smoke (first)                  avg  198.2 fps | 1%   91.9 | 0.1%   83.3 | p50  4.78 p95  7.28 p99  9.81 max  12.01 ms (n=592)  gpu 3.44 | process 11.53 physics 1.07 render-cpu 0.43 ms | draws 101
+  police lights                  avg  195.1 fps | 1%   97.8 | 0.1%   85.8 | p50  4.92 p95  6.80 p99  9.46 max  11.65 ms (n=585)  gpu 3.93 | process 8.59 physics 1.01 render-cpu 0.59 ms | draws 154
+  alarm                          avg  135.4 fps | 1%   72.7 | 0.1%   65.0 | p50  7.28 p95 10.36 p99 12.99 max  15.37 ms (n=406)  gpu 5.30 | process 12.44 physics 1.06 render-cpu 0.84 ms | draws 178
+== Heist 2: 2. Over the Gap  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  132.3 fps | 1%   23.3 | 0.1%   19.7 | p50  6.41 p95 11.31 p99 39.74 max  50.84 ms (n=396)  gpu 3.40 | process 37.87 physics 0.12 render-cpu 1.35 ms | draws 410
+  flythrough                     avg  205.9 fps | 1%  114.9 | 0.1%   91.4 | p50  4.62 p95  6.66 p99  7.97 max  11.50 ms (n=1852)  gpu 3.70 | process 13.23 physics 0.12 render-cpu 0.68 ms | draws 190
+  live FP (16 bodies)            avg  133.7 fps | 1%   20.6 | 0.1%   14.0 | p50  6.22 p95 12.86 p99 31.02 max  75.76 ms (n=1005)  gpu 5.61 | process 20.87 physics 2.37 render-cpu 0.82 ms | draws 236
+  live TP                        avg  155.4 fps | 1%   25.2 | 0.1%   17.5 | p50  5.70 p95  9.23 p99 23.53 max  58.79 ms (n=1162)  gpu 4.53 | process 19.04 physics 1.85 render-cpu 0.78 ms | draws 245
+  tablet up                      avg  167.2 fps | 1%   77.9 | 0.1%   65.9 | p50  5.46 p95  8.81 p99 11.48 max  15.18 ms (n=501)  gpu 3.27 | process 12.13 physics 1.11 render-cpu 0.58 ms | draws 196
+  smoke (first)                  avg  167.8 fps | 1%  109.4 | 0.1%   96.6 | p50  5.82 p95  7.56 p99  8.52 max  10.36 ms (n=503)  gpu 4.79 | process 10.25 physics 1.14 render-cpu 0.92 ms | draws 314
+  police lights                  avg  169.4 fps | 1%  109.8 | 0.1%  102.1 | p50  5.64 p95  7.88 p99  8.64 max   9.79 ms (n=508)  gpu 3.85 | process 9.04 physics 1.34 render-cpu 0.87 ms | draws 296
+  alarm                          avg  175.8 fps | 1%  106.1 | 0.1%   97.9 | p50  5.48 p95  7.55 p99  8.87 max  10.22 ms (n=527)  gpu 3.67 | process 9.44 physics 1.32 render-cpu 0.74 ms | draws 232
+== Heist 3: 3. Eyes Everywhere  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  197.3 fps | 1%  102.4 | 0.1%   99.8 | p50  4.38 p95  7.61 p99  9.36 max  10.02 ms (n=591)  gpu 2.53 | process 32.03 physics 0.33 render-cpu 1.09 ms | draws 581
+  flythrough                     avg  216.8 fps | 1%  131.6 | 0.1%  109.4 | p50  4.30 p95  6.35 p99  7.15 max   9.21 ms (n=1951)  gpu 3.64 | process 15.00 physics 0.11 render-cpu 0.61 ms | draws 263
+  live FP (16 bodies)            avg  175.0 fps | 1%   93.2 | 0.1%   78.3 | p50  5.35 p95  8.74 p99 10.02 max  12.94 ms (n=1312)  gpu 3.61 | process 10.26 physics 1.01 render-cpu 0.72 ms | draws 287
+  live TP                        avg  151.3 fps | 1%   86.1 | 0.1%   82.7 | p50  6.23 p95 10.25 p99 11.27 max  12.20 ms (n=1135)  gpu 3.85 | process 11.21 physics 1.00 render-cpu 0.82 ms | draws 323
+  tablet up                      avg  151.4 fps | 1%   68.8 | 0.1%   61.4 | p50  6.29 p95 10.92 p99 12.79 max  16.29 ms (n=454)  gpu 3.61 | process 14.61 physics 1.75 render-cpu 0.92 ms | draws 418
+  smoke (first)                  avg  146.1 fps | 1%   85.0 | 0.1%   76.0 | p50  6.42 p95 10.13 p99 11.28 max  13.16 ms (n=438)  gpu 3.88 | process 11.98 physics 1.84 render-cpu 1.08 ms | draws 383
+  police lights                  avg  138.5 fps | 1%   81.2 | 0.1%   74.9 | p50  6.77 p95 10.71 p99 11.70 max  13.35 ms (n=415)  gpu 3.87 | process 11.87 physics 1.16 render-cpu 1.09 ms | draws 376
+  alarm                          avg  154.5 fps | 1%   89.7 | 0.1%   86.2 | p50  6.21 p95 10.29 p99 10.82 max  11.60 ms (n=463)  gpu 3.86 | process 11.83 physics 0.83 render-cpu 0.96 ms | draws 359
+== Heist 4: 4. The Harbour Exchange  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  163.1 fps | 1%   91.8 | 0.1%   85.8 | p50  5.60 p95  8.61 p99 10.12 max  11.66 ms (n=489)  gpu 2.47 | process 32.48 physics 0.19 render-cpu 1.48 ms | draws 702
+  flythrough                     avg  158.9 fps | 1%   73.7 | 0.1%   55.4 | p50  5.86 p95  9.23 p99 11.68 max  18.44 ms (n=1430)  gpu 3.85 | process 19.08 physics 0.16 render-cpu 0.88 ms | draws 306
+  live FP (16 bodies)            avg  113.1 fps | 1%   24.8 | 0.1%   14.9 | p50  8.20 p95 15.32 p99 28.26 max  66.95 ms (n=848)  gpu 4.30 | process 25.38 physics 1.29 render-cpu 0.89 ms | draws 348
+  live TP                        avg  126.3 fps | 1%   58.7 | 0.1%   52.3 | p50  7.66 p95 12.90 p99 16.07 max  19.13 ms (n=946)  gpu 3.99 | process 15.07 physics 0.97 render-cpu 0.89 ms | draws 351
+  tablet up                      avg   92.7 fps | 1%   39.6 | 0.1%   33.6 | p50  9.97 p95 17.33 p99 22.59 max  29.78 ms (n=277)  gpu 3.42 | process 22.29 physics 1.97 render-cpu 0.68 ms | draws 246
+  smoke (first)                  avg  111.1 fps | 1%   58.1 | 0.1%   56.6 | p50  8.96 p95 14.77 p99 16.74 max  17.68 ms (n=333)  gpu 3.98 | process 17.99 physics 1.12 render-cpu 1.38 ms | draws 623
+  police lights                  avg  124.2 fps | 1%   67.1 | 0.1%   64.7 | p50  8.44 p95 12.03 p99 14.50 max  15.46 ms (n=372)  gpu 4.00 | process 15.30 physics 0.91 render-cpu 1.27 ms | draws 623
+  alarm                          avg  119.9 fps | 1%   59.6 | 0.1%   55.6 | p50  8.85 p95 12.63 p99 15.73 max  17.98 ms (n=359)  gpu 4.02 | process 15.47 physics 0.95 render-cpu 1.36 ms | draws 663
+== Hideout (wardrobe preview)
+  title                          avg  286.9 fps | 1%  187.0 | 0.1%  143.3 | p50  3.42 p95  4.10 p99  4.55 max   6.98 ms (n=573)  gpu 2.80 | process 41.74 physics 0.35 render-cpu 0.53 ms | draws 248
+  hideout                        avg  290.7 fps | 1%  190.4 | 0.1%  159.5 | p50  3.31 p95  4.34 p99  4.63 max   6.27 ms (n=581)  gpu 2.69 | process 6.45 physics 0.12 render-cpu 0.60 ms | draws 286
+  hideout wardrobe               avg  299.0 fps | 1%  184.3 | 0.1%  165.5 | p50  3.28 p95  4.12 p99  4.91 max   6.04 ms (n=896)  gpu 2.66 | process 6.07 physics 0.09 render-cpu 0.56 ms | draws 285
+
+== Summary [before]
+  H1 1. Hold the Doors           avg  210.6 fps | 1%   96.2 | 0.1%   76.0 | p50  4.48 p95  6.93 p99  9.17 max  15.37 ms (n=8208)
+  H2 2. Over the Gap             avg  165.6 fps | 1%   32.5 | 0.1%   16.5 | p50  5.49 p95  8.96 p99 14.91 max  75.76 ms (n=6454)
+  H3 3. Eyes Everywhere          avg  173.4 fps | 1%   84.8 | 0.1%   70.5 | p50  5.29 p95  9.46 p99 10.98 max  16.29 ms (n=6759)
+  H4 4. The Harbour Exchange     avg  129.7 fps | 1%   42.3 | 0.1%   21.6 | p50  6.79 p95 13.11 p99 17.18 max  66.95 ms (n=5054)
+  Hideout                        avg  293.2 fps | 1%  185.4 | 0.1%  149.9 | p50  3.31 p95  4.21 p99  4.67 max   6.98 ms (n=2050)
+  ALL                            avg  175.1 fps | 1%   49.5 | 0.1%   21.1 | p50  5.15 p95  9.76 p99 13.78 max  75.76 ms (n=28525)
+
+== Worst frames (cause = what happened that frame)
+   75.76 ms  gpu 67.76  cpu 19.91  pipelines+0  nodes+0  [live FP (16 bodies) @6.47s PLAYING] 
+   67.11 ms  gpu 59.89  cpu 19.91  pipelines+0  nodes+0  [live FP (16 bodies) @6.34s PLAYING] 
+   66.95 ms  gpu 52.26  cpu 50.81  pipelines+0  nodes+0  [live FP (16 bodies) @1.30s PLAYING] 
+   60.74 ms  gpu 60.81  cpu 19.91  pipelines+0  nodes+0  [live FP (16 bodies) @6.27s PLAYING] 
+   58.79 ms  gpu 48.52  cpu 44.87  pipelines+0  nodes+0  [live TP @0.17s PLAYING] 
+   55.63 ms  gpu 44.11  cpu 44.87  pipelines+0  nodes+0  [live TP @0.78s PLAYING] 
+   54.37 ms  gpu 49.19  cpu 44.87  pipelines+0  nodes+0  [live TP @0.73s PLAYING] 
+   52.52 ms  gpu 42.54  cpu 18.37  pipelines+0  nodes+0  [live FP (16 bodies) @1.19s PLAYING] 
+   52.39 ms  gpu 43.40  cpu 19.91  pipelines+0  nodes+0  [live FP (16 bodies) @6.39s PLAYING] 
+   50.84 ms  gpu 42.57  cpu 11.57  pipelines+0  nodes+0  [briefing overview @0.86s BRIEFING] 
+   49.72 ms  gpu 45.69  cpu 19.91  pipelines+0  nodes+0  [live FP (16 bodies) @6.21s PLAYING] 
+   47.73 ms  gpu 46.60  cpu 72.76  pipelines+0  nodes+0  [live FP (16 bodies) @7.43s PLAYING] 
+  game.sim_tick: 0.542 ms avg over 6501 ticks (60 Hz, on the main thread)
+  pipeline compilations during measured frames: 7

@@ -1,0 +1,19 @@
+  baseline                       avg  190.0 fps | 1%   46.4 | 0.1%   13.0 | p50  4.65 p95  7.52 p99 10.25 max  76.95 ms (n=569)  gpu 3.75 | process 35.60 physics 4.39 render-cpu 0.77 ms | draws 327
+  hud hidden                     avg  201.0 fps | 1%  109.0 | 0.1%   98.6 | p50  4.44 p95  7.11 p99  8.07 max  10.15 ms (n=603)  gpu 3.79 | process 9.02 physics 3.91 render-cpu 0.77 ms | draws 273
+  prog process off               avg  194.6 fps | 1%  113.4 | 0.1%   94.9 | p50  4.66 p95  7.15 p99  7.71 max  10.54 ms (n=583)  gpu 3.78 | process 11.35 physics 3.36 render-cpu 0.78 ms | draws 302
+  sim paused                     avg  216.6 fps | 1%  111.3 | 0.1%   70.8 | p50  4.52 p95  5.17 p99  6.66 max  14.13 ms (n=650)  gpu 3.99 | process 8.94 physics 2.12 render-cpu 0.81 ms | draws 321
+  +game._process off             avg  209.1 fps | 1%  129.7 | 0.1%  110.2 | p50  4.75 p95  5.02 p99  6.14 max   9.07 ms (n=627)  gpu 4.18 | process 8.38 physics 0.13 render-cpu 1.06 ms | draws 440
+  +3D viewport off               avg 1748.9 fps | 1%  798.2 | 0.1%  351.5 | p50  0.55 p95  0.65 p99  0.98 max   3.92 ms (n=5246)  gpu 4.24 | process 5.44 physics 1.15 render-cpu 1.06 ms | draws 38
+  heist.update   1.030 ms/frame
+  cameras        0.023 ms/frame
+  fp_arms        0.025 ms/frame
+  held           0.003 ms/frame
+  hud_fast       0.000 ms/frame
+  hud_slow       0.000 ms/frame
+  heist.characters   0.372 ms
+  heist.fog          0.006 ms
+  heist.fans         0.000 ms
+  heist.tells        0.004 ms
+  heist.pings        0.001 ms
+  heist.coop(10)    0.041 ms
+  sim_tick        1.059 ms

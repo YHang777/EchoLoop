@@ -39,7 +39,8 @@ if (-not $Godot) {
     $Godot = (Get-Command godot_console.exe, godot.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     if (-not $Godot) { $Godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\godot_console.exe" }
 }
-& $Godot --headless --path $Root --export-release "Windows Desktop" $Exe
+# no --headless: the shader baker (export_presets.cfg) needs a GPU to precompile shaders
+& $Godot --path $Root --export-release "Windows Desktop" $Exe
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) { throw "Godot export failed." }
 $mb = [math]::Round((Get-Item $Exe).Length / 1MB, 1)
 $sha = (Get-FileHash $Exe -Algorithm SHA256).Hash
