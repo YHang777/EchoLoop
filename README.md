@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="#-trailer">Trailer</a> ·
   <a href="#-quick-start">Quick start</a> ·
   <a href="#-how-a-heist-plays">How it plays</a> ·
   <a href="#-screenshots">Screenshots</a> ·
@@ -26,6 +27,22 @@
   <a href="#-hideout-and-progression">Hideout</a> ·
   <a href="#-tests">Tests</a> ·
   <a href="#-roadmap">Roadmap</a>
+</p>
+
+---
+
+## 🎬 Trailer
+
+<p align="center">
+  <img src="packaging/trailer/EchoLoop_Teaser.gif" alt="Echo Loop teaser: the alarm, the chase, the escape and a four-player crew on the vault wheel" width="800">
+</p>
+
+<p align="center">
+  <a href="docs/media/EchoLoop_Trailer.mp4">
+    <img src="packaging/trailer/EchoLoop_Trailer_thumb.jpg" alt="Watch the full Echo Loop trailer (1:27)" width="640">
+  </a><br>
+  <b><a href="docs/media/EchoLoop_Trailer.mp4">▶ Watch the full trailer (1:27, 1080p)</a></b><br>
+  <sub>All in-engine gameplay. Original music, composed in code for the game.</sub>
 </p>
 
 ---

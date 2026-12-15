@@ -90,6 +90,26 @@ Write-Host "Encoding teaser..."
     -af "afade=t=in:d=0.02,afade=t=out:st=$($TD - 0.6):d=0.6" `
     -c:v libvpx-vp9 -b:v 0 -crf 30 -row-mt 1 -deadline good -cpu-used 2 -c:a libopus -b:a 160k $Teaser
 
-foreach ($f in @($Mp4_60, $Mp4_30, $Teaser, (Join-Path $Out "EchoLoop_Trailer.srt"))) {
+# README GIF (~9 s, 800 px, loops): RUN. + chase (beats 108-120), ESCAPED (120-122), the 4-crew wheel (136-139.5).
+$Gif = Join-Path $Out "EchoLoop_Teaser.gif"
+$B = 60.0 / 112.5
+$Seg = "[0:v]trim=$(108*$B):$(120*$B),setpts=PTS-STARTPTS[s1];[0:v]trim=$(120*$B):$(122*$B),setpts=PTS-STARTPTS[s2];" +
+       "[0:v]trim=$(136.15*$B):$(139.6*$B),setpts=PTS-STARTPTS[s3];[s1][s2][s3]concat=n=3:v=1:a=0," +
+       "fps=10,scale=800:-1:flags=lanczos,split[g1][g2];[g1]palettegen=max_colors=96:stats_mode=diff[p];" +
+       "[g2][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle"
+Write-Host "Encoding README GIF..."
+& $Ffmpeg -y -v error -i $Mp4_60 -filter_complex $Seg -loop 0 $Gif
+
+# README thumbnail: a striking frame (the 4-crew wheel) with a play button.
+$Thumb = Join-Path $Out "EchoLoop_Trailer_thumb.jpg"
+$ThumbT = 138.6 * $B
+$Tri = "lte(abs(Y-360),(700-X)*50/90)*gte(X,612)*lte(X,700)"
+$Ring = "gte(hypot(X-640,Y-360),92)*lte(hypot(X-640,Y-360),100)"
+$Disk = "lt(hypot(X-640,Y-360),92)"
+$Btn = "color=c=black@0:s=1280x720,format=rgba,geq=r='255*($Tri+$Ring)':g='255*($Tri+$Ring)':b='255*($Tri+$Ring)':a='if($Tri+$Ring,255,if($Disk,130,0))'"
+Write-Host "Making thumbnail..."
+& $Ffmpeg -y -v error -ss $ThumbT -i $Mp4_60 -f lavfi -i $Btn -filter_complex "[0:v]scale=1280:720:flags=lanczos[b];[b][1:v]overlay=0:0" -frames:v 1 -q:v 2 $Thumb
+
+foreach ($f in @($Mp4_60, $Mp4_30, $Teaser, $Gif, $Thumb, (Join-Path $Out "EchoLoop_Trailer.srt"))) {
     if (Test-Path $f) { "{0,-40} {1,8:N1} MB" -f (Split-Path $f -Leaf), ((Get-Item $f).Length / 1MB) }
 }

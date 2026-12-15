@@ -19,11 +19,11 @@ Score: original lo-fi house / synth-funk in D minor (Dm9, Bbmaj9, Gm9, A7). It h
 | 0:21.3 | 40–44 | **rewind**: down-sweep, reverse cymbal, the game's rewind sound | The game's real rewind: a desaturated cyan map scrubs back | *...so bring your past selves.* |
 | 0:23.5 | 44–52 | **drop 1**: four-on-the-floor, the hook at full brightness | Loop 2: the live robber and echo B1 turn the wheel together; the door opens on beat 7 | chip *LOOP 2 · 2 LIVE + 2 ECHOES* · *Your echoes repeat every move.* |
 | 0:27.7 | 52–56 | drop 1 | The crew walks out beside its echoes | *Plan with them.* |
-| 0:29.9 | 56–60 | drop 1 | Top-down map of the floor, then the scouting tablet UI | *Scout the map.* |
+| 0:29.9 | 56–60 | drop 1 | Top-down map of the floor (exposure opened, blue shadow lift, moonlight rim), then the scouting tablet UI | *Scout the map.* |
 | 0:32.0 | 60–64 | **montage**: shakers join, fills every 4 bars | Sticky note with half the code, then the keypad typed on the beat | *Split the code.* |
 | 0:34.1 | 64–68 | montage | Leg-up into the vent | *Give a leg-up.* |
 | 0:36.3 | 68–72 | montage | Small Talk distracts the guard while the partner slips by | *Distract the guard.* |
-| 0:38.4 | 72–76 | montage, funk bass | Both dual keys turned together on beat 2; the door opens | *Turn both keys.* |
+| 0:38.4 | 72–76 | montage, funk bass | Close on A at the left key, whip to B at the right key on beat 74: both keys turn together and the door between them opens | *Turn both keys.* |
 | 0:40.5 | 76–80 | montage | Two crew lift the heavy crate and carry it together | *Lift together.* |
 | 0:42.7 | 80–84 | montage | An echo holds the pressure plate; the door stays open | *Hold the door.* |
 | 0:44.8 | 84–88 | montage | Lockpick minigame: pins land on beats 1, 2, 3, OPEN on 3.5 | *Crack the safe.* |
@@ -35,7 +35,7 @@ Score: original lo-fi house / synth-funk in D minor (Dm9, Bbmaj9, Gm9, A7). It h
 | 0:57.6 | 108–120 | **drop 2**: reverse cymbal, impact, big drums, the hook an octave up, footsteps on the 8ths | The escape: chase cam, front cam, low corner cam; the bot is speed-ramped to reach the exit on the downbeat | **RUN.** |
 | 1:04.0 | 120–124 | drop 2 | Escaped, with a green flash | **ESCAPED** |
 | 1:06.1 | 124–136 | **hideout**: lo-fi drums (low-passed), keys | Payout receipt counting up; hideout Armory; Wardrobe (4 outfits, one per beat) | *Get paid.* · *Gear up.* · *Dress up.* |
-| 1:12.5 | 136–144 | **players**: house groove returns | 4 live robbers plus 4 echoes, then a solo run with 2 echoes | *1–4 players* · *Online or solo* |
+| 1:12.5 | 136–144 | **players**: house groove returns | 4 live robbers and their 4 echoes crowd the vault wheel and spin it home (low orbit); then one solo robber with 3 of their own echoes on the same wheel | *1–4 players* · *Online or solo* |
 | 1:16.8 | 144–164 | **end**: final chord, sting, long tail, fade | End card over the blurred harbour | ECHO LOOP · *Your past runs are the crew.* · **Available on the Microsoft Store** · github.com/YHang777/EchoLoop · *1–4 players · online or solo · Windows* |
 
 ## Transitions
@@ -47,5 +47,7 @@ Score: original lo-fi house / synth-funk in D minor (Dm9, Bbmaj9, Gm9, A7). It h
 | punch | Zoom and chroma kick |
 | rewind | Desaturated cyan wash, scanlines, chroma wobble |
 | fade | Used on the cold open and the end |
+
+Speech bubbles and name tags are kept 5% inside every frame edge; any that would cross the edge are hidden for that frame.
 
 Kinetic type is set in Bahnschrift (condensed bold) with amber accent words. It pops in word by word, lower left, with a small scrim.

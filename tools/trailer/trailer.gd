@@ -24,7 +24,7 @@ const SNAP_DIR := "res://packaging/trailer/work/snaps/"
 ## Shots that continue the previous shot's simulation (a preview of one also runs these).
 const CHAIN := {
 	"short_talk": "short_wheel", "short_clock": "short_talk", "rewind": "short_clock", "wheel_win": "rewind",
-	"tablet_ui": "tablet_top", "cuffed": "guard", "rescue": "cuffed",
+	"tablet_ui": "tablet_top", "dualkey_b": "dualkey", "cuffed": "guard", "rescue": "cuffed",
 	"police": "grab", "run1": "police", "run2": "run1", "run3": "run2", "escaped": "run3", "payout": "escaped",
 }
 
@@ -48,6 +48,8 @@ uniform float blur = 0.0;
 uniform float dim = 0.0;
 uniform float red = 0.0;
 uniform float ctime = 0.0;
+uniform float expo = 1.0;
+uniform float lift = 0.0;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -81,6 +83,9 @@ void fragment() {
 	} else {
 		c = tap(uv);
 	}
+	c *= expo;
+	c = c + lift * vec3(0.55, 0.7, 0.95) * pow(1.0 - clamp(c, 0.0, 1.0), vec3(3.0));
+	c = c / (1.0 + max(c - 0.85, 0.0) * 1.2);
 	float l = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(c, vec3(l), desat);
 	c = mix(c, vec3(l) * tint_col.rgb * 1.6 + tint_col.rgb * 0.04, tint);
@@ -146,6 +151,12 @@ var _f_display_light: Font
 var _f_ui: Font
 var _f_ui_bold: Font
 var _whip_dir := 1.0
+var rim: DirectionalLight3D       # a cool moonlight rim for the top-down map shots
+var _labels: Array = []           # billboard Label3Ds of the current level (speech, tags, marks)
+var _hidden: Array = []           # labels hidden this frame (outside the title-safe area)
+const SAFE := 0.05                # every speech bubble / tag stays 5 % inside each edge, or is hidden
+const RIM_SHOTS := ["tablet_top", "short_clock", "rewind"]
+const NO_LABELS := ["tablet_top", "short_clock", "rewind"]   # top-down: speech is clutter at this scale
 var _cin_idx := {}
 
 
@@ -210,6 +221,13 @@ func _build_layers() -> void:
 	cin.visible = false
 	for k in Cinematic.SHOTS.size():
 		_cin_idx[String(Cinematic.SHOTS[k]["id"])] = k
+	rim = DirectionalLight3D.new()
+	rim.light_color = Color(0.62, 0.76, 1.0)
+	rim.light_energy = 1.1
+	rim.shadow_enabled = false
+	rim.rotation = Vector3(deg_to_rad(-34.0), deg_to_rad(-135.0), 0.0)
+	rim.visible = false
+	root.add_child.call_deferred(rim)
 	var fl := CanvasLayer.new()
 	fl.layer = 90
 	root.add_child(fl)
@@ -286,6 +304,10 @@ func _boot() -> void:
 
 func _process(_delta: float) -> bool:
 	_calls += 1
+	for l in _hidden:
+		if is_instance_valid(l):
+			l.visible = true
+	_hidden.clear()
 	if not _booted:
 		if game.prog == null:
 			return false
@@ -357,6 +379,8 @@ func _enter(i: int) -> void:
 	var fn := "_s_" + act
 	if has_method(fn):
 		call(fn)
+	_collect_labels()
+	rim.visible = act in RIM_SHOTS
 	print("shot %-12s b%3d  %s  setup %d ms  state %s tick %d" % [sh["id"], sh["b"], act, Time.get_ticks_msec() - t0,
 		game.state_name(), game.tick])
 
@@ -386,6 +410,53 @@ func _late() -> void:
 		game.heist._ceiling_root.visible = true
 	if game.lockpick != null and S.has("pick"):
 		_drive_pick()
+	_collect_labels()
+	_cull_labels(v.cam)
+
+
+func _collect_labels() -> void:
+	_labels.clear()
+	for l in game.find_children("*", "Label3D", true, false):
+		if (l as Label3D).billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			_labels.append(l)
+
+
+## Hides (for this frame) every speech bubble / tag whose text box is not fully inside the 5 % safe area.
+func _cull_labels(cam: Camera3D) -> void:
+	if sh.is_empty() or cam == null or not cam.is_inside_tree():
+		return
+	var act: String = sh["act"]
+	if act in ["story", "title", "endcard", "armory", "wardrobe"]:
+		return
+	var vs := cam.get_viewport().get_visible_rect().size
+	var k := vs.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	for l in _labels:
+		if not is_instance_valid(l):
+			continue
+		var lb3: Label3D = l
+		if not lb3.is_visible_in_tree() or lb3.text.strip_edges() == "":
+			continue
+		var hide := act in NO_LABELS
+		if not hide:
+			var wp := lb3.global_position
+			if cam.is_position_behind(wp):
+				continue
+			var c := cam.unproject_position(wp)
+			var f: Font = lb3.font if lb3.font != null else ThemeDB.fallback_font
+			var sz := f.get_multiline_string_size(lb3.text, HORIZONTAL_ALIGNMENT_CENTER, -1, lb3.font_size)
+			sz += Vector2.ONE * lb3.outline_size * 2.0
+			var px: float = lb3.pixel_size * lb3.global_transform.basis.get_scale().y
+			var half: Vector2
+			if lb3.fixed_size:
+				half = sz * px * k * 0.5
+			else:
+				var d := cam.global_position.distance_to(wp)
+				half = sz * px * k / maxf(d, 0.01) * 0.5
+			var m := vs * SAFE
+			hide = c.x - half.x < m.x or c.x + half.x > vs.x - m.x or c.y - half.y < m.y or c.y + half.y > vs.y - m.y
+		if hide:
+			lb3.visible = false
+			_hidden.append(lb3)
 
 
 func Game_ALL() -> int:
@@ -882,15 +953,23 @@ func _s_dualkey() -> void:
 
 func _f_dualkey() -> void:
 	var dq: int = S["down"]
+	_sim_frame(func(): return [Actor.NEUTRAL & ~1023 | dq, Actor.NEUTRAL & ~1023 | dq])
+	# close on A at the left key, a slow push
+	_dolly(W(39.7, 14.3, 1.3), W(38.0, 16.5, 0.75), W(39.3, 14.8, 1.15), W(38.0, 16.5, 0.8), 48.0, 44.0)
+
+
+func _f_dualkey_b() -> void:
+	var dq := Actor.yaw_to_q(PI / 2)
+	var press := not S.has("pressed")
+	S["pressed"] = true
 	_sim_frame(func():
 		var ins := [Actor.NEUTRAL & ~1023 | dq, Actor.NEUTRAL & ~1023 | dq]
-		if lb >= 2.0 and not S["pressed"]:
+		if press:
 			ins[0] |= Actor.INTERACT
 			ins[1] |= Actor.INTERACT
-			S["pressed"] = true
 		return ins)
-	# from the room's north-west: A near on the left key, B far on the right one, the door between them
-	_dolly(W(36.4, 12.0, 1.45), W(40.6, 16.0, 0.7), W(36.6, 12.5, 1.3), W(41.0, 16.2, 0.75), 42.0, 39.0)
+	# whip to B at the right key on the turn; the door between them opens behind (left)
+	_dolly(W(49.7, 14.1, 1.35), W(46.2, 16.6, 0.8), W(49.9, 14.6, 1.2), W(45.6, 16.7, 0.85), 50.0, 46.0)
 
 
 func _s_crate() -> void:
@@ -1349,37 +1428,123 @@ func _s_players4() -> void:
 	game.prog.hideout.lounge.preview_yaw = NAN
 	game.prog.outfit = Cosmetics.DEFAULT.duplicate()
 	game.prog.reset_state()
-	_new_attempt(H4, 4)
-	var R: Dictionary = ref_plans(3, 4)
-	_run_loop(R["loops"][0], 60 * 10)
-	_start_loop()
-	var rob: Array = R["loops"][1][0]
-	_fresh_plans([rob, [{"go": Vector2i(10, 11)}], [{"walk": true}, {"go": Vector2i(7, 9)}], [{"go": Vector2i(9, 13)}]])
-	_sim(24)
-	_settle_visuals()
+	# loop 1: the 4-crew holds the wheel; loop 2: all four again, their four echoes crowding in beside them
+	_wheel_crew(4, 1)
+	var wh: Dictionary = game.level.wheels[0]
+	var hub := Level.center(wh["cell"])
+	var sp: Array = wh["spokes"]
+	for k in 4:
+		var c: Vector2i = sp[k]
+		var g: Actor = game.ghosts[k]
+		var out := (Level.center(c) - hub).rotated(PI / 4.0) * 1.45
+		_place(g, hub + out)
+		g.facing = (hub - g.position).normalized()
+	S["walk_in"] = true
+	_hold_wheel_setup()
 
 
 func _f_players4() -> void:
-	_sim_frame()
-	var c := _crowd(3.5)
-	_follow(_safe_cam(c + Vector3(0, 0.8, 0), c + Vector3(2.4, 1.5, 5.2)), c + Vector3(0, 0.55, 0), 54.0, 2.0)
+	_wheel_frame(3.1)
+	_wheel_cam(1.2, 1.95, 4.3, 4.6, 2.15, 56.0, 52.0)
 
 
 func _s_solo() -> void:
-	_new_attempt(0, 1)
-	var R: Dictionary = ref_plans(0, 1)
-	_run_loop(R["loops"][0], 60 * 9)
-	_run_loop(R["loops"][1], 60 * 9)
-	_start_loop()
-	_fresh_plans(R["loops"][2])
-	_sim(16)
-	_settle_visuals()
+	# one player, three loops of echoes: everyone on the wheel is you
+	_wheel_crew(1, 3)
+	var wh: Dictionary = game.level.wheels[0]
+	var hub := Level.center(wh["cell"])
+	var sp: Array = wh["spokes"]
+	for k in 3:
+		_place(game.ghosts[k], Level.center(sp[k]))
+		game.ghosts[k].facing = (hub - Level.center(sp[k])).normalized()
+	S["walk_in"] = false
+	_hold_wheel_setup()
 
 
 func _f_solo() -> void:
-	_sim_frame()
-	var c := _crowd(4.0)
-	_follow(_safe_cam(c + Vector3(0, 0.8, 0), c + Vector3(2.8, 1.3, 4.0)), c + Vector3(0, 0.55, 0), 52.0, 2.0)
+	_wheel_frame(3.1)
+	_wheel_cam(2.35, 1.7, 4.0, 4.6, 2.1, 54.0, 50.0)
+
+
+## n players, `loops` recorded loops of everyone holding the wheel's spokes, then a fresh loop with
+## the lives back on the spokes (a step out, walking in) and the echoes replaying their holds.
+func _wheel_crew(n: int, loops: int) -> void:
+	_new_attempt(H4, n)
+	var wh: Dictionary = game.level.wheels[0]
+	var sp: Array = wh["spokes"]
+	var hub := Level.center(wh["cell"])
+	for loop in loops:
+		_start_loop()
+		_blind_guards()
+		var ins: Array = []
+		for i in n:
+			var c: Vector2i = sp[(i + loop) % sp.size()]
+			_put(game.lives[i], c)
+			var d := hub - Level.center(c)
+			game.lives[i].facing = d.normalized()
+			ins.append(Actor.NEUTRAL & ~1023 | Actor.yaw_to_q(d.angle()) | Actor.USE_HELD)
+		for t in 420:
+			if not game.is_playing():
+				break
+			game.sim_tick(ins)
+		_close_loop()
+		if game.state_name() == "BRIEFING" or game.state_name() == "REWIND":
+			while game.state_name() == "REWIND":
+				game._rewind_step()
+	_start_loop()
+	_blind_guards()
+	var off := 4 - n if n < 4 else 0
+	for i in n:
+		var c: Vector2i = sp[(i + off) % sp.size()]
+		var d := (hub - Level.center(c)).normalized()
+		_place(game.lives[i], Level.center(c) - d * 18.0)
+		game.lives[i].facing = d
+
+
+## Staged shots only: the guards keep their rounds but see nothing (no stray cuffs in a showcase).
+func _blind_guards() -> void:
+	for g in game.level.guards:
+		g["range"] = 0.0
+
+
+func _hold_wheel_setup() -> void:
+	_fresh_plans([])
+	S["hold_at"] = -1.0
+	_settle_visuals()
+
+
+## Lives step onto their spokes and hold; the wheel's last turn lands on beat `land` of the shot.
+func _wheel_frame(land: float) -> void:
+	var wh: Dictionary = game.level.wheels[0]
+	var hub := Level.center(wh["cell"])
+	var ins: Array = []
+	for a in game.lives:
+		var d: Vector2 = hub - (a as Actor).position
+		var q := Actor.yaw_to_q(d.angle())
+		if d.length() > 28.0 and lb < 1.5:
+			ins.append(Actor.encode(1, 0, q, false, false, false) | Actor.USE_HELD)
+		else:
+			ins.append(Actor.NEUTRAL & ~1023 | q | Actor.USE_HELD)
+	if wh["holders"] >= wh["need"] and S["hold_at"] < 0.0:
+		S["hold_at"] = lb
+	if S["hold_at"] >= 0.0 and not wh["done"]:
+		var left_f := maxf((land - lb) * Sheet.BEAT_F, 1.0)
+		var per := 4.0 + maxi(0, int(wh["holders"]) - int(wh["need"]))
+		speed = clampf(float(int(wh["total"]) - int(wh["progress"])) / per / left_f, 0.5, 6.0)
+	else:
+		speed = 1.0
+	_sim_frame(func(): return ins)
+
+
+## A low orbit round the wheel hub: angle a0 -> a1 (radians, 0 = east, -PI/2 = north), an ellipse
+## rx x rz metres, height h.
+func _wheel_cam(a0: float, a1: float, rx: float, rz: float, h: float, fov0: float, fov1: float) -> void:
+	var hub := Heist3D.c3(game.level.wheels[0]["cell"], 0.0)
+	var e := _ease(lt * 60.0 / n_frames)
+	var a := lerpf(a0, a1, e)
+	var want := hub + Vector3(cos(a) * rx, h, -sin(a) * rz)
+	cam_xf = _look_xf(_safe_cam(hub + Vector3(0, 0.9, 0), want), hub + Vector3(0, 0.35, 0))
+	cam_fov = lerpf(fov0, fov1, e)
 
 
 # ------------------------------------------------------------------ END CARD
@@ -1400,7 +1565,8 @@ func _f_endcard() -> void:
 
 func _update_fx() -> void:
 	var p := {"zoom": 1.0, "pan": Vector2.ZERO, "smear": 0.0, "chroma": 0.0, "desat": 0.0, "tint": 0.0, "scan": 0.0,
-		"flash": 0.0, "fade": 0.0, "vignette": 0.28, "grain": 0.022, "blur": 0.0, "dim": 0.0, "red": 0.0}
+		"flash": 0.0, "fade": 0.0, "vignette": 0.28, "grain": 0.022, "blur": 0.0, "dim": 0.0, "red": 0.0,
+		"expo": 1.0, "lift": 0.0}
 	var fr := lt * 60.0
 	var left := n_frames - fr
 	var inn: String = sh.get("in", "cut")
@@ -1431,6 +1597,18 @@ func _update_fx() -> void:
 		_whip_dir = -_whip_dir
 	if S.has("zoom"):
 		p["zoom"] *= float(S["zoom"])
+	# top-down / map shots: open the exposure, lift the shadows (a blue toe keeps the night)
+	match act:
+		"tablet_top":
+			p["expo"] = 1.45
+			p["lift"] = 0.11
+			p["vignette"] = 0.18
+		"short_clock":
+			p["expo"] = 1.35
+			p["lift"] = 0.06
+		"rewind":
+			p["expo"] = 1.3
+			p["lift"] = 0.05
 	match act:
 		"rewind":
 			var k := clampf(lt / 0.25, 0.0, 1.0)

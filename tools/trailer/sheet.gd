@@ -60,8 +60,10 @@ const SHOTS := [
 		"caps": [[0.25, 3.6, "Give a *leg-up.*", "kinetic"]], "sfx": [[2.0, "climb", -6.0]]},
 	{"id": "talk", "b": 68, "n": 4, "act": "talk", "in": "whip",
 		"caps": [[0.25, 3.6, "Distract the *guard.*", "kinetic"]], "sfx": [[0.3, "chat", -10.0], [2.2, "chat", -12.0]]},
-	{"id": "dualkey", "b": 72, "n": 4, "act": "dualkey", "in": "punch",
-		"caps": [[0.25, 3.6, "Turn both *keys.*", "kinetic"]], "sfx": [[2.0, "keyturn", -4.0], [2.05, "keyturn", -6.0], [2.3, "door", -8.0]]},
+	{"id": "dualkey", "b": 72, "n": 2, "act": "dualkey", "in": "punch",
+		"caps": [[0.25, 3.6, "Turn both *keys.*", "kinetic"]]},
+	{"id": "dualkey_b", "b": 74, "n": 2, "act": "dualkey_b", "in": "whip",
+		"caps": [[-1.75, 3.6, "Turn both *keys.*", "kinetic"]], "sfx": [[0.0, "keyturn", -4.0], [0.05, "keyturn", -6.0], [0.3, "door", -8.0]]},
 	{"id": "crate", "b": 76, "n": 4, "act": "crate", "in": "whip",
 		"caps": [[0.25, 3.6, "Lift *together.*", "kinetic"]], "sfx": [[0.5, "creak", -10.0]]},
 	{"id": "plate", "b": 80, "n": 4, "act": "plate", "in": "punch",
@@ -130,7 +132,7 @@ static func subtitle_lines() -> Array:
 	for sh in SHOTS:
 		for c in sh.get("caps", []):
 			var st: String = c[3]
-			if st == "tag":
+			if st == "tag" or float(c[0]) < 0.0:
 				continue
 			var txt := String(c[2]).replace("*", "").replace("|", " ")
 			out.append([beat_s(float(sh["b"]) + float(c[0])), beat_s(float(sh["b"]) + float(c[0]) + float(c[1])), txt])
