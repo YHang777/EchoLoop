@@ -135,7 +135,8 @@ runs the same basic tests as the Store:
    notes that explain the SmartScreen warning.
 
 To only build the exe without publishing:
-`godot --headless --path . --export-release "Windows Desktop" build/EchoLoop.exe`
+`godot --path . --export-release "Windows Desktop" build/EchoLoop.exe`
+(not `--headless`: the shader baker needs a GPU to precompile the shaders into the exe)
 
 ---
 

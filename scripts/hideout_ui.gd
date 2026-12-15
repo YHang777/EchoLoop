@@ -91,7 +91,7 @@ func toast(s: String, bad := false) -> void:
 	_toast_t = Gfx.now()
 	_toast_bad = bad
 	if prog.game:
-		prog.game._play("drop" if bad else "button", -6.0, 0.8 if bad else 1.3)
+		prog.game._play_ui("drop" if bad else "button", -6.0, 0.8 if bad else 1.3)
 
 
 # ---------------------------------------------------------------- entries per tab
@@ -185,6 +185,8 @@ func handle(event: InputEvent) -> void:
 	match k:
 		KEY_ESCAPE, KEY_H:
 			close()
+		KEY_O:
+			GameSettings.inst().open_menu()     # settings hook
 		KEY_Q, KEY_PAGEUP:
 			_set_tab(posmod(tab - 1, TABS.size()))
 		KEY_E, KEY_TAB, KEY_PAGEDOWN:
@@ -211,7 +213,7 @@ func handle(event: InputEvent) -> void:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			_activate(es[sel[tab]])
 	if k in [KEY_W, KEY_S, KEY_UP, KEY_DOWN, KEY_A, KEY_D, KEY_LEFT, KEY_RIGHT]:
-		prog.game._play("lever", -14.0, 1.6)
+		prog.game._play_ui("lever", -14.0, 1.6)
 
 
 func _to_local(p: Vector2) -> Vector2:
@@ -221,7 +223,7 @@ func _to_local(p: Vector2) -> Vector2:
 func _set_tab(t: int) -> void:
 	tab = t
 	_t0 = Gfx.now() - 0.15
-	prog.game._play("lever", -10.0, 1.3)
+	prog.game._play_ui("lever", -10.0, 1.3)
 
 
 func _boss_or_toast() -> bool:
@@ -438,7 +440,7 @@ func _draw_tabs() -> void:
 
 
 func _draw_footer() -> void:
-	var keys: Array = [["Q / E", "tabs"], ["W A S D", "move"], ["ENTER", _enter_label()], ["ESC", "back"]]
+	var keys: Array = [["Q / E", "tabs"], ["W A S D", "move"], ["ENTER", _enter_label()], ["O", "settings"], ["ESC", "back"]]
 	var total := 0.0
 	for k in keys:
 		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 12) + 10, 20) + 14 + Gfx.text_w(Gfx.font(), k[1], 12) + 22

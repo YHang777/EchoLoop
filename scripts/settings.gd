@@ -1,0 +1,1073 @@
+class_name GameSettings
+extends Node
+## Client-side settings (autoload "Settings"): graphics, audio, input mapping and
+## accessibility, saved in user://settings.cfg (separate from the save file).
+##
+## NOTHING here may touch the simulation (actor.gd / level.gd / game.gd sim_tick,
+## world_hash). Graphics and audio only change how things look and sound; input
+## settings only change how the local player's input frame is produced, and those
+## frames are what lockstep sends, so every PC still simulates the same thing.
+##
+## Settings reach the renderer without editing the renderer: 3D SubViewports,
+## WorldEnvironments, lights and particles are picked up as they enter the tree
+## (SceneTree.node_added) and configured a frame later.
+
+signal changed(key: String)
+
+const PATH := "user://settings.cfg"
+const LEGACY_SAVE := "user://echo_loop_save.cfg"
+const TABS := ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY"]
+const BUSES := ["Music", "SFX", "UI", "Voice"]
+const REVERT_SECONDS := 15.0
+const DISPLAY_KEYS := ["display_mode", "monitor", "resolution"]
+const PRESET_KEYS := ["shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles"]
+## Quality presets (Low, Medium, High, Ultra) for every PRESET_KEYS option.
+const PRESETS := {
+	"shadows": [1, 2, 2, 4],        # High = the shipped look (2048 atlas); Ultra spends more
+	"shadow_distance": [20.0, 35.0, 60.0, 100.0],
+	"ssao": [0, 0, 1, 3],
+	"glow": [false, true, true, true],
+	"vol_fog": [0, 0, 1, 2],
+	"particles": [0, 1, 2, 2],
+}
+const SHADOW_ATLAS := [0, 1024, 2048, 4096, 8192]
+const SHADOW_FILTER := [0, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+	RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH]
+const SSAO_Q := [0, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
+	RenderingServer.ENV_SSAO_QUALITY_HIGH, RenderingServer.ENV_SSAO_QUALITY_ULTRA]
+const PARTICLE_K := [0.35, 0.65, 1.0]
+const FPS_CAPS := [30, 60, 120, 144, 165, 240, 0]
+const RESOLUTIONS := [Vector2i(1152, 648), Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1366, 768),
+	Vector2i(1440, 900), Vector2i(1600, 900), Vector2i(1680, 1050), Vector2i(1920, 1080), Vector2i(1920, 1200),
+	Vector2i(2560, 1080), Vector2i(2560, 1440), Vector2i(2560, 1600), Vector2i(3440, 1440), Vector2i(3840, 2160)]
+
+## Rebindable gameplay actions: [action, label]. Each has 3 slots: key, alternate key, gamepad.
+const ACTIONS := [
+	["p1_up", "Move forward"], ["p1_down", "Move back"], ["p1_left", "Strafe left"], ["p1_right", "Strafe right"],
+	["p1_sprint", "Sprint"], ["p1_use", "Use / interact"], ["p1_throw", "Throw / shove"],
+	["p1_ping", "Ping (hold: wheel)"], ["p1_tablet", "Planning tablet"], ["p1_done", "I'm done (end loop)"],
+	["p1_camera", "Switch camera view"], ["p1_gadget1", "Gadget: smoke charge"], ["p1_gadget2", "Gadget: door wedge"],
+]
+const DEFAULT_BINDS := {
+	"p1_up": ["k:%d" % KEY_W, "k:%d" % KEY_UP, ""], "p1_down": ["k:%d" % KEY_S, "k:%d" % KEY_DOWN, ""],
+	"p1_left": ["k:%d" % KEY_A, "k:%d" % KEY_LEFT, ""], "p1_right": ["k:%d" % KEY_D, "k:%d" % KEY_RIGHT, ""],
+	"p1_sprint": ["k:%d" % KEY_SHIFT, "", "ja:%d:1" % JOY_AXIS_TRIGGER_LEFT],
+	"p1_use": ["k:%d" % KEY_E, "", "jb:%d" % JOY_BUTTON_A], "p1_throw": ["k:%d" % KEY_F, "", "jb:%d" % JOY_BUTTON_X],
+	"p1_ping": ["k:%d" % KEY_Q, "", "jb:%d" % JOY_BUTTON_Y], "p1_tablet": ["k:%d" % KEY_TAB, "", "jb:%d" % JOY_BUTTON_BACK],
+	"p1_done": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER, "jb:%d" % JOY_BUTTON_RIGHT_SHOULDER],
+	"p1_camera": ["k:%d" % KEY_V, "", "jb:%d" % JOY_BUTTON_RIGHT_STICK],
+	"p1_gadget1": ["k:%d" % KEY_1, "", "jb:%d" % JOY_BUTTON_DPAD_UP],
+	"p1_gadget2": ["k:%d" % KEY_2, "", "jb:%d" % JOY_BUTTON_DPAD_DOWN],
+}
+## Keys the menus need; they can't be bound to a gameplay action.
+const RESERVED_KEYS := [KEY_ESCAPE]
+
+## Colour-blind palettes: team colours, danger / good, guard vision cone calm -> alert.
+const PALETTES := [
+	{"PLAYER": {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3), "C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)},
+		"DANGER": Color(0.94, 0.3, 0.3), "GOOD": Color(0.38, 0.86, 0.6),
+		"CONE_CALM": Color(1, 0.85, 0.3), "CONE_ALERT": Color(1, 0.15, 0.1)},
+	# protanopia / deuteranopia (Okabe-Ito): blue vs orange instead of green vs red
+	{"PLAYER": {"A": Color(0.34, 0.71, 0.91), "B": Color(0.9, 0.62, 0.0), "C": Color(0.94, 0.89, 0.26), "D": Color(0.8, 0.47, 0.65)},
+		"DANGER": Color(0.95, 0.45, 0.05), "GOOD": Color(0.3, 0.62, 1.0),
+		"CONE_CALM": Color(0.55, 0.82, 1.0), "CONE_ALERT": Color(1.0, 0.45, 0.0)},
+	# tritanopia: red / cyan / white / magenta, no blue vs yellow
+	{"PLAYER": {"A": Color(0.3, 0.82, 0.9), "B": Color(0.95, 0.38, 0.32), "C": Color(0.9, 0.9, 0.9), "D": Color(0.88, 0.3, 0.75)},
+		"DANGER": Color(0.95, 0.2, 0.25), "GOOD": Color(0.3, 0.85, 0.9),
+		"CONE_CALM": Color(1.0, 0.86, 0.9), "CONE_ALERT": Color(1.0, 0.12, 0.2)},
+]
+
+static var _inst: GameSettings
+
+var path := PATH
+var persist := true            # false with `-- --no-save` (tests, bots, shots): never read or write the file
+var values := {}
+var binds := {}                # action -> [3 serialized events]
+var schema: Array = []         # rows, see _build_schema()
+var using_pad := false         # the last input came from a gamepad (HUD glyphs follow it)
+var game: Node                 # game.gd, when one is running (vibration, ui callbacks)
+var ui: Control                # settings_ui.gd
+var revert_until := -1.0       # a display change waits to be kept (Time in s), or -1
+var _revert_vals := {}
+var _toggled := {}             # hold/toggle actions: action -> latched on
+var _was_pressed := {}
+var _vp: Array = []            # weakrefs: 3D SubViewports
+var _envs: Array = []          # weakrefs: WorldEnvironments
+var _pending: Array = []       # nodes that entered the tree this frame (configured next frame)
+var _fps_ui: Control
+var _rumble_seen := {}
+var _focus_muted := false
+
+
+static func inst() -> GameSettings:
+	if _inst == null or not is_instance_valid(_inst):
+		var s := GameSettings.new()
+		s.name = "Settings"
+		var tree := Engine.get_main_loop() as SceneTree
+		_inst = s
+		s._setup()
+		if tree != null and tree.root != null:
+			tree.root.add_child.call_deferred(s)
+	return _inst
+
+
+func _init() -> void:
+	if _inst == null:
+		_inst = self
+
+
+func _enter_tree() -> void:
+	if _inst == null or not is_instance_valid(_inst):
+		_inst = self
+	if schema.is_empty():
+		_setup()
+
+
+func _setup() -> void:
+	persist = not ("--no-save" in OS.get_cmdline_user_args())
+	_build_schema()
+	reset_all(false)
+	_ensure_buses()
+	if persist:
+		load_file()
+	apply_bindings()
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().node_added.connect(_on_node_added)
+	var layer := CanvasLayer.new()
+	layer.layer = 60
+	add_child(layer)
+	_fps_ui = Control.new()
+	_fps_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fps_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fps_ui.draw.connect(_draw_fps)
+	layer.add_child(_fps_ui)
+	ui = load("res://scripts/settings_ui.gd").new()
+	ui.settings = self
+	layer.add_child(ui)
+	apply_all(persist and DisplayServer.get_name() != "headless")
+
+
+# ---------------------------------------------------------------- schema
+
+func _row(id: String, tab: int, section: String, label: String, type: String, def, extra := {}) -> void:
+	var r := {"id": id, "tab": tab, "section": section, "label": label, "type": type, "default": def}
+	r.merge(extra)
+	schema.append(r)
+
+
+func _build_schema() -> void:
+	schema.clear()
+	var G := 0
+	var A := 1
+	var C := 2
+	var P := 3
+	# ---- graphics
+	_row("display_mode", G, "DISPLAY", "Display mode", "choice", 0, {"opts": ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"],
+		"desc": "Windowed, a borderless window that covers the monitor, or exclusive fullscreen (lowest latency, slower to alt-tab)."})
+	_row("monitor", G, "DISPLAY", "Monitor", "list", 0,
+		{"desc": "Which monitor the game opens on."})
+	_row("resolution", G, "DISPLAY", "Resolution", "list", "1600x900",
+		{"desc": "Window size. Fullscreen modes always use the monitor's own resolution: use Render scale to render fewer pixels."})
+	_row("vsync", G, "DISPLAY", "VSync", "choice", 1, {"opts": ["Off", "On", "Adaptive", "Mailbox"],
+		"desc": "On: no tearing. Adaptive: tears only when the frame rate drops below the refresh rate. Mailbox: no tearing with lower latency (if the driver supports it)."})
+	_row("fps_limit", G, "DISPLAY", "Frame rate limit", "choice", 6, {"opts": ["30", "60", "120", "144", "165", "240", "Unlimited"],
+		"desc": "Caps rendered frames per second. The game itself always runs at 60 ticks per second."})
+	_row("render_scale", G, "DISPLAY", "Render scale", "slider", 100.0, {"min": 50.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "Renders the 3D scene at a lower resolution and upscales it. The HUD stays sharp."})
+	_row("upscaler", G, "DISPLAY", "Upscaler", "choice", 0, {"opts": ["Bilinear", "AMD FSR 1.0", "AMD FSR 2.2"],
+		"desc": "How a reduced render scale is upscaled. FSR 2.2 is temporal: it also anti-aliases and replaces TAA/MSAA."})
+	_row("aa", G, "DISPLAY", "Anti-aliasing", "choice", 5, {"opts": ["Off", "FXAA", "SMAA", "TAA", "MSAA 2x", "MSAA 4x", "MSAA 8x"],
+		"desc": "MSAA smooths geometry edges. FXAA / SMAA are cheap post filters. TAA is smoothest in motion but slightly soft."})
+	_row("preset", G, "QUALITY", "Quality preset", "choice", 2, {"opts": ["Low", "Medium", "High", "Ultra", "Custom"],
+		"desc": "Sets every option below at once. Changing any of them switches to Custom."})
+	_row("shadows", G, "QUALITY", "Shadow quality", "choice", 3, {"opts": ["Off", "Low", "Medium", "High", "Ultra"],
+		"desc": "Shadow map resolution and softness for ceiling lamps and guard flashlights."})
+	_row("shadow_distance", G, "QUALITY", "Shadow distance", "slider", 60.0, {"min": 10.0, "max": 100.0, "step": 5.0, "fmt": "%d m",
+		"desc": "Lamps farther away than this stop casting shadows."})
+	_row("ssao", G, "QUALITY", "Ambient occlusion", "choice", 2, {"opts": ["Off", "Low", "Medium", "High", "Ultra"],
+		"desc": "Screen-space ambient occlusion: soft contact shadows in corners and under props."})
+	_row("glow", G, "QUALITY", "Glow / bloom", "toggle", true, {"desc": "Light bleeding from lamps, lasers, screens and loot."})
+	_row("vol_fog", G, "QUALITY", "Volumetric fog", "choice", 1, {"opts": ["Off", "Low", "High"],
+		"desc": "Hazy air that catches flashlight beams and lamps. High uses a finer fog volume."})
+	_row("particles", G, "QUALITY", "Particle density", "choice", 2, {"opts": ["Low", "Medium", "High"],
+		"desc": "How many particles effects such as air drafts and dust emit."})
+	_row("fov", G, "CAMERA", "Field of view", "slider", 100.0, {"min": 70.0, "max": 110.0, "step": 1.0, "fmt": "%d°",
+		"desc": "Horizontal field of view in first person (measured at 16:9). Third person uses a little less."})
+	_row("head_bob", G, "CAMERA", "Head bob", "toggle", true, {"desc": "The first-person camera bobs a little with each step."})
+	_row("camera_shake", G, "CAMERA", "Camera shake", "toggle", true, {"desc": "The camera jolts when you're spotted."})
+	_row("brightness", G, "CAMERA", "Brightness", "slider", 100.0, {"min": 50.0, "max": 150.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "Overall brightness of the 3D scene."})
+	_row("fps_counter", G, "CAMERA", "Performance overlay", "choice", 0, {"opts": ["Off", "FPS", "FPS + frame time"],
+		"desc": "A small counter in the top-left corner."})
+	# ---- audio
+	_row("vol_master", A, "VOLUME", "Master volume", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "Everything."})
+	_row("vol_music", A, "VOLUME", "Music", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "The menu theme and the intro score."})
+	_row("vol_sfx", A, "VOLUME", "Sound effects", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "Footsteps, doors, alarms, sirens and the rest of the heist."})
+	_row("vol_ui", A, "VOLUME", "Interface", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "Menu clicks in the hideout and here."})
+	_row("vol_voice", A, "VOLUME", "Voices", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "Guard chatter, radio calls and their \"huh?\"."})
+	_row("output_device", A, "DEVICE", "Output device", "list", "Default",
+		{"desc": "Where sound plays. Default follows the Windows default device."})
+	_row("mute_unfocused", A, "DEVICE", "Mute when in background", "toggle", true,
+		{"desc": "Silence the game while another window has focus."})
+	_row("captions", A, "CAPTIONS", "Intro captions", "choice", 0, {"opts": ["All", "Story only", "Off"],
+		"desc": "Text in the intro film. Story only hides the sound-effect captions (KRSSH!)."})
+	# ---- controls
+	for a in ACTIONS:
+		_row(a[0], C, "KEY BINDINGS", a[1], "bind", null, {"desc": "ENTER or click a slot, then press a key, mouse button or gamepad button. BACKSPACE clears a slot."})
+	_row("reset_binds", C, "KEY BINDINGS", "Reset bindings to defaults", "button", null, {"desc": "Puts every key and button back where it started."})
+	_row("sprint_mode", C, "HOLD OR TOGGLE", "Sprint", "choice", 0, {"opts": ["Hold", "Toggle"],
+		"desc": "Hold the key to sprint, or press it once to start and again to stop."})
+	_row("tablet_mode", C, "HOLD OR TOGGLE", "Planning tablet", "choice", 0, {"opts": ["Hold", "Toggle"],
+		"desc": "Hold to look at the tablet, or press once to open and again to close."})
+	_row("mouse_sens", C, "MOUSE", "Mouse sensitivity", "slider", 1.0, {"min": 0.1, "max": 3.0, "step": 0.05, "fmt": "%.2fx",
+		"desc": "How far the camera turns per mouse movement."})
+	_row("mouse_invert", C, "MOUSE", "Invert mouse Y", "toggle", false, {"desc": "Push the mouse forward to look down."})
+	_row("pad_sens", C, "GAMEPAD", "Look sensitivity", "slider", 1.0, {"min": 0.2, "max": 3.0, "step": 0.1, "fmt": "%.1fx",
+		"desc": "Right stick turning speed. The left stick moves."})
+	_row("pad_invert", C, "GAMEPAD", "Invert stick Y", "toggle", false, {"desc": "Push the right stick up to look down."})
+	_row("deadzone", C, "GAMEPAD", "Stick dead zone", "slider", 25.0, {"min": 5.0, "max": 50.0, "step": 1.0, "fmt": "%d%%",
+		"desc": "Stick movement smaller than this is ignored (raise it if your stick drifts)."})
+	_row("vibration", C, "GAMEPAD", "Vibration", "toggle", true, {"desc": "Rumble when you're spotted, cuffed, or the alarm goes off."})
+	_row("glyphs", C, "GAMEPAD", "Button prompts", "choice", 0, {"opts": ["Auto", "Xbox", "PlayStation"],
+		"desc": "Which button names the HUD shows when you play with a gamepad."})
+	# ---- gameplay / accessibility
+	_row("hud_scale", P, "INTERFACE", "HUD size", "slider", 100.0, {"min": 75.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "Shrinks the in-heist HUD towards the centre of the screen (a safe area for TVs and wide screens)."})
+	_row("guided_labels", P, "INTERFACE", "Guided labels", "toggle", false,
+		{"desc": "Spell actions out (\"open the door\") instead of showing a key and an icon."})
+	_row("third_person", P, "CAMERA", "Start in third person", "toggle", false,
+		{"desc": "Use the over-the-shoulder camera by default. You can still switch any time."})
+	_row("colorblind", P, "ACCESSIBILITY", "Colour-blind palette", "choice", 0,
+		{"opts": ["Off", "Protanopia / Deuteranopia", "Tritanopia"],
+		"desc": "Recolours crew colours, guard vision cones and danger / safe signals. Only on your screen."})
+	_row("reduce_flashing", P, "ACCESSIBILITY", "Reduce flashing", "toggle", false,
+		{"desc": "Alarm lights and police lights pulse slowly instead of strobing, and the spotted flash is softer."})
+
+
+func row(id: String) -> Dictionary:
+	for r in schema:
+		if r["id"] == id:
+			return r
+	return {}
+
+
+func rows_in(tab: int) -> Array:
+	return schema.filter(func(r: Dictionary) -> bool: return r["tab"] == tab and visible_row(r))
+
+
+func visible_row(r: Dictionary) -> bool:
+	match r["id"]:
+		"monitor":
+			return _screen_count() > 1
+		"upscaler":
+			return _scaling_ok()
+	return true
+
+
+## Why a row can't be changed right now ("" = it can).
+func disabled_reason(id: String) -> String:
+	match id:
+		"resolution":
+			if int(values["display_mode"]) != 0:
+				return "Fullscreen uses the monitor's resolution"
+		"upscaler":
+			if float(values["render_scale"]) >= 100.0 and int(values["upscaler"]) != 2:
+				return "Only used below 100% render scale"
+		"aa":
+			if int(values["upscaler"]) == 2 and _scaling_ok():
+				return "FSR 2.2 anti-aliases by itself"
+	return ""
+
+
+# ---------------------------------------------------------------- values
+
+func get_v(id: String):
+	return values.get(id, row(id).get("default"))
+
+
+func get_f(id: String) -> float:
+	return float(get_v(id))
+
+
+func get_b(id: String) -> bool:
+	return bool(get_v(id))
+
+
+func get_i(id: String) -> int:
+	return int(get_v(id))
+
+
+## Options shown for a "choice" / "list" row: [labels, values].
+func options(id: String) -> Array:
+	var r := row(id)
+	if r.has("opts"):
+		var vals := []
+		for i in r["opts"].size():
+			vals.append(i)
+		return [r["opts"], vals]
+	match id:
+		"monitor":
+			var labels := []
+			var vals := []
+			for i in _screen_count():
+				var sz := DisplayServer.screen_get_size(i)
+				labels.append("Monitor %d  (%dx%d)" % [i + 1, sz.x, sz.y])
+				vals.append(i)
+			return [labels, vals]
+		"resolution":
+			var labels := []
+			for res in resolutions():
+				labels.append("%dx%d" % [res.x, res.y])
+			return [labels, labels.duplicate()]
+		"output_device":
+			var devs: Array = Array(AudioServer.get_output_device_list())
+			if devs.is_empty():
+				devs = ["Default"]
+			return [devs, devs.duplicate()]
+	return [[], []]
+
+
+func resolutions() -> Array:
+	var scr := _screen_size()
+	var out: Array = []
+	for r: Vector2i in RESOLUTIONS:
+		if r.x <= scr.x and r.y <= scr.y:
+			out.append(r)
+	var cur := _parse_res(String(values.get("resolution", "")))
+	if cur != Vector2i.ZERO and not out.has(cur):
+		out.append(cur)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x * a.y < b.x * b.y or (a.x * a.y == b.x * b.y and a.x < b.x))
+	return out
+
+
+## Label for a row's current value.
+func value_text(id: String) -> String:
+	var r := row(id)
+	var v = get_v(id)
+	match r["type"]:
+		"toggle":
+			return "On" if v else "Off"
+		"slider":
+			return r["fmt"] % (roundi(v) if String(r["fmt"]).contains("%d") else v)
+		"choice", "list":
+			if id == "resolution" and int(values["display_mode"]) != 0:
+				var s := _screen_size()
+				return "Native  %dx%d" % [s.x, s.y]
+			var o := options(id)
+			var i: int = o[1].find(v)
+			return String(o[0][i]) if i >= 0 else str(v)
+	return ""
+
+
+## Steps a choice / list / slider / toggle by dir.
+func step(id: String, dir: int) -> void:
+	var r := row(id)
+	match r["type"]:
+		"toggle":
+			set_value(id, not get_b(id))
+		"slider":
+			set_value(id, clampf(snappedf(get_f(id) + r["step"] * dir, r["step"]), r["min"], r["max"]))
+		"choice", "list":
+			var o := options(id)
+			var n: int = o[1].size()
+			if n == 0:
+				return
+			var i: int = o[1].find(get_v(id))
+			i = clampi(i + dir, 0, n - 1) if id in ["resolution", "fps_limit", "monitor"] else posmod(i + dir, n)
+			set_value(id, o[1][i])
+
+
+func set_value(id: String, v, save := true) -> void:
+	if disabled_reason(id) != "" and id != "upscaler":
+		return
+	var r := row(id)
+	if r.get("type") == "slider":
+		v = clampf(float(v), r["min"], r["max"])
+	if values.get(id) == v:
+		return
+	if id in DISPLAY_KEYS and revert_until < 0.0:
+		for k in DISPLAY_KEYS:
+			_revert_vals[k] = values[k]
+	values[id] = v
+	if id == "preset" and int(v) < 4:
+		for k in PRESET_KEYS:
+			values[k] = PRESETS[k][int(v)]
+			changed.emit(k)
+	elif id in PRESET_KEYS:
+		var matches := -1
+		for p in 4:
+			var same := true
+			for k in PRESET_KEYS:
+				if values[k] != PRESETS[k][p]:
+					same = false
+			if same:
+				matches = p
+		values["preset"] = matches if matches >= 0 else 4
+	apply_key(id)
+	if id in DISPLAY_KEYS and DisplayServer.get_name() != "headless":
+		revert_until = Gfx.now() + REVERT_SECONDS
+	changed.emit(id)
+	if save:
+		save_file()
+
+
+func keep_display() -> void:
+	revert_until = -1.0
+	_revert_vals.clear()
+	save_file()
+
+
+func revert_display() -> void:
+	revert_until = -1.0
+	for k in _revert_vals:
+		values[k] = _revert_vals[k]
+	_revert_vals.clear()
+	_apply_display()
+	for k in DISPLAY_KEYS:
+		changed.emit(k)
+	save_file()
+
+
+func reset_all(apply := true) -> void:
+	values.clear()
+	for r in schema:
+		if r["type"] in ["choice", "list", "slider", "toggle"]:
+			values[r["id"]] = r["default"]
+	values["resolution"] = _default_resolution()
+	values["monitor"] = 0
+	binds.clear()
+	for a in DEFAULT_BINDS:
+		binds[a] = DEFAULT_BINDS[a].duplicate()
+	if apply:
+		apply_bindings()
+		apply_all(false)
+
+
+## Restores one tab's defaults.
+func reset_tab(tab: int) -> void:
+	for r in schema:
+		if r["tab"] != tab or r["id"] in DISPLAY_KEYS:
+			continue
+		if r["type"] in ["choice", "list", "slider", "toggle"]:
+			values[r["id"]] = r["default"]
+			changed.emit(r["id"])
+	if tab == 2:
+		reset_binds()
+	apply_all(false)
+	save_file()
+
+
+func reset_binds() -> void:
+	for a in DEFAULT_BINDS:
+		binds[a] = DEFAULT_BINDS[a].duplicate()
+	apply_bindings()
+	changed.emit("binds")
+	save_file()
+
+
+# ---------------------------------------------------------------- file
+
+func load_file() -> bool:
+	var c := ConfigFile.new()
+	if c.load(path) != OK:
+		_migrate_legacy()
+		return false
+	for r in schema:
+		var id: String = r["id"]
+		if values.has(id) and c.has_section_key("settings", id):
+			var v = c.get_value("settings", id)
+			if typeof(v) == typeof(values[id]) or (typeof(v) in [TYPE_INT, TYPE_FLOAT] and typeof(values[id]) in [TYPE_INT, TYPE_FLOAT]):
+				values[id] = float(v) if r["type"] == "slider" else v
+	for a in DEFAULT_BINDS:
+		if c.has_section_key("input", a):
+			var arr = c.get_value("input", a)
+			if arr is Array and arr.size() == 3:
+				binds[a] = arr.map(func(x): return String(x))
+	return true
+
+
+func save_file() -> void:
+	if not persist:
+		return
+	var c := ConfigFile.new()
+	for id in values:
+		c.set_value("settings", id, values[id])
+	for a in binds:
+		c.set_value("input", a, binds[a])
+	c.save(path)
+
+
+## First run: carry over the old in-game settings from the save file.
+func _migrate_legacy() -> void:
+	var c := ConfigFile.new()
+	if c.load(LEGACY_SAVE) != OK:
+		return
+	values["mouse_sens"] = clampf(float(c.get_value("settings", "sensitivity", 1.0)), 0.1, 3.0)
+	values["pad_sens"] = clampf(float(c.get_value("settings", "sensitivity", 1.0)), 0.2, 3.0)
+	values["mouse_invert"] = bool(c.get_value("settings", "invert_y", false))
+	values["pad_invert"] = values["mouse_invert"]
+	values["guided_labels"] = bool(c.get_value("settings", "guided_labels", false))
+	if c.has_section_key("settings", "fov"):
+		values["fov"] = clampf(roundf(horizontal_fov(float(c.get_value("settings", "fov")))), 70.0, 110.0)
+
+
+# ---------------------------------------------------------------- apply
+
+func apply_all(display := true) -> void:
+	if display:
+		_apply_display()
+	for id in ["vsync", "fps_limit", "colorblind", "reduce_flashing", "vol_master", "output_device"]:
+		apply_key(id)
+	_apply_render_globals()
+	_apply_viewports()
+	_apply_envs()
+	_apply_audio()
+	for k in values:
+		changed.emit(k)
+
+
+func apply_key(id: String) -> void:
+	match id:
+		"display_mode", "monitor", "resolution":
+			_apply_display()
+		"vsync":
+			if DisplayServer.get_name() != "headless":
+				DisplayServer.window_set_vsync_mode([DisplayServer.VSYNC_DISABLED, DisplayServer.VSYNC_ENABLED,
+					DisplayServer.VSYNC_ADAPTIVE, DisplayServer.VSYNC_MAILBOX][get_i("vsync")])
+		"fps_limit":
+			Engine.max_fps = FPS_CAPS[get_i("fps_limit")]
+		"render_scale", "upscaler", "aa":
+			_apply_viewports()
+		"preset", "shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles":
+			_apply_render_globals()
+			_apply_viewports()
+			_apply_envs()
+		"brightness":
+			_apply_envs()
+		"vol_master", "vol_music", "vol_sfx", "vol_ui", "vol_voice", "mute_unfocused":
+			_apply_audio()
+		"output_device":
+			var d := String(get_v("output_device"))
+			if d in Array(AudioServer.get_output_device_list()):
+				AudioServer.output_device = d
+		"colorblind":
+			var p: Dictionary = PALETTES[clampi(get_i("colorblind"), 0, PALETTES.size() - 1)]
+			Gfx.PLAYER = p["PLAYER"].duplicate()
+			Gfx.DANGER = p["DANGER"]
+			Gfx.GOOD = p["GOOD"]
+			Gfx.CONE_CALM = p["CONE_CALM"]
+			Gfx.CONE_ALERT = p["CONE_ALERT"]
+		"reduce_flashing":
+			Gfx.calm_fx = get_b("reduce_flashing")
+		"fps_counter":
+			if _fps_ui:
+				_fps_ui.queue_redraw()
+
+
+func _screen_count() -> int:
+	return DisplayServer.get_screen_count() if DisplayServer.get_name() != "headless" else 1
+
+
+func _screen_size() -> Vector2i:
+	if DisplayServer.get_name() == "headless":
+		return Vector2i(1920, 1080)
+	var i := clampi(get_i("monitor"), 0, maxi(_screen_count() - 1, 0))
+	return DisplayServer.screen_get_size(i)
+
+
+func _scaling_ok() -> bool:
+	return RenderingServer.get_current_rendering_method() != "gl_compatibility" or DisplayServer.get_name() == "headless"
+
+
+static func _parse_res(s: String) -> Vector2i:
+	var p := s.split("x")
+	if p.size() != 2 or not p[0].is_valid_int() or not p[1].is_valid_int():
+		return Vector2i.ZERO
+	return Vector2i(int(p[0]), int(p[1]))
+
+
+func _default_resolution() -> String:
+	var w := int(ProjectSettings.get_setting("display/window/size/window_width_override", 1600))
+	var h := int(ProjectSettings.get_setting("display/window/size/window_height_override", 900))
+	return "%dx%d" % [w, h]
+
+
+func _apply_display() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var win := get_window() if is_inside_tree() else null
+	if win == null:
+		return
+	var scr := clampi(get_i("monitor"), 0, _screen_count() - 1)
+	var mode: int = [Window.MODE_WINDOWED, Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN][get_i("display_mode")]
+	if win.mode != Window.MODE_WINDOWED and (mode == Window.MODE_WINDOWED or win.current_screen != scr):
+		win.mode = Window.MODE_WINDOWED
+	if win.current_screen != scr:
+		win.current_screen = scr
+	if mode == Window.MODE_WINDOWED:
+		var res := _parse_res(String(get_v("resolution")))
+		var ss := DisplayServer.screen_get_size(scr)
+		if res == Vector2i.ZERO:
+			res = Vector2i(1600, 900)
+		res = Vector2i(mini(res.x, ss.x), mini(res.y, ss.y))
+		win.borderless = false
+		win.size = res
+		win.position = DisplayServer.screen_get_position(scr) + (ss - res) / 2
+	else:
+		win.mode = mode
+
+
+func _apply_render_globals() -> void:
+	var sh := get_i("shadows")
+	if sh > 0:
+		RenderingServer.positional_soft_shadow_filter_set_quality(SHADOW_FILTER[sh])
+		RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[sh])
+	var q := get_i("ssao")
+	if q > 0:
+		RenderingServer.environment_set_ssao_quality(SSAO_Q[q], q <= 2, 0.5, 2, 50.0, 300.0)
+	var f := get_i("vol_fog")
+	if f > 0:
+		RenderingServer.environment_set_volumetric_fog_volume_size(64 if f == 1 else 128, 64 if f == 1 else 128)
+		RenderingServer.environment_set_volumetric_fog_filter_active(f == 2)
+
+
+func _live(list: Array) -> Array:
+	var out: Array = []
+	for w: WeakRef in list:
+		var n = w.get_ref()
+		if n != null and is_instance_valid(n):
+			out.append(n)
+	list.assign(out.map(func(n): return weakref(n)))
+	return out
+
+
+## The 3D look settings on one viewport (render scale, upscaler, AA, shadow atlas).
+func apply_viewport(vp: Viewport) -> void:
+	var aa := get_i("aa")
+	var up := get_i("upscaler") if _scaling_ok() else 0
+	var scale := get_f("render_scale") / 100.0
+	if up == 2:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+	elif scale < 0.999:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if up == 1 else Viewport.SCALING_3D_MODE_BILINEAR
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = scale
+	var fsr2 := up == 2
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][aa - 3] if aa >= 4 and not fsr2 \
+		else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == 1 and not fsr2 else \
+		(Viewport.SCREEN_SPACE_AA_SMAA if aa == 2 and not fsr2 else Viewport.SCREEN_SPACE_AA_DISABLED)
+	vp.use_taa = aa == 3 and not fsr2
+	vp.positional_shadow_atlas_size = SHADOW_ATLAS[get_i("shadows")]
+
+
+func _apply_viewports() -> void:
+	for vp in _live(_vp):
+		apply_viewport(vp)
+	_apply_lights_and_particles(get_tree().root if is_inside_tree() else null)
+
+
+func apply_env(we: WorldEnvironment) -> void:
+	var env := we.environment
+	if env == null:
+		return
+	if not env.has_meta("base"):
+		env.set_meta("base", {"ssao": env.ssao_enabled, "glow": env.glow_enabled, "fog": env.volumetric_fog_enabled,
+			"adj": env.adjustment_enabled, "bright": env.adjustment_brightness})
+	var base: Dictionary = env.get_meta("base")
+	env.ssao_enabled = base["ssao"] and get_i("ssao") > 0
+	env.glow_enabled = base["glow"] and get_b("glow")
+	env.volumetric_fog_enabled = base["fog"] and get_i("vol_fog") > 0
+	var b := get_f("brightness") / 100.0
+	env.adjustment_enabled = base["adj"] or absf(b - 1.0) > 0.001
+	env.adjustment_brightness = float(base["bright"]) * b
+
+
+func _apply_envs() -> void:
+	for we in _live(_envs):
+		apply_env(we)
+
+
+func apply_light(l: Light3D) -> void:
+	if l is DirectionalLight3D or not l.shadow_enabled:
+		return
+	if not l.has_meta("fade0"):
+		l.set_meta("fade0", [l.distance_fade_enabled, l.distance_fade_begin, l.distance_fade_shadow])
+	var f0: Array = l.get_meta("fade0")
+	var d := get_f("shadow_distance")
+	if f0[0]:
+		l.distance_fade_shadow = minf(float(f0[2]), d)
+	else:
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 4096.0       # the light itself never fades
+		l.distance_fade_length = 10.0
+		l.distance_fade_shadow = d
+
+
+func apply_particles(p: Node) -> void:
+	if not ("amount" in p):
+		return
+	if not p.has_meta("amount0"):
+		p.set_meta("amount0", p.amount)
+	var want := maxi(1, roundi(int(p.get_meta("amount0")) * PARTICLE_K[get_i("particles")]))
+	if p.amount != want:
+		p.amount = want
+
+
+func _apply_lights_and_particles(root: Node) -> void:
+	if root == null:
+		return
+	for l in root.find_children("*", "Light3D", true, false):
+		apply_light(l)
+	for p in root.find_children("*", "CPUParticles3D", true, false) + root.find_children("*", "GPUParticles3D", true, false):
+		apply_particles(p)
+
+
+func _on_node_added(n: Node) -> void:
+	if n is SubViewport or n is WorldEnvironment or n is Light3D or n is CPUParticles3D or n is GPUParticles3D:
+		if _pending.is_empty():
+			_flush_pending.call_deferred()
+		_pending.append(weakref(n))
+
+
+## Configured a frame after entering the tree, so the creator's own property sets come first.
+func _flush_pending() -> void:
+	for w: WeakRef in _pending:
+		var n = w.get_ref()
+		if n == null or not is_instance_valid(n) or not n.is_inside_tree():
+			continue
+		if n is SubViewport:
+			if not n.disable_3d:
+				_vp.append(weakref(n))
+				apply_viewport(n)
+		elif n is WorldEnvironment:
+			_envs.append(weakref(n))
+			apply_env(n)
+		elif n is Light3D:
+			apply_light(n)
+		else:
+			apply_particles(n)
+	_pending.clear()
+
+
+# ---------------------------------------------------------------- audio
+
+func _ensure_buses() -> void:
+	for b in BUSES:
+		if AudioServer.get_bus_index(b) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, b)
+			AudioServer.set_bus_send(i, "Master")
+
+
+func _apply_audio() -> void:
+	var map := {"Master": "vol_master", "Music": "vol_music", "SFX": "vol_sfx", "UI": "vol_ui", "Voice": "vol_voice"}
+	for b in map:
+		var i := AudioServer.get_bus_index(b)
+		if i < 0:
+			continue
+		var v := get_f(map[b]) / 100.0
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
+		AudioServer.set_bus_mute(i, v <= 0.0 or (b == "Master" and _focus_muted))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_focus_muted = get_b("mute_unfocused") if not values.is_empty() else false
+		_apply_audio()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focus_muted = false
+		_apply_audio()
+
+
+# ---------------------------------------------------------------- input map
+
+static func parse_event(s: String) -> InputEvent:
+	var p := s.split(":")
+	if p.size() < 2:
+		return null
+	match p[0]:
+		"k":
+			var e := InputEventKey.new()
+			e.physical_keycode = int(p[1]) as Key
+			return e
+		"m":
+			var e := InputEventMouseButton.new()
+			e.button_index = int(p[1]) as MouseButton
+			return e
+		"jb":
+			var e := InputEventJoypadButton.new()
+			e.button_index = int(p[1]) as JoyButton
+			e.device = -1
+			return e
+		"ja":
+			var e := InputEventJoypadMotion.new()
+			e.axis = int(p[1]) as JoyAxis
+			e.axis_value = 1.0 if p.size() < 3 or int(p[2]) >= 0 else -1.0
+			e.device = -1
+			return e
+	return null
+
+
+## Serializes a key / mouse button / gamepad press for binding ("" = can't be bound).
+static func event_code(e: InputEvent) -> String:
+	if e is InputEventKey:
+		var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
+		return "" if k == 0 else "k:%d" % k
+	if e is InputEventMouseButton:
+		return "m:%d" % e.button_index
+	if e is InputEventJoypadButton:
+		return "jb:%d" % e.button_index
+	if e is InputEventJoypadMotion:
+		# only the triggers: the sticks move and look
+		if e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and absf(e.axis_value) > 0.6:
+			return "ja:%d:1" % e.axis
+	return ""
+
+
+static func is_pad_code(c: String) -> bool:
+	return c.begins_with("j")
+
+
+func apply_bindings() -> void:
+	for a in ACTIONS:
+		var act: String = a[0]
+		if not InputMap.has_action(act):
+			InputMap.add_action(act, 0.5)
+		InputMap.action_erase_events(act)
+		InputMap.action_set_deadzone(act, 0.5)
+		for c in binds.get(act, []):
+			var e := parse_event(c)
+			if e != null:
+				InputMap.action_add_event(act, e)
+
+
+## Binds a slot (0 key, 1 alternate, 2 gamepad). Returns the action the event was
+## taken from ("" if none): one event drives one action only.
+func bind(action: String, slot: int, code: String) -> String:
+	var taken := ""
+	if code != "":
+		for a in binds:
+			for s in 3:
+				if binds[a][s] == code and not (a == action and s == slot):
+					binds[a][s] = ""
+					taken = a
+	binds[action][slot] = code
+	apply_bindings()
+	changed.emit("binds")
+	save_file()
+	return taken
+
+
+func action_label(action: String) -> String:
+	for a in ACTIONS:
+		if a[0] == action:
+			return a[1]
+	return action
+
+
+## Gameplay actions bound to the same input as another (for the UI's warning).
+func conflicts() -> Array:
+	var seen := {}
+	var out: Array = []
+	for a in binds:
+		for c in binds[a]:
+			if c == "":
+				continue
+			if seen.has(c) and seen[c] != a:
+				out.append([c, seen[c], a])
+			seen[c] = a
+	return out
+
+
+## Held state with the hold / toggle setting applied (sprint, tablet). Call once per input frame.
+func held(action: String) -> bool:
+	var down := Input.is_action_pressed(action)
+	var mode_key: String = {"p1_sprint": "sprint_mode", "p1_tablet": "tablet_mode"}.get(action, "")
+	if mode_key == "" or get_i(mode_key) == 0:
+		_toggled.erase(action)
+		return down
+	var was: bool = _was_pressed.get(action, false)
+	_was_pressed[action] = down
+	if down and not was:
+		_toggled[action] = not _toggled.get(action, false)
+	return _toggled.get(action, false)
+
+
+func clear_toggles() -> void:
+	_toggled.clear()
+
+
+# ---------------------------------------------------------------- labels (HUD hints follow the bindings)
+
+const KEY_NAMES := {KEY_SHIFT: "SHIFT", KEY_CTRL: "CTRL", KEY_ALT: "ALT", KEY_TAB: "TAB", KEY_ENTER: "ENTER",
+	KEY_KP_ENTER: "NUM ENTER", KEY_SPACE: "SPACE", KEY_BACKSPACE: "BACKSPACE", KEY_UP: "↑", KEY_DOWN: "↓",
+	KEY_LEFT: "←", KEY_RIGHT: "→", KEY_CAPSLOCK: "CAPS"}
+const XBOX := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LB",
+	JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_LEFT_STICK: "LS", JOY_BUTTON_RIGHT_STICK: "RS", JOY_BUTTON_BACK: "VIEW",
+	JOY_BUTTON_START: "MENU", JOY_BUTTON_DPAD_UP: "D-PAD ↑", JOY_BUTTON_DPAD_DOWN: "D-PAD ↓", JOY_BUTTON_DPAD_LEFT: "D-PAD ←",
+	JOY_BUTTON_DPAD_RIGHT: "D-PAD →", JOY_BUTTON_GUIDE: "XBOX", JOY_BUTTON_MISC1: "SHARE"}
+const PLAYSTATION := {JOY_BUTTON_A: "✕", JOY_BUTTON_B: "○", JOY_BUTTON_X: "□", JOY_BUTTON_Y: "△", JOY_BUTTON_LEFT_SHOULDER: "L1",
+	JOY_BUTTON_RIGHT_SHOULDER: "R1", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3", JOY_BUTTON_BACK: "CREATE",
+	JOY_BUTTON_START: "OPTIONS", JOY_BUTTON_DPAD_UP: "D-PAD ↑", JOY_BUTTON_DPAD_DOWN: "D-PAD ↓", JOY_BUTTON_DPAD_LEFT: "D-PAD ←",
+	JOY_BUTTON_DPAD_RIGHT: "D-PAD →", JOY_BUTTON_GUIDE: "PS", JOY_BUTTON_MISC1: "MUTE", JOY_BUTTON_TOUCHPAD: "TOUCHPAD"}
+
+
+func playstation() -> bool:
+	var g := get_i("glyphs")
+	if g != 0:
+		return g == 2
+	for d in Input.get_connected_joypads():
+		var n := Input.get_joy_name(d).to_lower()
+		if n.contains("ps") or n.contains("dualshock") or n.contains("dualsense") or n.contains("sony") or n.contains("playstation"):
+			return true
+	return false
+
+
+func code_label(c: String) -> String:
+	if c == "":
+		return ""
+	var p := c.split(":")
+	var n := int(p[1]) if p.size() > 1 else 0
+	match p[0]:
+		"k":
+			if KEY_NAMES.has(n):
+				return KEY_NAMES[n]
+			var kc := DisplayServer.keyboard_get_keycode_from_physical(n as Key) if DisplayServer.get_name() != "headless" else n
+			var s := OS.get_keycode_string(kc if kc != 0 else n)
+			return s.to_upper().replace("KP ", "NUM ")
+		"m":
+			return {MOUSE_BUTTON_LEFT: "LMB", MOUSE_BUTTON_RIGHT: "RMB", MOUSE_BUTTON_MIDDLE: "MMB", MOUSE_BUTTON_XBUTTON1: "MOUSE 4",
+				MOUSE_BUTTON_XBUTTON2: "MOUSE 5", MOUSE_BUTTON_WHEEL_UP: "WHEEL ↑", MOUSE_BUTTON_WHEEL_DOWN: "WHEEL ↓"}.get(n, "MOUSE %d" % n)
+		"jb":
+			return (PLAYSTATION if playstation() else XBOX).get(n, "BUTTON %d" % n)
+		"ja":
+			if n == JOY_AXIS_TRIGGER_LEFT:
+				return "L2" if playstation() else "LT"
+			if n == JOY_AXIS_TRIGGER_RIGHT:
+				return "R2" if playstation() else "RT"
+			return "AXIS %d" % n
+	return c
+
+
+## The key / button to show in a HUD hint for an action (follows the bindings and
+## the last device used).
+func hint(action: String) -> String:
+	var b: Array = binds.get(action, ["", "", ""])
+	if using_pad and b[2] != "":
+		return code_label(b[2])
+	return code_label(b[0] if b[0] != "" else b[1])
+
+
+func move_hint() -> String:
+	if using_pad:
+		return "L-STICK" if not playstation() else "L STICK"
+	var parts: Array = []
+	for a in ["p1_up", "p1_left", "p1_down", "p1_right"]:
+		parts.append(code_label(binds[a][0]))
+	var short := parts.all(func(s: String) -> bool: return s.length() == 1)
+	return "".join(parts) if short else " ".join(parts)
+
+
+func look_hint() -> String:
+	return ("R STICK" if playstation() else "R-STICK") if using_pad else "MOUSE"
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
+		using_pad = true
+	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 4.0):
+		using_pad = false
+
+
+# ---------------------------------------------------------------- camera / gameplay helpers
+
+## Horizontal FOV (at 16:9) -> the camera's vertical FOV.
+static func vertical_fov(h_deg: float) -> float:
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(h_deg) / 2.0) * 9.0 / 16.0))
+
+
+static func horizontal_fov(v_deg: float) -> float:
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(v_deg) / 2.0) * 16.0 / 9.0))
+
+
+func hud_scale() -> float:
+	return get_f("hud_scale") / 100.0
+
+
+func rumble(weak: float, strong: float, sec: float) -> void:
+	if not get_b("vibration"):
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, weak, strong, sec)
+
+
+## Vibration watches the game from outside (no hooks in the simulation): alarm,
+## the local player being spotted or cuffed.
+func _watch_rumble() -> void:
+	if game == null or not is_instance_valid(game) or game.get("level") == null or Input.get_connected_joypads().is_empty():
+		return
+	if game.state_name() != "PLAYING":
+		_rumble_seen.clear()
+		return
+	var alarm: bool = game.level.alarm
+	var me = game.local_view().actor
+	var cuffed: bool = me != null and me.cuffed
+	var spotted: float = game.fx_spotted_at
+	if alarm and not _rumble_seen.get("alarm", false):
+		rumble(0.5, 0.8, 0.6)
+	if cuffed and not _rumble_seen.get("cuffed", false):
+		rumble(0.9, 1.0, 0.45)
+	if spotted != _rumble_seen.get("spotted", spotted) :
+		rumble(0.3, 0.6, 0.25)
+	_rumble_seen = {"alarm": alarm, "cuffed": cuffed, "spotted": spotted}
+
+
+func _process(_delta: float) -> void:
+	if revert_until >= 0.0 and Gfx.now() > revert_until:
+		revert_display()
+	_watch_rumble()
+	if get_i("fps_counter") > 0 and _fps_ui:
+		_fps_ui.queue_redraw()
+
+
+func _draw_fps() -> void:
+	var mode := get_i("fps_counter")
+	if mode == 0:
+		return
+	var fps := Engine.get_frames_per_second()
+	var s := "%d FPS" % fps
+	if mode == 2:
+		s += "   %.1f ms" % (1000.0 / maxf(fps, 1.0))
+		s += "   CPU %.1f ms" % (Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	var f := Gfx.bold()
+	var w := Gfx.text_w(f, s, 11) + 16
+	var x := _fps_ui.size.x - w - 8.0      # top right, under the HUD's top bar
+	Gfx.rrect(_fps_ui, Rect2(x, 42, w, 20), Color(0, 0, 0, 0.6), 4)
+	var col := Gfx.GOOD if fps >= 55 else (Gfx.GOLD if fps >= 30 else Gfx.DANGER)
+	_fps_ui.draw_string(f, Vector2(x + 8, 56), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
+
+# ---------------------------------------------------------------- menu
+
+## Opens the settings menu. on_close runs when it closes.
+func open_menu(on_close := Callable(), tab := -1) -> void:
+	if ui == null:
+		if on_close.is_valid():
+			on_close.call()
+		return
+	ui.open(on_close, tab)
+
+
+func menu_open() -> bool:
+	return ui != null and ui.visible

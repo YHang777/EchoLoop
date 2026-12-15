@@ -136,7 +136,7 @@ func handle(event: InputEvent) -> bool:
 				j = mini(j + WCOLS, nitems - 1)
 		i = wslot if j < 0 else ncat + j
 	ui.sel[ui.T_WARDROBE] = i
-	ui.prog.game._play("lever", -14.0, 1.6)
+	ui.prog.game._play_ui("lever", -14.0, 1.6)
 	return true
 
 

@@ -395,6 +395,7 @@ func _ready() -> void:
 	for n in ["music", "rain", "amb"]:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -80.0
+		p.bus = "Music" if n == "music" else "SFX"
 		add_child(p)
 		_audio[n] = p
 		_mix_target[n] = -80.0
@@ -2177,7 +2178,10 @@ func _draw_ui() -> void:
 		_draw_title(ci, _lt)
 	if _freeze_k >= 0.0:
 		_draw_freeze(ci, _freeze_k)
+	var cap_mode := GameSettings.inst().get_i("captions")     # settings: all / story only / off
 	for c in _caps:
+		if cap_mode == 2 or (cap_mode == 1 and String(c.get("style", "")) == "sfx"):
+			continue
 		if t >= c["start"] and t < c["end"]:
 			_draw_caption(ci, c, t - c["start"], c["end"] - t)
 	ci.draw_rect(Rect2(0, 0, W, BAR), Color.BLACK)

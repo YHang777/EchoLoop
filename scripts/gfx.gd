@@ -9,10 +9,15 @@ const PANEL_EDGE := Color(1, 1, 1, 0.09)
 const TEXT := Color(0.93, 0.94, 0.95)
 const TEXT_DIM := Color(0.62, 0.65, 0.7)
 const GOLD := Color(0.96, 0.74, 0.32)      # accent: amber
-const DANGER := Color(0.94, 0.3, 0.3)
-const GOOD := Color(0.38, 0.86, 0.6)
-const PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3),
+# Team / danger / good colours are variables: the colour-blind palette (settings.gd)
+# swaps them on this PC only. Render-only: the simulation never reads them.
+static var DANGER := Color(0.94, 0.3, 0.3)
+static var GOOD := Color(0.38, 0.86, 0.6)
+static var PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3),
 	"C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)}
+static var CONE_CALM := Color(1, 0.85, 0.3)      # guard / camera vision cone: calm .. alert
+static var CONE_ALERT := Color(1, 0.15, 0.1)
+static var calm_fx := false                      # "Reduce flashing": alarm / police lights pulse slowly
 const SEATS := ["A", "B", "C", "D"]          # seat 0 = host
 ## Colour-blind friendly marker per player: A circle, B triangle, C square, D diamond.
 const SHAPE := {"A": "circle", "B": "triangle", "C": "square", "D": "diamond"}
@@ -183,3 +188,207 @@ static func draw_item(ci: CanvasItem, p: Vector2, kind: String, t: float) -> voi
 		text_c(ci, bold(), p + Vector2(0, 2), "$", 13, Color(0.35, 0.24, 0.02))
 		var s := 0.5 + 0.5 * sin(t * 3.0 + p.x)
 		star(ci, p + Vector2(7, -7), 2.0 + 2.5 * s, Color(1, 1, 0.85, 0.4 + 0.6 * s))
+
+
+# ================================================================ renderer / driver helpers
+# Rendering only (never the simulation). The graphics settings themselves (AA, render
+# scale + FSR, shadows, SSAO, fog, vsync, fps cap) live in scripts/settings.gd; these are
+# the pieces it can call that need engine-start or crash knowledge. See docs/PERFORMANCE.md.
+
+## Safe mode's look, as settings.gd keys (applied through Settings.set_value when the
+## Settings autoload exists): the LOW preset, FXAA, native scale, no upscaler.
+const SAFE_SETTINGS := {"preset": 0, "aa": 1, "render_scale": 100.0, "upscaler": 0}
+
+
+static func is_compatibility() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
+## The upscalers this renderer can run (settings "upscaler" indices: 0 bilinear,
+## 1 FSR 1.0, 2 FSR 2.2). FSR needs Forward+; Compatibility only scales bilinearly.
+static func upscalers_available() -> Array:
+	return [0] if is_compatibility() else [0, 1, 2]
+
+
+static func refresh_rate() -> float:
+	var hz := DisplayServer.screen_get_refresh_rate() if DisplayServer.get_name() != "headless" else -1.0
+	return hz if hz > 1.0 else 60.0
+
+
+## A frame cap for even pacing when vsync is off: a whole multiple of the refresh rate
+## (2x, e.g. 360 on a 180 Hz panel), so frames land on the same phase of every refresh
+## and the GPU queue never fills (lower latency than running flat out). With vsync on,
+## 0 (the display paces the frames).
+static func suggested_fps_cap(vsync_on: bool) -> int:
+	return 0 if vsync_on else int(round(refresh_rate())) * 2
+
+
+# ---------------------------------------------------------------- renderer choice + safe mode
+# The renderer is picked at engine start, before any script runs, so a change applies on
+# the next launch. project.godot points application/config/project_settings_override at
+# OVERRIDE_PATH; Gfx writes only the [rendering] keys below into it.
+# Default chain (no override): Vulkan (Forward+) -> D3D12 -> OpenGL 3.3 (Compatibility)
+# -> ANGLE / GLES, via Godot's own rendering_device fallback settings.
+
+## (vars only so tests can point them elsewhere; project.godot names OVERRIDE_PATH)
+static var OVERRIDE_PATH := "user://engine_override.cfg"
+## Crash detection lives in its own small file, not settings.cfg: settings.gd rewrites
+## settings.cfg whole from its own values, which would drop or resurrect the flag.
+static var LAUNCH_PATH := "user://launch_state.cfg"
+static var allow_restart := true
+const RENDERERS := ["auto", "vulkan", "d3d12", "opengl"]
+const STABLE_AFTER := 90.0     # s: a session that ran this long counts as "the GPU works"
+
+static var _safe := false
+static var _safe_reason := ""
+static var _booted := false
+
+
+## The renderer this session runs on: "vulkan", "d3d12", "metal" or "opengl".
+static func current_renderer() -> String:
+	if is_compatibility():
+		return "opengl"
+	return RenderingServer.get_current_rendering_driver_name().to_lower()
+
+
+## What the next launch will use (see RENDERERS).
+static func renderer_choice() -> String:
+	var cf := ConfigFile.new()
+	if cf.load(OVERRIDE_PATH) != OK:
+		return "auto"
+	if String(cf.get_value("rendering", "renderer/rendering_method", "")) == "gl_compatibility":
+		return "opengl"
+	var drv := String(cf.get_value("rendering", "rendering_device/driver.windows", ""))
+	return drv if drv in RENDERERS else "auto"
+
+
+## Picks the renderer for the next launch ("auto" = Vulkan with the fallback chain).
+## Returns true when that differs from this session's, i.e. a restart is needed.
+static func set_renderer(name: String) -> bool:
+	var cf := ConfigFile.new()
+	cf.load(OVERRIDE_PATH)
+	for k in ["renderer/rendering_method", "rendering_device/driver.windows"]:
+		if cf.has_section_key("rendering", k):
+			cf.erase_section_key("rendering", k)
+	match name:
+		"opengl":
+			cf.set_value("rendering", "renderer/rendering_method", "gl_compatibility")
+		"d3d12":
+			cf.set_value("rendering", "renderer/rendering_method", "forward_plus")
+			cf.set_value("rendering", "rendering_device/driver.windows", "d3d12")
+		"vulkan":
+			cf.set_value("rendering", "renderer/rendering_method", "forward_plus")
+			cf.set_value("rendering", "rendering_device/driver.windows", "vulkan")
+	if cf.get_sections().is_empty() or not cf.has_section("rendering") or cf.get_section_keys("rendering").is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(OVERRIDE_PATH))
+	else:
+		cf.save(OVERRIDE_PATH)
+	var now := current_renderer()
+	match name:
+		"opengl": return now != "opengl"
+		"d3d12": return now != "d3d12"
+		"vulkan": return now != "vulkan"
+	return now == "opengl"       # auto: back to Forward+
+
+
+## GPU / driver / CPU, for a settings "system info" line or a bug report.
+static func adapter_info() -> Dictionary:
+	return {"gpu": RenderingServer.get_video_adapter_name(), "vendor": RenderingServer.get_video_adapter_vendor(),
+		"api": RenderingServer.get_video_adapter_api_version(), "driver": " ".join(OS.get_video_adapter_driver_info()),
+		"renderer": current_renderer(), "method": RenderingServer.get_current_rendering_method(),
+		"cpu": OS.get_processor_name(), "threads": OS.get_processor_count(), "refresh": refresh_rate()}
+
+
+## Call once, first thing at startup (game.gd does). Detects whether the previous launch
+## crashed; if it did (within its first STABLE_AFTER seconds, or twice in a row) the game
+## switches to safe mode: LOW quality, and the Compatibility (OpenGL) renderer, restarting
+## once into it. Returns true when it is restarting (the caller should stop setting up).
+static func boot(tree: SceneTree) -> bool:
+	if _booted:
+		return false
+	_booted = true
+	var st := ConfigFile.new()
+	st.load(LAUNCH_PATH)
+	var was_running := bool(st.get_value("launch", "running", false))
+	var was_stable := bool(st.get_value("launch", "stable", false))
+	var crashes := int(st.get_value("launch", "crashes", 0)) + 1 if was_running else 0
+	_safe = bool(st.get_value("launch", "safe_mode", false))
+	_safe_reason = String(st.get_value("launch", "reason", ""))
+	var entering := false
+	if not _safe and was_running and (not was_stable or crashes >= 2):
+		_safe = true
+		entering = true
+		_safe_reason = "The last launch closed unexpectedly%s on %s (%s)." % [
+			" right after starting" if not was_stable else " twice in a row",
+			String(st.get_value("launch", "renderer", "?")), String(st.get_value("launch", "gpu", "?"))]
+		st.set_value("launch", "safe_mode", true)
+		st.set_value("launch", "reason", _safe_reason)
+		set_renderer("opengl")
+	st.set_value("launch", "crashes", crashes)
+	st.set_value("launch", "running", true)
+	st.set_value("launch", "stable", false)
+	st.set_value("launch", "renderer", current_renderer())
+	st.set_value("launch", "gpu", RenderingServer.get_video_adapter_name())
+	st.save(LAUNCH_PATH)
+	if _safe:
+		apply_safe_settings(tree)
+	if entering and not is_compatibility() and allow_restart:
+		push_warning("Gfx: %s Restarting in safe mode (Compatibility renderer, low quality)." % _safe_reason)
+		mark_clean_exit()
+		OS.set_restart_on_exit(true, OS.get_cmdline_args())
+		tree.quit()
+		return true
+	tree.create_timer(STABLE_AFTER, true, false, true).timeout.connect(_mark_stable)
+	return false
+
+
+## Puts the graphics settings to SAFE_SETTINGS through the Settings autoload (saved in
+## user://settings.cfg like any other change, so the player sees and can undo them).
+static func apply_safe_settings(tree: SceneTree) -> void:
+	var st = tree.root.get_node_or_null("Settings") if tree != null and tree.root != null else null
+	if st == null or not st.has_method("set_value"):
+		return
+	for k in SAFE_SETTINGS:
+		st.set_value(k, SAFE_SETTINGS[k])
+
+
+static func _mark_stable() -> void:
+	var st := ConfigFile.new()
+	if st.load(LAUNCH_PATH) == OK and bool(st.get_value("launch", "running", false)):
+		st.set_value("launch", "stable", true)
+		st.set_value("launch", "crashes", 0)
+		st.save(LAUNCH_PATH)
+
+
+## Call on a normal quit (game.gd does, from _exit_tree).
+static func mark_clean_exit() -> void:
+	if not _booted:
+		return
+	var st := ConfigFile.new()
+	st.load(LAUNCH_PATH)
+	st.set_value("launch", "running", false)
+	st.save(LAUNCH_PATH)
+
+
+static func safe_mode_active() -> bool:
+	return _safe
+
+
+## A sentence for the settings menu explaining why safe mode is on ("" when it isn't).
+static func safe_mode_reason() -> String:
+	return _safe_reason if _safe else ""
+
+
+## The player turned safe mode off: back to the default renderer chain on the next launch.
+## (Quality stays as it is: the player picks it again in the settings menu.)
+## Returns true when a restart is needed for the renderer to change.
+static func clear_safe_mode() -> bool:
+	_safe = false
+	_safe_reason = ""
+	var st := ConfigFile.new()
+	st.load(LAUNCH_PATH)
+	st.set_value("launch", "safe_mode", false)
+	st.set_value("launch", "reason", "")
+	st.set_value("launch", "crashes", 0)
+	st.save(LAUNCH_PATH)
+	return set_renderer("auto")
