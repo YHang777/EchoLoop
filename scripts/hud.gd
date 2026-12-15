@@ -126,6 +126,8 @@ func _draw_fast(t: float) -> void:
 			_draw_keypad(t)
 		if game.get("tablet_up") == true:
 			_draw_tablet(t)
+		if game.ping_wheel:
+			_draw_ping_wheel(t)
 	elif st == "REWIND":
 		_draw_rewind(t)
 	var since: float = t - game.fx_spotted_at
@@ -390,7 +392,7 @@ func _draw_tablet(t: float) -> void:
 	# legend
 	var y := frame.end.y - 14
 	var x := frame.position.x + 16
-	for e in [["?", Color(0.3, 0.32, 0.4), "unscouted"], ["o", Gfx.GOLD, "your ghosts' marks"], ["!", Gfx.DANGER, "ping (Q)"]]:
+	for e in [["?", Color(0.3, 0.32, 0.4), "unscouted"], ["o", Gfx.GOLD, "your ghosts' marks"], ["!", Gfx.DANGER, "ping (Q, hold: wheel)"]]:
 		ci.draw_circle(Vector2(x + 5, y - 4), 5, e[1])
 		ci.draw_string(Gfx.font(), Vector2(x + 14, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6))
 		x += Gfx.text_w(Gfx.font(), e[2], 10) + 34
@@ -482,6 +484,9 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 		"hold":
 			ci.draw_arc(p, 6, -PI / 2, PI, 18, col, 1.6)
 			ci.draw_circle(p, 2.0, col)
+		"talk":   # two speech bubbles
+			Gfx.rrect(ci, Rect2(p + Vector2(-8, -7), Vector2(11, 8)), col, 3)
+			Gfx.rrect(ci, Rect2(p + Vector2(-1, -1), Vector2(10, 8)), Color(col, 0.6), 3)
 		"climb":
 			ci.draw_polyline(PackedVector2Array([p + Vector2(-6, 3), p + Vector2(0, -4), p + Vector2(6, 3)]), col, 1.8)
 			ci.draw_line(p + Vector2(0, -4), p + Vector2(0, 7), col, 1.6)
@@ -498,6 +503,34 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 		_:
 			ci.draw_circle(p, 3.0, col)
 			ci.draw_arc(p, 6.5, 0, TAU, 16, Color(col, 0.6), 1.2)
+
+
+## Ping wheel (hold Q / Y): three wedges round the screen centre, picked with the mouse or
+## the right stick; letting go sends the highlighted kind, the centre cancels.
+func _draw_ping_wheel(_t: float) -> void:
+	var c := Vector2(W / 2, H / 2)
+	var pick: int = game.ping_choice()
+	ci.draw_circle(c, 112, Color(0, 0, 0, 0.45))
+	ci.draw_arc(c, 22, 0, TAU, 24, Color(Gfx.TEXT, 0.5), 1.5)
+	# [kind, angle of the wedge centre, colour, word, glyph]
+	for w in [[Actor.PING_GO, -PI / 2, Gfx.GOOD, "GO HERE", "v"], [Actor.PING_DANGER, -PI / 6 + PI / 3, Gfx.DANGER, "DANGER", "!"],
+			[Actor.PING_WAIT, PI + PI / 6 - PI / 3, Gfx.GOLD, "WAIT", "II"]]:
+		var on: bool = pick == w[0]
+		var col: Color = w[2]
+		var a0: float = w[1] - PI / 3 + 0.06
+		var pts := PackedVector2Array()
+		for i in 13:
+			pts.append(c + Vector2.from_angle(a0 + (2 * PI / 3 - 0.12) * i / 12.0) * 104)
+		for i in 13:
+			pts.append(c + Vector2.from_angle(a0 + (2 * PI / 3 - 0.12) * (12 - i) / 12.0) * 30)
+		ci.draw_colored_polygon(pts, Color(col, 0.75 if on else 0.28))
+		var lp: Vector2 = c + Vector2.from_angle(w[1]) * 68
+		ci.draw_circle(lp + Vector2(0, -8), 12, Color(col, 1.0) if on else Color(0.1, 0.1, 0.12, 0.8))
+		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, -7), w[4], 14, Color.WHITE)
+		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 16), w[3], 12, Color.WHITE if on else Color(Gfx.TEXT, 0.8))
+	if game.ping_aim.length() > 4.0:
+		ci.draw_line(c, c + game.ping_aim.limit_length(100), Color(1, 1, 1, 0.6), 2.0)
+	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 130), "let go to ping  ·  centre cancels", 11, Color(Gfx.TEXT, 0.7))
 
 
 ## Keypad overlay: what you've typed (as dots) on a little 3x4 pad. Digits go to the sim as
@@ -563,7 +596,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		_draw_carry_chip(v, a, bar)
 
 
-const CONTROL_KEYS := [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use (hold)"], ["F", "throw / shove"], ["Q", "ping"],
+const CONTROL_KEYS := [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use (hold)"], ["F", "throw / shove"], ["Q", "ping (hold: wheel)"],
 	["TAB", "tablet"], ["ENTER", "I'm done"], ["V", "camera"]]
 
 

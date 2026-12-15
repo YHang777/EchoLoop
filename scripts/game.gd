@@ -1813,6 +1813,9 @@ func _draw_overlay() -> void:
 		var pos: Vector2 = p["pos"] + Vector2(0, -46)
 		var ring := 1.0 - left
 		overlay.draw_arc(p["pos"], 10 + ring * 26, 0, TAU, 28, Color(c, left * 0.8), 2.0)
-		overlay.draw_circle(pos, 12, Color(c, 0.95))
-		overlay.draw_colored_polygon(PackedVector2Array([pos + Vector2(-5, 9), pos + Vector2(5, 9), pos + Vector2(0, 17)]), Color(c, 0.95))
-		Gfx.text_c(overlay, Gfx.bold(), pos + Vector2(0, 1), "!", 17, Color.WHITE)
+		var kind: int = p.get("kind", Actor.PING_GO)
+		var kc: Color = [c, Gfx.DANGER, Gfx.GOLD][kind]
+		overlay.draw_circle(pos, 12, Color(kc, 0.95))
+		overlay.draw_colored_polygon(PackedVector2Array([pos + Vector2(-5, 9), pos + Vector2(5, 9), pos + Vector2(0, 17)]), Color(kc, 0.95))
+		Gfx.text_c(overlay, Gfx.bold(), pos + Vector2(0, 1), ["v", "!", "II"][kind], 15, Color.WHITE)
+		Gfx.text_c(overlay, Gfx.font(), pos + Vector2(0, -16), ["GO", "DANGER", "WAIT"][kind] + " " + String(p["tag"]), 10, kc.lerp(Color.WHITE, 0.3))
