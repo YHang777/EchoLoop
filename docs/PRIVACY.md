@@ -40,4 +40,4 @@ If this policy changes, the new version will be posted at this address with a ne
 
 ## Contact
 
-Questions? Open an issue at [YOUR GITHUB REPO URL]/issues or email [YOUR EMAIL].
+Questions? Open an issue at https://github.com/YHang777/EchoLoop/issues or email [YOUR EMAIL].
