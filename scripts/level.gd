@@ -240,7 +240,7 @@ func _apply_variants(d: Dictionary) -> Dictionary:
 	var vs: Dictionary = d.get("variants", {})
 	for key in vs:
 		var opts: Array = vs[key]
-		var i: int = int(forced_variants.get(key, h3(level_seed, "layout:" + String(key), 0) % opts.size())) % opts.size()
+		var i: int = int(forced_variants.get(key, (h3(level_seed, "layout:" + String(key), 0) >> 8) % opts.size())) % opts.size()
 		variant[key] = i
 		match String(key):
 			"vault":

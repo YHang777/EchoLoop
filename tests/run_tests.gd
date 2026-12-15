@@ -5,6 +5,12 @@ extends SceneTree
 
 var game
 var failures := 0
+const BASE_LAYOUT := {"vault": 0, "guards": 0, "cameras": 0}
+const L3_ROB := [Vector2i(2, 8), Vector2i(12, 8), Vector2i(12, 7), {"until_open": Vector2i(24, 6)}, {"sneak": true},
+	{"go": Vector2i(24, 7)}, {"loot": 1}, {"crack": 1}, {"use": 1}, {"go": Vector2i(22, 10)},
+	# too slow with the loot to slip past a listening guard: back round through the gallery
+	{"go": Vector2i(22, 13)}, {"go": Vector2i(11, 13)}, {"go": Vector2i(11, 8)}, {"sneak": false}, {"go": Vector2i(3, 8)},
+	Vector2i(3, 12)]
 
 
 func V(x: int, y: int) -> Vector2i:
@@ -14,6 +20,7 @@ func V(x: int, y: int) -> Vector2i:
 func _initialize() -> void:
 	game = load("res://scenes/main.tscn").instantiate()
 	game.test_mode = true
+	game.variant_override = BASE_LAYOUT.duplicate()   # hand-tuned plans run on layout 0; _variant_tests tries the rest
 	root.add_child(game)
 	_run_all.call_deferred()
 
@@ -37,16 +44,15 @@ func _run_all() -> void:
 	# ---- Level 3: lever (camera), plate (laser), plate (vault door), guard timing.
 	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)]
 	var l3_b1 := [V(2, 8), V(11, 8), V(11, 13), V(26, 13)]
-	var l3_rob := [V(2, 8), V(12, 8), V(12, 7), {"until": 10.2}, V(24, 7), V(24, 3), {"crack": 1}, {"use": 1}, V(24, 7),
-		V(19, 7), {"until": 20.2}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
+	var l3_rob: Array = L3_ROB
 	_expect("L3 duo: lever + two plates, then sneak past the guard", 2, 2, [[l3_a1, l3_b1], [[], l3_rob]], "WON")
 	var l3_bad := l3_rob.duplicate()
-	l3_bad[3] = {"until": 12.7}
-	_expect("L3 bad timing: the guard cuffs B (then the police come)", 2, 2, [[l3_a1, l3_b1], [[], l3_bad]], "CUFFED:B")
+	l3_bad[4] = {"loud": true}
+	_expect("L3 smart guard: sprint past him and he hears you, turns and cuffs B", 2, 2, [[l3_a1, l3_b1], [[], l3_bad]], "CUFFED:B")
 	# A turns the camera off and walks past it. Next loop B flips the lever back on,
 	# so the camera catches (cuffs) Ghost A1.
 	_expect("L3 changing what a ghost relied on gets the ghost cuffed", 2, 2, [
-		[[V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 7), V(12, 7), {"until": 10.2}, V(28, 7)], []],
+		[[V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 7), V(12, 7), {"sneak": true}, {"go": V(28, 7)}], []],
 		[[], [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"until": 8.0}, {"use": 1}]],
 	], "CUFFED:A1")
 	_crew_tests()
@@ -57,6 +63,7 @@ func _run_all() -> void:
 	# ---- 3 and 4 live players
 	_expect("L3 trio: lever + the two old plates + robber live is one body short now", 2, 3, [[l3_a1, l3_b1, l3_rob]], "BRIEFING")
 	_crew_scaling_tests()
+	_variant_tests()
 	_four_player_tests()
 	load("res://tests/progression_test.gd").new().run(self)   # progression MVP: items, payout, save, Heat
 
@@ -102,7 +109,7 @@ func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 
 
 func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
-	var run: bool = not st.get("walk", false)
+	var run: bool = not st.get("walk", false) and (st.get("loud", false) or not _near_smart_guard(a))
 	var input: int = Actor.encode(0, 0, 0, false, false, false)
 	if a.climb > 0:
 		return input     # being hauled into a vent
@@ -163,6 +170,10 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		st["walk"] = s["walk"]
 		st["step"] += 1
 		return bot_frame(plan, st, a)
+	elif s.has("loud"):         # run even near a smart guard (a deliberate lure)
+		st["loud"] = s["loud"]
+		st["step"] += 1
+		return bot_frame(plan, st, a)
 	elif s.has("crack"):
 		input = Actor.encode(0, 0, 0, false, false, false) | Actor.CRACK
 		st["step"] += 1
@@ -215,6 +226,14 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	return input
 
 
+## Bots don't run within earshot of a smart guard (he'd come and look).
+func _near_smart_guard(a: Actor) -> bool:
+	for g in game.level.guards:
+		if g["smart"] and (g["pos"] as Vector2).distance_to(a.position) < float(g["hear"]) + 24.0:
+			return true
+	return false
+
+
 ## Sneaking bots ({"sneak": true}) read the guards' and cameras' fixed timetable: they wait
 ## in a safe spot until the next stretch of their route stays out of sight, and walk
 ## (quietly) near a guard. Returns 0 go, 1 wait, 2 go but walk.
@@ -230,7 +249,8 @@ func _sneak_wait(path: Array, a: Actor) -> int:
 		pts.append(Level.center(c))
 	var quiet := false
 	for g in lv.guards:
-		if (g["pos"] as Vector2).distance_to(a.position) < Level.NOISE_RANGE + 40.0:
+		var ear: float = maxf(Level.NOISE_RANGE + 40.0, float(g["hear"]) + 24.0) if g["smart"] else Level.NOISE_RANGE + 40.0
+		if (g["pos"] as Vector2).distance_to(a.position) < ear:
 			quiet = true
 	var v: float = (Actor.WALK if quiet else Actor.RUN) * lv.speed_mult(a)
 	var here_seen := false
@@ -816,7 +836,7 @@ func _play_n(plans: Array, secs: float) -> void:
 
 func h4_plans() -> Dictionary:
 	# loop 1: B gives A a leg-up into the vent, A reads the screens and types the code;
-	# both turn the dual keys; A holds the spring lever, B takes a spoke.
+	# both turn the dual keys; A chats up the wheel-room guard through the hatch, B takes a spoke.
 	var a1 := [V(10, 3), {"until": 1.4}, {"use": 1}, {"until": 2.0}, {"go": V(17, 3)}, {"go": V(31, 3)},
 		{"go": V(20, 7)}, {"until": 16.2}, {"go": V(34, 12)}, {"code": 1}, {"until": 22.0}, {"go": V(38, 16)}, {"until": 29.0}, {"use": 1},
 		{"go": V(46, 16)}, {"face": V(0, 1)}, {"hold": true}]
@@ -899,6 +919,29 @@ func _crew_scaling_tests() -> void:
 	_ok("crew_ch: a door needs one more channel per extra crew member", peaks == {1: 1, 2: 1, 3: 2, 4: 3}, str(peaks))
 
 
+## Seeded variation: every vault position, guard route and camera placement of every heist
+## is solvable (the reference plan wins with each one forced), and a few whole seeds too.
+func _variant_tests() -> void:
+	for h in 4:
+		var vs: Dictionary = game.levels[h].get("variants", {})
+		for key in vs:
+			for i in (vs[key] as Array).size():
+				var force := BASE_LAYOUT.duplicate()
+				force[key] = i
+				game.variant_override = force
+				for n in ([2, 1] if i > 0 else [2]):
+					_expect("H%d variant %s #%d, crew %d: the reference plan still wins" % [h + 1, key, i, n], h, n, ref_plans(h, n)["loops"], "WON")
+		game.variant_override = {}
+		var picks := {}
+		for sd in [11, 222, 3333, 44444]:
+			game.level_seed = sd
+			_expect("H%d seed %d (%s): duo reference plan wins" % [h + 1, sd, "?"], h, 2, ref_plans(h, 2)["loops"], "WON")
+			picks[str(game.level.variant)] = true
+		_ok("H%d: different seeds pick different layouts" % (h + 1), picks.size() > 1, str(picks.keys()))
+	game.level_seed = 0
+	game.variant_override = BASE_LAYOUT.duplicate()
+
+
 ## The reference bot plan for every heist and crew size (1-4 live players):
 ## {"loops": [[plan per seat], ...], "one": [plan per seat]} where "one" is the best
 ## single-loop try with everyone live (it must fail: the busiest moment needs one more
@@ -910,7 +953,7 @@ func ref_plans(h: int, n: int) -> Dictionary:
 		0:
 			for c in [V(2, 13), V(25, 13), V(10, 1), V(30, 1)]:
 				holders.append([{"sneak": true}, {"go": c}])
-			rob = [{"sneak": true}, {"go": V(14, 9)}, {"until_open": V(18, 8)}, {"until_open": V(18, 6)}, {"go": V(19, 5)},
+			rob = [{"sneak": true}, {"go": V(14, 9)}, {"until_open": V(18, 8)}, {"until_open": V(18, 6)}, {"loot": 1},
 				{"crack": 1}, {"use": 1}, {"go": V(19, 13)}]
 		1:
 			# the presser grabs the key, throws it over the water and opens the gate for the others
@@ -920,7 +963,7 @@ func ref_plans(h: int, n: int) -> Dictionary:
 			holders.append(cross + [{"sneak": true}, {"go": V(10, 14)}])
 			holders.append([{"go": V(17, 3)}])
 			holders.append([{"go": V(7, 1)}])
-			rob = cross + [{"sneak": true}, {"go": V(13, 12)}, {"use": 1}, {"go": V(24, 11)}, {"use": 1}, {"go": V(27, 14)},
+			rob = cross + [{"sneak": true}, {"go": V(13, 12)}, {"use": 1}, {"go": V(24, 11)}, {"use": 1}, {"go": V(27, 14)}, {"loot": 1},
 				{"crack": 1}, {"use": 1}, {"go": V(3, 14)}]
 		2:
 			holders.append([V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)])
@@ -928,8 +971,8 @@ func ref_plans(h: int, n: int) -> Dictionary:
 			holders.append([{"sneak": true}, {"go": V(8, 15)}])
 			holders.append([{"sneak": true}, {"go": V(29, 1)}])
 			# the guard paces x=16 on a 5 s cycle: slip past right behind him (0.2 s into it)
-			rob = [V(2, 8), V(12, 8), V(12, 7), {"until_open": V(24, 6)}, {"phase": [5.0, 0.2, 0.4]}, V(24, 7), V(24, 3),
-				{"crack": 1}, {"use": 1}, V(24, 7), V(19, 7), {"phase": [5.0, 0.2, 0.4]}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
+			# the night guard hears running (3 tiles): walk past him, timing his turn (sneak)
+			rob = L3_ROB
 		3:
 			var P := h4_plans()
 			if n == 1:
@@ -1020,7 +1063,7 @@ func _phase2_tests() -> void:
 	var H := N | Actor.USE_HELD
 	var DOWN := Actor.encode(0, 0, Actor.yaw_to_q(PI / 2), false, false, false)   # standing, looking south
 	# ---- smart guard: a sprint within earshot draws him over (and his ghost-made twin every loop)
-	var lure := [V(1, 6), {"walk": true}, V(15, 6), {"walk": false}, V(8, 6), {"walk": true}, V(2, 8)]
+	var lure := [V(1, 6), {"walk": true}, V(15, 6), {"walk": false}, {"loud": true}, V(8, 6), {"walk": true}, V(2, 8)]
 	var traces: Array = []
 	_room(GUARD_ROOM, 2)
 	for loop in 2:
