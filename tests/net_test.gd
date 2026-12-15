@@ -57,9 +57,10 @@ func _bot(_v) -> int:
 
 
 func _loops() -> Array:
-	# Level 3: lever, plates, guard, safe, police
+	# Level 3: lever, plates, the smart guard (the robber's sprint makes him investigate), safe,
+	# police, ping kinds
 	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13), {"smoke": 1}]
-	var l3_b1 := [V(2, 8), V(11, 8), V(11, 13), V(26, 13)]
+	var l3_b1 := [V(2, 8), {"ping": "wait"}, V(11, 8), V(11, 13), {"ping": "danger"}, V(26, 13)]
 	var l3_rob := [V(2, 8), V(12, 8), V(12, 7), {"until": 10.2}, V(24, 7), V(24, 3), {"crack": 1}, {"use": 1}, V(24, 7),
 		V(19, 7), {"until": 20.2}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
 	if crew == 2:
@@ -70,7 +71,7 @@ func _loops() -> Array:
 	var l1: Array = R["loops"][0].duplicate(true)
 	l1[0] = l3_a1
 	var rob: Array = R["loops"][1][0]
-	var d2 := [V(4, 9), {"ping": 1}, V(4, 2)]
+	var d2 := [V(4, 9), {"ping": "danger"}, V(4, 2), {"ping": "wait"}]
 	return [l1, [rob, [], [], d2]]
 
 
