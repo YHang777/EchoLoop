@@ -91,6 +91,8 @@ func _expect(name: String, level_idx: int, n_players: int, loops: Array, want: S
 ## doesn't carry them past a waypoint.
 func bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	var f := _bot_frame(plan, st, a)
+	if st.has("yaw") and (f >> 10) & 63 == (Actor.NEUTRAL >> 10) & 63:
+		f = (f & ~1023) | int(st["yaw"])     # standing still: look where the plan says ({"face": dir})
 	if st.get("hold", false):
 		f |= Actor.USE_HELD
 	if not st.get("typing", []).is_empty():
@@ -121,6 +123,15 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 	var s = plan[st["step"]]
 	if s is Dictionary and s.has("go"):
 		st["path"] = bfs_path(a.cell(), s["go"])
+		return _bot_frame(plan, st, a)
+	if s is Dictionary and s.has("loot"):
+		# walk to the safe, wherever this attempt's seed put it
+		var loot: Dictionary = game.level.items.filter(func(it): return it["kind"] == "loot")[0]
+		st["path"] = bfs_path(a.cell(), Level.cell_of(loot["start"]))
+		return _bot_frame(plan, st, a)
+	if s is Dictionary and s.has("face"):
+		st["yaw"] = Actor.yaw_to_q(Vector2(s["face"]).angle())
+		st["step"] += 1
 		return _bot_frame(plan, st, a)
 	if s is Dictionary and s.has("press_h"):
 		# walk under the (seeded) hidden latch, then press it
@@ -158,8 +169,14 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		input = Actor.encode(0, 0, 0, true, false, false)
 		st["step"] += 1
 	elif s.has("ping"):
-		input = Actor.encode(0, 0, 0, false, false, true)
+		var kind: int = Actor.PING_NAMES.find(s["ping"]) if s["ping"] is String else Actor.PING_GO
+		input = Actor.encode(0, 0, 0, false, false, false) | Actor.ping_bits(kind)
 		st["step"] += 1
+	elif s.has("until_talk"):     # wait until a guard is busy chatting
+		for g in game.level.guards:
+			if g["state"] == Level.G_TALK:
+				st["step"] += 1
+				break
 	elif s.has("smoke") or s.has("wedge"):   # progression: gadget bits
 		input = Actor.encode(0, 0, 0, false, false, false) | (Gear.SMOKE if s.has("smoke") else Gear.WEDGE)
 		st["step"] += 1
@@ -248,17 +265,13 @@ func _watched(p: Vector2, t: int) -> bool:
 		var ang := lerpf(c["a0"], c["a1"], 0.5 - 0.5 * cos(TAU * t / float(c["period"])))
 		if lv._sees(c["pos"], ang, c["fov"], c["range"] + 8.0, p):
 			return true
-	var t0 := lv.tick
 	for g in lv.guards:
-		var keep := [g["pos"], g["dir"], g["prev"]]
-		lv.tick = t
-		lv._update_guard(g)
-		var seen := lv._sees(g["pos"], (g["dir"] as Vector2).angle(), g["fov"] + 0.2, g["range"] + 8.0, p)
-		lv.tick = t0
-		g["pos"] = keep[0]
-		g["dir"] = keep[1]
-		g["prev"] = keep[2]
-		if seen:
+		# patrolling: his timetable (clock) predicts him; off his route (investigating,
+		# chatting): assume he stays where he is, looking where he looks
+		var pose: Array = [g["pos"], g["dir"]]
+		if g["state"] == Level.G_PATROL:
+			pose = lv.guard_pose(g, int(g["clock"]) + t - lv.tick)
+		if lv._sees(pose[0], (pose[1] as Vector2).angle(), g["fov"] + 0.2, g["range"] + 8.0, p):
 			return true
 	return false
 
@@ -509,6 +522,11 @@ func _ticks(n: int, fn: Callable) -> void:
 		game.sim_tick(fn.call(game.tick))
 
 
+## Wheel unit tests: the posted wheel-room guard looks away (Small Talk has its own tests).
+func _blind_wheel_guard() -> void:
+	game.level.guards[1]["range"] = 0.0
+
+
 func _door_open(c: Vector2i) -> bool:
 	return game.level._door_at[c]["open"]
 
@@ -571,6 +589,7 @@ func _coop_tests() -> void:
 	# ---- vault wheel (spokes around (45,24); opens v (38,21)); 2 hands for a crew of 2
 	var vdoor := Vector2i(38, 21)
 	_fresh(2)
+	_blind_wheel_guard()
 	_put(game.lives[0], Vector2i(44, 24))
 	_put(game.lives[1], Vector2i(45, 23))
 	_ticks(200, func(_t): return [H, N])
@@ -585,6 +604,7 @@ func _coop_tests() -> void:
 	# ghost holds one spoke, live player the other
 	for late in [false, true]:
 		_fresh(2)
+		_blind_wheel_guard()
 		_put(game.lives[1], Vector2i(45, 23))
 		_ticks(500, func(_t): return [N, H])
 		game._end_loop()
@@ -798,20 +818,21 @@ func h4_plans() -> Dictionary:
 	# both turn the dual keys; A holds the spring lever, B takes a spoke.
 	var a1 := [V(10, 3), {"until": 1.4}, {"use": 1}, {"until": 2.0}, {"go": V(17, 3)}, {"go": V(31, 3)},
 		{"go": V(20, 7)}, {"until": 16.2}, {"go": V(34, 12)}, {"code": 1}, {"until": 22.0}, {"go": V(38, 16)}, {"until": 29.0}, {"use": 1},
-		{"go": V(36, 10)}, {"hold": true}]
+		{"go": V(46, 16)}, {"face": V(0, 1)}, {"hold": true}]
 	var b1 := [V(11, 3), {"hold": true}, {"until": 2.4}, {"hold": false}, {"go": V(33, 13)}, {"until": 21.0},
-		{"go": V(48, 16)}, {"until": 29.1}, {"use": 1}, {"go": V(45, 20)}, {"go": V(45, 23)}, {"hold": true}]
+		{"go": V(48, 16)}, {"until": 29.1}, {"use": 1}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": V(45, 23)}, {"hold": true}]
 	var south := [{"go": V(11, 18)}, {"go": V(30, 18)}]   # into the atrium out of the camera's reach
 	# loop 2: live A takes the second spoke, spins, cracks, and leaves through the hidden loading-bay door
-	var a2 := south + [{"go": V(33, 13)}, {"until": 22.5}, {"go": V(43, 16)}, {"go": V(45, 20)}, {"go": V(44, 24)}, {"hold": true},
-		{"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"go": V(38, 25)}, {"crack": 1}, {"use": 1},
+	var a2 := south + [{"go": V(33, 13)}, {"until": 22.5}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": V(44, 24)},
+		{"hold": true}, {"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"loot": 1}, {"crack": 1}, {"use": 1},
 		{"press_h": 1}, {"go": V(34, 26)}, {"go": V(33, 28)}]
 	# solo: no booster, so through the atrium; sync the second key with your ghost
-	var s1 := south + [{"go": V(34, 12)}, {"code": 1}, {"go": V(38, 16)}, {"until": 22.5}, {"use": 1}, {"go": V(36, 10)}, {"hold": true}]
-	var s2 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(48, 16)}, {"until": 22.6}, {"use": 1}, {"go": V(45, 20)},
-		{"go": V(45, 23)}, {"hold": true}]
-	var s3 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(43, 16)}, {"go": V(45, 20)}, {"go": V(44, 24)}, {"hold": true},
-		{"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"go": V(38, 25)}, {"crack": 1}, {"use": 1},
+	var s1 := south + [{"go": V(34, 12)}, {"code": 1}, {"go": V(38, 16)}, {"until": 22.5}, {"use": 1}, {"go": V(46, 16)},
+		{"face": V(0, 1)}, {"hold": true}]
+	var s2 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(48, 16)}, {"until": 22.6}, {"use": 1}, {"go": V(44, 20)},
+		{"until_talk": 1}, {"go": V(45, 23)}, {"hold": true}]
+	var s3 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": V(44, 24)},
+		{"hold": true}, {"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"loot": 1}, {"crack": 1}, {"use": 1},
 		{"press_h": 1}, {"go": V(34, 26)}, {"go": V(33, 28)}]
 	return {"duo": [[a1, b1], [a2, []]], "solo": [[s1], [s2], [s3]], "a1": a1, "b1": b1, "a2": a2}
 
@@ -821,8 +842,8 @@ func _heist4_tests() -> void:
 	var a1: Array = P["a1"]
 	var b1: Array = P["b1"]
 	var a2: Array = P["a2"]
-	_expect("H4 duo: vent, code, dual keys, lever, wheel, then the secret loading-bay door", H4, 2, [[a1, b1], [a2, []]], "WON")
-	_expect("H4 duo can't do it in one loop (lever + 2 spokes = 3 hands)", H4, 2, [[a1, b1]], "BRIEFING")
+	_expect("H4 duo: vent, code, dual keys, small talk, wheel, then the secret loading-bay door", H4, 2, [[a1, b1], [a2, []]], "WON")
+	_expect("H4 duo can't do it in one loop (talker + 2 spokes = 3 hands)", H4, 2, [[a1, b1]], "BRIEFING")
 	_expect("H4 duo can't do it in one loop either way round", H4, 2, [[a2, b1]], "BRIEFING")
 	_expect("H4 solo: three loops, two ghosts", H4, 1, P["solo"], "WON")
 	# the user's call: the hidden loading-bay door is the intended way to make par. With the loot,
@@ -915,11 +936,11 @@ func ref_plans(h: int, n: int) -> Dictionary:
 			# 3-4 crew: a third / fourth spoke, and the plate-switched camera over the key room
 			var spoke := func(c: Vector2i, wait: Vector2i) -> Array:
 				return [{"go": V(11, 18)}, {"go": V(30, 18)}, {"go": V(33, 13)}, {"until_open": V(35, 14)}, {"sneak": true},
-					{"go": wait}, {"until_open": V(45, 21)}, {"go": c}, {"hold": true}]
+					{"go": wait}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": c}, {"hold": true}]
 			holders = [P["a1"], P["b1"], spoke.call(V(46, 24), V(42, 16)), spoke.call(V(45, 25), V(44, 16))]
 			rob = P["a2"]
 			if n >= 3:
-				holders[1] = (P["b1"] as Array).slice(0, 9) + [{"sneak": true}, {"go": V(43, 16)}, {"until_open": V(45, 21)},
+				holders[1] = (P["b1"] as Array).slice(0, 9) + [{"sneak": true}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1},
 					{"go": V(45, 23)}, {"hold": true}]
 				rob = (rob as Array).slice(0, 3) + [{"sneak": true}] + (rob as Array).slice(3)
 	if n == 1:
