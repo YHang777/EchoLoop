@@ -30,7 +30,7 @@ var gear_code := 0         # progression: the crew loadout every copy plays with
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return a != "--no-save")   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0

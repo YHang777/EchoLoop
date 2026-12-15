@@ -48,7 +48,7 @@ const INTEL_BITS := {"blueprint": Fog.I_BLUEPRINT, "guard_schedule": Fog.I_GUARD
 const CATALOG := [
 	# ---- 3.1 gadgets (consumable, bought into stock, brought in the kit)
 	{"id": "smoke_charge", "name": "Smoke Charge", "cat": "gadget", "price": 60, "kit": 2, "req": "", "mvp": true,
-		"desc": "Throw it ahead of you: for 4 s a cloud 3 m wide blocks guards' and cameras' sight and wipes their suspicion. Your ghost throws it again every loop."},
+		"desc": "Throw it ahead of you: for 4 s a cloud 3 m wide blocks guards' and cameras' sight and wipes their suspicion. Your echo throws it again every loop."},
 	{"id": "camera_jammer", "name": "Camera Jammer", "cat": "gadget", "price": 80, "kit": 1, "req": "", "mvp": false,
 		"desc": "Switches off one camera within 4 tiles for 8 s."},
 	{"id": "door_wedge", "name": "Door Wedge", "cat": "gadget", "price": 50, "kit": 1, "req": "", "mvp": true,
@@ -1277,7 +1277,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		k = event.physical_keycode
 	elif event is InputEventJoypadButton and event.pressed:
-		k = {JOY_BUTTON_DPAD_UP: KEY_1, JOY_BUTTON_DPAD_DOWN: KEY_2}.get(event.button_index, -1)
+		k = {JOY_BUTTON_DPAD_UP: KEY_1, JOY_BUTTON_DPAD_DOWN: KEY_2, JOY_BUTTON_LEFT_STICK: KEY_T}.get(event.button_index, -1)
+		if event.button_index == JOY_BUTTON_X and game.state_name() == "TITLE":
+			k = KEY_H     # the title's HIDEOUT chip (elsewhere X is undo; the pause menu has the Hideout)
 	if k < 0:
 		return
 	var st: String = game.state_name()

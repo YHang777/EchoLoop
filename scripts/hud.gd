@@ -398,7 +398,7 @@ func _draw_tablet(t: float) -> void:
 	# legend
 	var y := frame.end.y - 14
 	var x := frame.position.x + 16
-	for e in [["?", Color(0.3, 0.32, 0.4), "unscouted"], ["o", Gfx.GOLD, "your ghosts' marks"], ["!", Gfx.DANGER, "ping (Q, hold: wheel)"]]:
+	for e in [["?", Color(0.3, 0.32, 0.4), "unscouted"], ["o", Gfx.GOLD, "your echoes' marks"], ["!", Gfx.DANGER, "ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]:
 		ci.draw_circle(Vector2(x + 5, y - 4), 5, e[1])
 		ci.draw_string(Gfx.font(), Vector2(x + 14, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6))
 		x += Gfx.text_w(Gfx.font(), e[2], 10) + 34
@@ -469,6 +469,18 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 		return
 	var guided: bool = game.get("guided_labels") == true
 	var hold: bool = info.get("hold", false)
+	# a device that needs more hands at once and isn't moving: "1 / 2" and a crew glyph
+	var need: Vector2i = game.level.coop_need(a, game.ghosts + game.lives)
+	if need != Vector2i.ZERO:
+		var txt := "%d / %d" % [need.x, need.y]
+		var nw := Gfx.text_w(Gfx.bold(), txt, 13) + 40
+		var nr := Rect2(c.x - nw / 2.0, c.y + (68 if guided else 66), nw, 24)
+		var pulse := 0.6 + 0.4 * absf(sin(Gfx.now() * 4.0))
+		Gfx.rrect(ci, nr, Color(0, 0, 0, 0.55), 12, Color(Gfx.GOLD, 0.5 * pulse), 1)
+		var col := Color(Gfx.GOLD, pulse)
+		ci.draw_circle(nr.position + Vector2(13, 9), 3.2, col)          # a little person: head
+		ci.draw_arc(nr.position + Vector2(13, 19), 6.0, PI, TAU, 10, col, 2.0)   # shoulders
+		Gfx.text_c(ci, Gfx.bold(), nr.position + Vector2(nw / 2.0 + 10, 12), txt, 13, col)
 	var key := GameSettings.inst().hint("p1_use") + (" hold" if hold else "")
 	if guided:
 		var prompt: String = info["verb"]
@@ -596,7 +608,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		Gfx.rrect(ci, cr, Color(0.06, 0.02, 0.03, 0.82), 4, Color(Gfx.DANGER, 0.7), 1)
 		Gfx.text_c(ci, Gfx.bold(), cr.get_center() + Vector2(0, -10), "CUFFED", 22, Gfx.DANGER)
 		Gfx.text_c(ci, Gfx.font(), cr.get_center() + Vector2(0, 14),
-			"A crewmate (or a ghost) must press %s next to you.   %s  I'm done" % [GameSettings.inst().hint("p1_use"),
+			"A crewmate (or an echo) must press %s next to you.   %s  I'm done" % [GameSettings.inst().hint("p1_use"),
 				GameSettings.inst().hint("p1_done")], 12, Gfx.TEXT)
 	_draw_prompt(v, c)
 	# controls: only during the first loop, fading out after ~12 s
@@ -789,8 +801,10 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 	if lp.done:
 		Gfx.text_c(ci, Gfx.heading(), o + Vector2(220, 205), "OPEN", 18, Gfx.GOOD)
 	else:
-		Gfx.text_c(ci, Gfx.font(), o + Vector2(220, 200), "E / click in the sweet spot   ·   a miss drops a pin   ·   Esc give up", 12,
-			Gfx.TEXT_DIM)
+		var gs := GameSettings.inst()
+		var pick := gs.hint("p1_use") if gs.using_pad else gs.hint("p1_use") + " / click"
+		Gfx.text_c(ci, Gfx.font(), o + Vector2(220, 200), "%s in the sweet spot   ·   a miss drops a pin   ·   %s give up" % [
+			pick, gs.menu_glyph("ESC")], 12, Gfx.TEXT_DIM)
 
 
 func _draw_lobby(t: float) -> void:
@@ -809,7 +823,11 @@ func _draw_lobby(t: float) -> void:
 		if game.lobby_msg != "":
 			ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 30, r.position.y + 178), game.lobby_msg,
 				HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 13, -1, Gfx.DANGER)
-		_draw_keys(Vector2(r.position.x, r.end.y - 26), [["ENTER", "connect"], ["ESC", "back"]], r.size.x)
+		if GameSettings.inst().using_pad:
+			_draw_keys(Vector2(r.position.x, r.end.y - 26), [["D-PAD ↑↓", "digit"], ["D-PAD →", "add"],
+				["BACKSPACE", "delete"], ["ENTER", "connect"], ["ESC", "back"]], r.size.x)
+		else:
+			_draw_keys(Vector2(r.position.x, r.end.y - 26), [["ENTER", "connect"], ["ESC", "back"]], r.size.x)
 		return
 	if not game.net.active:
 		Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 46), "JOINING", 24, Gfx.TEXT)
@@ -873,7 +891,7 @@ func _draw_go_banner(t: float) -> void:
 	ci.draw_rect(Rect2(c.x - 160, c.y + 34, 320, 1), Color(1, 1, 1, 0.35 * a))
 	Gfx.text_c(ci, Gfx.heading(), c, txt, 40, Color(Gfx.TEXT, a))
 	if frozen:
-		var sub := "%d live  +  %d ghost%s" % [game.lives.size(), game.ghosts.size(), "" if game.ghosts.size() == 1 else "s"]
+		var sub := "%d live  +  %d echo%s" % [game.lives.size(), game.ghosts.size(), "" if game.ghosts.size() == 1 else "es"]
 		Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 52), sub, 13, Color(Gfx.TEXT_DIM, a))
 
 
@@ -976,12 +994,13 @@ func _draw_briefing(t: float) -> void:
 	if game.is_solo() and game.ghosts.is_empty():
 		expl = "Play a loop. When it ends, the level rewinds and your echo repeats everything you did, so next loop you have help."
 	if game.players.size() != game.level.crew_size:
-		expl = "The crew changed since this heist started (planned for %d). Press R to restart it for %d players." % [
-			game.level.crew_size, game.players.size()]
+		expl = "The crew changed since this heist started (planned for %d). Press %s to restart it for %d players." % [
+			game.level.crew_size, GameSettings.inst().menu_glyph("R"), game.players.size()]
 	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 52, 12, -1, Gfx.TEXT_DIM)
 	var ky := r.end.y - 52
 	Gfx.key_hint(ci, Vector2(x, ky), "ENTER", "start loop", 12)
-	Gfx.key_hint(ci, Vector2(x + 180, ky), "BACKSPACE", "undo loop", 12)
+	if game.loop_no > 1:     # nothing to undo before the first loop
+		Gfx.key_hint(ci, Vector2(x + 180, ky), "BACKSPACE", "undo loop", 12)
 	Gfx.key_hint(ci, Vector2(x, ky + 28), "[ ]", "change heist", 12)
 	Gfx.key_hint(ci, Vector2(x + 180, ky + 28), "O", "settings", 12)
 
@@ -992,8 +1011,8 @@ func _draw_failed(t: float) -> void:
 	var a: Actor = game.spotted_actor
 	if a == null and game.spotted_by == "police":
 		_draw_card(t, "BUSTED", Gfx.DANGER, "The police arrived at %s.\nOnce you take something valuable, you have %d seconds to get the loot out." % [
-			game.fmt_time(game.tick), int(game.level.def.get("police_seconds", Level.POLICE_SECONDS))],
-			[["ENTER", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]])
+			game.fmt_time(game.tick), roundi(game.level.police_seconds())],
+			_retry_keys())
 		return
 	var paradox: bool = a != null and a.is_ghost
 	var who: String = a.tag if a else "?"
@@ -1003,7 +1022,14 @@ func _draw_failed(t: float) -> void:
 	else:
 		body = "Player %s was caught by %s at %s.\nStay out of the light, or move while it looks away." % [a.player if a else "?", game.spotted_by, game.fmt_time(game.tick)]
 	_draw_card(t, "PARADOX" if paradox else "SPOTTED", Gfx.DANGER, body,
-		[["ENTER", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]])
+		_retry_keys())
+
+
+## The retry card's keys: undo only when there is a previous loop to undo.
+func _retry_keys() -> Array:
+	if game.loop_no > 1:
+		return [["ENTER", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]]
+	return [["ENTER", "retry loop"], ["ESC", "menu"]]
 
 
 func _draw_won(t: float) -> void:
@@ -1011,7 +1037,10 @@ func _draw_won(t: float) -> void:
 	_card_frame(t, r, Gfx.GOLD)
 	var cx := r.get_center().x
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 30), "HEIST COMPLETE", 12, Gfx.TEXT_DIM)
-	Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 70), "$%d" % (1000 + haul()), 40, Gfx.GOLD)
+	# the same figure as the payout receipt (net, after the fence), not just the bag's face value
+	var pay: Dictionary = game.prog.last_payout if game.prog != null else {}
+	var amt: int = int(pay.get("p", {}).get("net", 1000 + haul())) if pay.get("result", "") == "won" else 1000 + haul()
+	Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 70), Progression.money(amt), 40, Gfx.GOLD)
 	var stars: int = game.last_stars
 	var since: float = t - game.fx_card_at
 	for i in 3:
@@ -1066,7 +1095,7 @@ func _draw_title(t: float) -> void:
 	var items := [["SOLO", "Team up with your own echoes"], ["HIDEOUT", "Contracts, intel, crew perks and your wardrobe"],
 		["HOST ONLINE", "Start a game and invite a friend"],
 		["JOIN ONLINE", "Join a friend's game by IP"], ["SETTINGS", "Graphics, audio, controls and accessibility"],
-		["STORY", "Replay the intro: how the crew began"]]
+		["STORY", "Replay the intro: how the crew began"], ["QUIT", "Close the game"]]
 	var y := 378.0
 	var panel := Rect2(W / 2.0 - 246, y - 28, 492, items.size() * 28 + 20)
 	Gfx.rrect(ci, panel, Color(0.03, 0.032, 0.04, 0.86), 8, Color(1, 1, 1, 0.07), 1)
@@ -1080,12 +1109,13 @@ func _draw_title(t: float) -> void:
 			Gfx.TEXT if sel else Gfx.TEXT_DIM)
 		ci.draw_string(Gfx.font(), Vector2(row.position.x + 170, y + i * 28 + 3), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Gfx.TEXT if sel else Color(Gfx.TEXT_DIM, 0.95))
-	_draw_keys(Vector2(0, 548), [["A / D", "choose heist"], ["W / S", "choose mode"], ["ENTER", "go"]], W)
+	_draw_keys(Vector2(0, 586), [["A / D", "choose heist"], ["W / S", "choose mode"], ["ENTER", "go"]], W)
 	if game.title_msg != "":
-		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 584), game.title_msg, 13, Gfx.DANGER)
+		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 616), game.title_msg, 13, Gfx.DANGER)
 	else:
 		var gs := GameSettings.inst()
-		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 584), "%s + %s  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping  ·  gamepad supported" % [
-			gs.move_hint(), gs.look_hint().to_lower(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping")], 12,
+		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 616), "%s move  ·  %s look  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping%s" % [
+			gs.move_hint(), gs.look_hint(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping"),
+			"" if gs.using_pad else "  ·  gamepad supported"], 12,
 			Color(Gfx.TEXT_DIM, 0.8))
 	ci.draw_set_transform(Vector2.ZERO)

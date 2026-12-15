@@ -155,6 +155,7 @@ static func pill(ci: CanvasItem, center: Vector2, s: String, size: int, bg: Colo
 ## Keyboard key chip + caption, drawn from a left point. Returns the width used.
 static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0) -> float:
 	var f := bold()
+	key = GameSettings.inst().menu_glyph(key)     # keyboard menu keys -> gamepad buttons
 	var kw := maxf(text_w(f, key, size) + 10.0, 20.0)
 	var r := Rect2(left + Vector2(0, -size * 0.9), Vector2(kw, size + 7))
 	rrect(ci, r, Color(1, 1, 1, 0.1 * alpha), 3, Color(1, 1, 1, 0.28 * alpha), 1)

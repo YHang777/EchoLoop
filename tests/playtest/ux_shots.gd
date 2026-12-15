@@ -91,9 +91,10 @@ func _shots() -> void:
 		game.tablet_up = false
 		# the spring-lever pose of the playtest (looking down and to the side)
 		_fresh(2)
-		var lev: Dictionary = game.level.levers.filter(func(l): return l["spring"])[0]
+		# Heist 4 has no spring lever any more: the same pose next to the wheel-room talk hatch
+		var spot: Vector2i = game.level.talks[0]["cell"] if not game.level.talks.is_empty() else Vector2i(44, 18)
 		a = game.lives[0]
-		_place(a, Level.center(lev["cell"]) + Vector2(-1.4, 1.6) * Level.TILE)
+		_place(a, Level.center(spot) + Vector2(-1.4, 1.6) * Level.TILE)
 		a.facing = Vector2(1.4, -1.6).normalized()
 		_look(Vector2(1.4, -1.6).angle(), -0.3)
 		await _snap("ux_hud_spring_lever")

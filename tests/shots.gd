@@ -44,6 +44,7 @@ func _look(yaw: float, pitch := -0.1) -> void:
 
 func _shots() -> void:
 	await _wait(5)
+	game.variant_override = BASE_LAYOUT.duplicate()   # the staged routes assume layout 0 (safe at 19, 4)
 	game.menu_sel = 2
 	await _snap("1_title")
 	game.lobby_msg = ""
@@ -70,11 +71,16 @@ func _shots() -> void:
 	game.start_turn()
 	game.freeze_ticks = 0
 	var sts := [{"step": 0}, {"step": 0}]
-	var rob := [V(2, 9), V(18, 9), V(18, 5), V(19, 5)]
+	# the reference robber up to the safe (sneaks past the vault camera; a hand route got caught)
+	var rob: Array = (ref_plans(0, 2)["loops"][1][0] as Array).slice(0, 5)
 	while game.is_playing() and sts[0]["step"] < rob.size():
 		game.sim_tick(bot_inputs([rob, []], sts))
 	_look(-PI / 2, -0.35)
 	await _snap("3_safe")
+	# stand right at the safe, or the overlay closes itself (out of reach) during the snap
+	var safe: Dictionary = game.level.items.filter(func(it): return it["locked"])[0]
+	_place(game.lives[0], safe["pos"] + Vector2(0, 30))
+	print("shots: at the safe %s, state %s, last %s" % [game.level.locked_safe_near(game.lives[0]) != null, game.state_name(), game.last_event])
 	game.lockpick = Lockpick.new()
 	game.lockpick.pin = 2
 	game.lockpick._new_pin()

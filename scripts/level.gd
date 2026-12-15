@@ -634,7 +634,7 @@ func cuff(a: Actor, by: String) -> void:
 		a.push = (back.normalized() if back.length() > 0.01 else -a.facing) * 4.0
 	var had = a.held
 	_drop(a)
-	events.append("%s got cuffed by %s!%s Free them: E next to them" % [a.tag, by,
+	events.append("%s got cuffed by %s!%s Free them: [use] next to them" % [a.tag, by,
 		(" (dropped the %s)" % item_name(had["kind"])) if had != null else ""])
 	sounds.append(["alarm", a.position])
 	if gear and gear.damp(a):   # progression hook: Paradox Damper
@@ -932,6 +932,37 @@ func interact_info(a: Actor) -> Dictionary:
 	if victim != null:
 		return {"verb": "snatch the %s from %s" % [item_name(victim.held["kind"]), victim.tag], "icon": "hand", "pos": victim.position}
 	return {}
+
+
+## Read-only, for the HUD: while `a` is working a device that needs more people at once
+## (the vault wheel, the crate, the dual keys) and it isn't moving, how many are on it
+## and how many it needs. Vector2i.ZERO when that doesn't apply. Never changes the sim.
+func coop_need(a: Actor, actors: Array) -> Vector2i:
+	if a == null or a.cuffed or a.climb > 0:
+		return Vector2i.ZERO
+	if a.use_held:
+		var wh = _on_spoke(a)
+		if wh != null and int(wh["holders"]) < int(wh["need"]):
+			return Vector2i(int(wh["holders"]), int(wh["need"]))
+		var cr = _crate_near(a) if a.held == null and crate_of(a) == null else null
+		if cr != null:
+			var n := 0
+			for b in actors:
+				if b.use_held and not b.cuffed and b.held == null and b.position.distance_to(cr["pos"]) <= GRIP_R:
+					n += 1
+			return Vector2i(mini(n, 1), 2)
+	for dk in dualkeys:
+		if latched.has(dk["ch"]) or not _near(a, dk["cell"], 1.2) or tick - int(dk["last"]) > 60:
+			continue
+		var n := 0
+		var total := 0
+		for other in dualkeys:
+			if other["ch"] == dk["ch"]:
+				total += 1
+				if tick - int(other["last"]) <= int(other["window"]):
+					n += 1
+		return Vector2i(maxi(n, 1), total)
+	return Vector2i.ZERO
 
 
 ## What pressing E would do right now (text). Mirrors interact().

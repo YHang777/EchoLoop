@@ -219,7 +219,8 @@ func draw_intel(es: Array) -> void:
 			_check(Vector2(row.end.x - 16 - Gfx.text_w(f, st, fs) - 14, row.position.y + 26), Gfx.GOOD)
 		y += 74
 	ui.draw_string(Gfx.font(), Vector2(lr.position.x + 18, lr.end.y - 16),
-		"Every crew tablet (hold TAB) shows it. Intel never changes the heist itself.", HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		"Every crew tablet (hold %s) shows it. Intel never changes the heist itself." % GameSettings.inst().hint("p1_tablet"),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 		Color(Gfx.TEXT_DIM, 0.8))
 	# what the tablet will show
 	var rr := Rect2(588, TOP + 8, W - 32 - 588, BOTTOM - TOP - 8)
@@ -562,7 +563,8 @@ func draw_wardrobe(es: Array) -> void:
 	else:
 		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), Cosmetics.SLOT_NAMES[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
 		ui.draw_string(Gfx.font(), dr.position + Vector2(18, 50),
-			"A / D picks a category, S goes to the looks. Picking a look tries it on. Looks are visual only: your crew sees them online.",
+			"%s picks a category, %s goes to the looks. Picking a look tries it on. Looks are visual only: your crew sees them online." % [
+				GameSettings.inst().menu_glyph("A / D"), "D-PAD ↓" if GameSettings.inst().using_pad else "S"],
 			HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 36, 12, Gfx.TEXT_DIM)
 
 

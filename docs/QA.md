@@ -188,3 +188,59 @@ The fuzzer treats any use during the fuzz phase as a failure. The net only exist
 ## Status after merging main (27a5f6c)
 - Passed on the merged branch: fuzz_collision (fast), settings_test, safe_mode_test and intro_test.
 - Not yet re-run on the merged branch: the end of run_tests (it was still running), slack, net_test, net4 (plain, -Drop and -Late), qa_shots and the `--long` soak. All of these passed before the merge.
+
+## Playtest pass 2: first-time player, menus, gamepad, text, fairness
+
+A pre-release pass played as a first-time player would, mostly with a gamepad. The menu flow is
+driven by `tests/playtest/p2_shots.gd` (GPU): it presses simulated **gamepad buttons only**, from
+the title through the join screen, solo, the briefing, the pause menu, loop 1, a bust, a win,
+the payout receipt, every hideout tab and Settings, and back into the next contract. Each step
+prints `FLOW ok` or `FLOW FAIL`, and every screen is saved to `shots/p2_*.png` (add `4k` for
+3840x2160 copies). It ends with `FLOW problems: 0`.
+
+Fixed, most serious first:
+
+| # | Issue | Fix |
+|---|---|---|
+| 1 | **Join screen stuck state.** Pressing gamepad B on the IP box went back to the title but left `typing_ip` on, so the keyboard kept typing into a hidden IP box on the title and Enter tried to connect. A gamepad couldn't type an IP at all. | B (and Esc) now run `_cancel_join()`. The gamepad types the IP: D-pad ↑↓ spins the last character through 0-9 and ".", → adds one, X deletes, A connects. The key row shows these when a pad is in use. |
+| 2 | **Failed join dead end.** "Couldn't reach the host…" was shown under a JOINING heading with animated dots, as if still trying. | A failed or refused join goes back to the IP box with the reason in red. |
+| 3 | **No way to quit** from the title (fullscreen players had to Alt-F4). | A QUIT row on the title; Esc / B on the title asks "QUIT ECHO LOOP?" first. |
+| 4 | **Gamepad-only dead ends outside a loop.** The hideout from the briefing or results (H), restart the heist (R), change heist (`[` `]`), echo-tech editing (T) and closing the payout receipt (Esc) had no gamepad button. | Start opens the pause menu, which now has **Hideout** outside a loop. Y restarts the heist, X undoes a loop (as in Settings, where X clears), LB / RB change heist in the briefing, L-stick click opens Trim / Delay editing (D-pad, A, B inside it), B closes the receipt, X on the title opens the hideout, Start in the hideout opens Settings. |
+| 5 | **Keyboard-only key hints** everywhere outside the loop ("ENTER", "ESC", "W / S", "BACKSPACE", "Q" / "E" tab chips, "hold TAB", "(Backspace)", "Esc give up", "Press R", "A / D picks…"). | `GameSettings.menu_glyph()` turns menu keys into the gamepad button that does the same thing while a pad is the last device (Xbox or PlayStation names). `Gfx.key_hint` applies it, so every menu row follows. In-text mentions use the bound action. |
+| 6 | **Heist 2's safe-crack budget was 5.4 s** (target 6-9 s). The binding limit was the 48 s loop, not the police: the robber with the bag has to wait for the x=16 guard's beat, so a 6 s crack ran out of loop at the far end of the corridor. | H2 `loop_seconds` 48 → 50: budget **9.6 s** for crews 1-4, police time left at the escape unchanged (5.0 s). |
+| 7 | **Heist 1, the first heist anyone plays, was the tightest.** Solo and crew-4 escapes had 2.8 s of police time left and a 7.6 s crack budget, less than the 8.1 s an average player (60 ms timing error) needs. | H1 `loop_seconds` 37 → 40, `police_seconds` 17 → 19: police time left 4.8-6.3 s, crack budget 9.8-10.5 s. |
+| 8 | **No feedback when a co-op device is short-handed.** Holding the vault wheel alone, gripping the crate alone, or turning one dual key did nothing. | A pulsing "1 / 2" crew pill under the prompt (`Level.coop_need`, read-only, never touches the sim) and a dull rattle when you start trying it short-handed. |
+| 9 | **No UI sounds** on the title, lobby, briefing, result cards, pause menu or confirm dialogs (the hideout and Settings had them). A greyed-out pause row ("host only") did nothing silently. | Move, confirm and back clicks on all of them; a dull thud on a disabled row. |
+| 10 | **Sound stacking.** Echoes pressing the same plates / doors on the same tick played the same sample up to a dozen times at once. | One voice per sound per tick, at the nearest one's volume. |
+| 11 | The WON card showed "$1,000 + haul", the receipt the real net ($1,400 in the shot). | The card shows the receipt's net. |
+| 12 | "Undo previous loop" was offered on loop 1, where there is nothing to undo. | Shown from loop 2 on (briefing and the retry cards). |
+| 13 | Busted card and hideout rounded police time down (H3 21.5 s shown as 21 s) and the card ignored Heat and gear. | Rounded, and the card uses `Level.police_seconds()`. |
+| 14 | Naming: "ghost" and "echo" mixed in the HUD ("1 live - 1 ghosts", "PARADOX! Ghost A1" vs "Echo A1 was spotted"). | The UI says **echo** everywhere (plurals fixed); "Ghost Job" stays (it means unseen). |
+| 15 | The title chip drew "HEAT" under its own panel (dimmed), and the footer read "L-STICK + r-stick · … · gamepad supported" with a pad in hand. | Label drawn on top; footer reads "move · look · …", "gamepad supported" only on keyboard. |
+| 16 | README said sprint is also left-stick click (it isn't bound) and loops are 45–55 s. | README fixed (LT; 40–60 s) and the new gamepad buttons listed. |
+| 17 | Test tooling: `net_test.gd` read `--no-save` as the crew size (crew 0: a script error, then OUT_OF_TURNS); `shots.gd` staged its safe shots on a random vault layout with a hand-timed robber the vault camera now catches, so the lock-pick overlay closed and the script hung on an error. | `net_test.gd` ignores `--no-save`; `shots.gd` pins layout 0 and uses the reference robber's route. `shots_coop.gd` and `ux_shots.gd` still looked for Heist 4's removed spring lever and hung: skipped / re-posed at the talk hatch. |
+
+Checked, no change needed:
+
+- **Hidden secrets.** No text names a secret: the use prompt is hidden on unfound latches, the
+  Guided-labels "LEG-UP" sign only shows once the vent is found, intel lines only hint ("listen
+  for the gate motor"). The paid Insider Tip marks one secret on purpose.
+- **Debug strings.** No TODO / placeholder / debug text in any user-facing string, no debug hotkeys.
+- **Text at 1280x720 and 3840x2160.** The HUD is drawn on a 1280x720 canvas and scaled, so both
+  sizes lay out identically; no row in the title, briefing, cards, receipt, hideout tabs or
+  Settings overflows its box.
+
+Test results on the branch after merging main (29401bc): `run_tests` ALL TESTS PASSED, `intro_test`
+and `settings_test` passed, `fuzz_collision` PASSED (149k fuzz ticks), `net_test` host + join WON
+in sync (no desync), `net4.ps1` 4/4 copies match, `slack.gd`: every heist WON at crew sizes 1-4.
+No ERROR / WARNING / SCRIPT ERROR lines in these logs or in the shot scripts' logs (`shots`,
+`shots_coop`, `qa_shots`, `ux_shots`, `p2_shots`).
+
+Still open:
+
+- Echo Trim / Delay Line editing on a gamepad uses L-stick click to open; it works but is not
+  discoverable outside the briefing chip.
+- A failed busted card offers "retry" and the result screen's Y "restart heist" counts as walking
+  away (Heat +2, kit lost) even on loop 1 of a first heist. The confirm dialog says so, but a
+  first-time player could still take the hit; consider no penalty when nothing was spent.
+- The bust receipt is a tall panel with little in it.

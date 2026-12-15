@@ -178,7 +178,7 @@ func handle(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton and event.pressed:
 		k = {JOY_BUTTON_DPAD_UP: KEY_W, JOY_BUTTON_DPAD_DOWN: KEY_S, JOY_BUTTON_DPAD_LEFT: KEY_A, JOY_BUTTON_DPAD_RIGHT: KEY_D,
 			JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE, JOY_BUTTON_LEFT_SHOULDER: KEY_Q,
-			JOY_BUTTON_RIGHT_SHOULDER: KEY_E}.get(event.button_index, -1)
+			JOY_BUTTON_RIGHT_SHOULDER: KEY_E, JOY_BUTTON_START: KEY_O}.get(event.button_index, -1)
 	if k < 0:
 		return
 	var cols := _cols(tab)
@@ -424,8 +424,7 @@ func _heat_bars(p: Vector2, lv: int, w: float, h: float) -> void:
 func _draw_tabs() -> void:
 	var x := 32.0
 	var y := 104.0
-	Gfx.key_hint(self, Vector2(x, y), "Q", "", 11, 0.7)
-	x += 36
+	x += maxf(Gfx.key_hint(self, Vector2(x, y), "TAB_PREV", "", 11, 0.7) + 2.0, 36.0)
 	for i in TABS.size():
 		var on := i == tab
 		var label: String = TABS[i]
@@ -440,7 +439,7 @@ func _draw_tabs() -> void:
 		if locked:
 			_lock_glyph(Vector2(x + w + 9, y - 4), 7, Color(Gfx.TEXT_DIM, 0.6))
 		x += w + 30
-	Gfx.key_hint(self, Vector2(x - 8, y), "E", "", 11, 0.7)
+	Gfx.key_hint(self, Vector2(x - 8, y), "TAB_NEXT", "", 11, 0.7)
 	draw_rect(Gfx.bleed(self, Rect2(0, y + 12, W, 1)), Color(1, 1, 1, 0.07))
 
 
@@ -563,7 +562,7 @@ func _draw_contracts(es: Array) -> void:
 		sec += "  ·  %d camera%s" % [lv.get("cameras", []).size(), "" if lv.get("cameras", []).size() == 1 else "s"]
 		var rows := [["LOOP", "%d s  ·  par %d  ·  up to %d loops" % [lv["loop_seconds"], lv["par"], lv["max_loops"]]],
 			["SECURITY", sec + ("  +1 (heat)" if prog.heat >= 3 and not lv.get("guards", []).is_empty() else "")],
-			["POLICE", "%d s after the alarm" % maxi(int(lv.get("police_seconds", 20)) - (2 if prog.heat >= 1 else 0), 1)]]
+			["POLICE", "%d s after the alarm" % maxi(roundi(float(lv.get("police_seconds", 20))) - (2 if prog.heat >= 1 else 0), 1)]]
 		for row in rows:
 			draw_string(Gfx.font(), Vector2(x, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT_DIM, 0.8))
 			draw_string(Gfx.font(), Vector2(x + 66, y), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 100, 12, Gfx.TEXT)
@@ -785,10 +784,11 @@ func _draw_armory(es: Array) -> void:
 			Gfx.TEXT_DIM)
 	elif e["kind"] == "seat":
 		draw_multiline_string(Gfx.font(), dr.position + Vector2(14, 24),
-			"A / D picks whose kit you're packing. Tools are the crew's: anyone can bring one. Gadgets come out of the shared stock. In the heist: 1 throws smoke, 2 wedges a door.",
+			"%s picks whose kit you're packing. Tools are the crew's: anyone can bring one. Gadgets come out of the shared stock. In the heist: %s throws smoke, %s wedges a door." % [
+				GameSettings.inst().menu_glyph("A / D"), GameSettings.inst().hint("p1_gadget1"), GameSettings.inst().hint("p1_gadget2")],
 			HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 28, 11, -1, Gfx.TEXT_DIM)
 	else:
-		draw_string(Gfx.font(), dr.position + Vector2(14, 24), "Empty. A / D to choose.", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), dr.position + Vector2(14, 24), "Empty. %s to choose." % GameSettings.inst().menu_glyph("A / D"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
 
 
 func _value_row(row: Rect2, vx: float, id: String, label: String, empty: bool, on: bool, col := Gfx.TEXT) -> void:
@@ -849,7 +849,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 			draw_string(Gfx.heading(), Vector2(sx, strip.position.y + 48), "EMPTY", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(Gfx.TEXT_DIM, 0.7))
 		draw_string(Gfx.font(), Vector2(sx + 250, strip.position.y + 26), "Echo-tech bends one rule of the time loop. The crew slots one per heist.",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
-		draw_string(Gfx.font(), Vector2(sx + 250, strip.position.y + 45), "Trim and Delay Line are used in the briefing (T).",
+		draw_string(Gfx.font(), Vector2(sx + 250, strip.position.y + 45), "Trim and Delay Line are used in the briefing (%s)." % GameSettings.inst().menu_glyph("T"),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.7))
 	# the grid
 	var cols := 5

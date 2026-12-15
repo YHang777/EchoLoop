@@ -78,7 +78,7 @@ const ITEMS := [
 	{"id": "trail_echo", "slot": "trail", "name": "Echo Blue", "price": 0, "kind": "trail", "col": Color(0.55, 0.85, 1.0),
 		"desc": "The standard time-echo shimmer."},
 	{"id": "trail_amber", "slot": "trail", "name": "Amber Echo", "price": 260, "kind": "trail", "col": Color(1.0, 0.72, 0.3),
-		"desc": "Your ghosts glow warm gold."},
+		"desc": "Your echoes glow warm gold."},
 	{"id": "trail_rose", "slot": "trail", "name": "Rose Echo", "price": 260, "kind": "trail", "col": Color(1.0, 0.5, 0.72),
 		"desc": "A soft pink shimmer."},
 	{"id": "trail_lime", "slot": "trail", "name": "Lime Echo", "price": 260, "kind": "trail", "col": Color(0.62, 1.0, 0.42),

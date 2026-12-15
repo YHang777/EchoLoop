@@ -121,13 +121,17 @@ func _shots() -> void:
 	_fresh(2)
 	lv = game.level
 	A = game.lives[0]
-	var lev: Dictionary = lv.levers.filter(func(l): return l["spring"])[0]
-	_put(A, lev["cell"] + Vector2i(0, 1))
-	game.sim_tick([hold | Actor.yaw_to_q(-PI / 2), Actor.NEUTRAL])
-	game.sim_tick([hold | Actor.yaw_to_q(-PI / 2), Actor.NEUTRAL])
-	_place(A, Level.center(lev["cell"]) + Vector2(-1.4, 1.6) * Level.TILE)
-	_look(Vector2(1.4, -1.6).angle(), -0.3)
-	await _snap("coop_12_spring_lever")
+	var springs: Array = lv.levers.filter(func(l): return l["spring"])
+	if springs.is_empty():
+		print("shots_coop: no spring lever in Heist 4 any more (the Small Talk hatch replaced it); skipped")
+	else:
+		var lev: Dictionary = springs[0]
+		_put(A, lev["cell"] + Vector2i(0, 1))
+		game.sim_tick([hold | Actor.yaw_to_q(-PI / 2), Actor.NEUTRAL])
+		game.sim_tick([hold | Actor.yaw_to_q(-PI / 2), Actor.NEUTRAL])
+		_place(A, Level.center(lev["cell"]) + Vector2(-1.4, 1.6) * Level.TILE)
+		_look(Vector2(1.4, -1.6).angle(), -0.3)
+		await _snap("coop_12_spring_lever")
 
 	# ---- conduits on L1: plate pressed, pulse running to its door; with Guided labels on/off
 	game.set_players(2)
