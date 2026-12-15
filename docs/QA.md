@@ -183,3 +183,7 @@ The fuzzer treats any use during the fuzz phase as a failure. The net only exist
 - **Ultrawide (3440x1440) is pillarboxed.** The project uses `stretch/aspect="keep"`, so the 16:9 game sits between black bars. Filling the screen needs the HUD anchored to both edges (`aspect="expand"`).
 - **The third-person camera in the 1-tile crawl duct sits very close to the character.** It doesn't clip, but the body fills most of the screen. Fading your own body when the camera is closer than about 0.6 m would help.
 - Disconnects, late joins and pausing were tested through `net4.ps1` and `qa_shots.gd`. Two clients connecting at the same moment was not tested.
+
+## Status after merging main (27a5f6c)
+- Passed on the merged branch: fuzz_collision (fast), settings_test, safe_mode_test and intro_test.
+- Not yet re-run on the merged branch: the end of run_tests (it was still running), slack, net_test, net4 (plain, -Drop and -Late), qa_shots and the `--long` soak. All of these passed before the merge.
