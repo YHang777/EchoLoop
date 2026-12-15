@@ -2166,7 +2166,8 @@ func _build_coop() -> void:
 		_hint(self, n.position + Vector3(d.x, 0, d.y) * 0.4 + Vector3(0, 1.9, 0), Color(0.8, 0.9, 1.0), func():
 			if level.secrets.has(vd["cell"]) and not game.fog.found.has(vd["cell"]):
 				return ""
-			return "LEG-UP: one braces (hold E), one climbs (E)")
+			var use := GameSettings.inst().hint("p1_use")
+			return "LEG-UP: one braces (hold %s), one climbs (%s)" % [use, use])
 	var duct_mat := Cute.pbr(Color(0.42, 0.44, 0.47), 0.5, 0.6)
 	for c in level.crawl:
 		_add(_box(Vector3(2.0, WALL_H - 1.3, 2.0)), _wall_mat, self, c3(c, (WALL_H + 1.3) / 2.0))

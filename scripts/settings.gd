@@ -983,6 +983,31 @@ func look_hint() -> String:
 	return ("R STICK" if playstation() else "R-STICK") if using_pad else "MOUSE"
 
 
+## Menu key hints are written for the keyboard ("ENTER", "ESC", "W / S"...). With a gamepad
+## they show the button that does the same thing in every menu (Game._pad_key, the settings
+## and hideout menus): A confirm, B back, X clear / undo, Y reset / restart, LB / RB tabs,
+## the D-pad to move, MENU for the pause menu (which holds Settings and the Hideout).
+func menu_glyph(key: String) -> String:
+	if not using_pad:
+		return {"TAB_PREV": "Q", "TAB_NEXT": "E"}.get(key, key)
+	var b := JOY_BUTTON_A
+	match key:
+		"ENTER", "SPACE": b = JOY_BUTTON_A
+		"ESC": b = JOY_BUTTON_B
+		"BACKSPACE": b = JOY_BUTTON_X
+		"R": b = JOY_BUTTON_Y
+		"H", "O": b = JOY_BUTTON_START
+		"T": b = JOY_BUTTON_LEFT_STICK
+		"TAB_PREV": b = JOY_BUTTON_LEFT_SHOULDER
+		"TAB_NEXT": b = JOY_BUTTON_RIGHT_SHOULDER
+		"Q / E", "[ ]": return code_label("jb:%d" % JOY_BUTTON_LEFT_SHOULDER) + " / " + code_label("jb:%d" % JOY_BUTTON_RIGHT_SHOULDER)
+		"W / S": return "D-PAD ↑↓"
+		"A / D": return "D-PAD ←→"
+		"W A S D": return "D-PAD"
+		_: return key
+	return code_label("jb:%d" % b)
+
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
 		using_pad = true

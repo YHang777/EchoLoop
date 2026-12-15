@@ -75,7 +75,7 @@ flowchart LR
 ```
 
 1. **Briefing.** Pick the heist and read the intel. The map is fogged until someone has scouted it.
-2. **Loop 1 (45–55 s).** Everyone plays at the same time. Open what you can, scout, set things up.
+2. **Loop 1 (40–60 s).** Everyone plays at the same time. Open what you can, scout, set things up.
 3. **Rewind.** Each live player leaves a ghost that replays their inputs exactly.
 4. **Loop 2 and on.** Sync with your past self: your ghost holds the plate while you run the door.
    If you change something a ghost relied on, it gets caught. Go and rescue your past self.
@@ -160,7 +160,7 @@ On the title screen choose a heist (A/D), then **SOLO**, **HOST ONLINE**, **JOIN
 | Action | Keyboard / mouse | Gamepad |
 |---|---|---|
 | Move (walk 4 m/s) | WASD | left stick (analog) |
-| Sprint (6 m/s, guards within 3 m hear you) | **Shift** | left stick click / LT |
+| Sprint (6 m/s, guards within 3 m hear you) | **Shift** | LT |
 | Look | mouse | right stick |
 | Use, grab, drop / give, crack the safe, set a pin, free a cuffed crewmate, snatch loot | **E** | A |
 | **Hold** to brace, turn the vault wheel, keep a spring lever down | **hold E** | hold A |
@@ -174,10 +174,12 @@ On the title screen choose a heist (A/D), then **SOLO**, **HOST ONLINE**, **JOIN
 | Pause menu: resume, settings, restart loop (host only online), leave to title. Online it doesn't pause the loop | **Esc** | Start (B outside a loop) |
 | Give up lock-picking | Esc | B |
 | Menus: confirm · back | **Enter** · Esc | A · B |
-| Briefing: start loop · undo the previous loop · change heist | Enter · Backspace · `[` `]` | A · Back |
+| Briefing: start loop · undo the previous loop · change heist | Enter · Backspace · `[` `]` | A · X or Back · LB / RB |
 | Settings: look sensitivity, invert Y, field of view, guided labels (saved) | **O** in the briefing, SETTINGS on the title or the pause menu | |
-| Hideout (from the title, briefing or results screens) | **H** | |
-| Mute · restart the heist (outside a loop; asks first if it would cost kit) | M · R | |
+| Hideout (from the title, briefing or results screens) | **H** | X on the title, else Start > Hideout |
+| Mute · restart the heist (outside a loop; asks first if it would cost kit) | M · R | · Y |
+| Type the host's IP (join screen) | digits, Backspace | D-pad ↑↓ digit, → add, X delete |
+| Quit (title) | QUIT or Esc | B |
 | Skip the story intro | hold Esc | hold B or Start |
 
 ## 🌐 Playing online
@@ -227,7 +229,7 @@ A marker on screen always points to it. There are four heists: *Hold the Doors*,
 
 - Each heist needs **more people at the same moment than you have** (usually 3: two holding plates
   or flipping switches, one cracking the safe).
-- **Everyone plays at the same time** for one loop (45–55 s). When it ends, the level **rewinds**
+- **Everyone plays at the same time** for one loop (40–60 s). When it ends, the level **rewinds**
   and each of you leaves a **ghost** that repeats exactly what you did. Next loop the crew is all
   of you **plus** your ghosts.
 - **The safe:** press E at it to start the lock-picking puzzle: press E (or click) when the pick

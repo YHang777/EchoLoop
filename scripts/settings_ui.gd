@@ -501,8 +501,7 @@ func _api_name() -> String:
 func _draw_tabs() -> void:
 	var x := 32.0
 	var y := 104.0
-	Gfx.key_hint(self, Vector2(x, y), "Q", "", 11, 0.7)
-	x += 36
+	x += maxf(Gfx.key_hint(self, Vector2(x, y), "TAB_PREV", "", 11, 0.7) + 2.0, 36.0)
 	for i in settings.TABS.size():
 		var on: bool = i == tab
 		var label: String = settings.TABS[i]
@@ -512,7 +511,7 @@ func _draw_tabs() -> void:
 			draw_rect(Rect2(x - 10, y + 10, w + 20, 2), Gfx.GOLD)
 		draw_string(Gfx.heading(), Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT if on else Color(Gfx.TEXT_DIM, 0.9))
 		x += w + 34
-	Gfx.key_hint(self, Vector2(x - 8, y), "E", "", 11, 0.7)
+	Gfx.key_hint(self, Vector2(x - 8, y), "TAB_NEXT", "", 11, 0.7)
 	draw_rect(Rect2(0, y + 12, W, 1), Color(1, 1, 1, 0.07))
 
 

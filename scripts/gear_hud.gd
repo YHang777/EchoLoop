@@ -56,9 +56,12 @@ func _draw() -> void:
 
 func _draw_title_chip() -> void:
 	var r := Rect2(W - 300, 18, 282, 54)
-	draw_string(Gfx.font(), r.position + Vector2(178, 44), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 	Gfx.rrect(self, r, Color(Gfx.PANEL, 0.8), 6, Gfx.PANEL_EDGE, 1)
-	var kw := Gfx.key_hint(self, r.position + Vector2(14, 22), "H", "HIDEOUT", 12)
+	draw_string(Gfx.font(), r.position + Vector2(178, 44), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	# on the title the gamepad opens the hideout with X (Progression._unhandled_input)
+	var gs := GameSettings.inst()
+	var key := gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "H"
+	var kw := Gfx.key_hint(self, r.position + Vector2(14, 22), key, "HIDEOUT", 12)
 	draw_string(Gfx.font(), r.position + Vector2(14, 44), "CREW FUND", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 	draw_string(Gfx.heading(), r.position + Vector2(72, 45), Progression.money(prog.crew_fund), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.GOLD)
 	draw_string(Gfx.font(), r.position + Vector2(130, 44), "RANK %d" % prog.rank(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
@@ -157,12 +160,19 @@ func handle_edit(event: InputEvent) -> void:
 	if not can_edit():
 		editing = false
 		return
-	if not (event is InputEventKey and event.pressed):
+	var kc := -1
+	if event is InputEventKey and event.pressed:
+		kc = event.physical_keycode
+	elif event is InputEventJoypadButton and event.pressed:     # gamepad: D-pad, A apply, B / L-stick close
+		kc = {JOY_BUTTON_DPAD_UP: KEY_UP, JOY_BUTTON_DPAD_DOWN: KEY_DOWN, JOY_BUTTON_DPAD_LEFT: KEY_LEFT,
+			JOY_BUTTON_DPAD_RIGHT: KEY_RIGHT, JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE,
+			JOY_BUTTON_LEFT_STICK: KEY_T}.get(event.button_index, -1)
+	if kc < 0:
 		return
 	var trim: bool = g.level.gear.echo_id() == "echo_trim"
 	var rec: Dictionary = g.recordings[edit_sel]
 	var step := 30   # 0.5 s
-	match event.physical_keycode:
+	match kc:
 		KEY_ESCAPE, KEY_T:
 			editing = false
 		KEY_W, KEY_UP:

@@ -43,6 +43,9 @@ func handle(event: InputEvent) -> bool:
 		go = true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
 		go = true
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B:
+		visible = false     # like Esc: close the receipt
+		return true
 	if go:
 		visible = false
 		prog.open_hideout(0)
@@ -241,7 +244,7 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> voi
 			"Retrying a busted loop instead costs nothing: only walking away counts."]
 	else:
 		lines = ["Only the gadgets your final timeline used are gone.", "No Heat: you walked away clean.",
-			"Undo a loop (Backspace) next time: it refunds that loop's gadgets."]
+			"Undo a loop (%s) next time: it refunds that loop's gadgets." % GameSettings.inst().menu_glyph("BACKSPACE").capitalize()]
 	for l in lines:
 		y += 22
 		i += 1

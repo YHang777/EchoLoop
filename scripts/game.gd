@@ -44,6 +44,7 @@ var mouse_sens := 0.0025       # radians per mouse count at sensitivity 1.0
 var look_sens := 1.0           # mirrored from settings.gd (user://settings.cfg); client-side only
 var invert_y := false
 var fov := 72.0                # first person (vertical degrees); third person uses fov - 6
+var _need_prev := Vector2i.ZERO   # coop_need() last frame (the short-handed rattle plays once)
 var settings_open := false     # the Settings menu (settings_ui.gd) is up over the game
 var pause_open := false        # Esc menu (local; online it never pauses the simulation)
 var pause_sel := 0
@@ -56,7 +57,8 @@ var crew_lock := 0             # crew size of the current attempt (level.crew_si
 var auto_net := ""             # command line: "host" / "join" (several copies on one PC)
 var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
-var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story
+var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 quit
+const TITLE_ITEMS := 7
 var join_ip := "127.0.0.1"
 var typing_ip := false
 var lobby_msg := ""
@@ -325,7 +327,7 @@ func level_arg(i: int) -> int:
 
 
 func _on_net_joined() -> void:
-	lobby_msg = "" if net.is_host else "Connected! Press ENTER when you're ready."
+	lobby_msg = "" if net.is_host else "Connected! Press %s when you're ready." % GameSettings.inst().menu_glyph("ENTER")
 
 
 ## Everything a player joining between loops needs to rebuild this attempt.
@@ -370,6 +372,8 @@ func _on_net_left(reason: String) -> void:
 
 func _on_net_failed(reason: String) -> void:
 	lobby_msg = reason
+	if state == State.LOBBY and not net.active:
+		typing_ip = true     # back to the address box with the reason, not a "JOINING..." screen that never ends
 
 
 func _host() -> void:
@@ -397,6 +401,39 @@ func _join() -> void:
 	_write_save()
 	lobby_msg = "Connecting to %s..." % join_ip
 	typing_ip = false
+
+
+## Back out of the join screen (or a join in progress) to the title.
+func _cancel_join() -> void:
+	typing_ip = false
+	net.leave()
+	set_players(1)
+	state = State.TITLE
+
+
+const IP_CHARS := "0123456789."
+
+
+## Typing the host's IP with a gamepad: D-pad up / down spins the last character
+## through 0-9 and ".", right adds a character, X / left deletes one, A connects, B goes back.
+func _pad_ip(b: int) -> void:
+	match b:
+		JOY_BUTTON_A, JOY_BUTTON_START:
+			_join()
+		JOY_BUTTON_B:
+			_cancel_join()
+		JOY_BUTTON_X, JOY_BUTTON_DPAD_LEFT:
+			join_ip = join_ip.left(-1)
+		JOY_BUTTON_DPAD_RIGHT:
+			if join_ip.length() < 40:
+				join_ip += "0"
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			if join_ip.is_empty():
+				join_ip = "0"
+			var i := IP_CHARS.find(join_ip.right(1))
+			var d := 1 if b == JOY_BUTTON_DPAD_UP else -1
+			join_ip = join_ip.left(-1) + IP_CHARS[posmod(i + d, IP_CHARS.length()) if i >= 0 else 0]
+	_play_ui("lever", -14.0, 1.6)
 
 
 func is_solo() -> bool:
@@ -508,7 +545,8 @@ func _show_briefing() -> void:
 	_prepare_loop()
 	state = State.BRIEFING
 	fx_card_at = Gfx.now()
-	message = "%s - loop %d - %d live - %d ghosts" % [level.def["name"], loop_no, lives.size(), ghosts.size()]
+	message = "%s - loop %d - %d live - %d echo%s" % [level.def["name"], loop_no, lives.size(), ghosts.size(),
+		"" if ghosts.size() == 1 else "es"]
 
 
 func start_turn(delay := 0) -> void:
@@ -803,8 +841,14 @@ func sim_tick(inputs: Array) -> void:
 				_play("paradox", -4.0)   # a ghost got caught: your past self needs rescuing
 		last_event = "[%s] %s" % [fmt_time(tick), e]
 		_push_feed(e)
+	# one voice per sound per tick (the nearest): a crew of echoes hitting the same plates and
+	# doors on the same tick used to stack the same sample up to a dozen times, very loud
+	var loudest := {}
 	for snd in level.sounds:
-		_play(snd[0], -clampf(_dist_to_lives(snd[1]) * 1.2, 0.0, 22.0))
+		var db := -clampf(_dist_to_lives(snd[1]) * 1.2, 0.0, 22.0)
+		loudest[snd[0]] = maxf(float(loudest.get(snd[0], -100.0)), db)
+	for name in loudest:
+		_play(name, loudest[name])
 	level.sounds.clear()
 	tick += 1
 	pings = pings.filter(func(p): return p["until"] > tick)
@@ -872,6 +916,7 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 
 
 func _push_feed(text: String) -> void:
+	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key
 	var col: Color = Gfx.PLAYER.get(text.left(1), Gfx.TEXT)
 	if text.begins_with("ALARM!"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
@@ -937,7 +982,7 @@ func _fail(seen: Dictionary) -> void:
 	spotted_actor.alert = true
 	_play("paradox" if spotted_actor.is_ghost else "alarm")
 	if spotted_actor.is_ghost:
-		message = "PARADOX! Ghost %s was spotted by %s at %s." % [spotted_actor.tag, spotted_by, fmt_time(tick)]
+		message = "PARADOX! Echo %s was spotted by %s at %s." % [spotted_actor.tag, spotted_by, fmt_time(tick)]
 	else:
 		message = "SPOTTED! Player %s was caught by %s at %s." % [spotted_actor.player, spotted_by, fmt_time(tick)]
 
@@ -1047,7 +1092,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B):
 			lockpick = null
 			return
-	# typing the host's IP address
+	# typing the host's IP address. Gamepad: D-pad up / down spins the last character,
+	# right adds one, X deletes, A connects, B goes back.
+	if typing_ip and event is InputEventJoypadButton:
+		if event.pressed:
+			_pad_ip(event.button_index)
+		return
 	if typing_ip and event is InputEventKey and event.pressed:
 		var kc: int = event.physical_keycode
 		if kc == KEY_BACKSPACE:
@@ -1055,9 +1105,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif kc in [KEY_ENTER, KEY_KP_ENTER]:
 			_join()
 		elif kc == KEY_ESCAPE:
-			typing_ip = false
-			net.leave()
-			state = State.TITLE
+			_cancel_join()
 		elif event.unicode > 0 and join_ip.length() < 40:
 			var ch := char(event.unicode)
 			if ch in "0123456789.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-:":
@@ -1070,6 +1118,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		k = _pad_key(event.button_index)
 	if k < 0:
 		return
+	if state != State.PLAYING:
+		_menu_sound(k)
 	match state:
 		State.TITLE:
 			if k in [KEY_A, KEY_LEFT]:
@@ -1077,9 +1127,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k in [KEY_D, KEY_RIGHT]:
 				hud.title_sel = posmod(hud.title_sel + 1, levels.size())
 			elif k in [KEY_W, KEY_UP]:
-				menu_sel = posmod(menu_sel - 1, 6)
+				menu_sel = posmod(menu_sel - 1, TITLE_ITEMS)
 			elif k in [KEY_S, KEY_DOWN]:
-				menu_sel = posmod(menu_sel + 1, 6)
+				menu_sel = posmod(menu_sel + 1, TITLE_ITEMS)
+			elif k == KEY_ESCAPE:
+				_ask_quit()
 			elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 				title_msg = ""
 				match menu_sel:
@@ -1099,6 +1151,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						_open_settings()
 					5:
 						play_intro()
+					6:
+						_ask_quit()
 			return
 		State.LOBBY:
 			if k == KEY_O:
@@ -1163,7 +1217,8 @@ const CONFIRM_KEYS := [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
 
 ## Gamepad buttons as keys. In a loop: Start = pause, RB = "I'm done", R3 = camera
 ## (A / X / Y / Back are the sim's use / throw / ping / tablet actions).
-## Outside a loop: A = confirm, B = back / pause, Back = undo, Start = pause.
+## Outside a loop: A = confirm, B = back / pause, Back or X = undo, Y = restart the heist,
+## LB / RB = change heist (briefing), Start = pause (Settings and the Hideout are in it).
 func _pad_key(b: int) -> int:
 	var in_loop := state == State.PLAYING
 	var menu := state in [State.TITLE, State.LOBBY]
@@ -1172,7 +1227,11 @@ func _pad_key(b: int) -> int:
 		JOY_BUTTON_A: return -1 if in_loop else KEY_ENTER
 		JOY_BUTTON_B: return -1 if in_loop else KEY_ESCAPE
 		JOY_BUTTON_BACK: return -1 if in_loop else KEY_BACKSPACE
-		JOY_BUTTON_RIGHT_SHOULDER: return -1     # "I'm done" / camera: InputMap actions p1_done / p1_camera
+		JOY_BUTTON_X: return -1 if in_loop or menu else KEY_BACKSPACE    # undo (X clears in every menu)
+		JOY_BUTTON_Y: return -1 if in_loop or menu else KEY_R            # restart the heist
+		JOY_BUTTON_LEFT_SHOULDER: return KEY_BRACKETLEFT if state == State.BRIEFING else -1
+		JOY_BUTTON_RIGHT_SHOULDER:     # in a loop: "I'm done" (InputMap action p1_done)
+			return KEY_BRACKETRIGHT if state == State.BRIEFING else -1
 		JOY_BUTTON_RIGHT_STICK: return -1
 		JOY_BUTTON_DPAD_LEFT: return KEY_LEFT
 		JOY_BUTTON_DPAD_RIGHT: return KEY_RIGHT
@@ -1192,9 +1251,21 @@ func _menu_key(event: InputEvent) -> int:
 	return -1
 
 
+## A soft click for moving through a menu, a brighter one to confirm, a low one to go back.
+func _menu_sound(k: int) -> void:
+	if k in [KEY_W, KEY_S, KEY_A, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]:
+		_play_ui("lever", -14.0, 1.6)
+	elif k in CONFIRM_KEYS:
+		_play_ui("button", -9.0, 1.3)
+	elif k in [KEY_ESCAPE, KEY_BACKSPACE]:
+		_play_ui("button", -11.0, 0.8)
+
+
 ## The Esc menu rows: [id, label, enabled, note].
 func pause_items() -> Array:
 	var items: Array = [["resume", "Resume", true, ""], ["settings", "Settings", true, ""]]
+	if state in [State.BRIEFING, State.FAILED, State.WON, State.OUT_OF_TURNS] and prog != null:
+		items.insert(1, ["hideout", "Hideout", true, ""])     # H on the keyboard; the gamepad's way in
 	if state == State.PLAYING:
 		var ok := not net.active or net.is_host
 		items.append(["restart", "Restart loop", ok, "" if ok else "host only"])
@@ -1222,7 +1293,12 @@ func _notification(what: int) -> void:
 func _pause_input(event: InputEvent) -> void:
 	var items := pause_items()
 	pause_sel = clampi(pause_sel, 0, items.size() - 1)
-	match _menu_key(event):
+	var mk := _menu_key(event)
+	if mk in CONFIRM_KEYS and not items[pause_sel][2]:
+		_play_ui("drop", -8.0, 0.8)     # a greyed-out row: a dull thud, nothing happens
+	elif mk >= 0:
+		_menu_sound(mk)
+	match mk:
 		KEY_W, KEY_UP:
 			pause_sel = posmod(pause_sel - 1, items.size())
 		KEY_S, KEY_DOWN:
@@ -1240,6 +1316,9 @@ func _pause_pick(id: String) -> void:
 			pause_open = false
 		"settings":
 			_open_settings()
+		"hideout":
+			pause_open = false
+			prog.open_hideout(-1 if state == State.BRIEFING else 0)
 		"restart":
 			ask_confirm("RESTART THIS LOOP?", ("The whole crew goes back to the briefing." if net.active
 				else "Back to the briefing.") + " This loop's moves are thrown away.", "restart",
@@ -1269,12 +1348,19 @@ func _leave_to_title() -> void:
 	state = State.TITLE
 
 
+## Title: QUIT (or Esc / gamepad B) asks first, then closes the game.
+func _ask_quit() -> void:
+	ask_confirm("QUIT ECHO LOOP?", "Your crew, cash and unlocks are saved.", "quit", func() -> void: get_tree().quit())
+
+
 func ask_confirm(title: String, body: String, yes: String, action: Callable) -> void:
 	confirm = {"title": title, "body": body, "yes": yes, "do": action}
 
 
 func _confirm_input(event: InputEvent) -> void:
 	var k := _menu_key(event)
+	if k >= 0:
+		_menu_sound(k)
 	if k in [KEY_ENTER, KEY_KP_ENTER]:
 		var act: Callable = confirm["do"]
 		confirm = {}
@@ -1308,6 +1394,12 @@ func _process(delta: float) -> void:
 	if Input.mouse_mode != want_mouse and DisplayServer.window_is_focused() and not bot_driven:
 		Input.mouse_mode = want_mouse
 	_turn_input(delta)
+	# a co-op device that needs more hands: a dull rattle the moment you try it short-handed
+	var need_me: Actor = local_view().actor
+	var need: Vector2i = level.coop_need(need_me, ghosts + lives) if playing and need_me != null else Vector2i.ZERO
+	if need != Vector2i.ZERO and _need_prev == Vector2i.ZERO:
+		_play_ui("rattle", -8.0, 1.15)
+	_need_prev = need
 	if lockpick != null and not lockpick.done:
 		# interrupted (shoved away, cuffed, a crewmate's echo opened it, the loop ended): close it
 		var lp_me: Actor = local_view().actor
