@@ -20,6 +20,14 @@ var links := {}                 # "sx,sy>tx,ty" -> true (discovered cause -> eff
 var version := 0                # bumps whenever the remembered map changes (tablet redraw)
 var fresh := PackedInt32Array() # cells newly seen since the tablet last looked (incremental fog mask)
 var _cache := {}                # "cell|doors" -> PackedInt32Array of visible cell indices
+# bought intel (progression.gd): drawn on this PC's tablet only, never read by the sim
+const I_BLUEPRINT := 1          # the whole layout is scouted from the start (secrets stay hidden)
+const I_GUARDS := 2             # guard routes + where every guard is
+const I_CAMS := 4               # every camera and its cone
+const I_TIP := 8                # one secret's location is marked
+var intel := 0
+var tip := Vector2i(-1, -1)     # the secret the Insider Tip points at
+var _bp_for := 0                # instance id of the Level whose tablet mask already shows the Blueprint
 
 
 func setup(lv: Level) -> void:
@@ -34,6 +42,9 @@ func setup(lv: Level) -> void:
 	links.clear()
 	_cache.clear()
 	fresh = PackedInt32Array()
+	intel = 0
+	tip = Vector2i(-1, -1)
+	_bp_for = 0
 	# the exit you came in through is known from the start
 	var e := entry_exit(lv)
 	if e.x >= 0:
@@ -192,3 +203,61 @@ static func links_of(lv: Level) -> Array:
 			if s[1] == t[1]:
 				out.append([s[0], t[0], s[1]])
 	return out
+
+
+# ---------------------------------------------------------------- intel (visual only)
+
+## Applies bought intel to this tablet (drawn by draw_intel()). Blueprint shows the layout
+## (floor and walls) but nothing in it: devices, loot, cameras and secrets stay unscouted.
+func apply_intel(mask: int) -> void:
+	intel = mask
+	_bp_for = 0
+	if level == null or seen.size() != w * h:
+		return
+	tip = Vector2i(-1, -1)
+	if mask & I_TIP:
+		var cells: Array = level.secrets.keys()
+		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+		for c in cells:
+			if not found.has(c):
+				tip = c
+				break
+	version += 1
+
+
+## Called at the end of Level._draw() (the tablet map), drawing onto the level canvas.
+func draw_intel(lv, t: float) -> void:
+	if intel & I_BLUEPRINT and _bp_for != lv.get_instance_id() and lv.get("_mask_img") != null:
+		# the layout: lift the tablet's fog mask everywhere (floor and walls show), without
+		# marking anything as scouted (doors, devices, loot and secrets stay unknown)
+		_bp_for = lv.get_instance_id()
+		for i in w * h:
+			lv._unmask(i)
+		lv._mask_tex.update(lv._mask_img)
+		version += 1
+	if intel & I_GUARDS:
+		for g in lv.guards:
+			var pts: Array = g["pts"]
+			for i in range(1, pts.size()):
+				lv._dashed(pts[i - 1], pts[i], Color(1.0, 0.42, 0.36, 0.5), 0.0)
+			for p in pts:
+				lv.draw_circle(p, 2.5, Color(1.0, 0.42, 0.36, 0.7))
+			var gc := Level.cell_of(g["pos"])
+			if not is_visible(gc):
+				lv._draw_cone(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], Color(1, 0.3, 0.25, 0.09))
+				lv._draw_guard(g, t)
+				lv.draw_arc(g["pos"], 15.0, 0, TAU, 20, Color(1.0, 0.42, 0.36, 0.6), 1.5)
+	if intel & I_CAMS:
+		for c in lv.cams:
+			if lv._known(Level.cell_of(c["pos"])):
+				continue          # already drawn by the level
+			if c["on"]:
+				lv._draw_cone(c["pos"], c["angle"], c["fov"], c["range"], Color(1, 0.9, 0.3, 0.12))
+			lv._draw_camera(c, t)
+	if intel & I_TIP and tip.x >= 0 and hidden(tip):
+		var p := Level.center(tip)
+		var pulse := 0.5 + 0.5 * sin(t * 4.0)
+		lv.draw_circle(p, 20.0, Color(Gfx.GOLD, 0.18 + 0.1 * pulse))
+		lv.draw_arc(p, 24.0 + pulse * 7.0, 0, TAU, 32, Color(Gfx.GOLD, 0.9 - 0.4 * pulse), 3.0)
+		Gfx.text_c(lv, Gfx.heading(), p + Vector2(0, 8), "?", 24, Gfx.GOLD)
+		Gfx.text_c(lv, Gfx.bold(), p + Vector2(0, -36), "INSIDER TIP", 16, Color(Gfx.GOLD, 0.95))

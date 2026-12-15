@@ -1140,13 +1140,13 @@ func _detect(actors: Array) -> Dictionary:
 			if seen == null and w[5] == "the guard":
 				# running footsteps carry: a guard turns on anyone sprinting nearby
 				for a in actors:
-					if a.sprinting and a.position.distance_to(w[1]) < NOISE_RANGE and _clear_line(w[1], a.position):
+					if a.sprinting and a.position.distance_to(w[1]) < (gear.noise_range(a, NOISE_RANGE) if gear else NOISE_RANGE) and _clear_line(w[1], a.position):   # progression hook: Soft Step
 						seen = a
 						break
 		var before: float = d["sus"]
 		d["watching"] = seen
 		if seen != null:
-			d["sus"] = minf(1.0, before + SUS_FILL * (gear.sus_mult() if gear else 1.0))   # progression hook: Heat 4
+			d["sus"] = minf(1.0, before + SUS_FILL * (gear.sus_mult(seen) if gear else 1.0))   # progression hook: Heat 4, Cool Head
 			if before == 0.0:
 				sounds.append(["huh", w[1]])
 			if d["sus"] >= 1.0:
@@ -1287,6 +1287,8 @@ func _draw() -> void:
 	for c in cams:
 		if _known(cell_of(c["pos"])):
 			_draw_camera(c, t)
+	if fog != null and fog.intel != 0:
+		fog.draw_intel(self, t)   # progression hook: bought intel on the tablet
 
 
 ## Tablet fog: scouted this attempt (and not a still-hidden secret)? No fog = all known.

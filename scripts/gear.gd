@@ -25,6 +25,18 @@ const T_SCANNER := 8
 const TOOL_IDS := {T_WRENCH: "tension_wrench", T_MIC: "contact_mic", T_HARNESS: "carry_harness", T_SCANNER: "police_scanner"}
 const ECHO_IDS := ["", "echo_trim", "delay_line", "paradox_damper"]
 
+# ---- per-seat crew perk bits (Crew Board; 4 bits per seat from bit PERK_SHIFT of the code)
+const P_FINGERS := 1          # Quick Fingers: lock-pick sweet spot +15%
+const P_SOFT := 2             # Soft Step: guards hear your sprint from half as far
+const P_MULE := 4             # Packmule: loot slows you 30% less
+const P_COOL := 8             # Cool Head: guards and cameras fill suspicion 20% slower on you
+const PERK_IDS := {P_FINGERS: "quick_fingers", P_SOFT: "soft_step", P_MULE: "packmule", P_COOL: "cool_head"}
+const PERK_SHIFT := 46
+const FINGERS_WIDTH := 1.15
+const SOFT_RANGE := 0.5
+const MULE_CUT := 0.3
+const COOL_FILL := 0.8
+
 # ---- tuning
 const SMOKE_RADIUS := 1.5 * 32.0
 const SMOKE_TICKS := 4 * 60
@@ -33,7 +45,7 @@ const WEDGE_RANGE := 1.4 * 32.0
 const SCANNER_SECONDS := 4.0
 const HARNESS_CUT := 0.4          # weight penalty x0.6
 const LOCKDOWN_TICKS := 10 * 60
-const SEAT_BITS := 10             # per seat: 4 tool bits, 3 bits smoke count, 3 bits wedge count
+const SEAT_BITS := 10             # per seat: 4 tool bits, 3 bits smoke count, 3 bits wedge count (perks: PERK_SHIFT)
 
 var code := 0
 var tools: Array = [0, 0, 0, 0]  # per seat (A-D)
@@ -42,6 +54,7 @@ var wedge: Array = [0, 0, 0, 0]
 var echo := 0                    # index into ECHO_IDS (one crew echo slot)
 var cell := false                # Extra Loop Cell brought
 var heat := 0                    # 0-5
+var perks: Array = [0, 0, 0, 0]  # crew perk bits per seat
 
 # ---- loop state (reset with the level)
 var clouds: Array = []           # {pos, until}
@@ -62,6 +75,8 @@ static func encode(seats: Array, echo_i: int, has_cell: bool, heat_lv: int) -> i
 	c |= (clampi(echo_i, 0, 3)) << 40
 	c |= (1 << 42) if has_cell else 0
 	c |= clampi(heat_lv, 0, 5) << 43
+	for s in mini(seats.size(), 4):
+		c |= (int(seats[s].get("perks", 0)) & 15) << (PERK_SHIFT + s * 4)
 	return c
 
 
@@ -75,6 +90,8 @@ func _init(c := 0) -> void:
 	echo = (c >> 40) & 3
 	cell = ((c >> 42) & 1) == 1
 	heat = mini((c >> 43) & 7, 5)
+	for s in 4:
+		perks[s] = (c >> (PERK_SHIFT + s * 4)) & 15
 
 
 func echo_id() -> String:
@@ -87,6 +104,10 @@ static func seat_of(player: String) -> int:
 
 func has_tool(player: String, bit: int) -> bool:
 	return (int(tools[seat_of(player)]) & bit) != 0
+
+
+func has_perk(player: String, bit: int) -> bool:
+	return (int(perks[seat_of(player)]) & bit) != 0
 
 
 func any_tool(bit: int) -> bool:
@@ -130,15 +151,26 @@ func police_seconds(base: float) -> float:
 	return s
 
 
-## Carry Harness: loot weight penalties cut by 40%.
+## Carry Harness: loot weight penalties cut by 40%. Packmule (perk): 30% less again.
 func weight(a: Actor, w: float) -> float:
 	if w < 1.0 and has_tool(a.player, T_HARNESS):
-		return 1.0 - (1.0 - w) * (1.0 - HARNESS_CUT)
+		w = 1.0 - (1.0 - w) * (1.0 - HARNESS_CUT)
+	if w < 1.0 and has_perk(a.player, P_MULE):
+		w = 1.0 - (1.0 - w) * (1.0 - MULE_CUT)
 	return w
 
 
-func sus_mult() -> float:
-	return 1.25 if heat >= 4 else 1.0
+## How fast suspicion fills: Heat 4 x1.25; on a Cool Head (perk) x0.8.
+func sus_mult(a: Actor = null) -> float:
+	var k := 1.25 if heat >= 4 else 1.0
+	if a != null and has_perk(a.player, P_COOL):
+		k *= COOL_FILL
+	return k
+
+
+## How far guards hear this actor sprint (Soft Step perk: half as far).
+func noise_range(a: Actor, r: float) -> float:
+	return r * SOFT_RANGE if has_perk(a.player, P_SOFT) else r
 
 
 ## Heat 5 "Lockdown": the security terminal is offline for the first 10 s.
