@@ -1,9 +1,45 @@
 # Echo Loop: co-op interaction design (2–4 players)
 
-Status: design proposal. Nothing here is implemented yet. It builds on the real systems in
+Status: design proposal; Phase 1 and the Phase 2 items below are built. It builds on the real systems in
 `level.gd` (channels, plates/buttons/levers/doors/lasers, guards on a fixed timetable, cameras,
 items, cuff/free/shove/snatch), `game.gd` (recordings, `sim_tick`, `_apply`, `world_hash`) and
 `net.gd` (2-player lockstep, `DELAY` 4). Item numbers (#33 etc.) refer to `docs/PROGRESSION.md`.
+
+### Phase 2 status (built)
+
+What shipped, and where it differs from the proposal below:
+
+- **F-GUARD** (`level.gd _update_guard`): PATROL -> SUSPICIOUS (0.6 s, turns to the sound) ->
+  INVESTIGATE (BFS on the static grid, fixed neighbour order, max 18 steps) -> LOOK (2.5 s, head
+  and flashlight sweep) -> RETURN (same route back) -> PATROL. The guard's `clock` only runs in
+  PATROL, so the timetable is a pure function of it. Guards with no new keys keep `clock == tick`
+  (the old timetable). Smart guards (`"smart": true`, the default for `"post"` guards) hear
+  noises (items landing, a dropped crate) and **sprinting** within `"hear"` tiles (default 5);
+  walking is silent. Ghost Bait (19) is built in: half-seen (>= 50 %) then lost -> investigate.
+  **Radio:** a smart guard who cuffs someone, or spots a cuffed crewmate, radios in (1.7 s
+  standing still): the police start, or arrive 4 s sooner (but not under 1 s). All guard
+  fields, noises and radio reports are in `hash_into`.
+- **Small Talk (18)**: a `talk` cell is a wall hatch / counter. Hold E within 1.4 tiles, facing
+  the guard, with him within 4.5 tiles of the hatch: he turns to it, ignores the talker, and
+  stops listening for footsteps. Patience is per loop (`"patience"` s, default 12); a shove
+  breaks the talk. Ghost talkers work exactly like live ones.
+- **Two-Person Carry (4)**: `crate` cells (`{"type":"crate","value":800}`). Two crew holding E
+  on opposite sides (negative dot product about the crate) lift it; it rides at the midpoint,
+  both move at x0.7 and can't sprint, and it **blocks sight** like a wall. It drops (a noise)
+  if either lets go, is shoved, cuffed, or they drift outside 0.5-2.3 tiles apart. There is no
+  rigid-bar clamp and no solo drag (kept simple and deterministic). Carried onto an exit, it
+  banks its value. **Decision: a crate never weighs down plates.** Plates stay "a body
+  stands here", so a crate can't replace a crewmate and the counting puzzles keep their
+  answer; this is tested.
+- **Ping kinds** (F-TABLET): no new bits. The kind rides in the keypad digit field on a PING
+  frame (codes 11 danger, 12 wait; 0 is "go here"), so the frame layout is unchanged and ghosts
+  replay the kind for free. Tap Q / Y = go here; hold = a wheel (up go, right danger, left wait,
+  centre cancels) aimed with the mouse or right stick.
+- **Seeded variation** (F-SEED): a level's `"variants"` lists vault cells and alternative guard
+  and camera lists; the attempt seed picks one of each (`Level._apply_variants`). Every
+  variant of every heist is bot-tested with the reference plans.
+- Content: Heist 4's spring-lever stand-in is now a Small Talk hatch with a posted guard, plus
+  an $800 crate in the vault; Heist 3's night guard is a smart guard.
 
 Tone: cute-but-modern. A competent crew with soft round characters, clean UI, dry humour in props
 and signs, never in the controls.

@@ -135,6 +135,11 @@ func _build() -> void:
 	b = _buf(0.5); _note(b, 0, 0.5, 1320, 1320, "sine", 0.35, 0.002, 2.5); _note(b, 0, 0.5, 1980, 1980, "sine", 0.12, 0.002, 3.0)
 	_streams["ping"] = _wav(b)
 	b = _buf(0.3); _note(b, 0, 0.28, 260, 470, "tri", 0.4, 0.02, 0.6); _streams["huh"] = _wav(b)
+	# small talk: two cheerful "mm-hm" blips; radio: a squelch of static and a beep
+	b = _buf(0.4); _note(b, 0, 0.14, 330, 420, "tri", 0.3, 0.02, 0.5); _note(b, 0.18, 0.18, 420, 300, "tri", 0.3, 0.02, 0.5)
+	_streams["chat"] = _wav(b)
+	b = _buf(0.45); _noise(b, 0, 0.3, 0.22, 0.01, 0.2, 0.6); _note(b, 0.3, 0.12, 1400, 1400, "square", 0.12, 0.005, 0.4)
+	_streams["radio"] = _wav(b)
 	b = _buf(1.0)
 	for i in 4:
 		_note(b, i * 0.25, 0.25, 700 if i % 2 == 0 else 950, 700 if i % 2 == 0 else 950, "square", 0.17, 0.01, 0.3)

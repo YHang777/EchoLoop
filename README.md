@@ -149,7 +149,8 @@ On the title screen choose a heist (A/D), then **SOLO**, **HOST ONLINE**, **JOIN
 | **Hold** to brace, turn the vault wheel, keep a spring lever down | **hold E** | hold A |
 | Planning tablet (slow walk while it's up) | **hold Tab** | hold Back |
 | Throw what you're holding, or shove (empty hands) | F | X |
-| Ping (a beacon your ghost shows next loop) | Q | Y |
+| Ping "go here" (a beacon your ghost shows next loop) | tap Q | tap Y |
+| Ping wheel: go here / danger / wait | hold Q, aim with the mouse | hold Y, aim with the right stick |
 | At a keypad: type a digit, clear | 0–9, Backspace | |
 | "I'm done": vote to end the loop (press again to take it back) | **Enter** | RB |
 | First / third person | **V** | right stick click |
@@ -398,6 +399,8 @@ Add a bot solution to `tests/run_tests.gd` so you know it's solvable.
 - [x] Cute round crew, holographic echoes, third-person camera
 - [x] "Second Run" story intro
 - [x] Progression MVP: payout receipt, hideout tabs, 10 items replayed by ghosts, Heat 0–5, Crew Rank
+- [x] Smarter guards: they hear running and clatter, investigate, look round, chase half-seen echoes and radio in cuffed crew
+- [x] Guard small talk, the two-person crate carry, ping kinds (go here / danger / wait), seeded layout variants per attempt
 
 **Next for progression** (see [PROGRESSION.md](docs/PROGRESSION.md))
 
@@ -406,8 +409,6 @@ Add a bot solution to `tests/run_tests.gd` so you know it's solvable.
 - [ ] Contract modifiers
 - [ ] Dailies and per-heist mastery
 - [ ] A walkable hideout
-- [ ] Guard small talk
-- [ ] The two-person carry
 
 **Planned** (see [DESIGN.md](DESIGN.md))
 

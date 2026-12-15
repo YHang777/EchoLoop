@@ -77,40 +77,19 @@ func _budget(name: String, lvl: int, n: int, loops: Array, tools := 0) -> void:
 
 func _main() -> void:
 	game.test_mode = true
-	var l1p := [V(2, 13)]
-	var l1q := [V(2, 9), V(28, 9), V(28, 13), V(25, 13)]
-	var l1r := [V(2, 9), V(18, 9), V(18, 5), V(19, 5), {"crack": 1}, {"use": 1}, V(18, 5), V(18, 9), V(28, 9), V(28, 13), V(19, 13)]
-	var l2a1 := [V(13, 2), {"use": 1}, V(13, 6), {"throw": V(0, 1)}, V(27, 6), {"until": 10.0}, {"use": 1}]
-	var l2b1 := [V(2, 6), {"until": 10.05}, V(2, 10), V(10, 10), V(10, 14)]
-	var l2a2 := [V(2, 6), {"until": 10.05}, V(2, 10), V(13, 10), V(13, 12), {"use": 1}, V(13, 11), V(24, 11),
-		{"use": 1}, V(24, 13), V(24, 14), V(27, 14), {"crack": 1}, {"use": 1}, V(24, 14), V(24, 11), V(3, 11), V(3, 14)]
-	var l3a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)]
-	var l3b1 := [V(2, 8), V(11, 8), V(11, 13), V(26, 13)]
-	var l3rob := [V(2, 8), V(12, 8), V(12, 7), {"until": 10.2}, V(24, 7), V(24, 3), {"crack": 1}, {"use": 1}, V(24, 7),
-		V(19, 7), {"until": 20.2}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
-	var P := h4_plans()
-	var cases := [
-		["H1 duo", 0, 2, [[l1p, l1q], [l1r, []]]],
-		["H1 solo", 0, 1, [[l1p], [l1q], [l1r]]],
-		["H1 quad (1 loop)", 0, 4, [[l1p, l1q, l1r, []]]],
-		["H2 duo", 1, 2, [[l2a1, l2b1], [l2a2, []]]],
-		["H3 duo", 2, 2, [[l3a1, l3b1], [[], l3rob]]],
-		["H3 trio (1 loop)", 2, 3, [[l3a1, l3b1, l3rob]]],
-		["H4 duo", 3, 2, P["duo"]],
-		["H4 solo", 3, 1, P["solo"]],
-	]
+	game.variant_override = BASE_LAYOUT.duplicate()   # the reference plans are tuned on layout 0
+	# the reference solution of every heist at every crew size (tests/run_tests.gd ref_plans)
+	var cases := []
+	var only := OS.get_cmdline_user_args().find("h3") >= 0
+	for h in ([2] if only else [0, 1, 2, 3]):
+		for n in [1, 2, 3, 4]:
+			cases.append(["H%d crew %d" % [h + 1, n], h, n, ref_plans(h, n)["loops"]])
 	say("== Slack: plan time vs loop, police time left at escape (base gear)")
 	for c in cases:
 		_report(_measure(c[0], c[1], c[2], c[3]))
-	say("== Same with Police Scanner + Carry Harness on every seat")
-	var T: int = Gear.T_SCANNER | Gear.T_HARNESS
-	for c in cases:
-		_report(_measure(c[0] + " +scan+harness", c[1], c[2], c[3], T))
-	say("== Safe-crack time budget (wait inserted before the crack in the final loop)")
+	say("== Safe-crack time budget (wait inserted before the crack in the final loop); targets 6-9 s crack, 3-6 s police")
 	for c in cases:
 		_budget(c[0], c[1], c[2], c[3])
-	for c in cases:
-		_budget(c[0] + " +scan+harness", c[1], c[2], c[3], T)
 	var f := FileAccess.open("res://tests/playtest/slack_log.txt", FileAccess.WRITE)
 	f.store_string("\n".join(log_lines))
 	quit()

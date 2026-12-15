@@ -108,7 +108,7 @@ func _gold_speed() -> float:
 
 ## Suspicion a guard gains from one tick of seeing (or hearing) the player at `off` from it.
 func _guard_sus(perks: int, off_tiles: float, behind: bool, sprint: bool) -> float:
-	_with(2, [_seat(perks)])
+	_with(1, [_seat(perks)])   # heist 2: a plain (non-smart) guard, so only the sprint-noise range matters
 	game.start_turn()
 	var a: Actor = game.lives[0]
 	game.sim_tick([Actor.NEUTRAL])
@@ -121,7 +121,13 @@ func _guard_sus(perks: int, off_tiles: float, behind: bool, sprint: bool) -> flo
 	g["sus"] = 0.0
 	var yaw := Actor.yaw_to_q(side.angle())
 	game.sim_tick([Actor.encode(1 if sprint else 0, 0, yaw, false, false, false, sprint)])
-	return float(g["sus"])
+	var sus := float(g["sus"])
+	if sprint:
+		# a smart guard turns toward a sprint he hears and spots you on the next tick
+		for i in 2:
+			game.sim_tick([Actor.encode(1, 0, yaw, false, false, false, true)])
+			sus = maxf(sus, float(g["sus"]))
+	return sus
 
 
 func _perks() -> void:
@@ -154,7 +160,7 @@ func _perks() -> void:
 	var sus0 := _guard_sus(0, 2.0, false, false)
 	var sus1 := _guard_sus(Gear.P_COOL, 2.0, false, false)
 	t._ok("Cool Head: suspicion fills 20% slower on you", sus0 > 0.0 and absf(sus1 / sus0 - 0.8) < 0.001, "(%.4f -> %.4f)" % [sus0, sus1])
-	# Soft Step: sprinting 1 tile behind a guard is heard, unless you have Soft Step
+	# Soft Step: sprinting 1 tile behind a guard is heard, unless you have Soft Step (half range)
 	var heard := _guard_sus(0, 1.0, true, true)
 	var soft := _guard_sus(Gear.P_SOFT, 1.0, true, true)
 	t._ok("Soft Step: guards hear your sprint from half as far", heard > 0.0 and soft == 0.0, "(%.4f vs %.4f)" % [heard, soft])

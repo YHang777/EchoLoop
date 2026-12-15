@@ -47,6 +47,16 @@ extends RefCounted
 ##   "crew": [min, max]  only exists for that crew size (live players, 1-4)
 ##   "secret": true, "tell": "seam" | "scratch" | "draft"   looks like scenery until found
 ##   "variant": [[x, y], ...]   seeded: sits at one of these cells for the attempt
+##   talk      - Small Talk spot (a hatch in a wall or a desk): hold E there facing guard
+##               "guard" (index) and he turns to chat, ignoring the talker, for up to
+##               "patience" seconds per loop
+##   crate     - heavy crate: two crew holding E on opposite sides lift it; it blocks
+##               sight and never presses plates; "value" $ when carried onto an exit
+## Level-wide "variants" (seeded per attempt, Level._apply_variants): "vault": [[x, y], ...]
+## moves the $ safe; "guards" / "cameras": [[...], [...]] pick one list. Every variant
+## has a bot test (tests/run_tests.gd _variant_tests).
+## Guards: "path" (patrol) or "post" + "face" (posted, degrees); "smart": true (default for
+## posted ones) makes him investigate noises within "hear" tiles and half-seen intruders.
 ## Wall-mounted parts (keys, keypads, vents, buttons) set into a wall line become
 ## part of the wall and are used from the open side.## Guards walk back and forth along "path" (tile coords) on a fixed timetable.
 ## Cameras sweep between "from" and "to" degrees (0 = east, 90 = south) and
@@ -97,6 +107,13 @@ static func all() -> Array:
 			"cameras": [
 				{"cell": [21, 7], "from": 140.0, "to": 260.0, "period": 6.0, "range": 5.0, "fov": 50.0},
 			],
+			"variants": {
+				"vault": [[19, 4], [17, 4], [20, 5]],
+				"cameras": [
+					[{"cell": [21, 7], "from": 140.0, "to": 260.0, "period": 6.0, "range": 5.0, "fov": 50.0}],
+					[{"cell": [15, 7], "from": -80.0, "to": 40.0, "period": 5.0, "range": 5.0, "fov": 50.0}],
+				],
+			},
 		},
 		{
 			"name": "2. Over the Gap",
@@ -140,15 +157,22 @@ static func all() -> Array:
 				{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0},
 			],
 			"cameras": [],
+			"variants": {
+				"vault": [[28, 14], [27, 13], [29, 15]],
+				"guards": [
+					[{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0}],
+					[{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0, "offset": 5.0}],
+				],
+			},
 		},
 		{
 			"name": "3. Eyes Everywhere",
-			"hint": "Intel: the curator wired every gadget to its own switch, and he likes them colour-matched.\nThe night guard walks the same line every night. He catches echoes too, and a cuffed friend waits for a hand.\nStay out of the light.",
+			"hint": "Intel: the curator wired every gadget to its own switch, and he likes them colour-matched.\nThe night guard walks the same line every night, and he comes running at footsteps. He catches echoes too.\nStay out of the light.",
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "museum",
 			"signs": ["PLEASE DO NOT TOUCH", "MODERN ART (?)", "GIFT SHOP ->", "NO FLASH PHOTOGRAPHY", "PRICELESS. PROBABLY.", "QUIET PLEASE"],
 			"loop_seconds": 45,
-			"police_seconds": 19.5,
+			"police_seconds": 21.5,
 			"max_loops": 8,
 			"par": 2,
 			"par_solo": 3,
@@ -180,12 +204,21 @@ static func all() -> Array:
 				"t": {"type": "plate", "ch": 5, "crew": [3, 4]},
 				"u": {"type": "plate", "ch": 6, "crew": [4, 4]},
 			},
+			# the night guard is a smart one: he hears running within 3 tiles and walks over to look
 			"guards": [
-				{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0},
+				{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0, "smart": true, "hear": 3.0},
 			],
 			"cameras": [
 				{"cell": [30, 7], "from": 150.0, "to": 210.0, "period": 5.0, "range": 7.0, "fov": 40.0, "ch": 2},
 			],
+			"variants": {
+				"vault": [[24, 3], [23, 3], [25, 3]],
+				"guards": [[{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0, "smart": true, "hear": 3.0}], [{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0, "smart": true, "hear": 3.0, "offset": 2.0}]],
+				"cameras": [
+					[{"cell": [30, 7], "from": 150.0, "to": 210.0, "period": 5.0, "range": 7.0, "fov": 40.0, "ch": 2}],
+					[{"cell": [30, 9], "from": 170.0, "to": 230.0, "period": 4.0, "range": 7.0, "fov": 40.0, "ch": 2}],
+				],
+			},
 		},
 		{
 			"name": "4. The Harbour Exchange",
@@ -211,20 +244,20 @@ static func all() -> Array:
 				"#...........##.............##......................#",
 				"#...........########.###############################",
 				"#...........##.....................#################",
-				"#...........##.....................#n..............#",
+				"#...........##.....................#...............#",
 				"#..................................#...............#",
 				"#...........##.....................k...............#",
 				"#...........##.....................#...............#",
 				"#X..........##.....................d...............#",
 				"#...........##......c..............#...............#",
 				"#...........##.....................#...............#",
-				"#...........##.....................###y####e####y###",
+				"#...........##.....................###y####e##n#y###",
 				"#..................................#..............C#",
 				"#...........##.....................#...............#",
 				"######.#######.....................#...............#",
-				"#...........############.#############v######g######",
+				"#...........############.#############v######.######",
 				"#...........##.....................#.....#.........#",
-				"#...........##.....................#.....#...w.....#",
+				"#...........##.....................#...P.#...w.....#",
 				"#...........##.....................#.....#..wOw....#",
 				"#.............................c....#.....#...w.....#",
 				"#...........##.....................s..$..###########",
@@ -241,8 +274,8 @@ static func all() -> Array:
 				"d": {"type": "door", "ch": 1, "latch": true},
 				"y": {"type": "dualkey", "ch": 2, "window": 0.5},
 				"e": {"type": "door", "ch": 2, "latch": true},
-				"n": {"type": "lever", "ch": 4, "hold": true},
-				"g": {"type": "door", "ch": 4},
+				"n": {"type": "talk", "guard": 1, "patience": 16},
+				"P": {"type": "crate", "value": 800},
 				"O": {"type": "wheel_hub", "ch": 3, "spin_s": 5.0, "hands": {"1": 2, "2": 2, "3": 3, "4": 4}},
 				"w": {"type": "wheel_spoke"},
 				"v": {"type": "door", "ch": 3, "latch": true},
@@ -254,10 +287,27 @@ static func all() -> Array:
 			},
 			"guards": [
 				{"path": [[16, 15], [31, 15]], "speed": 1.4, "range": 4.0, "fov": 70.0},
+				# the wheel-room guard: posted in front of its doorway. Chat him up through the hatch above him.
+				{"post": [46, 19], "face": 90.0, "range": 8.0, "fov": 80.0, "smart": false},
 			],
 			"cameras": [
 				{"cell": [14, 9], "from": -10.0, "to": 80.0, "period": 5.0, "range": 7.0, "fov": 40.0},
 				{"cell": [50, 20], "from": 225.0, "to": 285.0, "period": 6.0, "range": 8.0, "fov": 45.0, "ch": 5, "crew": [3, 4]},
 			],
+			"variants": {
+				"vault": [[39, 26], [38, 24], [40, 27]],
+				"guards": [
+					[{"path": [[16, 15], [31, 15]], "speed": 1.4, "range": 4.0, "fov": 70.0},
+						{"post": [46, 19], "face": 90.0, "range": 8.0, "fov": 80.0, "smart": false}],
+					[{"path": [[16, 13], [31, 13]], "speed": 1.4, "range": 4.0, "fov": 70.0, "offset": 7.0},
+						{"post": [46, 19], "face": 90.0, "range": 8.0, "fov": 80.0, "smart": false}],
+				],
+				"cameras": [
+					[{"cell": [14, 9], "from": -10.0, "to": 80.0, "period": 5.0, "range": 7.0, "fov": 40.0},
+						{"cell": [50, 20], "from": 225.0, "to": 285.0, "period": 6.0, "range": 8.0, "fov": 45.0, "ch": 5, "crew": [3, 4]}],
+					[{"cell": [50, 4], "from": 150.0, "to": 210.0, "period": 5.0, "range": 7.0, "fov": 40.0},
+						{"cell": [50, 20], "from": 225.0, "to": 285.0, "period": 6.0, "range": 8.0, "fov": 45.0, "ch": 5, "crew": [3, 4]}],
+				],
+			},
 		},
 	]

@@ -36,6 +36,8 @@ const THEMES := {
 	},
 }
 
+const TALK_LINES := ["Weather, huh?", "Did you see the match?", "My cat does that too!", "Ha! No way.",
+	"...and then he said...", "Tell me about it."]
 const GUARD_LINES := ["Quiet night.", "Control, all clear.", "...", "Copy that.", "Did something move?",
 	"Two more hours.", "Checking the east wing.", "Radio check."]
 
@@ -1086,6 +1088,39 @@ func _make_guard() -> Dictionary:
 	return c
 
 
+## Guard body language on top of Cute.animate_guard (visual only): the walkie-talkie goes up
+## to the mouth on the radio, the head swings side to side while looking around, he leans in
+## while investigating, and bobs and gestures with the flashlight while chatting.
+func _guard_pose(n: Dictionary, g: Dictionary, st: int, delta: float) -> void:
+	var k := minf(1.0, delta * 10.0)
+	var head: Node3D = n["head"]
+	var pivot: Node3D = n["pivot"]
+	var lh: Node3D = n["lhand"]
+	var rh: Node3D = n["rhand"]
+	if g.get("radio_t", 0) > 0:
+		lh.position = lh.position.lerp(Vector3(-0.3, 1.32, -0.35), k)
+		head.rotation.z = 0.12
+	match st:
+		Level.G_LOOK:
+			head.rotation.y = sin(_t * 5.0) * 0.6
+			head.rotation.x = 0.08
+			rh.rotation.y = sin(_t * 2.5) * 0.5                 # flashlight sweep
+		Level.G_SUSPICIOUS:
+			head.rotation.z = 0.22                     # head tilt: "?"
+			pivot.rotation.x = lerpf(pivot.rotation.x, -0.08, k)
+		Level.G_INVESTIGATE:
+			pivot.rotation.x = lerpf(pivot.rotation.x, -0.14, k)   # leaning in, flashlight first
+			rh.position = rh.position.lerp(Vector3(0.45, 1.05, -0.4), k)
+		Level.G_TALK:
+			pivot.position.y = 0.03 * absf(sin(_t * 4.0))         # a chuckle bounce
+			head.rotation.z = sin(_t * 2.2) * 0.12
+			rh.position = rh.position.lerp(Vector3(0.5, 0.95 + 0.12 * sin(_t * 3.0), -0.3), k)
+		_:
+			pivot.rotation.x = lerpf(pivot.rotation.x, 0.0, k)
+			rh.rotation.y = lerpf(rh.rotation.y, 0.0, k)
+			rh.position = rh.position.lerp(Vector3(0.58, 0.85, -0.2), k)
+
+
 func _make_camera(c: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.position = p3(c["pos"], WALL_H - 0.4)
@@ -1279,14 +1314,31 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		n["root"].position = p3(prev.lerp(g["pos"], frac))
 		n["root"].rotation.y = lerp_angle(n["root"].rotation.y, yaw_of(g["dir"]), delta * 10.0)
 		var sus: float = g.get("sus", 0.0)
-		Cute.animate_guard(n, delta, _t, level.alarm, sus)
+		var st: int = g.get("state", Level.G_PATROL)
+		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK]
+		Cute.animate_guard(n, delta, _t, level.alarm, maxf(sus, 0.6 if curious else 0.0))
+		_guard_pose(n, g, st, delta)
 		n["spot"].spot_range = float(g["range"]) * S * 1.3
 		n["spot"].spot_angle = rad_to_deg(float(g["fov"]) / 2.0)
-		n["spot"].light_color = Color(1, 0.3, 0.25) if level.alarm else Color(1.0, 0.93, 0.75).lerp(Color(1, 0.6, 0.3), sus)
-		_set_alert_sign(n["sign"], sus, level.alarm)
+		n["spot"].light_color = Color(1, 0.3, 0.25) if level.alarm else Color(1.0, 0.93, 0.75).lerp(Color(1, 0.6, 0.3), maxf(sus, 0.35 if curious else 0.0))
+		_set_alert_sign(n["sign"], maxf(sus, 0.25 if curious else 0.0), level.alarm)
+		if st == Level.G_TALK and not level.alarm:
+			n["sign"].text = ""
 		var line := ""
 		if level.alarm:
 			line = "HEY!!"
+		elif g.get("radio_t", 0) > 0:
+			line = "Control, I've got one in cuffs!"
+		elif st == Level.G_TALK:
+			line = TALK_LINES[int((_t + i * 2.0) / 2.6) % TALK_LINES.size()]
+		elif st == Level.G_SUSPICIOUS:
+			line = "Hm? What was that?"
+		elif st == Level.G_INVESTIGATE:
+			line = "Hello...?"
+		elif st == Level.G_LOOK:
+			line = "Anybody there?"
+		elif st == Level.G_RETURN:
+			line = "Must be the pipes."
 		elif sus > 0.0:
 			line = "Huh?"
 		elif fmod(_t + i * 3.0, 7.0) < 2.2:
@@ -1404,7 +1456,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		_hold_ring(a, node)
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
 		Cute.animate_thief(c, delta, _t, a.walking and playing, a.alert or a.cuffed, loot,
-			a.held != null and not loot, a.cuffed, a == focus_actor)
+			(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
 		c["alert"].visible = a.alert or a.cuffed
 		c["alert"].text = "HELP" if a.cuffed else "!"
 		c["alert"].font_size = 40 if a.cuffed else 80
@@ -1521,13 +1573,35 @@ func _update_pings(pings: Array) -> void:
 			root.position = p3(p["pos"], 0)
 			_pings_root.add_child(root)
 			var col: Color = p["color"]
+			var kind: int = p.get("kind", Actor.PING_GO)
+			var kcol: Color = [col, Gfx.DANGER, Gfx.GOLD][kind]
 			_add(Cute.cyl(0.03, 2.2), _glow(col, 4.0), root, Vector3(0, 1.1, 0))
-			var r := _add(Cute.torus(0.9, 1.0), _glow(col, 3.0), root, Vector3(0, 0.05, 0))
+			var r := _add(Cute.torus(0.9, 1.0), _glow(kcol, 3.0), root, Vector3(0, 0.05, 0))
 			r.name = "ring"
-			_label("!  " + String(p["tag"]), 46, col, root, Vector3(0, 2.5, 0))
+			# go here: a floating arrow down; danger: a red warning diamond; wait: an amber pause
+			var icon := Node3D.new()
+			icon.name = "icon"
+			icon.position = Vector3(0, 2.6, 0)
+			icon.scale = Vector3.ONE * 2.2
+			root.add_child(icon)
+			match kind:
+				Actor.PING_GO:
+					var cone := _add(Cute.cyl(0.0, 0.4, 0.22), _glow(kcol, 3.0), icon, Vector3(0, 0, 0))
+					cone.rotation.x = PI
+				Actor.PING_DANGER:
+					var dia := _add(_box(Vector3(0.36, 0.36, 0.06)), _glow(kcol, 3.5), icon, Vector3.ZERO)
+					dia.rotation.z = PI / 4
+				Actor.PING_WAIT:
+					for x in [-0.09, 0.09]:
+						_add(_box(Vector3(0.1, 0.36, 0.06)), _glow(kcol, 3.5), icon, Vector3(x, 0, 0))
+			var words: String = ["GO", "DANGER", "WAIT"][kind]
+			_label("%s  %s" % [words, String(p["tag"])], 40, kcol.lerp(Color.WHITE, 0.15), root, Vector3(0, 3.1, 0))
 	for c in _pings_root.get_children():
 		var r: Node3D = c.get_node("ring")
 		r.scale = Vector3.ONE * (0.3 + fmod(_t * 1.5, 1.0) * 1.2)
+		var ic: Node3D = c.get_node("icon")
+		ic.rotation.y = _t * 2.0
+		ic.position.y = 2.6 + sin(_t * 4.0) * 0.12
 
 
 func rebuild_paths(recordings: Array) -> void:
@@ -2043,6 +2117,65 @@ func _build_coop() -> void:
 				lt.light_energy = 0.0)
 		_hint(self, c3(dm["cell"], 1.6), ch_col.lerp(Color.WHITE, 0.3), func():
 			return "TRIPPED" if dd["tripped"] else ("KEEP IT HELD: SWAP ON" if dd["armed"] else "STAND HERE (DEAD-MAN)"))
+	_build_phase2()
+
+
+## Small Talk hatches (a service window with a counter and a bell) and heavy crates.
+func _build_phase2() -> void:
+	var lv := level
+	var wood := Cute.toon(Color(0.62, 0.42, 0.24), Color(0.5, 0.33, 0.18), 6.0, 0.35)
+	var trim := Cute.toon(Color(0.93, 0.9, 0.84), Color.WHITE, 0.0, 0.5)
+	var brass := Cute.toon(Color(0.95, 0.75, 0.32), Color.WHITE, 0.0, 0.95)
+	for tk in level.talks:
+		var bubbles: Array = []
+		for n in _face_nodes(tk["cell"]):
+			# the window: a cream frame round a dark pane, a counter ledge, a desk bell, a plaque
+			_add(_box(Vector3(1.3, 0.08, 0.12)), trim, n, Vector3(0, 1.62, 0.04))
+			_add(_box(Vector3(1.3, 0.08, 0.12)), trim, n, Vector3(0, 0.98, 0.04))
+			for x in [-0.61, 0.61]:
+				_add(_box(Vector3(0.08, 0.7, 0.12)), trim, n, Vector3(x, 1.3, 0.04))
+			_add(_box(Vector3(1.16, 0.56, 0.02)), Cute.toon(Color(0.16, 0.22, 0.3), Color.WHITE, 0.0, 0.95), n, Vector3(0, 1.3, -0.02))
+			_add(_box(Vector3(1.4, 0.06, 0.42)), wood, n, Vector3(0, 0.95, 0.2))
+			_add(Cute.sphere(0.07), brass, n, Vector3(0.38, 1.02, 0.25)).scale = Vector3(1, 0.6, 1)
+			var pl := _label("INFO", 30, Color(0.95, 0.85, 0.5), n, Vector3(0, 1.75, 0.08), false)
+			pl.pixel_size = 0.004
+			var b := _label("", 30, Color(0.98, 0.98, 1.0), n, Vector3(0, 1.95, 0.3))
+			bubbles.append(b)
+		var t: Dictionary = tk
+		_coop.append(func(_delta):
+			var g: Dictionary = lv.guards[t["guard"]] if t["guard"] < lv.guards.size() else {}
+			var talking: bool = not g.is_empty() and g["state"] == Level.G_TALK
+			for b in bubbles:   # the guard does the talking; the hatch only says when he's had enough
+				b.visible = not talking and not g.is_empty() and g["bored"]
+				b.text = "BACK TO WORK"
+				b.modulate = Color(0.75, 0.78, 0.85))
+		_hint(self, c3(tk["cell"], 2.3), Color(0.95, 0.85, 0.5), func(): return "CHAT UP THE GUARD [hold E]")
+	for cr in level.crates:
+		var root := Node3D.new()
+		add_child(root)
+		var body := Node3D.new()
+		root.add_child(body)
+		_add(_box(Vector3(1.15, 0.85, 0.95)), wood, body, Vector3(0, 0.425, 0))
+		for y in [0.12, 0.73]:
+			_add(_box(Vector3(1.19, 0.08, 0.99)), Cute.toon(Color(0.45, 0.3, 0.17), Color.WHITE, 0.0, 0.3), body, Vector3(0, y, 0))
+		for x in [-0.56, 0.56]:
+			_add(_box(Vector3(0.06, 0.12, 0.3)), Cute.toon(Color(0.2, 0.2, 0.22), Color.WHITE, 0.0, 0.7), body, Vector3(x, 0.55, 0))
+		var tag := _label("FRAGILE", 34, Color(0.85, 0.2, 0.15), body, Vector3(0, 0.45, 0.48), false)
+		tag.pixel_size = 0.004
+		if int(cr["value"]) > 0:
+			var v := _label("$%d" % cr["value"], 34, Gfx.GOLD, body, Vector3(0, 0.45, -0.48), false)
+			v.pixel_size = 0.004
+			v.rotation.y = PI
+		var c: Dictionary = cr
+		_fogables.append([root, func(): return Level.cell_of(c["pos"])])
+		_coop.append(func(delta):
+			root.visible = not c["gone"]
+			var up: bool = c["ca"] != null
+			root.position = root.position.lerp(p3(c["pos"], 0.32 if up else 0.0), minf(1.0, delta * 20.0))
+			if up:
+				var d: Vector2 = c["cb"].position - c["ca"].position
+				root.rotation.y = lerp_angle(root.rotation.y, yaw_of(d.orthogonal()), delta * 10.0)
+			body.rotation.z = sin(_t * 9.0) * 0.03 if up else 0.0)
 
 
 ## The monitor's prop: a grey steel security desk, a bright screen with a scan-line
