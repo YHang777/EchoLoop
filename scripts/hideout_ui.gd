@@ -1,19 +1,32 @@
 extends Control
-## The hideout between heists, as a tabbed menu (MVP of docs/PROGRESSION.md 2):
-##   CONTRACTS (pick a heist, Heat)  ARMORY (buy gadgets, build loadouts)
-##   WORKSHOP (tools)  ECHO LAB (echo-tech)  FENCE (sell, the Cleaner, recent jobs)
+## The hideout between heists, as a tabbed menu (docs/PROGRESSION.md 2):
+##   CONTRACTS (pick a heist, Heat)  INTEL (per-contract tablet intel, Crew Fund)
+##   ARMORY (buy gadgets, build loadouts)  WORKSHOP (tools)  ECHO LAB (echo-tech)
+##   CREW (your perks: one point per Crew Rank)  WARDROBE (your look, Personal Cut)
+##   FENCE (sell, the Cleaner, recent jobs)
 ## Keyboard: Q / E tabs, W A S D move, ENTER use, ESC back. Mouse: hover + click.
 ## Drawn in code with the same look as the HUD (gfx.gd).
 
 const W := 1152.0
 const H := 648.0
-const TABS := ["CONTRACTS", "ARMORY", "WORKSHOP", "ECHO LAB", "FENCE"]
+const TABS := ["CONTRACTS", "INTEL", "ARMORY", "WORKSHOP", "ECHO LAB", "CREW", "WARDROBE", "FENCE"]
+const T_CONTRACTS := 0
+const T_INTEL := 1
+const T_ARMORY := 2
+const T_WORKSHOP := 3
+const T_LAB := 4
+const T_CREW := 5
+const T_WARDROBE := 6
+const T_FENCE := 7
+const Lounge := preload("res://scripts/hideout_lounge.gd")
 const TOP := 132.0            # content area
 const BOTTOM := 598.0
 
 var prog                       # Progression
 var tab := 0
-var sel := [0, 0, 0, 0, 0]
+var sel := [0, 0, 0, 0, 0, 0, 0, 0]
+var intel_level := 0           # INTEL: which contract the intel is for
+var lounge                     # INTEL / CREW / WARDROBE drawing + the wardrobe's 3D preview (hideout_lounge.gd)
 var seat := 0                  # Armory: whose loadout
 var _t0 := 0.0
 var _toast := ""
@@ -28,6 +41,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	lounge = Lounge.new()
+	lounge.ui = self
+	add_child(lounge)
 
 
 func open(t := -1) -> void:
@@ -39,6 +55,8 @@ func open(t := -1) -> void:
 	var crew := _crew_seats()
 	seat = crew[0] if not crew.has(seat) else seat
 	_code_at_open = prog.local_code(_crew_seats().size())
+	intel_level = clampi(prog.game.level_index if prog.game.state_name() in ["BRIEFING", "WON", "FAILED", "OUT_OF_TURNS"]
+		else prog.game.hud.title_sel, 0, prog.game.levels.size() - 1)
 
 
 ## Closing from a fresh briefing applies a changed loadout by reloading the heist.
@@ -47,6 +65,7 @@ func close() -> void:
 	var g = prog.game
 	if g.state_name() == "BRIEFING" and g.recordings.is_empty() and prog.is_boss() \
 			and prog.local_code(_crew_seats().size()) != _code_at_open:
+		prog._sync_intel(g.level_index)
 		g.net.request("loadout", prog.local_code(_crew_seats().size()))
 		g.net.request("level", g.level_arg(g.level_index))
 
@@ -89,25 +108,27 @@ func entries(t: int) -> Array:
 			for i in prog.game.levels.size():
 				out.append({"kind": "contract", "level": i})
 			return out
-		1:
+		T_ARMORY:
 			var out: Array = []
 			for it in _on_sale(Progression.items_in("gadget") + Progression.items_in("consumable")):
 				out.append({"kind": "buy", "id": it["id"]})
 			for k in ["seat", "tool0", "tool1", "smoke", "wedge", "echo", "cell"]:
 				out.append({"kind": k})
 			return out
-		2:
+		T_WORKSHOP:
 			var out: Array = []
 			for it in _on_sale(Progression.items_in("tool")):
 				out.append({"kind": "buy", "id": it["id"]})
 			out.append({"kind": "tier"})
 			return out
-		3:
+		T_LAB:
 			var out: Array = []
 			for it in _on_sale(Progression.items_in("echo")):
 				out.append({"kind": "buy", "id": it["id"]})
 			return out
-		4:
+		T_INTEL, T_CREW, T_WARDROBE:
+			return lounge.entries(t)
+		T_FENCE:
 			var out: Array = []
 			for it in Progression.CATALOG:
 				var id: String = it["id"]
@@ -119,12 +140,14 @@ func entries(t: int) -> Array:
 
 
 func _cols(t: int) -> int:
-	return {0: prog.game.levels.size(), 2: 5, 3: 5}.get(t, 1)
+	return {T_CONTRACTS: prog.game.levels.size(), T_WORKSHOP: 5, T_LAB: 5, T_CREW: 2}.get(t, 1)
 
 
 # ---------------------------------------------------------------- input
 
 func handle(event: InputEvent) -> void:
+	if tab in [T_INTEL, T_WARDROBE] and lounge.handle(event):
+		return
 	var es := entries(tab)
 	sel[tab] = clampi(sel[tab], 0, maxi(es.size() - 1, 0))
 	if event is InputEventMouseMotion:
@@ -142,7 +165,7 @@ func handle(event: InputEvent) -> void:
 			if (h[0] as Rect2).has_point(p):
 				sel[tab] = h[1]
 				var e: Dictionary = es[h[1]]
-				if e["kind"] in ["seat", "tool0", "tool1", "smoke", "wedge", "echo"]:
+				if e["kind"] in ["seat", "tool0", "tool1", "smoke", "wedge", "echo", "icontract"]:
 					_change(e, -1 if p.x < (h[0] as Rect2).get_center().x else 1)
 				else:
 					_activate(e)
@@ -166,7 +189,7 @@ func handle(event: InputEvent) -> void:
 			_set_tab(posmod(tab - 1, TABS.size()))
 		KEY_E, KEY_TAB, KEY_PAGEDOWN:
 			_set_tab(posmod(tab + 1, TABS.size()))
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
 			_set_tab(k - KEY_1)
 		KEY_W, KEY_UP:
 			sel[tab] = posmod(sel[tab] - cols, n) if cols > 1 else posmod(sel[tab] - 1, n)
@@ -217,7 +240,7 @@ func _activate(e: Dictionary) -> void:
 			prog.start_contract(e["level"])
 		"buy":
 			var id: String = e["id"]
-			if tab == 3 and prog.owned.has(id):
+			if tab == T_LAB and prog.owned.has(id):
 				if prog.loadout_locked():
 					toast("Echo-tech is locked in mid-heist.", true)
 					return
@@ -261,12 +284,17 @@ func _activate(e: Dictionary) -> void:
 				toast("The Cleaner did their job. Heat -1.")
 		"cell":
 			_change(e, 1)
+		"intel", "perk", "respec", "look", "wcat", "icontract":
+			lounge.activate(e)
 		_:
 			_change(e, 1)
 
 
 func _change(e: Dictionary, dir: int) -> void:
 	var k: String = e["kind"]
+	if k == "icontract":
+		intel_level = posmod(intel_level + dir, prog.game.levels.size())
+		return
 	if k == "seat":
 		var crew := _crew_seats()
 		seat = crew[posmod(crew.find(seat) + dir, crew.size())]
@@ -319,11 +347,14 @@ func _draw() -> void:
 	sel[tab] = clampi(sel[tab], 0, maxi(es.size() - 1, 0))
 	draw_set_transform(Vector2(0, (1.0 - a) * 8.0))
 	match tab:
-		0: _draw_contracts(es)
-		1: _draw_armory(es)
-		2: _draw_grid_shop(es, "tool")
-		3: _draw_grid_shop(es, "echo")
-		4: _draw_fence(es)
+		T_CONTRACTS: _draw_contracts(es)
+		T_INTEL: lounge.draw_intel(es)
+		T_ARMORY: _draw_armory(es)
+		T_WORKSHOP: _draw_grid_shop(es, "tool")
+		T_LAB: _draw_grid_shop(es, "echo")
+		T_CREW: lounge.draw_crew(es)
+		T_WARDROBE: lounge.draw_wardrobe(es)
+		T_FENCE: _draw_fence(es)
 	draw_set_transform(Vector2.ZERO)
 	_draw_footer()
 
@@ -394,14 +425,14 @@ func _draw_tabs() -> void:
 		var w := Gfx.text_w(Gfx.heading(), label, 15)
 		var r := Rect2(x - 10, y - 22, w + 20, 34)
 		_tab_hits.append(r)
-		var locked: bool = i == 3 and prog.rank() < Progression.LAB_RANK
+		var locked: bool = i == T_LAB and prog.rank() < Progression.LAB_RANK
 		if on:
 			draw_rect(Rect2(x - 10, y + 10, w + 20, 2), Gfx.GOLD)
 		draw_string(Gfx.heading(), Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
 			Gfx.TEXT if on else Color(Gfx.TEXT_DIM, 0.55 if locked else 0.9))
 		if locked:
 			_lock_glyph(Vector2(x + w + 9, y - 4), 7, Color(Gfx.TEXT_DIM, 0.6))
-		x += w + 40
+		x += w + 30
 	Gfx.key_hint(self, Vector2(x - 8, y), "E", "", 11, 0.7)
 	draw_rect(Rect2(0, y + 12, W, 1), Color(1, 1, 1, 0.07))
 
@@ -430,9 +461,18 @@ func _enter_label() -> String:
 	match e["kind"]:
 		"contract": return "start contract"
 		"buy":
-			if tab == 3 and prog.owned.has(e["id"]):
+			if tab == T_LAB and prog.owned.has(e["id"]):
 				return "slot / unslot"
 			return "buy"
+		"intel": return "buy intel"
+		"icontract": return "next contract"
+		"perk": return "switch on / off"
+		"respec": return "respec (free)"
+		"wcat": return "browse"
+		"look":
+			if prog.is_equipped(e["id"]):
+				return "worn"
+			return "wear" if prog.owns_cosmetic(e["id"]) else "buy and wear"
 		"tier": return "upgrade"
 		"sell": return "sell one"
 		"cleaner": return "pay the Cleaner"
@@ -508,6 +548,9 @@ func _draw_contracts(es: Array) -> void:
 		var clears := int(prog.clears.get(str(i), 0))
 		draw_string(Gfx.font(), Vector2(x + 56, y + 8), ("cleared ×%d" % clears) if clears > 0 else "not cleared yet",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+		var ni: int = prog.intel_for(i).size()
+		if ni > 0:
+			Gfx.pill(self, Vector2(r.end.x - 52, y + 4), "INTEL ×%d" % ni, 10, Color(Gfx.GOOD, 0.14), Gfx.GOOD, 7)
 		y += 34
 		var sec := "%d guard%s" % [lv.get("guards", []).size(), "" if lv.get("guards", []).size() == 1 else "s"]
 		sec += "  ·  %d camera%s" % [lv.get("cameras", []).size(), "" if lv.get("cameras", []).size() == 1 else "s"]

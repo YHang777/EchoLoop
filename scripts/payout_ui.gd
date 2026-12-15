@@ -79,6 +79,12 @@ func _draw() -> void:
 		_draw_lost(p, r, x0, x1, cx)
 	_draw_footer(p, r, x0, x1)
 	var ky := r.end.y - 18
+	# what the Personal Cut can buy now (the wardrobe is one ENTER away)
+	var looks: int = prog.affordable_looks()
+	var nudge := "Personal Cut %s" % Progression.money(prog.personal)
+	if looks > 0:
+		nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]
+	Gfx.text_c(self, Gfx.font(), Vector2(cx, ky - 22), nudge, 11, Color(Gfx.GHOST_TINT, 0.85 * a))
 	var keys: Array = [["ENTER", "to the hideout"], ["ESC", "close"]]
 	var total := 0.0
 	for k in keys:
