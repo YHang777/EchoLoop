@@ -1361,10 +1361,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		s["led"].material_override.emission = Gfx.DANGER if it["locked"] else Gfx.GOOD
 	if level.alarm:
 		_alarm_light.light_color = Gfx.DANGER
-		_alarm_light.light_energy = 2.0 + 2.0 * sin(_t * 12.0)
+		_alarm_light.light_energy = (2.4 + 0.5 * sin(_t * 1.6)) if Gfx.calm_fx else 2.0 + 2.0 * sin(_t * 12.0)
 	elif level.police_ticks > 0:
 		# police on the way: red / blue
-		var red := fmod(_t, 0.6) < 0.3
+		var red := fmod(_t, 0.6) < 0.3 or Gfx.calm_fx    # reduce flashing: a steady red
 		_alarm_light.light_color = Color(1, 0.15, 0.15) if red else Color(0.2, 0.35, 1.0)
 		_alarm_light.light_energy = 2.2
 	else:
@@ -1534,11 +1534,11 @@ func _update_fans() -> void:
 	for g in level.guards:
 		var sus: float = g.get("sus", 0.0)
 		cones.append([g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
-			Color(1, 0.85, 0.3).lerp(Color(1, 0.15, 0.1), maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15])
+			Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15])
 	for c in level.cams:
 		if c["on"]:
 			cones.append([c["pos"], c["angle"], c["fov"], c["range"],
-				Color(1, 0.9, 0.35).lerp(Color(1, 0.15, 0.1), c.get("sus", 0.0)), 0.18])
+				Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, c.get("sus", 0.0)), 0.18])
 	if cones.is_empty():
 		return
 	_fan_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fan_mat)

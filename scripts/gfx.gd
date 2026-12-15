@@ -9,10 +9,15 @@ const PANEL_EDGE := Color(1, 1, 1, 0.09)
 const TEXT := Color(0.93, 0.94, 0.95)
 const TEXT_DIM := Color(0.62, 0.65, 0.7)
 const GOLD := Color(0.96, 0.74, 0.32)      # accent: amber
-const DANGER := Color(0.94, 0.3, 0.3)
-const GOOD := Color(0.38, 0.86, 0.6)
-const PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3),
+# Team / danger / good colours are variables: the colour-blind palette (settings.gd)
+# swaps them on this PC only. Render-only: the simulation never reads them.
+static var DANGER := Color(0.94, 0.3, 0.3)
+static var GOOD := Color(0.38, 0.86, 0.6)
+static var PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3),
 	"C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)}
+static var CONE_CALM := Color(1, 0.85, 0.3)      # guard / camera vision cone: calm .. alert
+static var CONE_ALERT := Color(1, 0.15, 0.1)
+static var calm_fx := false                      # "Reduce flashing": alarm / police lights pulse slowly
 const SEATS := ["A", "B", "C", "D"]          # seat 0 = host
 ## Colour-blind friendly marker per player: A circle, B triangle, C square, D diamond.
 const SHAPE := {"A": "circle", "B": "triangle", "C": "square", "D": "diamond"}

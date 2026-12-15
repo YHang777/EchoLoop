@@ -1222,6 +1222,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if game.settings_open or game.typing_ip or game.pause_open or not game.confirm.is_empty():
 		return
+	# gadgets: rebindable actions (Settings > Controls), sent as input bits
+	if game.state_name() == "PLAYING" and game.lockpick == null and not game.keypad_open:
+		for i in 2:
+			if event.is_action_pressed("p1_gadget%d" % (i + 1)):
+				game._pending_bits |= Gear.SMOKE if i == 0 else Gear.WEDGE
+				get_viewport().set_input_as_handled()
+				return
 	var k := -1
 	if event is InputEventKey and event.pressed and not event.echo:
 		k = event.physical_keycode
@@ -1232,9 +1239,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var st: String = game.state_name()
 	match st:
 		"PLAYING":
-			if game.lockpick == null and (k == KEY_1 or k == KEY_2):
-				game._pending_bits |= Gear.SMOKE if k == KEY_1 else Gear.WEDGE
-				get_viewport().set_input_as_handled()
+			pass
 		"TITLE", "BRIEFING", "WON", "FAILED", "OUT_OF_TURNS":
 			if k == KEY_H:
 				open_hideout(0 if st != "BRIEFING" else -1)

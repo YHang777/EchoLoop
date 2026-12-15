@@ -41,11 +41,10 @@ var views: Array = []          # PlayerView per seat A-D (only the local one ren
 var sfx: Sfx
 var third_person := false
 var mouse_sens := 0.0025       # radians per mouse count at sensitivity 1.0
-var look_sens := 1.0           # settings (persisted in SAVE_PATH [settings])
+var look_sens := 1.0           # mirrored from settings.gd (user://settings.cfg); client-side only
 var invert_y := false
 var fov := 72.0                # first person (vertical degrees); third person uses fov - 6
-var settings_open := false
-var settings_sel := 0
+var settings_open := false     # the Settings menu (settings_ui.gd) is up over the game
 var pause_open := false        # Esc menu (local; online it never pauses the simulation)
 var pause_sel := 0
 var confirm := {}              # an open "are you sure?" prompt: {"title", "body", "yes", "do": Callable}
@@ -117,10 +116,10 @@ func _ready() -> void:
 	if not test_mode:
 		_save.load(SAVE_PATH)
 		join_ip = String(_save.get_value("settings", "join_ip", "127.0.0.1"))
-		look_sens = float(_save.get_value("settings", "sensitivity", 1.0))
-		invert_y = bool(_save.get_value("settings", "invert_y", false))
-		fov = float(_save.get_value("settings", "fov", 68.0))
-		guided_labels = bool(_save.get_value("settings", "guided_labels", false))
+	var gs := GameSettings.inst()      # settings hook: look, FOV, assists (never the simulation)
+	gs.game = self
+	gs.changed.connect(_apply_settings)
+	_apply_settings()
 	net = Net.new()
 	net.name = "Net"
 	net.game = self
@@ -242,26 +241,32 @@ func _make_view(i: int) -> PlayerView:
 	return v
 
 
+## The gameplay actions (p1_*) live in the InputMap, rebindable in Settings > Controls.
 func _setup_input() -> void:
-	var keys := {
-		"p1_up": [KEY_W, KEY_UP], "p1_down": [KEY_S, KEY_DOWN], "p1_left": [KEY_A, KEY_LEFT], "p1_right": [KEY_D, KEY_RIGHT],
-		"p1_use": [KEY_E], "p1_throw": [KEY_F], "p1_ping": [KEY_Q], "p1_sprint": [KEY_SHIFT], "p1_tablet": [KEY_TAB],
-	}
-	var pad := {"p1_use": JOY_BUTTON_A, "p1_throw": JOY_BUTTON_X, "p1_ping": JOY_BUTTON_Y, "p1_sprint": JOY_BUTTON_LEFT_STICK,
-		"p1_tablet": JOY_BUTTON_BACK}
-	for act in keys:
-		if InputMap.has_action(act):
-			continue
-		InputMap.add_action(act)
-		for k in keys[act]:
-			var ev := InputEventKey.new()
-			ev.physical_keycode = k
-			InputMap.action_add_event(act, ev)
-		if pad.has(act):
-			var jb := InputEventJoypadButton.new()
-			jb.button_index = pad[act]
-			jb.device = -1
-			InputMap.action_add_event(act, jb)
+	GameSettings.inst().apply_bindings()
+
+
+## Settings hook: copies the client-side settings the game reads (look, FOV, assists).
+func _apply_settings(key := "") -> void:
+	var gs := GameSettings.inst()
+	look_sens = gs.get_f("mouse_sens")
+	invert_y = gs.get_b("mouse_invert")
+	fov = GameSettings.vertical_fov(gs.get_f("fov"))
+	guided_labels = gs.get_b("guided_labels")
+	if key == "" or key == "third_person":
+		third_person = gs.get_b("third_person")
+
+
+func _open_settings() -> void:
+	settings_open = true
+	tablet_up = false
+	GameSettings.inst().open_menu(func() -> void: settings_open = false)
+
+
+## Interface sounds (menus): played on the UI bus.
+func _play_ui(name: String, db := 0.0, pitch := 1.0) -> void:
+	if sfx:
+		sfx.play(name, db, pitch, "UI")
 
 
 # ---------------------------------------------------------------- level / loops
@@ -593,7 +598,11 @@ func _pad_stick(axis_x: JoyAxis, axis_y: JoyAxis) -> Vector2:
 	if pads.is_empty():
 		return Vector2.ZERO
 	var v := Vector2(Input.get_joy_axis(pads[0], axis_x), Input.get_joy_axis(pads[0], axis_y))
-	return v if v.length() > 0.25 else Vector2.ZERO
+	return v if v.length() > _deadzone() else Vector2.ZERO
+
+
+func _deadzone() -> float:
+	return GameSettings.inst().get_f("deadzone") / 100.0
 
 
 func _read_input(v: PlayerView) -> int:
@@ -607,7 +616,7 @@ func _read_input(v: PlayerView) -> int:
 		_ping_down = -1.0
 		ping_wheel = false
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # Esc menu up (online): stand still
-	tablet_up = Input.is_action_pressed("p1_tablet") and not keypad_open and lockpick == null
+	tablet_up = GameSettings.inst().held("p1_tablet") and not keypad_open and lockpick == null
 	if lockpick != null or keypad_open:
 		_ping_down = -1.0
 		ping_wheel = false
@@ -617,7 +626,7 @@ func _read_input(v: PlayerView) -> int:
 	var stick := _pad_stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 	if stick != Vector2.ZERO:
 		# analog: rescale past the dead zone, then quantise each axis to 4 levels (sim stays deterministic)
-		var m := clampf((stick.length() - 0.25) / 0.7, 0.0, 1.0)
+		var m := clampf((stick.length() - _deadzone()) / (0.95 - _deadzone()), 0.0, 1.0)
 		var s := stick.normalized() * m
 		fwd -= roundi(s.y * Actor.AXIS)
 		strafe += roundi(s.x * Actor.AXIS)
@@ -631,7 +640,7 @@ func _read_input(v: PlayerView) -> int:
 		keypad_open = true             # digits are typed on the overlay and sent as input bits
 		keypad_typed = ""
 		use = false
-	var sprint := Input.is_action_pressed("p1_sprint") or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5
+	var sprint := GameSettings.inst().held("p1_sprint")     # key or trigger (InputMap), hold or toggle
 	var f := Actor.encode_axes(fwd, strafe, yaw_q, use, Input.is_action_just_pressed("p1_throw"), false, sprint)
 	var pk := _ping_input()
 	if pk >= 0:
@@ -681,67 +690,16 @@ func _turn_input(delta: float) -> void:
 		if look != Vector2.ZERO:
 			ping_aim = look * 80.0      # the right stick points at a wedge instead of looking
 		return
-	v.yaw = wrapf(v.yaw + look.x * PAD_LOOK * look_sens * delta, -PI, PI)
-	v.pitch = _clamp_pitch(v.pitch - look.y * PAD_LOOK * 0.6 * look_sens * delta * (-1.0 if invert_y else 1.0))
+	var gs := GameSettings.inst()
+	var k := PAD_LOOK * gs.get_f("pad_sens") * delta
+	v.yaw = wrapf(v.yaw + look.x * k, -PI, PI)
+	v.pitch = _clamp_pitch(v.pitch - look.y * 0.6 * k * (-1.0 if gs.get_b("pad_invert") else 1.0))
 
 
 ## Third person can't look as far up/down (the camera would leave the room), and the
 ## angle itself is clamped so there is no dead zone when turning back.
 func _clamp_pitch(p: float) -> float:
 	return clampf(p, -1.1, 0.6) if third_person else clampf(p, -1.35, 1.35)
-
-
-# ---------------------------------------------------------------- settings
-
-const SETTINGS_ROWS := ["Look sensitivity", "Invert Y", "Field of view", "Guided labels", "Done"]
-
-
-func settings_value(i: int) -> String:
-	match i:
-		0: return "%.1fx" % look_sens
-		1: return "On" if invert_y else "Off"
-		2: return "%d°" % roundi(fov)
-		3: return "On" if guided_labels else "Off"
-	return ""
-
-
-func _settings_input(event: InputEvent) -> void:
-	var k := -1
-	if event is InputEventKey and event.pressed:
-		k = event.physical_keycode
-	elif event is InputEventJoypadButton and event.pressed:
-		k = {JOY_BUTTON_DPAD_UP: KEY_W, JOY_BUTTON_DPAD_DOWN: KEY_S, JOY_BUTTON_DPAD_LEFT: KEY_A,
-			JOY_BUTTON_DPAD_RIGHT: KEY_D, JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE}.get(event.button_index, -1)
-	if k < 0:
-		return
-	var dir := 0
-	match k:
-		KEY_W, KEY_UP: settings_sel = posmod(settings_sel - 1, SETTINGS_ROWS.size())
-		KEY_S, KEY_DOWN: settings_sel = posmod(settings_sel + 1, SETTINGS_ROWS.size())
-		KEY_A, KEY_LEFT: dir = -1
-		KEY_D, KEY_RIGHT: dir = 1
-		KEY_ESCAPE, KEY_O:
-			_close_settings()
-		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			if settings_sel == SETTINGS_ROWS.size() - 1:
-				_close_settings()
-			else:
-				dir = 1
-	if dir != 0:
-		match settings_sel:
-			0: look_sens = clampf(snappedf(look_sens + 0.1 * dir, 0.1), 0.2, 3.0)
-			1: invert_y = not invert_y
-			2: fov = clampf(fov + 2.0 * dir, 56.0, 90.0)
-			3: guided_labels = not guided_labels
-
-
-func _close_settings() -> void:
-	settings_open = false
-	_save.set_value("settings", "sensitivity", look_sens)
-	_save.set_value("settings", "invert_y", invert_y)
-	_save.set_value("settings", "fov", fov)
-	_save.set_value("settings", "guided_labels", guided_labels)
-	_write_save()
 
 
 ## Keypad overlay: 0-9 type a digit, Backspace clears, Esc / E closes. Each digit goes
@@ -762,8 +720,14 @@ func _keypad_key(k: int) -> void:
 	elif k == KEY_BACKSPACE:
 		_digit_queue.append(Actor.DIGIT_CLEAR)
 		keypad_typed = ""
-	elif k in [KEY_ESCAPE, KEY_E, KEY_TAB]:
+	elif k in [KEY_ESCAPE, KEY_E, KEY_TAB] or _keypad_close_action(k):
 		keypad_open = false
+
+
+func _keypad_close_action(k: int) -> bool:
+	var e := InputEventKey.new()
+	e.physical_keycode = k as Key
+	return InputMap.event_is_action(e, "p1_use") or InputMap.event_is_action(e, "p1_tablet")
 
 
 func _keypad_near() -> Dictionary:
@@ -1038,10 +1002,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		_confirm_input(event)
 		return
 	if settings_open:
-		_settings_input(event)
-		return
+		return      # the Settings menu takes its own input
 	if pause_open:
 		_pause_input(event)
+		return
+	# rebindable one-shot actions (Settings > Controls): "I'm done" and the camera view
+	if not typing_ip and not keypad_open and lockpick == null and event.is_action_pressed("p1_done") and state == State.PLAYING:
+		_pending_bits ^= Actor.END     # toggles "I'm done"; the loop ends when every live player is done
+		return
+	if not typing_ip and not keypad_open and event.is_action_pressed("p1_camera") and state not in [State.TITLE, State.LOBBY]:
+		third_person = not third_person
+		local_view().pitch = _clamp_pitch(local_view().pitch)
+		local_view().tp_dist = 0.6
 		return
 	if event is InputEventMouseButton and event.pressed and state == State.PLAYING:
 		if lockpick != null and event.button_index == MOUSE_BUTTON_LEFT:
@@ -1053,7 +1025,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# lock-picking puzzle: E / Space / gamepad A set a pin, Esc / gamepad B gives up
 	if lockpick != null and state == State.PLAYING and event.is_pressed() and not event.is_echo():
-		if event is InputEventKey and event.physical_keycode in [KEY_E, KEY_SPACE]:
+		if (event is InputEventKey and event.physical_keycode in [KEY_E, KEY_SPACE]) or event.is_action_pressed("p1_use"):
 			_lockpick_press()
 			return
 		if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A:
@@ -1112,13 +1084,14 @@ func _unhandled_input(event: InputEvent) -> void:
 						lobby_msg = ""
 						state = State.LOBBY
 					4:
-						settings_open = true
-						settings_sel = 0
+						_open_settings()
 					5:
 						play_intro()
 			return
 		State.LOBBY:
-			if k == KEY_ESCAPE:
+			if k == KEY_O:
+				_open_settings()
+			elif k == KEY_ESCAPE:
 				net.leave()
 				set_players(1)
 				state = State.TITLE
@@ -1137,8 +1110,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		State.BRIEFING:
 			if k == KEY_O:
-				settings_open = true
-				settings_sel = 0
+				_open_settings()
 				return
 			if k in CONFIRM_KEYS:
 				net.request("start")
@@ -1149,9 +1121,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k == KEY_BRACKETLEFT:
 				_switch_heist(posmod(level_index - 1, levels.size()))
 		State.PLAYING:
-			if k == KEY_ENTER or k == KEY_KP_ENTER:
-				_pending_bits ^= Actor.END     # toggles "I'm done"; the loop ends when every live player is done
-			elif k == KEY_ESCAPE:
+			if k == KEY_ESCAPE:
 				open_pause()
 				return
 		State.FAILED:
@@ -1165,11 +1135,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		State.OUT_OF_TURNS:
 			if k == KEY_BACKSPACE:
 				net.request("undo")
-	if k == KEY_V:
-		third_person = not third_person
-		local_view().pitch = _clamp_pitch(local_view().pitch)
-		local_view().tp_dist = 0.6
-	elif k == KEY_M and sfx:
+	if k == KEY_M and sfx:
 		sfx.toggle_mute()
 	if k == KEY_ESCAPE and state != State.PLAYING:
 		open_pause()
@@ -1194,8 +1160,8 @@ func _pad_key(b: int) -> int:
 		JOY_BUTTON_A: return -1 if in_loop else KEY_ENTER
 		JOY_BUTTON_B: return -1 if in_loop else KEY_ESCAPE
 		JOY_BUTTON_BACK: return -1 if in_loop else KEY_BACKSPACE
-		JOY_BUTTON_RIGHT_SHOULDER: return KEY_ENTER if in_loop else -1
-		JOY_BUTTON_RIGHT_STICK: return KEY_V
+		JOY_BUTTON_RIGHT_SHOULDER: return -1     # "I'm done" / camera: InputMap actions p1_done / p1_camera
+		JOY_BUTTON_RIGHT_STICK: return -1
 		JOY_BUTTON_DPAD_LEFT: return KEY_LEFT
 		JOY_BUTTON_DPAD_RIGHT: return KEY_RIGHT
 		JOY_BUTTON_DPAD_UP: return -1 if in_loop else KEY_UP
@@ -1228,6 +1194,7 @@ func open_pause() -> void:
 	pause_open = true
 	pause_sel = 0
 	tablet_up = false
+	GameSettings.inst().clear_toggles()
 
 
 func _pause_input(event: InputEvent) -> void:
@@ -1250,8 +1217,7 @@ func _pause_pick(id: String) -> void:
 		"resume":
 			pause_open = false
 		"settings":
-			settings_open = true
-			settings_sel = 0
+			_open_settings()
 		"restart":
 			ask_confirm("RESTART THIS LOOP?", ("The whole crew goes back to the briefing." if net.active
 				else "Back to the briefing.") + " This loop's moves are thrown away.", "restart",
@@ -1470,8 +1436,9 @@ func _update_bob(v: PlayerView, delta: float) -> void:
 
 func _fps_xform(v: PlayerView) -> Transform3D:
 	var p := heist.render_pos(v.actor)
-	var y := -cos(2.0 * v.bob) * 0.01 * v.bob_amp     # 2 cm peak to peak, trough at each footfall
-	var x := sin(v.bob) * 0.01 * v.bob_amp            # 1 cm side to side, once per stride
+	var amp := v.bob_amp if GameSettings.inst().get_b("head_bob") else 0.0
+	var y := -cos(2.0 * v.bob) * 0.01 * amp     # 2 cm peak to peak, trough at each footfall
+	var x := sin(v.bob) * 0.01 * amp            # 1 cm side to side, once per stride
 	var t := Transform3D()
 	t.basis = Basis.from_euler(Vector3(v.pitch, Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
 	t.origin = Heist3D.p3(p, Heist3D.EYE + y) + t.basis.x * x
@@ -1564,7 +1531,7 @@ func _update_cameras(delta: float) -> void:
 			v.cam_xform = v.cam_xform.interpolate_with(target, 1.0 - exp(-delta * smooth))
 			v.cam.global_transform = v.cam_xform
 		var since := now - fx_spotted_at
-		if since < 0.4:
+		if since < 0.4 and GameSettings.inst().get_b("camera_shake"):
 			var amp := 0.12 * (1.0 - since / 0.4)
 			v.cam.global_position += Vector3(randf_range(-amp, amp), randf_range(-amp, amp), randf_range(-amp, amp))
 		var mask := ALL_LAYERS

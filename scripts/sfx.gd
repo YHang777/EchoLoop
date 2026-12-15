@@ -13,19 +13,26 @@ var muted := false
 func _ready() -> void:
 	for i in 12:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		_players.append(p)
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = -13.0
+	_music.bus = "Music"
 	add_child(_music)
 	_build()
 
 
-func play(name: String, vol_db := 0.0, pitch := 1.0) -> void:
+## Audio buses (created by settings.gd): Music, SFX, UI, Voice (guard chatter and radio).
+const VOICE := ["huh", "chat", "radio"]
+
+
+func play(name: String, vol_db := 0.0, pitch := 1.0, bus := "") -> void:
 	if muted or not _streams.has(name):
 		return
 	for p in _players:
 		if not p.playing:
+			p.bus = bus if bus != "" else ("Voice" if name in VOICE else "SFX")
 			p.stream = _streams[name]
 			p.volume_db = vol_db
 			p.pitch_scale = pitch

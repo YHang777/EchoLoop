@@ -59,6 +59,12 @@ func _process(delta: float) -> void:
 	var st: String = game.state_name()
 	var animating: bool = Gfx.now() - game.fx_card_at < 0.4 or st == "TITLE" or st == "LOBBY" or settings_open() \
 		or game.get("pause_open") == true
+	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
+	var k: float = GameSettings.inst().hud_scale() if st == "PLAYING" and game.get("pause_open") != true else 1.0
+	if _slow.scale.x != k:
+		for c: Control in [_slow, _fast]:
+			c.pivot_offset = Vector2(W, H) / 2.0
+			c.scale = Vector2(k, k)
 	_slow_t -= delta
 	if _slow_t <= 0.0 or animating:
 		_slow_t = 1.0 / SLOW_HZ
@@ -84,7 +90,6 @@ func _draw_slow(t: float) -> void:
 	var st: String = game.state_name()
 	if st == "TITLE":
 		_draw_title(t)
-		_draw_settings(t)
 		return
 	if st == "LOBBY":
 		_draw_lobby(t)
@@ -109,7 +114,6 @@ func _draw_slow(t: float) -> void:
 		"OUT_OF_TURNS":
 			_draw_card(t, "OUT OF LOOPS", Gfx.DANGER, "The heist took too many loops.\nUndo a loop and try a tighter plan.",
 				[["BACKSPACE", "undo last loop"], ["R", "restart heist"], ["ESC", "menu"]])
-	_draw_settings(t)
 
 
 func _draw_fast(t: float) -> void:
@@ -132,7 +136,7 @@ func _draw_fast(t: float) -> void:
 		_draw_rewind(t)
 	var since: float = t - game.fx_spotted_at
 	if since < 0.5:
-		ci.draw_rect(Rect2(0, 0, W, H), Color(1, 0.1, 0.1, 0.25 * (1.0 - since / 0.5)))
+		ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(Gfx.DANGER, (0.08 if Gfx.calm_fx else 0.25) * (1.0 - since / 0.5)))
 	if st != "TITLE" and st != "LOBBY":
 		_draw_pause(t)
 	_draw_confirm(t)
@@ -463,7 +467,7 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 		return
 	var guided: bool = game.get("guided_labels") == true
 	var hold: bool = info.get("hold", false)
-	var key := "E" + (" hold" if hold else "")
+	var key := GameSettings.inst().hint("p1_use") + (" hold" if hold else "")
 	if guided:
 		var prompt: String = info["verb"]
 		var f := Gfx.font()
@@ -590,7 +594,8 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		Gfx.rrect(ci, cr, Color(0.06, 0.02, 0.03, 0.82), 4, Color(Gfx.DANGER, 0.7), 1)
 		Gfx.text_c(ci, Gfx.bold(), cr.get_center() + Vector2(0, -10), "CUFFED", 22, Gfx.DANGER)
 		Gfx.text_c(ci, Gfx.font(), cr.get_center() + Vector2(0, 14),
-			"A crewmate (or a ghost) must press E next to you.   ENTER  I'm done", 12, Gfx.TEXT)
+			"A crewmate (or a ghost) must press %s next to you.   %s  I'm done" % [GameSettings.inst().hint("p1_use"),
+				GameSettings.inst().hint("p1_done")], 12, Gfx.TEXT)
 	_draw_prompt(v, c)
 	# controls: only during the first loop, fading out after ~12 s
 	var show := _hints_k()
@@ -598,14 +603,18 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 	if show > 0.0:
 		Gfx.rrect(ci, bar, Color(0.03, 0.03, 0.04, 0.75 * show), 5, Color(1, 1, 1, 0.06 * show), 1)
 		var x := bar.position.x + 10
-		for k in CONTROL_KEYS:
+		for k in control_keys():
 			x += Gfx.key_hint(ci, Vector2(x, r.end.y - 56), k[0], k[1], 11, show)
 	if a.held != null:
 		_draw_carry_chip(v, a, bar)
 
 
-const CONTROL_KEYS := [["WASD", "move"], ["SHIFT", "sprint"], ["E", "use (hold)"], ["F", "throw / shove"], ["Q", "ping (hold: wheel)"],
-	["TAB", "tablet"], ["ENTER", "I'm done"], ["V", "camera"]]
+## The first-loop controls bar: follows the bindings (Settings > Controls) and the device in use.
+func control_keys() -> Array:
+	var gs := GameSettings.inst()
+	return [[gs.move_hint(), "move"], [gs.hint("p1_sprint"), "sprint"], [gs.hint("p1_use"), "use (hold)"],
+		[gs.hint("p1_throw"), "throw / shove"], [gs.hint("p1_ping"), "ping (hold: wheel)"], [gs.hint("p1_tablet"), "tablet"],
+		[gs.hint("p1_done"), "I'm done"], [gs.hint("p1_camera"), "camera"]]
 
 
 ## The first-loop controls bar above the timeline (empty once it has faded out).
@@ -613,7 +622,7 @@ func _controls_bar(r: Rect2) -> Rect2:
 	if _hints_k() <= 0.0:
 		return Rect2()
 	var total := 0.0
-	for k in CONTROL_KEYS:
+	for k in control_keys():
 		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 11) + 10.0, 20.0) + 14.0 + Gfx.text_w(Gfx.font(), k[1], 11)
 	return Rect2(r.get_center().x - total / 2.0 - 10, r.end.y - 72, total + 12, 24)
 
@@ -712,7 +721,7 @@ func _draw_police(t: float) -> void:
 	var left: int = game.level.police_ticks
 	if left <= 0:
 		return
-	var red := fmod(t, 0.8) < 0.4
+	var red := fmod(t, 0.8) < 0.4 or Gfx.calm_fx     # reduce flashing: steady red
 	var col := Color(0.95, 0.25, 0.25) if red else Color(0.3, 0.45, 1.0)
 	for i in 4:
 		var a := 0.08 * (1.0 - i / 4.0)
@@ -726,7 +735,7 @@ func _draw_police_eta(v: PlayerView, t: float) -> void:
 	var left: int = game.level.police_ticks
 	if left <= 0:
 		return
-	var red := fmod(t, 0.8) < 0.4
+	var red := fmod(t, 0.8) < 0.4 or Gfx.calm_fx
 	var col := Color(0.95, 0.25, 0.25) if red else Color(0.3, 0.45, 1.0)
 	var y := v.rect.position.y + (100.0 if game.net.active else 74.0)
 	var r := Rect2(v.rect.get_center().x + COMPASS_HALF + 16, y - 13, 112, 26)
@@ -1053,7 +1062,7 @@ func _draw_title(t: float) -> void:
 
 	var items := [["SOLO", "Team up with your own echoes"], ["HIDEOUT", "Contracts, intel, crew perks and your wardrobe"],
 		["HOST ONLINE", "Start a game and invite a friend"],
-		["JOIN ONLINE", "Join a friend's game by IP"], ["SETTINGS", "Look sensitivity, invert Y, field of view"],
+		["JOIN ONLINE", "Join a friend's game by IP"], ["SETTINGS", "Graphics, audio, controls and accessibility"],
 		["STORY", "Replay the intro: how the crew began"]]
 	var y := 378.0
 	var panel := Rect2(W / 2.0 - 246, y - 28, 492, items.size() * 28 + 20)
@@ -1072,30 +1081,7 @@ func _draw_title(t: float) -> void:
 	if game.title_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 584), game.title_msg, 13, Gfx.DANGER)
 	else:
-		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 584), "WASD + mouse  ·  SHIFT sprint  ·  E use  ·  F throw  ·  Q ping  ·  gamepad supported", 12,
+		var gs := GameSettings.inst()
+		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 584), "%s + %s  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping  ·  gamepad supported" % [
+			gs.move_hint(), gs.look_hint().to_lower(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping")], 12,
 			Color(Gfx.TEXT_DIM, 0.8))
-
-
-func _draw_settings(t: float) -> void:
-	if not settings_open():
-		return
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
-	var r := Rect2(W / 2.0 - 220, 190, 440, 250)
-	Gfx.rrect(ci, r, Color(0.035, 0.038, 0.045, 0.97), 6, Color(1, 1, 1, 0.1), 1)
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
-	ci.draw_string(Gfx.heading(), r.position + Vector2(24, 40), "SETTINGS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT)
-	for i in game.SETTINGS_ROWS.size():
-		var y: float = r.position.y + 78 + i * 38
-		var sel: bool = i == game.settings_sel
-		var row := Rect2(r.position.x + 12, y - 18, r.size.x - 24, 32)
-		if sel:
-			ci.draw_rect(row, Color(1, 1, 1, 0.06))
-			ci.draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
-		ci.draw_string(Gfx.font(), Vector2(row.position.x + 14, y + 3), game.SETTINGS_ROWS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
-			Gfx.TEXT if sel else Gfx.TEXT_DIM)
-		var val: String = game.settings_value(i)
-		if val != "":
-			var txt := ("<  %s  >" % val) if sel else val
-			ci.draw_string(Gfx.bold(), Vector2(row.end.x - 14 - Gfx.text_w(Gfx.bold(), txt, 14), y + 3), txt,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
-	_draw_keys(Vector2(r.position.x, r.end.y - 20), [["W / S", "select"], ["A / D", "change"], ["ESC", "close"]], r.size.x)
