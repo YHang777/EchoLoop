@@ -524,7 +524,7 @@ func draw_wardrobe(es: Array) -> void:
 		var st := ""
 		var col := Gfx.TEXT
 		if worn:
-			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0, 74), "WEARING", 10, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
+			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0, 76), "WEARING", 10, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
 		elif owned:
 			st = "OWNED"
 			col = Gfx.GOOD
@@ -532,7 +532,7 @@ func draw_wardrobe(es: Array) -> void:
 			st = Progression.money(int(it["price"]))
 			col = Gfx.GHOST_TINT if int(it["price"]) <= prog.personal else Color(Gfx.DANGER, 0.85)
 		if st != "":
-			Gfx.text_c(ui, Gfx.heading() if not owned else Gfx.bold(), r.position + Vector2(r.size.x / 2.0, 80), st, 15 if not owned else 11, col)
+			Gfx.text_c(ui, Gfx.heading() if not owned else Gfx.bold(), r.position + Vector2(r.size.x / 2.0, 80), st, 15 if not owned else 12, col)
 	# detail of what's selected
 	var dr := Rect2(rx, BOTTOM - 74, rw, 74)
 	ui._panel(dr)
@@ -688,10 +688,10 @@ func _rebuild(look_outfit: Dictionary, col: Color, ghost: bool) -> void:
 	if ghost:
 		_ghost = Cute.thief(col, true, look)
 		_ghost["seed"] = 1.7
-		_ghost["root"].position = Vector3(0.95, 0.0, -0.7)
-		_ghost["root"].scale = Vector3.ONE * 0.85
+		_ghost["root"].position = Vector3(0.72, 0.0, -0.75)
+		_ghost["root"].scale = Vector3.ONE * 0.78
 		_stage.add_child(_ghost["root"])
-		_fig["root"].position = Vector3(-0.22, 0, 0.1)
+		_fig["root"].position = Vector3(-0.18, 0, 0.1)
 
 
 func _process(delta: float) -> void:
