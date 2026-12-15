@@ -57,7 +57,7 @@ var crew_lock := 0             # crew size of the current attempt (level.crew_si
 var auto_net := ""             # command line: "host" / "join" (several copies on one PC)
 var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
-var menu_sel := 0              # title: 0 solo, 1 host, 2 join, 3 settings, 4 story
+var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story
 var join_ip := "127.0.0.1"
 var typing_ip := false
 var lobby_msg := ""
@@ -410,6 +410,7 @@ func load_level(i: int, crew := 0) -> void:
 	level.load_level(levels[level_index])
 	fog.setup(level)
 	level.fog = fog
+	prog.apply_intel(fog)   # progression hook: bought intel (visual only, this PC's tablet)
 	_fit_tablet()
 	heist.build(level)
 	overlay = Node2D.new()
@@ -1043,9 +1044,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k in [KEY_D, KEY_RIGHT]:
 				hud.title_sel = posmod(hud.title_sel + 1, levels.size())
 			elif k in [KEY_W, KEY_UP]:
-				menu_sel = posmod(menu_sel - 1, 5)
+				menu_sel = posmod(menu_sel - 1, 6)
 			elif k in [KEY_S, KEY_DOWN]:
-				menu_sel = posmod(menu_sel + 1, 5)
+				menu_sel = posmod(menu_sel + 1, 6)
 			elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 				title_msg = ""
 				match menu_sel:
@@ -1054,15 +1055,17 @@ func _unhandled_input(event: InputEvent) -> void:
 						level_seed = randi() % 32768
 						load_level(hud.title_sel)
 					1:
-						_host()
+						prog.open_hideout(0)   # progression hook: the hideout from the title
 					2:
+						_host()
+					3:
 						typing_ip = true
 						lobby_msg = ""
 						state = State.LOBBY
-					3:
+					4:
 						settings_open = true
 						settings_sel = 0
-					4:
+					5:
 						play_intro()
 			return
 		State.LOBBY:
@@ -1731,7 +1734,7 @@ func _draw_overlay() -> void:
 	if show_paths and state != State.TITLE:
 		for rec in recordings:
 			var name := ghost_tag(rec)
-			var base: Color = Gfx.PLAYER[rec["player"]]
+			var base: Color = Cosmetics.trail_of(rec["player"], Gfx.PLAYER[rec["player"]])   # progression hook: echo trail colour
 			# dashes cached per echo: two draw calls per path instead of one per dash
 			var key := "%s|%d" % [name, (rec["path"] as PackedVector2Array).size()]
 			if not _dash_cache.has(key):

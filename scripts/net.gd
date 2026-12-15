@@ -56,6 +56,15 @@ var seat_peer: Array = [0, 0, 0, 0]     # peer id per seat (0 = free, 1 = host)
 var seat_name: Array = ["", "", "", ""]
 var seat_ready: Array = [false, false, false, false]
 var seat_ping: Array = [0, 0, 0, 0]     # round trip in ms
+# player profiles (lobby info, never a sim command): wardrobe outfit per seat (visual only),
+# crew perk bits per seat (the host folds them into the "loadout" code, which is hashed), and
+# the intel the host bought for this contract (visual only: every crew tablet shows it)
+var seat_style: Array = [{}, {}, {}, {}]
+var seat_perks: Array = [0, 0, 0, 0]
+var crew_intel := 0
+var my_style := {}
+var my_perks := 0
+var _profiles: Dictionary = {}          # host: peer id -> [style, perks]
 var _pending: Dictionary = {}           # host: peer id -> name ("" until hello) waiting for a seat
 var _ping_t := 0.0
 var _rtt: Array = [0.0, 0.0, 0.0, 0.0]
@@ -90,6 +99,9 @@ func host(port := PORT) -> String:
 	seat_peer = [1, 0, 0, 0]
 	seat_name = [_name_or_default(0), "", "", ""]
 	seat_ready = [true, false, false, false]
+	seat_style = [my_style, {}, {}, {}]
+	seat_perks = [my_perks, 0, 0, 0]
+	crew_intel = 0
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	active = true
@@ -128,6 +140,10 @@ func leave() -> void:
 	desync_info = ""
 	seat_peer = [0, 0, 0, 0]
 	seat_ready = [false, false, false, false]
+	seat_style = [{}, {}, {}, {}]
+	seat_perks = [0, 0, 0, 0]
+	crew_intel = 0
+	_profiles.clear()
 	_pending.clear()
 	_future.clear()
 
@@ -187,6 +203,7 @@ func _on_peer_connected(id: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	_profiles.erase(id)
 	if _pending.has(id):
 		_pending.erase(id)
 		return
@@ -195,6 +212,8 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	seat_peer[s] = 0
 	seat_ready[s] = false
+	seat_style[s] = {}
+	seat_perks[s] = 0
 	_rtt[s] = 0.0
 	var lane := _lane_seat.find(s)
 	if lane >= 0 and game.state == game.State.PLAYING and lanes > 0 and _drop_at[lane] < 0:
@@ -206,6 +225,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected() -> void:
 	_hello.rpc_id(1, my_name)
+	_profile.rpc_id(1, my_style, my_perks)
 
 
 func _on_connection_failed() -> void:
@@ -253,6 +273,9 @@ func poll() -> void:
 		seat_peer[s] = id
 		seat_name[s] = _pending[id] if _pending[id] != "" else "Player " + Gfx.SEATS[s]
 		seat_ready[s] = false
+		var pr: Array = _profiles.get(id, [{}, 0])
+		seat_style[s] = pr[0]
+		seat_perks[s] = pr[1]
 		_pending.erase(id)
 		_welcome.rpc_id(id, s, game.snapshot(), epoch)
 		game._push_feed("%s joined as %s." % [seat_name[s], Gfx.SEATS[s]])
@@ -304,8 +327,46 @@ func _ready_up(r: bool) -> void:
 		_broadcast_seats()
 
 
+## Our wardrobe outfit + perk bits, for the lobby info (offline: just remembered).
+func set_profile(style: Dictionary, perks: int) -> void:
+	my_style = Cosmetics.sanitize(style)
+	my_perks = perks & 15
+	if not active:
+		return
+	if is_host:
+		seat_style[0] = my_style
+		seat_perks[0] = my_perks
+		_broadcast_seats()
+	else:
+		_profile.rpc_id(1, my_style, my_perks)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _profile(style: Dictionary, perks: int) -> void:
+	if not is_host:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var pr := [Cosmetics.sanitize(style), perks & 15]
+	_profiles[id] = pr
+	var s := seat_peer.find(id)
+	if s > 0:
+		seat_style[s] = pr[0]
+		seat_perks[s] = pr[1]
+		_broadcast_seats()
+
+
+## Host: the intel bought for the contract about to be played (visual only).
+func set_intel(mask: int) -> void:
+	if not is_host or mask == crew_intel:
+		return
+	crew_intel = mask
+	if active:
+		_broadcast_seats()
+
+
 func _broadcast_seats() -> void:
-	var info := {"peer": seat_peer, "name": seat_name, "ready": seat_ready, "ping": seat_ping}
+	var info := {"peer": seat_peer, "name": seat_name, "ready": seat_ready, "ping": seat_ping,
+		"style": seat_style, "perks": seat_perks, "intel": crew_intel}
 	for s in range(1, MAX_SEATS):
 		if seat_peer[s] > 1:
 			_seats.rpc_id(seat_peer[s], info)
@@ -318,6 +379,14 @@ func _seats(info: Dictionary) -> void:
 	seat_name = info["name"]
 	seat_ready = info["ready"]
 	seat_ping = info["ping"]
+	var st = info.get("style", [])
+	if st is Array and st.size() == MAX_SEATS:
+		for i in MAX_SEATS:
+			seat_style[i] = Cosmetics.sanitize(st[i])
+	var pk = info.get("perks", [])
+	if pk is Array and pk.size() == MAX_SEATS:
+		seat_perks = pk.duplicate()
+	crew_intel = int(info.get("intel", 0))
 	seats_changed.emit()
 
 

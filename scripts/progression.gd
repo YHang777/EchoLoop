@@ -8,10 +8,15 @@ extends Node
 ## Saved under [progression] in the game's own ConfigFile (user://echo_loop_save.cfg);
 ## other sections ([progress], [settings], [stars]) are left alone.
 ##
-## Only these 10 items work in the MVP: Tension Wrench Set, Contact Mic, Carry Harness,
-## Police Scanner, Smoke Charge, Door Wedge, Echo Trim, Delay Line, Paradox Damper,
-## Extra Loop Cell. The rest of the catalog is data (shown as "coming soon").
-## The simulation side lives in gear.gd.
+## Working items ("mvp": true): Tension Wrench Set, Contact Mic, Carry Harness, Police
+## Scanner, Smoke Charge, Door Wedge, Echo Trim, Delay Line, Paradox Damper, Extra Loop Cell;
+## the intel (Blueprint, Guard Schedule, Camera Feed, Insider Tip: visual only, the tablet);
+## the crew perks (Quick Fingers, Soft Step, Packmule, Cool Head: one point per Crew Rank,
+## free respec, per seat in the "loadout" code). The rest of the catalog is data and is not
+## shown. The simulation side lives in gear.gd.
+##
+## Wardrobe (cosmetics.gd): ~25 looks bought with your own Personal Cut. Visual only: the
+## outfit travels in the seats info (Net.seat_style), never in a sim command or the hash.
 
 const SECTION := "progression"
 const START_FUND := 500
@@ -30,6 +35,8 @@ const PayoutUi := preload("res://scripts/payout_ui.gd")
 const HideoutUi := preload("res://scripts/hideout_ui.gd")
 const GearFx := preload("res://scripts/gear_fx.gd")
 const LOCKPICK_TOOLS := ["tension_wrench", "contact_mic", "steady_rig", "thermal_drill"]
+const INTEL_BITS := {"blueprint": Fog.I_BLUEPRINT, "guard_schedule": Fog.I_GUARDS, "camera_feed": Fog.I_CAMS,
+	"insider_tip": Fog.I_TIP}
 
 ## The whole catalog (docs/PROGRESSION.md section 3). "mvp" items work; the others are data.
 ## req: "" (start), "rank:N", "ws:N" (Workshop tier), "lab:N" (Echo Lab tier), "later" (district / mastery).
@@ -101,11 +108,15 @@ const CATALOG := [
 		"desc": "Holding a key when the loop ends leaves an echo copy at your spawn."},
 	{"id": "splice_point", "name": "Splice Point", "cat": "echo", "price": 6000, "req": "lab:3", "mvp": false,
 		"desc": "Take over one of your echoes from a chosen second."},
-	# ---- 3.4 intel (per contract)
-	{"id": "guard_rota", "name": "Guard Rota", "cat": "intel", "price": 150, "req": "", "mvp": false,
-		"desc": "Guard routes and timetables on the minimap."},
-	{"id": "camera_schematics", "name": "Camera Schematics", "cat": "intel", "price": 150, "req": "", "mvp": false,
-		"desc": "Camera cones and their switches are shown."},
+	# ---- 3.4 intel (per contract; visual only: what this crew's tablets show)
+	{"id": "blueprint", "name": "Blueprint", "cat": "intel", "price": 200, "req": "", "mvp": true,
+		"desc": "The building's floor plan: the whole layout shows on the tablet from the start. Secrets, devices and loot stay unscouted."},
+	{"id": "guard_schedule", "name": "Guard Schedule", "cat": "intel", "price": 150, "req": "", "mvp": true,
+		"desc": "Every guard's patrol route on the tablet, and where each guard is right now, even out of sight."},
+	{"id": "camera_feed", "name": "Camera Feed", "cat": "intel", "price": 150, "req": "", "mvp": true,
+		"desc": "Every camera and its sweeping cone on the tablet, scouted or not."},
+	{"id": "insider_tip", "name": "Insider Tip", "cat": "intel", "price": 250, "req": "rank:3", "mvp": true,
+		"desc": "Someone who works there marks one secret's location on the tablet. You still have to find how it opens."},
 	{"id": "inside_man", "name": "Inside Man", "cat": "intel", "price": 400, "req": "rank:7", "mvp": false,
 		"desc": "One chosen door starts wedged open."},
 	{"id": "partial_combination", "name": "Partial Combination", "cat": "intel", "price": 350, "req": "rank:4", "mvp": false,
@@ -116,20 +127,24 @@ const CATALOG := [
 		"desc": "One extra bonus valuable on the map."},
 	{"id": "alternate_entry", "name": "Alternate Entry", "cat": "intel", "price": 300, "req": "later", "mvp": false,
 		"desc": "A second spawn point."},
-	# ---- 3.5 crew perks (points)
+	# ---- 3.5 crew perks (points: one per Crew Rank; per player, free respec)
+	{"id": "quick_fingers", "name": "Quick Fingers", "cat": "perk", "price": 1, "req": "", "mvp": true,
+		"desc": "Your lock-pick sweet spot is 15% wider (stacks with the Tension Wrench Set)."},
+	{"id": "soft_step", "name": "Soft Step", "cat": "perk", "price": 1, "req": "rank:2", "mvp": true,
+		"desc": "Guards hear you sprint from half as far away (0.75 tiles instead of 1.5)."},
+	{"id": "packmule", "name": "Packmule", "cat": "perk", "price": 2, "req": "rank:3", "mvp": true,
+		"desc": "Loot slows you 30% less: the gold bar 55% -> 68% speed (stacks with the Carry Harness)."},
+	{"id": "cool_head", "name": "Cool Head", "cat": "perk", "price": 2, "req": "rank:5", "mvp": true,
+		"desc": "Guards and cameras fill their suspicion 20% slower while watching you."},
 	{"id": "light_feet", "name": "Light Feet", "cat": "perk", "price": 1, "req": "rank:3", "mvp": false,
 		"desc": "+5% move speed with empty hands."},
-	{"id": "packmule", "name": "Packmule", "cat": "perk", "price": 2, "req": "rank:6", "mvp": false,
-		"desc": "Diamonds and coins don't slow you."},
 	{"id": "quick_hands", "name": "Quick Hands", "cat": "perk", "price": 1, "req": "rank:3", "mvp": false,
 		"desc": "Snatch and rescue range +50%."},
-	{"id": "cool_head", "name": "Cool Head", "cat": "perk", "price": 2, "req": "rank:8", "mvp": false,
-		"desc": "Suspicion on you decays twice as fast."},
 	{"id": "ghost_whisperer", "name": "Ghost Whisperer", "cat": "perk", "price": 1, "req": "rank:4", "mvp": false,
 		"desc": "Echo action marks show a countdown in the world."},
 	{"id": "silver_tongue", "name": "Silver Tongue", "cat": "perk", "price": 2, "req": "rank:10", "mvp": false,
 		"desc": "The fence takes 5% less."},
-	# ---- 3.6 cosmetics (Personal Cut)
+	# ---- 3.6 cosmetics (Personal Cut). The wardrobe itself lives in cosmetics.gd; these stay data.
 	{"id": "tailored_suit", "name": "Tailored Suit", "cat": "cosmetic", "price": 1500, "req": "", "mvp": false,
 		"desc": "Charcoal, navy or oxblood. Your echoes wear it too."},
 	{"id": "matte_mask", "name": "Matte Mask", "cat": "cosmetic", "price": 800, "req": "", "mvp": false,
@@ -168,6 +183,10 @@ var workshop := 1
 var clears := {}                  # "level index" -> wins
 var history: Array = []           # last payouts (short summaries)
 var loadout := {}                 # {"seats": [{tools: [ids], smoke, wedge} x4], "echo": id, "cell": bool}
+var wardrobe := {}                # cosmetic id -> true (bought with the Personal Cut; defaults are free)
+var outfit := {}                  # slot -> cosmetic id (Cosmetics.SLOTS)
+var perks := {}                   # perk id -> true (this player's Crew Board)
+var intel := {}                   # "level index" -> [intel ids] bought for that contract (spent when it pays out / busts)
 
 # ---- session
 var synced_code := 0              # the loadout every PC simulates with (set by the "loadout" command)
@@ -231,6 +250,10 @@ func reset_state() -> void:
 	clears = {}
 	history = []
 	loadout = empty_loadout()
+	wardrobe = {}
+	outfit = Cosmetics.DEFAULT.duplicate()
+	perks = {}
+	intel = {}
 	synced_code = 0
 	attempt = {}
 	last_payout = {}
@@ -263,6 +286,9 @@ func _ready() -> void:
 	gear_fx = GearFx.new()
 	gear_fx.prog = self
 	add_child(gear_fx)
+	if game != null:
+		game.net.seats_changed.connect(_on_seats_changed)
+	push_profile()
 
 
 # ---------------------------------------------------------------- save / load
@@ -283,6 +309,25 @@ func load_from(c: ConfigFile) -> void:
 	if lo is Dictionary and lo.has("seats"):
 		loadout = lo.duplicate(true)
 	_sanitize_loadout()
+	# added after the MVP: older saves simply don't have these keys
+	var wd = c.get_value(SECTION, "wardrobe", {})
+	wardrobe = {}
+	if wd is Dictionary:
+		for id in wd:
+			if id is String and int(Cosmetics.item(id).get("price", 0)) > 0:
+				wardrobe[id] = true
+	outfit = Cosmetics.sanitize(c.get_value(SECTION, "outfit", {}), wardrobe)
+	var pk = c.get_value(SECTION, "perks", {})
+	perks = pk.duplicate() if pk is Dictionary else {}
+	_sanitize_perks()
+	var it = c.get_value(SECTION, "intel", {})
+	intel = {}
+	if it is Dictionary:
+		for k in it:
+			if it[k] is Array:
+				intel[str(k)] = (it[k] as Array).filter(func(id): return id is String and INTEL_BITS.has(id))
+	if is_inside_tree():
+		push_profile()
 
 
 func save_to(c: ConfigFile) -> void:
@@ -296,6 +341,10 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "clears", clears)
 	c.set_value(SECTION, "history", history)
 	c.set_value(SECTION, "loadout", loadout)
+	c.set_value(SECTION, "wardrobe", wardrobe)
+	c.set_value(SECTION, "outfit", outfit)
+	c.set_value(SECTION, "perks", perks)
+	c.set_value(SECTION, "intel", intel)
 
 
 func save() -> void:
@@ -528,7 +577,8 @@ func local_code(crew := 4) -> int:
 				for b in Gear.TOOL_IDS:
 					if Gear.TOOL_IDS[b] == id:
 						bits |= b
-		seats.append({"tools": bits, "smoke": int(s["smoke"]) if i < crew else 0, "wedge": int(s["wedge"]) if i < crew else 0})
+		seats.append({"tools": bits, "smoke": int(s["smoke"]) if i < crew else 0, "wedge": int(s["wedge"]) if i < crew else 0,
+			"perks": seat_perk_bits(i) if i < crew else 0})
 	var e := Gear.ECHO_IDS.find(loadout["echo"])
 	return Gear.encode(seats, maxi(e, 0), bool(loadout["cell"]), heat)
 
@@ -536,6 +586,257 @@ func local_code(crew := 4) -> int:
 ## Who decides crew things (fund, stock, Heat): offline, or the host online.
 func is_boss() -> bool:
 	return game == null or not game.net.active or game.net.is_host
+
+
+# ---------------------------------------------------------------- wardrobe (visual only)
+
+func owns_cosmetic(id: String) -> bool:
+	var it := Cosmetics.item(id)
+	return not it.is_empty() and (int(it["price"]) == 0 or wardrobe.has(id))
+
+
+func is_equipped(id: String) -> bool:
+	var it := Cosmetics.item(id)
+	return not it.is_empty() and outfit.get(it["slot"], "") == id
+
+
+## "" if this look can be bought now, else the reason.
+func cosmetic_reason(id: String) -> String:
+	var it := Cosmetics.item(id)
+	if it.is_empty():
+		return "Unknown item"
+	if owns_cosmetic(id):
+		return "Owned"
+	if int(it["price"]) > personal:
+		return "Not enough Personal Cut"
+	return ""
+
+
+## Buys (with your own Personal Cut) and puts it on.
+func buy_cosmetic(id: String) -> bool:
+	if cosmetic_reason(id) != "":
+		return false
+	personal -= int(Cosmetics.item(id)["price"])
+	wardrobe[id] = true
+	equip(id)
+	return true
+
+
+func equip(id: String) -> bool:
+	if not owns_cosmetic(id):
+		return false
+	outfit[Cosmetics.item(id)["slot"]] = id
+	save()
+	push_profile()
+	return true
+
+
+## Looks you could buy right now (for the payout's nudge).
+func affordable_looks() -> int:
+	return Cosmetics.for_sale().filter(func(it): return not wardrobe.has(it["id"]) and int(it["price"]) <= personal).size()
+
+
+## The local seat letter (offline: A).
+func my_seat() -> String:
+	return Gfx.SEATS[game.net.local_idx] if game != null and game.net.active else "A"
+
+
+## Tells the 3D view who wears what (from the save and the seats info).
+func refresh_outfits() -> void:
+	var d := {}
+	if game != null and game.net.active:
+		for s in 4:
+			d[Gfx.SEATS[s]] = game.net.seat_style[s]
+	d[my_seat()] = outfit
+	Cosmetics.seat_outfits = d
+
+
+## Our outfit + perks for the other PCs (the lobby / seats info; never a sim command).
+func push_profile() -> void:
+	refresh_outfits()
+	if game != null:
+		game.net.set_profile(outfit, perk_bits())
+
+
+var _seen_perks: Array = [0, 0, 0, 0]
+
+
+func _on_seats_changed() -> void:
+	refresh_outfits()
+	var g = game
+	if g == null or g.level == null:
+		return
+	if g.net.active and not g.net.is_host:
+		apply_intel(g.fog)
+		return
+	# host: a crewmate re-specced between heists. A fresh briefing picks it up at once.
+	if g.net.active and g.net.seat_perks != _seen_perks:
+		_seen_perks = g.net.seat_perks.duplicate()
+		if not g.test_mode and g.state_name() == "BRIEFING" and g.recordings.is_empty() and not hideout.visible \
+				and local_code(g.net.occupied().size()) != synced_code:
+			g.net.request("loadout", local_code(g.net.occupied().size()))
+			g.net.request("level", g.level_arg(g.level_index))
+
+
+# ---------------------------------------------------------------- crew perks (Crew Board)
+
+static func perk_items() -> Array:
+	return items_in("perk").filter(func(it): return it["mvp"])
+
+
+## One point per Crew Rank.
+func perk_points() -> int:
+	return rank()
+
+
+func perk_spent() -> int:
+	var n := 0
+	for id in perks:
+		n += int(item(id).get("price", 0))
+	return n
+
+
+## "" if this perk can be switched on now, else the reason.
+func perk_reason(id: String) -> String:
+	var r := lock_reason(id)
+	if r != "":
+		return r
+	if perks.has(id):
+		return ""
+	if perk_spent() + int(item(id)["price"]) > perk_points():
+		return "Not enough points"
+	return ""
+
+
+## Switch a perk on / off (respec is free). Returns "" or why not.
+func toggle_perk(id: String) -> String:
+	if loadout_locked():
+		return "Perks are locked in mid-heist."
+	if perks.has(id):
+		perks.erase(id)
+	else:
+		var r := perk_reason(id)
+		if r != "":
+			return r
+		perks[id] = true
+	save()
+	push_profile()
+	return ""
+
+
+func respec() -> void:
+	perks.clear()
+	save()
+	push_profile()
+
+
+func perk_bits() -> int:
+	var b := 0
+	for bit in Gear.PERK_IDS:
+		if perks.has(Gear.PERK_IDS[bit]):
+			b |= bit
+	return b
+
+
+## Perks a seat brings: ours from the save, crewmates' from the seats info (online).
+func seat_perk_bits(seat: int) -> int:
+	if game != null and game.net.active:
+		return perk_bits() if seat == game.net.local_idx else int(game.net.seat_perks[seat]) & 15
+	return perk_bits() if seat == 0 else 0
+
+
+func _sanitize_perks() -> void:
+	var keep := {}
+	var spent := 0
+	for it in perk_items():
+		var id: String = it["id"]
+		if perks.has(id) and lock_reason(id) == "" and spent + int(it["price"]) <= perk_points():
+			keep[id] = true
+			spent += int(it["price"])
+	perks = keep
+
+
+# ---------------------------------------------------------------- intel (visual only)
+
+static func intel_items() -> Array:
+	return items_in("intel").filter(func(it): return it["mvp"])
+
+
+func intel_for(level_index: int) -> Array:
+	return intel.get(str(level_index), [])
+
+
+func intel_mask(level_index: int) -> int:
+	var m := 0
+	for id in intel_for(level_index):
+		m |= int(INTEL_BITS.get(id, 0))
+	return m
+
+
+## Does this contract have a secret for the Insider Tip?
+func has_secret(level_index: int) -> bool:
+	if game == null or level_index < 0 or level_index >= game.levels.size():
+		return true
+	var legend: Dictionary = game.levels[level_index].get("legend", {})
+	for k in legend:
+		if legend[k] is Dictionary and bool(legend[k].get("secret", false)):
+			return true
+	return false
+
+
+## "" if this intel can be bought for this contract, else the reason.
+func intel_reason(level_index: int, id: String) -> String:
+	var r := lock_reason(id)
+	if r != "":
+		return r
+	if intel_for(level_index).has(id):
+		return "Bought"
+	if id == "insider_tip" and not has_secret(level_index):
+		return "No secrets on this job"
+	if int(item(id)["price"]) > crew_fund:
+		return "Not enough in the Crew Fund"
+	return ""
+
+
+func buy_intel(level_index: int, id: String) -> bool:
+	if not is_boss() or intel_reason(level_index, id) != "":
+		return false
+	crew_fund -= int(item(id)["price"])
+	var arr: Array = intel_for(level_index).duplicate()
+	arr.append(id)
+	intel[str(level_index)] = arr
+	save()
+	# bought in this heist's briefing: the tablet shows it right away
+	if game != null and game.level != null and game.level_index == level_index and attempt.get("open", false):
+		_sync_intel(level_index)
+		apply_intel(game.fog)
+	return true
+
+
+## The intel this PC's tablet shows: ours offline / as host, the host's online.
+func active_intel() -> int:
+	if game == null:
+		return 0
+	if game.net.active and not game.net.is_host:
+		return int(game.net.crew_intel)
+	return intel_mask(int(attempt.get("level", game.level_index)))
+
+
+## game.load_level() after fog.setup() (and when the host's intel arrives).
+func apply_intel(fog) -> void:
+	if fog != null:
+		fog.apply_intel(active_intel())
+
+
+func _sync_intel(level_index: int) -> void:
+	if game != null and game.net.active and game.net.is_host:
+		game.net.set_intel(intel_mask(level_index))
+
+
+## The contract paid out (or the crew got busted): its intel is used up.
+func _spend_intel(level_index: int) -> void:
+	if is_boss():
+		intel.erase(str(level_index))
 
 
 # ---------------------------------------------------------------- game hooks
@@ -548,6 +849,9 @@ func begin_attempt(g) -> Gear:
 		synced_code = code
 	attempt = {"open": true, "code": code, "level": g.level_index, "busted": false, "won": false,
 		"crew": g.players.size()}
+	refresh_outfits()
+	if not g.test_mode:
+		_sync_intel(g.level_index)
 	return Gear.new(code)
 
 
@@ -607,8 +911,10 @@ func tune_lockpick(lp: Lockpick, player: String) -> void:
 	var gear: Gear = game.level.gear if game and game.level else null
 	if lp == null or gear == null:
 		return
-	lp.tune(1.2 if gear.has_tool(player, Gear.T_WRENCH) else 1.0,
-		0.65 if gear.has_tool(player, Gear.T_MIC) else 0.8, gear.has_tool(player, Gear.T_MIC))
+	var width := 1.2 if gear.has_tool(player, Gear.T_WRENCH) else 1.0
+	if gear.has_perk(player, Gear.P_FINGERS):
+		width *= Gear.FINGERS_WIDTH          # Quick Fingers (perk)
+	lp.tune(width, 0.65 if gear.has_tool(player, Gear.T_MIC) else 0.8, gear.has_tool(player, Gear.T_MIC))
 
 
 ## Net commands (run on every PC, in order).
@@ -750,6 +1056,7 @@ func _settle_won(g) -> void:
 	var cell_used: bool = gear != null and gear.cell and g.loop_no > base_max_loops(g)
 	var lost := {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
 	_apply_result(p["fund"], p["cut_each"], rep_gain, heat_delta, lost)
+	_spend_intel(g.level_index)
 	clears[str(g.level_index)] = int(clears.get(str(g.level_index), 0)) + 1
 	last_payout = {"result": "won", "level": String(lv["name"]), "level_index": g.level_index, "loops": g.loop_no,
 		"stars": g.last_stars,
@@ -775,6 +1082,8 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 	var heat_delta := 2 if why == "busted" else 0
 	var lvl: Dictionary = g.levels[int(attempt.get("level", g.level_index))]
 	_apply_result(0, 0, rep_gain, heat_delta, lost)
+	if why == "busted":
+		_spend_intel(int(attempt.get("level", g.level_index)))
 	# walked away after a quiet scouting loop: nothing to report, so no empty receipt
 	var quiet: bool = why == "out" and _sum(lost) == 0 and _haul(g) == 0
 	last_payout = {"result": why, "level": String(lvl["name"]), "level_index": int(attempt.get("level", 0)),
@@ -855,6 +1164,7 @@ func start_contract(level_index: int) -> void:
 		return
 	if not g.net.active:
 		g.set_players(1)
+	_sync_intel(level_index)
 	g.net.request("loadout", local_code(g.net.occupied().size() if g.net.active else 1))
 	g.net.request("level", g.level_arg(level_index))
 	close_hideout()
@@ -935,4 +1245,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		"LOBBY":
 			# the host starts the heist: send the loadout first (the game sends "level" right after)
 			if game.net.active and game.net.is_host and k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and game.net.all_ready():
+				_sync_intel(game.hud.title_sel)
 				game.net.request("loadout", local_code(game.net.occupied().size()))

@@ -394,6 +394,14 @@ func _draw_tablet(t: float) -> void:
 		ci.draw_circle(Vector2(x + 5, y - 4), 5, e[1])
 		ci.draw_string(Gfx.font(), Vector2(x + 14, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6))
 		x += Gfx.text_w(Gfx.font(), e[2], 10) + 34
+	if game.fog != null and game.fog.intel != 0:     # bought intel (progression): what this tablet adds
+		var names: Array = []
+		for pair in [[Fog.I_BLUEPRINT, "layout"], [Fog.I_GUARDS, "guard routes"], [Fog.I_CAMS, "cameras"], [Fog.I_TIP, "tip"]]:
+			if game.fog.intel & pair[0]:
+				names.append(pair[1])
+		var s := "INTEL  ·  " + "  ·  ".join(names)
+		var pw := Gfx.text_w(Gfx.bold(), s, 10) + 18
+		Gfx.pill(ci, Vector2(x + pw / 2.0, y - 4), s, 10, Color(Gfx.GOLD, 0.16), Gfx.GOLD, 9)
 	var hint := "release TAB to put it away"
 	ci.draw_string(Gfx.font(), Vector2(frame.end.x - 16 - Gfx.text_w(Gfx.font(), hint, 10), y), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.45))
 
@@ -1010,21 +1018,22 @@ func _draw_title(t: float) -> void:
 		for s in 3:
 			ci.draw_rect(Rect2(r.position.x + 18 + s * 14, r.position.y + 86, 10, 10), Gfx.GOLD if s < best else Color(1, 1, 1, 0.1))
 
-	var items := [["SOLO", "Team up with your own echoes"], ["HOST ONLINE", "Start a game and invite a friend"],
+	var items := [["SOLO", "Team up with your own echoes"], ["HIDEOUT", "Contracts, intel, crew perks and your wardrobe"],
+		["HOST ONLINE", "Start a game and invite a friend"],
 		["JOIN ONLINE", "Join a friend's game by IP"], ["SETTINGS", "Look sensitivity, invert Y, field of view"],
 		["STORY", "Replay the intro: how the crew began"]]
-	var y := 380.0
-	var panel := Rect2(W / 2.0 - 246, y - 30, 492, items.size() * 32 + 24)
+	var y := 378.0
+	var panel := Rect2(W / 2.0 - 246, y - 28, 492, items.size() * 28 + 20)
 	Gfx.rrect(ci, panel, Color(0.03, 0.032, 0.04, 0.86), 8, Color(1, 1, 1, 0.07), 1)
 	for i in items.size():
 		var sel: bool = i == game.menu_sel
-		var row := Rect2(W / 2.0 - 230, y + i * 32 - 16, 460, 28)
+		var row := Rect2(W / 2.0 - 230, y + i * 28 - 15, 460, 26)
 		if sel:
 			ci.draw_rect(row, Color(1, 1, 1, 0.06))
 			ci.draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
-		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 16, y + i * 32 + 3), items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 16, y + i * 28 + 3), items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Gfx.TEXT if sel else Gfx.TEXT_DIM)
-		ci.draw_string(Gfx.font(), Vector2(row.position.x + 170, y + i * 32 + 3), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+		ci.draw_string(Gfx.font(), Vector2(row.position.x + 170, y + i * 28 + 3), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Gfx.TEXT if sel else Color(Gfx.TEXT_DIM, 0.95))
 	_draw_keys(Vector2(0, 548), [["A / D", "choose heist"], ["W / S", "choose mode"], ["ENTER", "go"]], W)
 	if game.title_msg != "":
