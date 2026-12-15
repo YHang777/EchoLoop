@@ -1,0 +1,42 @@
+== window (1600, 900)  adapter: NVIDIA GeForce GTX 1660 Ti with Max-Q Design
+L1 1p: ghosts=4 lives=1 state=BRIEFING
+L1 1p+4g FP                  fps= 291.5 avg= 3.43ms p99= 5.45ms max=  6.36ms draws=  136 prims= 117156 objs= 346 nodes=889
+L1 1p+4g TP                  fps= 278.1 avg= 3.60ms p99= 4.50ms max=  6.41ms draws=  199 prims= 160726 objs= 456 nodes=889
+L1 1p TABLET                 fps= 258.9 avg= 3.86ms p99= 6.72ms max=  7.85ms draws=  225 prims= 131284 objs= 603 nodes=889
+L1 1p SMOKE x6 FP            fps= 285.5 avg= 3.50ms p99= 5.61ms max=  5.92ms draws=  143 prims= 117498 objs= 331 nodes=961
+L1 4p: ghosts=12 lives=4 state=BRIEFING
+L1 4p+12g FP                 fps= 276.9 avg= 3.61ms p99= 4.74ms max=  5.85ms draws=  205 prims= 340233 objs= 612 nodes=1502
+L1 4p+12g TP                 fps= 256.1 avg= 3.90ms p99= 4.88ms max=  8.76ms draws=  277 prims= 440501 objs= 781 nodes=1502
+L1 4p TABLET                 fps= 240.6 avg= 4.16ms p99= 9.46ms max= 16.49ms draws=  310 prims= 371693 objs=1063 nodes=1502
+L1 4p SMOKE x6 FP            fps= 248.9 avg= 4.02ms p99= 6.25ms max= 13.87ms draws=  199 prims= 334414 objs= 537 nodes=1502
+L2 1p: ghosts=4 lives=1 state=BRIEFING
+L2 1p+4g FP                  fps= 289.1 avg= 3.46ms p99= 4.24ms max=  5.01ms draws=  127 prims=  98859 objs= 497 nodes=1250
+L2 1p+4g TP                  fps= 275.1 avg= 3.63ms p99= 4.59ms max=  6.43ms draws=  169 prims= 145455 objs= 594 nodes=1250
+L2 1p TABLET                 fps= 273.4 avg= 3.66ms p99= 6.18ms max=  6.30ms draws=  177 prims= 109595 objs= 706 nodes=1250
+L2 1p SMOKE x6 FP            fps= 253.1 avg= 3.95ms p99= 5.00ms max=  6.66ms draws=  210 prims= 122824 objs= 699 nodes=1250
+L2 4p: ghosts=12 lives=4 state=BRIEFING
+L2 4p+12g FP                 fps= 267.5 avg= 3.74ms p99= 5.77ms max=  6.83ms draws=  173 prims= 182718 objs= 664 nodes=1791
+L2 4p+12g TP                 fps= 259.4 avg= 3.85ms p99= 5.33ms max=  6.80ms draws=  209 prims= 238598 objs= 763 nodes=1791
+L2 4p TABLET                 fps= 242.4 avg= 4.13ms p99= 9.17ms max= 10.82ms draws=  238 prims= 174906 objs=1023 nodes=1791
+L2 4p SMOKE x6 FP            fps= 236.4 avg= 4.23ms p99= 5.59ms max=  7.30ms draws=  271 prims= 216782 objs= 866 nodes=1791
+L3 1p: ghosts=4 lives=1 state=BRIEFING
+L3 1p+4g FP                  fps= 268.9 avg= 3.72ms p99= 5.34ms max=  8.59ms draws=  212 prims= 139858 objs= 590 nodes=1088
+L3 1p+4g TP                  fps= 271.5 avg= 3.68ms p99= 4.71ms max=  5.63ms draws=  235 prims= 166784 objs= 658 nodes=1088
+L3 1p TABLET                 fps= 261.3 avg= 3.83ms p99= 7.59ms max=  7.81ms draws=  258 prims= 135398 objs= 804 nodes=1088
+L3 1p SMOKE x6 FP            fps= 252.2 avg= 3.96ms p99= 6.07ms max=  9.41ms draws=  214 prims= 131455 objs= 570 nodes=1088
+L3 4p: ghosts=12 lives=4 state=BRIEFING
+L3 4p+12g FP                 fps= 243.7 avg= 4.10ms p99= 8.54ms max=  8.84ms draws=  263 prims= 283915 objs= 800 nodes=1629
+L3 4p+12g TP                 fps= 250.2 avg= 4.00ms p99= 5.72ms max=  6.68ms draws=  278 prims= 331296 objs= 881 nodes=1629
+L3 4p TABLET                 fps= 228.1 avg= 4.38ms p99=11.56ms max= 12.22ms draws=  313 prims= 263401 objs=1166 nodes=1629
+L3 4p SMOKE x6 FP            fps= 221.6 avg= 4.51ms p99= 7.13ms max=  7.32ms draws=  255 prims= 253789 objs= 713 nodes=1629
+L4 1p: ghosts=4 lives=1 state=BRIEFING
+L4 1p+4g FP                  fps= 256.1 avg= 3.91ms p99= 6.70ms max=  7.18ms draws=  238 prims= 206246 objs= 601 nodes=1752
+L4 1p+4g TP                  fps= 257.7 avg= 3.88ms p99= 7.57ms max=  9.80ms draws=  245 prims= 195448 objs= 590 nodes=1752
+L4 1p TABLET                 fps= 237.5 avg= 4.21ms p99=11.18ms max= 11.54ms draws=  356 prims= 169172 objs= 891 nodes=1752
+L4 1p SMOKE x6 FP            fps= 243.1 avg= 4.11ms p99= 6.60ms max=  6.94ms draws=  249 prims= 145219 objs= 587 nodes=1752
+L4 4p: ghosts=12 lives=4 state=BRIEFING
+L4 4p+12g FP                 fps= 197.9 avg= 5.05ms p99= 9.28ms max= 10.76ms draws=  301 prims= 333254 objs= 906 nodes=2311
+L4 4p+12g TP                 fps= 190.9 avg= 5.24ms p99= 9.83ms max= 11.66ms draws=  282 prims= 305127 objs= 854 nodes=2311
+L4 4p TABLET                 fps= 172.5 avg= 5.80ms p99=15.27ms max= 15.50ms draws=  461 prims= 279794 objs=1470 nodes=2311
+L4 4p SMOKE x6 FP            fps= 176.8 avg= 5.66ms p99=10.65ms max= 10.97ms draws=  240 prims= 198978 objs= 603 nodes=2312
+L4 briefing overhead         fps= 261.1 avg= 3.83ms p99= 5.08ms max=  8.18ms draws=  592 prims= 274170 objs=2228 nodes=1754
