@@ -1237,6 +1237,8 @@ const NEAR_FADE := Vector2(0.7, 1.15)   # m from a camera to a crew member's bod
 const BODY_R := 0.55                     # m: a crew member's round body, for the sight-line test
 const OCCLUDE_GAP := 0.22                # rad of clear view past the body before it is solid again
 const OCCLUDE_MIN := 0.22                # an occluding crew mate stays a faint dither
+const SELF_FADE := Vector2(1.0, 1.75)    # m from your own third-person camera to your body: faint .. solid
+const SELF_MIN := 0.3                    # squeezed in (a duct, a wall at your back): a see-through dither
 
 
 ## How visible crew member `a` should be: the lowest over all player cameras.
@@ -1245,6 +1247,11 @@ func _crew_fade(a: Actor, pos: Vector3) -> float:
 	var body := pos + Vector3(0, 0.6, 0)
 	for e in eyes:
 		if e["me"] == a:
+			# your own body in third person (focus != cam): dithers out as the camera is
+			# squeezed in against it, so it never fills the screen
+			if e["focus"] != e["cam"]:
+				var ds: float = (e["cam"] as Vector3).distance_to(body)
+				f = minf(f, lerpf(SELF_MIN, 1.0, smoothstep(SELF_FADE.x, SELF_FADE.y, ds)))
 			continue
 		var cam: Vector3 = e["cam"]
 		var dc := cam.distance_to(body)

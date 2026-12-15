@@ -44,6 +44,7 @@ func _ready() -> void:
 	lounge = Lounge.new()
 	lounge.ui = self
 	add_child(lounge)
+	Gfx.keep_centered(self)     # any aspect: the 16:9 hideout centred, its backdrop to the edges
 
 
 func open(t := -1) -> void:
@@ -339,9 +340,10 @@ func _draw() -> void:
 	_hits.clear()
 	_tab_hits.clear()
 	var a := clampf((Gfx.now() - _t0) * 6.0, 0.0, 1.0)
-	draw_rect(Rect2(0, 0, W, H), Color(0.022, 0.025, 0.031))
+	draw_rect(Gfx.bleed(self, Rect2(0, 0, W, H)), Color(0.022, 0.025, 0.031))
 	# a faint warm light from the top left, like a lamp over the planning table
-	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(720, 0), Vector2(0, 420)]),
+	var o := Gfx.bleed(self, Rect2(0, 0, W, H)).position
+	draw_polygon(PackedVector2Array([o, o + Vector2(720, 0), o + Vector2(0, 420)]),
 		PackedColorArray([Color(Gfx.GOLD, 0.06), Color(Gfx.GOLD, 0.0), Color(Gfx.GOLD, 0.0)]))
 	_draw_header()
 	_draw_tabs()
@@ -436,7 +438,7 @@ func _draw_tabs() -> void:
 			_lock_glyph(Vector2(x + w + 9, y - 4), 7, Color(Gfx.TEXT_DIM, 0.6))
 		x += w + 30
 	Gfx.key_hint(self, Vector2(x - 8, y), "E", "", 11, 0.7)
-	draw_rect(Rect2(0, y + 12, W, 1), Color(1, 1, 1, 0.07))
+	draw_rect(Gfx.bleed(self, Rect2(0, y + 12, W, 1)), Color(1, 1, 1, 0.07))
 
 
 func _draw_footer() -> void:

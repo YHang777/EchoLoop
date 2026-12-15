@@ -55,6 +55,7 @@ func _ready() -> void:
 	_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top.draw.connect(_draw_top)
 	add_child(_top)
+	Gfx.keep_centered(self)     # any aspect: the 16:9 menu centred, its backdrop to the edges
 
 
 func open(on_close := Callable(), t := -1) -> void:
@@ -439,11 +440,12 @@ func _draw() -> void:
 	var a := clampf((Gfx.now() - _t0) * 6.0, 0.0, 1.0)
 	var in_game: bool = settings.game != null and is_instance_valid(settings.game) and settings.game.state_name() not in ["TITLE", "LOBBY"]
 	# in a heist the scene shows through a little (brightness / FOV preview); header and footer stay solid
-	draw_rect(Rect2(0, 0, W, H), Color(0.018, 0.02, 0.026, 0.88 if in_game else 1.0))
+	draw_rect(Gfx.bleed(self, Rect2(0, 0, W, H)), Color(0.018, 0.02, 0.026, 0.88 if in_game else 1.0))
 	if in_game:
-		draw_rect(Rect2(0, 0, W, 118), Color(0.018, 0.02, 0.026, 0.9))
-		draw_rect(Rect2(0, 592, W, 56), Color(0.018, 0.02, 0.026, 0.94))
-	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(760, 0), Vector2(0, 440)]),
+		draw_rect(Gfx.bleed(self, Rect2(0, 0, W, 118)), Color(0.018, 0.02, 0.026, 0.9))
+		draw_rect(Gfx.bleed(self, Rect2(0, 592, W, 56)), Color(0.018, 0.02, 0.026, 0.94))
+	var o := Gfx.bleed(self, Rect2(0, 0, W, H)).position
+	draw_polygon(PackedVector2Array([o, o + Vector2(760, 0), o + Vector2(0, 440)]),
 		PackedColorArray([Color(Gfx.GOLD, 0.07), Color(Gfx.GOLD, 0.0), Color(Gfx.GOLD, 0.0)]))
 	_draw_header()
 	_draw_tabs()
@@ -513,7 +515,7 @@ func _draw_tabs() -> void:
 		draw_string(Gfx.heading(), Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT if on else Color(Gfx.TEXT_DIM, 0.9))
 		x += w + 34
 	Gfx.key_hint(self, Vector2(x - 8, y), "E", "", 11, 0.7)
-	draw_rect(Rect2(0, y + 12, W, 1), Color(1, 1, 1, 0.07))
+	draw_rect(Gfx.bleed(self, Rect2(0, y + 12, W, 1)), Color(1, 1, 1, 0.07))
 
 
 func _draw_scrollbar() -> void:
@@ -935,7 +937,7 @@ func _draw_footer() -> void:
 
 
 func _draw_revert(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
+	ci.draw_rect(Gfx.bleed(self, Rect2(0, 0, W, H)), Color(0, 0, 0, 0.55))
 	var left := maxf(settings.revert_until - Gfx.now(), 0.0)
 	var r := Rect2(W / 2.0 - 230, H / 2.0 - 100, 460, 200)
 	Gfx.rrect(ci, r, Color(0.035, 0.038, 0.045, 0.99), 8, Color(1, 1, 1, 0.1), 1)

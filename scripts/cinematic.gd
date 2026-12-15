@@ -290,6 +290,7 @@ var done := false
 
 var _vp: SubViewport
 var _cam: Camera3D
+var _matte: ColorRect          # black around the 16:9 film on other aspects
 var _cam_attr: CameraAttributesPractical
 var _env: Environment
 var _world: Node3D
@@ -372,6 +373,12 @@ func _ready() -> void:
 	_sets["title"] = Node3D.new()
 	_world.add_child(_sets["title"])
 
+	# any aspect: the film keeps its 16:9 frame (its 2.39:1 bars, captions and framing are
+	# composed for it), centred on black: pillarboxed on ultrawide, letterboxed on 16:10 / 4:3
+	_matte = ColorRect.new()
+	_matte.color = Color.BLACK
+	_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_matte)
 	_screen = TextureRect.new()
 	_screen.texture = _vp.get_texture()
 	_screen.position = Vector2.ZERO
@@ -464,7 +471,13 @@ func shot_mid(i: int) -> float:
 
 
 func _fit_viewport() -> void:
-	var want := Vector2i(get_viewport().get_visible_rect().size * get_viewport().get_final_transform().get_scale())
+	var vis := Gfx.ui_size(_screen)
+	var off := ((vis - Vector2(W, H)) / 2.0).floor()
+	if offset != off:
+		offset = off
+	_matte.position = -off
+	_matte.size = vis
+	var want := Vector2i(Vector2(W, H) * get_viewport().get_final_transform().get_scale())
 	if want.x < 64:
 		want = Vector2i(1152, 648)
 	if _vp.size != want:
