@@ -102,37 +102,38 @@ func _shots() -> void:
 	game.state = game.State.TITLE
 	prog.hideout.open(0)
 	await _snap("3_contracts")
-	prog.hideout.open(1)
-	prog.hideout.sel[1] = 0
+	prog.hideout.open(2)
+	prog.hideout.sel[2] = 0
 	await _snap("4_armory")
 	# armory with a 3-player online crew (host)
 	game.net.active = true
 	game.net.is_host = true
 	game.net.seat_peer = [1, 2, 3, 0]
 	prog.hideout.seat = 1
-	prog.hideout.sel[1] = _buy_rows() + 1
+	prog.hideout.sel[2] = _buy_rows() + 1
 	await _snap("4b_armory_crew")
 	game.net.active = false
 	game.net.is_host = false
 	game.net.seat_peer = [0, 0, 0, 0]
 	prog.hideout.seat = 0
-	prog.hideout.open(2)
-	prog.hideout.sel[2] = 1
-	await _snap("5_workshop")
 	prog.hideout.open(3)
+	prog.hideout.sel[3] = 1
+	await _snap("5_workshop")
+	prog.hideout.open(4)
 	await _snap("6_echo_lab_locked")
 	_demo_wallet(prog, 760)
 	prog.owned["echo_trim"] = true
 	prog.owned["paradox_damper"] = true
 	prog.loadout["echo"] = "echo_trim"
-	prog.hideout.open(3)
-	prog.hideout.sel[3] = 1
-	await _snap("7_echo_lab")
 	prog.hideout.open(4)
+	prog.hideout.sel[4] = 1
+	await _snap("7_echo_lab")
+	prog.hideout.open(7)
 	await _snap("8_fence")
 	prog.hideout.toast("Bought Smoke Charge  (-$60)")
-	prog.hideout.open(1)
+	prog.hideout.open(2)
 	await _snap("9_armory_toast", 12)
+	await _new_tabs()
 	prog.hideout.close()
 
 	# ---- briefing: loadout card, then the Echo Trim editor after one loop
@@ -192,13 +193,15 @@ func _flow() -> void:
 	await _wait(5)
 	await _key(KEY_H)
 	var opened: bool = prog.hideout.visible and prog.hideout.tab == 0
+	await _key(KEY_E)                         # -> INTEL
 	await _key(KEY_E)                         # -> ARMORY
-	prog.hideout.sel[1] = 0
+	prog.hideout.sel[2] = 0
 	await _key(KEY_ENTER)                     # buy a Smoke Charge
 	var bought: bool = int(prog.stock.get("smoke_charge", 0)) == 1 and prog.crew_fund == Progression.START_FUND - 60
-	prog.hideout.sel[1] = _buy_rows() + 3              # the KIT smoke row
+	prog.hideout.sel[2] = _buy_rows() + 3              # the KIT smoke row
 	await _key(KEY_D)
 	var packed: bool = int(prog.loadout["seats"][0]["smoke"]) == 1
+	await _key(KEY_Q)                         # -> INTEL
 	await _key(KEY_Q)                         # -> CONTRACTS
 	prog.hideout.sel[0] = 2
 	await _key(KEY_ENTER)
@@ -211,4 +214,61 @@ func _flow() -> void:
 
 ## Armory rows before the loadout rows (only the items for sale are listed).
 func _buy_rows() -> int:
-	return game.prog.hideout.entries(1).filter(func(e): return e["kind"] == "buy").size()
+	return game.prog.hideout.entries(2).filter(func(e): return e["kind"] == "buy").size()
+
+
+## INTEL, CREW and WARDROBE (several outfits, front and 3/4), then the intel-revealed tablet.
+func _new_tabs() -> void:
+	var prog: Progression = game.prog
+	var h = prog.hideout
+	# INTEL for heist 4 (guards, cameras, a secret): two bought, the Camera Feed previewed
+	prog.rep = 760
+	prog.intel = {"3": ["blueprint", "guard_schedule"]}
+	h.open(1)
+	h.intel_level = 3
+	h.sel[1] = 3
+	await _snap("13_intel")
+	# CREW: rank 5, three perks on
+	prog.perks = {"quick_fingers": true, "packmule": true, "soft_step": true}
+	h.open(5)
+	h.sel[5] = 3
+	await _snap("14_crew")
+	# WARDROBE: a few outfits, each front-on and at 3/4
+	prog.personal = 1340
+	prog.wardrobe = {"cat_beanie": true, "domino": true, "dots": true, "mitt_lemon": true, "jetpack": true, "trail_rose": true,
+		"headphones": true, "visor": true, "duffel": true, "beret": true, "bandana": true, "camo": true}
+	var outfits := [
+		{"hat": "cat_beanie", "mask": "domino", "body": "dots", "mitt": "mitt_lemon", "back": "jetpack", "trail": "trail_rose"},
+		{"hat": "headphones", "mask": "visor", "body": "stripes", "mitt": "mitt_classic", "back": "duffel", "trail": "trail_echo"},
+		{"hat": "beret", "mask": "bandana", "body": "camo", "mitt": "mitt_classic", "back": "back_none", "trail": "trail_echo"},
+	]
+	h.open(6)
+	for i in outfits.size():
+		prog.outfit = Cosmetics.sanitize(outfits[i], prog.wardrobe)
+		h.lounge.wslot = i % 2
+		h.sel[6] = Cosmetics.SLOTS.size() + (5 if i == 0 else 2)
+		for v in [["front", PI], ["34", PI - 0.62]]:
+			h.lounge.preview_yaw = v[1]
+			await _snap("15_wardrobe_%d_%s" % [i, v[0]], 30)
+	# the echo trail category (a ghost joins the preview)
+	h.lounge.wslot = 5
+	h.sel[6] = Cosmetics.SLOTS.size() + 2
+	h.lounge.preview_yaw = PI - 0.5
+	await _snap("15_wardrobe_trail", 30)
+	h.lounge.preview_yaw = NAN
+	prog.outfit = Cosmetics.DEFAULT.duplicate()
+	h.close()
+	# the tablet with every intel on heist 4, at the start of the job
+	prog.intel = {"3": ["blueprint", "guard_schedule", "camera_feed", "insider_tip"]}
+	game.test_mode = true
+	game.run_cmd("loadout", 0)
+	game.set_players(1)
+	game.load_level(3)
+	game.start_turn()
+	game.freeze_ticks = 0
+	for i in 30:
+		game.sim_tick([Actor.NEUTRAL])
+	game.tablet_up = true
+	await _snap("16_tablet_intel", 50)
+	game.tablet_up = false
+	game.test_mode = false

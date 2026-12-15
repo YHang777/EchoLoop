@@ -44,7 +44,7 @@ func _look(yaw: float, pitch := -0.1) -> void:
 
 func _shots() -> void:
 	await _wait(5)
-	game.menu_sel = 1
+	game.menu_sel = 2
 	await _snap("1_title")
 	game.lobby_msg = ""
 	game.state = game.State.LOBBY

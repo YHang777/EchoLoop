@@ -26,6 +26,7 @@ func run(tests) -> void:
 	_settle()
 	_save_roundtrip()
 	_net_code()
+	load("res://tests/wardrobe_test.gd").new().run(t)   # wardrobe, crew perks, intel, save migration
 	prog.reset_state()
 	game.run_cmd("loadout", 0)
 
@@ -355,6 +356,6 @@ func _net_code() -> void:
 	game.load_level(1)
 	t._ok("the \"loadout\" command decides the heist's gear on every PC", game.level.gear.code == code
 		and game.snapshot().size() > 0)
-	var catalog_ok: bool = Progression.CATALOG.size() == 50 and Progression.CATALOG.filter(func(it): return it["mvp"]).size() == 10
-	t._ok("catalog: 50 items, 10 working in the MVP", catalog_ok, "(%d, %d)" % [Progression.CATALOG.size(),
+	var catalog_ok: bool = Progression.CATALOG.size() == 54 and Progression.CATALOG.filter(func(it): return it["mvp"]).size() == 18
+	t._ok("catalog: 54 items, 18 working (10 MVP + 4 intel + 4 perks)", catalog_ok, "(%d, %d)" % [Progression.CATALOG.size(),
 		Progression.CATALOG.filter(func(it): return it["mvp"]).size()])
