@@ -207,7 +207,7 @@ Fixed, most serious first:
 | 4 | **Gamepad-only dead ends outside a loop.** The hideout from the briefing or results (H), restart the heist (R), change heist (`[` `]`), echo-tech editing (T) and closing the payout receipt (Esc) had no gamepad button. | Start opens the pause menu, which now has **Hideout** outside a loop. Y restarts the heist, X undoes a loop (as in Settings, where X clears), LB / RB change heist in the briefing, L-stick click opens Trim / Delay editing (D-pad, A, B inside it), B closes the receipt, X on the title opens the hideout, Start in the hideout opens Settings. |
 | 5 | **Keyboard-only key hints** everywhere outside the loop ("ENTER", "ESC", "W / S", "BACKSPACE", "Q" / "E" tab chips, "hold TAB", "(Backspace)", "Esc give up", "Press R", "A / D picks…"). | `GameSettings.menu_glyph()` turns menu keys into the gamepad button that does the same thing while a pad is the last device (Xbox or PlayStation names). `Gfx.key_hint` applies it, so every menu row follows. In-text mentions use the bound action. |
 | 6 | **Heist 2's safe-crack budget was 5.4 s** (target 6-9 s). The binding limit was the 48 s loop, not the police: the robber with the bag has to wait for the x=16 guard's beat, so a 6 s crack ran out of loop at the far end of the corridor. | H2 `loop_seconds` 48 → 50: budget **9.6 s** for crews 1-4, police time left at the escape unchanged (5.0 s). |
-| 7 | **Heist 1, the first heist anyone plays, was the tightest.** Solo and crew-4 escapes had 2.8 s of police time left and a 7.6 s crack budget, less than the 8.1 s an average player (60 ms timing error) needs. | H1 `loop_seconds` 37 → 40, `police_seconds` 17 → 19. |
+| 7 | **Heist 1, the first heist anyone plays, was the tightest.** Solo and crew-4 escapes had 2.8 s of police time left and a 7.6 s crack budget, less than the 8.1 s an average player (60 ms timing error) needs. | H1 `loop_seconds` 37 → 40, `police_seconds` 17 → 19: police time left 4.8-6.3 s, crack budget 9.8-10.5 s. |
 | 8 | **No feedback when a co-op device is short-handed.** Holding the vault wheel alone, gripping the crate alone, or turning one dual key did nothing. | A pulsing "1 / 2" crew pill under the prompt (`Level.coop_need`, read-only, never touches the sim) and a dull rattle when you start trying it short-handed. |
 | 9 | **No UI sounds** on the title, lobby, briefing, result cards, pause menu or confirm dialogs (the hideout and Settings had them). A greyed-out pause row ("host only") did nothing silently. | Move, confirm and back clicks on all of them; a dull thud on a disabled row. |
 | 10 | **Sound stacking.** Echoes pressing the same plates / doors on the same tick played the same sample up to a dozen times at once. | One voice per sound per tick, at the nearest one's volume. |
@@ -217,6 +217,7 @@ Fixed, most serious first:
 | 14 | Naming: "ghost" and "echo" mixed in the HUD ("1 live - 1 ghosts", "PARADOX! Ghost A1" vs "Echo A1 was spotted"). | The UI says **echo** everywhere (plurals fixed); "Ghost Job" stays (it means unseen). |
 | 15 | The title chip drew "HEAT" under its own panel (dimmed), and the footer read "L-STICK + r-stick · … · gamepad supported" with a pad in hand. | Label drawn on top; footer reads "move · look · …", "gamepad supported" only on keyboard. |
 | 16 | README said sprint is also left-stick click (it isn't bound) and loops are 45–55 s. | README fixed (LT; 40–60 s) and the new gamepad buttons listed. |
+| 17 | Test tooling: `net_test.gd` read `--no-save` as the crew size (crew 0: a script error, then OUT_OF_TURNS); `shots.gd` staged its safe shots on a random vault layout with a hand-timed robber the vault camera now catches, so the lock-pick overlay closed and the script hung on an error. | `net_test.gd` ignores `--no-save`; `shots.gd` pins layout 0 and uses the reference robber's route. `shots_coop.gd` and `ux_shots.gd` still looked for Heist 4's removed spring lever and hung: skipped / re-posed at the talk hatch. |
 
 Checked, no change needed:
 
@@ -227,3 +228,18 @@ Checked, no change needed:
 - **Text at 1280x720 and 3840x2160.** The HUD is drawn on a 1280x720 canvas and scaled, so both
   sizes lay out identically; no row in the title, briefing, cards, receipt, hideout tabs or
   Settings overflows its box.
+
+Test results on the branch after merging main (29401bc): `run_tests` ALL TESTS PASSED, `intro_test`
+and `settings_test` passed, `fuzz_collision` PASSED (149k fuzz ticks), `net_test` host + join WON
+in sync (no desync), `net4.ps1` 4/4 copies match, `slack.gd`: every heist WON at crew sizes 1-4.
+No ERROR / WARNING / SCRIPT ERROR lines in these logs or in the shot scripts' logs (`shots`,
+`shots_coop`, `qa_shots`, `ux_shots`, `p2_shots`).
+
+Still open:
+
+- Echo Trim / Delay Line editing on a gamepad uses L-stick click to open; it works but is not
+  discoverable outside the briefing chip.
+- A failed busted card offers "retry" and the result screen's Y "restart heist" counts as walking
+  away (Heat +2, kit lost) even on loop 1 of a first heist. The confirm dialog says so, but a
+  first-time player could still take the hit; consider no penalty when nothing was spent.
+- The bust receipt is a tall panel with little in it.
