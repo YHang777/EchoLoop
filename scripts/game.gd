@@ -97,6 +97,11 @@ var keypad_open := false       # local keypad overlay (digits go into the sim as
 var keypad_typed := ""         # what this player has typed on the overlay (display only)
 var _digit_queue: Array = []   # one digit per input frame
 var tablet_up := false         # local player holds Tab (render; the sim sees the TABLET bit)
+var ping_wheel := false        # local: Q held past PING_HOLD shows the ping wheel (render; the sim sees PING + kind)
+var ping_aim := Vector2.ZERO   # where the mouse / right stick points on the wheel
+var variant_override := {}     # tests: force seeded layout variants (Level.forced_variants)
+var _ping_down := -1.0
+const PING_HOLD := 0.22        # s: a tap pings "go here", a hold opens the wheel
 
 # visual timestamps
 var fx_spotted_at := -10.0
@@ -407,6 +412,7 @@ func load_level(i: int, crew := 0) -> void:
 	level.gear = prog.begin_attempt(self)   # progression hook: this attempt's loadout + Heat
 	minimap_vp.add_child(level)
 	level.level_seed = level_seed
+	level.forced_variants = variant_override
 	level.load_level(levels[level_index])
 	fog.setup(level)
 	level.fog = fog
@@ -576,7 +582,7 @@ func _local_frame() -> int:
 	var f: int = input_override.call(v) if input_override.is_valid() else _read_input(v)
 	f |= _pending_bits
 	_pending_bits = 0
-	if not _digit_queue.is_empty():
+	if not _digit_queue.is_empty() and not (f & Actor.PING):   # a ping's kind uses the digit field
 		f = (f & ~Actor.DIGIT_MASK) | Actor.digit_bits(_digit_queue.pop_front())
 	return f
 
@@ -597,9 +603,13 @@ func _read_input(v: PlayerView) -> int:
 		keypad_open = false
 	if pause_open or settings_open or not confirm.is_empty():
 		tablet_up = false
+		_ping_down = -1.0
+		ping_wheel = false
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # Esc menu up (online): stand still
 	tablet_up = Input.is_action_pressed("p1_tablet") and not keypad_open and lockpick == null
 	if lockpick != null or keypad_open:
+		_ping_down = -1.0
+		ping_wheel = false
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # hands busy: stand still
 	var fwd := (int(Input.is_action_pressed("p1_up")) - int(Input.is_action_pressed("p1_down"))) * Actor.AXIS
 	var strafe := (int(Input.is_action_pressed("p1_right")) - int(Input.is_action_pressed("p1_left"))) * Actor.AXIS
@@ -621,13 +631,43 @@ func _read_input(v: PlayerView) -> int:
 		keypad_typed = ""
 		use = false
 	var sprint := Input.is_action_pressed("p1_sprint") or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5
-	var f := Actor.encode_axes(fwd, strafe, yaw_q, use, Input.is_action_just_pressed("p1_throw"),
-		Input.is_action_just_pressed("p1_ping"), sprint)
+	var f := Actor.encode_axes(fwd, strafe, yaw_q, use, Input.is_action_just_pressed("p1_throw"), false, sprint)
+	var pk := _ping_input()
+	if pk >= 0:
+		f |= Actor.ping_bits(pk)
 	if Input.is_action_pressed("p1_use"):
 		f |= Actor.USE_HELD
 	if tablet_up:
 		f |= Actor.TABLET
 	return f
+
+
+## Ping: tap Q / Y = "go here"; hold it to open the wheel, point with the mouse or right
+## stick (up: go here, right: danger, left: wait, centre: cancel) and release.
+## Returns the kind to send this frame, or -1.
+func _ping_input() -> int:
+	var now := Gfx.now()
+	if Input.is_action_just_pressed("p1_ping"):
+		_ping_down = now
+		ping_aim = Vector2.ZERO
+	if _ping_down >= 0.0 and Input.is_action_pressed("p1_ping") and now - _ping_down > PING_HOLD:
+		ping_wheel = true
+	if _ping_down >= 0.0 and not Input.is_action_pressed("p1_ping"):
+		var k := ping_choice() if ping_wheel else Actor.PING_GO
+		_ping_down = -1.0
+		ping_wheel = false
+		return k
+	return -1
+
+
+## The ping wheel's current pick: Actor.PING_* or -1 (centre: cancel).
+func ping_choice() -> int:
+	if ping_aim.length() < 22.0:
+		return -1
+	var a := rad_to_deg(ping_aim.angle())        # 0 = right, -90 = up
+	if a > -150.0 and a < -30.0:
+		return Actor.PING_GO
+	return Actor.PING_DANGER if absf(a) < 90.0 else Actor.PING_WAIT
 
 
 ## Gamepad look for the local player. Runs every frame for smoothness.
@@ -636,6 +676,10 @@ func _turn_input(delta: float) -> void:
 		return
 	var v := local_view()
 	var look := _pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+	if ping_wheel:
+		if look != Vector2.ZERO:
+			ping_aim = look * 80.0      # the right stick points at a wedge instead of looking
+		return
 	v.yaw = wrapf(v.yaw + look.x * PAD_LOOK * look_sens * delta, -PI, PI)
 	v.pitch = _clamp_pitch(v.pitch - look.y * PAD_LOOK * 0.6 * look_sens * delta * (-1.0 if invert_y else 1.0))
 
@@ -767,8 +811,8 @@ func sim_tick(inputs: Array) -> void:
 		if f & Actor.END:
 			done[i] = not done[i]
 			f &= ~Actor.END
-		if lives[i].cuffed:   # record what really happened: you stood there in cuffs
-			f = (f & (1023 | Actor.PING)) | Actor.NEUTRAL
+		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
+			f = (f & (1023 | Actor.PING | (Actor.DIGIT_MASK if f & Actor.PING else 0))) | Actor.NEUTRAL
 		cur[i]["frames"].append(f)
 		_apply(lives[i], f)
 		cur[i]["path"].append(lives[i].position)
@@ -887,9 +931,11 @@ func _apply(a: Actor, f: int) -> void:
 		if t != "":
 			did = t
 	if f & Actor.PING:
-		_play("ping", 0.0 if not a.is_ghost else -6.0)
-		pings.append({"pos": a.position, "tag": a.tag, "until": tick + PING_TICKS, "color": a.color})
-		did = "ping!" if did == "" else did
+		var pk := Actor.ping_kind(f)
+		_play("ping", 0.0 if not a.is_ghost else -6.0, [1.0, 0.75, 1.2][pk])
+		pings.append({"pos": a.position, "tag": a.tag, "until": tick + PING_TICKS, "color": a.color, "kind": pk,
+			"ghost": a.is_ghost})
+		did = ("ping: " + Actor.PING_NAMES[pk]) if did == "" else did
 	if f & Gear.BITS:
 		did = prog.use_gadgets(self, a, f, did)   # progression hook: Smoke Charge / Door Wedge
 	var i := lives.find(a)
@@ -978,6 +1024,9 @@ func _win() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if lockpick != null:
+			return
+		if ping_wheel:
+			ping_aim = (ping_aim + event.relative).limit_length(90.0)
 			return
 		var v := local_view()
 		var k := mouse_sens * look_sens

@@ -24,8 +24,10 @@ const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1
 #   bit 16 interact   bit 17 throw   bit 18 ping   bit 19 crack   bit 20 end   bit 21 sprint
 #   bit 22 gone (set by the host for a disconnected seat; never recorded)
 #   bit 23 use held (E is down this tick; INTERACT stays the press edge)
-#   bits 24-27 keypad digit this tick (0 none, 1-10 = digits 0-9, 15 = clear)
+#   bits 24-27 keypad digit this tick (0 none, 1-10 = digits 0-9, 15 = clear); on a PING
+#              frame the same field holds the ping kind (0 "go here", 11 "danger", 12 "wait")
 #   bit 28 tablet raised (walk at half speed, can't use things)
+#   bits 29-30 gadgets (Gear.SMOKE / Gear.WEDGE)
 const INTERACT := 1 << 16
 const THROW := 1 << 17
 const PING := 1 << 18
@@ -39,6 +41,8 @@ const DIGIT_MASK := 15 << 24
 const DIGIT_CLEAR := 15
 const TABLET := 1 << 28    # planning tablet up: slow walk, hands busy
 const TABLET_SPEED := 0.5
+enum { PING_GO, PING_DANGER, PING_WAIT }
+const PING_NAMES := ["go here", "danger", "wait"]
 const NEUTRAL := (AXIS << 10) | (AXIS << 13)   # standing still, looking east (0 would mean "walk back-left")
 
 var player := "A"
@@ -100,9 +104,21 @@ static func digit_bits(d: int) -> int:
 ## The keypad digit in a frame: -1 none, 0..9, or DIGIT_CLEAR.
 static func digit_of(f: int) -> int:
 	var code := (f & DIGIT_MASK) >> DIGIT_SHIFT
-	if code == 0:
+	if code == 0 or (code >= 11 and code <= 14):
 		return -1
 	return DIGIT_CLEAR if code == DIGIT_CLEAR else code - 1
+
+
+## A ping of this kind (PING_GO / PING_DANGER / PING_WAIT) as input bits. The kind rides
+## in the keypad-digit field (codes 11-12, never digits), so ghosts replay it exactly.
+static func ping_bits(kind: int) -> int:
+	return PING | ((10 + kind) << DIGIT_SHIFT if kind > 0 else 0)
+
+
+## The ping kind of a frame (meaningful only when PING is set).
+static func ping_kind(f: int) -> int:
+	var code := (f & DIGIT_MASK) >> DIGIT_SHIFT
+	return code - 10 if code == 11 or code == 12 else PING_GO
 
 
 static func _q(v: Vector2) -> Vector2:
@@ -150,7 +166,7 @@ func apply_move(f: int) -> void:
 	var top := WALK
 	if fwd != 0 or strafe != 0:
 		var mag := minf(wish.length() / AXIS, 1.0)
-		if (f & SPRINT) and mag > 0.9:
+		if (f & SPRINT) and mag > 0.9 and level.can_sprint(self):
 			top = RUN
 		target = wish.normalized() * mag * top * level.speed_mult(self)
 		if tablet:
