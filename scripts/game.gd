@@ -1228,6 +1228,16 @@ func open_pause() -> void:
 	pause_open = true
 	pause_sel = 0
 	tablet_up = false
+	ping_wheel = false
+	_ping_down = -1.0
+
+
+## Alt-tab or minimise mid-loop: offline, the loop pauses instead of running on unseen (with
+## the police clock ticking and nobody steering). Online the lockstep never pauses.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == State.PLAYING and not net.active \
+			and not test_mode and not bot_driven and intro == null and not pause_open:
+		open_pause()
 
 
 func _pause_input(event: InputEvent) -> void:
@@ -1320,6 +1330,13 @@ func _process(delta: float) -> void:
 	if Input.mouse_mode != want_mouse and DisplayServer.window_is_focused() and not bot_driven:
 		Input.mouse_mode = want_mouse
 	_turn_input(delta)
+	if lockpick != null and not lockpick.done:
+		# interrupted (shoved away, cuffed, a crewmate's echo opened it, the loop ended): close it
+		var lp_me: Actor = local_view().actor
+		if not playing or lp_me == null or lp_me.cuffed or level.locked_safe_near(lp_me) == null:
+			lockpick = null
+	if keypad_open and (not playing or _keypad_near().is_empty()):
+		keypad_open = false
 	if lockpick != null:
 		var me: Actor = local_view().actor
 		lockpick.blind = me == null or level.spotter_for(me) == null
@@ -1379,6 +1396,8 @@ func _refresh_minimap(delta: float) -> void:
 
 func _layout_views() -> void:
 	var win := Vector2(get_window().size)
+	if win.x < 2.0 or win.y < 2.0:
+		return     # minimised: keep the last size (a 0 x 0 viewport errors out and loses its buffers)
 	var scale := minf(win.x / Hud.W, win.y / Hud.H)
 	for v in views:
 		v.active = v.index == net.local_idx

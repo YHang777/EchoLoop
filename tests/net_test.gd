@@ -61,8 +61,9 @@ func _loops() -> Array:
 	# police, ping kinds
 	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13), {"smoke": 1}]
 	var l3_b1 := [V(2, 8), {"ping": "wait"}, V(11, 8), V(11, 13), {"ping": "danger"}, V(26, 13)]
-	var l3_rob := [V(2, 8), V(12, 8), V(12, 7), {"until": 10.2}, V(24, 7), V(24, 3), {"crack": 1}, {"use": 1}, V(24, 7),
-		V(19, 7), {"until": 20.2}, V(7, 7), V(7, 8), V(3, 8), V(3, 12)]
+	# the robber: the tuned reference route (sneaks past the smart guard on his timetable, so
+	# the scripted run ends WON; an older hand-timed route got caught and ended FAILED)
+	var l3_rob: Array = L3_ROB
 	if crew == 2:
 		return [[l3_a1, l3_b1], [[], l3_rob]]
 	# 4 seats (3 in loop 1 when D joins late): the crew-scaled reference plan (every plate

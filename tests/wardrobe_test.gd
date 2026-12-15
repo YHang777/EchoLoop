@@ -111,7 +111,10 @@ func _guard_sus(perks: int, off_tiles: float, behind: bool, sprint: bool) -> flo
 	_with(1, [_seat(perks)])   # heist 2: a plain (non-smart) guard, so only the sprint-noise range matters
 	game.start_turn()
 	var a: Actor = game.lives[0]
-	game.sim_tick([Actor.NEUTRAL])
+	# let him walk 2 tiles down his beat first: "1 tile behind" him at the start of it is the
+	# chasm (an illegal spot the unstuck safety net would move you out of)
+	for i in 120:
+		game.sim_tick([Actor.NEUTRAL])
 	var g: Dictionary = game.level.guards[0]
 	var d: Vector2 = g["dir"]
 	a.position = g["pos"] + d * off_tiles * Level.TILE * (-1.0 if behind else 1.0)

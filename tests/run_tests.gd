@@ -2,6 +2,8 @@ extends SceneTree
 ## Headless test: bots play each heist through the real game code, loop by loop,
 ## with every live player moving at the same time.
 ## Run:  godot --headless --path . --script res://tests/run_tests.gd
+## Also run the collision / glitch fuzzer (separate, ~1.5 min; see docs/QA.md):
+##        godot --headless --path . --script res://tests/fuzz_collision.gd -- --no-save
 
 var game
 var failures := 0

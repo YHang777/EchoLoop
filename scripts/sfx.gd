@@ -238,18 +238,26 @@ func build_intro(wait := false) -> void:
 	if _intro_task < 0:
 		_intro_task = WorkerThreadPool.add_task(_build_intro)
 	if wait:
-		WorkerThreadPool.wait_for_task_completion(_intro_task)
-		intro_ready()
+		_finish_intro()
 
 
+## Non-blocking: true once the intro's streams are built (merges them on first success).
 func intro_ready() -> bool:
 	if _streams.has("intro_music"):
 		return true
-	if _intro_built.is_empty():
+	if _intro_task < 0 or not WorkerThreadPool.is_task_completed(_intro_task):
 		return false
-	WorkerThreadPool.wait_for_task_completion(_intro_task)
-	_streams.merge(_intro_built)
+	_finish_intro()
 	return true
+
+
+## Joins the worker task exactly once (a task ID is invalid after its first wait, which
+## used to log "Invalid Task ID") and publishes what it built.
+func _finish_intro() -> void:
+	if _intro_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_intro_task)
+		_intro_task = -1
+	_streams.merge(_intro_built)
 
 
 func stream(name: String) -> AudioStream:

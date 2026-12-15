@@ -326,6 +326,16 @@ plus fog memory across loops, and Heist 4 with 2 players (2 loops) and solo (3 l
 tests also cover 3 and 4 players: a trio and a quartet solving heists, seats C/D spawns, the
 ghost cap, and the end-loop vote (including disconnected and cuffed players).
 
+Collision and glitch fuzzer (about 1.5 minutes; `--long` for a ~20-minute soak). Bots hug walls,
+wedge into corners, camp in doorways while they slam, climb vents, carry and drop loot, shove and
+replay all of it as echoes on every heist, layout and crew size. After every tick it checks that
+nobody is inside a wall, boxed in or off the map, and that guards never walk through walls or get
+lost. See [docs/QA.md](docs/QA.md) for what it found.
+
+```
+godot --headless --path . --script res://tests/fuzz_collision.gd -- --no-save
+```
+
 <details>
 <summary><b>Online, 4-player and intro tests</b></summary>
 
@@ -359,6 +369,7 @@ godot --headless --path . --script res://tests/intro_test.gd
 | Command | Writes |
 |---|---|
 | `godot --path . --script res://tests/shots.gd` | `shots/*.png`: every screen for visual review |
+| `godot --path . --script res://tests/playtest/qa_shots.gd` | `shots/qa_*.png`: HUD at 720p to 4K and ultrawide, the third-person camera against walls, plus the real loop at 15 and 500 fps, resized, minimised and alt-tabbed |
 | `godot --path . --script res://tests/shots_coop.gd` | `shots/coop_*.png`: each co-op device, the tells, the tablet and the HUD compass |
 | `godot --path . --script res://tests/playtest/intro_shots.gd` | `tests/playtest/shots/intro_*.png`: every intro shot |
 | `godot --path . --script res://tests/playtest/char_shots.gd` | `tests/playtest/shots/c_*.png`: character review shots |

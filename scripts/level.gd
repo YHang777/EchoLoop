@@ -466,6 +466,7 @@ func reset() -> void:
 		it["fly"] = 0.0
 		it["gone"] = false
 		it["thrower"] = null
+		it["got"] = -1
 		it["locked"] = it["safe"]
 	if gear:
 		gear.reset(self)        # progression hook
@@ -583,16 +584,31 @@ func spotter_for(a: Actor) -> Actor:
 	return null
 
 
+## Nothing is reached through a wall or a shut door: pick-ups, rescues, hand-offs, snatches
+## and shoves all need a clear line (a body against one side of a wall used to reach an
+## item or a crewmate pressed against the other side).
+func _reach(p: Vector2, q: Vector2) -> bool:
+	var steps := int(p.distance_to(q) / 4.0) + 1
+	for i in range(1, steps):
+		if blocks_item(cell_of(p.lerp(q, float(i) / steps))):
+			return false
+	return true
+
+
 func _cuffed_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0:
+		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0 and _reach(a.position, o.position):
 			return o
 	return null
 
 
+## A crewmate (not cuffed) holding something you could snatch. Not if they only got it
+## this very tick: two people grabbing the same thing on the same tick must not turn into
+## "A grabbed it, B snatched it" in one frame (the first to act keeps it).
 func _holder_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.held != null and not o.cuffed and a.position.distance_to(o.position) < 40.0:
+		if o != a and o.held != null and not o.cuffed and a.position.distance_to(o.position) < 40.0 \
+				and int(o.held.get("got", -1)) != tick and _reach(a.position, o.position):
 			return o
 	return null
 
@@ -603,6 +619,8 @@ func _drop(a: Actor) -> void:
 		return
 	it["carrier"] = null
 	it["pos"] = a.position + Vector2(0, 6)
+	if blocks_item(cell_of(it["pos"])):
+		it["pos"] = a.position    # pressed against a wall: drop it at your feet, not inside the wall
 	a.held = null
 
 
@@ -629,7 +647,7 @@ func cuff(a: Actor, by: String) -> void:
 
 func locked_safe_near(a: Actor) -> Variant:
 	for it in items:
-		if it["locked"] and not it["gone"] and a.position.distance_to(it["pos"]) < 44.0:
+		if it["locked"] and not it["gone"] and a.position.distance_to(it["pos"]) < 44.0 and _reach(a.position, it["pos"]):
 			return it
 	return null
 
@@ -733,6 +751,7 @@ func interact(a: Actor) -> String:
 		var r := _give_target(a)
 		if r != null:
 			held["carrier"] = r
+			held["got"] = tick
 			r.held = held
 			a.held = null
 			events.append("%s handed the %s to %s" % [a.tag, item_name(held["kind"]), r.tag])
@@ -748,6 +767,7 @@ func interact(a: Actor) -> String:
 	if best != null:
 		best["carrier"] = a
 		best["fly"] = 0.0
+		best["got"] = tick
 		a.held = best
 		events.append("%s grabbed the %s" % [a.tag, item_name(best["kind"])])
 		sounds.append(["grab", a.position])
@@ -758,6 +778,7 @@ func interact(a: Actor) -> String:
 		var it = victim.held
 		victim.held = null
 		it["carrier"] = a
+		it["got"] = tick
 		a.held = it
 		events.append("%s snatched the %s from %s!" % [a.tag, item_name(it["kind"]), victim.tag])
 		sounds.append(["catch", a.position])
@@ -776,7 +797,7 @@ func _item_near(a: Actor) -> Variant:
 		if it["gone"] or it["carrier"] != null or it["kind"] == "coin" or it["locked"]:
 			continue
 		var dd: float = a.position.distance_to(it["pos"])
-		if dd < best_d:
+		if dd < best_d and _reach(a.position, it["pos"]):
 			best_d = dd
 			best = it
 	return best
@@ -791,7 +812,7 @@ func _give_target(a: Actor) -> Actor:
 			continue
 		var to: Vector2 = o.position - a.position
 		var d := to.length()
-		if d < best_d and (d < 6.0 or to.normalized().dot(a.facing) > 0.5):
+		if d < best_d and (d < 6.0 or to.normalized().dot(a.facing) > 0.5) and _reach(a.position, o.position):
 			best_d = d
 			best = o
 	return best
@@ -920,7 +941,7 @@ func interact_preview(a: Actor) -> String:
 
 ## F key: throw what you hold, or with empty hands, shove whoever is in front of you.
 func throw(a: Actor) -> String:
-	if a.cuffed:
+	if a.cuffed or a.climb > 0:     # (hauled up into a vent: hands on the ledge)
 		return ""
 	var it = a.held
 	if it == null:
@@ -943,11 +964,11 @@ func shove(a: Actor) -> String:
 	var best: Actor = null
 	var best_d := 44.0
 	for o in _actors:
-		if o == a or o.cuffed:
+		if o == a or o.cuffed or o.climb > 0:   # mid-climb you can't be knocked out of the vent
 			continue
 		var to: Vector2 = o.position - a.position
 		var d := to.length()
-		if d < best_d and (d < 8.0 or to.normalized().dot(a.facing) > 0.45):
+		if d < best_d and (d < 8.0 or to.normalized().dot(a.facing) > 0.45) and _reach(a.position, o.position):
 			best_d = d
 			best = o
 	a.shove_cd = 45
@@ -1027,6 +1048,9 @@ func _update_world(actors: Array) -> void:
 			for a in actors:  # never close a door on someone
 				if a.overlaps_cell(dr["cell"]):
 					want = true
+			for cr in crates:  # ...or on a crate two people are carrying through it
+				if not cr["gone"] and cr["ca"] != null and cell_of(cr["pos"]) == dr["cell"]:
+					want = true
 		if dr.get("wedged", false):   # progression hook: Door Wedge
 			want = true
 		if want != dr["open"] and tick > 0:
@@ -1047,6 +1071,37 @@ func _update_world(actors: Array) -> void:
 		c["on"] = not (c["ch"] != 0 and channels.get(c["ch"], false))
 	for it in items:
 		_update_item(it, actors)
+	_settle_props()
+
+
+## Nothing rests inside a wall or a shut door: an item or crate left in a doorway that just
+## closed (or knocked into a wall) slides out to the nearest open neighbouring tile. Pure
+## function of positions and the grid, with a fixed neighbour order: deterministic.
+func _settle_props() -> void:
+	for it in items:
+		if not it["gone"] and it["carrier"] == null and blocks_item(cell_of(it["pos"])):
+			it["pos"] = _settled(it["pos"])
+			it["fly"] = 0.0
+	for cr in crates:
+		if not cr["gone"] and cr["ca"] == null and blocks_item(cell_of(cr["pos"])):
+			cr["pos"] = _settled(cr["pos"])
+
+
+func _settled(p: Vector2) -> Vector2:
+	var c := cell_of(p)
+	var best := p
+	var best_d := INF
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var n: Vector2i = c + d
+		if tile_at(n) != FLOOR or _closed(n):
+			continue
+		var lo := Vector2(n) * TILE + Vector2(4, 4)
+		var q := p.clamp(lo, lo + Vector2(TILE - 8, TILE - 8))
+		var dd := p.distance_squared_to(q)
+		if dd < best_d:
+			best_d = dd
+			best = q
+	return best
 
 
 ## Dual keys, the wheel, vents, dead-man's plates, latches. Every "same moment" check
@@ -1225,7 +1280,9 @@ func _update_guard(g: Dictionary, actors: Array) -> void:
 			var k := float(LOOK_TICKS - int(g["timer"]))
 			g["dir"] = Vector2.from_angle(float(g["look0"]) + 1.1 * sin(k * TAU / 75.0))
 			if g["timer"] <= 0:
-				g["route"] = _guard_route(cell_of(g["pos"]), cell_of(g["home"])) + [g["home"]]
+				# the way home may be longer than any investigation route (two noises in a row):
+				# no length cap, or he would walk straight there through the walls
+				g["route"] = _guard_route(cell_of(g["pos"]), cell_of(g["home"]), 1 << 30) + [g["home"]]
 				g["ri"] = 0
 				g["state"] = G_RETURN
 		G_RETURN:
@@ -1268,7 +1325,7 @@ func _guard_walkable(c: Vector2i) -> bool:
 ## Shortest 4-neighbour route (fixed neighbour order, so ties break the same on every PC)
 ## over floor that isn't a door, as cell centres from `from` to `to`. [] if unreachable or
 ## longer than MAX_ROUTE.
-func _guard_route(from: Vector2i, to: Vector2i) -> Array:
+func _guard_route(from: Vector2i, to: Vector2i, max_len := MAX_ROUTE) -> Array:
 	if from == to:
 		return [center(to)]
 	if not _guard_walkable(to):
@@ -1292,7 +1349,7 @@ func _guard_route(from: Vector2i, to: Vector2i) -> Array:
 	var cells: Array = [to]
 	while cells[0] != from:
 		cells.push_front(prev[cells[0]])
-	if cells.size() > MAX_ROUTE + 1:
+	if cells.size() > max_len + 1:
 		return []
 	var out: Array = []
 	for c in cells:
@@ -1427,7 +1484,9 @@ func _update_crates(actors: Array) -> void:
 			var ok: bool = a.use_held and b.use_held and not a.cuffed and not b.cuffed and a.held == null and b.held == null \
 				and d <= CRATE_MAX and d >= 0.5 * TILE and actors.has(a) and actors.has(b)
 			if ok:
-				cr["pos"] = (a.position + b.position) * 0.5
+				var mid := (a.position + b.position) * 0.5
+				if not blocks_item(cell_of(mid)):
+					cr["pos"] = mid     # (carried round a corner: it waits a tick rather than ride through the wall)
 				if int(cr["value"]) > 0 and (a.cell() in exit_cells or b.cell() in exit_cells):
 					cr["gone"] = true
 					cr["ca"] = null
@@ -1511,6 +1570,7 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 		if a != it["thrower"] and a.held == null and a.position.distance_to(it["pos"]) < 16.0:
 			it["carrier"] = a
 			it["fly"] = 0.0
+			it["got"] = tick
 			a.held = it
 			events.append("%s caught the %s!" % [a.tag, item_name(it["kind"])])
 			sounds.append(["catch", a.position])

@@ -128,6 +128,7 @@ static func _q(v: Vector2) -> Vector2:
 ## Apply the movement part of an input frame (yaw + stick/WASD relative to yaw).
 ## Accelerates towards the wished velocity, so starts and stops are quick but not instant.
 func apply_move(f: int) -> void:
+	_unstick()
 	prev_position = position
 	sprinting = false
 	if shove_cd > 0:
@@ -211,6 +212,30 @@ func mark_walking() -> void:
 		trail.append(position)
 		if trail.size() > 7:
 			trail.pop_front()
+
+
+## Last-resort safety net. Nothing in the sim should ever leave a body inside something
+## solid (tests/fuzz_collision.gd checks that after every tick), but if it ever does, the
+## body steps out to the nearest free spot: rings of 1..TILE px, 8 directions in a fixed
+## order, so every PC and every echo replay picks the same spot. Logged, and counted.
+static var unstuck_count := 0
+const UNSTICK_DIRS := [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1),
+	Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]
+
+
+func _unstick() -> void:
+	if level == null or not level.blocks_actor(rect_at(position)):
+		return
+	for r in range(1, Level.TILE + 1):
+		for d in UNSTICK_DIRS:
+			var np: Vector2 = position + d * float(r)
+			if not level.blocks_actor(rect_at(np)):
+				unstuck_count += 1
+				print("UNSTUCK %s at %s -> %s (tick %d)" % [tag, position, np, level.tick])
+				position = np
+				vel = Vector2.ZERO
+				push = Vector2.ZERO
+				return
 
 
 ## Moves along one axis in 1 px sub-steps. Returns false if a wall stopped it.
