@@ -23,9 +23,9 @@ const DISPLAY_KEYS := ["display_mode", "monitor", "resolution"]
 const PRESET_KEYS := ["shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles"]
 ## Quality presets (Low, Medium, High, Ultra) for every PRESET_KEYS option.
 const PRESETS := {
-	"shadows": [1, 2, 3, 4],
+	"shadows": [1, 2, 2, 4],        # High = the shipped look (2048 atlas); Ultra spends more
 	"shadow_distance": [20.0, 35.0, 60.0, 100.0],
-	"ssao": [0, 1, 2, 4],
+	"ssao": [0, 0, 1, 3],
 	"glow": [false, true, true, true],
 	"vol_fog": [0, 0, 1, 2],
 	"particles": [0, 1, 2, 2],

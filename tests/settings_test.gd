@@ -105,8 +105,8 @@ func _preset_tests() -> void:
 	var vp: SubViewport = game.views[0].vp
 	var light := _lit_light()
 	_ok("the heist has a shadowed light to check", light != null)
-	var want := {0: [1024, false, false, false, 20.0], 1: [2048, true, true, false, 35.0],
-		2: [4096, true, true, true, 60.0], 3: [8192, true, true, true, 100.0]}
+	var want := {0: [1024, false, false, false, 20.0], 1: [2048, false, true, false, 35.0],
+		2: [2048, true, true, true, 60.0], 3: [8192, true, true, true, 100.0]}
 	for p in 4:
 		gs.set_value("preset", p, false)
 		var w: Array = want[p]
