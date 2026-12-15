@@ -1,0 +1,31 @@
+== GPU feature costs (3D viewport GPU ms)  NVIDIA GeForce GTX 1660 Ti with Max-Q Design
+-- H3
+  high (as shipped)              avg  203.1 fps | 1%  107.6 | 0.1%   97.9 | p50  4.42 p95  7.31 p99  8.58 max  10.21 ms (n=507)  gpu 3.84 | process 19.88 physics 4.21 render-cpu 0.67 ms | draws 272
+  msaa 2x                        avg  224.8 fps | 1%  107.2 | 0.1%   76.5 | p50  4.01 p95  6.38 p99  7.76 max  13.08 ms (n=560)  gpu 3.51 | process 19.01 physics 2.96 render-cpu 0.59 ms | draws 246
+  msaa off                       avg  224.7 fps | 1%  105.6 | 0.1%   78.7 | p50  4.08 p95  6.27 p99  8.05 max  12.71 ms (n=560)  gpu 3.09 | process 16.91 physics 4.40 render-cpu 0.64 ms | draws 252
+  msaa off + fxaa                avg  219.7 fps | 1%  109.4 | 0.1%  106.8 | p50  4.12 p95  6.88 p99  8.93 max   9.36 ms (n=549)  gpu 3.21 | process 10.60 physics 3.64 render-cpu 0.61 ms | draws 231
+  ssao off                       avg  244.1 fps | 1%  108.7 | 0.1%   91.7 | p50  3.79 p95  6.10 p99  8.19 max  10.90 ms (n=607)  gpu 2.93 | process 11.34 physics 4.28 render-cpu 0.49 ms | draws 224
+  volumetric fog off             avg  219.6 fps | 1%  105.9 | 0.1%   94.5 | p50  4.14 p95  7.03 p99  8.86 max  10.58 ms (n=548)  gpu 3.27 | process 9.42 physics 3.80 render-cpu 0.61 ms | draws 252
+  vol fog 48^3                   avg  218.0 fps | 1%  107.6 | 0.1%   98.3 | p50  4.11 p95  6.54 p99  8.63 max  10.17 ms (n=545)  gpu 3.42 | process 10.59 physics 4.36 render-cpu 0.63 ms | draws 263
+  glow off                       avg  243.5 fps | 1%  109.4 | 0.1%   80.0 | p50  3.82 p95  5.88 p99  7.91 max  12.50 ms (n=608)  gpu 2.85 | process 11.46 physics 3.21 render-cpu 0.59 ms | draws 264
+  point shadows off              avg  224.7 fps | 1%  132.8 | 0.1%  118.6 | p50  4.20 p95  5.97 p99  6.88 max   8.44 ms (n=561)  gpu 3.69 | process 10.79 physics 3.17 render-cpu 0.46 ms | draws 196
+  shadow filter hard             avg  179.0 fps | 1%   82.4 | 0.1%   67.2 | p50  5.27 p95  8.38 p99  9.77 max  14.88 ms (n=446)  gpu 3.92 | process 16.28 physics 3.37 render-cpu 0.80 ms | draws 253
+  fsr1 0.75                      avg  259.6 fps | 1%  131.6 | 0.1%  118.4 | p50  3.55 p95  5.22 p99  6.71 max   8.45 ms (n=647)  gpu 2.76 | process 40.07 physics 3.12 render-cpu 0.53 ms | draws 212
+  fsr2 0.67 (msaa off)           avg  201.3 fps | 1%  112.7 | 0.1%  101.2 | p50  4.75 p95  7.03 p99  8.45 max   9.88 ms (n=501)  gpu 4.28 | process 8.68 physics 2.28 render-cpu 0.51 ms | draws 193
+  fsr2 native AA                 avg  161.5 fps | 1%  106.7 | 0.1%   93.0 | p50  6.08 p95  7.62 p99  8.38 max  10.75 ms (n=402)  gpu 5.49 | process 12.71 physics 1.34 render-cpu 0.97 ms | draws 483
+  low-ish (all off)              avg  244.2 fps | 1%  105.6 | 0.1%   99.2 | p50  3.68 p95  6.04 p99  8.88 max  10.08 ms (n=609)  gpu 1.65 | process 13.35 physics 0.14 render-cpu 0.81 ms | draws 427
+-- H4
+  high (as shipped)              avg  166.5 fps | 1%   98.5 | 0.1%   94.6 | p50  5.73 p95  8.44 p99  9.72 max  10.57 ms (n=416)  gpu 3.49 | process 14.89 physics 5.11 render-cpu 0.81 ms | draws 323
+  msaa 2x                        avg  175.8 fps | 1%  103.6 | 0.1%   98.6 | p50  5.35 p95  7.95 p99  9.35 max  10.14 ms (n=438)  gpu 3.58 | process 18.64 physics 4.44 render-cpu 0.79 ms | draws 334
+  msaa off                       avg  190.7 fps | 1%  119.2 | 0.1%  114.5 | p50  5.01 p95  7.20 p99  8.07 max   8.73 ms (n=475)  gpu 3.02 | process 15.83 physics 4.07 render-cpu 0.83 ms | draws 327
+  msaa off + fxaa                avg  195.3 fps | 1%  112.8 | 0.1%  102.3 | p50  5.05 p95  7.18 p99  8.25 max   9.78 ms (n=487)  gpu 3.16 | process 9.54 physics 2.42 render-cpu 0.87 ms | draws 339
+  ssao off                       avg  199.6 fps | 1%   99.1 | 0.1%   87.1 | p50  4.76 p95  7.15 p99  9.61 max  11.48 ms (n=498)  gpu 3.00 | process 12.32 physics 3.21 render-cpu 0.74 ms | draws 330
+  volumetric fog off             avg  202.1 fps | 1%  119.9 | 0.1%  100.4 | p50  4.80 p95  6.63 p99  7.31 max   9.96 ms (n=505)  gpu 3.51 | process 8.33 physics 2.35 render-cpu 0.76 ms | draws 329
+  vol fog 48^3                   avg  199.1 fps | 1%  117.5 | 0.1%  104.4 | p50  4.93 p95  6.74 p99  7.56 max   9.58 ms (n=497)  gpu 3.68 | process 12.89 physics 4.01 render-cpu 0.82 ms | draws 341
+  glow off                       avg  197.1 fps | 1%  108.0 | 0.1%  101.4 | p50  4.85 p95  6.86 p99  8.82 max   9.86 ms (n=492)  gpu 2.94 | process 12.27 physics 3.04 render-cpu 0.82 ms | draws 345
+  point shadows off              avg  206.7 fps | 1%  117.1 | 0.1%  102.9 | p50  4.61 p95  6.49 p99  7.46 max   9.72 ms (n=516)  gpu 3.65 | process 9.27 physics 2.28 render-cpu 0.67 ms | draws 260
+  shadow filter hard             avg  190.9 fps | 1%  105.2 | 0.1%   90.6 | p50  5.03 p95  7.22 p99  8.32 max  11.04 ms (n=474)  gpu 3.63 | process 13.59 physics 3.30 render-cpu 0.84 ms | draws 336
+  fsr1 0.75                      avg  199.6 fps | 1%  109.7 | 0.1%   96.7 | p50  4.89 p95  6.71 p99  8.13 max  10.34 ms (n=498)  gpu 2.63 | process 21.33 physics 2.76 render-cpu 0.85 ms | draws 334
+  fsr2 0.67 (msaa off)           avg  188.3 fps | 1%  113.9 | 0.1%  106.7 | p50  5.07 p95  6.86 p99  7.65 max   9.37 ms (n=467)  gpu 4.13 | process 17.42 physics 3.18 render-cpu 0.91 ms | draws 347
+  fsr2 native AA                 avg  143.7 fps | 1%   98.9 | 0.1%   91.4 | p50  6.76 p95  9.22 p99  9.82 max  10.94 ms (n=358)  gpu 6.31 | process 11.60 physics 3.40 render-cpu 0.84 ms | draws 336
+  low-ish (all off)              avg  222.7 fps | 1%  121.4 | 0.1%  112.9 | p50  4.41 p95  6.18 p99  7.46 max   8.86 ms (n=555)  gpu 2.25 | process 9.79 physics 3.46 render-cpu 0.58 ms | draws 251

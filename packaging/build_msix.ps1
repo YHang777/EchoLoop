@@ -81,7 +81,8 @@ if (-not $SkipExport) {
         if (-not $Godot) { $Godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\godot_console.exe" }
     }
     Write-Host "Exporting with $Godot ..."
-    & $Godot --headless --path $Root --export-release "Windows Desktop" $Exe
+    # no --headless: the shader baker (export_presets.cfg) needs a GPU to precompile shaders
+    & $Godot --path $Root --export-release "Windows Desktop" $Exe
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) { throw "Godot export failed (are the 4.8 export templates installed?)" }
 }
 if (-not (Test-Path $Exe)) { throw "$Exe missing (run without -SkipExport)." }

@@ -1,0 +1,195 @@
+# Performance and GPU compatibility
+
+Measured on the dev laptop: **NVIDIA GeForce GTX 1660 Ti with Max-Q Design** (driver
+621.14 / 32.0.16.2114, Optimus with Intel UHD), **Intel i7-10750H** (6C/12T), 16 GB, a
+1920x1080 panel at 180 Hz. Godot 4.8 stable, Vulkan 1.4, Forward+.
+
+## Benchmark
+
+`tests/playtest/bench.gd` (windowed 1920x1080, vsync off, no fps cap, the GPU really draws):
+
+```
+godot --path . --resolution 1920x1080 --script res://tests/playtest/bench.gd -- --no-save tag=after
+```
+
+Per heist (1-4): a crew of **4 players with the maximum echoes** (loop 4 of 4, 12 ghosts,
+16 bodies), recorded by the reference bots. Then, measured: the briefing overview, a scripted
+camera flythrough along the floor plan (spawn -> vault -> exit), the live loop in first and
+third person (inputs pre-recorded, so bot path-finding is not counted as game cost), the
+planning tablet, first smoke, police lights, alarm, and the rewind. Plus the hideout
+(wardrobe 3D preview). It writes `tests/playtest/bench_<tag>.txt` with:
+
+- average FPS, **1% low / 0.1% low** (mean frame time of the slowest 1% / 0.1% of frames,
+  as FPS), frame-time p50 / p95 / p99 / max
+- per segment: 3D-viewport GPU time, render-thread CPU time, draw calls
+- the 12 worst frames with what happened on them (phase, sim events, pipeline compiles, nodes)
+
+Other probes: `perf_breakdown.gd` (ablates HUD / sim / game process / 3D to see where a frame
+goes), `perf_gpu.gd` (GPU cost of each render feature), `renderer_shots.gd` (the same scenes
+under Vulkan / D3D12 / OpenGL for comparison), `safe_mode_test.gd` (crash-safe launch logic).
+
+### Before / after (High, as shipped)
+
+| scene (4 players, 12 echoes) | avg FPS before -> after | 1% low before -> after | p99 frame time before -> after |
+|---|---|---|---|
+| H1 Hold the Doors | 230.7 -> 233.4 | 136.6 -> 141.4 | 6.57 -> 6.19 ms |
+| H2 Over the Gap | 193.4 -> 206.8 | 102.3 -> 98.7 | 8.32 -> 7.86 ms |
+| H3 Eyes Everywhere | 203.1 -> 214.3 | 94.9 -> 105.2 | 8.46 -> 7.75 ms |
+| H4 The Harbour Exchange (biggest map) | 189.0 -> 209.4 | 88.9 -> 124.9 | 10.35 -> 7.29 ms |
+| Hideout (wardrobe) | 293.2 -> 293.3 | 185.4 -> 187.8 | 4.67 -> 4.18 ms |
+
+H4 is the mean of two interleaved before/after/before/after runs (`bench_h4b1/h4a1/h4b2/h4a2.txt`,
+very consistent: 189.5 / 209.1 / 188.5 / 209.6 fps). H1-H3 and the hideout are the better of two
+full runs per build. 0.1% lows on H2/H3 (50-65 fps) are single 15-23 ms frames right after a level
+load (GPU clocks ramping up after the offline echo recording); they are not in the play segments.
+
+Noise: the laptop also runs Wallpaper Engine, browsers and (during this work) other Godot
+instances on the same GPU; single runs vary by 10-20% and the worst frames include
+60-110 ms GPU stalls caused by other processes. Hence the run selection described under the table.
+
+### Where the frame went (H4, 16 bodies, live, before)
+
+| piece | cost |
+|---|---|
+| guard / camera vision cones (`_update_fans`), rebuilt every sim tick | **~3 ms per tick** (1.1 ms/frame avg): the main hitch, every 2-3 frames |
+| character animation (16 bodies) | 0.7 ms/frame |
+| `game.sim_tick` (60 Hz) | 0.4-0.5 ms per tick |
+| HUD (slow layer 20 Hz + fast layer) | ~0.3 ms/frame |
+| 3D viewport GPU (1080p, 4x MSAA, SSAO, vol. fog, glow, 5 shadowed lamps) | 3.5-4 ms |
+
+GPU cost of each feature at 1080p on the 1660 Ti (H3/H4, from `perf_gpu.gd`):
+MSAA 4x ~0.5-0.8 ms, SSAO ~0.5-0.9 ms, glow ~0.6-1.0 ms, volumetric fog ~0.3-0.6 ms,
+point-light shadows ~0.15 ms. FSR 1.0 at 75% saves ~0.9 ms. **FSR 2.2 costs more than it saves
+on this GPU** at 1080p (67% scale: +0.3-0.6 ms; native AA mode: +1.7-2.8 ms): it is an
+anti-aliasing quality option, not a speed-up, below ~1440p.
+
+## What changed
+
+- **Vision cones**: same rays as `Level._ray_len`, but against a per-tick cache of
+  `blocks_sight` (packed byte grid) and written into packed arrays + one `ArrayMesh` surface
+  instead of ~2000 `ImmediateMesh` calls. ~4x cheaper per tick. Visual result identical.
+- **Off-screen characters** skip the bounce/blink animation (~30 node writes each) and catch
+  up when a camera sees them again (frustum test with a 1.2 m margin).
+- **Shared shaders**: one `Shader` per distinct source, kept across level loads (a new Shader
+  object per material per load meant new pipelines to compile on every heist load).
+- **Shader warm-up**: materials that first appear mid-heist (first-person mittens, smoke puffs,
+  cuffs, hold rings, pings) are drawn once, a few pixels big, in front of the camera right after
+  a level loads (behind the briefing card). Removed a 40 ms hitch on the first smoke (Vulkan)
+  and a 50 ms hitch on the first first-person frame (OpenGL).
+- **Shader baker** enabled in `export_presets.cfg`: the exe ships with the Vulkan shaders
+  precompiled, so the very first launch does not compile them. It needs a GPU at export time,
+  so the packaging scripts no longer pass `--headless`.
+- **Sim-tick interpolation** for the last things that stepped at 60 Hz: thrown items in flight
+  and security-camera heads now interpolate between ticks like the actors and guards already
+  did (`Engine.get_physics_interpolation_fraction()`), so 144/165/180/240 Hz displays see smooth
+  motion. Godot's own physics interpolation stays off: nothing moves in `_physics_process`; the
+  sim is deterministic lockstep and only the render side interpolates.
+- **Compatibility renderer fixes**: the shadowed ceiling lamps used dual-paraboloid omni
+  shadows, which OpenGL cannot draw (an error every frame for every lamp: ~4700 errors per
+  run and 50-70 fps); they use cube shadows there now. Volumetric fog is only requested on
+  Forward+.
+
+Already in place and kept: Godot 4.4+ ubershaders + background pipeline compilation, the
+on-disk pipeline cache (`rendering_device/pipeline_cache/enable`) and shader cache (both on by
+default), MultiMesh floors / carpets / walls / ceiling panels, a staggered minimap / HUD.
+
+## Frame pacing
+
+- Default: **vsync on**, no cap (the display paces; 180 Hz here). Sim at 60 ticks/s, every
+  moving thing is interpolated between ticks, so any refresh rate is smooth, including ones
+  that are not a multiple of 60.
+- Vsync off: a cap at a **whole multiple of the refresh rate** gives even frame pacing and,
+  because the GPU queue never fills, lower input latency than running flat out (Reflex's main
+  effect, without the SDK). `Gfx.suggested_fps_cap(vsync_on)` returns `2 x refresh` (360 on
+  180 Hz) when vsync is off. The settings menu's own FPS cap list sets `Engine.max_fps`.
+- Lowest latency without tearing: vsync "Mailbox" where the driver supports it.
+- Also possible (project settings, restart): `rendering_device/vsync/frame_queue_size=1`
+  trades a little throughput for one frame less latency. Not changed by default.
+
+## Renderer fallback chain (Windows)
+
+1. **Vulkan, Forward+** (default; `rendering_device/driver.windows="vulkan"`).
+2. If Vulkan can't initialise: **Direct3D 12, Forward+** (`fallback_to_d3d12=true`). D3D12
+   uses the OS runtime (no Agility SDK DLLs next to the exe, so the release stays one file).
+3. If neither works: **OpenGL 3.3, Compatibility** (`fallback_to_opengl3=true`), then ANGLE /
+   GLES (`gl_compatibility/fallback_to_angle`, `fallback_to_gles`).
+
+Checked here with `--rendering-driver d3d12` and `--rendering-method gl_compatibility`
+(`renderer_shots.gd`): both run and look right. D3D12 is within a few % of Vulkan.
+Compatibility: no SSAO / volumetric fog / FSR (Godot limits), slightly darker walls, otherwise
+the same; 170-290 fps here after the fixes above.
+
+Godot picks the renderer before any script runs, so a choice applies on the next launch.
+`project.godot` sets `application/config/project_settings_override="user://engine_override.cfg"`;
+`Gfx.set_renderer()` writes only the `[rendering]` method / driver keys into that file (verified
+to switch Vulkan -> D3D12 -> OpenGL). The command line (`--rendering-driver`,
+`--rendering-method`) still wins over it.
+
+### Crash-safe launch (safe mode)
+
+`Gfx.boot()` runs first thing in `game._ready()` (not in tests, bots, headless or
+`--no-save` runs; `--no-safe-mode` skips it too). It keeps a tiny `user://launch_state.cfg`:
+`running` is set at start and cleared on a normal quit (`game._exit_tree`); `stable` is set
+after 90 s. If the last launch never quit normally **and** crashed in its first 90 s (or crashed
+twice in a row later), the game turns on **safe mode**: the Compatibility (OpenGL) renderer via
+the override file, plus the LOW preset through the settings autoload (`Gfx.SAFE_SETTINGS` ->
+`Settings.set_value`, so it is saved in `user://settings.cfg` and shown in the menu), and it
+restarts itself once into OpenGL. The flag lives in its own file because `settings.gd` rewrites
+`settings.cfg` whole from its own values (a crash marker there would be dropped or resurrected).
+A crash *inside* driver initialisation never reaches script: that case is Godot's own fallback
+chain above.
+
+## Upscaling and "frame generation": what is real
+
+Built into Godot 4.8 (`Viewport.Scaling3DMode`): **bilinear, FSR 1.0, FSR 2.2** (Forward+ only),
+and **MetalFX spatial / temporal** (macOS / iOS only). The settings menu exposes render scale
+(50-100%) + Bilinear / FSR 1.0 / FSR 2.2; `Gfx.upscalers_available()` says which work on the
+current renderer (only bilinear on Compatibility). On a GTX 1660 Ti at 1080p, FSR 1.0 at 75% is
+the useful speed-up; FSR 2.2 is a quality AA mode (see the costs above).
+
+Not built in, and not faked here:
+
+- **DLSS (Super Resolution / Frame Generation / Ray Reconstruction)**: needs NVIDIA's
+  Streamline SDK integrated into the engine's frame loop and swapchain (motion vectors, depth,
+  per-frame markers, present hooks). Godot has no such integration and its RenderingDevice
+  does not expose the swapchain to a GDExtension, so it would mean maintaining a fork of the
+  engine. DLSS needs an RTX GPU (Tensor cores); **frame generation needs RTX 40/50**. This
+  laptop's GTX 1660 Ti supports neither. The SDK licence is free for commercial use with
+  attribution, but the engineering cost is a custom engine build. Not realistic for this project.
+- **AMD FSR 3 / 4 frame generation** (FidelityFX SDK, MIT): runs on any modern GPU, but
+  replaces the swapchain (frame interpolation + its own pacing) and needs UI to be rendered
+  separately: again an engine fork, not a GDExtension. Community attempts exist but are not
+  production-ready on Godot 4.8. Frame generation also adds latency and looks worst at low
+  base frame rates, where it would be needed.
+- **Intel XeSS**: same story (SDK + engine integration, no Godot support).
+- **NVIDIA Reflex**: needs the Reflex SDK markers in the engine loop (via Streamline); not
+  available. The practical low-latency options are in *Frame pacing* above: vsync off with a
+  cap at a multiple of the refresh rate, or Mailbox vsync, and `frame_queue_size=1`.
+
+If Godot adds any of these upstream, `Gfx.upscalers_available()` is the place to expose them.
+
+## API for the settings menu (`scripts/gfx.gd`, all static)
+
+The graphics settings themselves (AA, render scale + FSR, shadows, SSAO, glow, volumetric fog,
+vsync, FPS cap) are applied by `scripts/settings.gd`. Gfx adds what needs engine-start or crash
+knowledge:
+
+| call | what |
+|---|---|
+| `Gfx.current_renderer() -> String` | `"vulkan"`, `"d3d12"`, `"metal"` or `"opengl"` (this session) |
+| `Gfx.is_compatibility() -> bool` | OpenGL renderer (no FSR, SSAO, volumetric fog) |
+| `Gfx.renderer_choice() -> String` | what the next launch uses: `"auto"`, `"vulkan"`, `"d3d12"`, `"opengl"` |
+| `Gfx.set_renderer(name) -> bool` | pick it (`Gfx.RENDERERS`); true = restart needed |
+| `Gfx.upscalers_available() -> Array` | settings `upscaler` indices that work: `[0, 1, 2]` or `[0]` |
+| `Gfx.suggested_fps_cap(vsync_on) -> int` | 0 with vsync, `2 x refresh` without |
+| `Gfx.refresh_rate() -> float` | current monitor refresh rate |
+| `Gfx.adapter_info() -> Dictionary` | gpu, vendor, api, driver, renderer, method, cpu, threads, refresh |
+| `Gfx.safe_mode_active() -> bool` / `Gfx.safe_mode_reason() -> String` | show a notice in the menu |
+| `Gfx.clear_safe_mode() -> bool` | player turns safe mode off; true = restart needed |
+| `Gfx.SAFE_SETTINGS` | the settings.gd keys safe mode applies (`preset` 0, `aa` 1 FXAA, `render_scale` 100, `upscaler` 0) |
+| `Gfx.boot(tree)` / `Gfx.mark_clean_exit()` | called by game.gd; nothing else needs them |
+
+Recommendation for `settings.gd`'s presets: the shipped look is SubViewport shadow atlas
+**2048** with `SOFT_LOW` filtering and SSAO **LOW, half size**. Its HIGH preset maps shadows 3
+-> atlas 4096 / `SOFT_MEDIUM` and SSAO 2 -> MEDIUM, which costs more than the original HIGH
+look; mapping HIGH to atlas 2048 / `SOFT_LOW` / SSAO LOW keeps HIGH identical to what shipped.

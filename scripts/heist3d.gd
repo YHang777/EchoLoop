@@ -154,7 +154,10 @@ var _tells: Array = []    # [cell, kind, next_time]: secret tells that click / h
 var _wall_mat: ShaderMaterial
 var _holds := {}          # Actor instance id -> ring under someone holding E
 var _fan: MeshInstance3D
-var _fan_mesh: ImmediateMesh
+var _fan_mesh: ArrayMesh
+var _sight := PackedByteArray()   # per-tick cache of level.blocks_sight: 0 unknown, 1 clear, 2 blocks
+var _fan_v := PackedVector3Array()
+var _fan_c := PackedColorArray()
 var _fan_mat: StandardMaterial3D
 var _paths_root: Node3D
 var _pings_root: Node3D
@@ -242,9 +245,17 @@ func _glow(col: Color, energy := 2.0) -> StandardMaterial3D:
 	return m
 
 
+## One Shader per distinct source, shared by every material and every level load: a new
+## Shader object each time meant new pipelines to compile on every heist load.
+static var _shaders := {}
+
+
 func _shader_mat(code: String) -> ShaderMaterial:
-	var sh := Shader.new()
-	sh.code = code
+	var sh: Shader = _shaders.get(code)
+	if sh == null:
+		sh = Shader.new()
+		sh.code = code
+		_shaders[code] = sh
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	return m
@@ -358,6 +369,7 @@ func build(lv: Level) -> void:
 	_fan_tick = -1
 	_fog_mi = null
 	_fog_v = -1
+	_warm = null
 	_fogables.clear()
 	for c in level.exit_cells: _special[c] = true
 	for p in level.plates: _special[p["cell"]] = true
@@ -385,7 +397,7 @@ func build(lv: Level) -> void:
 	add_child(_paths_root)
 	_pings_root = Node3D.new()
 	add_child(_pings_root)
-	_fan_mesh = ImmediateMesh.new()
+	_fan_mesh = ArrayMesh.new()
 	_fan = MeshInstance3D.new()
 	_fan.mesh = _fan_mesh
 	_fan.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -395,6 +407,58 @@ func build(lv: Level) -> void:
 	_fan_mat.vertex_color_use_as_albedo = true
 	_fan_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	add_child(_fan)
+	_build_warmup()
+
+
+# ---------------------------------------------------------------- shader warm-up
+# Materials that first appear mid-heist (first-person mittens, smoke puffs, cuffs, hold
+# rings, pings) are drawn once, a few pixels big, in front of the camera right after the
+# level loads (behind the briefing card). Their shaders / pipelines compile then instead
+# of on the frame the effect first shows. Forward+ mostly hides this with ubershaders;
+# Compatibility (OpenGL) has none and hitched 50 ms on the first first-person frame.
+
+var _warm: Node3D
+var _warm_frames := 0
+
+
+func _build_warmup() -> void:
+	_warm = Node3D.new()
+	_warm.name = "ShaderWarmup"
+	add_child(_warm)
+	var col := Color(0.6, 0.7, 0.8)
+	var mitt := Cute.fp_mitt(col, 1.0)
+	_warm.add_child(mitt)
+	_add(Cute.torus(0.045, 0.075), Cute.pbr(Color(0.75, 0.77, 0.8), 0.25, 1.0), _warm, Vector3(0.3, 0, 0))
+	_add(Cute.torus(0.36, 0.42), _glow(col, 2.5), _warm, Vector3(-0.3, 0, 0))
+	_add(Cute.cyl(0.0, 0.4, 0.22), _glow(col, 3.0), _warm, Vector3(0, 0.3, 0))
+	var fx = game.prog.get("gear_fx") if game != null and game.get("prog") != null else null
+	if fx != null and fx.get("_mat") != null:
+		var q := QuadMesh.new()
+		q.size = Vector2(0.4, 0.4)
+		_add(q, fx.get("_mat"), _warm, Vector3(0, -0.3, 0))
+	for m in _warm.find_children("*", "GeometryInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_warm.scale = Vector3.ONE * 0.02
+	_warm_frames = 4
+
+
+func _update_warmup() -> void:
+	if _warm == null:
+		return
+	var cam: Camera3D = null
+	if game != null:
+		for v in game.views:
+			if v.active and v.cam != null and v.cam.is_inside_tree():
+				cam = v.cam
+	if cam == null:
+		return
+	if _warm_frames <= 0:
+		_warm.queue_free()
+		_warm = null
+		return
+	_warm_frames -= 1
+	var t := cam.global_transform
+	_warm.global_position = t.origin - t.basis.z * 1.0 - t.basis.y * 0.3
 
 
 func _build_environment() -> void:
@@ -413,7 +477,7 @@ func _build_environment() -> void:
 	env.ssao_enabled = true
 	env.ssao_intensity = 1.0
 	env.ssao_radius = 0.8
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = not Gfx.is_compatibility()   # Forward+ only
 	env.volumetric_fog_density = 0.004
 	env.volumetric_fog_albedo = Color(0.85, 0.86, 0.9)
 	env.adjustment_enabled = true
@@ -515,7 +579,8 @@ func _build_geometry() -> void:
 		l.light_volumetric_fog_energy = 0.6
 		if key.has(c):
 			l.shadow_enabled = true
-			l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+			# (Compatibility / OpenGL can't render dual-paraboloid shadows: cube maps there)
+			l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if Gfx.is_compatibility() else OmniLight3D.SHADOW_DUAL_PARABOLOID
 			l.shadow_blur = 1.5
 	var pmi := MultiMeshInstance3D.new()
 	pmi.multimesh = panel
@@ -1304,7 +1369,14 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 				y = 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4
 			elif it["kind"] == "coin":
 				y = 0.45 + sin(_t * 3.0 + it["start"].x) * 0.06
-			node.position = p3(it["pos"], y)
+			# sim positions step at 60 Hz: interpolate between the last two ticks so a
+			# thrown item glides at any frame rate (144 / 165 / 240 Hz), like the actors
+			if e.get("tick", -1) != level.tick:
+				e["prev"] = e.get("cur", it["pos"])
+				e["cur"] = it["pos"]
+				e["tick"] = level.tick
+			var ip: Vector2 = (e["prev"] as Vector2).lerp(e["cur"], frac) if flying else it["pos"]
+			node.position = p3(ip, y)
 			spin.rotation.y += delta * (14.0 if flying else 2.0)
 
 	for i in _guards.size():
@@ -1348,7 +1420,12 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 	for i in _cams.size():
 		var c: Dictionary = level.cams[i]
 		var n: Dictionary = _cams[i]
-		n["head"].rotation = Vector3(-n["tilt"], yaw_of(Vector2.from_angle(c["angle"])), 0)
+		if n.get("tick", -1) != level.tick:      # (interpolated between sim ticks, see items)
+			n["prev_a"] = n.get("cur_a", c["angle"])
+			n["cur_a"] = c["angle"]
+			n["tick"] = level.tick
+		var ang := lerp_angle(float(n["prev_a"]), float(n["cur_a"]), frac)
+		n["head"].rotation = Vector3(-n["tilt"], yaw_of(Vector2.from_angle(ang)), 0)
 		n["spot"].visible = c["on"]
 		n["led"].visible = c["on"] and fmod(_t, 1.0) < 0.5
 		_set_alert_sign(n["sign"], c.get("sus", 0.0), level.alarm and c["on"])
@@ -1372,6 +1449,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 	_update_fans()
 	_update_pings(pings)
 	_update_fog()
+	_update_warmup()
 
 
 ## Briefing overview: everything the crew hasn't scouted (this attempt) is a dark, hatched
@@ -1427,7 +1505,36 @@ func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
 		l.text = ""
 
 
+## Frustum planes of the cameras showing the world this frame (refreshed in update()).
+var _frustums: Array = []
+
+
+func _gather_frustums() -> void:
+	_frustums.clear()
+	if game == null:
+		return
+	for v in game.views:
+		if v.active and v.cam != null and v.cam.is_inside_tree():
+			_frustums.append(v.cam.get_frustum())
+
+
+## True when a sphere (world position, radius in m) may be seen by any active camera.
+func _on_screen(pos: Vector3, radius: float) -> bool:
+	if _frustums.is_empty():
+		return true
+	for planes: Array in _frustums:
+		var inside := true
+		for pl: Plane in planes:
+			if pl.distance_to(pos) > radius:
+				inside = false
+				break
+		if inside:
+			return true
+	return false
+
+
 func _update_characters(delta: float, actors: Array, playing: bool) -> void:
+	_gather_frustums()
 	var alive := {}
 	var tagged: Array = []     # ghosts whose name tag may show
 	for a in actors:
@@ -1455,8 +1562,14 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		node.visible = node.visible and fade > 0.01
 		_hold_ring(a, node)
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
-		Cute.animate_thief(c, delta, _t, a.walking and playing, a.alert or a.cuffed, loot,
-			(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
+		# the bounce / blink animation only for bodies a camera can see (it is ~30 node
+		# writes each); off-screen ones catch up on the time they missed when they return
+		var adt: float = c.get("anim_dt", 0.0) + delta
+		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2):
+			Cute.animate_thief(c, minf(adt, 0.25), _t, a.walking and playing, a.alert or a.cuffed, loot,
+				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
+			adt = 0.0
+		c["anim_dt"] = adt
 		c["alert"].visible = a.alert or a.cuffed
 		c["alert"].text = "HELP" if a.cuffed else "!"
 		c["alert"].font_size = 40 if a.cuffed else 80
@@ -1541,27 +1654,69 @@ func _update_fans() -> void:
 				Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, c.get("sus", 0.0)), 0.18])
 	if cones.is_empty():
 		return
-	_fan_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _fan_mat)
+	# Same rays as Level._ray_len (6 px steps until a sight-blocking cell), but against a
+	# per-tick cache of blocks_sight and written into packed arrays: this used to be
+	# ~3 ms on every simulation tick on the big maps (a visible hitch every 2-3 frames).
+	var n_cells := level.w * level.h
+	if _sight.size() != n_cells:
+		_sight.resize(n_cells)
+	_sight.fill(0)
+	const N := 24
+	var nv := cones.size() * N * 3
+	if _fan_v.size() != nv:
+		_fan_v.resize(nv)
+		_fan_c.resize(nv)
+	var vi := 0
 	for cone in cones:
 		var eye: Vector2 = cone[0]
 		var ang: float = cone[1]
 		var fov: float = cone[2]
 		var rng: float = cone[3]
 		var col := Color(cone[4], cone[5])
-		var n := 24
+		var col_far := Color(col, col.a * 0.3)
+		var e3 := p3(eye, 0.03)
 		var a0 := ang - fov / 2.0
-		var prev := eye + Vector2.from_angle(a0) * level._ray_len(eye, a0, rng)
-		for i in range(1, n + 1):
-			var a := a0 + fov * i / n
-			var p := eye + Vector2.from_angle(a) * level._ray_len(eye, a, rng)
-			_fan_mesh.surface_set_color(col)
-			_fan_mesh.surface_add_vertex(p3(eye, 0.03))
-			_fan_mesh.surface_set_color(Color(col, col.a * 0.3))
-			_fan_mesh.surface_add_vertex(p3(prev, 0.03))
-			_fan_mesh.surface_set_color(Color(col, col.a * 0.3))
-			_fan_mesh.surface_add_vertex(p3(p, 0.03))
+		var prev := p3(eye + Vector2.from_angle(a0) * _ray_len(eye, a0, rng), 0.03)
+		for i in range(1, N + 1):
+			var a := a0 + fov * i / N
+			var p := p3(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng), 0.03)
+			_fan_v[vi] = e3
+			_fan_c[vi] = col
+			_fan_v[vi + 1] = prev
+			_fan_c[vi + 1] = col_far
+			_fan_v[vi + 2] = p
+			_fan_c[vi + 2] = col_far
+			vi += 3
 			prev = p
-	_fan_mesh.surface_end()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _fan_v
+	arrays[Mesh.ARRAY_COLOR] = _fan_c
+	_fan_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_fan_mesh.surface_set_material(0, _fan_mat)
+
+
+## Level._ray_len with blocks_sight cached per tick (visual only: the 3D vision cones).
+func _ray_len(eye: Vector2, ang: float, rng: float) -> float:
+	var dir := Vector2.from_angle(ang)
+	var w := level.w
+	var h := level.h
+	var d := 0.0
+	while d < rng:
+		d += 6.0
+		var q := eye + dir * d
+		var cx := floori(q.x / Level.TILE)
+		var cy := floori(q.y / Level.TILE)
+		if cx < 0 or cy < 0 or cx >= w or cy >= h:
+			return d
+		var i := cy * w + cx
+		var b := _sight[i]
+		if b == 0:
+			b = 2 if level.blocks_sight(Vector2i(cx, cy)) else 1
+			_sight[i] = b
+		if b == 2:
+			return d
+	return rng
 
 
 func _update_pings(pings: Array) -> void:

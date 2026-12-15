@@ -1,0 +1,32 @@
+== Echo Loop bench [h4b1]  2026-12-15T23:03:23
+   window (1920, 1080)  vsync off  adapter NVIDIA GeForce GTX 1660 Ti with Max-Q Design (1.4.357)  driver vulkan forward_plus  ["NVIDIA", "32.0.16.2114"]
+   cpu Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz x12  screen 180 Hz  quality as shipped
+== Heist 4: 4. The Harbour Exchange  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  203.4 fps | 1%  124.3 | 0.1%  111.0 | p50  4.62 p95  6.47 p99  7.59 max   9.01 ms (n=610)  gpu 2.51 | process 29.82 physics 0.15 render-cpu 1.29 ms | draws 645
+  flythrough                     avg  235.1 fps | 1%  147.1 | 0.1%  120.9 | p50  4.14 p95  5.19 p99  6.00 max   8.70 ms (n=2115)  gpu 3.55 | process 10.60 physics 0.16 render-cpu 0.66 ms | draws 259
+  live FP (16 bodies)            avg  185.2 fps | 1%   89.2 | 0.1%   78.4 | p50  5.02 p95  7.74 p99 10.37 max  13.75 ms (n=1389)  gpu 3.56 | process 10.03 physics 0.90 render-cpu 0.78 ms | draws 316
+  live TP                        avg  181.3 fps | 1%   90.7 | 0.1%   80.0 | p50  5.17 p95  7.82 p99  9.94 max  12.55 ms (n=1359)  gpu 3.93 | process 11.08 physics 0.99 render-cpu 0.76 ms | draws 278
+  tablet up                      avg  168.3 fps | 1%   91.0 | 0.1%   83.0 | p50  5.21 p95  9.21 p99 10.67 max  12.05 ms (n=504)  gpu 3.82 | process 11.14 physics 1.05 render-cpu 0.85 ms | draws 394
+  smoke (first)                  avg  160.8 fps | 1%   90.3 | 0.1%   88.6 | p50  5.68 p95  8.05 p99 10.74 max  11.29 ms (n=482)  gpu 4.40 | process 11.37 physics 0.83 render-cpu 1.26 ms | draws 613
+  police lights                  avg  151.4 fps | 1%   81.2 | 0.1%   75.4 | p50  6.07 p95  8.93 p99 11.55 max  13.27 ms (n=454)  gpu 4.43 | process 11.09 physics 0.85 render-cpu 1.29 ms | draws 617
+  alarm                          avg  158.5 fps | 1%   87.4 | 0.1%   85.3 | p50  5.78 p95  8.49 p99 11.08 max  11.73 ms (n=475)  gpu 4.38 | process 12.16 physics 1.02 render-cpu 1.26 ms | draws 636
+
+== Summary [h4b1]
+  H4 4. The Harbour Exchange     avg  189.5 fps | 1%   90.7 | 0.1%   79.1 | p50  4.82 p95  7.82 p99 10.13 max  13.75 ms (n=7388)
+  ALL                            avg  189.5 fps | 1%   90.7 | 0.1%   79.1 | p50  4.82 p95  7.82 p99 10.13 max  13.75 ms (n=7388)
+
+== Worst frames (cause = what happened that frame)
+   13.75 ms  gpu  3.65  cpu 11.05  pipelines+0  nodes+0  [live FP (16 bodies) @7.02s PLAYING] 
+   13.27 ms  gpu  4.19  cpu 11.50  pipelines+0  nodes+0  [police lights @2.58s PLAYING] 
+   12.63 ms  gpu  4.25  cpu 11.50  pipelines+0  nodes+0  [police lights @2.55s PLAYING] 
+   12.55 ms  gpu  4.30  cpu 10.87  pipelines+0  nodes+0  [live TP @4.80s PLAYING] 
+   12.45 ms  gpu  4.39  cpu 13.06  pipelines+0  nodes+0  [live TP @0.04s PLAYING] 
+   12.40 ms  gpu  4.25  cpu 11.50  pipelines+0  nodes+0  [police lights @2.50s PLAYING] 
+   12.07 ms  gpu  4.55  cpu  9.25  pipelines+0  nodes+0  [live TP @6.40s PLAYING] 
+   12.05 ms  gpu  3.66  cpu 10.98  pipelines+0  nodes+0  [tablet up @1.16s PLAYING] 
+   11.76 ms  gpu  3.88  cpu  9.37  pipelines+0  nodes+0  [live FP (16 bodies) @2.43s PLAYING] 
+   11.73 ms  gpu  4.25  cpu 13.20  pipelines+0  nodes+0  [alarm @0.93s PLAYING] 
+   11.72 ms  gpu  4.19  cpu 11.50  pipelines+0  nodes+0  [police lights @2.63s PLAYING] 
+   11.72 ms  gpu  4.20  cpu 11.67  pipelines+0  nodes+0  [alarm @1.43s PLAYING] 
+  game.sim_tick: 0.504 ms avg over 1625 ticks (60 Hz, on the main thread)
+  pipeline compilations during measured frames: 3
