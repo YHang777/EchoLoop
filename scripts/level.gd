@@ -62,7 +62,7 @@ const RADIO_CUT := 4.0        # ... and the police arrive this many seconds soon
 const MAX_ROUTE := 18         # a guard only walks over to noises this many cells away (path length)
 const GRIP_R := 1.0 * 32.0    # crate grips: within a tile of its centre, holding E, empty hands
 const CRATE_SPEED := 0.7      # carriers walk at 70 % and can't sprint
-const CRATE_MAX := 1.9 * 32.0 # carriers further apart than this rip it out of each other's hands
+const CRATE_MAX := 2.3 * 32.0 # carriers further apart than this rip it out of each other's hands
 const CLIMB_TICKS := 30
 const LIGHT_ITEMS := ["key", "gem", "coin"]
 const MOUNTABLE := ["dualkey", "keypad", "monitor", "note", "vent", "button", "lever", "talk"]
@@ -996,6 +996,8 @@ func step(actors: Array) -> Dictionary:
 
 func _update_world(actors: Array) -> void:
 	channels.clear()
+	var heard := noises.duplicate()   # last tick's noises (crates dropped, items landing)
+	noises.clear()
 	for p in plates:
 		for a in actors:
 			if a.cell() == p["cell"]:
@@ -1036,8 +1038,6 @@ func _update_world(actors: Array) -> void:
 			if not channels.get(c, false):
 				off = false
 		lz["active"] = not off
-	var heard := noises.duplicate()
-	noises.clear()
 	for g in guards:
 		_hear(g, heard, actors)
 		_update_guard(g, actors)
@@ -1412,7 +1412,7 @@ func _spot_cuffed(actors: Array) -> void:
 
 ## Two-Person Carry: a crate lifts when two empty-handed crew (live or ghost) hold E on
 ## opposite sides of it. It rides at their midpoint while both keep holding and stay
-## 0.5-1.9 tiles apart; otherwise it drops (loud: smart guards come to look). Carriers walk
+## 0.5-2.3 tiles apart; otherwise it drops (loud: smart guards come to look). Carriers walk
 ## at 70 % and can't sprint. A crate (carried or not) blocks guard and camera sight.
 ## It never presses a plate: items don't replace the extra hand.
 func _update_crates(actors: Array) -> void:

@@ -135,6 +135,7 @@ func apply_move(f: int) -> void:
 	if push.length() > 0.05:
 		var p := push
 		push *= 0.84
+		use_held = false        # shoved: you let go of whatever you were holding
 		vel = Vector2.ZERO
 		_move_axis(Vector2(p.x, 0), false)
 		_move_axis(Vector2(0, p.y), false)

@@ -52,6 +52,7 @@ func _run_all() -> void:
 	_crew_tests()
 	_coop_tests()
 	_heist4_tests()
+	_phase2_tests()
 
 	# ---- 3 and 4 live players
 	_expect("L3 trio: lever + the two old plates + robber live is one body short now", 2, 3, [[l3_a1, l3_b1, l3_rob]], "BRIEFING")
@@ -951,3 +952,284 @@ func ref_plans(h: int, n: int) -> Dictionary:
 		l2.append([])
 	# everyone live at once: the robber plus every holder but the last (one body short)
 	return {"loops": [l1, l2], "one": holders.slice(0, n - 1) + [rob]}
+
+
+# ---------------------------------------------------------------- phase 2: guards, talk, carry, pings
+
+const GUARD_ROOM := {
+	"name": "T. Guard room", "hint": "", "goal": "", "theme": "bank", "loop_seconds": 30, "police_seconds": 20,
+	"max_loops": 3, "par": 2, "par_solo": 3,
+	"map": [
+		"######################",
+		"#1...................#",
+		"#2...................#",
+		"#....................#",
+		"#....................#",
+		"#....................#",
+		"#....................#",
+		"#....................#",
+		"#....................#",
+		"######################",
+	],
+	"guards": [{"path": [[14, 2], [19, 2]], "speed": 1.0, "range": 3.0, "fov": 60.0, "smart": true, "hear": 5.0}],
+}
+
+const TALK_ROOM := {
+	"name": "T. Talk room", "hint": "", "goal": "", "theme": "bank", "loop_seconds": 30, "police_seconds": 20,
+	"max_loops": 3, "par": 2, "par_solo": 3,
+	"map": [
+		"##############",
+		"#1...........#",
+		"#2...........#",
+		"#####n########",
+		"#............#",
+		"#..P.........#",
+		"#.......p...X#",
+		"##############",
+	],
+	"legend": {"n": {"type": "talk", "guard": 0, "patience": 5.0}, "P": {"type": "crate", "value": 500},
+		"p": {"type": "plate", "ch": 1}},
+	"guards": [{"post": [5, 5], "face": 0.0, "range": 7.0, "fov": 80.0}],
+}
+
+
+func _room(d: Dictionary, n_players: int, edit := {}) -> void:
+	var r: Dictionary = d.duplicate(true)
+	for k in edit:
+		r[k] = edit[k]
+	game.levels.append(r)
+	_fresh(n_players, game.levels.size() - 1)
+	game.levels.pop_back()
+	game.level_index = 0      # (the room is gone from the list: progression settles it as heist 1)
+	if game.prog.get("attempt") is Dictionary and game.prog.attempt.has("level"):
+		game.prog.attempt["level"] = 0
+
+
+## Plays loop plans with bot input, calling probe() after every tick.
+func _play_probe(plans: Array, probe: Callable, until_tick := 1 << 30) -> void:
+	var sts: Array = []
+	for i in game.lives.size():
+		sts.append({"step": 0})
+	while game.is_playing() and game.tick < until_tick:
+		game.sim_tick(bot_inputs(plans, sts))
+		probe.call()
+
+
+func _phase2_tests() -> void:
+	var N := Actor.NEUTRAL
+	var H := N | Actor.USE_HELD
+	var DOWN := Actor.encode(0, 0, Actor.yaw_to_q(PI / 2), false, false, false)   # standing, looking south
+	# ---- smart guard: a sprint within earshot draws him over (and his ghost-made twin every loop)
+	var lure := [V(1, 6), {"walk": true}, V(15, 6), {"walk": false}, V(8, 6), {"walk": true}, V(2, 8)]
+	var traces: Array = []
+	_room(GUARD_ROOM, 2)
+	for loop in 2:
+		var seen_states := {}
+		var trace: Array = []
+		var g: Dictionary = game.level.guards[0]
+		var closest := [999.0]
+		_play_probe([lure, []] if loop == 0 else [[], []], func():
+			seen_states[Level.G_NAMES[g["state"]]] = true
+			trace.append(Vector2i(g["pos"] * 8.0))
+			closest[0] = minf(closest[0], (g["pos"] as Vector2).distance_to(Level.center(V(13, 6)))), 60 * 24)
+		traces.append(trace)
+		if loop == 0:
+			_ok("smart guard: a sprint 4.5 tiles away: ? -> walks over -> looks around -> back to his route",
+				seen_states.has("suspicious") and seen_states.has("investigate") and seen_states.has("look")
+				and seen_states.has("return") and g["state"] == Level.G_PATROL and closest[0] < 2.5 * 32.0,
+				"(%s, came within %.1f tiles)" % [str(seen_states.keys()), closest[0] / 32.0])
+			_ok("smart guard: his patrol clock paused while he was away", int(g["clock"]) < game.tick - Level.LOOK_TICKS,
+				"(clock %d, tick %d)" % [g["clock"], game.tick])
+			game._end_loop()
+			game.start_turn()
+	_ok("smart guard: the ghost's sprint pulls him the exact same way next loop", traces[0] == traces[1])
+	# a walk is quiet; a plain guard ignores the sprint
+	_room(GUARD_ROOM, 1)
+	var calm := [true]
+	_play_probe([[V(1, 6), {"walk": true}, V(11, 6), V(6, 6), V(2, 8)]],
+		func(): calm[0] = calm[0] and game.level.guards[0]["state"] == Level.G_PATROL, 60 * 12)
+	_ok("smart guard: walking past is quiet", calm[0])
+	var plain: Dictionary = GUARD_ROOM.duplicate(true)
+	plain["guards"][0]["smart"] = false
+	_room(plain, 1)
+	calm[0] = true
+	_play_probe([lure], func(): calm[0] = calm[0] and game.level.guards[0]["state"] == Level.G_PATROL, 60 * 12)
+	_ok("plain guard: keeps his timetable (no investigating)", calm[0] and game.level.guards[0]["clock"] == game.tick)
+	# a thrown item clattering down draws him to where it landed
+	var keyroom: Dictionary = GUARD_ROOM.duplicate(true)
+	keyroom["map"][4] = "#....K...............#"
+	_room(keyroom, 1)
+	var a: Actor = game.lives[0]
+	_put(a, V(5, 4))
+	game.sim_tick([Actor.encode(0, 0, 0, true, false, false)])
+	game.sim_tick([Actor.encode(0, 0, 0, false, true, false)])
+	var key: Dictionary = game.level.items[0]
+	var went := [false]
+	_ticks(400, func(_t):
+		var gg: Dictionary = game.level.guards[0]
+		if gg["state"] == Level.G_LOOK and (gg["pos"] as Vector2).distance_to(key["pos"]) < 1.5 * 32.0:
+			went[0] = true
+		return [N])
+	_ok("smart guard: a thrown key landing nearby: he goes to look where it fell", went[0], "(key at %s)" % str(Level.cell_of(key["pos"])))
+	# Ghost Bait: half-seen, then out of sight -> he checks the last place he saw you
+	_room(GUARD_ROOM, 1)
+	var g0: Dictionary = game.level.guards[0]
+	_put(game.lives[0], V(2, 8))
+	g0["saw"] = true
+	g0["sus"] = 0.6
+	g0["last_seen"] = Level.center(V(16, 4))
+	game.sim_tick([N])
+	_ok("ghost bait: half-seen then gone, he goes to the last-seen spot", g0["state"] == Level.G_SUSPICIOUS
+		and Level.cell_of(g0["target"]) == V(16, 4))
+	# spotting a cuffed crewmate: radio, police sooner, once
+	_room(GUARD_ROOM, 2)
+	var b: Actor = game.lives[1]
+	_put(b, V(16, 2))
+	game.level.cuff(b, "a camera")
+	var p0: int = game.level.police_ticks
+	game.sim_tick([N, N])
+	var p1: int = game.level.police_ticks
+	_ticks(30, func(_t): return [N, N])
+	_ok("cuffed crewmate in sight: the guard radios it in, police %d s sooner (once)" % int(Level.RADIO_CUT),
+		p0 - p1 == 1 + int(Level.RADIO_CUT * 60) and game.level.police_ticks == p1 - 30 and game.level.guards[0]["radio_t"] > 0,
+		"(%d -> %d)" % [p0, p1])
+
+	# ---- Small Talk (talk room: hatch n (5,3), guard posted at (5,5) facing east)
+	var spot := V(5, 2)
+	_room(TALK_ROOM, 2)
+	_put(game.lives[1], V(10, 5))
+	_ticks(60, func(_t): return [N, N])
+	_ok("talk: nobody chatting, the posted guard cuffs whoever is in his view", game.lives[1].cuffed)
+	_room(TALK_ROOM, 2)
+	_put(game.lives[0], spot)
+	game.sim_tick([DOWN | Actor.USE_HELD, N])
+	var gt: Dictionary = game.level.guards[0]
+	var turned: bool = gt["state"] == Level.G_TALK and (gt["dir"] as Vector2).y < -0.9
+	_put(game.lives[1], V(10, 5))
+	_ticks(120, func(_t): return [DOWN | Actor.USE_HELD, N])
+	_ok("talk: holding E at the hatch, he turns to the talker; the crew works behind his back", turned
+		and not game.lives[1].cuffed and gt["state"] == Level.G_TALK)
+	_ticks(260, func(_t): return [DOWN | Actor.USE_HELD, N])
+	_ok("talk: after his patience runs out he goes back to work (and cuffs B)", gt["bored"] and game.lives[1].cuffed)
+	_room(TALK_ROOM, 2)
+	_put(game.lives[0], spot)
+	_ticks(60, func(_t): return [DOWN | Actor.USE_HELD, N])
+	game.sim_tick([DOWN, N])
+	_ok("talk: let go and he turns straight back to his post", game.level.guards[0]["state"] == Level.G_PATROL
+		and (game.level.guards[0]["dir"] as Vector2).x > 0.9)
+	_room(TALK_ROOM, 2)
+	_put(game.lives[0], spot)
+	game.sim_tick([Actor.encode(0, 0, 0, false, false, false) | Actor.USE_HELD, N])
+	_ok("talk: facing away from him doesn't count", game.level.guards[0]["state"] == Level.G_PATROL)
+	# a ghost keeps him chatting every loop; a shove ends it
+	for shove in [false, true]:
+		_room(TALK_ROOM, 2)
+		_put(game.lives[0], spot)
+		_ticks(240, func(t): return [DOWN | Actor.USE_HELD if t >= 30 else DOWN, N])
+		game._end_loop()
+		game.start_turn()
+		_put(game.ghosts[0], spot)
+		_put(game.lives[1], spot + V(-1, 0))
+		var start_at := [-1]
+		var broke := [false]
+		_ticks(150, func(t):
+			if start_at[0] < 0 and game.level.guards[0]["state"] == Level.G_TALK:
+				start_at[0] = t
+			if t > 90 and game.level.guards[0]["state"] == Level.G_PATROL:
+				broke[0] = true
+			return [N, Actor.encode(0, 0, 0, false, true, false) if shove and t == 90 else N])
+		if not shove:
+			_ok("talk: your ghost chats him up at its recorded moment", start_at[0] == 31
+				and game.level.guards[0]["state"] == Level.G_TALK, "(from tick %d)" % start_at[0])
+		else:
+			_ok("talk: shove the talking ghost and the guard turns round", start_at[0] == 31 and broke[0])
+
+	# ---- Two-Person Carry (crate at (3,5), plate at (8,6), exit at (12,6))
+	_room(TALK_ROOM, 2, {"guards": []})
+	var cr: Dictionary = game.level.crates[0]
+	_put(game.lives[0], V(2, 5))
+	_put(game.lives[1], V(4, 5))
+	_ticks(20, func(_t): return [H, N])
+	_ok("crate: one pair of hands can't lift it", cr["ca"] == null)
+	_ticks(2, func(_t): return [H, H])
+	var lifted: bool = cr["ca"] != null
+	var x0: float = cr["pos"].x
+	var E := Actor.encode(1, 0, 0, false, false, false, true) | Actor.USE_HELD     # east, sprint held
+	_ticks(30, func(_t): return [E, E])
+	var x1: float = cr["pos"].x
+	game.sim_tick([E, E])
+	var spd: float = cr["pos"].x - x1
+	_ok("crate: two grips on opposite sides lift it; it rides between them at 70 %, no sprinting", lifted and x1 > x0 + 20.0
+		and absf(spd - Actor.WALK * Level.CRATE_SPEED) < 0.02, "(%.2f px/tick)" % spd)
+	var c_cell := Level.cell_of(cr["pos"])
+	_ok("crate: it blocks sight (moving cover)", not game.level._clear_line(Level.center(c_cell + V(-3, 0)), Level.center(c_cell + V(3, 0)))
+		and game.level._clear_line(Level.center(c_cell + V(-3, -1)), Level.center(c_cell + V(3, -1))))
+	_ticks(1, func(_t): return [E, N])
+	_ok("crate: one lets go and it drops (loud)", cr["ca"] == null and not game.level.noises.is_empty())
+	# on a plate: it doesn't hold it down
+	cr["pos"] = Level.center(V(8, 6))
+	_put(game.lives[0], V(1, 4))
+	_put(game.lives[1], V(1, 5))
+	_ticks(3, func(_t): return [N, N])
+	_ok("crate: it never presses a plate (items don't replace the extra hand)", not game.level.channels.get(1, false))
+	# carried out through the exit: +$value
+	cr["pos"] = Level.center(V(10, 6))
+	_put(game.lives[0], V(9, 6))
+	_put(game.lives[1], V(11, 6))
+	_ticks(3, func(_t): return [H, H])
+	_ticks(60, func(_t): return [Actor.encode(1, 0, 0, false, false, false) | Actor.USE_HELD,
+		Actor.encode(1, 0, 0, false, false, false) | Actor.USE_HELD])
+	_ok("crate: carried onto the exit it's banked (+$500)", cr["gone"] and game.level.haul == 500, "(haul %d)" % game.level.haul)
+	# carry it with your own ghost: follow its route or it rips out of its hands
+	for follow in [true, false]:
+		_room(TALK_ROOM, 2, {"guards": []})
+		_put(game.lives[0], V(2, 5))
+		_put(game.lives[1], V(4, 5))
+		var mv := Actor.encode(1, 0, 0, false, false, false) | Actor.USE_HELD
+		_ticks(90, func(t): return [H if t < 10 else mv, H if t < 10 else mv])
+		game._end_loop()
+		game.start_turn()
+		_put(game.ghosts[0], V(2, 5))
+		_put(game.ghosts[1], V(2, 5), Vector2(0, 64))
+		_put(game.lives[1], V(4, 5))
+		_ticks(90, func(t): return [N, H if t < 10 or not follow else mv])
+		var c2: Dictionary = game.level.crates[0]
+		if follow:
+			_ok("crate: carry it with your ghost (it holds its grip along its old route)", c2["ca"] != null
+				and Level.cell_of(c2["pos"]).x >= 5, str(Level.cell_of(c2["pos"])))
+		else:
+			_ok("crate: stand still and it rips out of your ghost's hands", c2["ca"] == null and Level.cell_of(c2["pos"]).x <= 4)
+
+	# ---- ping kinds: bits round-trip, ghosts replay them as beacons
+	var pf := Actor.encode(1, 0, 33, false, false, false) | Actor.ping_bits(Actor.PING_DANGER)
+	_ok("ping kinds: go / danger / wait round-trip and never read as keypad digits",
+		Actor.ping_kind(Actor.ping_bits(Actor.PING_GO)) == Actor.PING_GO and Actor.ping_kind(pf) == Actor.PING_DANGER
+		and Actor.ping_kind(Actor.ping_bits(Actor.PING_WAIT)) == Actor.PING_WAIT and Actor.digit_of(pf) == -1
+		and Actor.digit_of(Actor.ping_bits(Actor.PING_WAIT)) == -1 and (pf & Actor.PING) != 0)
+	_room(GUARD_ROOM, 1)
+	_play_n([[{"until": 0.5}, {"ping": "danger"}, {"until": 1.0}, {"ping": "wait"}, {"until": 1.5}, {"ping": "go here"}]], 2.0)
+	var live_kinds: Array = game.pings.map(func(q): return q["kind"])
+	game._end_loop()
+	game.start_turn()
+	_play_n([[]], 2.0)
+	var ghost_kinds: Array = game.pings.filter(func(q): return q["ghost"]).map(func(q): return q["kind"])
+	_ok("ping kinds: your ghost replays danger / wait / go-here beacons", live_kinds == [1, 2, 0] and ghost_kinds == [1, 2, 0],
+		"(%s / %s)" % [str(live_kinds), str(ghost_kinds)])
+	game.lives[0].cuffed = true
+	game.sim_tick([N | Actor.ping_bits(Actor.PING_WAIT)])
+	_ok("ping kinds: a cuffed player still pings (and the kind is recorded)",
+		Actor.ping_kind(game.cur[0]["frames"][game.cur[0]["frames"].size() - 1]) == Actor.PING_WAIT)
+
+	# ---- determinism: the same recordings give the same hashes (H4 with talk, crate, wheel)
+	var runs: Array = []
+	for r in 2:
+		game.set_players(2)
+		game.load_level(H4)
+		var hs: Array = []
+		for plans in h4_plans()["duo"]:
+			game.start_turn()
+			_play_probe(plans, func(): if game.tick % 60 == 0: hs.append(game.world_hash()))
+		hs.append(game.state_name())
+		runs.append(hs)
+	_ok("determinism: H4 twice from the same inputs, identical world hash every second", runs[0] == runs[1] and runs[0][-1] == "WON",
+		"(%d checks)" % runs[0].size())
