@@ -13,6 +13,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	Gfx.keep_centered(self)
 
 
 func show_receipt() -> void:
@@ -63,7 +64,7 @@ func _draw() -> void:
 		return
 	var since := Gfx.now() - _t0
 	var a := clampf(since * 5.0, 0.0, 1.0)
-	draw_rect(Rect2(0, 0, W, H), Color(0.01, 0.012, 0.016, 0.72 * a))
+	draw_rect(Gfx.bleed(self, Rect2(0, 0, W, H)), Color(0.01, 0.012, 0.016, 0.72 * a))
 	var won: bool = p["result"] == "won"
 	var accent: Color = Gfx.GOLD if won else (Gfx.DANGER if p["result"] == "busted" else Gfx.TEXT_DIM)
 	var r := Rect2(W / 2.0 - 290, 30 + (1.0 - a) * 14.0, 580, 588)

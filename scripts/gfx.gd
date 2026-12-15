@@ -64,6 +64,46 @@ static func now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
+# ---------------------------------------------------------------- any aspect ratio
+# The window stretches with aspect "expand": the UI canvas is 1152 x 648 or larger (wider
+# on ultrawide, taller on 16:10 / 4:3), never scaled unevenly. The heist HUD lays itself
+# out on the whole canvas (corners in the corners); full-screen menus keep their 16:9
+# design centred and bleed their backgrounds out to the screen edges.
+
+const DESIGN := Vector2(1152, 648)
+
+
+## The UI canvas size (>= DESIGN on both axes).
+static func ui_size(ci: CanvasItem) -> Vector2:
+	var s := ci.get_viewport_rect().size
+	return Vector2(maxf(s.x, DESIGN.x), maxf(s.y, DESIGN.y))
+
+
+## Keeps a full-screen menu Control on the 16:9 design canvas, centred in the window.
+static func keep_centered(c: Control) -> void:
+	var fit := func() -> void:
+		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		c.size = DESIGN
+		c.position = ((ui_size(c) - DESIGN) / 2.0).floor()
+		c.queue_redraw()
+	fit.call()
+	c.get_viewport().size_changed.connect(fit)
+
+
+## A design-canvas rect of a centred menu, stretched out to the screen edges it touches
+## (backgrounds, full-width rules): nothing is left unpainted beside the 16:9 design.
+static func bleed(c: Control, r: Rect2) -> Rect2:
+	var lo := -c.position
+	var hi := ui_size(c) - c.position
+	var out := r
+	if r.position.x <= 0.0:
+		out.position.x = lo.x
+	if r.position.y <= 0.0:
+		out.position.y = lo.y
+	out.end = Vector2(hi.x if r.end.x >= DESIGN.x else r.end.x, hi.y if r.end.y >= DESIGN.y else r.end.y)
+	return out
+
+
 static func ellipse(ci: CanvasItem, c: Vector2, r: Vector2, col: Color, n := 20) -> void:
 	var pts := PackedVector2Array()
 	for i in n:

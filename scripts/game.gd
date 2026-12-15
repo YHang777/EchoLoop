@@ -1468,7 +1468,12 @@ func _layout_views() -> void:
 	var win := Vector2(get_window().size)
 	if win.x < 2.0 or win.y < 2.0:
 		return     # minimised: keep the last size (a 0 x 0 viewport errors out and loses its buffers)
-	var scale := minf(win.x / Hud.W, win.y / Hud.H)
+	# any aspect (stretch "expand"): the 3D view fills the window; the HUD canvas grows
+	# past 1152 x 648 on the long axis and lays itself out from the edges
+	var ui := Gfx.ui_size(hud)
+	Hud.W = ui.x
+	Hud.H = ui.y
+	var scale := minf(win.x / ui.x, win.y / ui.y)
 	for v in views:
 		v.active = v.index == net.local_idx
 		v.rect = Rect2(0, 0, Hud.W, Hud.H)
@@ -1509,13 +1514,13 @@ func _briefing_xform() -> Transform3D:
 			aspect = v.rect.size.x / maxf(v.rect.size.y, 1.0)
 			vfov = v.cam.fov
 			break
-	# free area, in 0..1 of the view (HUD: briefing card ends at x 414 of 1152; loadout card
-	# top at 598 - 108 - 22 * crew rows of 648; timeline below)
+	# free area, in 0..1 of the view (HUD: briefing card ends at x 414; loadout card top at
+	# H - 50 - 108 - 22 * crew rows; timeline below)
 	var bottom := 0.86
 	if level.gear != null:
-		bottom = (598.0 - 108.0 - 22.0 * mini(players.size(), 3) - 14.0) / 648.0
-	var goal := Rect2(Vector2(436.0 / 1152.0, 74.0 / 648.0), Vector2.ZERO)
-	goal.end = Vector2(1.0 - 20.0 / 1152.0, bottom)
+		bottom = (Hud.H - 50.0 - 108.0 - 22.0 * mini(players.size(), 3) - 14.0) / Hud.H
+	var goal := Rect2(Vector2(436.0 / Hud.W, 74.0 / Hud.H), Vector2.ZERO)
+	goal.end = Vector2(1.0 - 20.0 / Hud.W, bottom)
 	var basis := Transform3D().looking_at(Vector3(0, -38, -24), Vector3.UP).basis
 	var fwd := -basis.z
 	var tan_v := tan(deg_to_rad(vfov) * 0.5)
@@ -1572,18 +1577,27 @@ const TP_PIVOT := 0.85      # m: orbit point (the small crew figure's face)
 const TP_SHOULDER := 0.45   # m: over the right shoulder, so the crosshair isn't on your head
 const TP_DIST := 2.2
 const TP_RADIUS := 0.2      # camera "sphere" kept this far from walls (props hug walls within ~0.3 m)
+# in a crawl duct (2 m wide, lid at DUCT_LID): low and wide over the shoulder, so you look
+# past yourself down the duct instead of into your own back (see Heist3D._crew_fade)
+const DUCT_LID := 1.29      # m: the duct's lid (Heist3D builds the crawl-space box from here up)
+const TP_DUCT_PIVOT := 0.66
+const TP_DUCT_SHOULDER := 0.72
+const TP_DUCT_DIST := 1.7
 
 
 ## Over-the-shoulder camera. Collides with walls / closed doors / the ceiling: pulls in
 ## at once when blocked, eases back out at ~8/s so the distance never pops.
 func _tp_xform(v: PlayerView, delta: float) -> Transform3D:
 	var p := heist.render_pos(v.actor)
+	var in_duct := level.crawl.has(Level.cell_of(p)) and v.actor.climb == 0
+	v.duct = move_toward(v.duct, 1.0 if in_duct else 0.0, delta * 3.0)
+	var k := v.duct * v.duct * (3.0 - 2.0 * v.duct)
 	var t := Transform3D()
-	t.basis = Basis.from_euler(Vector3(v.pitch - 0.1, Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
-	var head := Heist3D.p3(p, TP_PIVOT)
-	var side := _cam_cast(head, t.basis.x, TP_SHOULDER)
+	t.basis = Basis.from_euler(Vector3(v.pitch - 0.1 * (1.0 - k), Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
+	var head := Heist3D.p3(p, lerpf(TP_PIVOT, TP_DUCT_PIVOT, k))
+	var side := _cam_cast(head, t.basis.x, lerpf(TP_SHOULDER, TP_DUCT_SHOULDER, k))
 	var pivot := head + t.basis.x * side
-	var want := _cam_cast(pivot, t.basis.z, TP_DIST)
+	var want := _cam_cast(pivot, t.basis.z, lerpf(TP_DIST, TP_DUCT_DIST, k))
 	if want < v.tp_dist:
 		v.tp_dist = want
 	else:
@@ -1593,7 +1607,8 @@ func _tp_xform(v: PlayerView, delta: float) -> Transform3D:
 
 
 ## How far a sphere of TP_RADIUS can travel from `from` along `dir` (up to `max_d`)
-## before touching a wall, a closed door, the floor or the ceiling. Uses the level grid.
+## before touching a wall, a closed door, the floor, the ceiling or a duct's lid (from
+## inside the duct or from the room it opens onto). Uses the level grid.
 func _cam_cast(from: Vector3, dir: Vector3, max_d: float) -> float:
 	var r := TP_RADIUS / Heist3D.S
 	var d := 0.0
@@ -1604,10 +1619,23 @@ func _cam_cast(from: Vector3, dir: Vector3, max_d: float) -> float:
 			return maxf(d, 0.0)
 		var c := Vector2(q.x, q.z) / Heist3D.S
 		for o in [Vector2(-r, -r), Vector2(r, -r), Vector2(-r, r), Vector2(r, r)]:
-			if level.blocks_sight(Level.cell_of(c + o)):
+			var cell := Level.cell_of(c + o)
+			if level.blocks_sight(cell) or (q.y > DUCT_LID - TP_RADIUS and level.crawl.has(cell)):
 				return maxf(d, 0.0)
 		d = nd
 	return max_d
+
+
+const MAX_HFOV := 120.0     # deg: past this a flat projection smears the screen edges (fisheye look)
+
+
+## Hor+ for any aspect: the vertical FOV is kept (Settings' FOV is horizontal at 16:9), so
+## ultrawide sees more at the sides, not less at the top. On very wide screens (32:9) the
+## horizontal FOV is capped at MAX_HFOV (or the player's own 16:9 value, if wider).
+func _aspect_fov(vfov: float, v: PlayerView) -> float:
+	var aspect := v.rect.size.x / maxf(v.rect.size.y, 1.0)
+	var hmax := maxf(MAX_HFOV, GameSettings.horizontal_fov(vfov))
+	return minf(vfov, rad_to_deg(2.0 * atan(tan(deg_to_rad(hmax) * 0.5) / aspect)))
 
 
 func _update_cameras(delta: float) -> void:
@@ -1641,7 +1669,7 @@ func _update_cameras(delta: float) -> void:
 			continue
 		if playing and v.actor:
 			var fpx := _tp_xform(v, delta) if third_person else _fps_xform(v)
-			v.cam.fov = fov - 6.0 if third_person else fov
+			v.cam.fov = _aspect_fov(fov - 6.0 if third_person else fov, v)
 			if freeze_ticks > 0:
 				var k := 1.0 - float(freeze_ticks) / FREEZE_TICKS
 				k = k * k * (3.0 - 2.0 * k)
@@ -1650,7 +1678,7 @@ func _update_cameras(delta: float) -> void:
 				v.cam.global_transform = fpx
 				v.cam_xform = fpx
 		else:
-			v.cam.fov = fov
+			v.cam.fov = _aspect_fov(fov, v)
 			v.cam_xform = v.cam_xform.interpolate_with(target, 1.0 - exp(-delta * smooth))
 			v.cam.global_transform = v.cam_xform
 		var since := now - fx_spotted_at
@@ -1664,8 +1692,8 @@ func _update_cameras(delta: float) -> void:
 			mask |= L_ARMS[v.player]
 			if not third_person:
 				mask &= ~L_SELF[v.player]
-			elif v.tp_dist < 0.75:
-				mask &= ~L_SELF[v.player]    # camera squeezed against a wall: don't fill the screen with yourself
+			elif v.tp_dist < 0.4:
+				mask &= ~L_SELF[v.player]    # camera right against you: hide (it dithers out from ~1.75 m, Heist3D.SELF_FADE)
 		v.cam.cull_mask = mask
 
 

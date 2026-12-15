@@ -7,8 +7,10 @@ extends Control
 ##   _fast      - things that move with the camera or animate every frame: objective
 ##                marker, watch meter, banners, lock-picking, flashes
 
-const W := 1152.0
-const H := 648.0
+# the UI canvas: 1152 x 648 at 16:9, wider on ultrawide, taller on 16:10 / 4:3 (aspect
+# "expand"); set by the game each frame (Gfx.ui_size). Lay out from the edges / centre.
+static var W := 1152.0
+static var H := 648.0
 const LEVEL_RECT := Rect2(0, 56, 1152, 544)
 const SLOW_HZ := 20.0
 
@@ -61,7 +63,7 @@ func _process(delta: float) -> void:
 		or game.get("pause_open") == true
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
 	var k: float = GameSettings.inst().hud_scale() if st == "PLAYING" and game.get("pause_open") != true else 1.0
-	if _slow.scale.x != k:
+	if _slow.scale.x != k or _slow.pivot_offset != Vector2(W, H) / 2.0:
 		for c: Control in [_slow, _fast]:
 			c.pivot_offset = Vector2(W, H) / 2.0
 			c.scale = Vector2(k, k)
@@ -204,7 +206,7 @@ func _draw_top_bar(t: float) -> void:
 
 	var max_loops: int = game.max_loops()
 	var par: int = game.par()
-	var x0 := 340.0
+	var x0 := 340.0 + (W - Gfx.DESIGN.x) / 2.0
 	ci.draw_string(Gfx.font(), Vector2(x0, 25), "LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	x0 += 38
 	for i in max_loops:
@@ -229,12 +231,12 @@ func _draw_top_bar(t: float) -> void:
 		Gfx.player_shape(ci, g.player, Vector2(cx, 20), 4.5, Color(g.color.lerp(Gfx.GHOST_TINT, 0.4), 0.9), 1.5)
 		cx += 14
 
-	ci.draw_string(Gfx.font(), Vector2(912, 25), "HAUL", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	ci.draw_string(Gfx.heading(), Vector2(946, 27), "$%d" % haul(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.GOLD)
+	ci.draw_string(Gfx.font(), Vector2(W - 240, 25), "HAUL", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	ci.draw_string(Gfx.heading(), Vector2(W - 206, 27), "$%d" % haul(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.GOLD)
 
 	var remaining: int = maxi(game.loop_ticks - game.tick, 0)
 	var urgent: bool = remaining < 300 and game.state_name() == "PLAYING"
-	Gfx.text_c(ci, Gfx.heading(), Vector2(1096, 20), game.fmt_time(remaining + 59), 22, Gfx.DANGER if urgent else Gfx.TEXT)
+	Gfx.text_c(ci, Gfx.heading(), Vector2(W - 56, 20), game.fmt_time(remaining + 59), 22, Gfx.DANGER if urgent else Gfx.TEXT)
 
 	var frac := 1.0 - float(game.tick) / maxf(game.loop_ticks, 1)
 	ci.draw_rect(Rect2(0, 40, W * frac, 2), Gfx.DANGER if urgent else Color(Gfx.GOLD, 0.8))
@@ -270,7 +272,7 @@ func _draw_vote(t: float) -> void:
 	txt += "  ·  ENTER " + ("not done" if mine else "I'm done")
 	# bottom-right corner above the timeline (the centre is where your mittens hold things)
 	var pw := Gfx.text_w(Gfx.bold(), txt, 11) + 16.0
-	var at := Vector2(W - 16.0 - pw / 2.0, 589.0)
+	var at := Vector2(W - 16.0 - pw / 2.0, H - 59.0)
 	var bar := _controls_bar(Rect2(0, 0, W, H))
 	if bar.size.x > 0.0 and at.x - pw / 2.0 < bar.end.x + 6.0:
 		at.y = bar.position.y - 16.0
@@ -305,7 +307,7 @@ func haul() -> int:
 # ---------------------------------------------------------------- timeline
 
 func _draw_timeline(t: float) -> void:
-	var r := Rect2(96, 616, 960, 20)
+	var r := Rect2(W / 2.0 - 480, H - 32, 960, 20)
 	var bar := Rect2(r.position.x + 64, r.position.y + 5, r.size.x - 64, 10)
 	ci.draw_string(Gfx.font(), r.position + Vector2(0, 14), "TIMELINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	ci.draw_rect(bar, Color(0, 0, 0, 0.35))
@@ -651,7 +653,7 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	if wt < 0.99:
 		sub = "%d%% slower  ·  F throw" % roundi((1.0 - wt) * 100.0)
 	var w := maxf(Gfx.text_w(Gfx.bold(), label, 12), Gfx.text_w(Gfx.font(), sub, 10)) + 34.0
-	var chip := Rect2(r.position.x + 16, minf(r.end.y - 8.0, 608.0) - 38.0, w, 38)
+	var chip := Rect2(r.position.x + 16, minf(r.end.y - 8.0, H - 40.0) - 38.0, w, 38)
 	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
 		chip.position.y = avoid.position.y - 6.0 - chip.size.y
 	Gfx.rrect(ci, chip, Color(0.03, 0.03, 0.04, 0.78), 6, Color(1, 1, 1, 0.07), 1)
@@ -807,7 +809,7 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 
 func _draw_lobby(t: float) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.022, 0.03, 0.75))
-	var r := Rect2(W / 2.0 - 280, 170, 560, 300)
+	var r := Rect2(W / 2.0 - 280, H / 2.0 - 154, 560, 300)
 	Gfx.rrect(ci, r, Gfx.PANEL, 6, Gfx.PANEL_EDGE, 1)
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
 	var cx := r.get_center().x
@@ -1059,6 +1061,7 @@ func _draw_won(t: float) -> void:
 
 func _draw_title(t: float) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0.015, 0.017, 0.022, 0.55))
+	ci.draw_set_transform(Vector2(0, (H - Gfx.DESIGN.y) / 2.0).floor())    # taller screens: centred
 	var c := Vector2(W / 2.0, 118)
 	# a single faint echo offset behind the wordmark
 	Gfx.text_c(ci, Gfx.heading(), c + Vector2(-10, 0), "ECHO LOOP", 78, Color(Gfx.GHOST_TINT, 0.12))
@@ -1115,3 +1118,4 @@ func _draw_title(t: float) -> void:
 			gs.move_hint(), gs.look_hint(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping"),
 			"" if gs.using_pad else "  ·  gamepad supported"], 12,
 			Color(Gfx.TEXT_DIM, 0.8))
+	ci.draw_set_transform(Vector2.ZERO)

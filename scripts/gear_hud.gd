@@ -5,8 +5,11 @@ extends Control
 ##   playing   - gadget chips (1 smoke, 2 wedge) and the Police Scanner ETA
 ##   busted    - what walking away from a bust would cost
 
-const W := 1152.0
-const H := 648.0
+# the heist HUD's canvas (grows past 1152 x 648 on ultrawide / taller screens)
+var W: float:
+	get: return Hud.W
+var H: float:
+	get: return Hud.H
 
 var prog                       # Progression
 var editing := false           # Echo Trim / Delay Line editor open
@@ -48,7 +51,7 @@ func _draw() -> void:
 			_draw_scanner()
 		"FAILED":
 			if g.spotted_by == "police" and g.spotted_actor == null and Gfx.now() - g.fx_card_at > 0.3:
-				Gfx.pill(self, Vector2(W / 2.0, 552), "Walk away now and it counts as a bust: kit lost, Heat +2.   Retrying costs nothing.",
+				Gfx.pill(self, Vector2(W / 2.0, H - 96), "Walk away now and it counts as a bust: kit lost, Heat +2.   Retrying costs nothing.",
 					12, Color(0, 0, 0, 0.6), Color(Gfx.DANGER, 0.95), 10)
 
 
@@ -88,7 +91,7 @@ func _draw_loadout_card() -> void:
 		return
 	var shown := mini(g.players.size(), 4)     # every crew seat (A-D)
 	var hgt := 108.0 + shown * 22.0
-	var r := Rect2(W - 24 - 318, 598 - hgt, 318, hgt)
+	var r := Rect2(W - 24 - 318, H - 50 - hgt, 318, hgt)
 	Gfx.rrect(self, r, Color(Gfx.PANEL, 0.9), 6, Gfx.PANEL_EDGE, 1)
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(Gfx.GOLD, 0.9))
 	var x := r.position.x + 16
@@ -264,7 +267,7 @@ func _draw_gadgets() -> void:
 		return
 	var s := Gear.seat_of(me.player)
 	var x := 16.0
-	var y := 524.0
+	var y := H - 124.0
 	for k in 2:
 		if int([gear.smoke, gear.wedge][k][s]) <= 0:
 			continue
