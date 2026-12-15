@@ -172,7 +172,7 @@ static func all() -> Array:
 			"theme": "museum",
 			"signs": ["PLEASE DO NOT TOUCH", "MODERN ART (?)", "GIFT SHOP ->", "NO FLASH PHOTOGRAPHY", "PRICELESS. PROBABLY.", "QUIET PLEASE"],
 			"loop_seconds": 45,
-			"police_seconds": 19.5,
+			"police_seconds": 21.5,
 			"max_loops": 8,
 			"par": 2,
 			"par_solo": 3,

@@ -1,35 +1,35 @@
+(H3 police_seconds 19.5 -> 21.5 after the smart guard detour; H3 rows remeasured)
 == Slack: plan time vs loop, police time left at escape (base gear)
-  H1 duo                             -> WON (max loops 6) | L1: plan 12.9s/45s | L2: plan 0.0s/45s  alarm@13.8s escape@26.2s police_left=7.6s
-  H1 solo                            -> WON (max loops 6) | L1: plan 3.7s/45s | L2: plan 13.6s/45s | L3: plan 0.0s/45s  alarm@14.5s escape@26.9s police_left=7.6s
-  H1 quad (1 loop)                   -> WON (max loops 4) | L1: plan 12.9s/45s  alarm@13.8s escape@26.2s police_left=7.6s
-  H2 duo                             -> WON (max loops 6) | L1: plan 15.6s/50s | L2: plan 0.0s/50s  alarm@22.3s escape@35.5s police_left=6.7s
-  H3 duo                             -> WON (max loops 7) | L1: plan 11.2s/55s | L2: plan 0.0s/55s  alarm@15.7s escape@29.4s police_left=6.2s
-  H3 trio (1 loop)                   -> WON (max loops 5) | L1: plan 11.2s/55s  alarm@15.7s escape@29.4s police_left=6.2s
-  H4 duo                             -> WON (max loops 6) | L1: plan 34.0s/55s | L2: plan 0.0s/55s  alarm@44.8s escape@50.8s police_left=14.0s
-  H4 solo                            -> WON (max loops 6) | L1: plan 25.3s/55s | L2: plan 27.8s/55s | L3: plan 0.0s/55s  alarm@38.6s escape@44.6s police_left=14.0s
-== Same with Police Scanner + Carry Harness on every seat
-  H1 duo +scan+harness               -> WON (max loops 6) | L1: plan 12.9s/45s | L2: plan 0.0s/45s  alarm@13.8s escape@24.8s police_left=13.0s
-  H1 solo +scan+harness              -> WON (max loops 6) | L1: plan 3.7s/45s | L2: plan 13.6s/45s | L3: plan 0.0s/45s  alarm@14.5s escape@25.5s police_left=13.0s
-  H1 quad (1 loop) +scan+harness     -> WON (max loops 4) | L1: plan 12.9s/45s  alarm@13.8s escape@24.8s police_left=13.0s
-  H2 duo +scan+harness               -> WON (max loops 6) | L1: plan 15.6s/50s | L2: plan 0.0s/50s  alarm@22.3s escape@34.0s police_left=12.2s
-  H3 duo +scan+harness               -> WON (max loops 7) | L1: plan 11.2s/55s | L2: plan 0.0s/55s  alarm@15.7s escape@28.4s police_left=11.2s
-  H3 trio (1 loop) +scan+harness     -> WON (max loops 5) | L1: plan 11.2s/55s  alarm@15.7s escape@28.4s police_left=11.3s
-  H4 duo +scan+harness               -> WON (max loops 6) | L1: plan 34.0s/55s | L2: plan 0.0s/55s  alarm@44.8s escape@50.2s police_left=18.6s
-  H4 solo +scan+harness              -> WON (max loops 6) | L1: plan 25.3s/55s | L2: plan 27.8s/55s | L3: plan 0.0s/55s  alarm@38.6s escape@44.0s police_left=18.6s
-== Safe-crack time budget (wait inserted before the crack in the final loop)
-  H1 duo                             safe-crack budget: 18.7 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H1 solo                            safe-crack budget: 18.0 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H1 quad (1 loop)                   safe-crack budget: 18.7 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H2 duo                             safe-crack budget: 14.5 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H3 duo                             safe-crack budget: 1.0 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H3 trio (1 loop)                   safe-crack budget: 1.0 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H4 duo                             safe-crack budget: 4.1 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H4 solo                            safe-crack budget: 10.3 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H1 duo +scan+harness               safe-crack budget: 20.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H1 solo +scan+harness              safe-crack budget: 19.5 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H1 quad (1 loop) +scan+harness     safe-crack budget: 20.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H2 duo +scan+harness               safe-crack budget: 16.0 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H3 duo +scan+harness               safe-crack budget: 1.7 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H3 trio (1 loop) +scan+harness     safe-crack budget: 1.7 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H4 duo +scan+harness               safe-crack budget: 4.7 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H4 solo +scan+harness              safe-crack budget: 11.0 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H1 crew 1                          -> WON (max loops 6) | L1: plan 3.7s/37s | L2: plan 13.4s/37s | L3: plan 0.0s/37s  alarm@16.7s escape@30.9s police_left=2.8s
+  H1 crew 2                          -> WON (max loops 6) | L1: plan 12.8s/37s | L2: plan 0.0s/37s  alarm@16.0s escape@28.7s police_left=4.3s
+  H1 crew 3                          -> WON (max loops 5) | L1: plan 12.8s/37s | L2: plan 0.0s/37s  alarm@16.0s escape@28.7s police_left=4.3s
+  H1 crew 4                          -> WON (max loops 4) | L1: plan 13.4s/37s | L2: plan 0.0s/37s  alarm@16.7s escape@30.9s police_left=2.8s
+  H2 crew 1                          -> WON (max loops 6) | L1: plan 10.0s/48s | L2: plan 15.5s/48s | L3: plan 0.0s/48s  alarm@24.6s escape@41.7s police_left=5.0s
+  H2 crew 2                          -> WON (max loops 6) | L1: plan 15.5s/48s | L2: plan 0.0s/48s  alarm@24.6s escape@41.7s police_left=5.0s
+  H2 crew 3                          -> WON (max loops 5) | L1: plan 15.5s/48s | L2: plan 0.0s/48s  alarm@24.6s escape@41.7s police_left=5.0s
+  H2 crew 4                          -> WON (max loops 4) | L1: plan 15.5s/48s | L2: plan 0.0s/48s  alarm@24.6s escape@41.7s police_left=5.0s
+  H3 crew 1                          -> WON (max loops 8) | L1: plan 11.2s/45s | L2: plan 11.9s/45s | L3: plan 0.0s/45s  alarm@20.3s escape@38.2s police_left=3.6s
+  H3 crew 2                          -> WON (max loops 7) | L1: plan 11.5s/45s | L2: plan 0.0s/45s  alarm@20.3s escape@38.2s police_left=3.6s
+  H3 crew 3                          -> WON (max loops 5) | L1: plan 11.5s/45s | L2: plan 0.0s/45s  alarm@20.3s escape@38.2s police_left=3.6s
+  H3 crew 4                          -> WON (max loops 4) | L1: plan 14.0s/45s | L2: plan 0.0s/45s  alarm@20.3s escape@38.2s police_left=3.6s
+  H4 crew 1                          -> WON (max loops 6) | L1: plan 25.3s/60s | L2: plan 27.8s/60s | L3: plan 0.0s/60s  alarm@39.4s escape@44.6s police_left=5.8s
+  H4 crew 2                          -> WON (max loops 6) | L1: plan 34.0s/60s | L2: plan 0.0s/60s  alarm@45.7s escape@50.8s police_left=5.8s
+  H4 crew 3                          -> WON (max loops 5) | L1: plan 34.8s/60s | L2: plan 0.0s/60s  alarm@46.9s escape@52.1s police_left=5.8s
+  H4 crew 4                          -> WON (max loops 4) | L1: plan 35.0s/60s | L2: plan 0.0s/60s  alarm@47.1s escape@52.3s police_left=5.8s
+== Safe-crack time budget (wait inserted before the crack in the final loop); targets 6-9 s crack, 3-6 s police
+  H1 crew 1                          safe-crack budget: 7.6 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H1 crew 2                          safe-crack budget: 8.3 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H1 crew 3                          safe-crack budget: 8.3 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H1 crew 4                          safe-crack budget: 7.6 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 1                          safe-crack budget: 5.4 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 2                          safe-crack budget: 5.4 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 3                          safe-crack budget: 5.4 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 4                          safe-crack budget: 5.4 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H3 crew 1                          safe-crack budget: 6.9 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H3 crew 2                          safe-crack budget: 6.9 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H3 crew 3                          safe-crack budget: 6.9 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H3 crew 4                          safe-crack budget: 6.9 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H4 crew 1                          safe-crack budget: 15.4 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H4 crew 2                          safe-crack budget: 9.1 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H4 crew 3                          safe-crack budget: 7.9 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H4 crew 4                          safe-crack budget: 7.7 s (a careful human needs ~5-8 s, worst ~12-29 s)
