@@ -3,3 +3,7 @@ screenshot.png
 export/
 shots/
 .claude/worktrees/
+build/
+tools/rcedit*.exe
+*.pfx
+*.cer

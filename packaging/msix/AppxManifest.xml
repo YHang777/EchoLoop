@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Echo Loop - MSIX package manifest (Microsoft Store).
+
+  ========================================================================
+  PLACEHOLDERS - DO NOT EDIT THEM BY HAND HERE.
+  packaging/build_msix.ps1 swaps them for its parameters when it builds:
+
+    __IDENTITY_NAME__           -> -IdentityName          e.g. 12345YourName.EchoLoop
+    __PUBLISHER__               -> -Publisher             e.g. CN=1A2B3C4D-....
+    __PUBLISHER_DISPLAY_NAME__  -> -PublisherDisplayName  e.g. Your Name
+    __VERSION__                 -> -Version               e.g. 0.1.0.0 (last part must be 0 for the Store)
+
+  Copy the three identity values EXACTLY from Partner Center after reserving
+  the name "Echo Loop": Apps and games > Echo Loop > Product management >
+  Product identity ("Package/Identity/Name", "Package/Identity/Publisher",
+  "Package/Properties/PublisherDisplayName"). If they don't match, the
+  Store rejects the upload.
+  ========================================================================
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop2 rescap">
+
+  <Identity
+    Name="__IDENTITY_NAME__"
+    Publisher="__PUBLISHER__"
+    Version="__VERSION__"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Echo Loop</DisplayName>
+    <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Co-op heists where your crew plays alongside their own past selves.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22631.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="EchoLoop" Executable="EchoLoop.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Echo Loop"
+        Description="Co-op heists where your crew plays alongside their own past selves."
+        BackgroundColor="#0A0B0E"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" ShortName="Echo Loop" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#0A0B0E" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Extensions>
+    <!-- Online play: the host listens on UDP 24680 (scripts/net.gd PORT). Declaring the
+         rule here lets the package install add the firewall exception, so hosting works
+         without the "allow this app" prompt. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="EchoLoop.exe">
+        <desktop2:Rule Direction="in" IPProtocol="UDP" LocalPortMin="24680" LocalPortMax="24680" Profile="all" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
