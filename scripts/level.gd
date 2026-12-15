@@ -1181,7 +1181,7 @@ func _ray_len(eye: Vector2, ang: float, rng: float) -> float:
 	var dir := Vector2.from_angle(ang)
 	var d := 0.0
 	while d < rng:
-		d += 4.0
+		d += 6.0      # visual only (the tablet's cones)
 		if blocks_sight(cell_of(eye + dir * d)):
 			return d
 	return rng
@@ -1194,6 +1194,8 @@ var alarm := false            # set by the game when someone is spotted
 var fog = null                # Fog: the tablet only draws what the crew has scouted (null = everything)
 var _door_vis := {}           # Vector2i -> 0..1 how open the door looks
 var _static: Node2D           # floor + walls, recorded once (again only when a secret is found)
+var _static_vp: SubViewport   # ...rendered into this texture only when they change
+var _static_view: Node2D      # draws that texture on the tablet
 var _found_n := -1            # secrets found when the static layer was recorded
 var _mask: Node2D             # tablet fog: one w x h texture over the static layer (unscouted = dark)
 var _mask_img: Image
@@ -1221,13 +1223,31 @@ func _is_wall(x: int, y: int) -> bool:
 func _draw() -> void:
 	var t := Gfx.now()
 	if _static == null:
+		# the floor + walls are recorded once and rendered into their own texture, so the
+		# tablet's 12 Hz refresh draws one textured rect instead of thousands of tiles
+		_static_vp = SubViewport.new()
+		_static_vp.transparent_bg = true
+		_static_vp.disable_3d = true
+		_static_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(_static_vp)
 		_static = Node2D.new()
-		_static.z_index = -1
 		_static.draw.connect(func(): _draw_floor_and_walls(_static))
-		add_child(_static)
+		_static_vp.add_child(_static)
+		_static_view = Node2D.new()
+		_static_view.z_index = -1
+		_static_view.draw.connect(func():
+			_static_view.draw_texture_rect(_static_vp.get_texture(), Rect2(0, 0, w * TILE, h * TILE), false))
+		add_child(_static_view)
+	var vp := get_viewport()
+	var want: Vector2i = vp.size if vp is SubViewport else Vector2i(w * TILE, h * TILE)
+	if _static_vp.size != want:
+		_static_vp.size = want
+		_static_vp.canvas_transform = Transform2D().scaled(Vector2(want) / Vector2(w * TILE, h * TILE))
+		_static_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if fog != null and fog.found.size() != _found_n:
 		_found_n = fog.found.size()
 		_static.queue_redraw()
+		_static_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_update_mask()
 	_draw_wires(t)
 	_draw_exits(t)

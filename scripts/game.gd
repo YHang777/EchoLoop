@@ -85,6 +85,7 @@ var freeze_ticks := 0
 var _rewind_tick := 0
 var _save := ConfigFile.new()
 var _minimap_t := 0.0
+var _minimap_phase := false
 var _dash_cache := {}          # echo tag|path size -> the tablet's dashed path (render only)
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
@@ -1310,12 +1311,17 @@ func _refresh_minimap(delta: float) -> void:
 	_minimap_t -= delta
 	if _minimap_t > 0.0:
 		return
-	_minimap_t = 1.0 / MINIMAP_HZ
-	level.queue_redraw()
-	if overlay:
-		overlay.queue_redraw()
-	for a in actor_layer.get_children():
-		a.queue_redraw()
+	# staggered: the map's moving parts and the crew markers are re-recorded on
+	# alternate half-periods, so no single frame pays for the whole tablet
+	_minimap_t = 0.5 / MINIMAP_HZ
+	_minimap_phase = not _minimap_phase
+	if _minimap_phase:
+		level.queue_redraw()
+	else:
+		if overlay:
+			overlay.queue_redraw()
+		for a in actor_layer.get_children():
+			a.queue_redraw()
 	minimap_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
