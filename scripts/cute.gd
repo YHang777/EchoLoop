@@ -49,9 +49,26 @@ uniform float rough = 0.5;
 uniform float spec = 0.5;
 uniform float rim_glow = 0.3;
 uniform float lift = 0.05;
+uniform int pattern = 0;             // wardrobe: 0 none, 1 polka dots, 2 camo (cosmetics.gd)
+uniform vec4 pat_col : source_color = vec4(1.0);
+uniform vec4 pat_col2 : source_color = vec4(1.0);
+uniform float pat_scale = 5.0;
+uniform float pat_around = 14.0;
 instance uniform float fade = 1.0;   // < 1: screen-door dither (crew close to / in front of a camera)
 varying vec3 lpos;
 void vertex() { lpos = VERTEX; }
+float hash3(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float noise3(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
 float bayer4(vec2 p) {
 	int i = int(mod(p.x, 4.0)) + int(mod(p.y, 4.0)) * 4;
 	float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -77,6 +94,22 @@ void fragment() {
 		float k = band(atan(lpos.x, lpos.z) / 6.2831853 * ribs);
 		c = mix(c, stripe_col.rgb, k);
 		r += 0.1 * k;
+	}
+	if (pattern == 1) {
+		float v = lpos.y * pat_scale;
+		float u = atan(lpos.x, lpos.z) / 6.2831853 * pat_around + mod(floor(v), 2.0) * 0.5;
+		float d = length(fract(vec2(u, v)) - 0.5);
+		float w = max(fwidth(d), 0.001);
+		float k = 1.0 - smoothstep(0.24 - w, 0.24 + w, d);
+		c = mix(c, pat_col.rgb, k);
+		r += 0.08 * k;
+	} else if (pattern == 2) {
+		vec3 q = lpos * pat_scale;
+		float n = noise3(q) * 0.65 + noise3(q * 2.3 + 7.1) * 0.35;
+		float n2 = noise3(q * 1.3 + 31.7) * 0.65 + noise3(q * 2.9 + 3.3) * 0.35;
+		float w = max(fwidth(n), 0.002);
+		c = mix(c, pat_col.rgb, smoothstep(0.55 - w, 0.55 + w, n));
+		c = mix(c, pat_col2.rgb, smoothstep(0.58 - w, 0.58 + w, n2) * (1.0 - smoothstep(0.5, 0.56, n)));
 	}
 	ALBEDO = c;
 	ROUGHNESS = clamp(r, 0.05, 1.0);
@@ -188,6 +221,34 @@ static func satin(col: Color, rough := 0.5, stripe := Color.WHITE, stripes := 0.
 	m.set_shader_parameter("lift", lift)
 	m.set_shader_parameter("rim_glow", rim_glow)
 	m.set_shader_parameter("spec", spec)
+	_mats[key] = m
+	return m
+
+
+## The same satin with a wardrobe pattern (1 polka dots, 2 camo). Cached.
+static func satin_pattern(col: Color, pattern: int, pcol: Color, pcol2 := Color.WHITE, scale := 5.0, around := 14.0,
+		rough := 0.5, lift := 0.05) -> ShaderMaterial:
+	var key := ["satpat", col, pattern, pcol, pcol2, snappedf(scale, 0.01), snappedf(around, 0.01), snappedf(rough, 0.01),
+		snappedf(lift, 0.001)]
+	if _mats.has(key):
+		return _mats[key]
+	var m := satin(col, rough, Color.WHITE, 0.0, 0.0, lift).duplicate() as ShaderMaterial
+	m.set_shader_parameter("pattern", pattern)
+	m.set_shader_parameter("pat_col", pcol)
+	m.set_shader_parameter("pat_col2", pcol2)
+	m.set_shader_parameter("pat_scale", scale)
+	m.set_shader_parameter("pat_around", around)
+	_mats[key] = m
+	return m
+
+
+## Ghost hologram shell in exactly this colour (the wardrobe's echo trail colours).
+static func holo_raw(col: Color, seed := 0.0) -> ShaderMaterial:
+	var key := ["holoraw", col, snappedf(seed, 0.01)]
+	if _mats.has(key):
+		return _mats[key]
+	var m := holo(col, seed).duplicate() as ShaderMaterial
+	m.set_shader_parameter("tint", col)
 	_mats[key] = m
 	return m
 
@@ -347,8 +408,8 @@ static func csphere(r: float) -> SphereMesh:
 	return _meshes[key]
 
 
-static func _thief_palette(col: Color, ghost: bool) -> Dictionary:
-	var base := col.lerp(Gfx.GHOST_TINT, 0.45).lightened(0.15) if ghost else col
+static func _thief_palette(col: Color, ghost: bool, tint := Gfx.GHOST_TINT) -> Dictionary:
+	var base := col.lerp(tint, 0.45).lightened(0.15) if ghost else col
 	var lift := 0.4 if ghost else 0.05
 	return {
 		"body": satin(base, 0.5, CREAM, 6.5, 0.0, lift),
@@ -368,28 +429,37 @@ static func _thief_palette(col: Color, ghost: bool) -> Dictionary:
 
 
 ## Returns a dictionary of parts so the game can animate them. Forward is -Z.
-static func thief(col: Color, ghost: bool) -> Dictionary:
+## `look` (optional): a wardrobe look from Cosmetics.outfit_look() (hat, mask, body pattern,
+## mittens, back accessory, echo-trail tint). {} = the classic crew look. Visual only.
+static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 	var root := Node3D.new()
 	var model := _joint(root, Vector3.ZERO)
 	model.scale = Vector3.ONE * THIEF_SCALE
 	var pivot := _joint(model, Vector3.ZERO)       # squash & stretch around the feet
-	var m := _thief_palette(col, ghost)
+	var tint: Color = look.get("trail", Gfx.GHOST_TINT) if ghost else Gfx.GHOST_TINT
+	var m := _thief_palette(col, ghost, tint)
 	var seed := fmod(col.h * 7.0, 1.0)
+	var lift := 0.4 if ghost else 0.05
+	var base := col.lerp(tint, 0.45).lightened(0.15) if ghost else col
+	# a wardrobe colour, washed into the echo tint on ghosts
+	var wc := func(c: Color) -> Color: return c.lerp(tint, 0.45).lightened(0.15) if ghost else c
 	if ghost:
-		var shell := holo(col, seed)
+		var shell := holo(col, seed) if tint == Gfx.GHOST_TINT else holo_raw(tint.lerp(col, 0.2), seed)
 		_mi(csphere(0.52), shell, pivot, Vector3(0, 0.66, 0), Vector3(1.05, 1.25, 1.05))
 		var tail := _mi(cyl(0.3, 0.35, 0.02), shell, pivot, Vector3(0, 0.12, 0))
 		tail.name = "tail"
-	var body := _mi(csphere(0.42), m["body"], pivot, Vector3(0, 0.56, 0), Vector3(1.0, 1.12, 0.95))
-	# robber mask band (follows the egg's oval section), knotted at the back with two tails
-	_mi(cyl(0.378, 0.13, 0.42), m["band"], pivot, Vector3(0, 0.745, 0), Vector3(1.0, 1, 0.955))
-	_mi(csphere(0.04), m["band"], pivot, Vector3(0, 0.75, 0.39), Vector3(1.3, 1, 0.7))
-	var tails: Array = []
-	for sx in [-1.0, 1.0]:
-		var tl := _joint(pivot, Vector3(0.04 * sx, 0.75, 0.385))
-		_mi(capsule(0.022, 0.13), m["band"], tl, Vector3(0, -0.05, 0), Vector3(1.7, 1, 0.45))
-		tl.rotation = Vector3(-0.5, 0, 0.85 * sx)
-		tails.append(tl)
+	var body_mat: Material = m["body"]
+	match look.get("body", "stripes"):
+		"pinstripe":
+			body_mat = satin(base, 0.45, wc.call(CREAM), 13.0, 0.0, lift)
+		"solid":
+			body_mat = satin(base, 0.32, CREAM, 0.0, 0.0, lift, 0.35, 0.65)
+		"dots":
+			body_mat = satin_pattern(base, 1, wc.call(CREAM), Color.WHITE, 5.2, 13.0, 0.5, lift)
+		"camo":
+			body_mat = satin_pattern(base, 2, base.darkened(0.42), base.lerp(Color(0.95, 0.92, 0.8), 0.35), 4.6, 14.0, 0.62, lift)
+	var body := _mi(csphere(0.42), body_mat, pivot, Vector3(0, 0.56, 0), Vector3(1.0, 1.12, 0.95))
+	var tails := _mask(pivot, look, m, wc, lift)
 	# glossy eyes with one crisp highlight (the pupils move: look-around, moods)
 	var eyes: Array = []
 	var pupils: Array = []
@@ -406,21 +476,33 @@ static func thief(col: Color, ghost: bool) -> Dictionary:
 		Vector3(0, 0, PI / 2 + 0.22))
 	var mouth := _mi(torus(0.022, 0.04), m["ink"], pivot, Vector3(0, 0.56, -0.39), Vector3(1, 0.8, 1), Vector3(PI / 2, 0, 0))
 	mouth.visible = false
-	# ribbed knit beanie, worn a little back, small pompom
+	# the hat (default: ribbed knit beanie, worn a little back, small pompom)
 	var hat := _joint(pivot, Vector3(0, 0.93, 0.02))
 	hat.rotation.x = 0.1
-	_mi(csphere(0.33), m["hat"], hat, Vector3(0, 0.05, 0), Vector3(1, 0.62, 1))
-	_mi(cyl(0.345, 0.09), m["cuff"], hat, Vector3.ZERO)
-	var pom := _mi(csphere(0.065), m["pom"], hat, Vector3(0, 0.26, 0.01))
-	# earpiece with a status light
-	_mi(csphere(0.055), m["shoe"], pivot, Vector3(0.405, 0.77, 0.02), Vector3(0.55, 1, 0.9))
-	_mi(csphere(0.014), m["led"], pivot, Vector3(0.434, 0.79, 0.0))
+	var hat_kind: String = look.get("hat", "beanie")
+	var pom := _hat(hat, hat_kind, look, m, wc, base, lift)
+	# earpiece with a status light (under headphones it would only clip)
+	if hat_kind != "phones":
+		_mi(csphere(0.055), m["shoe"], pivot, Vector3(0.405, 0.77, 0.02), Vector3(0.55, 1, 0.9))
+		_mi(csphere(0.014), m["led"], pivot, Vector3(0.434, 0.79, 0.0))
 	# floating mittens with a thumb
+	var mitt_mat: Material = m["mitt"]
+	var cuff_mat: Material = null
+	match look.get("mitt", "mitt"):
+		"mitt":
+			if look.get("mitt_col", Color(0, 0, 0, 0)).a > 0.0:
+				mitt_mat = satin(wc.call(look["mitt_col"]), 0.5, Color.WHITE, 0.0, 0.0, lift + 0.03)
+		"knit":
+			var kc: Color = wc.call(look.get("mitt_col", Color(0.86, 0.3, 0.32)))
+			mitt_mat = satin(kc, 0.8, kc.darkened(0.16), 0.0, 22.0, lift + 0.03)
+			cuff_mat = satin(wc.call(look.get("mitt_col2", CREAM)), 0.8, CREAM.darkened(0.1), 0.0, 40.0, lift + 0.03)
 	var hands: Array = []
 	for sx in [-1.0, 1.0]:
 		var h := _joint(pivot, Vector3(0.45 * sx, 0.47, 0))
-		_mi(csphere(0.095), m["mitt"], h, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
-		_mi(csphere(0.042), m["mitt"], h, Vector3(-0.05 * sx, 0.035, -0.06), Vector3(1, 1.2, 1))
+		_mi(csphere(0.095), mitt_mat, h, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
+		_mi(csphere(0.042), mitt_mat, h, Vector3(-0.05 * sx, 0.035, -0.06), Vector3(1, 1.2, 1))
+		if cuff_mat:
+			_mi(cyl(0.062, 0.05, 0.07), cuff_mat, h, Vector3(0, -0.085, 0.0))
 		hands.append(h)
 	# two-tone sneakers
 	var feet: Array = []
@@ -429,6 +511,8 @@ static func thief(col: Color, ghost: bool) -> Dictionary:
 		_mi(csphere(0.11), m["shoe"], f, Vector3(0, 0.012, 0), Vector3(1, 0.62, 1.4))
 		_mi(csphere(0.112), m["sole"], f, Vector3(0, -0.028, 0), Vector3(1.04, 0.3, 1.43))
 		feet.append(f)
+	# small back accessory (hidden while the loot sack is on)
+	var back := _back(pivot, look, wc, lift)
 	# loot sack on the back (shown while carrying loot)
 	var bag := _joint(pivot, Vector3(0, 0.62, 0.42))
 	_mi(csphere(0.26), m["bag"], bag, Vector3.ZERO, Vector3(1, 0.9, 0.8))
@@ -448,7 +532,171 @@ static func thief(col: Color, ghost: bool) -> Dictionary:
 			f.visible = false
 	return {"root": root, "model": model, "pivot": pivot, "body": body, "eyes": eyes, "pupils": pupils,
 		"mouth": mouth, "smirk": smirk, "hands": hands, "feet": feet, "bag": bag, "pom": pom, "hat": hat,
-		"tails": tails, "phase": 0.0, "amp": 0.0, "alert_k": 0.0, "ghost": ghost}
+		"tails": tails, "back": back, "phase": 0.0, "amp": 0.0, "alert_k": 0.0, "ghost": ghost}
+
+
+## The mask over the eyes (wardrobe). Returns the two knot-tail joints (animated; empty
+## joints when the mask has no tails).
+static func _mask(pivot: Node3D, look: Dictionary, m: Dictionary, wc: Callable, lift: float) -> Array:
+	var kind: String = look.get("mask", "band")
+	var tails: Array = []
+	var band_mat: Material = m["band"]
+	var tail_scale := 1.0
+	match kind:
+		"domino":
+			var dc: Color = wc.call(look.get("mask_col", Color(0.1, 0.09, 0.12)))
+			band_mat = satin(dc, 0.18, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.8)
+			var rib := satin(wc.call(look.get("mask_col2", Color(0.62, 0.2, 0.42))), 0.5, Color.WHITE, 0.0, 0.0, lift)
+			# a thin ribbon round the head, two glossy patches hugging the eyes, a little bridge
+			_mi(cyl(0.392, 0.035, 0.405), rib, pivot, Vector3(0, 0.79, 0), Vector3(1.0, 1, 0.955))
+			for sx in [-1.0, 1.0]:
+				_mi(csphere(0.12), band_mat, pivot, Vector3(0.152 * sx, 0.758, -0.322), Vector3(1.42, 1.08, 0.34),
+					Vector3(0, -0.42 * sx, 0.22 * sx))
+			_mi(csphere(0.05), band_mat, pivot, Vector3(0, 0.78, -0.37), Vector3(1.2, 0.62, 0.5))
+			band_mat = rib
+			tail_scale = 0.8
+		"bandana":
+			var bc: Color = wc.call(look.get("mask_col", Color(0.8, 0.16, 0.2)))
+			band_mat = satin_pattern(bc, 1, wc.call(look.get("mask_col2", CREAM)), Color.WHITE, 30.0, 52.0, 0.8, lift)
+			_mi(cyl(0.374, 0.15, 0.42), band_mat, pivot, Vector3(0, 0.745, 0), Vector3(1.0, 1, 0.955))
+			_mi(csphere(0.055), band_mat, pivot, Vector3(0, 0.75, 0.395), Vector3(1.3, 1, 0.75))
+			tail_scale = 1.45
+		"visor":
+			var vc: Color = wc.call(look.get("mask_col", Color(0.88, 0.9, 0.95)))
+			var glow: Color = look.get("mask_col2", Color(0.35, 0.95, 1.0))
+			band_mat = satin(vc, 0.14, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.9)
+			_mi(cyl(0.378, 0.13, 0.42), band_mat, pivot, Vector3(0, 0.745, 0), Vector3(1.0, 1, 0.955))
+			# glowing brow light across the front, a dark trim, tiny side pods with an LED
+			var trim := satin(Color(0.16, 0.17, 0.22), 0.3, Color.WHITE, 0.0, 0.0, lift)
+			_mi(cyl(0.384, 0.016, 0.39), eye_mat(glow, 2.4), pivot, Vector3(0, 0.818, 0), Vector3(1.0, 1, 0.955))
+			_mi(cyl(0.424, 0.012, 0.426), trim, pivot, Vector3(0, 0.682, 0), Vector3(1.0, 1, 0.955))
+			for sx in [-1.0, 1.0]:
+				_mi(csphere(0.06), trim, pivot, Vector3(0.405 * sx, 0.75, 0.0), Vector3(0.55, 1, 1))
+				_mi(csphere(0.016), eye_mat(glow, 3.0), pivot, Vector3(0.438 * sx, 0.765, -0.02))
+			for sx in [-1.0, 1.0]:
+				tails.append(_joint(pivot, Vector3(0.04 * sx, 0.75, 0.385)))     # no tails: empty joints
+			return tails
+		_:
+			pass
+	if kind == "band" or kind not in ["domino", "bandana"]:
+		# robber mask band (follows the egg's oval section), knotted at the back with two tails
+		_mi(cyl(0.378, 0.13, 0.42), band_mat, pivot, Vector3(0, 0.745, 0), Vector3(1.0, 1, 0.955))
+		_mi(csphere(0.04), band_mat, pivot, Vector3(0, 0.75, 0.39), Vector3(1.3, 1, 0.7))
+	var ty := 0.79 if kind == "domino" else 0.75
+	for sx in [-1.0, 1.0]:
+		var tl := _joint(pivot, Vector3(0.04 * sx, ty, 0.385))
+		_mi(capsule(0.022 * (0.7 if kind == "domino" else 1.0), 0.13 * tail_scale), band_mat, tl,
+			Vector3(0, -0.05 * tail_scale, 0), Vector3(1.7 * (1.25 if kind == "bandana" else 1.0), 1, 0.45))
+		tl.rotation = Vector3(-0.5, 0, 0.85 * sx)
+		tails.append(tl)
+	return tails
+
+
+## The hat (wardrobe), built under the hat joint. Returns the "pom" node: the pompom /
+## stem / button the animation bobs (an empty joint when the hat has none).
+static func _hat(hat: Node3D, kind: String, look: Dictionary, m: Dictionary, wc: Callable, base: Color, lift: float) -> Node3D:
+	var hc: Color = look.get("hat_col", Color(0, 0, 0, 0))
+	var hc2: Color = look.get("hat_col2", Color(0, 0, 0, 0))
+	var knit: Material = m["hat"]
+	var cuff: Material = m["cuff"]
+	var pom_mat: Material = m["pom"]
+	if hc.a > 0.0:
+		var c: Color = wc.call(hc)
+		knit = satin(c, 0.75, c.darkened(0.12), 0.0, 40.0, lift)
+		var c2: Color = wc.call(hc2) if hc2.a > 0.0 else wc.call(CREAM)
+		cuff = satin(c2, 0.75, c2.darkened(0.1), 0.0, 56.0, lift)
+		pom_mat = satin(c2, 0.9, Color.WHITE, 0.0, 0.0, lift)
+	var pom := _joint(hat, Vector3(0, 0.26, 0.01))
+	match kind:
+		"beret":
+			var c: Color = wc.call(hc if hc.a > 0.0 else Color(0.13, 0.12, 0.15))
+			var felt := satin(c, 0.85, Color.WHITE, 0.0, 0.0, lift, 0.35)
+			_mi(csphere(0.3), felt, hat, Vector3(0, 0.05, 0), Vector3(1, 0.5, 1))
+			var tilt := _joint(hat, Vector3(0.05, 0.13, 0.0))
+			tilt.rotation = Vector3(0.05, 0, -0.22)
+			_mi(csphere(0.37), felt, tilt, Vector3.ZERO, Vector3(1.08, 0.27, 1.06))
+			_mi(cyl(0.31, 0.05), satin(wc.call(hc2 if hc2.a > 0.0 else c.darkened(0.3)), 0.6), hat, Vector3(0, 0.0, 0))
+			pom.position.x = 0.02
+			_mi(cyl(0.014, 0.07), felt, pom, Vector3(0, -0.015, 0), Vector3.ONE, Vector3(0, 0, -0.3))
+		"bucket":
+			var c: Color = wc.call(hc if hc.a > 0.0 else Color(0.78, 0.7, 0.52))
+			var canvas := satin(c, 0.9, c.darkened(0.08), 0.0, 70.0, lift, 0.3)
+			_mi(cyl(0.25, 0.2, 0.31), canvas, hat, Vector3(0, 0.1, 0))
+			_mi(csphere(0.25), canvas, hat, Vector3(0, 0.2, 0), Vector3(1, 0.32, 1))
+			_mi(cyl(0.312, 0.05, 0.318), satin(wc.call(hc2 if hc2.a > 0.0 else c.darkened(0.3)), 0.7), hat, Vector3(0, 0.03, 0))
+			_mi(cyl(0.33, 0.05, 0.47), canvas, hat, Vector3(0, -0.02, 0))
+		"cap":
+			var c: Color = wc.call(hc if hc.a > 0.0 else Color(0.2, 0.36, 0.74))
+			var c2: Color = wc.call(hc2 if hc2.a > 0.0 else CREAM)
+			var twill := satin(c, 0.6, c.darkened(0.15), 0.0, 6.0, lift)
+			_mi(csphere(0.335), twill, hat, Vector3(0, 0.03, 0), Vector3(1, 0.62, 1))
+			_mi(cyl(0.338, 0.04), satin(c.darkened(0.2), 0.6), hat, Vector3(0, -0.01, 0))
+			var bill := _joint(hat, Vector3(0, -0.005, -0.3))
+			bill.rotation.x = 0.12
+			_mi(csphere(0.22), satin(c2, 0.55), bill, Vector3.ZERO, Vector3(1.0, 0.11, 0.95))
+			pom.position.y = 0.24
+			_mi(csphere(0.032), satin(c2, 0.55), pom, Vector3(0, -0.04, 0))
+			_mi(csphere(0.034), twill, hat, Vector3(0, 0.18, 0), Vector3(1, 0.4, 1))
+		"cat":
+			_mi(csphere(0.33), knit, hat, Vector3(0, 0.05, 0), Vector3(1, 0.62, 1))
+			_mi(cyl(0.345, 0.09), cuff, hat, Vector3.ZERO)
+			var inner := satin(wc.call(hc2 if hc2.a > 0.0 else Color(1.0, 0.68, 0.74)), 0.6, Color.WHITE, 0.0, 0.0, lift)
+			for sx in [-1.0, 1.0]:
+				var ear := _joint(hat, Vector3(0.19 * sx, 0.18, 0.0))
+				ear.rotation = Vector3(0.0, 0.0, -0.42 * sx)
+				_mi(cyl(0.018, 0.17, 0.1), knit, ear, Vector3(0, 0.07, 0), Vector3(1, 1, 0.55))
+				_mi(csphere(0.019), knit, ear, Vector3(0, 0.155, 0))
+				_mi(cyl(0.01, 0.12, 0.062), inner, ear, Vector3(0, 0.06, -0.035), Vector3(1, 1, 0.3))
+		"phones":
+			var acc: Color = wc.call(hc if hc.a > 0.0 else Color(0.98, 0.6, 0.3))
+			var dark := satin(wc.call(hc2 if hc2.a > 0.0 else Color(0.2, 0.2, 0.24)), 0.35, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.6)
+			var shell := satin(acc, 0.28, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.7)
+			_mi(csphere(0.33), m["hat"], hat, Vector3(0, 0.05, 0), Vector3(1, 0.62, 1))
+			_mi(cyl(0.345, 0.09), m["cuff"], hat, Vector3.ZERO)
+			# the band arches over the beanie; chunky cups over the ears
+			_mi(torus(0.34, 0.4), dark, hat, Vector3(0, -0.04, 0.0), Vector3(1.0, 1.0, 0.8), Vector3(PI / 2, 0, 0))
+			for sx in [-1.0, 1.0]:
+				_mi(cyl(0.105, 0.07), dark, hat, Vector3(0.365 * sx, -0.07, 0), Vector3.ONE, Vector3(0, 0, PI / 2))
+				_mi(csphere(0.1), shell, hat, Vector3(0.405 * sx, -0.07, 0), Vector3(0.45, 1, 1))
+		_:
+			_mi(csphere(0.33), knit, hat, Vector3(0, 0.05, 0), Vector3(1, 0.62, 1))
+			_mi(cyl(0.345, 0.09), cuff, hat, Vector3.ZERO)
+			_mi(csphere(0.065), pom_mat, pom, Vector3.ZERO)
+			pom.position.y = 0.26
+	return pom
+
+
+## Small back accessory (wardrobe): a mini duffel or a toy jetpack. null for none.
+static func _back(pivot: Node3D, look: Dictionary, wc: Callable, lift: float) -> Node3D:
+	var kind: String = look.get("back", "none")
+	if kind not in ["duffel", "jetpack"]:
+		return null
+	var c: Color = wc.call(look.get("back_col", Color(0.24, 0.3, 0.42)))
+	var c2: Color = wc.call(look.get("back_col2", Color(0.95, 0.78, 0.36)))
+	var back := _joint(pivot, Vector3(0, 0.6, 0.4))
+	if kind == "duffel":
+		var cloth := satin(c, 0.7, c.darkened(0.1), 0.0, 0.0, lift)
+		var trim := satin(c2, 0.4, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.6)
+		_mi(capsule(0.135, 0.46), cloth, back, Vector3(0, 0.0, 0.08), Vector3(1, 1, 0.82), Vector3(0, 0, PI / 2))
+		for sx in [-1.0, 1.0]:
+			_mi(torus(0.115, 0.14), trim, back, Vector3(0.14 * sx, 0.0, 0.08), Vector3(1, 1, 0.82), Vector3(0, 0, PI / 2))
+		_mi(torus(0.035, 0.055), trim, back, Vector3(0, 0.125, 0.08), Vector3(1, 1, 1), Vector3(PI / 2, 0, 0))
+		_mi(box(Vector3(0.05, 0.06, 0.012)), trim, back, Vector3(0.1, -0.05, 0.195))
+	else:
+		var plastic := satin(c, 0.25, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.7)
+		var tank := satin(c2, 0.22, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.75)
+		var dark := satin(Color(0.2, 0.2, 0.25), 0.35, Color.WHITE, 0.0, 0.0, lift)
+		_mi(csphere(0.19), plastic, back, Vector3(0, 0.0, 0.02), Vector3(1.05, 1.15, 0.45))
+		for sx in [-1.0, 1.0]:
+			_mi(capsule(0.085, 0.34), tank, back, Vector3(0.11 * sx, 0.01, 0.1))
+			_mi(csphere(0.03), plastic, back, Vector3(0.11 * sx, 0.19, 0.1))
+			_mi(cyl(0.045, 0.06, 0.06), dark, back, Vector3(0.11 * sx, -0.18, 0.1))
+			_mi(cyl(0.05, 0.12, 0.004), eye_mat(Color(1.0, 0.62, 0.2), 1.6), back, Vector3(0.11 * sx, -0.27, 0.1), Vector3.ONE,
+				Vector3(PI, 0, 0))
+			_mi(cyl(0.028, 0.07, 0.003), eye_mat(Color(1.0, 0.92, 0.5), 2.2), back, Vector3(0.11 * sx, -0.25, 0.1), Vector3.ONE,
+				Vector3(PI, 0, 0))
+		_mi(csphere(0.035), eye_mat(Color(0.4, 1.0, 0.6), 2.0), back, Vector3(0, 0.08, 0.1))
+	return back
 
 
 ## Round navy security guard: peaked cap, badge, belt, walkie-talkie (left hand),
@@ -625,6 +873,8 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	for i in 2:
 		tails[i].rotation.x = -0.5 - 0.35 * amp - 0.1 * s * amp + 0.06 * sin(t * 9.0 + i) * amp
 	c["bag"].visible = carrying_loot
+	if c.get("back") != null:
+		c["back"].visible = not carrying_loot
 
 
 static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, sus: float) -> void:

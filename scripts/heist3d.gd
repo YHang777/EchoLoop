@@ -1112,7 +1112,7 @@ func _make_camera(c: Dictionary) -> Dictionary:
 
 
 func _make_character(a: Actor) -> Dictionary:
-	var c := Cute.thief(a.color, a.is_ghost)
+	var c := Cute.thief(a.color, a.is_ghost, Cosmetics.look_of(a.player))   # progression hook: wardrobe (visual only)
 	add_child(c["root"])
 	c["actor"] = a
 	c["seed"] = float(hash(a.tag) % 100) * 0.13
@@ -1538,7 +1538,7 @@ func rebuild_paths(recordings: Array) -> void:
 	for rec in recordings:
 		counts[rec["player"]] += 1
 		var name := "%s%d" % [rec["player"], counts[rec["player"]]]
-		var col: Color = Gfx.PLAYER[rec["player"]].lerp(Gfx.GHOST_TINT, 0.25)
+		var col: Color = Cosmetics.trail_of(rec["player"], Gfx.PLAYER[rec["player"]].lerp(Gfx.GHOST_TINT, 0.25))   # progression hook: echo trail
 		var pts: PackedVector2Array = rec["path"]
 		var picks: Array = []
 		var last := Vector2(-999, -999)
