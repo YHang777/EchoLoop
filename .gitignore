@@ -7,3 +7,8 @@ build/
 tools/rcedit*.exe
 *.pfx
 *.cer
+
+# trailer render intermediates (AVI, WAV, snapshots) and the temporary Movie Maker override
+packaging/trailer/work/
+override.cfg
+packaging/trailer/*.mp4

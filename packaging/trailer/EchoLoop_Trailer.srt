@@ -1,0 +1,128 @@
+1
+00:00:00,150 --> 00:00:02,617
+In Port Veyra, Aurum Bank never loses.
+
+2
+00:00:03,467 --> 00:00:05,283
+They've been cheating time.
+
+3
+00:00:05,867 --> 00:00:07,950
+...wait. I've done this before.
+
+4
+00:00:08,160 --> 00:00:10,617
+Then we cheat back. Every loop, one more of us.
+
+5
+00:00:10,773 --> 00:00:14,720
+ECHO LOOP
+
+6
+00:00:11,733 --> 00:00:14,720
+A co-op time-loop heist
+
+7
+00:00:14,933 --> 00:00:18,027
+Every heist needs more hands than you have.
+
+8
+00:00:18,400 --> 00:00:20,213
+Always one body short.
+
+9
+00:00:21,653 --> 00:00:23,413
+...so bring your past selves.
+
+10
+00:00:23,733 --> 00:00:27,627
+Your echoes repeat every move.
+
+11
+00:00:27,867 --> 00:00:29,787
+Plan with them.
+
+12
+00:00:30,000 --> 00:00:31,920
+Scout the map.
+
+13
+00:00:32,133 --> 00:00:34,053
+Split the code.
+
+14
+00:00:34,267 --> 00:00:36,187
+Give a leg-up.
+
+15
+00:00:36,400 --> 00:00:38,320
+Distract the guard.
+
+16
+00:00:38,533 --> 00:00:40,453
+Turn both keys.
+
+17
+00:00:40,667 --> 00:00:42,587
+Lift together.
+
+18
+00:00:42,800 --> 00:00:44,720
+Hold the door.
+
+19
+00:00:44,933 --> 00:00:46,853
+Crack the safe.
+
+20
+00:00:47,067 --> 00:00:48,987
+Don't get seen.
+
+21
+00:00:49,600 --> 00:00:51,147
+Get cuffed?
+
+22
+00:00:52,000 --> 00:00:53,280
+Get rescued.
+
+23
+00:00:53,467 --> 00:00:54,400
+Grab the loot.
+
+24
+00:00:54,400 --> 00:00:55,467
+ALARM
+
+25
+00:00:57,600 --> 00:00:59,200
+RUN.
+
+26
+00:01:04,000 --> 00:01:06,080
+ESCAPED
+
+27
+00:01:06,133 --> 00:01:08,213
+Get paid.
+
+28
+00:01:08,267 --> 00:01:10,347
+Gear up.
+
+29
+00:01:10,400 --> 00:01:12,480
+Dress up.
+
+30
+00:01:12,667 --> 00:01:14,640
+1–4 players
+
+31
+00:01:14,800 --> 00:01:16,773
+Online or solo
+
+32
+00:01:17,333 --> 00:01:27,167
+ECHO LOOP. Available on the Microsoft Store. github.com/YHang777/EchoLoop
+
