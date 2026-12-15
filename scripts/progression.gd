@@ -30,6 +30,11 @@ const CLEANER := 300              # $ x current Heat to drop it by 1
 const LAB_RANK := 5               # Echo Lab opens at this Crew Rank
 const WORKSHOP_PRICE := {2: 2000, 3: 8000}
 const MAX_DELAY_TICKS := 180      # Delay Line: up to 3 s per ghost
+# save sanity limits (a hand-edited save is clamped to these on load: docs/SECURITY.md)
+const MAX_MONEY := 999_999_999
+const MAX_REP := 10_000_000
+const MAX_STOCK := 99
+const MAX_CLEARS := 1_000_000
 const GearHud := preload("res://scripts/gear_hud.gd")
 const PayoutUi := preload("res://scripts/payout_ui.gd")
 const HideoutUi := preload("res://scripts/hideout_ui.gd")
@@ -187,6 +192,7 @@ var wardrobe := {}                # cosmetic id -> true (bought with the Persona
 var outfit := {}                  # slot -> cosmetic id (Cosmetics.SLOTS)
 var perks := {}                   # perk id -> true (this player's Crew Board)
 var intel := {}                   # "level index" -> [intel ids] bought for that contract (spent when it pays out / busts)
+var save_edited := false          # the save's integrity signature didn't match (noted, never punished)
 
 # ---- session
 var synced_code := 0              # the loadout every PC simulates with (set by the "loadout" command)
@@ -296,15 +302,41 @@ func _ready() -> void:
 func load_from(c: ConfigFile) -> void:
 	cfg = c
 	reset_state()
-	crew_fund = int(c.get_value(SECTION, "crew_fund", START_FUND))
-	personal = int(c.get_value(SECTION, "personal_cut", 0))
-	rep = int(c.get_value(SECTION, "rep", 0))
-	heat = clampi(int(c.get_value(SECTION, "heat", 0)), 0, 5)
-	owned = c.get_value(SECTION, "owned", {}).duplicate()
-	stock = c.get_value(SECTION, "stock", {}).duplicate()
-	workshop = clampi(int(c.get_value(SECTION, "workshop", 1)), 1, 3)
-	clears = c.get_value(SECTION, "clears", {}).duplicate()
-	history = c.get_value(SECTION, "history", []).duplicate()
+	# Every value is type-checked and clamped: a hand-edited or damaged save can't crash the
+	# game, go negative, overflow or own things that don't exist (docs/SECURITY.md).
+	save_edited = SaveIO.verify(c) < 0
+	if save_edited:
+		push_warning("The save file was edited by hand: values are clamped to their normal ranges.")
+	crew_fund = SaveIO.num(c.get_value(SECTION, "crew_fund", START_FUND), START_FUND, 0, MAX_MONEY)
+	personal = SaveIO.num(c.get_value(SECTION, "personal_cut", 0), 0, 0, MAX_MONEY)
+	rep = SaveIO.num(c.get_value(SECTION, "rep", 0), 0, 0, MAX_REP)
+	heat = SaveIO.num(c.get_value(SECTION, "heat", 0), 0, 0, 5)
+	workshop = SaveIO.num(c.get_value(SECTION, "workshop", 1), 1, 1, 3)
+	var ow = c.get_value(SECTION, "owned", {})
+	if ow is Dictionary:
+		for id in ow:
+			var it := item(str(id)) if id is String else {}
+			if not it.is_empty() and it["cat"] in ["tool", "echo"] and it["mvp"]:
+				owned[id] = true
+	var st = c.get_value(SECTION, "stock", {})
+	if st is Dictionary:
+		for id in st:
+			var it := item(str(id)) if id is String else {}
+			if not it.is_empty() and it["cat"] in ["gadget", "consumable"] and it["mvp"]:
+				var n := SaveIO.num(st[id], 0, 0, MAX_STOCK)
+				if n > 0:
+					stock[id] = n
+	var cl = c.get_value(SECTION, "clears", {})
+	if cl is Dictionary:
+		for k in cl:
+			if str(k).is_valid_int() and int(str(k)) >= 0 and int(str(k)) < 64:
+				clears[str(int(str(k)))] = SaveIO.num(cl[k], 0, 0, MAX_CLEARS)
+	var hi = c.get_value(SECTION, "history", [])
+	if hi is Array:
+		for e in hi.slice(0, 6):
+			if e is Dictionary:
+				history.append({"result": str(e.get("result", "")).left(16), "level": str(e.get("level", "")).left(40),
+					"net": SaveIO.num(e.get("net", 0), 0, 0, MAX_MONEY), "heat": SaveIO.num(e.get("heat", 0), 0, 0, 5)})
 	var lo = c.get_value(SECTION, "loadout") if c.has_section_key(SECTION, "loadout") else null
 	if lo is Dictionary and lo.has("seats"):
 		loadout = lo.duplicate(true)
@@ -352,7 +384,7 @@ func save() -> void:
 		return
 	save_to(cfg)
 	if persist:
-		cfg.save(save_path)
+		SaveIO.save_atomic(cfg, save_path)     # temp file + rename + integrity signature
 
 
 # ---------------------------------------------------------------- shop rules
@@ -406,6 +438,10 @@ func sell_price(id: String) -> int:
 
 
 func sell(id: String) -> bool:
+	# mid-heist the kit is already in the crew's loadout code: selling it now would refund
+	# gear the heist still uses (and the stock would only clamp at 0 when it's spent)
+	if loadout_locked():
+		return false
 	if is_consumable(id):
 		if int(stock.get(id, 0)) <= 0:
 			return false
@@ -533,18 +569,25 @@ func toggle_cell() -> void:
 
 ## Drops anything no longer owned / in stock / over capacity.
 func _sanitize_loadout() -> void:
-	if not loadout.has("seats") or loadout["seats"].size() < 4:
+	if not (loadout.get("seats") is Array) or loadout["seats"].size() < 4:
 		loadout = empty_loadout()
+	loadout["seats"] = loadout["seats"].slice(0, 4)
+	for i in 4:
+		if not (loadout["seats"][i] is Dictionary):
+			loadout["seats"][i] = {"tools": [], "smoke": 0, "wedge": 0}
+	if not (loadout.get("echo", "") is String):
+		loadout["echo"] = ""
 	for s in loadout["seats"]:
 		var keep: Array = []
-		for id in s.get("tools", []):
-			if id != "" and owned.has(id) and not keep.has(id) and keep.size() < TOOL_SLOTS:
+		var tl = s.get("tools", [])
+		for id in (tl if tl is Array else []):
+			if id is String and id != "" and owned.has(id) and not keep.has(id) and keep.size() < TOOL_SLOTS:
 				if id in LOCKPICK_TOOLS and keep.any(func(k): return k in LOCKPICK_TOOLS):
 					continue
 				keep.append(id)
 		s["tools"] = keep
-		s["smoke"] = clampi(int(s.get("smoke", 0)), 0, 7)
-		s["wedge"] = clampi(int(s.get("wedge", 0)), 0, 7)
+		s["smoke"] = SaveIO.num(s.get("smoke", 0), 0, 0, 7)
+		s["wedge"] = SaveIO.num(s.get("wedge", 0), 0, 0, 7)
 	for key in ["smoke", "wedge"]:
 		var id := "smoke_charge" if key == "smoke" else "door_wedge"
 		var have := int(stock.get(id, 0))
@@ -563,7 +606,8 @@ func _sanitize_loadout() -> void:
 		loadout["echo"] = ""
 	if not loadout.has("echo"):
 		loadout["echo"] = ""
-	loadout["cell"] = bool(loadout.get("cell", false)) and int(stock.get("extra_loop_cell", 0)) > 0
+	var cell = loadout.get("cell", false)
+	loadout["cell"] = typeof(cell) == TYPE_BOOL and cell and int(stock.get("extra_loop_cell", 0)) > 0
 
 
 ## The loadout + Heat as one int for the "loadout" command (see Gear.encode).

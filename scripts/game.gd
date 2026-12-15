@@ -122,8 +122,9 @@ func _ready() -> void:
 	levels = Levels.all()
 	persist_save = not (test_mode or bot_driven or "--no-save" in OS.get_cmdline_user_args())
 	if not test_mode:
-		_save.load(SAVE_PATH)
-		join_ip = String(_save.get_value("settings", "join_ip", "127.0.0.1"))
+		title_msg = SaveIO.load_safe(_save, SAVE_PATH)   # garbage save: backed up, fresh start, told on the title
+		var ip = _save.get_value("settings", "join_ip", "127.0.0.1")
+		join_ip = String(ip).left(64) if ip is String else "127.0.0.1"
 	var gs := GameSettings.inst()      # settings hook: look, FOV, assists (never the simulation)
 	gs.game = self
 	gs.changed.connect(_apply_settings)
@@ -171,7 +172,7 @@ func _ready() -> void:
 		if "intro" in OS.get_cmdline_user_args():
 			play_intro(true)
 		elif auto_net == "" and not bot_driven and DisplayServer.get_name() != "headless" \
-				and not bool(_save.get_value("progress", "intro_seen", false)):
+				and not (_save.get_value("progress", "intro_seen", false) is bool and _save.get_value("progress", "intro_seen", false)):
 			play_intro()
 
 
@@ -182,7 +183,7 @@ func _exit_tree() -> void:
 ## Writes the settings / stars save, unless this run must not touch the user's save.
 func _write_save() -> void:
 	if persist_save:
-		_save.save(SAVE_PATH)
+		SaveIO.save_atomic(_save, SAVE_PATH)     # temp file + rename: Alt-F4 mid-write can't corrupt it
 
 
 ## Plays the story cinematic over the title (local only; never during online play).
@@ -342,9 +343,10 @@ func snapshot() -> PackedByteArray:
 	return out + raw.compress(FileAccess.COMPRESSION_ZSTD)
 
 
-func apply_snapshot(bytes: PackedByteArray) -> void:
-	var raw := bytes.slice(4).decompress(bytes.decode_u32(0), FileAccess.COMPRESSION_ZSTD)
-	var d: Dictionary = bytes_to_var(raw)
+func apply_snapshot(bytes: PackedByteArray) -> bool:
+	var d = parse_snapshot(bytes)
+	if d == null:
+		return false
 	players = d["players"]
 	prog.synced_code = int(d.get("gear", 0))   # progression hook
 	level_seed = int(d.get("seed", 0))
@@ -358,6 +360,41 @@ func apply_snapshot(bytes: PackedByteArray) -> void:
 		"OUT_OF_TURNS":
 			state = State.OUT_OF_TURNS
 			message = "OUT OF LOOPS"
+	return true
+
+
+## Decodes and validates a snapshot from the host (null if it is malformed: wrong sizes,
+## wrong types, unknown seats). Nothing in it can make this PC crash or loop forever.
+static func parse_snapshot(bytes: PackedByteArray) -> Variant:
+	if bytes.size() < 5 or bytes.size() > 16 << 20:
+		return null
+	var n := bytes.decode_u32(0)
+	if n == 0 or n > 64 << 20:
+		return null
+	var raw := bytes.slice(4).decompress(n, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != n:
+		return null
+	var d = bytes_to_var(raw)       # (never decodes objects)
+	if not (d is Dictionary):
+		return null
+	for k in ["state", "level", "crew", "loop", "players", "recordings"]:
+		if not d.has(k):
+			return null
+	if not (d["players"] is Array) or d["players"].is_empty() or d["players"].size() > 4 or not (d["recordings"] is Array) \
+			or typeof(d["level"]) != TYPE_INT or typeof(d["crew"]) != TYPE_INT or typeof(d["loop"]) != TYPE_INT \
+			or not (d["state"] is String) or d["loop"] < 1 or d["loop"] > 64 or d["crew"] < 0 or d["crew"] > 4:
+		return null
+	for p in d["players"]:
+		if not (p is String) or not Gfx.SEATS.has(p):
+			return null
+	if d["recordings"].size() > GHOST_CAP + 4:
+		return null
+	for r in d["recordings"]:
+		if not (r is Dictionary) or not (r.get("player") is String) or not Gfx.SEATS.has(r["player"]) \
+				or typeof(r.get("loop")) != TYPE_INT or not (r.get("frames") is PackedInt32Array) \
+				or not (r.get("path") is PackedVector2Array) or not (r.get("marks") is Array) or r["frames"].size() > 60 * 60 * 10:
+			return null
+	return d
 
 
 func _on_net_left(reason: String) -> void:
@@ -548,7 +585,7 @@ func rewind_progress() -> float:
 
 
 func best_stars(i: int) -> int:
-	return int(_save.get_value("stars", str(i), 0))
+	return SaveIO.num(_save.get_value("stars", str(i), 0), 0, 0, 3)
 
 
 func fmt_time(ticks: int) -> String:

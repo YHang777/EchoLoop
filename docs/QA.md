@@ -8,6 +8,7 @@ This file lists what was tested, every bug found (repro, root cause, fix) and wh
 | Test | What it does | Time |
 |---|---|---|
 | `tests/fuzz_collision.gd -- --no-save` | The collision and glitch fuzzer (below). Exits 1 on any failure. | about 1.5 min |
+| `tests/exploit_test.gd -- --no-save` and `tests/net_exploit.ps1` | The exploit suites (loot dupes, sequence breaks, save tampering, network abuse). See [SECURITY.md](SECURITY.md). | about 30 s + 70 s |
 | `tests/fuzz_collision.gd -- --no-save --long` | A soak run: every layout at every crew size with 3 seeds and long loops. | about 20 min |
 | `tests/playtest/qa_shots.gd -- --no-save` (GPU) | Captures the HUD, tablet, pause menu and briefing at 1280x720, 1920x1080, 2560x1440, 3840x2160 and 3440x1440. Also checks the third-person camera in corners, against walls, in the crawl duct and in a doorway, and first person pressed into walls. Then it drives the real physics loop at `max_fps` 15, 500 and unlimited, resizes the window, minimises it and alt-tabs. | about 1 min |
 

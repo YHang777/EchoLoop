@@ -274,6 +274,9 @@ func _activate(e: Dictionary) -> void:
 				return
 			var id: String = e["id"]
 			var price: int = prog.sell_price(id)
+			if prog.loadout_locked():
+				toast("Mid-heist the crew's kit is locked in: sell it after the heist.", true)
+				return
 			if prog.sell(id):
 				toast("Sold %s  (+%s)" % [Progression.item(id)["name"], Progression.money(price)])
 		"cleaner":

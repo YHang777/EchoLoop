@@ -868,7 +868,7 @@ func _call_police(pos: Vector2, why: String) -> void:
 	events.append("ALARM! " + why + " Police on the way!")
 	sounds.append(["alarm", pos])
 	if police_ticks < 0:
-		police_ticks = int(float(def.get("police_seconds", POLICE_SECONDS)) * 60)
+		police_ticks = int(police_seconds() * 60)    # (Heat and the Police Scanner apply to every alarm)
 		sounds.append(["siren", pos])
 
 
@@ -1565,9 +1565,11 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 	else:
 		it["pos"] = np
 		it["fly"] -= v.length()
-	# catch: anyone with free hands (except the thrower) grabs it out of the air
+	# catch: anyone with free hands (except the thrower) grabs it out of the air. Not someone in
+	# cuffs or hauled up into a vent: a cuffed body in the exit used to catch the loot and win
 	for a in actors:
-		if a != it["thrower"] and a.held == null and a.position.distance_to(it["pos"]) < 16.0:
+		if a != it["thrower"] and a.held == null and not a.cuffed and a.climb == 0 \
+				and a.position.distance_to(it["pos"]) < 16.0:
 			it["carrier"] = a
 			it["fly"] = 0.0
 			it["got"] = tick

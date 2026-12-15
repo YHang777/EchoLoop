@@ -23,6 +23,12 @@ extends Node
 ## Game-flow commands (pick heist, start loop, undo...) go through the host and run
 ## on every PC. A command given after a loop ended waits on PCs still finishing it.
 ##
+## Abuse protection (docs/SECURITY.md): a version handshake (SceneMultiplayer auth) before
+## any RPC is accepted; the host checks every client message (rate limit, seat from the
+## sender id only, input ticks inside a window, first input per tick wins, host-only commands,
+## clean names); a forged world hash only flags the sender; a seat that stalls the lockstep
+## for STALL_KICK_MS is dropped. Clients validate what the host sends (sizes, types).
+##
 ## Transport: Godot ENet (direct IP). For Steam, swap the peer for a
 ## SteamMultiplayerPeer (GodotSteam): same RPCs, no port forwarding.
 
@@ -38,6 +44,17 @@ const DELAY := 4                 # minimum input delay in ticks (~67 ms)
 const MAX_DELAY := 10
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
+const PROTOCOL := 2              # bump when the RPC set or the simulation changes: other versions are refused
+const AUTH_MAGIC := "ECHOLOOP"
+const AUTH_TIMEOUT := 5.0        # s: a connection that doesn't complete the handshake is dropped
+const MAX_NAME := 16
+const RATE_LIMIT := 2400         # messages per second per client (legit: about one per physics tick)
+const CMD_LIMIT := 20            # game-flow commands per second per client
+const AHEAD_WINDOW := 240        # host: inputs further than this past the next bundle are dropped
+const FUTURE_CAP := 4096         # host/clients: early messages kept for the next loop
+const HASH_KEEP := 8             # desync checks remembered
+const STALL_KICK_MS := 30000     # host: a seat that sends no input for this long is dropped
+const CLIENT_CMDS := ["start", "undo", "level", "briefing", "trim", "delay"]   # never "loadout" / "seats"
 
 var game
 var active := false              # in an online session (hosting, or welcomed by a host)
@@ -83,6 +100,13 @@ var _drop_at: Array = []         # per lane: tick from which the seat is gone (-
 var _last_in: Array = []         # per lane: last bundled input (keeps the yaw when dropped)
 var _hashes: Dictionary = {}     # tick -> {seat: hash}
 var last_bundle_ms := 0          # when the last tick became available (stall display)
+var protocol := PROTOCOL         # tests: pretend to be another version
+var stall_kick_ms := STALL_KICK_MS   # tests: shorter
+var kicked: Array = []           # host: [peer id, reason] of every peer removed for abuse (log, tests)
+var desync_seats: Array = []     # host: seats whose world hash didn't match ours this loop
+var desync_log: Array = []       # host: every seat ever flagged out of sync this session (tests)
+var dropped_msgs := 0            # host: client messages ignored as invalid (tests)
+var _rate: Dictionary = {}       # host: peer id -> [window start ms, messages, commands]
 
 
 func host(port := PORT) -> String:
@@ -91,10 +115,14 @@ func host(port := PORT) -> String:
 	var err := peer.create_server(port, MAX_CLIENTS)
 	if err != OK:
 		return "Couldn't host on port %d (%s). Is another copy already hosting?" % [port, error_string(err)]
+	_setup_auth()
 	multiplayer.multiplayer_peer = peer
 	if multiplayer is SceneMultiplayer:
 		(multiplayer as SceneMultiplayer).server_relay = false     # star: clients only talk to the host
 	is_host = true
+	kicked.clear()
+	desync_log.clear()
+	_rate.clear()
 	local_idx = 0
 	seat_peer = [1, 0, 0, 0]
 	seat_name = [_name_or_default(0), "", "", ""]
@@ -115,6 +143,7 @@ func join(ip: String, port := PORT) -> String:
 	var err := peer.create_client(ip, port)
 	if err != OK:
 		return "Couldn't connect to %s (%s)" % [ip, error_string(err)]
+	_setup_auth()
 	multiplayer.multiplayer_peer = peer
 	is_host = false
 	local_idx = 1
@@ -127,7 +156,8 @@ func join(ip: String, port := PORT) -> String:
 func leave() -> void:
 	for pair in [[multiplayer.peer_connected, _on_peer_connected], [multiplayer.peer_disconnected, _on_peer_disconnected],
 			[multiplayer.connected_to_server, _on_connected], [multiplayer.connection_failed, _on_connection_failed],
-			[multiplayer.server_disconnected, _on_server_gone]]:
+			[multiplayer.server_disconnected, _on_server_gone], [_sm().peer_authenticating, _on_authenticating],
+			[_sm().peer_authentication_failed, _on_auth_failed]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
 	if multiplayer.multiplayer_peer and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
@@ -146,6 +176,8 @@ func leave() -> void:
 	_profiles.clear()
 	_pending.clear()
 	_future.clear()
+	_rate.clear()
+	desync_seats.clear()
 
 
 static func local_ips() -> Array:
@@ -157,7 +189,124 @@ static func local_ips() -> Array:
 
 
 func _name_or_default(seat: int) -> String:
-	return my_name if my_name != "" else ("Host" if seat == 0 else "Player " + Gfx.SEATS[seat])
+	var n := clean_name(my_name)
+	return n if n != "" else ("Host" if seat == 0 else "Player " + Gfx.SEATS[seat])
+
+
+## A player name safe to show anywhere: no control / invisible / direction-override
+## characters, single spaces, at most MAX_NAME characters.
+static func clean_name(s: String) -> String:
+	var out := ""
+	for ch in s.left(256):
+		var c := ch.unicode_at(0)
+		if c < 32 or (c >= 127 and c < 160) or (c >= 0x200B and c <= 0x200F) or (c >= 0x2028 and c <= 0x202E) \
+				or (c >= 0x2060 and c <= 0x206F) or c == 0xFEFF or (c >= 0xFFF0 and c <= 0xFFFF) or (c >= 0xD800 and c <= 0xDFFF):
+			continue
+		out += ch
+	return " ".join(out.split(" ", false)).left(MAX_NAME).strip_edges()
+
+
+## The name a seat gets: cleaned, and never the same as another seat's or "Host" (a client
+## can't pass itself off as someone else in the lobby or the feed).
+func _seat_name_for(seat: int, wanted: String) -> String:
+	var n := clean_name(wanted)
+	if n == "":
+		return "Player " + Gfx.SEATS[seat]
+	var taken := n.to_lower() == "host" and seat != 0
+	for s in MAX_SEATS:
+		if s != seat and seat_peer[s] != 0 and String(seat_name[s]).to_lower() == n.to_lower():
+			taken = true
+	return "%s (%s)" % [n.left(MAX_NAME - 4), Gfx.SEATS[seat]] if taken else n
+
+
+# ---------------------------------------------------------------- handshake + abuse limits
+
+## Both sides use SceneMultiplayer authentication: no RPC is delivered (and the host sees no
+## peer_connected) until the client sent the right magic + protocol and the host said OK.
+func _setup_auth() -> void:
+	var sm := _sm()
+	sm.auth_callback = _on_auth
+	sm.auth_timeout = AUTH_TIMEOUT
+	if not sm.peer_authenticating.is_connected(_on_authenticating):
+		sm.peer_authenticating.connect(_on_authenticating)
+	if not sm.peer_authentication_failed.is_connected(_on_auth_failed):
+		sm.peer_authentication_failed.connect(_on_auth_failed)
+
+
+func _sm() -> SceneMultiplayer:
+	return multiplayer as SceneMultiplayer
+
+
+static func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", "0"))
+
+
+func _on_authenticating(id: int) -> void:
+	if not is_host and id == 1:
+		_sm().send_auth(1, ("%s|%d|%s" % [AUTH_MAGIC, protocol, version()]).to_utf8_buffer())
+
+
+func _on_auth(id: int, data: PackedByteArray) -> void:
+	var sm := _sm()
+	if is_host:
+		var parts := data.get_string_from_utf8().split("|") if data.size() <= 128 else PackedStringArray()
+		if parts.size() >= 2 and parts[0] == AUTH_MAGIC and parts[1] == str(PROTOCOL):
+			sm.send_auth(id, ("OK|" + version()).to_utf8_buffer())
+			sm.complete_auth(id)
+		else:
+			# tell them why; never complete: the auth timeout drops the connection
+			sm.send_auth(id, ("VERSION|%s|%d" % [version(), PROTOCOL]).to_utf8_buffer())
+			kicked.append([id, "wrong version"])
+	elif id == 1:
+		var reply := data.get_string_from_utf8().left(64)
+		if reply.begins_with("OK|"):
+			sm.complete_auth(1)
+		else:
+			leave()
+			failed.emit("The host runs a different version of Echo Loop (%s, protocol %s; you have %s, protocol %d). Both copies must be the same version."
+				% [clean_name(reply.get_slice("|", 1)), clean_name(reply.get_slice("|", 2)), version(), protocol])
+
+
+func _on_auth_failed(id: int) -> void:
+	if not is_host and id == 1 and not active:
+		leave()
+		failed.emit("The host didn't answer the handshake (a different version of Echo Loop?).")
+
+
+## Host: counts a client's messages; over the limit the peer is kicked. True = drop this one.
+func _flood(id: int, is_cmd := false) -> bool:
+	var now := Time.get_ticks_msec()
+	var r: Array = _rate.get(id, [now, 0, 0])
+	if now - int(r[0]) >= 1000:
+		r = [now, 0, 0]
+	r[1] += 1
+	if is_cmd:
+		r[2] += 1
+	_rate[id] = r
+	if r[1] > RATE_LIMIT or r[2] > CMD_LIMIT:
+		kick_peer(id, "Removed from the crew: too many messages.")
+		return true
+	return false
+
+
+## Host: removes a peer (abuse, timeout). Its lane stands still from the next bundle on.
+func kick_peer(id: int, reason: String) -> void:
+	if not is_host or id <= 1 or multiplayer.multiplayer_peer == null:
+		return
+	for k in kicked:
+		if k[0] == id and k[1] == reason:
+			return
+	kicked.append([id, reason])
+	push_warning("kicked peer %d: %s" % [id, reason])
+	if multiplayer.get_peers().has(id):
+		_kick.rpc_id(id, reason)
+		var ep := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if ep != null and ep.get_peer(id) != null:
+			ep.get_peer(id).peer_disconnect_later()     # after the kick message goes out
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(id):
+				multiplayer.multiplayer_peer.disconnect_peer(id, true))
+	_on_peer_disconnected(id)
 
 
 ## Seat letters that are taken, in seat order (e.g. ["A", "B", "D"]).
@@ -204,6 +353,7 @@ func _on_peer_connected(id: int) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	_profiles.erase(id)
+	_rate.erase(id)
 	if _pending.has(id):
 		_pending.erase(id)
 		return
@@ -224,7 +374,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected() -> void:
-	_hello.rpc_id(1, my_name)
+	_hello.rpc_id(1, clean_name(my_name))
 	_profile.rpc_id(1, my_style, my_perks)
 
 
@@ -247,8 +397,8 @@ func _kick(reason: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _hello(name: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if is_host and _pending.has(id):
-		_pending[id] = name.strip_edges().left(16)
+	if is_host and not _flood(id) and _pending.has(id):
+		_pending[id] = clean_name(name)
 
 
 ## Host, every physics frame. Seats waiting players and syncs the crew, but only
@@ -256,6 +406,13 @@ func _hello(name: String) -> void:
 func poll() -> void:
 	if not active or not is_host:
 		return
+	# a seat that stops sending input freezes everyone (lockstep): drop it after a while
+	if game.state == game.State.PLAYING and lanes > 0 and Time.get_ticks_msec() - last_bundle_ms > stall_kick_ms:
+		for letter in waiting_for():
+			var st := Gfx.SEATS.find(letter)
+			if st > 0 and seat_peer[st] > 1:
+				kick_peer(seat_peer[st], "Removed from the crew: no input for %d s." % (stall_kick_ms / 1000))
+		last_bundle_ms = Time.get_ticks_msec()
 	_ping_t -= get_physics_process_delta_time()
 	if _ping_t <= 0.0:
 		_ping_t = PING_EVERY
@@ -271,7 +428,7 @@ func poll() -> void:
 			_pending.erase(id)
 			continue
 		seat_peer[s] = id
-		seat_name[s] = _pending[id] if _pending[id] != "" else "Player " + Gfx.SEATS[s]
+		seat_name[s] = _seat_name_for(s, _pending[id])
 		seat_ready[s] = false
 		var pr: Array = _profiles.get(id, [{}, 0])
 		seat_style[s] = pr[0]
@@ -290,6 +447,10 @@ func poll() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _welcome(seat: int, snap: PackedByteArray, ep: int) -> void:
+	if seat < 1 or seat >= MAX_SEATS or game.parse_snapshot(snap) == null:
+		leave()
+		failed.emit("The host sent a broken game state.")
+		return
 	local_idx = seat
 	epoch = ep
 	active = true
@@ -304,9 +465,10 @@ func _ping(ms: int) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _pong(ms: int) -> void:
-	var s := seat_peer.find(multiplayer.get_remote_sender_id())
-	if s > 0:
-		var rtt := float(Time.get_ticks_msec() - ms)
+	var id := multiplayer.get_remote_sender_id()
+	var s := seat_peer.find(id)
+	if is_host and not _flood(id) and s > 0:
+		var rtt := clampf(float(Time.get_ticks_msec() - ms), 0.0, 2000.0)   # a forged stamp can't go negative / huge
 		_rtt[s] = rtt if _rtt[s] == 0.0 else lerpf(_rtt[s], rtt, 0.3)
 		seat_ping[s] = roundi(_rtt[s])
 
@@ -321,8 +483,9 @@ func set_ready(r: bool) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _ready_up(r: bool) -> void:
-	var s := seat_peer.find(multiplayer.get_remote_sender_id())
-	if s > 0:
+	var id := multiplayer.get_remote_sender_id()
+	var s := seat_peer.find(id)
+	if is_host and not _flood(id, true) and s > 0:
 		seat_ready[s] = r
 		_broadcast_seats()
 
@@ -343,9 +506,9 @@ func set_profile(style: Dictionary, perks: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _profile(style: Dictionary, perks: int) -> void:
-	if not is_host:
-		return
 	var id := multiplayer.get_remote_sender_id()
+	if not is_host or _flood(id, true):
+		return
 	var pr := [Cosmetics.sanitize(style), perks & 15]
 	_profiles[id] = pr
 	var s := seat_peer.find(id)
@@ -375,18 +538,24 @@ func _broadcast_seats() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _seats(info: Dictionary) -> void:
-	seat_peer = info["peer"]
-	seat_name = info["name"]
-	seat_ready = info["ready"]
-	seat_ping = info["ping"]
+	for k in ["peer", "name", "ready", "ping"]:
+		if not (info.get(k) is Array) or info[k].size() != MAX_SEATS:
+			return
+	for i in MAX_SEATS:
+		seat_peer[i] = int(info["peer"][i]) if typeof(info["peer"][i]) == TYPE_INT else 0
+		seat_name[i] = clean_name(str(info["name"][i]))
+		seat_ready[i] = info["ready"][i] is bool and info["ready"][i]
+		seat_ping[i] = clampi(int(info["ping"][i]) if typeof(info["ping"][i]) == TYPE_INT else 0, 0, 9999)
 	var st = info.get("style", [])
 	if st is Array and st.size() == MAX_SEATS:
 		for i in MAX_SEATS:
 			seat_style[i] = Cosmetics.sanitize(st[i])
 	var pk = info.get("perks", [])
 	if pk is Array and pk.size() == MAX_SEATS:
-		seat_perks = pk.duplicate()
-	crew_intel = int(info.get("intel", 0))
+		for i in MAX_SEATS:
+			seat_perks[i] = (int(pk[i]) if typeof(pk[i]) == TYPE_INT else 0) & 15
+	var it = info.get("intel", 0)
+	crew_intel = int(it) & 255 if typeof(it) == TYPE_INT else 0
 	seats_changed.emit()
 
 
@@ -416,8 +585,15 @@ func request(cmd: String, arg := 0) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
-	if is_host and cmd != "seats":
-		_issue(cmd, arg, ep, after_loop)
+	var id := multiplayer.get_remote_sender_id()
+	if not is_host or _flood(id, true) or seat_peer.find(id) <= 0:
+		return
+	# clients may start / undo / restart / switch heists and edit echoes; the crew loadout
+	# (gear, Heat, payout multiplier) and the seats are the host's alone
+	if not cmd in CLIENT_CMDS:
+		dropped_msgs += 1
+		return
+	_issue(cmd, arg, ep, after_loop)
 
 
 func _issue(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
@@ -449,6 +625,7 @@ func begin_loop(d := 0) -> void:
 	_local_lane = maxi(_lane_seat.find(local_idx), 0)
 	_bundles.clear()
 	_hashes.clear()
+	desync_seats.clear()
 	_ins.clear()
 	_drop_at.clear()
 	_last_in.clear()
@@ -468,7 +645,8 @@ func begin_loop(d := 0) -> void:
 	_future.clear()
 	for m in early:
 		if m[1] == "down":
-			_bundles[m[2]] = m[3]
+			if (m[3] as PackedInt32Array).size() == lanes:
+				_bundles[m[2]] = m[3]
 		else:
 			_store_up(m[2], m[3], m[4])
 	if is_host:
@@ -488,18 +666,25 @@ func push_local(sim_tick: int, f: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _up(ep: int, t: int, f: int) -> void:
-	var s := seat_peer.find(multiplayer.get_remote_sender_id())
-	if not is_host or s <= 0:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_host or _flood(id):
+		return
+	var s := seat_peer.find(id)      # the seat comes from the sender, never from the message
+	if s <= 0:
 		return
 	if ep == epoch + 1:
-		_future.append([ep, "up", s, t, f])
+		if _future.size() < FUTURE_CAP and t >= 0 and t < AHEAD_WINDOW:
+			_future.append([ep, "up", s, t, f])
 	elif ep == epoch:
 		_store_up(s, t, f)
 
 
 func _store_up(seat: int, t: int, f: int) -> void:
 	var lane := _lane_seat.find(seat)
-	if lane < 0 or t < _next_bundle:
+	# past ticks, far-future ticks and a second input for the same tick are dropped (first wins)
+	if lane < 0 or t < _next_bundle or t > _next_bundle + AHEAD_WINDOW or _ins[lane].has(t) \
+			or (_drop_at[lane] >= 0 and t >= _drop_at[lane]):
+		dropped_msgs += 1
 		return
 	_ins[lane][t] = f & ~Actor.GONE
 	_try_bundle()
@@ -533,9 +718,11 @@ func _try_bundle() -> void:
 @rpc("authority", "call_remote", "reliable")
 func _down(ep: int, t: int, b: PackedInt32Array) -> void:
 	if ep == epoch:
+		if b.size() != lanes:
+			return           # malformed: never index past the lanes
 		_bundles[t] = b
 		last_bundle_ms = Time.get_ticks_msec()
-	elif ep == epoch + 1:
+	elif ep == epoch + 1 and _future.size() < FUTURE_CAP:
 		_future.append([ep, "down", t, b])
 
 
@@ -573,24 +760,40 @@ func check(t: int, h: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _hash_up(ep: int, t: int, h: int) -> void:
-	var s := seat_peer.find(multiplayer.get_remote_sender_id())
-	if is_host and s > 0 and ep == epoch:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_host or _flood(id):
+		return
+	var s := seat_peer.find(id)
+	if s > 0 and ep == epoch and t > 0 and t % HASH_EVERY == 0 and t <= _next_bundle + HASH_EVERY \
+			and t > game.tick - HASH_EVERY * HASH_KEEP:
 		_add_hash(s, t, h)
+	else:
+		dropped_msgs += 1
 
 
+## Host: the host's simulation is the reference. A seat whose hash differs is out of sync
+## (or lying): only that seat is told, so a forged hash can't flag the rest of the crew.
 func _add_hash(seat: int, t: int, h: int) -> void:
 	if not _hashes.has(t):
 		_hashes[t] = {}
+	if _hashes[t].has(seat):
+		return            # one hash per seat per check (a replay can't overwrite it)
 	_hashes[t][seat] = h
-	if not _hashes[t].has(0) or desynced:
+	for old in _hashes.keys():
+		if old < t - HASH_EVERY * HASH_KEEP:
+			_hashes.erase(old)
+	if not _hashes[t].has(0):
 		return
 	for s in _hashes[t]:
-		if _hashes[t][s] != _hashes[t][0]:
+		if _hashes[t][s] != _hashes[t][0] and not desync_seats.has(s):
+			desync_seats.append(s)
+			desync_log.append(s)
 			var info := "seat %s at tick %d" % [Gfx.SEATS[s], t]
-			for id in _members():
-				_desync.rpc_id(id, info)
-			_desync(info)
-			return
+			desync_info = info
+			push_warning("DESYNC: " + info)
+			game._push_feed("Seat %s is out of sync (tick %d)." % [Gfx.SEATS[s], t])
+			if seat_peer[s] > 1:
+				_desync.rpc_id(seat_peer[s], info)
 
 
 @rpc("authority", "call_remote", "reliable")

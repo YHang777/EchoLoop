@@ -477,7 +477,12 @@ func reset_binds() -> void:
 
 func load_file() -> bool:
 	var c := ConfigFile.new()
-	if c.load(path) != OK:
+	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".tmp"):
+		_migrate_legacy()
+		return false
+	if SaveIO.load_safe(c, path) != "":
+		return false      # garbage: backed up, defaults this run
+	if c.get_sections().is_empty():
 		_migrate_legacy()
 		return false
 	for r in schema:
@@ -486,6 +491,11 @@ func load_file() -> bool:
 			var v = c.get_value("settings", id)
 			if typeof(v) == typeof(values[id]) or (typeof(v) in [TYPE_INT, TYPE_FLOAT] and typeof(values[id]) in [TYPE_INT, TYPE_FLOAT]):
 				values[id] = float(v) if r["type"] == "slider" else v
+			# a hand-edited file: out-of-range sliders are clamped, unknown choices fall back (docs/SECURITY.md)
+			if r["type"] == "slider":
+				values[id] = clampf(float(values[id]), r["min"], r["max"]) if is_finite(float(values[id])) else float(r["default"])
+			elif r["type"] == "choice" and not options(id)[1].has(values[id]):
+				values[id] = r["default"]
 	for a in DEFAULT_BINDS:
 		if c.has_section_key("input", a):
 			var arr = c.get_value("input", a)
@@ -502,7 +512,7 @@ func save_file() -> void:
 		c.set_value("settings", id, values[id])
 	for a in binds:
 		c.set_value("input", a, binds[a])
-	c.save(path)
+	SaveIO.save_atomic(c, path, false)
 
 
 ## First run: carry over the old in-game settings from the save file.
