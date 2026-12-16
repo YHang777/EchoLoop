@@ -1,0 +1,1040 @@
+class_name LevelSolver
+extends RefCounted
+## The fairness validator for dealt heists (docs/LEVELGEN.md "Fairness"). It proves a
+## level can be won within its loop budget by the given crew, using echoes:
+##   1. every placed device (level["gen"]["devices"]) becomes solver TASKS through its
+##      registry solver hook (solve_* below, or a device script's hook)
+##   2. tasks become BODIES: one body per sustained post (plates, spokes, a brace, a talk
+##      hatch...), sorted by zone so an echo only relies on gates opened by earlier echoes or
+##      by its own loop; bodies fill loops lane by lane; the last loop is the robber plus
+##      helpers for the one-moment jobs (the second dual key)
+##   3. bots play every loop in the REAL simulation (Level + Actor, the code game.sim_tick
+##      runs: ghosts replay exact inputs, live bots path-find, sneak on the guards' and
+##      cameras' timetables, wait at closed doors, type keypad codes). One-moment jobs (dual
+##      keys, the talk hatch) are timed by a second pass from the arrivals of the first.
+## In the final loop the robber waits the tier's crack budget before cracking the safe, so
+## a WON result proves a careful human has that long. It reports police slack (police
+## time left at the escape) and the crack budget (that wait + loop time left), like
+## tests/playtest/slack.gd.
+
+const SEATS := ["A", "B", "C", "D"]
+const SNEAK_LOOK := 150
+
+var def: Dictionary
+var crew := 1
+var lv: Level
+var tick := 0
+var loop_ticks := 0
+var recordings: Array = []     # {"player", "frames"}
+var ghosts: Array = []
+var lives: Array = []
+var cur: Array = []
+var sync_t := {}               # group -> tick (pass 2+)
+var arrivals := {}             # group -> [ticks] (this pass)
+var crack_wait := 0.0
+var log_lines: Array = []
+var frames_log: Array = []     # per loop: [frames per lane] (for replays through game.sim_tick)
+var verbose := false
+var _cam_cells := {}
+var _sneak_cache := {}
+var _risk := {}
+var _kp_claim := {}
+var prof := {}
+var _cache := {}
+var _probe_keys: Array = []
+
+
+## Solves a level for a crew. opts: {"crack": seconds (default: the tier's), "max_ticks"}.
+static func solve(d: Dictionary, n: int, opts := {}) -> Dictionary:
+	var s := LevelSolver.new()
+	return s._solve(d, n, opts)
+
+
+## Host / test convenience: does this level pass for the crew? (a Callable for LevelGen.deal)
+static func passes(d: Dictionary, n: int) -> bool:
+	return bool(solve(d, n).get("ok", false))
+
+
+func _solve(d: Dictionary, n: int, opts: Dictionary) -> Dictionary:
+	def = d
+	crew = clampi(n, 1, 4)
+	var gen: Dictionary = d.get("gen", {})
+	crack_wait = float(opts.get("crack", gen.get("crack", 8.0)))
+	verbose = bool(opts.get("verbose", false))
+	var tasks := _tasks()
+	var plan := _assign(tasks)
+	var rep := {}
+	for pass_i in 4:
+		arrivals = {}
+		rep = _run(plan)
+		rep["pass"] = pass_i + 1
+		var groups: Array = plan["groups"]
+		if groups.is_empty():
+			break
+		var changed := false
+		for gname in groups:
+			var arr: Array = arrivals.get(gname, [])
+			if arr.is_empty():
+				continue
+			var want: int
+			var rob: Array = arrivals.get(str(gname) + ":rob", [])
+			if not rob.is_empty():
+				# the talker starts just before the robber reaches the strongroom door
+				want = maxi(int(arr[0]), int(rob[0]) - 30)
+			else:
+				var m := 0
+				for a in arr:
+					m = maxi(m, int(a))
+				want = m + 20
+			if int(sync_t.get(gname, -1)) != want:
+				sync_t[gname] = want
+				changed = true
+		if (not changed and pass_i > 0) or (pass_i > 0 and rep["ok"]):
+			break
+	rep["prof"] = prof
+	rep["frames"] = frames_log
+	rep["loops_planned"] = (plan["loops"] as Array).size()
+	rep["bodies"] = plan["bodies"]
+	return rep
+
+
+# ---------------------------------------------------------------- tasks (registry hooks)
+
+func _tasks() -> Array:
+	var reg := LevelGen.registry()
+	var out: Array = []
+	for dv in def.get("gen", {}).get("devices", []):
+		var spec: Dictionary = reg.get(dv["kind"], {})
+		var hook = spec.get("solve", "")
+		var res = LevelGen.call_hook(hook, self, [dv])
+		if res is Array:
+			for t in res:
+				out.append(t)
+	return out
+
+
+## Plates, dead-man plates, plate-held vault doors: one body stands on each.
+func solve_posts(dv: Dictionary) -> Array:
+	var out: Array = []
+	for c in dv.get("posts", []):
+		out.append({"t": "post", "cell": c, "zone": int(dv["zone"]), "hold": false})
+	return out
+
+
+## Keypads: whoever reaches the door first types the code (the bots do it on the way).
+func solve_keypad(_dv: Dictionary) -> Array:
+	return []
+
+
+## Leg-up vent: a bracer holds E under the grille; the climber climbs, flips the lever inside.
+func solve_vent(dv: Dictionary) -> Array:
+	var d := Vector2(Vector2i(dv["dir"][0], dv["dir"][1]))
+	return [{"t": "post", "cell": dv["front"], "zone": int(dv["zone"]), "hold": true, "face": d, "order": 0},
+		{"t": "climb", "cell": dv["front"], "zone": int(dv["zone"]), "vent": dv["vent"], "lever": dv["lever"], "order": 1}]
+
+
+## Vault wheel: echoes hold every spoke but one; the robber takes the last until it latches.
+func solve_wheel(dv: Dictionary) -> Array:
+	var out: Array = []
+	for s in dv.get("held", []):
+		out.append({"t": "post", "cell": s, "zone": int(dv["zone"]), "hold": true})
+	out.append({"t": "rob", "step": "spin", "cell": dv["rob_spoke"], "ch": int(dv["ch"]), "order": 20})
+	return out
+
+
+## Dual keys: two bodies turn them at one moment: the robber and a helper (solo: an echo).
+func solve_dualkey(dv: Dictionary) -> Array:
+	var fr: Array = dv["fronts"]
+	return [{"t": "rob", "step": "sync", "cell": fr[0], "group": "dk", "order": 10},
+		{"t": "sync", "cell": fr[1], "group": "dk", "zone": int(dv["zone"])}]
+
+
+## Relay chain: one body per switch, pressed in order. The timing comes from the device's
+## own solver helper (Devices.plan_for: role i presses at T0 + 0.6 gap i); T0 is set by the
+## second pass from everyone's arrivals, so echoes from earlier loops can take the early ones.
+func solve_relay(dv: Dictionary) -> Array:
+	var cells: Array = dv["cells"]
+	var plan := Devices.plan_for({"kind": "relay", "cells": cells, "ch": int(dv["ch"]), "params": {"gap": float(dv["gap"]), "at": 0.0}}, null)
+	var out: Array = []
+	var roles: Array = plan["roles"]
+	for i in roles.size():
+		var t := 0.0
+		for st in roles[i]:
+			if st.has("until"):
+				t = float(st["until"])
+		out.append({"t": "press", "cell": dv["fronts"][i], "zone": int(dv["zone"]), "group": "relay%d" % int(dv["ch"]),
+			"offset": int(round(t * 60.0)), "order": i})
+	return out
+
+
+## Breaker: no body of its own. Whoever reaches the live beams reads the fuse map and flips
+## the fuses (Devices.plan_for "fuse" at play time, see _do_detour) for a power cut.
+func solve_breaker(_dv: Dictionary) -> Array:
+	return []
+
+
+## Small Talk: a body chats the strongroom minder up through the hatch while the robber works.
+func solve_talk(dv: Dictionary) -> Array:
+	return [{"t": "post", "cell": dv["spot"], "zone": int(dv["zone"]), "hold": true, "face": Vector2(0, 1), "group": "talk"},
+		{"t": "rob", "step": "talk", "cell": dv["wait"], "group": "talk", "order": 30}]
+
+
+# ---------------------------------------------------------------- bodies and loops
+
+func _assign(tasks: Array) -> Dictionary:
+	var posts: Array = []
+	var rob_steps: Array = []
+	var syncs: Array = []
+	for t in tasks:
+		match str(t["t"]):
+			"post", "climb", "press":
+				posts.append(t)
+			"rob":
+				rob_steps.append(t)
+			"sync":
+				syncs.append(t)
+	posts.sort_custom(func(a, b): return int(a["zone"]) * 10 + int(a.get("order", 0)) < int(b["zone"]) * 10 + int(b.get("order", 0)))
+	rob_steps.sort_custom(func(a, b): return int(a.get("order", 0)) < int(b.get("order", 0)))
+	var q: Array = []
+	for p in posts:
+		q.append(_body_plan(p))
+	var helpers: Array = []
+	for s in syncs:
+		if crew >= 2:
+			helpers.append(_body_plan(s))
+		else:
+			q.append(_body_plan(s))      # solo: an echo of its own
+	var loops: Array = []
+	while true:
+		var cap := crew - 1 - helpers.size()
+		if q.size() <= cap:
+			var fin: Array = [_robber_plan(rob_steps)]
+			for p in helpers + q:
+				fin.append(p)
+			loops.append(fin)
+			break
+		loops.append(q.slice(0, crew))
+		q = q.slice(crew)
+		if loops.size() > 14:
+			break
+	var groups: Array = []
+	for t in tasks:
+		if t.has("group") and not groups.has(t["group"]):
+			groups.append(t["group"])
+	return {"loops": loops, "groups": groups, "bodies": posts.size() + syncs.size() + 1}
+
+
+func _body_plan(t: Dictionary) -> Array:
+	var c: Vector2i = t["cell"]
+	var p: Array = [{"sneak": true}, {"go": c}]
+	match str(t["t"]):
+		"post":
+			if t.has("face"):
+				p.append({"face": t["face"]})
+			if t.has("group"):
+				p.append({"sync_hold": t["group"]})
+			elif t.get("hold", false):
+				p.append({"hold": true})
+		"climb":
+			p.append({"until_brace": t["vent"]})
+			p.append({"use": 1})
+			p.append({"until_climbed": 1})
+			p.append({"go": t["lever"]})
+			p.append({"use": 1})
+		"sync":
+			p.append({"sync": t["group"]})
+		"press":
+			p.append({"sync": t["group"], "offset": int(t.get("offset", 0))})
+	return p
+
+
+func _robber_plan(steps: Array) -> Array:
+	var p: Array = [{"sneak": true}]
+	for s in steps:
+		match str(s["step"]):
+			"sync":
+				p += [{"go": s["cell"]}, {"sync": s["group"]}]
+			"spin":
+				p += [{"go": s["cell"]}, {"hold": true}, {"until_latched": s["ch"]}, {"hold": false}]
+			"talk":
+				p += [{"go": s["cell"]}, {"arrive": s["group"]}, {"until_talk": 1}]
+	p += [{"loot": 1}, {"wait": crack_wait}, {"crack": 1}, {"use": 1}, {"exit": 1}]
+	return p
+
+
+# ---------------------------------------------------------------- the simulation
+
+func _run(plan: Dictionary) -> Dictionary:
+	lv = Level.new()
+	lv.crew_size = crew
+	lv.level_seed = int(def.get("gen", {}).get("seed", 0))
+	lv.load_level(def)
+	_cam_cells = {}
+	_risk = {}
+	for cm in lv.cams:
+		var cc := Level.cell_of(cm["pos"])
+		_cam_cells[cc] = true
+		var rr := int(ceil(float(cm["range"]) / 32.0)) + 1
+		for y in range(cc.y - rr, cc.y + rr + 1):
+			for x in range(cc.x - rr, cc.x + rr + 1):
+				for k in 9:
+					if lv._sees(cm["pos"], lerpf(cm["a0"], cm["a1"], k / 8.0), cm["fov"], cm["range"] + 4.0, Level.center(Vector2i(x, y))):
+						_risk[Vector2i(x, y)] = true
+						break
+	loop_ticks = int(float(def["loop_seconds"]) * 60)
+	recordings = []
+	frames_log = []
+	var loops: Array = plan["loops"]
+	_probe_keys = []
+	for gname in plan["groups"]:
+		if not sync_t.has(gname):
+			for p in loops.back():
+				for st in p:
+					if st.get("sync", st.get("sync_hold", "")) == gname and not _probe_keys.has(gname):
+						_probe_keys.append(gname)
+					if st.get("arrive", "") == gname:
+						_probe_keys.append(gname + ":rob")
+	var rep := {"ok": false, "reason": "", "loops": loops.size(), "max_loops": mini(int(def["max_loops"]), 1 + 12 / crew),
+		"loop_ticks": loop_ticks, "plan_ticks": []}
+	if loops.size() > int(rep["max_loops"]):
+		rep["reason"] = "needs %d loops, budget %d" % [loops.size(), rep["max_loops"]]
+		_free()
+		return rep
+	for li in loops.size():
+		var final: bool = li == loops.size() - 1
+		if not final and _cache.has(li) and not _has_sync(loops[li]):
+			var c: Dictionary = _cache[li]
+			recordings += c["recs"]
+			frames_log.append(c["frames"])
+			(rep["plan_ticks"] as Array).append(c["tick"])
+			continue
+		var n_rec := recordings.size()
+		var res := _play_loop(loops[li], final)
+		if not final and res["state"] == "DONE":
+			_cache[li] = {"recs": recordings.slice(n_rec), "frames": frames_log.back(), "tick": res["tick"]}
+		(rep["plan_ticks"] as Array).append(res["tick"])
+		if final:
+			rep["state"] = res["state"]
+			rep["escape_tick"] = res["tick"]
+			rep["police_left"] = res["police_left"]
+			rep["alarm_tick"] = res["alarm"]
+			if res["state"] == "WON":
+				rep["ok"] = true
+				rep["police_slack"] = float(res["police_left"]) / 60.0
+				rep["crack_budget"] = crack_wait + float(loop_ticks - int(res["tick"])) / 60.0
+				var pmin := float(def.get("gen", {}).get("police_min", 0.0))
+				if float(rep["police_slack"]) < pmin:
+					rep["ok"] = false
+					rep["reason"] = "police slack %.1f s < %.1f s" % [rep["police_slack"], pmin]
+			else:
+				rep["reason"] = "final loop: %s %s" % [res["state"], res.get("why", "")]
+		elif res["state"] != "DONE":
+			rep["reason"] = "loop %d: %s %s" % [li + 1, res["state"], res.get("why", "")]
+			break
+	_free()
+	return rep
+
+
+func _has_sync(plans: Array) -> bool:
+	for p in plans:
+		for s in p:
+			if s.has("sync") or s.has("sync_hold") or s.has("arrive"):
+				return true
+	return false
+
+
+func _free() -> void:
+	for a in ghosts + lives:
+		a.free()
+	ghosts = []
+	lives = []
+	if lv:
+		lv.free()
+		lv = null
+
+
+func _spawn(seat: String, ghost: bool) -> Actor:
+	var a := Actor.new()
+	a.level = lv
+	a.player = seat
+	a.tag = seat
+	a.is_ghost = ghost
+	a.position = lv.spawns.get(seat, Vector2(48, 48))
+	a.prev_position = a.position
+	return a
+
+
+## One loop: ghosts replay, live bots play their plans. Mirrors game.sim_tick.
+func _play_loop(plans: Array, final: bool) -> Dictionary:
+	for a in ghosts + lives:
+		a.free()
+	ghosts = []
+	lives = []
+	cur = []
+	_kp_claim = {}
+	lv.reset()
+	tick = 0
+	for rec in recordings:
+		var g := _spawn(rec["player"], true)
+		g.frames = rec["frames"]
+		ghosts.append(g)
+	var sts: Array = []
+	for i in plans.size():
+		var a := _spawn(SEATS[i], false)
+		lives.append(a)
+		cur.append(PackedInt32Array())
+		sts.append({"step": 0, "plan": plans[i]})
+	var out := {"state": "TIMEOUT", "tick": 0, "police_left": -1, "alarm": -1}
+	var steady := 0
+	var still := 0
+	var last_pos: Array = []
+	while tick < loop_ticks:
+		lv._actors = ghosts + lives
+		for g in ghosts:
+			if g.cuffed:
+				_apply(g, Actor.NEUTRAL)
+			elif g.frame_i < g.frames.size():
+				_apply(g, g.frames[g.frame_i])
+				g.frame_i += 1
+			else:
+				g.prev_position = g.position
+				g.walking = false
+		var all_done := true
+		for i in lives.size():
+			var a: Actor = lives[i]
+			var f := _frame(sts[i], a)
+			if a.cuffed:
+				f = (f & 1023) | Actor.NEUTRAL
+			cur[i].append(f)
+			_apply(a, f)
+			if not _finished(sts[i], a):
+				all_done = false
+		var tu := Time.get_ticks_usec()
+		var seen := lv.step(ghosts + lives)
+		prof["step"] = int(prof.get("step", 0)) + Time.get_ticks_usec() - tu
+		if verbose and tick % 60 == 0:
+			var ps := []
+			for i in lives.size():
+				ps.append("%s%s s%d %s" % [SEATS[i], lives[i].cell(), sts[i]["step"], str(sts[i].get("path", []))])
+			print("t%d " % tick, " | ".join(ps))
+		var evs := lv.take_events()
+		if verbose:
+			for e in evs:
+				print("  ev t%d %s" % [tick, e])
+		lv.sounds.clear()
+		tick += 1
+		if out["alarm"] < 0 and lv.police_ticks > 0:
+			out["alarm"] = tick
+		for a in ghosts + lives:
+			if a.cuffed:
+				out["state"] = "CUFFED"
+				out["why"] = "%s%s" % [a.tag, "(echo)" if a.is_ghost else ""]
+				out["tick"] = tick
+				_record(plans.size())
+				return out
+		if not seen.is_empty():
+			out["state"] = "BUSTED"
+			out["tick"] = tick
+			return out
+		if final and not _probe_keys.is_empty():
+			var all_in := true
+			for k in _probe_keys:
+				if not arrivals.has(k):
+					all_in = false
+			if all_in:
+				out["state"] = "PROBE"
+				out["tick"] = tick
+				return out
+		if lv.loot_escaped():
+			out["state"] = "WON"
+			out["tick"] = tick
+			out["police_left"] = lv.police_ticks
+			_record(plans.size())
+			return out
+		var pos_now: Array = []
+		for a in ghosts + lives:
+			pos_now.append(a.position)
+		still = still + 1 if pos_now == last_pos and not all_done else 0
+		last_pos = pos_now
+		if still > 1200 and not _waiting_on_time(sts):
+			out["state"] = "STUCK"
+			out["tick"] = tick
+			var where := []
+			for i in lives.size():
+				where.append("%s%s step %d %s" % [SEATS[i], lives[i].cell(), sts[i]["step"], str(sts[i]["plan"][mini(sts[i]["step"], sts[i]["plan"].size() - 1)])])
+			out["why"] = ", ".join(where)
+			_record(plans.size())
+			return out
+		if not final:
+			steady = steady + 1 if all_done else 0
+			if steady >= 3:
+				out["state"] = "DONE"
+				out["tick"] = tick
+				_record(plans.size(), true)
+				return out
+	out["tick"] = tick
+	if not final:
+		out["state"] = "DONE"     # (ran to the timer: fine for an echo loop)
+		var stuck := []
+		for i in lives.size():
+			if not _finished(sts[i], lives[i]):
+				stuck.append("%s at step %d %s" % [SEATS[i], sts[i]["step"], str(sts[i]["plan"][mini(sts[i]["step"], sts[i]["plan"].size() - 1)])])
+		if not stuck.is_empty():
+			out["state"] = "STUCK"
+			out["why"] = ", ".join(stuck)
+		_record(plans.size(), true)
+	else:
+		var where := []
+		for i in lives.size():
+			where.append("%s step %d %s" % [SEATS[i], sts[i]["step"], str(sts[i]["plan"][mini(sts[i]["step"], sts[i]["plan"].size() - 1)])])
+		out["why"] = ", ".join(where)
+	return out
+
+
+## Keep this loop's inputs as recordings (filled with the steady frame to the loop's end:
+## an echo keeps holding its plate / spoke / hatch for the whole next loop).
+func _record(n: int, fill := false) -> void:
+	var lane_frames: Array = []
+	for i in n:
+		var fr: PackedInt32Array = cur[i]
+		if fill and not fr.is_empty():
+			var last := fr[fr.size() - 1] & ~(Actor.INTERACT | Actor.CRACK | Actor.DIGIT_MASK | Actor.THROW)
+			var k := fr.size()
+			fr.resize(loop_ticks)
+			for t in range(k, loop_ticks):
+				fr[t] = last
+		recordings.append({"player": SEATS[i], "frames": fr})
+		lane_frames.append(fr)
+	frames_log.append(lane_frames)
+
+
+func _apply(a: Actor, f: int) -> void:
+	a.apply_move(f)
+	if f & Actor.INTERACT:
+		lv.interact(a)
+	if f & Actor.CRACK:
+		lv.crack(a)
+	var digit := Actor.digit_of(f)
+	if digit >= 0:
+		lv.keypad_input(a, digit)
+	if f & Actor.THROW:
+		lv.throw(a)
+
+
+# ---------------------------------------------------------------- bots
+
+func _finished(st: Dictionary, a: Actor) -> bool:
+	return int(st["step"]) >= (st["plan"] as Array).size() and not st.has("path") and not st.has("detour") \
+		and a.vel.length_squared() < 0.0001 and a.climb == 0 and (st.get("typing", []) as Array).is_empty()
+
+
+func _frame(st: Dictionary, a: Actor) -> int:
+	var f := _step(st, a)
+	if st.has("yaw") and (f >> 10) & 63 == (Actor.NEUTRAL >> 10) & 63:
+		f = (f & ~1023) | int(st["yaw"])
+	if st.get("hold", false):
+		f |= Actor.USE_HELD
+	var ty: Array = st.get("typing", [])
+	if not ty.is_empty():
+		f |= Actor.digit_bits(int(ty.pop_front()))
+	return f
+
+
+func _step(st: Dictionary, a: Actor) -> int:
+	var idle := Actor.encode(0, 0, 0, false, false, false)
+	if a.climb > 0:
+		return idle
+	if not (st.get("typing", []) as Array).is_empty():
+		return idle
+	if st.has("path"):
+		return _follow(st, a)
+	var plan: Array = st["plan"]
+	if int(st["step"]) >= plan.size():
+		return idle
+	var s: Dictionary = plan[st["step"]]
+	if s.has("go"):
+		_route(st, a, s["go"])
+		st["step"] += 1
+		return _follow(st, a) if st.has("path") else idle
+	if s.has("loot"):
+		var loot: Dictionary = lv.items.filter(func(it): return it["kind"] == "loot")[0]
+		_route(st, a, Level.cell_of(loot["start"]))
+		st["step"] += 1
+		return _follow(st, a) if st.has("path") else idle
+	if s.has("exit"):
+		var best := Vector2i(-1, -1)
+		var bd := 1 << 30
+		var dist := _dist_map(a.cell())
+		for c in lv.exit_cells:
+			if dist.has(c) and int(dist[c]) < bd:
+				bd = int(dist[c])
+				best = c
+		if best.x < 0:
+			return idle
+		_route(st, a, best)
+		st["step"] += 1
+		return _follow(st, a) if st.has("path") else idle
+	if s.has("sneak"):
+		st["sneak"] = s["sneak"]
+		st["step"] += 1
+		return _step(st, a)
+	if s.has("face"):
+		st["yaw"] = Actor.yaw_to_q(Vector2(s["face"]).angle())
+		st["step"] += 1
+		return _step(st, a)
+	if s.has("hold"):
+		st["hold"] = s["hold"]
+		st["step"] += 1
+		return _step(st, a)
+	if s.has("use"):
+		st["step"] += 1
+		return Actor.encode(0, 0, 0, true, false, false)
+	if s.has("crack"):
+		st["step"] += 1
+		return idle | Actor.CRACK
+	if s.has("wait"):
+		if not st.has("w0"):
+			st["w0"] = tick
+		if tick - int(st["w0"]) >= int(float(s["wait"]) * 60.0):
+			st.erase("w0")
+			st["step"] += 1
+		return idle
+	if s.has("until_latched"):
+		if lv.latched.has(int(s["until_latched"])):
+			st["step"] += 1
+			return _step(st, a)
+		return idle
+	if s.has("until_talk"):
+		for gd in lv.guards:
+			if gd["state"] == Level.G_TALK:
+				st["step"] += 1
+				return _step(st, a)
+		return idle
+	if s.has("until_brace"):
+		for v in lv.vents:
+			if v["cell"] == s["until_brace"] and int(v["brace"]) >= lv.tick - 1 and v["brace_by"] != a:
+				st["step"] += 1
+				return _step(st, a)
+		return idle
+	if s.has("until_climbed"):
+		if a.climb == 0:
+			st["step"] += 1
+		return idle
+	if s.has("arrive"):
+		_arrive(str(s["arrive"]) + ":rob", st)
+		st["step"] += 1
+		return _step(st, a)
+	if s.has("sync"):
+		var gname := str(s["sync"])
+		var off := int(s.get("offset", 0))
+		if not st.has("arrived"):
+			st["arrived"] = true
+			_arrive(gname, st, off)
+		if not sync_t.has(gname) or tick >= int(sync_t[gname]) + off:
+			st["step"] += 1
+			st.erase("arrived")
+			return Actor.encode(0, 0, 0, true, false, false)
+		return idle
+	if s.has("sync_hold"):
+		var gname := str(s["sync_hold"])
+		if not st.has("arrived"):
+			st["arrived"] = true
+			_arrive(gname, st)
+		if not sync_t.has(gname) or tick >= int(sync_t[gname]):
+			st["hold"] = true
+			st["step"] += 1
+			st.erase("arrived")
+		return idle
+	st["step"] += 1
+	return idle
+
+
+## Someone is waiting for a set tick (a dual-key moment, the crack wait): not a stall.
+func _waiting_on_time(sts: Array) -> bool:
+	for st in sts:
+		var plan: Array = st["plan"]
+		if int(st["step"]) < plan.size():
+			var s: Dictionary = plan[st["step"]]
+			if s.has("wait") or ((s.has("sync") or s.has("sync_hold")) and sync_t.has(s.get("sync", s.get("sync_hold")))):
+				return true
+	return false
+
+
+func _arrive(gname: String, _st: Dictionary, off := 0) -> void:
+	if not arrivals.has(gname):
+		arrivals[gname] = []
+	(arrivals[gname] as Array).append(tick - off)
+
+
+## Walking distances over walkable cells (doors count, locks / secret doors / chasm don't).
+func _walkable(c: Vector2i) -> bool:
+	if lv.tile_at(c) != Level.FLOOR or lv._solid.has(c) or lv._lock_at.has(c):
+		return false
+	if lv._door_at.has(c) and lv.secrets.has(c):
+		return false
+	return not _cam_cells.has(c)       # (a camera's own spot sees everything at point-blank range)
+
+
+func _dist_map(from: Vector2i) -> Dictionary:
+	var dist := {from: 0}
+	var q: Array = [from]
+	var qi := 0
+	while qi < q.size():
+		var c: Vector2i = q[qi]
+		qi += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if dist.has(n) or not _walkable(n):
+				continue
+			dist[n] = int(dist[c]) + 1
+			q.append(n)
+	return dist
+
+
+## Cheapest 4-neighbour route as full cells (and the turn points the bot steers by).
+## Cells a camera can ever see cost more, so bots hug the far wall like a person would.
+func _route(st: Dictionary, a: Actor, to: Vector2i) -> void:
+	var from := a.cell()
+	var cost := {from: 0}
+	var prev := {from: from}
+	var buckets := {0: [from]}
+	var cur_c := 0
+	var left := 1
+	while left > 0 and cur_c < 100000:
+		var bucket: Array = buckets.get(cur_c, [])
+		buckets.erase(cur_c)
+		left -= bucket.size()
+		for c in bucket:
+			if int(cost[c]) != cur_c:
+				continue
+			if c == to:
+				left = 0
+				break
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n: Vector2i = c + d
+				if not _walkable(n):
+					continue
+				var nc: int = cur_c + 1 + (6 if _risk.has(n) else 0)
+				if not cost.has(n) or nc < int(cost[n]):
+					cost[n] = nc
+					prev[n] = c
+					if not buckets.has(nc):
+						buckets[nc] = []
+					buckets[nc].append(n)
+					left += 1
+		cur_c += 1
+	if not prev.has(to):
+		st["path"] = [to]
+		st["cells"] = [to]
+		return
+	var cells: Array = [to]
+	while cells[0] != from:
+		cells.push_front(prev[cells[0]])
+	var pts: Array = []
+	for i in range(1, cells.size()):
+		if i == cells.size() - 1 or (cells[i + 1] - cells[i]) != (cells[i] - cells[i - 1]):
+			pts.append(cells[i])
+	if pts.is_empty():
+		pts = [to]
+	st["path"] = pts
+	st["cells"] = cells.slice(1)
+
+
+## Is the next stretch blocked by a shut door or a live laser? Handles keypads on the way.
+func _blocked(st: Dictionary, a: Actor) -> bool:
+	var cells: Array = st.get("cells", [])
+	var here := a.cell()
+	var i := cells.find(here)
+	for k in range(i + 1, mini(i + 3, cells.size())):
+		var c: Vector2i = cells[k]
+		if lv._door_at.has(c) and not lv._door_at[c]["open"]:
+			var kp := _keypad_for(lv._door_at[c])
+			if not kp.is_empty() and not st.has("detour"):
+				st["detour"] = {"keypad": kp}
+			return true
+		for lz in lv.lasers:
+			if lz["cell"] == c and lz["active"]:
+				var grp := _breaker_for(lz, a)
+				if grp != "" and not st.has("detour"):
+					st["detour"] = {"breaker": grp}
+				return true
+	return false
+
+
+## The breaker group whose power cut switches this laser off ("" if none).
+## Of several banks on that channel, the one whose fuses are nearest (reachable from this side).
+func _breaker_for(lz: Dictionary, a: Actor) -> String:
+	if lv.dev == null:
+		return ""
+	var best := ""
+	var bd := INF
+	for grp in lv.dev.breakers:
+		if not int(lv.dev.breakers[grp]["ch"]) in lz["chs"]:
+			continue
+		for f in lv.dev.fuses:
+			if f["group"] == grp:
+				var dd := a.position.distance_to(Level.center(f["cell"]))
+				if dd < bd:
+					bd = dd
+					best = grp
+	return best
+
+
+## Flip the fuses the map lights (Devices.plan_for gives the fuse steps), one at a time,
+## then pick the old route up again once the power is cut.
+func _do_breaker(st: Dictionary, a: Actor) -> int:
+	var idle := Actor.encode(0, 0, 0, false, false, false)
+	var dt: Dictionary = st["detour"]
+	var grp := str(dt["breaker"])
+	if lv.channels.get(int(lv.dev.breakers[grp]["ch"]), false):
+		st.erase("detour")
+		_kp_claim.erase(grp)
+		var goal: Vector2i = (st["cells"] as Array).back() if not (st.get("cells", []) as Array).is_empty() else a.cell()
+		_route(st, a, goal)
+		return idle
+	var claim := int(_kp_claim.get(grp, 0))
+	if claim != 0 and claim != a.get_instance_id():
+		return idle       # (a crewmate is at the fuse box)
+	if claim == 0:
+		for o in ghosts:
+			for f in lv.dev.fuses:
+				if f["group"] == grp and o.position.distance_to(Level.center(f["cell"])) < 2.5 * 32.0:
+					return idle    # (an echo is flipping them)
+	_kp_claim[grp] = a.get_instance_id()
+	if not dt.has("todo"):
+		var cells: Array = []
+		for f in lv.dev.fuses:
+			if f["group"] == grp:
+				cells.append(f["cell"])
+		var plan := Devices.plan_for({"kind": "fuse", "cells": cells}, lv)
+		var todo: Array = []
+		for stp in plan["roles"][0]:
+			if stp.has("go"):
+				todo.append(stp["go"])
+		# fuses that are up but shouldn't be go down too
+		for f in lv.dev.fuses:
+			if f["group"] == grp and f["up"] and not f["want"]:
+				todo.append(Devices.stand_cell(lv, f["cell"]))
+		dt["todo"] = todo
+	var todo2: Array = dt["todo"]
+	while not todo2.is_empty():
+		var fc: Vector2i = todo2[0]
+		var fz := _fuse_from(fc, grp)
+		if fz.is_empty() or fz["up"] == fz["want"]:
+			todo2.pop_front()
+			dt.erase("pts")
+			continue
+		break
+	if todo2.is_empty():
+		dt.erase("todo")     # (all set: the cut starts next tick; or re-read the box)
+		return idle
+	var target: Vector2i = todo2[0]
+	if not dt.has("pts"):
+		var sub := {}
+		_route(sub, a, target)
+		dt["pts"] = sub.get("path", [target])
+	var pts: Array = dt["pts"]
+	if not pts.is_empty():
+		return _seek(pts, a, false)
+	if a.vel.length_squared() > 0.0001:
+		return idle
+	if dt.get("pressed", -1) == lv.tick - 1:
+		return idle
+	dt["pressed"] = lv.tick
+	return Actor.encode(0, 0, 0, true, false, false)
+
+
+func _fuse_from(front: Vector2i, grp: String) -> Dictionary:
+	for f in lv.dev.fuses:
+		if f["group"] == grp and Devices.stand_cell(lv, f["cell"]) == front:
+			return f
+	return {}
+
+
+func _keypad_for(dr: Dictionary) -> Dictionary:
+	for kp in lv.keypads:
+		if not kp["solved"] and kp["ch"] in dr["chs"]:
+			return kp
+	return {}
+
+
+func _follow(st: Dictionary, a: Actor) -> int:
+	var idle := Actor.encode(0, 0, 0, false, false, false)
+	if st.has("detour"):
+		return _do_breaker(st, a) if st["detour"].has("breaker") else _do_detour(st, a)
+	var path: Array = st["path"]
+	if path.is_empty():
+		st.erase("path")
+		st.erase("cells")
+		return idle
+	if _blocked(st, a):
+		if st.has("detour"):
+			return _do_breaker(st, a) if st["detour"].has("breaker") else _do_detour(st, a)
+		return _brake(a)
+	var run := not _near_smart_guard(a)
+	if st.get("sneak", false):
+		var hide := _sneak_wait(path, a)
+		if hide == 1:
+			return _brake(a)
+		if hide == 2:
+			run = false
+	return _seek(path, a, run)
+
+
+## Detour to a keypad's front, type the code, then pick the old route up again.
+func _do_detour(st: Dictionary, a: Actor) -> int:
+	var dt: Dictionary = st["detour"]
+	var kp: Dictionary = dt["keypad"]
+	var kc: Vector2i = kp["cell"]
+	var sides: Array = lv.mounted.get(kc, [Vector2i(0, 1)])
+	var front: Vector2i = kc + sides[0]
+	for sd in sides:
+		var cand: Vector2i = kc + sd
+		if a.cell().distance_squared_to(cand) < a.cell().distance_squared_to(front):
+			front = cand
+	if kp["solved"]:
+		st.erase("detour")
+		var goal: Vector2i = (st["cells"] as Array).back() if not (st.get("cells", []) as Array).is_empty() else a.cell()
+		_route(st, a, goal)
+		return Actor.encode(0, 0, 0, false, false, false)
+	if not dt.has("pts"):
+		var sub := {}
+		_route(sub, a, front)
+		dt["pts"] = sub.get("path", [front])
+	var pts: Array = dt["pts"]
+	if not pts.is_empty():
+		return _seek(pts, a, false)
+	if a.vel.length_squared() > 0.0001:
+		return _brake(a)
+	var claim := int(_kp_claim.get(kc, 0))
+	if claim != 0 and claim != a.get_instance_id():
+		return Actor.encode(0, 0, 0, false, false, false)     # (a crewmate is typing: one buffer)
+	if claim == 0:
+		for o in ghosts:
+			if o.position.distance_to(Level.center(kc)) < 1.6 * 32.0 or _ghost_types_at(o, kc):
+				return Actor.encode(0, 0, 0, false, false, false)     # (someone else has it)
+	_kp_claim[kc] = a.get_instance_id()
+	if (st.get("typing", []) as Array).is_empty() and not dt.get("typed", false):
+		var digits: Array = [Actor.DIGIT_CLEAR]
+		for d in lv.codes[kp["code"]]:
+			digits.append(int(d))
+		st["typing"] = digits
+		dt["typed"] = true
+	elif (st.get("typing", []) as Array).is_empty() and not kp["solved"]:
+		dt["typed"] = false     # (a wrong code? try again)
+	return Actor.encode(0, 0, 0, false, false, false)
+
+
+## Will this echo still type a code near this keypad later in its recording?
+func _ghost_types_at(g: Actor, _kc: Vector2i) -> bool:
+	for i in range(g.frame_i, g.frames.size()):
+		if Actor.digit_of(g.frames[i]) >= 0:
+			return true
+	return false
+
+
+func _brake(_a: Actor) -> int:
+	return Actor.encode(0, 0, 0, false, false, false)
+
+
+func _seek(path: Array, a: Actor, run: bool) -> int:
+	var target: Vector2i = path[0]
+	var d: Vector2 = Vector2(target) * 32.0 + Vector2(16, 16) - a.position
+	var brake := Actor.RUN / Actor.STOP_TICKS
+	var last: bool = path.size() == 1
+	var bx := a.vel.x * a.vel.x / (2.0 * brake) + absf(a.vel.x)
+	var by := a.vel.y * a.vel.y / (2.0 * brake) + absf(a.vel.y)
+	var dx := 0 if absf(d.x) < maxf(1.5, bx if last else 3.0) else int(signf(d.x))
+	var dy := 0 if absf(d.y) < maxf(1.5, by if last else 3.0) else int(signf(d.y))
+	var tol := 2.5 if last else 6.0
+	if absf(d.x) < tol and absf(d.y) < tol:
+		path.pop_front()
+	return Actor.encode(dx, dy, 0, false, false, false, run and (dx != 0 or dy != 0))
+
+
+func _near_smart_guard(a: Actor) -> bool:
+	for gd in lv.guards:
+		if gd["smart"] and (gd["pos"] as Vector2).distance_to(a.position) < float(gd["hear"]) + 40.0:
+			return true
+	return false
+
+
+## Waits in a safe spot until the next stretch of the route is safe from every guard's and
+## camera's sight (their routes and sweeps are a timetable). Like a human, it accepts a
+## glimpse: the watcher's suspicion meter (fills in 0.4 s of sight, drains slower) must stay
+## under half. 0 go, 1 wait, 2 go but walk. Re-decided every 3 ticks.
+func _sneak_wait(path: Array, a: Actor) -> int:
+	if lv.guards.is_empty() and lv.cams.is_empty():
+		return 0
+	var tu := Time.get_ticks_usec()
+	var r := _sneak_wait2(path, a)
+	prof["sneak"] = int(prof.get("sneak", 0)) + Time.get_ticks_usec() - tu
+	return r
+
+
+func _sneak_wait2(path: Array, a: Actor) -> int:
+	var key := "sneak_%d" % a.get_instance_id()
+	if _sneak_cache.has(key) and tick - int(_sneak_cache[key][0]) < 3:
+		return int(_sneak_cache[key][1])
+	var pts: Array = [a.position]
+	for c in path:
+		pts.append(Level.center(c))
+	var quiet := false
+	for gd in lv.guards:
+		var ear: float = maxf(Level.NOISE_RANGE + 40.0, float(gd["hear"]) + 40.0) if gd["smart"] else Level.NOISE_RANGE + 40.0
+		if (gd["pos"] as Vector2).distance_to(a.position) < ear:
+			quiet = true
+	var v: float = (Actor.WALK if quiet else Actor.RUN) * lv.speed_mult(a)
+	var res := 2 if quiet else 0
+	if _risky(func(k): return _along(pts, v * k), a.position, v * SNEAK_LOOK) \
+			and not _risky(func(_k): return a.position, a.position, 0.0):
+		res = 1
+	_sneak_cache[key] = [tick, res]
+	return res
+
+
+## Would following pos_at(k) for the next SNEAK_LOOK ticks fill any watcher's meter past half?
+func _risky(pos_at: Callable, from: Vector2, reach: float) -> bool:
+	var watchers: Array = []
+	for c in lv.cams:
+		if c["on"] and (c["pos"] as Vector2).distance_to(from) < float(c["range"]) + reach + 16.0:
+			watchers.append(c)
+	for gd in lv.guards:
+		if (gd["pos"] as Vector2).distance_to(from) < float(gd["range"]) + reach + 80.0:
+			watchers.append(gd)
+	if watchers.is_empty():
+		return false
+	var sus: Array = []
+	for w in watchers:
+		sus.append(float(w["sus"]))
+	for k in range(0, SNEAK_LOOK, 3):
+		var p: Vector2 = pos_at.call(k)
+		for i in watchers.size():
+			if _sees_at(watchers[i], p, lv.tick + k):
+				sus[i] += 3.0 * Level.SUS_FILL
+				if sus[i] > 0.6:
+					return true
+			else:
+				sus[i] = maxf(0.0, sus[i] - 3.0 * Level.SUS_DECAY)
+	return false
+
+
+func _sees_at(w: Dictionary, p: Vector2, t: int) -> bool:
+	if w.has("a0"):
+		var ang := lerpf(w["a0"], w["a1"], 0.5 - 0.5 * cos(TAU * t / float(w["period"])))
+		return lv._sees(w["pos"], ang, w["fov"] + 0.06, w["range"] + 4.0, p)
+	var pose: Array = [w["pos"], w["dir"]]
+	if w["state"] == Level.G_PATROL:
+		pose = lv.guard_pose(w, int(w["clock"]) + t - lv.tick)
+	return lv._sees(pose[0], (pose[1] as Vector2).angle(), w["fov"] + 0.1, w["range"] + 4.0, p)
+
+
+func _along(pts: Array, d: float) -> Vector2:
+	for i in range(1, pts.size()):
+		var seg: float = (pts[i - 1] as Vector2).distance_to(pts[i])
+		if d <= seg:
+			return (pts[i - 1] as Vector2).lerp(pts[i], d / maxf(seg, 0.001))
+		d -= seg
+	return pts[pts.size() - 1]
+
+

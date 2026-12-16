@@ -12,6 +12,9 @@ extends "res://tests/run_tests.gd"
 ##   the heist with no desync and identical hashes (net4.ps1 compares them).
 ##   Late-join variant (tests/net4.ps1 -Late): everyone gets "late" as 4th arg; A-C play
 ##   loop 1, D connects mid-loop, is seated at the briefing and plays loop 2 with them.
+##   Dealt-job variant (tests/net4.ps1 -Gen, or "gen" anywhere in the args): instead of heist
+##   3, a generated Pro job (scripts/levelgen.gd) that the solver bot wins in two loops; the
+##   inputs are the solver's. Every copy rebuilds the same heist from (difficulty, seed, crew).
 ## Every copy first plays the heist offline to record each player's exact inputs,
 ## then replays its own seat's inputs over the network. Lockstep must give the same
 ## result and the same world checksum as offline, on every PC.
@@ -27,10 +30,14 @@ var quit_at := 0           # ... and disconnect at this tick of loop 1
 var late := false          # 4th arg "late": D joins between loop 1 and loop 2 (snapshot + seats command)
 var _recs: Array = []      # per loop: [frames per lane]
 var gear_code := 0         # progression: the crew loadout every copy plays with (sent with "loadout")
+var gen_mode := false      # "gen": play a dealt job instead of heist 3
+var want_level := 2        # the job id every copy plays
+var gen_seed := 0
 
 
 func _initialize() -> void:
-	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return a != "--no-save")   # flags are not positional
+	gen_mode = "gen" in OS.get_cmdline_user_args()
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return a != "--no-save" and a != "gen")   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0
@@ -76,9 +83,48 @@ func _loops() -> Array:
 	return [l1, [rob, [], [], d2]]
 
 
+## Dealt-job mode: the first Pro job (from a fixed seed) the solver wins in exactly two loops
+## for the loop-1 crew; its per-loop inputs, each lane delayed by `wait` idle ticks (online
+## the first ticks of a loop have no input yet). Returns [loop][lane] -> frames.
+func _gen_loops(wait: int) -> Array:
+	var n := crew - 1 if late else crew
+	for k in 40:
+		var sd := LevelGen.deal(1, n, 4242 + k * 7919, false)
+		var d := LevelGen.generate(1, sd, n)
+		var rep := LevelSolver.solve(d, n)
+		if not rep.get("ok", false) or int(rep["loops"]) != 2:
+			continue
+		gen_seed = sd
+		want_level = LevelGen.JOB0 + 1
+		print("  dealt job: %s (seed %d, crew %d)" % [d["name"], sd, n])
+		var out: Array = []
+		for lanes in rep["frames"]:
+			var ls: Array = []
+			for fr in lanes:
+				var pad := PackedInt32Array()
+				pad.resize(wait)
+				pad.fill(Actor.NEUTRAL)
+				ls.append(pad + fr)
+			out.append(ls)
+		# every seated player plays every loop: lanes the plan doesn't need stand by at spawn
+		# (late: D joins for loop 2 and stands by)
+		for li in out.size():
+			var want: int = crew if late and li == 1 else n
+			while out[li].size() < want:
+				var idle := PackedInt32Array()
+				idle.resize(wait + 60)
+				idle.fill(Actor.NEUTRAL)
+				out[li].append(idle)
+		return out
+	return []
+
+
 func _net_main() -> void:
 	# 1. offline reference run
 	var wait := Net.DELAY if crew == 2 else Net.MAX_DELAY
+	if gen_mode:
+		await _gen_main(wait)
+		return
 	var loops := _loops()
 	# online, the first `delay` ticks of every loop have no input yet: do the same offline
 	for plans in loops:
@@ -103,7 +149,41 @@ func _net_main() -> void:
 			for c in game.cur:
 				recs.append(c["frames"])
 		_recs.append(recs)
-	var want := "%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()]
+	await _online("%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()])
+
+
+## Dealt job: the offline reference run from the solver's inputs, then the same online.
+func _gen_main(wait: int) -> void:
+	var loops := _gen_loops(wait)
+	if loops.is_empty():
+		print("NETFAIL no two-loop dealt job found")
+		quit(1)
+		return
+	game.set_players(crew - 1 if late else crew)
+	game.run_cmd("level", want_level | (gen_seed << 8))
+	for lanes in loops:
+		game.players = Gfx.SEATS.slice(0, lanes.size())
+		game.start_turn()
+		var k := 0
+		while game.is_playing() and k < 60 * 300:
+			var ins: Array = []
+			for fr in lanes:
+				ins.append(fr[k] if k < fr.size() else Actor.NEUTRAL)
+			game.sim_tick(ins)
+			k += 1
+		var n: int = game.lives.size()
+		var recs: Array = []
+		if game.state_name() == "BRIEFING":
+			for r in game.recordings.slice(game.recordings.size() - n):
+				recs.append(r["frames"])
+		else:
+			for c in game.cur:
+				recs.append(c["frames"])
+		_recs.append(recs)
+	await _online("%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()])
+
+
+func _online(want: String) -> void:
 	print("OFFLINE ", want, "  smoke/wedge uses ", Progression.count_uses(game.recordings))
 
 	# 2. the same inputs over the network
@@ -139,7 +219,7 @@ func _net_main() -> void:
 	print("  [%s] seat %s, crew %s" % [role, Gfx.SEATS[game.net.local_idx], str(game.net.occupied())])
 	if role == "host":
 		game.net.request("loadout", gear_code)
-		game.net.request("level", 2)
+		game.net.request("level", want_level | (gen_seed << 8) if gen_mode else 2)
 	var started := 0
 	var last := ""
 	while Time.get_ticks_msec() - t0 < 180000:
@@ -156,10 +236,10 @@ func _net_main() -> void:
 			quit(0)
 			return
 		var wait_late: bool = late and game.loop_no == 2 and game.players.size() < crew
-		if role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == 2 and not wait_late:
+		if role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == want_level and not wait_late:
 			started = game.loop_no
 			game.net.request("start")
-		if st in ["WON", "FAILED", "OUT_OF_TURNS"] and game.level_index == 2 and game.net.epoch > 0:
+		if st in ["WON", "FAILED", "OUT_OF_TURNS"] and game.level_index == want_level and game.net.epoch > 0:
 			break
 	var got := "%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()]
 	print("ONLINE  ", got, "  crew=", game.level.crew_size, "  desync=", game.net.desynced)

@@ -56,8 +56,8 @@ func open(t := -1) -> void:
 	var crew := _crew_seats()
 	seat = crew[0] if not crew.has(seat) else seat
 	_code_at_open = prog.local_code(_crew_seats().size())
-	intel_level = clampi(prog.game.level_index if prog.game.state_name() in ["BRIEFING", "WON", "FAILED", "OUT_OF_TURNS"]
-		else prog.game.hud.title_sel, 0, prog.game.levels.size() - 1)
+	intel_level = prog.game.level_index if prog.game.state_name() in ["BRIEFING", "WON", "FAILED", "OUT_OF_TURNS"] \
+		else prog.game.choice_job(prog.game.hud.title_sel)
 
 
 ## Closing from a fresh briefing applies a changed loadout by reloading the heist.
@@ -106,8 +106,8 @@ func entries(t: int) -> Array:
 	match t:
 		0:
 			var out: Array = []
-			for i in prog.game.levels.size():
-				out.append({"kind": "contract", "level": i})
+			for job in prog.game.job_choices():
+				out.append({"kind": "contract", "level": job})
 			return out
 		T_ARMORY:
 			var out: Array = []
@@ -141,7 +141,7 @@ func entries(t: int) -> Array:
 
 
 func _cols(t: int) -> int:
-	return {T_CONTRACTS: prog.game.levels.size(), T_WORKSHOP: 5, T_LAB: 5, T_CREW: 2}.get(t, 1)
+	return {T_CONTRACTS: prog.game.job_choices().size(), T_WORKSHOP: 5, T_LAB: 5, T_CREW: 2}.get(t, 1)
 
 
 # ---------------------------------------------------------------- input
@@ -240,6 +240,9 @@ func _activate(e: Dictionary) -> void:
 			if not prog.is_boss():
 				toast("The host picks the contract.", true)
 				return
+			if LevelGen.is_dealt(e["level"]) and not prog.tier_unlocked(LevelGen.tier_of(e["level"])):
+				toast("Legend jobs open at Crew Rank %d." % LevelGen.tier_info(3)["rank"], true)
+				return
 			prog.start_contract(e["level"])
 		"buy":
 			var id: String = e["id"]
@@ -299,7 +302,8 @@ func _activate(e: Dictionary) -> void:
 func _change(e: Dictionary, dir: int) -> void:
 	var k: String = e["kind"]
 	if k == "icontract":
-		intel_level = posmod(intel_level + dir, prog.game.levels.size())
+		var all := range(LevelGen.JOB0 + LevelGen.TIER_COUNT)
+		intel_level = all[posmod(all.find(intel_level) + dir, all.size())]
 		return
 	if k == "seat":
 		var crew := _crew_seats()
@@ -465,7 +469,7 @@ func _enter_label() -> String:
 		return "select"
 	var e: Dictionary = es[clampi(sel[tab], 0, es.size() - 1)]
 	match e["kind"]:
-		"contract": return "start contract"
+		"contract": return "take the job"
 		"buy":
 			if tab == T_LAB and prog.owned.has(e["id"]):
 				return "slot / unslot"
@@ -526,56 +530,14 @@ func _draw_contracts(es: Array) -> void:
 	var gap := 16.0
 	var cw := (W - 64 - gap * (n - 1)) / n
 	for i in n:
-		var lv: Dictionary = g.levels[i]
+		var job: int = es[i]["level"]
 		var on: bool = i == sel[tab]
-		var r := Rect2(32 + i * (cw + gap), TOP + 8, cw, 236)
+		var r := Rect2(32 + i * (cw + gap), TOP + 8, cw, 248)
 		_hits.append([r, i])
-		Gfx.rrect(self, r, Color(0.06, 0.065, 0.078, 0.95) if on else Color(0.05, 0.055, 0.066, 0.9), 6,
-			Color(Gfx.GOLD, 0.85) if on else Color(1, 1, 1, 0.07), 1)
-		if on:
-			draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
-		var x := r.position.x + 20
-		var y := r.position.y + 30
-		var parts := String(lv["name"]).split(". ")
-		draw_string(Gfx.font(), Vector2(x, y), "CONTRACT %s  ·  %s" % [parts[0], String(lv.get("theme", "")).to_upper()],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-		var mult := Progression.contract_mult(i)
-		Gfx.pill(self, Vector2(r.end.x - 42, y - 4), "×%.2f" % mult, 11, Color(Gfx.GOLD, 0.14), Gfx.GOLD, 7)
-		y += 34
-		var title: String = (parts[1] if parts.size() > 1 else lv["name"]).to_upper()
-		var tsize := 22
-		while tsize > 14 and Gfx.text_w(Gfx.heading(), title, tsize) > cw - 40:
-			tsize -= 1
-		draw_string(Gfx.heading(), Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize, Gfx.TEXT if on else Color(Gfx.TEXT, 0.85))
-		y += 18
-		var best: int = g.best_stars(i)
-		for s in 3:
-			Gfx.star(self, Vector2(x + 6 + s * 16, y + 4), 6.0, Gfx.GOLD if s < best else Color(1, 1, 1, 0.12))
-		var clears := int(prog.clears.get(str(i), 0))
-		draw_string(Gfx.font(), Vector2(x + 56, y + 8), ("cleared ×%d" % clears) if clears > 0 else "not cleared yet",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-		var ni: int = prog.intel_for(i).size()
-		if ni > 0:
-			Gfx.pill(self, Vector2(r.end.x - 52, y + 4), "INTEL ×%d" % ni, 10, Color(Gfx.GOOD, 0.14), Gfx.GOOD, 7)
-		y += 34
-		var sec := "%d guard%s" % [lv.get("guards", []).size(), "" if lv.get("guards", []).size() == 1 else "s"]
-		sec += "  ·  %d camera%s" % [lv.get("cameras", []).size(), "" if lv.get("cameras", []).size() == 1 else "s"]
-		var rows := [["LOOP", "%d s  ·  par %d  ·  up to %d loops" % [lv["loop_seconds"], lv["par"], lv["max_loops"]]],
-			["SECURITY", sec + ("  +1 (heat)" if prog.heat >= 3 and not lv.get("guards", []).is_empty() else "")],
-			["POLICE", "%d s after the alarm" % maxi(roundi(float(lv.get("police_seconds", 20))) - (2 if prog.heat >= 1 else 0), 1)]]
-		for row in rows:
-			draw_string(Gfx.font(), Vector2(x, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT_DIM, 0.8))
-			draw_string(Gfx.font(), Vector2(x + 66, y), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 100, 12, Gfx.TEXT)
-			y += 20
-		y += 8
-		draw_rect(Rect2(x, y - 12, cw - 40, 1), Color(1, 1, 1, 0.07))
-		var est := roundi(1000 * mult * (1.0 + 0.1 * prog.heat))
-		draw_string(Gfx.font(), Vector2(x, y + 8), "TAKE AT HEAT %d" % prog.heat, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
-		draw_string(Gfx.heading(), Vector2(x, y + 32), Progression.money(est), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.GOLD)
-		draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.heading(), Progression.money(est), 22) + 8, y + 30), "+ bonuses",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
-		if on:
-			Gfx.key_hint(self, Vector2(r.end.x - 92, y + 8), "ENTER", "start", 10)
+		if LevelGen.is_dealt(job):
+			_difficulty_card(r, job, on)
+		else:
+			_training_card(r, job, on)
 	# Heat panel
 	var hr := Rect2(32, TOP + 262, 640, BOTTOM - TOP - 262)
 	_panel(hr, "HEAT", "how much attention the crew draws  ·  applies to every contract")
@@ -603,6 +565,91 @@ func _draw_contracts(es: Array) -> void:
 	var br := Rect2(688, TOP + 262, W - 32 - 688, BOTTOM - TOP - 262)
 	_panel(br, "BRINGING", "set in the Armory")
 	_draw_bringing(br.position + Vector2(18, 56), br.size.x - 36)
+
+
+## A difficulty card: what the crew can expect, never the job itself (the dossier stays
+## sealed until the briefing: every deal is a fresh heist).
+func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
+	var t := LevelGen.tier_of(job)
+	var T: Dictionary = LevelGen.tier_info(t)
+	var accent := LevelGen.tier_color(t)
+	var locked: bool = not prog.tier_unlocked(t)
+	var cw := r.size.x
+	Gfx.rrect(self, r, Color(0.06, 0.065, 0.078, 0.95) if on else Color(0.05, 0.055, 0.066, 0.9), 6,
+		Color(accent, 0.85) if on else Color(1, 1, 1, 0.07), 1)
+	if on:
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), accent)
+	var x := r.position.x + 20
+	var y := r.position.y + 30
+	draw_string(Gfx.font(), Vector2(x, y), "DIFFICULTY  ·  %s" % String(T["tag"]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	var mult := float(T["mult"])
+	Gfx.pill(self, Vector2(r.end.x - 42, y - 4), "×%.1f" % mult, 11, Color(accent, 0.14), accent, 7)
+	y += 34
+	draw_string(Gfx.heading(), Vector2(x, y), String(T["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, accent if on else Color(Gfx.TEXT, 0.85))
+	y += 18
+	if locked:
+		draw_string(Gfx.font(), Vector2(x, y + 12), "Opens at Crew Rank %d  (you: %d)" % [T["rank"], prog.rank()],
+			HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 12, Gfx.TEXT_DIM)
+		return
+	var best: int = prog.game.best_stars(job)
+	for s in 3:
+		Gfx.star(self, Vector2(x + 6 + s * 16, y + 4), 6.0, Gfx.GOLD if s < best else Color(1, 1, 1, 0.12))
+	var clears := int(prog.clears.get(str(job), 0))
+	draw_string(Gfx.font(), Vector2(x + 56, y + 8), ("pulled off ×%d" % clears) if clears > 0 else "never pulled off",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	var ni: int = prog.intel_for(job).size()
+	if ni > 0:
+		Gfx.pill(self, Vector2(r.end.x - 52, y + 4), "INTEL ×%d" % ni, 10, Color(Gfx.GOOD, 0.14), Gfx.GOOD, 7)
+	y += 28
+	for row in [["THREATS", String(T["threats"])], ["CREW", "best with %s, %s" % [T["crew_hint"], T["blurb"]]]]:
+		draw_string(Gfx.font(), Vector2(x, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT_DIM, 0.8))
+		draw_string(Gfx.font(), Vector2(x, y + 15), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 11, Gfx.TEXT)
+		y += 32
+	draw_string(Gfx.font(), Vector2(x, y), "Sealed dossier: the job is revealed", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
+		Color(Gfx.TEXT_DIM, 0.85))
+	draw_string(Gfx.font(), Vector2(x, y + 13), "at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10, Color(Gfx.TEXT_DIM, 0.85))
+	y += 28
+	draw_rect(Rect2(x, y - 8, cw - 40, 1), Color(1, 1, 1, 0.07))
+	var hm: float = 1.0 + 0.1 * prog.heat
+	var lo := roundi(1000 * mult * hm)
+	var hi := roundi((1000 + LevelGen.extra_take(t)) * mult * hm * 1.5)
+	draw_string(Gfx.font(), Vector2(x, y + 6), "TAKE AT HEAT %d" % prog.heat, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	var txt := "%s - %s" % [Progression.money(lo), Progression.money(hi)]
+	var fs := 20
+	while fs > 12 and Gfx.text_w(Gfx.heading(), txt, fs) > cw - 40:
+		fs -= 1
+	draw_string(Gfx.heading(), Vector2(x, y + 28), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.GOLD)
+	if on:
+		Gfx.key_hint(self, Vector2(r.end.x - 92, y + 6), "ENTER", "take it", 10)
+
+
+## The first-run path: the next hand-made training heist, shown in full.
+func _training_card(r: Rect2, i: int, on: bool) -> void:
+	var lv: Dictionary = prog.game.levels[i]
+	var cw := r.size.x
+	Gfx.rrect(self, r, Color(0.06, 0.065, 0.078, 0.95) if on else Color(0.05, 0.055, 0.066, 0.9), 6,
+		Color(Gfx.GOOD, 0.85) if on else Color(1, 1, 1, 0.07), 1)
+	if on:
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOOD)
+	var x := r.position.x + 20
+	var y := r.position.y + 30
+	draw_string(Gfx.font(), Vector2(x, y), "TRAINING  ·  HEIST %d OF %d" % [i + 1, prog.game.levels.size()],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	y += 34
+	var parts := String(lv["name"]).split(". ")
+	var title: String = (parts[1] if parts.size() > 1 else lv["name"]).to_upper()
+	var tsize := 22
+	while tsize > 13 and Gfx.text_w(Gfx.heading(), title, tsize) > cw - 40:
+		tsize -= 1
+	draw_string(Gfx.heading(), Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize, Gfx.TEXT if on else Color(Gfx.TEXT, 0.85))
+	y += 30
+	draw_multiline_string(Gfx.font(), Vector2(x, y), "The crew's first jobs, built by hand. After these, the fence deals fresh jobs by difficulty.",
+		HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 11, 4, Gfx.TEXT_DIM)
+	y += 66
+	var est := roundi(1000 * Progression.contract_mult(i) * (1.0 + 0.1 * prog.heat))
+	draw_string(Gfx.heading(), Vector2(x, y + 20), Progression.money(est), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.GOLD)
+	if on:
+		Gfx.key_hint(self, Vector2(r.end.x - 92, y + 8), "ENTER", "start", 10)
 
 
 func _draw_bringing(p: Vector2, width: float) -> void:

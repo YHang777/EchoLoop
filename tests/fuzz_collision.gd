@@ -1,6 +1,6 @@
 extends SceneTree
-## Stuck-in-wall / glitch fuzzer. Bots drive every heist (1-4), every seeded layout and
-## crew sizes 1-4 with randomized and adversarial input: wall hugging, corner wedging,
+## Stuck-in-wall / glitch fuzzer. Bots drive every heist (1-4), every seeded layout, dealt
+## jobs of every difficulty (scripts/levelgen.gd) and crew sizes 1-4 with randomized and adversarial input: wall hugging, corner wedging,
 ## sprinting diagonally into corners, door camping while doors slam, vent climbs and
 ## leg-ups, carrying the crate / gold / loot, shoving, dropping and throwing items into
 ## walls, interacting at random moments. Several loops per attempt, so echoes replay
@@ -83,6 +83,15 @@ func _run() -> void:
 					ticks += _fuzz(h, n, combos[ci], sd, loops, per_loop)
 					ticks += _fuzz_guided(h, n, combos[ci], sd + 1, per_loop)
 	_lap("fuzz")
+	# dealt jobs (scripts/levelgen.gd): every difficulty, two crew sizes (long: all four and
+	# three seeds), the same fuzz bots and per-tick checks on the generated maps
+	for t in LevelGen.TIER_COUNT:
+		var crews: Array = [1, 2, 3, 4] if long_mode else [1 + t % 4, 4 - t % 4]
+		for n in crews:
+			for gs in ([11, 222, 3333] if long_mode else [11 + t]):
+				var full := LevelGen.deal(t, n, gs * 31 + t, false)
+				ticks += _fuzz(LevelGen.JOB0 + t, n, {}, full, loops, per_loop)
+	_lap("fuzz dealt jobs")
 	if Actor.unstuck_count != unstuck0:
 		_fail("unstuck safety net fired", "%d times during the fuzz (the sim put a body in a wall)" % (Actor.unstuck_count - unstuck0))
 	var keys := stats.keys()

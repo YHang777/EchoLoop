@@ -593,6 +593,14 @@ func _request(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
 	if not cmd in CLIENT_CMDS:
 		dropped_msgs += 1
 		return
+	if cmd == "level":
+		# the host deals: a client may ask for a difficulty or a restart, never pick the seed
+		# (or a job above the crew's rank). See docs/SECURITY.md, docs/LEVELGEN.md.
+		if game.host_level_arg(arg, false) < 0:
+			dropped_msgs += 1
+			return
+		game.host_level(arg, func(a: int) -> void: _issue("level", a, epoch, game.state != game.State.PLAYING))
+		return
 	_issue(cmd, arg, ep, after_loop)
 
 

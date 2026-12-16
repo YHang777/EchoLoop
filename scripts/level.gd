@@ -1246,6 +1246,8 @@ func _update_coop(actors: Array) -> void:
 ## Everything the co-op mechanisms add to the world checksum.
 func hash_into(hv: int) -> int:
 	var parts: Array = [police_ticks, coins_taken, haul]
+	if def.has("hash"):
+		parts.append(int(def["hash"]))     # a dealt job: every PC built the same heist (docs/LEVELGEN.md)
 	for ch in latched:
 		parts.append(int(ch) * 7 + 1)
 	for dk in dualkeys:

@@ -142,6 +142,13 @@ func _draw_fast(t: float) -> void:
 	if st != "TITLE" and st != "LOBBY":
 		_draw_pause(t)
 	_draw_confirm(t)
+	if game.dealing != "":
+		# the host is proving a fresh job (the solver plays it on a worker thread)
+		var r := Rect2(W / 2.0 - 230, H / 2.0 - 34, 460, 68)
+		Gfx.rrect(ci, r, Color(Gfx.PANEL, 0.95), 6, Color(Gfx.GOLD, 0.6), 1)
+		Gfx.text_c(ci, Gfx.bold(), r.get_center() + Vector2(0, -6), game.dealing, 14, Gfx.GOLD)
+		var dots := ".".repeat(1 + int(t * 3.0) % 3)
+		Gfx.text_c(ci, Gfx.font(), r.get_center() + Vector2(0, 16), "checking the plans hold up" + dots, 11, Gfx.TEXT_DIM)
 
 
 # ---------------------------------------------------------------- pause menu & confirm
@@ -201,7 +208,7 @@ func _draw_top_bar(t: float) -> void:
 	# a thin translucent strip: title left, loops + crew centre, haul + clock right
 	ci.draw_rect(Rect2(0, 0, W, 40), Color(0, 0, 0, 0.38))
 	ci.draw_rect(Rect2(0, 40, W, 1), Color(1, 1, 1, 0.06))
-	ci.draw_string(Gfx.font(), Vector2(20, 17), "HEIST %d" % (game.level_index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	ci.draw_string(Gfx.font(), Vector2(20, 17), game.job_label(game.level_index), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	ci.draw_string(Gfx.heading(), Vector2(20, 33), _level_title().to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
 
 	var max_loops: int = game.max_loops()
@@ -886,9 +893,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 	var net: Net = game.net
 	var cx := r.get_center().x
 	Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 34), "CREW LOBBY", 22, Gfx.TEXT)
-	var lv: Dictionary = game.levels[title_sel if net.is_host else game.level_index]
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 58), "Host IP: " + game.host_ip_text() if net.is_host
-		else "Seat %s  ·  waiting for the host to pick a heist" % Gfx.SEATS[net.local_idx], 12, Gfx.TEXT_DIM)
+		else "Seat %s  ·  waiting for the host to pick a job" % Gfx.SEATS[net.local_idx], 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
 		var p: String = Gfx.SEATS[s]
 		var row := Rect2(r.position.x + 40, r.position.y + 76 + s * 34, r.size.x - 80, 28)
@@ -911,10 +917,10 @@ func _draw_lobby_seats(r: Rect2) -> void:
 			Color(Gfx.GOOD, 0.25) if rd else Color(1, 1, 1, 0.08), Gfx.GOOD if rd else Gfx.TEXT_DIM, 7)
 	var hy := r.position.y + 226
 	if net.is_host:
-		Gfx.text_c(ci, Gfx.bold(), Vector2(cx, hy), "<  HEIST: %s  >" % String(lv["name"]).to_upper(), 13, Gfx.GOLD)
+		Gfx.text_c(ci, Gfx.bold(), Vector2(cx, hy), "<  %s  >" % _choice_text(game.choice_job(title_sel)), 13, Gfx.GOLD)
 	if game.lobby_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(cx, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
-	var keys: Array = [["A / D", "heist"], ["ENTER", "start"], ["ESC", "close lobby"]] if net.is_host \
+	var keys: Array = [["A / D", "difficulty"], ["ENTER", "start"], ["ESC", "close lobby"]] if net.is_host \
 		else [["ENTER", "ready"], ["ESC", "leave"]]
 	_draw_keys(Vector2(r.position.x, r.end.y - 14), keys, r.size.x)
 
@@ -996,7 +1002,7 @@ func _draw_briefing(t: float) -> void:
 	var mode := "SOLO" if game.is_solo() else "CREW OF %d" % game.players.size()
 	if game.net.active:
 		mode = "ONLINE  ·  YOU ARE %s" % Gfx.SEATS[game.net.local_idx]
-	ci.draw_string(Gfx.font(), Vector2(x, y), "HEIST %d   ·   LOOP %d OF %d   ·   %s" % [game.level_index + 1, game.loop_no,
+	ci.draw_string(Gfx.font(), Vector2(x, y), "%s   ·   LOOP %d OF %d   ·   %s" % [game.job_label(game.level_index), game.loop_no,
 		game.max_loops(), mode], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
 	var best: int = game.best_stars(game.level_index)
 	for i in 3:
@@ -1094,12 +1100,52 @@ func _draw_won(t: float) -> void:
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 162),
 		"Escaped in loop %d  (par %d)" % [game.loop_no, game.par()], 14, Gfx.TEXT)
 	var keys: Array = [["R", "replay heist"], ["ESC", "menu"]]
-	if game.level_index < game.levels.size() - 1:
-		keys.push_front(["ENTER", "next heist"])
+	keys.push_front(["ENTER", "next job" if LevelGen.is_dealt(game.next_job()) else "next heist"])
 	_draw_keys(Vector2(r.position.x, r.end.y - 24), keys, r.size.x)
 
 
 # ---------------------------------------------------------------- title & settings
+
+## Lobby line for a choice: "PRO  ·  sealed dossier" / "TRAINING  ·  HEIST 1: THE NAME".
+func _choice_text(job: int) -> String:
+	if LevelGen.is_dealt(job):
+		var T: Dictionary = LevelGen.tier_info(LevelGen.tier_of(job))
+		var lock := "" if game.prog.tier_unlocked(LevelGen.tier_of(job)) else "  ·  CREW RANK %d" % T["rank"]
+		return "%s  ·  %s%s" % [T["name"], T["tag"].to_upper(), lock]
+	return "TRAINING  ·  %s" % String(game.levels[job]["name"]).to_upper()
+
+
+## A title-screen card: a difficulty (the job itself stays sealed until the briefing), or
+## the next training heist on the first run.
+func _job_card(r: Rect2, job: int, sel: bool) -> void:
+	var dealt := LevelGen.is_dealt(job)
+	var T: Dictionary = LevelGen.tier_info(LevelGen.tier_of(job)) if dealt else {}
+	var locked: bool = dealt and not game.prog.tier_unlocked(LevelGen.tier_of(job))
+	var accent: Color = LevelGen.tier_color(LevelGen.tier_of(job)) if dealt else Gfx.GOOD
+	Gfx.rrect(ci, r, Color(0.05, 0.055, 0.065, 0.9) if not sel else Color(0.08, 0.085, 0.1, 0.95), 6,
+		Color(1, 1, 1, 0.08) if not sel else Color(accent, 0.8), 1)
+	if sel:
+		ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), accent)
+	var cw := r.size.x
+	var head := ("DIFFICULTY  ·  " + String(T["tag"]).to_upper()) if dealt else "TRAINING  ·  HEIST %d" % (job + 1)
+	ci.draw_string(Gfx.font(), r.position + Vector2(18, 30), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+	var title := String(T["name"]) if dealt else String(String(game.levels[job]["name"]).split(". ")[-1]).to_upper()
+	var fs := 19
+	while fs > 11 and Gfx.text_w(Gfx.heading(), title, fs) > cw - 36:
+		fs -= 1     # long names shrink to fit the card instead of being cut
+	ci.draw_string(Gfx.heading(), r.position + Vector2(18, 62), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+		(accent if dealt else Gfx.TEXT) if sel else Color(Gfx.TEXT, 0.75))
+	if locked:
+		ci.draw_string(Gfx.font(), r.position + Vector2(18, 92), "Opens at Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT,
+			cw - 30, 11, Color(Gfx.TEXT_DIM, 0.9))
+		return
+	var best: int = game.best_stars(job)
+	for s in 3:
+		ci.draw_rect(Rect2(r.position.x + 18 + s * 14, r.position.y + 86, 10, 10), Gfx.GOLD if s < best else Color(1, 1, 1, 0.1))
+	if dealt:
+		ci.draw_string(Gfx.font(), r.position + Vector2(68, 96), "×%.1f payout  ·  crew %s" % [T["mult"], T["crew_hint"]],
+			HORIZONTAL_ALIGNMENT_LEFT, cw - 80, 10, Color(Gfx.TEXT_DIM, 0.9))
+
 
 func _draw_title(t: float) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0.015, 0.017, 0.022, 0.55))
@@ -1110,29 +1156,16 @@ func _draw_title(t: float) -> void:
 	Gfx.text_c(ci, Gfx.heading(), c, "ECHO LOOP", 78, Gfx.TEXT)
 	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 54), "A co-op heist where every loop, your past selves join the crew", 15, Gfx.TEXT_DIM)
 
-	var n: int = game.levels.size()
-	var cw := 240.0
+	var choices: Array = game.job_choices()
+	var n: int = choices.size()
 	var gap := 16.0
+	var cw := minf(240.0, (W - 80.0 - gap * (n - 1)) / n)
 	var x0 := W / 2.0 - (n * cw + (n - 1) * gap) / 2.0
 	for i in n:
-		var lv: Dictionary = game.levels[i]
-		var sel := i == title_sel
+		var job: int = choices[i]
+		var sel := i == posmod(title_sel, n)
 		var r := Rect2(x0 + i * (cw + gap), 228, cw, 116)
-		Gfx.rrect(ci, r, Color(0.05, 0.055, 0.065, 0.9) if not sel else Color(0.08, 0.085, 0.1, 0.95), 6,
-			Color(1, 1, 1, 0.08) if not sel else Color(Gfx.GOLD, 0.8), 1)
-		if sel:
-			ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
-		var parts := String(lv["name"]).split(". ")
-		ci.draw_string(Gfx.font(), r.position + Vector2(18, 30), "HEIST " + parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
-		var title := String(parts[1] if parts.size() > 1 else lv["name"]).to_upper()
-		var fs := 19
-		while fs > 11 and Gfx.text_w(Gfx.heading(), title, fs) > cw - 36:
-			fs -= 1     # long names shrink to fit the card instead of being cut
-		ci.draw_string(Gfx.heading(), r.position + Vector2(18, 62), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-			Gfx.TEXT if sel else Color(Gfx.TEXT, 0.75))
-		var best: int = game.best_stars(i)
-		for s in 3:
-			ci.draw_rect(Rect2(r.position.x + 18 + s * 14, r.position.y + 86, 10, 10), Gfx.GOLD if s < best else Color(1, 1, 1, 0.1))
+		_job_card(r, job, sel)
 
 	var items := [["SOLO", "Team up with your own echoes"], ["HIDEOUT", "Contracts, intel, crew perks and your wardrobe"],
 		["HOST ONLINE", "Start a game and invite a friend"],
@@ -1151,7 +1184,7 @@ func _draw_title(t: float) -> void:
 			Gfx.TEXT if sel else Gfx.TEXT_DIM)
 		ci.draw_string(Gfx.font(), Vector2(row.position.x + 170, y + i * 28 + 3), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Gfx.TEXT if sel else Color(Gfx.TEXT_DIM, 0.95))
-	_draw_keys(Vector2(0, 586), [["A / D", "choose heist"], ["W / S", "choose mode"], ["ENTER", "go"]], W)
+	_draw_keys(Vector2(0, 586), [["A / D", "choose difficulty"], ["W / S", "choose mode"], ["ENTER", "go"]], W)
 	if game.title_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 616), game.title_msg, 13, Gfx.DANGER)
 	else:

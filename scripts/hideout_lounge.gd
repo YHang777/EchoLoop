@@ -143,6 +143,8 @@ func handle(event: InputEvent) -> bool:
 # ---------------------------------------------------------------- shared drawing bits
 
 func _contract_name(i: int) -> String:
+	if LevelGen.is_dealt(i):
+		return "%s job" % String(LevelGen.tier_info(LevelGen.tier_of(i))["name"]).capitalize()
 	var n := String(ui.prog.game.levels[i]["name"])
 	return n.get_slice(". ", 1) if n.contains(". ") else n
 
@@ -171,9 +173,12 @@ func draw_intel(es: Array) -> void:
 	var pr := Rect2(lr.position.x + 8, lr.position.y + 40, lr.size.x - 16, 62)
 	ui._hits.append([pr, 0])
 	Gfx.rrect(ui, pr, Color(Gfx.GOLD, 0.1) if on0 else Color(1, 1, 1, 0.035), 6, Color(Gfx.GOLD, 0.8) if on0 else Color(1, 1, 1, 0.08), 1)
-	var lv: Dictionary = prog.game.levels[lvl]
-	ui.draw_string(Gfx.font(), pr.position + Vector2(40, 22), "FOR CONTRACT %s  ·  %s" % [String(lv["name"]).get_slice(".", 0),
-		String(lv.get("theme", "vault")).to_upper()], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	var head := "FOR THE NEXT JOB AT THIS DIFFICULTY  ·  SEALED DOSSIER"
+	var lv: Dictionary = {}       # (a dealt job's plans stay sealed until the briefing)
+	if not LevelGen.is_dealt(lvl):
+		lv = prog.game.levels[lvl]
+		head = "FOR TRAINING HEIST %s  ·  %s" % [String(lv["name"]).get_slice(".", 0), String(lv.get("theme", "vault")).to_upper()]
+	ui.draw_string(Gfx.font(), pr.position + Vector2(40, 22), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	ui.draw_string(Gfx.heading(), pr.position + Vector2(40, 48), _contract_name(lvl).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Gfx.TEXT)
 	ui.draw_string(Gfx.bold(), pr.position + Vector2(14, 40), "<", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.GOLD if on0 else Gfx.TEXT_DIM)
 	ui.draw_string(Gfx.bold(), Vector2(pr.end.x - 24, pr.position.y + 40), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.GOLD if on0 else Gfx.TEXT_DIM)

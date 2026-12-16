@@ -7,7 +7,8 @@ param(
     [string]$Godot = "godot_console.exe",
     [int]$Lag = 100,
     [switch]$Drop,     # seat D disconnects at tick 600 of loop 1; A-C must stay in sync and finish
-    [switch]$Late      # seat D connects during loop 1, is seated at the briefing and plays loop 2
+    [switch]$Late,     # seat D connects during loop 1, is seated at the briefing and plays loop 2
+    [switch]$Gen       # play a dealt (generated) Pro job instead of heist 3 (combines with -Drop / -Late)
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -27,11 +28,12 @@ function Start-Copy([string]$name, [string[]]$extra) {
 
 $procs = @()
 $tail = if ($Drop) { @("drop") } elseif ($Late) { @("late") } else { @() }
-$procs += Start-Copy "host" (@("host", "4", "$Lag") + $tail)
+$flags = if ($Gen) { @("gen") } else { @() }
+$procs += Start-Copy "host" (@("host", "4", "$Lag") + $tail + $flags)
 Start-Sleep -Seconds 2
 foreach ($i in 1..3) {
     $mine = if ($Drop -and $i -eq 3) { @("600") } else { $tail }
-    $procs += Start-Copy "join$i" (@("join", "4", "0") + $mine)
+    $procs += Start-Copy "join$i" (@("join", "4", "0") + $mine + $flags)
     Start-Sleep -Milliseconds 400
     if ($Late -and $i -eq 2) { Start-Sleep -Seconds 7 }    # D arrives while loop 1 is running
 }
