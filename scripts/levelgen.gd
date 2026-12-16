@@ -40,7 +40,7 @@ const TIERS := [
 		"back_h": [5, 6], "ante_w": [6, 8], "strong_w": [6, 7],
 		"loops": 2, "solo_loops": 3, "spare": 2,
 		"guards": [1, 1], "room_guards": [0, 1], "smart": 0.3, "guard_speed": [12, 14], "cams": [1, 2], "cam_switch": 0.5,
-		"laser_rooms": [0, 1], "kinds": {"plate_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.8},
+		"laser_rooms": [0, 1], "kinds": {"plate_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.8, "relay_door": 0.7},
 		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.7, "plate_vault": 0.4}, "talk": 0.0,
 		"crack": 11.0, "loop_pad": 4.0, "police_slack": 7.5, "loop_slack": 15.0, "police_min": 5.0,
 		"mult": 1.6, "gold": [1, 2], "gems": [1, 1], "coins": [8, 12], "crate": 0.5, "key_room": 0.4, "secret": 0.5,
@@ -50,7 +50,7 @@ const TIERS := [
 		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [6, 7],
 		"loops": 3, "solo_loops": 4, "spare": 1,
 		"guards": [1, 2], "room_guards": [1, 1], "smart": 0.6, "guard_speed": [12, 15], "cams": [2, 3], "cam_switch": 0.4,
-		"laser_rooms": [1, 1], "kinds": {"plate_door": 0.8, "laser_plate": 0.8, "keypad_door": 0.7, "deadman_door": 0.8, "vent_lever": 0.9},
+		"laser_rooms": [1, 1], "kinds": {"plate_door": 0.8, "laser_plate": 0.8, "keypad_door": 0.7, "deadman_door": 0.8, "vent_lever": 0.9, "relay_door": 0.8, "breaker_laser": 0.8},
 		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.8}, "talk": 0.6,
 		"crack": 9.0, "loop_pad": 3.0, "police_slack": 5.5, "loop_slack": 11.0, "police_min": 3.5,
 		"mult": 2.5, "gold": [2, 3], "gems": [1, 2], "coins": [10, 14], "crate": 0.6, "key_room": 0.5, "secret": 0.7,
@@ -60,7 +60,7 @@ const TIERS := [
 		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [7, 7],
 		"loops": 3, "solo_loops": 5, "spare": 1,
 		"guards": [2, 3], "room_guards": [1, 2], "smart": 1.0, "guard_speed": [13, 16], "cams": [3, 4], "cam_switch": 0.3,
-		"laser_rooms": [1, 2], "kinds": {"deadman_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.6, "vent_lever": 1.0, "plate_door": 0.6},
+		"laser_rooms": [1, 2], "kinds": {"deadman_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.6, "vent_lever": 1.0, "plate_door": 0.6, "relay_door": 0.9, "breaker_laser": 1.0},
 		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.6}, "talk": 0.9,
 		"crack": 7.5, "loop_pad": 2.0, "police_slack": 4.0, "loop_slack": 8.0, "police_min": 2.5,
 		"mult": 4.0, "gold": [3, 4], "gems": [2, 3], "coins": [12, 16], "crate": 0.7, "key_room": 0.6, "secret": 0.8,
@@ -130,6 +130,19 @@ static func registry() -> Dictionary:
 			"place": "place_keypad_door", "solve": "solve_keypad", "intel": "Security never remembers the codes: half on a screen, half on a note."},
 		"vent_lever": {"role": "gate", "min_tier": 2, "weight": 1.8, "hands": 2, "needs": ["gate_wall", "back_room"],
 			"place": "place_vent_lever", "solve": "solve_vent", "intel": "There's a control room nobody walks into. Nobody said anything about climbing."},
+		# co-op unlock devices (scripts/devices.gd, docs/DEVICES.md); the solver works them
+		# through Devices.plan_for
+		"relay_door": {"role": "gate", "min_tier": 1, "weight": 1.4, "hands": "var", "needs": ["gate_wall", "wall_spot"],
+			"place": "place_relay_door", "solve": "solve_relay", "intel": "A door on the spine answers to switches pressed in turn, far apart, quickly."},
+		"breaker_laser": {"role": "gate", "min_tier": 2, "weight": 1.3, "hands": 1, "needs": ["gate_wall", "wall_spot"],
+			"place": "place_breaker_laser", "solve": "solve_breaker", "intel": "The beams share a breaker. Somebody pinned the fuse map up nowhere near the box."},
+		"tape_loop": {"role": "aid", "min_tier": 1, "weight": 0.6, "hands": 1, "needs": ["wall_spot"],
+			"place": "", "solve": "", "intel": "An old terminal can feed the cameras yesterday's tape, if you hold your nerve."},
+		# built and registered, not dealt yet: their solver roles need a same-player loop
+		# schedule (twin), beam geometry (mirror) and guard stalking (keycard)
+		"mirror_relay": {"role": "gate", "min_tier": 99, "weight": 1.5, "hands": 1, "needs": ["beam_line"], "place": "", "solve": "", "intel": ""},
+		"twin_scanner": {"role": "gate", "min_tier": 99, "weight": 1.6, "hands": "loops", "needs": ["wall_spot"], "place": "", "solve": "", "intel": ""},
+		"keycard_reader": {"role": "gate", "min_tier": 99, "weight": 1.7, "hands": 1, "needs": ["guard_route"], "place": "", "solve": "", "intel": ""},
 		"plate_vault": {"role": "vault", "min_tier": 0, "weight": 1.0, "hands": "var", "needs": ["post_room"],
 			"place": "place_plate_vault", "solve": "solve_posts", "intel": "The strongroom door is held shut by its own floor wiring."},
 		"wheel_vault": {"role": "vault", "min_tier": 1, "weight": 1.5, "hands": "crew", "needs": ["ante"],
@@ -1059,6 +1072,120 @@ func place_keypad_door(ctx: Dictionary) -> Dictionary:
 	return {"door": gc[1], "keypad": spot[0], "front": spot[1], "ch": c_, "code": code}
 
 
+## Relay chain (docs/DEVICES.md 3): switches in rooms before the gate, pressed in order,
+## each within `gap` s of the last; the chain latches the gate door. Far apart, so a body
+## per switch (an echo for the early ones). More switches and a shorter gap at higher tiers.
+func place_relay_door(ctx: Dictionary) -> Dictionary:
+	var zb := int(ctx["zone_before"])
+	var n := clampi(maxi(2, int(ctx["hands"])), 2, 3 if tier >= 2 else 2)
+	var gap: float = [2.0, 1.8, 1.5, 1.3][tier]
+	var rooms: Array = shuffle(areas.filter(func(a): return a["type"] == "room" and int(a["zone"]) <= zb and not a.get("sealed", false) \
+		and not a.get("guard", false)))
+	var spots: Array = []
+	for a in rooms:
+		if spots.size() >= n:
+			break
+		var far := true
+		for sp in spots:
+			if Vector2(sp[1]).distance_to(Vector2(a["x0"], a["y0"])) < 7.0:
+				far = false
+		if not far:
+			continue
+		var ws := wall_spot(a)
+		if ws.is_empty():
+			continue
+		var ok := true
+		for sp in spots:
+			if Vector2(sp[1]).distance_to(Vector2(ws[1])) < 8.0:
+				ok = false
+		if ok:
+			spots.append(ws)
+			wallish[ws[0]] = true
+			reserved[ws[1]] = true
+	if spots.size() < n:
+		return {}
+	var c_ := ch()
+	var cells: Array = []
+	var fronts: Array = []
+	for i in n:
+		put(spots[i][0], lg({"type": "relay", "ch": c_, "order": i + 1, "gap": gap, "seconds": 0.0}))
+		cells.append(spots[i][0])
+		fronts.append(spots[i][1])
+		protect.append(spots[i][1])
+	put(gate_cells(int(ctx["x"]))[1], lg({"type": "door", "ch": c_}))
+	return {"door": gate_cells(int(ctx["x"]))[1], "cells": cells, "fronts": fronts, "ch": c_, "gap": gap}
+
+
+## Breaker (docs/DEVICES.md 6): lasers across the gate, a fuse bank in the spine wall
+## just before it and the fuse map in a room further back. The right fuses give a power cut
+## of `cut` s; whoever reaches the beams flips them (the map pattern comes from the seed).
+func place_breaker_laser(ctx: Dictionary) -> Dictionary:
+	var x := int(ctx["x"])
+	var zb := int(ctx["zone_before"])
+	var nf := 3 if tier < 3 else 4
+	# two banks on one channel: the outer one gets you in, the inner one (with its own
+	# map further in) gets you back out after the power comes back on
+	var banks: Array = []
+	for side in [-1, 1]:
+		var bank: Array = []
+		for row in [[yc0 - 1, 1], [yc0 + CH, -1]]:
+			var y: int = row[0]
+			var ok := true
+			var cells: Array = []
+			for k in range(nf + 2):
+				var c := Vector2i(x + side * (2 + k), y)
+				if at(c) != "#" or wallish.has(c) or not is_floor(c + Vector2i(0, int(row[1]))) or reserved.has(c + Vector2i(0, int(row[1]))):
+					ok = false
+			if ok:
+				for k in nf:
+					cells.append(Vector2i(x + side * (3 + k), y))
+				bank = [cells, int(row[1])]
+				break
+		if bank.is_empty():
+			return {}
+		banks.append(bank)
+	var c_ := ch()
+	var cut: float = [12.0, 11.0, 10.0, 9.0][tier]
+	var fronts: Array = []
+	var fuses: Array = []
+	var groups: Array = []
+	for bi in 2:
+		var grp := "breaker%d%s" % [c_, "" if bi == 0 else "x"]
+		groups.append(grp)
+		for c in banks[bi][0]:
+			put(c, lg({"type": "fuse", "group": grp, "ch": c_, "cut": cut}))
+			wallish[c] = true
+			var f: Vector2i = c + Vector2i(0, int(banks[bi][1]))
+			reserved[f] = true
+			protect.append(f)
+			fronts.append(f)
+			fuses.append(c)
+		var rooms: Array = shuffle(areas.filter(func(a): return a["type"] == "room" and not a.get("sealed", false) \
+			and (int(a["zone"]) <= zb if bi == 0 else int(a["zone"]) > zb)))
+		var mapped := false
+		for a in rooms:
+			var ws := wall_spot(a)
+			if ws.is_empty():
+				continue
+			put(ws[0], lg({"type": "fusemap", "group": grp}))
+			wallish[ws[0]] = true
+			reserved[ws[1]] = true
+			mapped = true
+			break
+		if not mapped:
+			# no room further in: the inner map hangs by its own bank
+			var mc: Vector2i = banks[bi][0].back() + Vector2i(x - banks[bi][0].back().x, 0).sign() * -1
+			if bi == 0 or at(mc) != "#" or wallish.has(mc):
+				return {}
+			put(mc, lg({"type": "fusemap", "group": grp}))
+			wallish[mc] = true
+	var gc := gate_cells(x)
+	var lz := lg({"type": "laser", "ch": [c_], "invert": false})
+	for cell in gc:
+		put(cell, lz)
+	return {"lasers": gc, "fuses": fuses, "fronts": fronts, "groups": groups, "ch": c_, "cut": cut}
+
+
 func place_vent_lever(ctx: Dictionary) -> Dictionary:
 	var zb := int(ctx["zone_before"])
 	var cands: Array = shuffle(areas.filter(func(a): return a["type"] == "room" and a.get("back", false) and int(a["zone"]) <= zb \
@@ -1311,6 +1438,18 @@ func _camera_switch() -> int:
 	if cands.is_empty():
 		return -1
 	var a: Dictionary = pick(cands)
+	if tier >= 1 and chance(0.5):
+		# a tape-loop terminal (docs/DEVICES.md 5): hold E and the camera plays old footage
+		var ws := wall_spot(a)
+		if not ws.is_empty():
+			var tc := ch()
+			put(ws[0], lg({"type": "tape", "ch": tc, "hack": 2.0, "loop": [24.0, 20.0, 16.0, 14.0][tier]}))
+			wallish[ws[0]] = true
+			reserved[ws[1]] = true
+			a["purpose"] = "security"
+			devices.append({"kind": "tape_loop", "cell": ws[0], "front": ws[1], "ch": tc})
+			_intel(registry()["tape_loop"])
+			return tc
 	var c := free_cell(a, 1, posts, 2.0)
 	if c.x < 0:
 		return -1

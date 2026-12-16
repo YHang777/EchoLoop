@@ -100,6 +100,15 @@ replay exact inputs.
 Typical solver time: Casing ~0.5 s, Pro 1-4 s, Mastermind 1.5-8 s, Legend 3-9 s (worker
 thread on the host).
 
+## Co-op unlock devices in dealt jobs (docs/DEVICES.md)
+
+| Registry kind | Device | Dealt from | How the solver works it |
+|---|---|---|---|
+| `relay_door` | Relay chain, 2 switches (3 from Mastermind), gap 1.8 / 1.5 / 1.3 s, latches a spine door | Pro | `Devices.plan_for` roles: one body per switch at T0 + 0.6 gap i. T0 comes from the second pass, so echoes from earlier loops take the early presses. |
+| `breaker_laser` | Breaker: 3 fuses (4 at Legend) in the spine wall, fuse map in an earlier room, laser gate, 11 / 10 / 9 s cut | Mastermind | Whoever reaches the live beams flips the fuses from `Devices.plan_for("fuse")`. One flipper at a time, and never over an echo. |
+| `tape_loop` | Tape terminal that blinds the first spine camera (half the time instead of the lever) | Pro | Optional for the crew. The bots sneak past the camera instead. |
+| `mirror_relay`, `twin_scanner`, `keycard_reader` | Mirror relay, twin palm scanner, keycard pickpocket | not yet (`min_tier` 99) | Not dealt yet. They need a beam-line layout, a same-player loop schedule and guard stalking in the solver. |
+
 ## Integration contract for new co-op devices (docs/DEVICES.md)
 
 Register a device kind once, before dealing:

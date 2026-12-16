@@ -64,7 +64,7 @@ func _solve(d: Dictionary, n: int, opts: Dictionary) -> Dictionary:
 	var tasks := _tasks()
 	var plan := _assign(tasks)
 	var rep := {}
-	for pass_i in 3:
+	for pass_i in 4:
 		arrivals = {}
 		rep = _run(plan)
 		rep["pass"] = pass_i + 1
@@ -149,6 +149,30 @@ func solve_dualkey(dv: Dictionary) -> Array:
 		{"t": "sync", "cell": fr[1], "group": "dk", "zone": int(dv["zone"])}]
 
 
+## Relay chain: one body per switch, pressed in order. The timing comes from the device's
+## own solver helper (Devices.plan_for: role i presses at T0 + 0.6 gap i); T0 is set by the
+## second pass from everyone's arrivals, so echoes from earlier loops can take the early ones.
+func solve_relay(dv: Dictionary) -> Array:
+	var cells: Array = dv["cells"]
+	var plan := Devices.plan_for({"kind": "relay", "cells": cells, "ch": int(dv["ch"]), "params": {"gap": float(dv["gap"]), "at": 0.0}}, null)
+	var out: Array = []
+	var roles: Array = plan["roles"]
+	for i in roles.size():
+		var t := 0.0
+		for st in roles[i]:
+			if st.has("until"):
+				t = float(st["until"])
+		out.append({"t": "press", "cell": dv["fronts"][i], "zone": int(dv["zone"]), "group": "relay%d" % int(dv["ch"]),
+			"offset": int(round(t * 60.0)), "order": i})
+	return out
+
+
+## Breaker: no body of its own. Whoever reaches the live beams reads the fuse map and flips
+## the fuses (Devices.plan_for "fuse" at play time, see _do_detour) for a power cut.
+func solve_breaker(_dv: Dictionary) -> Array:
+	return []
+
+
 ## Small Talk: a body chats the strongroom minder up through the hatch while the robber works.
 func solve_talk(dv: Dictionary) -> Array:
 	return [{"t": "post", "cell": dv["spot"], "zone": int(dv["zone"]), "hold": true, "face": Vector2(0, 1), "group": "talk"},
@@ -163,7 +187,7 @@ func _assign(tasks: Array) -> Dictionary:
 	var syncs: Array = []
 	for t in tasks:
 		match str(t["t"]):
-			"post", "climb":
+			"post", "climb", "press":
 				posts.append(t)
 			"rob":
 				rob_steps.append(t)
@@ -219,6 +243,8 @@ func _body_plan(t: Dictionary) -> Array:
 			p.append({"use": 1})
 		"sync":
 			p.append({"sync": t["group"]})
+		"press":
+			p.append({"sync": t["group"], "offset": int(t.get("offset", 0))})
 	return p
 
 
@@ -600,10 +626,11 @@ func _step(st: Dictionary, a: Actor) -> int:
 		return _step(st, a)
 	if s.has("sync"):
 		var gname := str(s["sync"])
+		var off := int(s.get("offset", 0))
 		if not st.has("arrived"):
 			st["arrived"] = true
-			_arrive(gname, st)
-		if not sync_t.has(gname) or tick >= int(sync_t[gname]):
+			_arrive(gname, st, off)
+		if not sync_t.has(gname) or tick >= int(sync_t[gname]) + off:
 			st["step"] += 1
 			st.erase("arrived")
 			return Actor.encode(0, 0, 0, true, false, false)
@@ -633,10 +660,10 @@ func _waiting_on_time(sts: Array) -> bool:
 	return false
 
 
-func _arrive(gname: String, _st: Dictionary) -> void:
+func _arrive(gname: String, _st: Dictionary, off := 0) -> void:
 	if not arrivals.has(gname):
 		arrivals[gname] = []
-	(arrivals[gname] as Array).append(tick)
+	(arrivals[gname] as Array).append(tick - off)
 
 
 ## Walking distances over walkable cells (doors count, locks / secret doors / chasm don't).
@@ -727,8 +754,101 @@ func _blocked(st: Dictionary, a: Actor) -> bool:
 			return true
 		for lz in lv.lasers:
 			if lz["cell"] == c and lz["active"]:
+				var grp := _breaker_for(lz, a)
+				if grp != "" and not st.has("detour"):
+					st["detour"] = {"breaker": grp}
 				return true
 	return false
+
+
+## The breaker group whose power cut switches this laser off ("" if none).
+## Of several banks on that channel, the one whose fuses are nearest (reachable from this side).
+func _breaker_for(lz: Dictionary, a: Actor) -> String:
+	if lv.dev == null:
+		return ""
+	var best := ""
+	var bd := INF
+	for grp in lv.dev.breakers:
+		if not int(lv.dev.breakers[grp]["ch"]) in lz["chs"]:
+			continue
+		for f in lv.dev.fuses:
+			if f["group"] == grp:
+				var dd := a.position.distance_to(Level.center(f["cell"]))
+				if dd < bd:
+					bd = dd
+					best = grp
+	return best
+
+
+## Flip the fuses the map lights (Devices.plan_for gives the fuse steps), one at a time,
+## then pick the old route up again once the power is cut.
+func _do_breaker(st: Dictionary, a: Actor) -> int:
+	var idle := Actor.encode(0, 0, 0, false, false, false)
+	var dt: Dictionary = st["detour"]
+	var grp := str(dt["breaker"])
+	if lv.channels.get(int(lv.dev.breakers[grp]["ch"]), false):
+		st.erase("detour")
+		_kp_claim.erase(grp)
+		var goal: Vector2i = (st["cells"] as Array).back() if not (st.get("cells", []) as Array).is_empty() else a.cell()
+		_route(st, a, goal)
+		return idle
+	var claim := int(_kp_claim.get(grp, 0))
+	if claim != 0 and claim != a.get_instance_id():
+		return idle       # (a crewmate is at the fuse box)
+	if claim == 0:
+		for o in ghosts:
+			for f in lv.dev.fuses:
+				if f["group"] == grp and o.position.distance_to(Level.center(f["cell"])) < 2.5 * 32.0:
+					return idle    # (an echo is flipping them)
+	_kp_claim[grp] = a.get_instance_id()
+	if not dt.has("todo"):
+		var cells: Array = []
+		for f in lv.dev.fuses:
+			if f["group"] == grp:
+				cells.append(f["cell"])
+		var plan := Devices.plan_for({"kind": "fuse", "cells": cells}, lv)
+		var todo: Array = []
+		for stp in plan["roles"][0]:
+			if stp.has("go"):
+				todo.append(stp["go"])
+		# fuses that are up but shouldn't be go down too
+		for f in lv.dev.fuses:
+			if f["group"] == grp and f["up"] and not f["want"]:
+				todo.append(Devices.stand_cell(lv, f["cell"]))
+		dt["todo"] = todo
+	var todo2: Array = dt["todo"]
+	while not todo2.is_empty():
+		var fc: Vector2i = todo2[0]
+		var fz := _fuse_from(fc, grp)
+		if fz.is_empty() or fz["up"] == fz["want"]:
+			todo2.pop_front()
+			dt.erase("pts")
+			continue
+		break
+	if todo2.is_empty():
+		dt.erase("todo")     # (all set: the cut starts next tick; or re-read the box)
+		return idle
+	var target: Vector2i = todo2[0]
+	if not dt.has("pts"):
+		var sub := {}
+		_route(sub, a, target)
+		dt["pts"] = sub.get("path", [target])
+	var pts: Array = dt["pts"]
+	if not pts.is_empty():
+		return _seek(pts, a, false)
+	if a.vel.length_squared() > 0.0001:
+		return idle
+	if dt.get("pressed", -1) == lv.tick - 1:
+		return idle
+	dt["pressed"] = lv.tick
+	return Actor.encode(0, 0, 0, true, false, false)
+
+
+func _fuse_from(front: Vector2i, grp: String) -> Dictionary:
+	for f in lv.dev.fuses:
+		if f["group"] == grp and Devices.stand_cell(lv, f["cell"]) == front:
+			return f
+	return {}
 
 
 func _keypad_for(dr: Dictionary) -> Dictionary:
@@ -741,7 +861,7 @@ func _keypad_for(dr: Dictionary) -> Dictionary:
 func _follow(st: Dictionary, a: Actor) -> int:
 	var idle := Actor.encode(0, 0, 0, false, false, false)
 	if st.has("detour"):
-		return _do_detour(st, a)
+		return _do_breaker(st, a) if st["detour"].has("breaker") else _do_detour(st, a)
 	var path: Array = st["path"]
 	if path.is_empty():
 		st.erase("path")
@@ -749,7 +869,7 @@ func _follow(st: Dictionary, a: Actor) -> int:
 		return idle
 	if _blocked(st, a):
 		if st.has("detour"):
-			return _do_detour(st, a)
+			return _do_breaker(st, a) if st["detour"].has("breaker") else _do_detour(st, a)
 		return _brake(a)
 	var run := not _near_smart_guard(a)
 	if st.get("sneak", false):
