@@ -29,7 +29,7 @@ Every device:
 | 4 | Keycard pickpocket | Heist 2 | Stalking a guard from behind; an item with a timer. |
 | 5 | Tape loop | Heist 3 | A long hold buys a window for someone else. |
 | 6 | Breaker | Heist 3 | One player reads, another acts, and the cut is short. |
-| 7 | Radio lure | test room, generator | Moving a guard on purpose. |
+| 7 | Radio lure | test room, dealt jobs | Moving a guard on purpose. |
 | 8 | Mail conveyor | design only | Passing items through walls. |
 | 9 | Cryptex rings | design only | Combining partial info from several places. |
 | 10 | Scale floor | design only | Weight puzzles with bodies and loot. |
@@ -62,7 +62,9 @@ into a straight wall line. You use them from the open side, and parts that sit n
 each other (a fuse panel) still mount. On the floor they are a solid post. Mirrors always
 stand on the floor and are solid.
 
-`Devices.plan_for(spec, level)` returns `{hands, roles, same_player, timed, note}`. `roles`
+`Devices.plan_for(spec, level)` returns `{hands, roles, same_player, timed, note}`. A
+generator that already planned where each part is worked from passes `"stands": [[x, y], ...]`
+(one per cell) and `stand_cell` is skipped. `roles`
 holds one bot plan per body, in the step vocabulary of `tests/run_tests.gd`: `go`, `use`,
 `hold`, `until`, `wait`, `lift`, `fuses`. `same_player` means every role must be the same
 player in different loops (twin scanner). `Devices.stand_cell(level, cell, off_beam)` gives

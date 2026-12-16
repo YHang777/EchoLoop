@@ -400,9 +400,12 @@ func build(lv: Level) -> void:
 		_special[wh["cell"]] = true
 		for sc in wh["spokes"]: _special[sc] = true
 	for c in level.terminals: _special[c] = true
+	_load_props()
 	_build_environment()
 	_build_geometry()
 	_build_decor()
+	_build_props()
+	_build_flow()
 	_build_objects()
 	_paths_root = Node3D.new()
 	add_child(_paths_root)
@@ -536,7 +539,9 @@ func _build_geometry() -> void:
 						carpet_cells.append(c)
 					else:
 						floor_cells.append(c)
-				Level.WALL: wall_cells.append(c)
+				Level.WALL:
+					if not _prop_block(c):
+						wall_cells.append(c)
 				Level.CHASM: chasm_cells.append(c)
 
 	var fm := _shader_mat(FLOOR_SHADER)
@@ -643,6 +648,60 @@ func _build_geometry() -> void:
 		_fogables.append([sign, func(): return ec])
 
 
+
+## Dealt jobs: a runner carpet down the spine from the lobby to the vault hall, chevrons
+## pointing at the vault, and a wing letter over every gate, so the way in reads at a glance
+## (entry, wing B, C..., vault; the green EXIT is behind you). Static: two MultiMeshes.
+func _build_flow() -> void:
+	var gen: Dictionary = level.def.get("gen", {})
+	if not gen.has("spine"):
+		return
+	var sp: Array = gen["spine"]
+	var y: int = sp[2]
+	var cells: Array = []
+	var chev: Array = []
+	for x in range(int(sp[0]), int(sp[1]) + 1):
+		var c := Vector2i(x, y)
+		if level.tile_at(c) != Level.FLOOR or _special.has(c) or level._door_at.has(c):
+			continue
+		cells.append(c)
+		if x % 6 == 0:
+			chev.append(c)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _box(Vector3(2.0, 0.012, 1.1))
+	mm.instance_count = cells.size()
+	for i in cells.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), c3(cells[i], 0.01)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _mat((theme["carpet"][0] as Color).lerp(theme["trim"], 0.15), 0.95)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var cm := MultiMesh.new()
+	cm.transform_format = MultiMesh.TRANSFORM_3D
+	cm.mesh = _box(Vector3(0.6, 0.014, 0.12))
+	cm.instance_count = chev.size() * 2
+	for i in chev.size():
+		for k in 2:
+			var b := Basis(Vector3.UP, 0.75 if k == 0 else -0.75)
+			cm.set_instance_transform(i * 2 + k, Transform3D(b, c3(chev[i], 0.018) + Vector3(0, 0, -0.2 if k == 0 else 0.2)))
+	var ci := MultiMeshInstance3D.new()
+	ci.multimesh = cm
+	ci.material_override = _mat(theme["trim"], 0.4, 0.5)
+	ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ci)
+	var gx: Array = gen.get("gate_x", [])
+	for i in gx.size():
+		var gate := Vector2i(int(gx[i]), y)
+		var l := _label("WING %s" % char(66 + i), 40, (theme["trim"] as Color).lightened(0.2), self,
+			c3(gate, WALL_H - 0.25) - Vector3(1.05, 0, 0), false)
+		l.rotation.y = -PI * 0.5
+		l.pixel_size = 0.006
+		var gc: Vector2i = gate
+		_fogables.append([l, func(): return gc])
+
+
 func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
 	if cells.is_empty():
 		return
@@ -678,7 +737,7 @@ func _build_decor() -> void:
 	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 	for y in level.h:
 		for x in level.w:
-			if level.grid[y][x] != Level.WALL or level.mounted.has(Vector2i(x, y)):
+			if level.grid[y][x] != Level.WALL or level.mounted.has(Vector2i(x, y)) or _props.has(Vector2i(x, y)):
 				continue
 			for di in 4:
 				var d: Vector2i = dirs[di]
@@ -716,6 +775,159 @@ func _build_decor() -> void:
 				if sconces < 10 and h % 5 == 0 and kind != "gold":
 					_prop_sconce(node)
 					sconces += 1
+
+
+# ---------------------------------------------------------------- generated furniture (decor)
+# Dealt jobs (scripts/levelgen.gd) mark some wall cells as furniture: shelves, counters,
+# slot machines, plinths... The sim still treats them as walls (they block people and
+# sight), so every prop is drawn close to full height: cover you can read. Pure data, so
+# the look can be restyled here without touching the generator. Each part:
+#   [shape ("box" | "cyl"), size (m), centre (m, cell-local, y up, the run is along x),
+#    colour (a Color, a theme key "trim" / "wain" / "paper" / "top" / "light", or "tint"
+#    = a per-instance colour from PROP_TINTS), roughness, metallic, glow energy (0 = none)]
+# All instances of one part share one MultiMesh (one draw call per part per level).
+# "face" kinds sit on a wall's face (the wall stays); block kinds replace the wall box.
+const PROP_FACE := ["screens"]
+const PROP_TINTS := [Color(0.75, 0.25, 0.2), Color(0.2, 0.45, 0.7), Color(0.85, 0.6, 0.15), Color(0.25, 0.55, 0.35),
+	Color(0.55, 0.55, 0.6), Color(0.6, 0.3, 0.55)]
+const PROP_PARTS := {
+	"pillar": [["cyl", Vector3(1.1, 2.3, 1.1), Vector3(0, 1.15, 0), "paper", 0.35, 0.0, 0.0],
+		["box", Vector3(1.5, 0.3, 1.5), Vector3(0, 0.15, 0), "wain", 0.5, 0.0, 0.0],
+		["box", Vector3(1.5, 0.22, 1.5), Vector3(0, 2.19, 0), "trim", 0.3, 0.6, 0.0]],
+	"counter": [["box", Vector3(2.0, 1.05, 1.4), Vector3(0, 0.525, 0), "wain", 0.5, 0.0, 0.0],
+		["box", Vector3(2.04, 0.07, 1.5), Vector3(0, 1.08, 0), "trim", 0.3, 0.5, 0.0],
+		["box", Vector3(1.96, 1.15, 0.05), Vector3(0, 1.7, 0), Color(0.75, 0.88, 0.95), 0.05, 0.3, 0.0],
+		["box", Vector3(2.0, 0.08, 0.1), Vector3(0, 2.28, 0), "trim", 0.3, 0.5, 0.0]],
+	"files": [["box", Vector3(1.95, 2.1, 1.7), Vector3(0, 1.05, 0), Color(0.62, 0.64, 0.6), 0.55, 0.05, 0.0],
+		["box", Vector3(1.97, 0.03, 1.72), Vector3(0, 0.7, 0), Color(0.32, 0.33, 0.35), 0.6, 0.0, 0.0],
+		["box", Vector3(1.97, 0.03, 1.72), Vector3(0, 1.4, 0), Color(0.32, 0.33, 0.35), 0.6, 0.0, 0.0],
+		["box", Vector3(0.5, 0.35, 0.6), Vector3(-0.5, 2.27, 0.2), Color(0.8, 0.68, 0.45), 0.9, 0.0, 0.0]],
+	"desk": [["box", Vector3(1.8, 0.75, 1.0), Vector3(0, 0.375, 0.35), "wain", 0.6, 0.0, 0.0],
+		["box", Vector3(2.0, 2.0, 0.12), Vector3(0, 1.0, -0.45), Color(0.38, 0.42, 0.5), 0.9, 0.0, 0.0],
+		["box", Vector3(0.6, 0.4, 0.06), Vector3(0.2, 1.05, -0.3), Color(0.3, 0.6, 0.9), 0.2, 0.0, 1.2]],
+	"planter": [["box", Vector3(1.3, 0.8, 1.3), Vector3(0, 0.4, 0), "wain", 0.6, 0.0, 0.0],
+		["cyl", Vector3(1.6, 1.4, 1.6), Vector3(0, 1.5, 0), Color(0.22, 0.48, 0.25), 0.9, 0.0, 0.0],
+		["cyl", Vector3(1.0, 0.5, 1.0), Vector3(0, 2.3, 0), Color(0.3, 0.58, 0.3), 0.9, 0.0, 0.0]],
+	"plinth": [["box", Vector3(1.2, 1.1, 1.2), Vector3(0, 0.55, 0), "paper", 0.4, 0.0, 0.0],
+		["cyl", Vector3(0.5, 0.8, 0.5), Vector3(0, 1.5, 0), "trim", 0.25, 0.7, 0.0],
+		["box", Vector3(1.25, 1.15, 1.25), Vector3(0, 1.68, 0), Color(0.8, 0.9, 1.0), 0.05, 0.2, 0.0]],
+	"statue": [["box", Vector3(1.9, 0.9, 1.9), Vector3(0, 0.45, 0), "paper", 0.45, 0.0, 0.0],
+		["cyl", Vector3(0.9, 1.4, 0.9), Vector3(0, 1.6, 0), Color(0.72, 0.7, 0.66), 0.6, 0.0, 0.0],
+		["cyl", Vector3(0.55, 0.5, 0.55), Vector3(0, 2.25, 0), Color(0.72, 0.7, 0.66), 0.6, 0.0, 0.0]],
+	"slots": [["box", Vector3(0.9, 1.9, 1.5), Vector3(-0.48, 0.95, 0), Color(0.62, 0.12, 0.17), 0.4, 0.05, 0.0],
+		["box", Vector3(0.9, 1.9, 1.5), Vector3(0.48, 0.95, 0), Color(0.62, 0.12, 0.17), 0.4, 0.05, 0.0],
+		["box", Vector3(1.8, 0.5, 1.52), Vector3(0, 1.3, 0), Color(1.0, 0.75, 0.3), 0.2, 0.0, 1.6],
+		["box", Vector3(1.9, 0.2, 1.6), Vector3(0, 2.05, 0), "trim", 0.3, 0.6, 1.0]],
+	"bar": [["box", Vector3(1.9, 1.1, 1.9), Vector3(0, 0.55, 0), Color(0.3, 0.16, 0.1), 0.5, 0.0, 0.0],
+		["box", Vector3(2.0, 0.06, 2.0), Vector3(0, 1.13, 0), "trim", 0.3, 0.6, 0.0],
+		["box", Vector3(0.8, 1.15, 0.8), Vector3(0, 1.72, 0), Color(0.18, 0.1, 0.07), 0.5, 0.0, 0.0],
+		["box", Vector3(0.84, 0.1, 0.84), Vector3(0, 1.5, 0), Color(1.0, 0.7, 0.35), 0.2, 0.0, 1.2],
+		["box", Vector3(0.84, 0.1, 0.84), Vector3(0, 1.95, 0), Color(0.5, 0.85, 1.0), 0.2, 0.0, 1.2]],
+	"container": [["box", Vector3(1.98, 2.25, 1.98), Vector3(0, 1.125, 0), "tint", 0.7, 0.05, 0.0],
+		["box", Vector3(2.0, 0.08, 2.0), Vector3(0, 2.2, 0), Color(0.25, 0.25, 0.27), 0.7, 0.05, 0.0]],
+	"shelf": [["box", Vector3(1.95, 2.2, 0.1), Vector3(0, 1.1, 0), Color(0.42, 0.45, 0.5), 0.6, 0.1, 0.0],
+		["box", Vector3(1.95, 0.06, 1.7), Vector3(0, 0.25, 0), Color(0.9, 0.45, 0.1), 0.6, 0.0, 0.0],
+		["box", Vector3(1.95, 0.06, 1.7), Vector3(0, 1.05, 0), Color(0.9, 0.45, 0.1), 0.6, 0.0, 0.0],
+		["box", Vector3(1.95, 0.06, 1.7), Vector3(0, 1.85, 0), Color(0.9, 0.45, 0.1), 0.6, 0.0, 0.0],
+		["box", Vector3(1.6, 0.7, 1.5), Vector3(0, 0.62, 0), "tint", 0.9, 0.0, 0.0],
+		["box", Vector3(1.4, 0.7, 1.5), Vector3(0.1, 1.42, 0), Color(0.75, 0.6, 0.4), 0.9, 0.0, 0.0]],
+	"crates": [["box", Vector3(1.9, 1.1, 1.9), Vector3(0, 0.55, 0), Color(0.62, 0.45, 0.25), 0.9, 0.0, 0.0],
+		["box", Vector3(1.4, 1.0, 1.4), Vector3(0.15, 1.6, -0.1), Color(0.7, 0.52, 0.3), 0.9, 0.0, 0.0],
+		["box", Vector3(1.96, 0.1, 1.96), Vector3(0, 1.1, 0), "tint", 0.8, 0.0, 0.0]],
+	"screens": [["box", Vector3(1.8, 0.08, 0.5), Vector3(0, 0.9, 0.25), Color(0.35, 0.37, 0.4), 0.6, 0.1, 0.0],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(-0.6, 1.35, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(0.0, 1.35, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(0.6, 1.35, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(-0.3, 1.78, 0.04), Color(0.4, 1.0, 0.6), 0.2, 0.0, 1.5],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(0.3, 1.78, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8]],
+}
+
+var _props := {}           # cell -> [kind, face] (level.def["decor"])
+
+
+func _load_props() -> void:
+	_props.clear()
+	for e in level.def.get("decor", []):
+		if PROP_PARTS.has(String(e[2])):
+			_props[Vector2i(int(e[0]), int(e[1]))] = [String(e[2]), Vector2i(int(e[3]), int(e[4]))]
+
+
+## A furniture cell the wall box isn't drawn for.
+func _prop_block(c: Vector2i) -> bool:
+	return _props.has(c) and not (String(_props[c][0]) in PROP_FACE)
+
+
+func _prop_color(spec) -> Color:
+	if spec is Color:
+		return spec
+	match String(spec):
+		"paper": return (theme["paper"][0] as Color).lerp(Color.WHITE, 0.35)
+		"light": return theme["light"]
+	return theme.get(String(spec), Color(0.6, 0.6, 0.6))
+
+
+func _build_props() -> void:
+	if _props.is_empty():
+		return
+	var by_kind := {}
+	for c in _props:
+		var kind: String = _props[c][0]
+		var basis := Basis()
+		var origin := c3(c)
+		if kind in PROP_FACE:
+			var f: Vector2i = _props[c][1]
+			origin += Vector3(f.x, 0, f.y) * 1.0
+			basis = Basis(Vector3.UP, atan2(float(f.x), float(f.y)))
+		else:
+			# runs follow their neighbours (a rack of shelves, a counter, a row of slots)
+			var along_y: bool = _props.get(c + Vector2i(0, 1), [""])[0] == kind or _props.get(c - Vector2i(0, 1), [""])[0] == kind
+			var along_x: bool = _props.get(c + Vector2i(1, 0), [""])[0] == kind or _props.get(c - Vector2i(1, 0), [""])[0] == kind
+			if along_y and not along_x:
+				basis = Basis(Vector3.UP, PI * 0.5)
+			elif not along_x and not along_y and _hash(c.x, c.y, 7) % 2 == 0:
+				basis = Basis(Vector3.UP, PI * 0.5)
+		if not by_kind.has(kind):
+			by_kind[kind] = []
+		by_kind[kind].append([Transform3D(basis, origin), c])
+	for kind in by_kind:
+		var parts: Array = PROP_PARTS[kind]
+		var list: Array = by_kind[kind]
+		for part in parts:
+			var mesh: Mesh
+			if String(part[0]) == "cyl":
+				var cy := CylinderMesh.new()
+				cy.top_radius = part[1].x * 0.5
+				cy.bottom_radius = part[1].x * 0.5
+				cy.height = part[1].y
+				cy.radial_segments = 16
+				mesh = cy
+			else:
+				mesh = _box(part[1])
+			var tint: bool = String(part[3]) == "tint" if not (part[3] is Color) else false
+			var mat: StandardMaterial3D
+			if float(part[6]) > 0.0:
+				mat = _glow(_prop_color(part[3]), float(part[6]))
+			else:
+				mat = _mat(Color.WHITE if tint else _prop_color(part[3]), float(part[4]), float(part[5]))
+			if tint:
+				mat.vertex_color_use_as_albedo = true
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = tint
+			mm.mesh = mesh
+			mm.instance_count = list.size()
+			for i in list.size():
+				var tr: Transform3D = list[i][0]
+				mm.set_instance_transform(i, tr * Transform3D(Basis(), part[2]))
+				if tint:
+					var cc: Vector2i = list[i][1]
+					mm.set_instance_color(i, PROP_TINTS[_hash(cc.x, cc.y, 3) % PROP_TINTS.size()])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = mat
+			if float(part[6]) > 0.0 or (part[1] as Vector3).length() < 1.0:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mmi)
 
 
 func _prop_plant(n: Node3D, h: int) -> void:
