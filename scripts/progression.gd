@@ -1234,7 +1234,7 @@ func start_contract(level_index: int) -> void:
 		g.set_players(1)
 	_sync_intel(level_index)
 	g.net.request("loadout", local_code(g.net.occupied().size() if g.net.active else 1))
-	g.net.request("level", g.level_arg(level_index))
+	g.with_level_arg(level_index, func(a: int) -> void: g.net.request("level", a))
 	close_hideout()
 
 

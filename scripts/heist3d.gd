@@ -34,6 +34,14 @@ const THEMES := {
 		"light": Color(1.0, 0.92, 0.8),
 		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "painting", "bench"],
 	},
+	"casino": {     # dealt jobs (scripts/levelgen.gd): a casino's counting rooms and vault
+		"floor": [Color(0.2, 0.17, 0.19), Color(0.12, 0.1, 0.12)], "floor_mode": 0,
+		"carpet": [Color(0.45, 0.06, 0.1), Color(0.95, 0.72, 0.25)], "carpet_mode": 3,
+		"wain": Color(0.16, 0.08, 0.1), "paper": [Color(0.5, 0.13, 0.17), Color(0.44, 0.11, 0.15)],
+		"trim": Color(1.0, 0.8, 0.3), "top": Color(0.3, 0.27, 0.27), "ceiling": Color(0.25, 0.2, 0.22),
+		"light": Color(1.0, 0.82, 0.62),
+		"props": ["plant", "sign", "painting", "vending", "bench", "plant", "painting", "sign"],
+	},
 }
 
 const TALK_LINES := ["Weather, huh?", "Did you see the match?", "My cat does that too!", "Ha! No way.",
@@ -341,6 +349,9 @@ func _hint(parent: Node3D, pos: Vector3, col: Color, text_fn: Callable) -> Label
 	return l
 
 
+const MAX_LAMPS := 56
+
+
 func _light(parent: Node3D, pos: Vector3, col: Color, energy: float, rng: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = pos
@@ -557,9 +568,15 @@ func _build_geometry() -> void:
 	# recessed ceiling panels (one MultiMesh) over fewer, stronger lights: pools of
 	# light with real darkness between them. Only a few key lights cast shadows.
 	var lamp_cells: Array = []
-	for c in floor_cells + carpet_cells:
-		if c.x % 6 == 3 and c.y % 4 == 1:
-			lamp_cells.append(c)
+	# the big dealt maps (scripts/levelgen.gd) space them out: about as many lamps as the
+	# biggest hand-made heist, so light culling stays within the frame budget
+	for grid in [Vector3i(6, 4, 3), Vector3i(7, 5, 3), Vector3i(8, 5, 4), Vector3i(9, 6, 4)]:
+		lamp_cells = []
+		for c in floor_cells + carpet_cells:
+			if c.x % grid.x == grid.z and c.y % grid.y == 1:
+				lamp_cells.append(c)
+		if lamp_cells.size() <= MAX_LAMPS:
+			break
 	lamp_cells.sort_custom(func(a, b): return a.y * 1000 + a.x < b.y * 1000 + b.x)
 	var key := {}
 	if not lamp_cells.is_empty():

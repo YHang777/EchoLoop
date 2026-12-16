@@ -26,7 +26,7 @@ const CH := 3                  # corridor height
 
 ## Difficulty tiers. Every number here is a knob (docs/LEVELGEN.md, "Tiers").
 const TIERS := [
-	{"id": "casing", "name": "CASING", "tag": "easy", "rank": 1, "crew_hint": "1-2", "threats": "A camera or two, sleepy patrols", "blurb": "short and forgiving",
+	{"id": "casing", "name": "CASING", "tag": "easy", "rank": 1, "crew_hint": "1-2", "threats": "A camera, a sleepy patrol", "blurb": "forgiving",
 		"cols": [2, 2], "depth": [[1, 1]], "gates": 2, "lobby_w": [8, 9], "col_w": [8, 10], "front_h": [5, 6],
 		"back_h": [5, 6], "ante_w": [6, 7], "strong_w": [6, 7],
 		"loops": 2, "solo_loops": 3, "spare": 3,
@@ -35,7 +35,7 @@ const TIERS := [
 		"crack": 15.0, "loop_pad": 6.0, "police_slack": 11.0, "loop_slack": 22.0, "police_min": 7.0,
 		"mult": 1.0, "gold": [1, 1], "gems": [0, 1], "coins": [6, 9], "crate": 0.0, "key_room": 0.0, "secret": 0.0,
 		"heat": 0},
-	{"id": "pro", "name": "PRO", "tag": "normal", "rank": 1, "crew_hint": "2-3", "threats": "Patrols, cameras, keypads", "blurb": "a proper night out",
+	{"id": "pro", "name": "PRO", "tag": "normal", "rank": 1, "crew_hint": "2-3", "threats": "Patrols, cameras, keypads", "blurb": "a proper job",
 		"cols": [3, 4], "depth": [[1, 1], [2, 1], [1, 2]], "gates": 3, "lobby_w": [8, 10], "col_w": [8, 11], "front_h": [5, 7],
 		"back_h": [5, 6], "ante_w": [6, 8], "strong_w": [6, 7],
 		"loops": 2, "solo_loops": 3, "spare": 2,
@@ -45,7 +45,7 @@ const TIERS := [
 		"crack": 11.0, "loop_pad": 4.0, "police_slack": 7.5, "loop_slack": 15.0, "police_min": 5.0,
 		"mult": 1.6, "gold": [1, 2], "gems": [1, 1], "coins": [8, 12], "crate": 0.5, "key_room": 0.4, "secret": 0.5,
 		"heat": 0},
-	{"id": "mastermind", "name": "MASTERMIND", "tag": "hard", "rank": 1, "crew_hint": "3-4", "threats": "Sharp guards, lasers, tight clocks", "blurb": "every echo counts",
+	{"id": "mastermind", "name": "MASTERMIND", "tag": "hard", "rank": 1, "crew_hint": "3-4", "threats": "Sharp guards, lasers", "blurb": "tight",
 		"cols": [4, 5], "depth": [[2, 1], [1, 2], [2, 2]], "gates": 4, "lobby_w": [9, 10], "col_w": [8, 11], "front_h": [5, 7],
 		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [6, 7],
 		"loops": 3, "solo_loops": 4, "spare": 1,
@@ -55,7 +55,7 @@ const TIERS := [
 		"crack": 9.0, "loop_pad": 3.0, "police_slack": 5.5, "loop_slack": 11.0, "police_min": 3.5,
 		"mult": 2.5, "gold": [2, 3], "gems": [1, 2], "coins": [10, 14], "crate": 0.6, "key_room": 0.5, "secret": 0.7,
 		"heat": 0},
-	{"id": "legend", "name": "LEGEND", "tag": "expert", "rank": 6, "crew_hint": "3-4", "threats": "Everything, awake, and on time", "blurb": "no room for error",
+	{"id": "legend", "name": "LEGEND", "tag": "expert", "rank": 6, "crew_hint": "3-4", "threats": "Everything, wide awake", "blurb": "no slack",
 		"cols": [5, 6], "depth": [[2, 2]], "gates": 5, "lobby_w": [9, 11], "col_w": [8, 11], "front_h": [6, 7],
 		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [7, 7],
 		"loops": 3, "solo_loops": 5, "spare": 1,
@@ -166,13 +166,20 @@ static func registry() -> Dictionary:
 ## before generating (tests). See docs/LEVELGEN.md for the contract.
 static func register(kind: String, spec: Dictionary) -> void:
 	_extra[kind] = spec
+	_cache.clear()
+
+
+static func unregister(kind: String) -> void:
+	_extra.erase(kind)
+	_cache.clear()
 
 
 ## Calls a hook given as a method name on `obj` or as [script path, static method].
 static func call_hook(hook, obj: Object, args: Array) -> Variant:
 	if hook is Array and (hook as Array).size() == 2:
+		# a device script's static hook gets the generator (or the solver) first
 		var s = load(str(hook[0]))
-		return s.callv(str(hook[1]), args)
+		return s.callv(str(hook[1]), [obj] + args)
 	if hook is String and str(hook) != "" and obj.has_method(str(hook)):
 		return obj.callv(str(hook), args)
 	return null
@@ -211,6 +218,7 @@ static func par_loops(t: int, crew: int) -> int:
 
 
 static var _cache := {}
+static var _lock := Mutex.new()     # (the host proves jobs on a worker thread)
 const SEED_BITS := 20
 const SEED_MASK := (1 << 20) - 1
 static var debug := false
@@ -222,8 +230,11 @@ var fail := ""
 ## (see tune()): the host proves the job and tunes its clocks, the clients just rebuild it.
 static func generate(t: int, seed: int, crew: int) -> Dictionary:
 	var key := "%d:%d:%d" % [t, seed, crew]
-	if _cache.has(key):
-		return _cache[key]
+	_lock.lock()
+	var hit = _cache.get(key)
+	_lock.unlock()
+	if hit != null:
+		return hit
 	var base := _generate_base(t, seed & SEED_MASK, crew)
 	var out := base
 	var tn := (seed >> SEED_BITS) & 4095
@@ -234,16 +245,21 @@ static func generate(t: int, seed: int, crew: int) -> Dictionary:
 		out["gen"]["timers"] = "tuned"
 		out["gen"]["seed"] = seed
 		out["hash"] = def_hash(out)
+	_lock.lock()
 	if _cache.size() > 64:
 		_cache.clear()
 	_cache[key] = out
+	_lock.unlock()
 	return out
 
 
 static func _generate_base(t: int, seed: int, crew: int) -> Dictionary:
 	var key := "base:%d:%d:%d" % [t, seed, crew]
-	if _cache.has(key):
-		return _cache[key]
+	_lock.lock()
+	var hit = _cache.get(key)
+	_lock.unlock()
+	if hit != null:
+		return hit
 	var out: Dictionary = {}
 	for attempt in MAX_TRIES:
 		var g := LevelGen.new()
@@ -255,7 +271,9 @@ static func _generate_base(t: int, seed: int, crew: int) -> Dictionary:
 	if out.is_empty():
 		push_error("levelgen: no valid layout for %s" % key)
 		out = Levels.all()[0].duplicate(true)
+	_lock.lock()
 	_cache[key] = out
+	_lock.unlock()
 	return out
 
 
@@ -762,6 +780,19 @@ func _zone_at_boundary(b: int) -> int:
 
 ## Rooms where a body can hold something for the gate at zone `zone_before` (its own zone or
 ## the one before): side rooms, never guard rooms, the lobby hall or the spine.
+## The tier's pick weights for a role, plus registered device kinds (docs/LEVELGEN.md) that
+## are dealt from this tier on ("odds": their pick weight, default 0.8).
+func _offer(role: String, base: Dictionary) -> Dictionary:
+	if _extra.is_empty():
+		return base
+	var w := base.duplicate()
+	for k in _extra:
+		var sp: Dictionary = _extra[k]
+		if str(sp.get("role", "")) == role and int(sp.get("min_tier", 0)) <= tier:
+			w[k] = float(sp.get("odds", 0.8))
+	return w
+
+
 func post_rooms(zone_before: int) -> Array:
 	var out: Array = []
 	for a in areas:
@@ -787,10 +818,10 @@ func post_rooms(zone_before: int) -> Array:
 func _place_devices() -> bool:
 	var reg := registry()
 	var S := crew * (int(T["loops"]) - 1) if crew >= 2 else int(T["solo_loops"]) - 1
-	var vk := wpick(T["vaults"])
+	var vk := wpick(_offer("vault", T["vaults"]))
 	var kinds: Array = []
 	for i in gate_b.size():
-		kinds.append(wpick(T["kinds"]))
+		kinds.append(wpick(_offer("gate", T["kinds"])))
 	var talk := chance(float(T["talk"])) and tier >= int(reg["talk_guard"]["min_tier"])
 	# vents need a back room in a zone at or before the gate
 	for i in kinds.size():

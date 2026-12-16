@@ -142,6 +142,13 @@ func _draw_fast(t: float) -> void:
 	if st != "TITLE" and st != "LOBBY":
 		_draw_pause(t)
 	_draw_confirm(t)
+	if game.dealing != "":
+		# the host is proving a fresh job (the solver plays it on a worker thread)
+		var r := Rect2(W / 2.0 - 230, H / 2.0 - 34, 460, 68)
+		Gfx.rrect(ci, r, Color(Gfx.PANEL, 0.95), 6, Color(Gfx.GOLD, 0.6), 1)
+		Gfx.text_c(ci, Gfx.bold(), r.get_center() + Vector2(0, -6), game.dealing, 14, Gfx.GOLD)
+		var dots := ".".repeat(1 + int(t * 3.0) % 3)
+		Gfx.text_c(ci, Gfx.font(), r.get_center() + Vector2(0, 16), "checking the plans hold up" + dots, 11, Gfx.TEXT_DIM)
 
 
 # ---------------------------------------------------------------- pause menu & confirm

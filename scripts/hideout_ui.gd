@@ -532,7 +532,7 @@ func _draw_contracts(es: Array) -> void:
 	for i in n:
 		var job: int = es[i]["level"]
 		var on: bool = i == sel[tab]
-		var r := Rect2(32 + i * (cw + gap), TOP + 8, cw, 236)
+		var r := Rect2(32 + i * (cw + gap), TOP + 8, cw, 248)
 		_hits.append([r, i])
 		if LevelGen.is_dealt(job):
 			_difficulty_card(r, job, on)
@@ -600,26 +600,27 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 	var ni: int = prog.intel_for(job).size()
 	if ni > 0:
 		Gfx.pill(self, Vector2(r.end.x - 52, y + 4), "INTEL ×%d" % ni, 10, Color(Gfx.GOOD, 0.14), Gfx.GOOD, 7)
-	y += 34
-	var rows := [["THE JOB", "Sealed: revealed at the briefing"], ["THREATS", String(T["threats"])],
-		["CREW", "best with %s  ·  %s" % [T["crew_hint"], T["blurb"]]]]
-	for row in rows:
+	y += 28
+	for row in [["THREATS", String(T["threats"])], ["CREW", "best with %s, %s" % [T["crew_hint"], T["blurb"]]]]:
 		draw_string(Gfx.font(), Vector2(x, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT_DIM, 0.8))
-		draw_string(Gfx.font(), Vector2(x + 66, y), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 100, 12, Gfx.TEXT)
-		y += 20
-	y += 8
-	draw_rect(Rect2(x, y - 12, cw - 40, 1), Color(1, 1, 1, 0.07))
+		draw_string(Gfx.font(), Vector2(x, y + 15), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 11, Gfx.TEXT)
+		y += 32
+	draw_string(Gfx.font(), Vector2(x, y), "Sealed dossier: the job is revealed", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
+		Color(Gfx.TEXT_DIM, 0.85))
+	draw_string(Gfx.font(), Vector2(x, y + 13), "at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10, Color(Gfx.TEXT_DIM, 0.85))
+	y += 28
+	draw_rect(Rect2(x, y - 8, cw - 40, 1), Color(1, 1, 1, 0.07))
 	var hm: float = 1.0 + 0.1 * prog.heat
 	var lo := roundi(1000 * mult * hm)
 	var hi := roundi((1000 + LevelGen.extra_take(t)) * mult * hm * 1.5)
-	draw_string(Gfx.font(), Vector2(x, y + 8), "TAKE AT HEAT %d" % prog.heat, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	draw_string(Gfx.font(), Vector2(x, y + 6), "TAKE AT HEAT %d" % prog.heat, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 	var txt := "%s - %s" % [Progression.money(lo), Progression.money(hi)]
 	var fs := 20
 	while fs > 12 and Gfx.text_w(Gfx.heading(), txt, fs) > cw - 40:
 		fs -= 1
-	draw_string(Gfx.heading(), Vector2(x, y + 32), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.GOLD)
+	draw_string(Gfx.heading(), Vector2(x, y + 28), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.GOLD)
 	if on:
-		Gfx.key_hint(self, Vector2(r.end.x - 92, y + 8), "ENTER", "take it", 10)
+		Gfx.key_hint(self, Vector2(r.end.x - 92, y + 6), "ENTER", "take it", 10)
 
 
 ## The first-run path: the next hand-made training heist, shown in full.
@@ -642,12 +643,9 @@ func _training_card(r: Rect2, i: int, on: bool) -> void:
 		tsize -= 1
 	draw_string(Gfx.heading(), Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize, Gfx.TEXT if on else Color(Gfx.TEXT, 0.85))
 	y += 30
-	draw_string(Gfx.font(), Vector2(x, y), "The crew's first jobs, built by hand.", HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 12, Gfx.TEXT)
-	y += 20
-	draw_string(Gfx.font(), Vector2(x, y), "Clear all %d and the fence only deals" % prog.game.levels.size(), HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 11, Gfx.TEXT_DIM)
-	y += 16
-	draw_string(Gfx.font(), Vector2(x, y), "fresh jobs by difficulty.", HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 11, Gfx.TEXT_DIM)
-	y += 30
+	draw_multiline_string(Gfx.font(), Vector2(x, y), "The crew's first jobs, built by hand. After these, the fence deals fresh jobs by difficulty.",
+		HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 11, 4, Gfx.TEXT_DIM)
+	y += 66
 	var est := roundi(1000 * Progression.contract_mult(i) * (1.0 + 0.1 * prog.heat))
 	draw_string(Gfx.heading(), Vector2(x, y + 20), Progression.money(est), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.GOLD)
 	if on:

@@ -92,6 +92,7 @@ func _solve(d: Dictionary, n: int, opts: Dictionary) -> Dictionary:
 		if (not changed and pass_i > 0) or (pass_i > 0 and rep["ok"]):
 			break
 	rep["prof"] = prof
+	rep["frames"] = frames_log
 	rep["loops_planned"] = (plan["loops"] as Array).size()
 	rep["bodies"] = plan["bodies"]
 	return rep
@@ -354,7 +355,6 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 	var sts: Array = []
 	for i in plans.size():
 		var a := _spawn(SEATS[i], false)
-		a.facing = Vector2.RIGHT
 		lives.append(a)
 		cur.append(PackedInt32Array())
 		sts.append({"step": 0, "plan": plans[i]})

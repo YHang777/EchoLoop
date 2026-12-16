@@ -152,7 +152,9 @@ godot --path EchoLoop
 
 Or open **Godot 4.8**, click **Import**, pick `project.godot` in this folder, and press **F5**.
 
-On the title screen choose a heist (A/D), then **SOLO**, **HOST ONLINE**, **JOIN ONLINE**,
+On the title screen choose a difficulty (A/D): Casing, Pro, Mastermind or Legend (Crew Rank 6).
+The fence deals a fresh, solver-proven heist for it, and the job is revealed at the briefing.
+On a first run the four hand-made training heists come first. Then **SOLO**, **HOST ONLINE**, **JOIN ONLINE**,
 **SETTINGS** or **STORY**.
 
 ## 🎮 Controls
@@ -415,6 +417,7 @@ Add a bot solution to `tests/run_tests.gd` so you know it's solvable.
 - [**DESIGN.md**](DESIGN.md): the long-term game plan (campaign districts, dailies, editor, Heat modifiers)
 - [**docs/COOP_DESIGN.md**](docs/COOP_DESIGN.md): co-op interaction design for 2–4 players (pillars, the interaction catalog, discoverability)
 - [**docs/PROGRESSION.md**](docs/PROGRESSION.md): meta-progression after the heist (hideout, payout, gear, Heat)
+- [**docs/LEVELGEN.md**](docs/LEVELGEN.md): difficulty tiers, the level generator, the fairness solver and the device registry
 
 ## 🧭 Roadmap
 

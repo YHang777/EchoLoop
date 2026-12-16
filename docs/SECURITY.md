@@ -110,6 +110,9 @@ is kicked. The staller goes silent mid-loop. To pass, all of these must hold:
 | Perks without points; looks not owned; junk outfits | Refused or default | |
 | **Client sends the host-only `loadout` command (free tools and kit, Heat 5 payout multiplier for everyone)** | **EXPLOIT (high)** | Fixed: clients may only send `start`, `undo`, `level`, `briefing`, `trim` and `delay`. There is a network test. |
 | Out-of-range perks, tools, kit or Heat in the loadout code | Masked and clamped | `Gear.encode`/`_init`. |
+| Client forces a dealt job's seed (a known easy layout, or clocks it tuned itself) | Refused | A client's `level` request only names a job. The host re-deals it (`game.host_level`): it picks the seed, proves the job with the solver and tunes the clocks. A restart of the loaded job with the same seed and crew is the only arg that passes through. See docs/LEVELGEN.md. |
+| Client asks for Legend below Crew Rank 6, or a job id out of range | Dropped | `game.host_level_arg` checks the host's rank. Job ids above 7 are dropped. |
+| A PC builds a different dealt heist (other code version, tampered generator) | Desync | The level's content hash is folded into every world hash (`Level.hash_into`), so the first hash check flags it. |
 
 ## Save tampering policy
 

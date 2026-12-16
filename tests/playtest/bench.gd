@@ -2,6 +2,7 @@ extends "res://tests/playtest/playtest.gd"
 ## Frame-time benchmark (windowed, GPU, vsync off). Not part of the regular test suite.
 ##
 ## Run:   godot --path . --resolution 1920x1080 --script res://tests/playtest/bench.gd -- --no-save [tag=after] [quality=0..3] [only=0..3] [quick]
+##        [gen=0..3] [seed=N]: bench a dealt job of that difficulty (scripts/levelgen.gd) instead of the hand-made heists
 ##        (add --rendering-driver d3d12 or --rendering-method gl_compatibility to bench the fallbacks)
 ##
 ## Per heist (1-4), crew of 4 with the max echoes (12 ghosts in the last loop):
@@ -26,6 +27,7 @@ var _seg_frames: Array = []
 var _tick_us := 0
 var _replay: Array = []      # live loop inputs per tick, recorded offline (same sim: deterministic)
 var _tick_n := 0
+var gen_seed := 777
 
 
 class CamOverride extends Node:
@@ -282,6 +284,12 @@ func flythrough(secs: float) -> void:
 ## Loads heist li for a crew of 4 and records the echoes (max loops - 1 of them).
 func setup_heist(li: int, rng: RandomNumberGenerator) -> void:
 	game.set_players(4)
+	if li >= LevelGen.JOB0:
+		# a dealt job, crew of 4: echoes wander (the cost is the bodies, not the plan)
+		game.run_cmd("level", li | (gen_seed << 8))
+		for k in game.max_loops() - 1:
+			record_loop(wander_plans(rng, 4), 25.0)
+		return
 	game.load_level(li)
 	var ref: Dictionary = ref_plans(li, 4)
 	var secs := 25.0
@@ -302,7 +310,7 @@ func heist(li: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234 + li
 	setup_heist(li, rng)
-	say("== Heist %d: %s  (%d players, %d echoes, loop %d/%d)" % [li + 1, game.level.def["name"], game.players.size(),
+	say("== %s: %s  (%d players, %d echoes, loop %d/%d)" % [game.job_label(li), game.level.def["name"], game.players.size(),
 		game.recordings.size(), game.loop_no, game.max_loops()])
 	_seg_frames = []
 	var d := 1.5 if quick else 3.0
@@ -341,7 +349,7 @@ func heist(li: int) -> void:
 	if game.state_name() == "REWIND":
 		await measure("rewind", 1.2)
 	_drive = false
-	_rows.append(["H%d %s" % [li + 1, game.level.def["name"]], stats(_seg_frames)])
+	_rows.append(["%s %s" % [game.job_label(li), game.level.def["name"]], stats(_seg_frames)])
 
 
 func hideout() -> void:
@@ -387,13 +395,21 @@ func _main() -> void:
 		DisplayServer.screen_get_refresh_rate(), q])
 	_sim_loop()
 	var only := -1           # only=<heist index> benches just that heist
+	var gens: Array = []
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="):
 			only = int(a.substr(5))
+		if a.begins_with("gen="):
+			for t in a.substr(4).split(","):
+				gens.append(int(t))
+		if a.begins_with("seed="):
+			gen_seed = int(a.substr(5))
+	for t in gens:
+		await heist(LevelGen.JOB0 + t)
 	for li in game.levels.size():
-		if only < 0 or li == only:
+		if gens.is_empty() and (only < 0 or li == only):
 			await heist(li)
-	if only < 0:
+	if only < 0 and gens.is_empty():
 		await hideout()
 	say("")
 	say("== Summary [%s]" % tag)

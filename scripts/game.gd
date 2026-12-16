@@ -32,6 +32,11 @@ var persist_save := true      # false for tests, bots and `-- --no-save`: never 
 var levels: Array = []
 var level_index := 0              # job id: 0-3 hand-made heists, LevelGen.JOB0 + tier = a dealt job
 var deal_solves := true           # host: prove every dealt job with the solver bot (tests may skip it)
+var dealing := ""                 # shown while the host proves a fresh job (worker thread)
+var _deal_task := -1
+var _deal_job := 0
+var _deal_out := 0
+var _deal_then: Callable
 var level: Level
 var overlay: Node2D
 var actor_layer: Node2D
@@ -352,7 +357,7 @@ func deal_arg(job: int) -> int:
 ## Host side of a client's "level" request: -1 drops it. A client may restart the loaded job
 ## or ask for a difficulty; the host deals it (a client's seed is never used) and checks the
 ## Crew Rank gate on Legend.
-func host_level_arg(arg: int) -> int:
+func host_level_arg(arg: int, deal := true) -> int:
 	var job := arg & 255
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return -1
@@ -360,7 +365,53 @@ func host_level_arg(arg: int) -> int:
 		return -1
 	if job == level_index and (arg >> 8) == level_seed and level != null and crew_lock == _crew_now():
 		return arg
-	return level_arg(job)
+	return level_arg(job) if deal else 0
+
+
+## Host / solo: calls then(arg) with a "level" argument for this job. Proving a fresh dealt
+## job (the solver plays it, a few seconds) runs on a worker thread while the HUD shows
+## `dealing`; everything else (restarts, hand-made heists, tests) answers at once.
+## fresh: deal a new job even if this difficulty's job is loaded (after a win).
+func with_level_arg(job: int, then: Callable, fresh := false) -> void:
+	var same: bool = job == level_index and level != null and level.def.has("gen") and crew_lock == _crew_now()
+	if not LevelGen.is_dealt(job) or (same and not fresh) or test_mode or not deal_solves:
+		then.call(deal_arg(job) if fresh and LevelGen.is_dealt(job) else level_arg(job))
+		return
+	if _deal_task >= 0:
+		return       # (one deal at a time)
+	var t := LevelGen.tier_of(job)
+	var sd := randi() & LevelGen.SEED_MASK
+	var lm := LevelGen.landmark_for(t, sd)
+	if lm >= 0 and prog.training_done(self):
+		then.call((lm & 255) | ((randi() % 32768) << 8))
+		return
+	var crew := _crew_now()
+	dealing = "THE FENCE IS CASING A %s JOB..." % LevelGen.tier_info(t)["name"]
+	_deal_job = job
+	_deal_then = then
+	_deal_task = WorkerThreadPool.add_task(func() -> void: _deal_out = LevelGen.deal(t, crew, sd, true))
+
+
+## Host: a client's "level" request, checked (host_level_arg) and dealt by the host.
+func host_level(arg: int, then: Callable) -> void:
+	var job := arg & 255
+	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
+		return
+	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
+		return
+	if job == level_index and (arg >> 8) == level_seed and level != null and crew_lock == _crew_now():
+		then.call(arg)
+		return
+	with_level_arg(job, then)
+
+
+func _poll_deal() -> void:
+	if _deal_task < 0 or not WorkerThreadPool.is_task_completed(_deal_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_deal_task)
+	_deal_task = -1
+	dealing = ""
+	_deal_then.call((_deal_job & 255) | (_deal_out << 8))
 
 
 func _crew_now() -> int:
@@ -1257,7 +1308,7 @@ func _unhandled_input(event: InputEvent) -> void:
 							title_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 							return
 						set_players(1)
-						run_cmd("level", level_arg(job))
+						with_level_arg(job, func(a: int) -> void: run_cmd("level", a))
 					1:
 						prog.open_hideout(0)   # progression hook: the hideout from the title
 					2:
@@ -1290,7 +1341,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
 						lobby_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 					elif net.all_ready():
-						net.request("level", level_arg(job))
+						with_level_arg(job, func(a: int) -> void: net.request("level", a))
 					else:
 						lobby_msg = "Waiting for everyone to be ready."
 			elif net.active and k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
@@ -1319,8 +1370,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				net.request("undo")
 		State.WON:
 			if k == KEY_N or k in CONFIRM_KEYS:
-				var nj := next_job()
-				net.request("level", deal_arg(nj) if LevelGen.is_dealt(nj) else level_arg(nj))
+				with_level_arg(next_job(), func(a: int) -> void: net.request("level", a), true)
 		State.OUT_OF_TURNS:
 			if k == KEY_BACKSPACE:
 				net.request("undo")
@@ -1503,7 +1553,7 @@ func _step_job(dir: int) -> int:
 
 ## [ ] / R: another heist (or this one again). Asks first if leaving settles something.
 func _switch_heist(i: int) -> void:
-	var go := func() -> void: net.request("level", level_arg(i))
+	var go := func() -> void: with_level_arg(i, func(a: int) -> void: net.request("level", a))
 	var note: String = prog.walk_away_note(self)
 	if note == "":
 		go.call()
@@ -1514,6 +1564,7 @@ func _switch_heist(i: int) -> void:
 # ---------------------------------------------------------------- views & cameras
 
 func _process(delta: float) -> void:
+	_poll_deal()
 	if level == null or test_mode:
 		return
 	if intro != null:
