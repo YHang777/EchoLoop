@@ -198,6 +198,41 @@ func _build() -> void:
 	b = _buf(1.2); _note(b, 0, 1.2, 58, 58, "sine", 0.35, 0.3, 0.4); _note(b, 0, 1.2, 116, 117, "sine", 0.12, 0.3, 0.4)
 	_noise(b, 0, 1.2, 0.08, 0.02, 0.02, 0.4)
 	_streams["hum"] = _wav(b)
+	# unlock devices (docs/DEVICES.md)
+	b = _buf(0.3); _note(b, 0, 0.28, 1200, 1800, "sine", 0.18, 0.01, 1.2); _note(b, 0.02, 0.25, 2400, 3600, "sine", 0.06, 0.01, 1.5)
+	_streams["mirror"] = _wav(b)          # a glassy swish as the mirror turns
+	b = _buf(0.35); _note(b, 0, 0.3, 880, 1320, "sine", 0.2, 0.03, 0.8); _note(b, 0.05, 0.28, 1760, 1760, "sine", 0.08, 0.02, 1.5)
+	_streams["palm"] = _wav(b)            # a soft rising scan chime
+	b = _buf(0.22); _noise(b, 0, 0.12, 0.3, 0.5, 0.15, 1.5); _note(b, 0.1, 0.1, 1568, 1568, "square", 0.1, 0.003, 0.8)
+	_streams["swipe"] = _wav(b)           # card through the slot, then a beep
+	b = _buf(0.6)
+	for i in 6:
+		_note(b, i * 0.07, 0.08, 520 + i * 60, 560 + i * 60, "square", 0.07, 0.003, 0.6)
+	_noise(b, 0, 0.6, 0.06, 0.05, 0.05, 0.6)
+	_streams["tape"] = _wav(b)            # a tape deck chattering into its loop
+	b = _buf(0.5); _note(b, 0, 0.45, 600, 200, "tri", 0.22, 0.01, 1.0); _noise(b, 0, 0.05, 0.3, 0.8, 0.8)
+	_streams["tape_end"] = _wav(b)        # the loop runs out: the tape winds down
+	b = _buf(0.12); _noise(b, 0, 0.02, 0.6, 0.95, 0.95, 3.0); _note(b, 0.01, 0.1, 300, 240, "square", 0.12, 0.002, 2.0)
+	_streams["fuse"] = _wav(b)            # a chunky toggle
+	b = _buf(1.0); _note(b, 0, 0.9, 120, 30, "saw", 0.25, 0.005, 1.2); _noise(b, 0, 0.15, 0.4, 0.7, 0.2, 2.0)
+	_streams["power_off"] = _wav(b)       # everything spins down
+	b = _buf(0.9); _note(b, 0, 0.85, 40, 140, "saw", 0.16, 0.2, 0.6); _note(b, 0.6, 0.25, 1760, 1760, "sine", 0.08, 0.005, 2.0)
+	_streams["power_on"] = _wav(b)
+	b = _buf(0.18); _noise(b, 0, 0.02, 0.5, 0.9, 0.9); _note(b, 0.01, 0.15, 740, 740, "tri", 0.25, 0.005, 1.0)
+	_streams["relay"] = _wav(b)           # a relay clacks in
+	b = _buf(0.45); _note(b, 0, 0.12, 784, 784, "tri", 0.22); _note(b, 0.1, 0.12, 988, 988, "tri", 0.22); _note(b, 0.2, 0.22, 1319, 1319, "tri", 0.22)
+	_streams["relay_ok"] = _wav(b)
+	b = _buf(0.4); _note(b, 0, 0.35, 330, 160, "square", 0.12, 0.005, 0.8); _noise(b, 0, 0.04, 0.3, 0.8, 0.8)
+	_streams["relay_fail"] = _wav(b)      # the chain drops out
+	b = _buf(1.2)
+	for i in 8:
+		var f: float = [523.0, 659.0, 784.0, 659.0, 587.0, 698.0, 880.0, 698.0][i]
+		_note(b, i * 0.14, 0.16, f, f, "tri", 0.16, 0.005, 1.0)
+		_note(b, i * 0.14, 0.05, 110.0 if i % 2 == 0 else 165.0, 110.0, "sine", 0.18, 0.002, 2.0)
+	_noise(b, 0, 0.1, 0.15, 0.1, 0.4, 1.0)
+	_streams["radio_on"] = _wav(b)        # static, then a bright little jingle
+	b = _buf(0.3); _noise(b, 0, 0.12, 0.25, 0.1, 0.3, 1.0); _note(b, 0.1, 0.15, 900, 300, "sine", 0.12, 0.005, 1.5)
+	_streams["radio_off"] = _wav(b)
 	_build_music()
 
 

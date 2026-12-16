@@ -8,8 +8,11 @@ extends SceneTree
 var game
 var failures := 0
 const BASE_LAYOUT := {"vault": 0, "guards": 0, "cameras": 0}
+## H3: loop the camera tapes at the terminal upstairs, then trip the breaker at 12 s (laser off 12 s)
+const L3_HACK := [Vector2i(2, 8), Vector2i(10, 8), Vector2i(10, 5), Vector2i(11, 1), {"hold": true}, {"until": 10.0}, {"hold": false},
+	Vector2i(11, 5), Vector2i(11, 13), {"fuses": "lights", "until": 16.5}]
 const L3_ROB := [Vector2i(2, 8), Vector2i(12, 8), Vector2i(12, 7), {"until_open": Vector2i(24, 6)}, {"sneak": true},
-	{"go": Vector2i(24, 7)}, {"loot": 1}, {"crack": 1}, {"use": 1}, {"go": Vector2i(22, 10)},
+	{"go": Vector2i(24, 7)}, {"until_ch": 3}, {"loot": 1}, {"crack": 1}, {"use": 1}, {"go": Vector2i(22, 10)},
 	# too slow with the loot to slip past a listening guard: back round through the gallery
 	{"go": Vector2i(22, 13)}, {"go": Vector2i(11, 13)}, {"go": Vector2i(11, 8)}, {"sneak": false}, {"go": Vector2i(3, 8)},
 	Vector2i(3, 12)]
@@ -36,7 +39,7 @@ func _run_all() -> void:
 	_expect("L1 solo: three loops, two ghosts", 0, 1, ref_plans(0, 1)["loops"], "WON")
 	var no_crack := l1_rob.filter(func(st): return not (st is Dictionary and st.has("crack")))
 	_expect("L1 the safe must be cracked first (E alone does nothing)", 0, 2, [R1["loops"][0], [no_crack, []]], "BRIEFING")
-	var dawdle := l1_rob.slice(0, l1_rob.find({"use": 1}) + 1)
+	var dawdle := l1_rob.slice(0, l1_rob.find({"crack": 1}) + 2)
 	_expect("L1 taking the loot and dawdling: police bust you", 0, 2, [R1["loops"][0], [dawdle, []]], "BUSTED")
 	_check_weight()
 
@@ -44,18 +47,19 @@ func _run_all() -> void:
 	_expect("L2 duo: button + plate, then rob past the guard", 1, 2, ref_plans(1, 2)["loops"], "WON")
 
 	# ---- Level 3: lever (camera), plate (laser), plate (vault door), guard timing.
-	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)]
+	var l3_a1: Array = L3_HACK
 	var l3_b1 := [V(2, 8), V(11, 8), V(11, 13), V(26, 13)]
 	var l3_rob: Array = L3_ROB
-	_expect("L3 duo: lever + two plates, then sneak past the guard", 2, 2, [[l3_a1, l3_b1], [[], l3_rob]], "WON")
+	_expect("L3 duo: tape loop + breaker + plate, then sneak past the guard", 2, 2, [[l3_a1, l3_b1], [[], l3_rob]], "WON")
 	var l3_bad := l3_rob.duplicate()
 	l3_bad[4] = {"loud": true}
 	_expect("L3 smart guard: sprint past him and he hears you, turns and cuffs B", 2, 2, [[l3_a1, l3_b1], [[], l3_bad]], "CUFFED:B")
-	# A turns the camera off and walks past it. Next loop B flips the lever back on,
-	# so the camera catches (cuffs) Ghost A1.
+	# A loops the camera tapes and walks past it. Next loop B shoves A's echo off the terminal
+	# mid-hack, so the tapes never loop and the camera catches (cuffs) Ghost A1.
 	_expect("L3 changing what a ghost relied on gets the ghost cuffed", 2, 2, [
-		[[V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 7), V(12, 7), {"sneak": true}, {"go": V(28, 7)}], []],
-		[[], [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"until": 8.0}, {"use": 1}]],
+		[[V(2, 8), V(10, 8), V(10, 5), V(11, 1), {"hold": true}, {"until": 10.0}, {"hold": false}, V(11, 5), V(11, 7), V(12, 7),
+			{"sneak": true}, {"go": V(28, 7)}, {"go": V(28, 10)}], []],
+		[[], [V(2, 8), V(10, 8), V(10, 5), V(12, 1), {"until": 8.5}, {"throw": V(-1, 0)}]],
 	], "CUFFED:A1")
 	_crew_tests()
 	_coop_tests()
@@ -67,6 +71,7 @@ func _run_all() -> void:
 	_crew_scaling_tests()
 	_variant_tests()
 	_four_player_tests()
+	load("res://tests/devices_tests.gd").new().run(self)     # unlock devices (docs/DEVICES.md)
 	load("res://tests/progression_test.gd").new().run(self)   # progression MVP: items, payout, save, Heat
 
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
@@ -143,6 +148,58 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		st["yaw"] = Actor.yaw_to_q(Vector2(s["face"]).angle())
 		st["step"] += 1
 		return _bot_frame(plan, st, a)
+	if s is Dictionary and s.has("lift"):
+		# stalk guard s["lift"] from behind and hold E until his keycard is ours (Devices)
+		if a.held != null and String(a.held.get("kind", "")) == "card":
+			st.erase("h_go")
+			st["step"] += 1
+			return _bot_frame(plan, st, a)
+		var g: Dictionary = game.level.guards[int(s["lift"])]
+		var target: Vector2 = g["pos"] - (g["dir"] as Vector2) * 20.0
+		var to: Vector2 = target - a.position
+		if to.length() > 3.0 * 32.0 or not game.level._reach(a.position, target):
+			st["h_go"] = true
+			st["path"] = bfs_path(a.cell(), Level.cell_of(target))
+			if st["path"].size() > 1:
+				st["path"] = [st["path"][0]]     # one leg, then look again (he keeps walking)
+			return _seek(st["path"][0], a, false, st)
+		var f := Actor.encode_axes(Actor.AXIS if to.length() > 3.0 else 0, 0, Actor.yaw_to_q(to.angle()), false, false, false)
+		if (g["pos"] as Vector2).distance_to(a.position) < 1.2 * 32.0:
+			f |= Actor.USE_HELD
+		return f
+	if s is Dictionary and s.has("until_ch"):
+		if game.level.channels.get(int(s["until_ch"]), false):
+			st["step"] += 1
+			return _bot_frame(plan, st, a)
+		return input
+	if s is Dictionary and s.has("fuses"):
+		# flip up exactly the fuses this attempt's fuse map asks for (seeded); the last
+		# flip waits for loop time s["until"] (Devices.plan_for gives the same steps)
+		if not st.has("fsub"):
+			var steps: Array = []
+			var want: Array = game.level.dev.fuses.filter(func(fz): return fz["group"] == s["fuses"] and fz["want"])
+			for i in want.size():
+				steps.append({"go": Devices.stand_cell(game.level, want[i]["cell"])})
+				if i == want.size() - 1 and s.has("until"):
+					steps.append({"until": s["until"]})
+				steps.append({"use": 1})
+			st["fsub"] = steps
+			st["fst"] = {"step": 0}
+		var fst: Dictionary = st["fst"]
+		if fst["step"] >= (st["fsub"] as Array).size() and not fst.has("path"):
+			st.erase("fsub")
+			st.erase("fst")
+			st["step"] += 1
+			return _bot_frame(plan, st, a)
+		return _bot_frame(st["fsub"], fst, a)
+	if s is Dictionary and s.has("wait"):
+		if not st.has("wait_to"):
+			st["wait_to"] = game.tick + int(float(s["wait"]) * 60)
+		if game.tick >= int(st["wait_to"]):
+			st.erase("wait_to")
+			st["step"] += 1
+			return _bot_frame(plan, st, a)
+		return input
 	if s is Dictionary and s.has("press_h"):
 		# walk under the (seeded) hidden latch, then press it
 		var hb: Dictionary = game.level.buttons[0]
@@ -623,7 +680,8 @@ func _coop_tests() -> void:
 	_ticks(50, func(_t): return [H, N])
 	_ok("wheel: it spins back when someone lets go", wh["progress"] == mid - 200, "(%d -> %d)" % [mid, wh["progress"]])
 	_ticks(300, func(_t): return [H, H])
-	_ok("wheel: two hands for 5 s latch the vault door", wh["done"] and _door_open(vdoor))
+	_ok("wheel: two hands for 5 s latch the wheel's channel (the cage reader is the vault door's other half)",
+		wh["done"] and game.level.latched.has(3) and not _door_open(vdoor))
 	# ghost holds one spoke, live player the other
 	for late in [false, true]:
 		_fresh(2)
@@ -648,7 +706,7 @@ func _coop_tests() -> void:
 	lv2.load_level(game.levels[H4])
 	_ok("crew tags: 4 players get the extra plate, camera and a 4-hand wheel",
 		lv4.plates.size() == 1 and lv4.cams.size() == 2 and lv4.wheels[0]["need"] == 4
-		and lv2.plates.size() == 0 and lv2.cams.size() == 1 and lv2.wheels[0]["need"] == 2)
+		and lv2.plates.size() == 0 and lv2.cams.size() == 2 and lv2.wheels[0]["need"] == 2)
 	lv4.free()
 	lv2.free()
 
@@ -842,22 +900,23 @@ func h4_plans() -> Dictionary:
 	var a1 := [V(10, 3), {"until": 1.4}, {"use": 1}, {"until": 2.0}, {"go": V(17, 3)}, {"go": V(31, 3)},
 		{"go": V(20, 7)}, {"until": 16.2}, {"go": V(34, 12)}, {"code": 1}, {"until": 22.0}, {"go": V(38, 16)}, {"until": 29.0}, {"use": 1},
 		{"go": V(46, 16)}, {"face": V(0, 1)}, {"hold": true}]
-	var b1 := [V(11, 3), {"hold": true}, {"until": 2.4}, {"hold": false}, {"go": V(33, 13)}, {"until": 21.0},
-		{"go": V(48, 16)}, {"until": 29.1}, {"use": 1}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": V(45, 23)}, {"hold": true}]
+	# B turns the second key, then feeds the key-room camera old tape from the terminal by it
+	var b1_pre := [V(11, 3), {"hold": true}, {"until": 2.4}, {"hold": false}, {"go": V(33, 13)}, {"until": 21.0},
+		{"go": V(48, 16)}, {"until": 29.1}, {"use": 1}, {"go": V(50, 15)}, {"hold": true}, {"until": 32.8}, {"hold": false}]
+	var b1 := b1_pre + [{"go": V(44, 20)}, {"until_talk": 1}, {"go": V(45, 23)}, {"hold": true}]
 	var south := [{"go": V(11, 18)}, {"go": V(30, 18)}]   # into the atrium out of the camera's reach
-	# loop 2: live A takes the second spoke, spins, cracks, and leaves through the hidden loading-bay door
-	var a2 := south + [{"go": V(33, 13)}, {"until": 22.5}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": V(44, 24)},
-		{"hold": true}, {"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"loot": 1}, {"crack": 1}, {"use": 1},
-		{"press_h": 1}, {"go": V(34, 26)}, {"go": V(33, 28)}]
+	# loop 2: live A lifts the chatting guard's keycard, takes the second spoke, spins, swipes the cage
+	# reader, cracks, and leaves through the hidden loading-bay door
+	var rob_tail := [{"lift": 1}, {"go": V(44, 24)}, {"hold": true}, {"until_ch": 3}, {"hold": false}, {"go": V(39, 20)}, {"use": 1}, {"go": V(39, 23)}, {"use": 1},
+		{"loot": 1}, {"crack": 1}, {"use": 1}, {"press_h": 1}, {"go": V(34, 26)}, {"go": V(33, 28)}]
+	var a2 := south + [{"go": V(33, 13)}, {"until": 22.5}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1}] + rob_tail
 	# solo: no booster, so through the atrium; sync the second key with your ghost
 	var s1 := south + [{"go": V(34, 12)}, {"code": 1}, {"go": V(38, 16)}, {"until": 22.5}, {"use": 1}, {"go": V(46, 16)},
 		{"face": V(0, 1)}, {"hold": true}]
-	var s2 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(48, 16)}, {"until": 22.6}, {"use": 1}, {"go": V(44, 20)},
-		{"until_talk": 1}, {"go": V(45, 23)}, {"hold": true}]
-	var s3 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": V(44, 24)},
-		{"hold": true}, {"until_open": V(38, 21)}, {"hold": false}, {"go": V(45, 20)}, {"loot": 1}, {"crack": 1}, {"use": 1},
-		{"press_h": 1}, {"go": V(34, 26)}, {"go": V(33, 28)}]
-	return {"duo": [[a1, b1], [a2, []]], "solo": [[s1], [s2], [s3]], "a1": a1, "b1": b1, "a2": a2}
+	var s2 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(48, 16)}, {"until": 22.6}, {"use": 1}, {"go": V(50, 15)},
+		{"hold": true}, {"until": 26.6}, {"hold": false}, {"go": V(44, 20)}, {"until_talk": 1}, {"go": V(45, 23)}, {"hold": true}]
+	var s3 := south + [{"go": V(33, 13)}, {"until": 11.0}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1}] + rob_tail
+	return {"duo": [[a1, b1], [a2, []]], "solo": [[s1], [s2], [s3]], "a1": a1, "b1": b1, "a2": a2, "b1_pre": b1_pre}
 
 
 func _heist4_tests() -> void:
@@ -953,22 +1012,30 @@ func ref_plans(h: int, n: int) -> Dictionary:
 	var rob: Array = []
 	match h:
 		0:
-			for c in [V(2, 13), V(25, 13), V(10, 1), V(30, 1)]:
+			# A palms the left scanner at 1.0 s, then holds the mirror that bends the beam to the airlock
+			var palm_a := [{"go": V(3, 1)}, {"until": 1.0}, {"use": 1}]
+			var palm_b := [{"go": V(5, 1)}, {"until": 1.0}, {"use": 1}]
+			holders.append(palm_a + [{"sneak": true}, {"go": V(2, 9)}, {"hold": true}])
+			holders.append((palm_b if n == 1 else []) + [{"sneak": true}, {"go": V(25, 13)}])
+			for c in [V(10, 1), V(30, 1)]:
 				holders.append([{"sneak": true}, {"go": c}])
-			rob = [{"sneak": true}, {"go": V(14, 9)}, {"until_open": V(18, 8)}, {"until_open": V(18, 6)}, {"loot": 1},
+			# the robber (A again) palms the right scanner at the same moment as A's echo palms the left
+			rob = palm_b + [{"sneak": true}, {"go": V(14, 9)}, {"until_open": V(18, 8)}, {"until_open": V(18, 6)}, {"loot": 1},
 				{"crack": 1}, {"use": 1}, {"go": V(19, 13)}]
 		1:
-			# the presser grabs the key, throws it over the water and opens the gate for the others
+			# the presser grabs the key, throws it over the water and presses the gate's second relay
+			# switch right after the crosser presses the first
 			var press := [V(13, 2), {"use": 1}, V(13, 6), {"throw": V(0, 1)}, V(27, 6), {"until": 10.0}, {"use": 1}]
-			var cross := [V(2, 6), {"until": 10.05}, V(2, 10)]
+			var cross := [V(1, 5), {"until": 9.4}, {"use": 1}, V(2, 6), {"until": 10.05}, V(2, 10)]
 			holders.append(press)
-			holders.append(cross + [{"sneak": true}, {"go": V(10, 14)}])
+			# ...who then lifts the dock guard's keycard and holds it to the reader (laser off)
+			holders.append(cross + [{"sneak": true}, {"lift": 0}, {"go": V(10, 15)}, {"hold": true}])
 			holders.append([{"go": V(17, 3)}])
 			holders.append([{"go": V(7, 1)}])
-			rob = cross + [{"sneak": true}, {"go": V(13, 12)}, {"use": 1}, {"go": V(24, 11)}, {"use": 1}, {"go": V(27, 14)}, {"loot": 1},
+			rob = cross + [{"sneak": true}, {"go": V(13, 12)}, {"use": 1}, {"go": V(24, 11)}, {"use": 1}, {"go": V(25, 14)}, {"until_ch": 2}, {"go": V(27, 14)}, {"loot": 1},
 				{"crack": 1}, {"use": 1}, {"go": V(3, 14)}]
 		2:
-			holders.append([V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13)])
+			holders.append(L3_HACK)
 			holders.append([V(2, 8), V(11, 8), V(11, 13), V(26, 13)])
 			holders.append([{"sneak": true}, {"go": V(8, 15)}])
 			holders.append([{"sneak": true}, {"go": V(29, 1)}])
@@ -986,7 +1053,7 @@ func ref_plans(h: int, n: int) -> Dictionary:
 			holders = [P["a1"], P["b1"], spoke.call(V(46, 24), V(42, 16)), spoke.call(V(45, 25), V(44, 16))]
 			rob = P["a2"]
 			if n >= 3:
-				holders[1] = (P["b1"] as Array).slice(0, 9) + [{"sneak": true}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1},
+				holders[1] = (P["b1_pre"] as Array) + [{"sneak": true}, {"go": V(43, 16)}, {"go": V(44, 20)}, {"until_talk": 1},
 					{"go": V(45, 23)}, {"hold": true}]
 				rob = (rob as Array).slice(0, 3) + [{"sneak": true}] + (rob as Array).slice(3)
 	if n == 1:

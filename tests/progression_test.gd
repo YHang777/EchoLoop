@@ -151,15 +151,16 @@ func _smoke() -> void:
 
 
 func _wedge() -> void:
-	# L1: A on plate p holds door d (ch 1) open; B wedges it; A steps off: it stays open
+	# L1: A holds the mirror that keeps door d (ch 1) open; B wedges it; A lets go: it stays open
 	for wedged in [false, true]:
 		_with(0, 2, [_seat(), _seat(0, 0, 1 if wedged else 0)])
 		game.start_turn()
 		var a: Actor = game.lives[0]
 		var b: Actor = game.lives[1]
-		a.position = Level.center(Vector2i(2, 13))
+		a.position = Level.center(Vector2i(2, 9))     # A holds the spring mirror: the beam opens d
 		b.position = Level.center(Vector2i(18, 9))
-		game.sim_tick([N, N])
+		for i in 3:
+			game.sim_tick([N | Actor.USE_HELD, N])
 		var dr: Dictionary = game.level.doors.filter(func(d): return d["cell"] == Vector2i(18, 8))[0]
 		var open_before: bool = dr["open"]
 		game.sim_tick([N, N | Gear.WEDGE])

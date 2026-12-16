@@ -489,12 +489,26 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 		var pr := Rect2(c.x - w / 2.0, c.y + 34, w, 28)
 		Gfx.rrect(ci, pr, Color(0, 0, 0, 0.55), 4)
 		Gfx.key_hint(ci, pr.position + Vector2(8, 19), key, prompt, 14)
+		_draw_hold_progress(a, pr)
 		return
 	var pr := Rect2(c.x - 34 - (14 if hold else 0), c.y + 30, 68 + (28 if hold else 0), 30)
 	Gfx.rrect(ci, pr, Color(0, 0, 0, 0.45), 15)
 	var x := pr.position.x + 9
 	x += Gfx.key_hint(ci, Vector2(x, pr.position.y + 20), key, "", 13)
 	_icon(String(info.get("icon", "hand")), Vector2(pr.end.x - 18, pr.get_center().y), Gfx.TEXT)
+	_draw_hold_progress(a, pr)
+
+
+## A device that takes a steady hold (tape hack, card lift): a filling bar under the prompt.
+func _draw_hold_progress(a: Actor, pr: Rect2) -> void:
+	if game.level.dev == null:
+		return
+	var k: float = game.level.dev.hold_progress(a)
+	if k < 0.0:
+		return
+	var bar := Rect2(pr.position.x + 6, pr.end.y + 5, pr.size.x - 12, 5)
+	Gfx.rrect(ci, bar, Color(0, 0, 0, 0.5), 2.5)
+	Gfx.rrect(ci, Rect2(bar.position, Vector2(bar.size.x * clampf(k, 0.0, 1.0), bar.size.y)), Gfx.GOOD, 2.5)
 
 
 ## Little line icons for the prompt (no words).
@@ -522,6 +536,34 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 		"drop":
 			ci.draw_line(p + Vector2(0, -7), p + Vector2(0, 5), col, 1.6)
 			ci.draw_polyline(PackedVector2Array([p + Vector2(-4, 1), p + Vector2(0, 6), p + Vector2(4, 1)]), col, 1.6)
+		"card":   # a keycard with a chip
+			Gfx.rrect(ci, Rect2(p + Vector2(-8, -5), Vector2(16, 10)), Color(0, 0, 0, 0), 2, col, 1.4)
+			ci.draw_rect(Rect2(p + Vector2(-5, -2), Vector2(4, 3)), col)
+			ci.draw_line(p + Vector2(1, 2), p + Vector2(6, 2), col, 1.2)
+		"palm":   # an open hand
+			ci.draw_arc(p + Vector2(0, 3), 4.5, 0, TAU, 14, col, 1.6)
+			for i in 4:
+				ci.draw_line(p + Vector2(-4.5 + i * 3, 0), p + Vector2(-5.5 + i * 3.6, -7 + absf(i - 1.5) * 1.2), col, 1.5)
+			ci.draw_line(p + Vector2(4, 3), p + Vector2(8, 0), col, 1.5)
+		"relay":  # two buttons joined by an arrow
+			ci.draw_circle(p + Vector2(-5, 0), 2.6, col)
+			ci.draw_arc(p + Vector2(5, 0), 2.6, 0, TAU, 12, col, 1.4)
+			ci.draw_line(p + Vector2(-2, 0), p + Vector2(2, 0), col, 1.2)
+		"fuse":   # a toggle switch
+			Gfx.rrect(ci, Rect2(p + Vector2(-4, -7), Vector2(8, 14)), Color(0, 0, 0, 0), 2, col, 1.4)
+			ci.draw_line(p + Vector2(0, 1), p + Vector2(3, -5), col, 2.0)
+		"radio":  # a boombox
+			Gfx.rrect(ci, Rect2(p + Vector2(-8, -4), Vector2(16, 10)), Color(0, 0, 0, 0), 2, col, 1.4)
+			ci.draw_arc(p + Vector2(-4, 1), 2.2, 0, TAU, 10, col, 1.2)
+			ci.draw_arc(p + Vector2(4, 1), 2.2, 0, TAU, 10, col, 1.2)
+			ci.draw_line(p + Vector2(-5, -4), p + Vector2(-2, -8), col, 1.2)
+		"mirror": # a slanted pane with a bent ray
+			ci.draw_line(p + Vector2(-6, 6), p + Vector2(6, -6), col, 2.2)
+			ci.draw_polyline(PackedVector2Array([p + Vector2(-8, 0), p + Vector2(0, 0), p + Vector2(0, -8)]), Color(col, 0.6), 1.2)
+		"tape":   # two reels
+			ci.draw_arc(p + Vector2(-4, 0), 3.4, 0, TAU, 12, col, 1.5)
+			ci.draw_arc(p + Vector2(4, 0), 3.4, 0, TAU, 12, col, 1.5)
+			ci.draw_line(p + Vector2(-4, 3.4), p + Vector2(4, 3.4), col, 1.2)
 		"gear", "safe":
 			ci.draw_arc(p, 5, 0, TAU, 16, col, 1.6)
 			for i in 6:
