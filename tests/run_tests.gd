@@ -67,6 +67,7 @@ func _run_all() -> void:
 	_crew_scaling_tests()
 	_variant_tests()
 	_four_player_tests()
+	load("res://tests/devices_tests.gd").new().run(self)     # unlock devices (docs/DEVICES.md)
 	load("res://tests/progression_test.gd").new().run(self)   # progression MVP: items, payout, save, Heat
 
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
@@ -143,6 +144,33 @@ func _bot_frame(plan: Array, st: Dictionary, a: Actor) -> int:
 		st["yaw"] = Actor.yaw_to_q(Vector2(s["face"]).angle())
 		st["step"] += 1
 		return _bot_frame(plan, st, a)
+	if s is Dictionary and s.has("lift"):
+		# stalk guard s["lift"] from behind and hold E until his keycard is ours (Devices)
+		if a.held != null and String(a.held.get("kind", "")) == "card":
+			st.erase("h_go")
+			st["step"] += 1
+			return _bot_frame(plan, st, a)
+		var g: Dictionary = game.level.guards[int(s["lift"])]
+		var target: Vector2 = g["pos"] - (g["dir"] as Vector2) * 20.0
+		var to: Vector2 = target - a.position
+		if to.length() > 3.0 * 32.0 or not game.level._reach(a.position, target):
+			st["h_go"] = true
+			st["path"] = bfs_path(a.cell(), Level.cell_of(target))
+			if st["path"].size() > 1:
+				st["path"] = [st["path"][0]]     # one leg, then look again (he keeps walking)
+			return _seek(st["path"][0], a, false, st)
+		var f := Actor.encode_axes(Actor.AXIS if to.length() > 3.0 else 0, 0, Actor.yaw_to_q(to.angle()), false, false, false)
+		if (g["pos"] as Vector2).distance_to(a.position) < 1.2 * 32.0:
+			f |= Actor.USE_HELD
+		return f
+	if s is Dictionary and s.has("wait"):
+		if not st.has("wait_to"):
+			st["wait_to"] = game.tick + int(float(s["wait"]) * 60)
+		if game.tick >= int(st["wait_to"]):
+			st.erase("wait_to")
+			st["step"] += 1
+			return _bot_frame(plan, st, a)
+		return input
 	if s is Dictionary and s.has("press_h"):
 		# walk under the (seeded) hidden latch, then press it
 		var hb: Dictionary = game.level.buttons[0]
