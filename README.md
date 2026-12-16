@@ -135,7 +135,7 @@ flowchart LR
 | 👥 **1–4 players, online or solo** | Deterministic lockstep over ENet, seats A–D, friends can join between loops. Solo plays the same heists with only your own ghosts. |
 | 👻 **Your past runs are the crew** | Up to 12 ghosts replay every input exactly, including held buttons, hand-offs and pings. |
 | 🗺️ **Fog of war that remembers** | Whatever anyone (live or ghost) has scouted stays on the map for the whole attempt. Hold **Tab** for the planning tablet; a compass and objective marker stay on screen. |
-| 🔐 **Co-op devices** | Dual key console, vault wheel, keypad + sticky note, leg-up vent, echo relay hand-off, dead-man's plate, spring lever. |
+| 🔐 **Co-op devices** | Dual key console, vault wheel, keypad + sticky note, leg-up vent, echo relay hand-off, dead-man's plate, spring lever, mirror relay, twin palm scanner (you + your echo), relay chain, keycard pickpocket, tape loop, breaker + fuse map, radio lure ([docs/DEVICES.md](docs/DEVICES.md)). |
 | 🕵️ **Discover, don't read** | Hidden passages (a seam, a draft, scuffs, a hum), colour- and shape-matched switches, floor conduits that pulse when powered, door lamps for missing channels. |
 | 🧷 **Lock-pick minigame** | Four pins, a gold zone, and a spotter at the terminal who shows the cracker the sweet spot. |
 | 🚨 **Guards, cameras, lasers** | Getting caught cuffs you instead of ending the run. A crewmate (or a ghost, by accident) can free you. The police arrive 20 s after the alarm. |

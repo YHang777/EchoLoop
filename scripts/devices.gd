@@ -87,9 +87,12 @@ func add(cell: Vector2i, info: Dictionary, ch: int) -> void:
 	match kind:
 		"emitter":
 			emitters.append({"cell": cell, "dir": _dir(info.get("dir", null), open_side)})
+			if sides.is_empty():
+				lv._solid[cell] = true
 		"mirror":
 			mirrors.append({"cell": cell, "rest": String(info.get("rest", "/")), "held": String(info.get("held", "\\")),
-				"spring": bool(info.get("spring", true)), "turned": false, "flip": false})
+				"spring": bool(info.get("spring", true)) and not bool(info.get("fixed", false)),
+				"fixed": bool(info.get("fixed", false)), "turned": false, "flip": false})
 			lv._solid[cell] = true
 		"receiver":
 			receivers.append({"cell": cell, "ch": ch, "lit": false})
@@ -98,11 +101,15 @@ func add(cell: Vector2i, info: Dictionary, ch: int) -> void:
 		"twin":
 			twins.append({"cell": cell, "ch": ch, "window": int(float(info.get("window", 0.75)) * 60),
 				"last": -9999, "who": "", "by": -1})
+			if sides.is_empty():
+				lv._solid[cell] = true
 			lv.latch_chs[ch] = true
 		"reader":
 			readers.append({"cell": cell, "ch": ch, "hold": int(float(info.get("seconds", 6.0)) * 60), "timer": 0,
 				"guard": int(info.get("guard", 0)), "valid": int(float(info.get("valid", 20.0)) * 60),
-				"lift": int(float(info.get("lift", 0.6)) * 60)})
+				"lift": int(float(info.get("lift", 0.6)) * 60), "held": bool(info.get("hold", false)), "on": false})
+			if sides.is_empty():
+				lv._solid[cell] = true
 		"tape":
 			tapes.append({"cell": cell, "ch": ch, "hack": maxi(1, int(float(info.get("hack", 2.0)) * 60)),
 				"loop": int(float(info.get("loop", 12.0)) * 60), "progress": 0, "timer": 0})
@@ -121,6 +128,8 @@ func add(cell: Vector2i, info: Dictionary, ch: int) -> void:
 				lv._solid[cell] = true
 		"relay":
 			relays.append({"cell": cell, "ch": ch, "order": int(info.get("order", 1)), "gap": int(float(info.get("gap", 1.5)) * 60)})
+			if sides.is_empty():
+				lv._solid[cell] = true
 			if not chains.has(ch):
 				chains[ch] = {"n": 0, "stage": 0, "last": -9999, "timer": 0, "seconds": int(float(info.get("seconds", 0.0)) * 60), "done": false}
 			chains[ch]["n"] = maxi(int(chains[ch]["n"]), int(info.get("order", 1)))
@@ -181,6 +190,7 @@ func reset() -> void:
 		t["by"] = -1
 	for r in readers:
 		r["timer"] = 0
+		r["on"] = false
 	for c in cards:
 		c["guard"] = c["home_guard"]
 		c["dead_at"] = -1
@@ -309,6 +319,9 @@ func update(actors: Array) -> void:
 		var gi: int = c["guard"]
 		if gi < 0:
 			continue
+		if gi >= lv.guards.size():     # the guard is gone (editor / test removed him): the card drops where it was
+			c["guard"] = -1
+			continue
 		var g: Dictionary = lv.guards[gi]
 		c["pos"] = g["pos"] - (g["dir"] as Vector2) * 9.0
 		var by := -1
@@ -338,9 +351,17 @@ func update(actors: Array) -> void:
 			lv.events.append("%s lifted the guard's keycard" % a.tag)
 			lv.sounds.append(["grab", a.position])
 	for r in readers:
+		r["on"] = false
+		if r["held"]:     # hold mode: on while a live card is held against it (hold E)
+			for a in actors:
+				if a.use_held and _free(a) and card_live(a.held) and _near(a, r["cell"]):
+					r["on"] = true
+					break
 		if r["timer"] > 0:
-			lv.channels[r["ch"]] = true
+			r["on"] = true
 			r["timer"] -= 1
+		if r["on"]:
+			lv.channels[r["ch"]] = true
 	# tape loops: hold E for "hack" s, then the cameras on that channel replay old footage for "loop" s
 	for tp in tapes:
 		var held := false
@@ -532,6 +553,8 @@ func interact(a) -> String:
 	for r in readers:
 		if _near(a, r["cell"]):
 			if held != null and held["kind"] == "card":
+				if r["held"]:
+					return "hold"
 				if card_live(held):
 					r["timer"] = r["hold"]
 					lv.events.append("%s swiped the keycard" % a.tag)
@@ -569,7 +592,7 @@ func interact(a) -> String:
 			lv.sounds.append(["radio_on" if r["on"] else "radio_off", Level.center(r["cell"])])
 			return "radio"
 	for m in mirrors:
-		if _near(a, m["cell"]):
+		if _near(a, m["cell"]) and not m["fixed"]:
 			if not m["spring"]:
 				m["flip"] = not m["flip"]
 				lv.sounds.append(["mirror", Level.center(m["cell"])])
@@ -579,7 +602,7 @@ func interact(a) -> String:
 		if _near(a, tp["cell"]):
 			return "hold"
 	for c in cards:
-		if c["guard"] >= 0 and held == null and _lifting_pose(a, lv.guards[c["guard"]]):
+		if c["guard"] >= 0 and c["guard"] < lv.guards.size() and held == null and _lifting_pose(a, lv.guards[c["guard"]]):
 			return "hold"
 	return ""
 
@@ -625,6 +648,9 @@ func info(a) -> Dictionary:
 	for r in readers:
 		if _near(a, r["cell"]) and (held == null or held["kind"] == "card"):
 			if held != null:
+				if r["held"]:
+					return {"verb": "hold the keycard to the reader" + ("" if card_live(held) else " (dead)"), "icon": "card",
+						"pos": Level.center(r["cell"]), "cell": r["cell"], "hold": true}
 				return {"verb": "swipe the keycard" if card_live(held) else "swipe the keycard (dead)", "icon": "card",
 					"pos": Level.center(r["cell"]), "cell": r["cell"]}
 			return {"verb": "card reader (needs a keycard)", "icon": "card", "pos": Level.center(r["cell"]), "cell": r["cell"]}
@@ -641,7 +667,7 @@ func info(a) -> Dictionary:
 		if _near(a, r["cell"]):
 			return {"verb": "switch the radio " + ("off" if r["on"] else "on"), "icon": "radio", "pos": Level.center(r["cell"]), "cell": r["cell"]}
 	for m in mirrors:
-		if _near(a, m["cell"]):
+		if _near(a, m["cell"]) and not m["fixed"]:
 			if m["spring"]:
 				return {"verb": "turn the mirror (hold)", "icon": "mirror", "pos": Level.center(m["cell"]), "cell": m["cell"], "hold": true}
 			return {"verb": "turn the mirror", "icon": "mirror", "pos": Level.center(m["cell"]), "cell": m["cell"]}
@@ -649,7 +675,7 @@ func info(a) -> Dictionary:
 		if _near(a, tp["cell"]):
 			return {"verb": "loop the camera footage (hold)", "icon": "tape", "pos": Level.center(tp["cell"]), "cell": tp["cell"], "hold": true}
 	for c in cards:
-		if c["guard"] >= 0 and held == null and _lifting_pose(a, lv.guards[c["guard"]]):
+		if c["guard"] >= 0 and c["guard"] < lv.guards.size() and held == null and _lifting_pose(a, lv.guards[c["guard"]]):
 			return {"verb": "lift his keycard (hold)", "icon": "card", "pos": c["pos"], "hold": true}
 	return {}
 
@@ -680,7 +706,7 @@ func hold_progress(a) -> float:
 		if a.use_held and _near(a, tp["cell"]) and tp["progress"] > 0:
 			return float(tp["progress"]) / float(tp["hack"])
 	for c in cards:
-		if c["guard"] >= 0:
+		if c["guard"] >= 0 and c["guard"] < lv.guards.size():
 			var g: Dictionary = lv.guards[c["guard"]]
 			if int(g.get("lift_by", -1)) == lv._actors.find(a) and int(g["lift_n"]) > 0:
 				return float(g["lift_n"]) / float(c["lift"])
@@ -707,7 +733,7 @@ func hash_parts(parts: Array) -> void:
 		parts.append(int(tw["last"]) * 8 + int(tw["by"]) + 2)
 		parts.append(String(tw["who"]).unicode_at(0) if tw["who"] != "" else 0)
 	for r in readers:
-		parts.append(r["timer"])
+		parts.append(int(r["timer"]) * 2 + int(r["on"]))
 	for c in cards:
 		parts.append(int(c["guard"]) * 100003 + int(c["dead_at"]))
 	for g in lv.guards:
@@ -868,8 +894,10 @@ static func plan_for(device: Dictionary, level) -> Dictionary:
 		"reader":
 			var gi := int(params.get("guard", 0))
 			var c: Vector2i = cells[0]
-			return {"hands": 1, "roles": [[{"lift": gi}, {"go": stand_cell(level, c)}, {"use": 1}]], "same_player": false, "timed": true,
-				"note": "lift the card off guard %d's back (hold E behind him), swipe within %.0f s" % [gi, float(params.get("valid", 20.0))]}
+			var work: Dictionary = {"hold": true} if bool(params.get("hold", false)) else {"use": 1}
+			return {"hands": 1, "roles": [[{"lift": gi}, {"go": stand_cell(level, c)}, work]], "same_player": false, "timed": true,
+				"note": "lift the card off guard %d's back (hold E behind him), then %s within %.0f s" % [gi,
+					"hold it to the reader" if work.has("hold") else "swipe it", float(params.get("valid", 20.0))]}
 		"tape":
 			var c: Vector2i = cells[0]
 			return {"hands": 1, "roles": [[{"go": stand_cell(level, c)}, {"hold": true}, {"wait": float(params.get("hack", 2.0)) + 0.1}, {"hold": false}]],
