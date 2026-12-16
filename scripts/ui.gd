@@ -1,0 +1,606 @@
+class_name Ui
+extends RefCounted
+## Echo Loop's UI design system: one place for colour tokens, the type scale, spacing,
+## radii, motion and the drawing primitives every screen is built from (panels with depth,
+## cards that lift and glow, focus rings, keycaps + gamepad glyphs, tabs, stamps, meters,
+## the blueprint backdrop). Everything is immediate-mode (CanvasItem draw calls) like the
+## rest of the UI, and every style box / texture is built once and cached, so a screen
+## costs a handful of draw commands, never allocations per frame.
+##
+## Render-only: nothing here is read by the simulation.
+
+# ---------------------------------------------------------------- colour tokens
+# Ink: the surfaces, from the backdrop up. A faint blue cast keeps the blacks rich, the
+# amber brand colour (Gfx.GOLD, #F5BD52) is the one accent.
+const INK_0 := Color(0.026, 0.030, 0.042)        # backdrop
+const INK_1 := Color(0.050, 0.058, 0.078)        # panel
+const INK_2 := Color(0.072, 0.082, 0.108)        # raised: cards, inputs
+const INK_3 := Color(0.105, 0.118, 0.152)        # hover / keycap body
+const LINE := Color(1, 1, 1, 0.075)              # hairlines
+const LINE_HI := Color(1, 1, 1, 0.16)
+const ACCENT := Color(0.96, 0.74, 0.32)          # = Gfx.GOLD (#F5BD52)
+const ACCENT_HI := Color(1.0, 0.85, 0.55)
+const ACCENT_INK := Color(0.11, 0.075, 0.02)     # text on an amber fill
+const SCRIM := Color(0.012, 0.015, 0.022)
+
+# ---------------------------------------------------------------- type scale (px on the 1152 x 648 canvas)
+const T_DISPLAY := 64
+const T_H1 := 32
+const T_H2 := 22
+const T_H3 := 16
+const T_BODY := 13
+const T_SMALL := 11
+const T_EYEBROW := 10
+
+# ---------------------------------------------------------------- spacing + radii
+const S1 := 4.0
+const S2 := 8.0
+const S3 := 12.0
+const S4 := 16.0
+const S5 := 24.0
+const S6 := 32.0
+const S7 := 48.0
+const R_SM := 4.0
+const R_MD := 8.0
+const R_LG := 12.0
+
+# ---------------------------------------------------------------- motion
+const FAST := 0.15
+const MED := 0.22
+const SLOW := 0.4
+
+static var _boxes := {}
+static var _anims := {}
+static var _polys := {}
+static var _radial: GradientTexture2D
+static var _grads := {}
+
+
+# ================================================================ motion helpers
+
+static func ease_out(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	return 1.0 - pow(1.0 - x, 3.0)
+
+
+static func ease_out_back(x: float, s := 1.7) -> float:
+	x = clampf(x, 0.0, 1.0) - 1.0
+	return 1.0 + x * x * ((s + 1.0) * x + s)
+
+
+## 0..1 over `dur` seconds after `t0` (+ delay), eased out.
+static func appear(t0: float, delay := 0.0, dur := MED) -> float:
+	return ease_out((Gfx.now() - t0 - delay) / maxf(dur, 0.001))
+
+
+## A value that glides towards `target` (exponential smoothing on real time). One per key:
+## use it for hover lift, focus glow and the sliding tab underline. Cheap (a dictionary).
+static func glide(key, target: float, rate := 16.0) -> float:
+	var now := Gfx.now()
+	var s = _anims.get(key)
+	if s == null:
+		_anims[key] = [target, now]
+		return target
+	var dt := clampf(now - float(s[1]), 0.0, 0.1)
+	var v: float = lerpf(float(s[0]), target, 1.0 - exp(-rate * dt))
+	if absf(v - target) < 0.001:
+		v = target
+	s[0] = v
+	s[1] = now
+	return v
+
+
+## A number that counts up from 0 to `value` over `dur` seconds after `since` = 0.
+static func count(value: int, since: float, dur := 0.9, delay := 0.15) -> int:
+	return roundi(value * ease_out((since - delay) / dur))
+
+
+# ================================================================ style boxes
+
+## A cached StyleBoxFlat. `shadow` paints a soft blur of `ss` px around (and under) the box.
+static func box(col: Color, radius := R_MD, border := Color(0, 0, 0, 0), bw := 0.0, shadow := Color(0, 0, 0, 0),
+		ss := 0.0, soff := Vector2.ZERO, center := true) -> StyleBoxFlat:
+	var key := [col, int(radius), border, int(bw * 2), shadow, int(ss), soff, center]
+	var sb: StyleBoxFlat = _boxes.get(key)
+	if sb == null:
+		if _boxes.size() > 600:
+			_boxes.clear()
+		sb = StyleBoxFlat.new()
+		sb.bg_color = col
+		sb.draw_center = center
+		sb.set_corner_radius_all(int(radius))
+		sb.corner_detail = 6
+		sb.anti_aliasing = true
+		sb.anti_aliasing_size = 0.8
+		if bw > 0.0:
+			sb.border_color = border
+			sb.set_border_width_all(int(ceilf(bw)))
+		if ss > 0.0:
+			sb.shadow_color = shadow
+			sb.shadow_size = int(ss)
+			sb.shadow_offset = soff
+		_boxes[key] = sb
+	return sb
+
+
+## A soft drop shadow under a rect (draw it before the rect).
+static func shadow(ci: CanvasItem, r: Rect2, radius := R_LG, size := 22.0, alpha := 0.45, off := Vector2(0, 8)) -> void:
+	if alpha <= 0.004:
+		return
+	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(0, 0, 0, 0), 0, Color(0, 0, 0, alpha), size, off, false), r)
+
+
+## A coloured glow around a rect (focus, selected cards, the logo).
+static func glow(ci: CanvasItem, r: Rect2, radius: float, col: Color, size := 16.0) -> void:
+	if col.a <= 0.004:
+		return
+	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(0, 0, 0, 0), 0, col, size, Vector2.ZERO, false), r)
+
+
+static func rrect(ci: CanvasItem, r: Rect2, col: Color, radius := R_MD, border := Color(0, 0, 0, 0), bw := 0.0) -> void:
+	ci.draw_style_box(box(col, radius, border, bw), r)
+
+
+# ================================================================ gradients
+
+static func _grad(stops: PackedFloat32Array, cols: PackedColorArray) -> Gradient:
+	var g := Gradient.new()
+	g.offsets = stops
+	g.colors = cols
+	return g
+
+
+## White in the middle fading to clear at the edge (tint it with modulate).
+static func radial_tex() -> Texture2D:
+	if _radial == null:
+		_radial = GradientTexture2D.new()
+		_radial.width = 128
+		_radial.height = 128
+		_radial.fill = GradientTexture2D.FILL_RADIAL
+		_radial.fill_from = Vector2(0.5, 0.5)
+		_radial.fill_to = Vector2(1.0, 0.5)
+		_radial.gradient = _grad(PackedFloat32Array([0.0, 0.45, 1.0]),
+			PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)]))
+	return _radial
+
+
+## A linear white-to-clear gradient texture: "down" (white at the top), "up", "right"
+## (white at the left) or "left". Built once.
+static func grad_tex(dir: String) -> Texture2D:
+	var t: GradientTexture2D = _grads.get(dir)
+	if t == null:
+		t = GradientTexture2D.new()
+		var vert := dir in ["down", "up"]
+		t.width = 4 if vert else 64
+		t.height = 64 if vert else 4
+		t.fill_from = {"down": Vector2(0, 0), "up": Vector2(0, 1), "right": Vector2(0, 0), "left": Vector2(1, 0)}[dir]
+		t.fill_to = {"down": Vector2(0, 1), "up": Vector2(0, 0), "right": Vector2(1, 0), "left": Vector2(0, 0)}[dir]
+		t.gradient = _grad(PackedFloat32Array([0.0, 1.0]), PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)]))
+		_grads[dir] = t
+	return t
+
+
+## A soft round light (radial gradient) centred on c.
+static func light(ci: CanvasItem, c: Vector2, radius: Vector2, col: Color) -> void:
+	ci.draw_texture_rect(radial_tex(), Rect2(c - radius, radius * 2.0), false, col)
+
+
+## A vertical fade: `col` at the top edge of r to clear at the bottom (flip: clear -> col).
+static func vfade(ci: CanvasItem, r: Rect2, col: Color, flip := false) -> void:
+	ci.draw_texture_rect(grad_tex("up" if flip else "down"), r, false, col)
+
+
+## A horizontal fade: `col` at the left edge to clear at the right (flip: right to left).
+static func hfade(ci: CanvasItem, r: Rect2, col: Color, flip := false) -> void:
+	ci.draw_texture_rect(grad_tex("left" if flip else "right"), r, false, col)
+
+
+## A hairline that is brightest in the middle and fades out at both ends.
+static func rule(ci: CanvasItem, a: Vector2, w: float, col: Color, h := 1.0) -> void:
+	hfade(ci, Rect2(a.x + w / 2.0, a.y, w / 2.0, h), col)
+	hfade(ci, Rect2(a.x, a.y, w / 2.0, h), col, true)
+
+
+## The outline of a rounded rect as points (cached by size), for gradient fills.
+static func _rr_points(sz: Vector2, radius: float) -> PackedVector2Array:
+	var key := [int(sz.x), int(sz.y), int(radius)]
+	var pts: PackedVector2Array = _polys.get(key, PackedVector2Array())
+	if pts.is_empty():
+		if _polys.size() > 300:
+			_polys.clear()
+		radius = minf(radius, minf(sz.x, sz.y) / 2.0)
+		var cs := [Vector2(sz.x - radius, radius), Vector2(sz.x - radius, sz.y - radius), Vector2(radius, sz.y - radius),
+			Vector2(radius, radius)]
+		for q in 4:
+			for i in 6:
+				var a := -PI / 2.0 + (q + i / 5.0) * PI / 2.0
+				pts.append(cs[q] + Vector2.from_angle(a) * radius)
+		_polys[key] = pts
+	return pts
+
+
+## A rounded rect filled with a vertical gradient (top -> bottom colour).
+static func grad_rrect(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, radius := R_MD) -> void:
+	var pts := _rr_points(r.size, radius)
+	var out := PackedVector2Array()
+	out.resize(pts.size())
+	var cols := PackedColorArray()
+	cols.resize(pts.size())
+	for i in pts.size():
+		out[i] = r.position + pts[i]
+		cols[i] = top.lerp(bottom, pts[i].y / maxf(r.size.y, 1.0))
+	ci.draw_polygon(out, cols)
+
+
+# ================================================================ surfaces
+
+## The standard surface: soft drop shadow, a slightly lit top (gradient), a hairline edge
+## and a highlight along the top. `tone` 1 = panel, 2 = raised (cards); `accent` puts a
+## glowing rule across the top edge.
+static func panel(ci: CanvasItem, r: Rect2, tone := 1, alpha := 1.0, accent := Color(0, 0, 0, 0), radius := R_LG,
+		lifted := true) -> void:
+	if alpha <= 0.004:
+		return
+	var base := INK_1 if tone <= 1 else INK_2
+	if lifted:
+		shadow(ci, r, radius, 26.0, 0.5 * alpha, Vector2(0, 10))
+	grad_rrect(ci, r, Color(base.lightened(0.07), 0.94 * alpha), Color(base.darkened(0.12), 0.96 * alpha), radius)
+	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(LINE, LINE.a * alpha), 1.0), r)
+	rule(ci, r.position + Vector2(radius, 1), r.size.x - radius * 2.0, Color(1, 1, 1, 0.07 * alpha))
+	if accent.a > 0.0:
+		rule(ci, r.position + Vector2(radius * 0.5, 0), r.size.x - radius, Color(accent, accent.a * alpha), 2.0)
+		light(ci, Vector2(r.get_center().x, r.position.y), Vector2(minf(r.size.x * 0.45, 260.0), 40.0),
+			Color(accent, 0.10 * alpha))
+
+
+## A card that lifts and glows when focused. `k` 0..1 is the (glided) focus amount.
+## Returns the rect as drawn (lifted).
+static func card(ci: CanvasItem, r: Rect2, k: float, accent := ACCENT, alpha := 1.0, radius := R_LG, dim := false) -> Rect2:
+	var lr := Rect2(r.position + Vector2(0, -4.0 * k), r.size)
+	shadow(ci, lr, radius, 18.0 + 14.0 * k, (0.4 + 0.2 * k) * alpha, Vector2(0, 8 + 6 * k))
+	if k > 0.01:
+		glow(ci, lr, radius, Color(accent, 0.16 * k * alpha), 18.0)
+	var top := INK_2.lightened(0.05 + 0.05 * k)
+	var bot := INK_1
+	if dim:
+		top = INK_1.lightened(0.02)
+	grad_rrect(ci, lr, Color(top, 0.97 * alpha), Color(bot, 0.97 * alpha), radius)
+	if k > 0.01:
+		light(ci, Vector2(lr.get_center().x, lr.position.y), Vector2(lr.size.x * 0.7, 70.0), Color(accent, 0.11 * k * alpha))
+	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(LINE.lerp(Color(accent, 0.85), k), (0.08 + 0.75 * k) * alpha), 1.0), lr)
+	rule(ci, lr.position + Vector2(radius, 1), lr.size.x - radius * 2.0, Color(1, 1, 1, (0.07 + 0.08 * k) * alpha))
+	return lr
+
+
+## Keyboard / gamepad focus on any rect: an amber hairline ring with a soft outer glow.
+static func focus_ring(ci: CanvasItem, r: Rect2, radius := R_MD, k := 1.0, col := ACCENT) -> void:
+	if k <= 0.01:
+		return
+	glow(ci, r, radius, Color(col, 0.22 * k), 12.0)
+	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(col, 0.9 * k), 1.5), r.grow(1.0))
+
+
+## The highlight of a selected list row: an amber wash fading to the right and a bar.
+static func row_select(ci: CanvasItem, r: Rect2, k := 1.0, col := ACCENT) -> void:
+	if k <= 0.01:
+		return
+	rrect(ci, r, Color(1, 1, 1, 0.035 * k), R_SM + 2)
+	hfade(ci, Rect2(r.position, Vector2(minf(r.size.x, 360.0), r.size.y)), Color(col, 0.13 * k))
+	var bar := Rect2(r.position.x, r.position.y + r.size.y * 0.2, 3, r.size.y * 0.6)
+	glow(ci, bar, 1.5, Color(col, 0.45 * k), 6.0)
+	rrect(ci, bar, Color(col, k), 1.5)
+
+
+## A full-screen scrim for modals (and the bleed beyond the 16:9 design).
+static func scrim(ci: CanvasItem, r: Rect2, a: float) -> void:
+	ci.draw_rect(r, Color(SCRIM, 0.62 * a))
+	vfade(ci, Rect2(r.position.x, r.end.y - r.size.y * 0.5, r.size.x, r.size.y * 0.5), Color(0, 0, 0, 0.35 * a), true)
+
+
+## The menus' backdrop: deep ink, a warm key light from the top left, a cool fill from the
+## bottom right, a faint blueprint grid and a vignette. `r` is the whole screen.
+static func backdrop(ci: CanvasItem, r: Rect2, alpha := 1.0, grid := true) -> void:
+	ci.draw_rect(r, Color(INK_0, alpha))
+	light(ci, r.position + Vector2(r.size.x * 0.12, -r.size.y * 0.05), Vector2(r.size.x * 0.75, r.size.y * 0.9),
+		Color(ACCENT, 0.075 * alpha))
+	light(ci, r.end - Vector2(r.size.x * 0.1, r.size.y * 0.05), Vector2(r.size.x * 0.6, r.size.y * 0.8),
+		Color(0.35, 0.55, 1.0, 0.05 * alpha))
+	if grid:
+		blueprint(ci, r, 0.022 * alpha)
+	vfade(ci, Rect2(r.position.x, r.end.y - 140, r.size.x, 140), Color(0, 0, 0, 0.45 * alpha), true)
+
+
+## A blueprint grid (minor every 24 px, major every 96 px).
+static func blueprint(ci: CanvasItem, r: Rect2, a: float) -> void:
+	var x := floorf(r.position.x / 24.0) * 24.0
+	while x < r.end.x:
+		var major := is_zero_approx(fmod(absf(x), 96.0))
+		ci.draw_rect(Rect2(x, r.position.y, 1, r.size.y), Color(0.55, 0.75, 1.0, a * (2.0 if major else 1.0)))
+		x += 24.0
+	var y := floorf(r.position.y / 24.0) * 24.0
+	while y < r.end.y:
+		var major := is_zero_approx(fmod(absf(y), 96.0))
+		ci.draw_rect(Rect2(r.position.x, y, r.size.x, 1), Color(0.55, 0.75, 1.0, a * (2.0 if major else 1.0)))
+		y += 24.0
+
+
+# ================================================================ type
+
+## Small tracked capitals for labels ("CREW FUND").
+static func eyebrow(ci: CanvasItem, p: Vector2, s: String, col := Gfx.TEXT_DIM, size := T_EYEBROW, w := -1.0) -> void:
+	ci.draw_string(Gfx.caps(), p, s, HORIZONTAL_ALIGNMENT_LEFT, w, size, col)
+
+
+static func eyebrow_w(s: String, size := T_EYEBROW) -> float:
+	return Gfx.text_w(Gfx.caps(), s, size)
+
+
+## Big condensed display type, optionally with a soft shadow for legibility over 3D.
+static func display(ci: CanvasItem, p: Vector2, s: String, size: int, col: Color, shadowed := false) -> void:
+	if shadowed:
+		ci.draw_string(Gfx.display(), p + Vector2(0, 2), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.45 * col.a))
+	ci.draw_string(Gfx.display(), p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+static func display_c(ci: CanvasItem, c: Vector2, s: String, size: int, col: Color) -> void:
+	var w := Gfx.text_w(Gfx.display(), s, size)
+	ci.draw_string(Gfx.display(), c + Vector2(-w / 2.0, size * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+## A screen header: tracked eyebrow over a big display title. Returns the title's width.
+static func header(ci: CanvasItem, p: Vector2, eyebrow_s: String, title: String, alpha := 1.0) -> float:
+	eyebrow(ci, p, eyebrow_s, Color(ACCENT, 0.85 * alpha), T_EYEBROW)
+	display(ci, p + Vector2(-1, 34), title, T_H1 + 4, Color(Gfx.TEXT, alpha))
+	return Gfx.text_w(Gfx.display(), title, T_H1 + 4)
+
+
+## A stat in a header: tracked label over a big number.
+static func stat(ci: CanvasItem, right: float, y: float, label: String, value: String, col: Color) -> float:
+	var w := maxf(Gfx.text_w(Gfx.display(), value, 26), eyebrow_w(label)) + 2.0
+	var x := right - w
+	eyebrow(ci, Vector2(x, y), label)
+	display(ci, Vector2(x, y + 28), value, 26, col)
+	return x
+
+
+# ================================================================ badges, meters, chips
+
+## A tinted pill badge (status, multipliers). Returns its rect.
+static func badge(ci: CanvasItem, c: Vector2, s: String, col: Color, size := T_EYEBROW, pad := 8.0, alpha := 1.0) -> Rect2:
+	var w := Gfx.text_w(Gfx.caps(), s, size) + pad * 2.0
+	var h := size + 9.0
+	var r := Rect2(c - Vector2(w, h) / 2.0, Vector2(w, h))
+	rrect(ci, r, Color(col, 0.14 * alpha), h / 2.0, Color(col, 0.38 * alpha), 1.0)
+	var tw := Gfx.text_w(Gfx.caps(), s, size)
+	ci.draw_string(Gfx.caps(), Vector2(c.x - tw / 2.0, c.y + size * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(col, alpha))
+	return r
+
+
+## A rounded progress bar on a track.
+static func meter(ci: CanvasItem, r: Rect2, frac: float, col: Color, track := Color(1, 1, 1, 0.08), glow_it := false) -> void:
+	var rad := r.size.y / 2.0
+	rrect(ci, r, track, rad)
+	var w := r.size.x * clampf(frac, 0.0, 1.0)
+	if w >= 1.0:
+		var fr := Rect2(r.position, Vector2(maxf(w, r.size.y), r.size.y))
+		if glow_it:
+			glow(ci, fr, rad, Color(col, 0.35), 6.0)
+		rrect(ci, fr, col, rad)
+
+
+## Five Heat pips, amber through red.
+static func heat_pips(ci: CanvasItem, p: Vector2, lv: int, w := 12.0, h := 6.0, gap := 3.0, ghost := 0) -> void:
+	for i in 5:
+		var col := Color(1, 1, 1, 0.09)
+		if i < lv:
+			col = Gfx.GOLD.lerp(Gfx.DANGER, i / 4.0)
+		elif i < ghost:
+			col = Color(Gfx.GOOD, 0.35)
+		rrect(ci, Rect2(p + Vector2(i * (w + gap), 0), Vector2(w, h)), col, minf(h / 2.0, 2.0))
+
+
+## Three stars (best result), filled amber up to `n`.
+static func stars(ci: CanvasItem, p: Vector2, n: int, r := 6.0, gap := 16.0, alpha := 1.0) -> void:
+	for s in 3:
+		Gfx.star(ci, p + Vector2(s * gap, 0), r, Color(Gfx.GOLD, alpha) if s < n else Color(1, 1, 1, 0.12 * alpha))
+
+
+## Difficulty insignia: 1-4 stacked chevrons in the tier colour.
+static func tier_emblem(ci: CanvasItem, c: Vector2, tier: int, s: float, col: Color) -> void:
+	var n := clampi(tier + 1, 1, 4)
+	var step := s * 0.42
+	var y0 := c.y - (n - 1) * step / 2.0
+	for i in n:
+		var y := y0 + i * step
+		var pts := PackedVector2Array([c + Vector2(-s, 0), c + Vector2(0, -s * 0.55), c + Vector2(s, 0)])
+		for j in pts.size():
+			pts[j].y += y - c.y + s * 0.25
+		ci.draw_polyline(pts, Color(col, 1.0 - i * 0.12), maxf(2.0, s * 0.22), true)
+
+
+# ================================================================ keycaps + gamepad glyphs
+
+const PAD_FACE := {"A": 0, "B": 1, "X": 2, "Y": 3, "✕": 0, "○": 1, "□": 2, "△": 3}
+
+
+## Face-button colours (Xbox letters, or the PlayStation shapes' colours).
+static func pad_color(n: int, ps: bool) -> Color:
+	if ps:
+		return [Color(0.48, 0.64, 0.98), Color(0.95, 0.38, 0.42), Color(0.88, 0.5, 0.85), Color(0.32, 0.84, 0.74)][n]
+	return [Color(0.42, 0.8, 0.34), Color(0.93, 0.33, 0.3), Color(0.32, 0.58, 0.98), Color(0.97, 0.8, 0.22)][n]
+
+
+## A gamepad face button as a coloured disc with its letter / shape.
+static func pad_button(ci: CanvasItem, c: Vector2, label: String, r: float, alpha := 1.0) -> void:
+	var n: int = PAD_FACE.get(label, 0)
+	var ps := label in ["✕", "○", "□", "△"]
+	var col := pad_color(n, ps)
+	ci.draw_circle(c + Vector2(0, 1.2), r, Color(0, 0, 0, 0.35 * alpha))
+	ci.draw_circle(c, r, Color(col.darkened(0.55), 0.95 * alpha))
+	ci.draw_arc(c, r - 0.6, 0, TAU, 24, Color(col, 0.95 * alpha), 1.4, true)
+	Gfx.text_c(ci, Gfx.bold(), c + Vector2(0, -0.5), label, int(r * 1.15), Color(col.lightened(0.35), alpha))
+
+
+## A keycap (keyboard key, or a gamepad button when the label is one) with its left edge
+## at `left` and its text on the baseline `left.y`. Returns its width.
+static func keycap(ci: CanvasItem, left: Vector2, key: String, size := 12, alpha := 1.0) -> float:
+	var h := size + 9.0
+	var top := left.y - size * 0.92 - 1.0
+	if GameSettings.inst().using_pad and PAD_FACE.has(key):
+		var rr := h / 2.0
+		pad_button(ci, Vector2(left.x + rr, top + rr), key, rr, alpha)
+		return h
+	var f := Gfx.bold()
+	var fs := size - 1
+	var kw := maxf(Gfx.text_w(f, key, fs) + 12.0, h)
+	var r := Rect2(left.x, top, kw, h)
+	# body with a darker lip under it: reads as a physical key
+	rrect(ci, Rect2(r.position + Vector2(0, 2), r.size), Color(0, 0, 0, 0.5 * alpha), 5)
+	grad_rrect(ci, r, Color(INK_3.lightened(0.12), 0.98 * alpha), Color(INK_3, 0.98 * alpha), 5)
+	ci.draw_style_box(box(Color(0, 0, 0, 0), 5, Color(1, 1, 1, 0.16 * alpha), 1.0), r)
+	Gfx.text_c(ci, f, r.get_center() + Vector2(0, -0.5), key, fs, Color(Gfx.TEXT, alpha))
+	return kw
+
+
+## Keycap + caption from a left point. Returns the width used.
+static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0) -> float:
+	key = GameSettings.inst().menu_glyph(key)     # keyboard menu keys -> gamepad buttons
+	var kw := keycap(ci, left, key, size, alpha)
+	if caption == "":
+		return kw
+	ci.draw_string(Gfx.font(), left + Vector2(kw + 7, size * 0.36 - 1.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
+		Color(Gfx.TEXT_DIM.lightened(0.1), alpha))
+	return kw + 15.0 + Gfx.text_w(Gfx.font(), caption, size)
+
+
+static func key_hint_w(key: String, caption: String, size := 13) -> float:
+	key = GameSettings.inst().menu_glyph(key)
+	var kw := size + 9.0 if GameSettings.inst().using_pad and PAD_FACE.has(key) \
+		else maxf(Gfx.text_w(Gfx.bold(), key, size - 1) + 12.0, size + 9.0)
+	return kw + (15.0 + Gfx.text_w(Gfx.font(), caption, size) if caption != "" else 0.0)
+
+
+## A row of key hints centred in [x, x + width] on the baseline y.
+static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Array, size := 12, gap := 22.0, alpha := 1.0) -> void:
+	var total := -gap
+	for k in keys:
+		total += key_hint_w(k[0], k[1], size) + gap
+	var px := x + (width - total) / 2.0
+	for k in keys:
+		px += key_hint(ci, Vector2(px, y), k[0], k[1], size, alpha) + gap
+
+
+## The menus' footer: a thin rule and the key hints, centred.
+static func footer(ci: CanvasItem, r: Rect2, keys: Array, alpha := 1.0) -> void:
+	rule(ci, Vector2(r.position.x + r.size.x * 0.1, r.position.y), r.size.x * 0.8, Color(1, 1, 1, 0.07 * alpha))
+	hint_row(ci, r.position.x, r.position.y + r.size.y / 2.0 + 5.0, r.size.x, keys, 12, 26.0, alpha)
+
+
+# ================================================================ tabs
+
+## Tabs with a sliding amber underline (glides between tabs) and the shoulder-button
+## keycaps at both ends. Returns each tab's hit rect. `key` names the underline's motion.
+static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, key: String, locked: Array = [],
+		full_w := 0.0, bleed := Rect2()) -> Array:
+	var hits: Array = []
+	var f := Gfx.heading()
+	var fs := 15
+	x += key_hint(ci, Vector2(x, y), "TAB_PREV", "", 11, 0.8) + 14.0
+	var sx := 0.0
+	var sw := 0.0
+	for i in labels.size():
+		var on := i == sel
+		var label: String = labels[i]
+		var w := Gfx.text_w(f, label, fs)
+		var r := Rect2(x - 12, y - 22, w + 24, 34)
+		hits.append(r)
+		var lk: bool = i in locked
+		var hk := glide([key, "hover", i], 1.0 if on else 0.0, 20.0)
+		if hk > 0.01:
+			rrect(ci, Rect2(r.position + Vector2(0, 2), r.size - Vector2(0, 4)), Color(1, 1, 1, 0.045 * hk), R_SM + 2)
+		ci.draw_string(f, Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+			Color(Gfx.TEXT, 1.0).lerp(Color(Gfx.TEXT_DIM, 0.5 if lk else 0.9), 1.0 - hk))
+		if lk:
+			lock(ci, Vector2(x + w + 9, y - 4), 7, Color(Gfx.TEXT_DIM, 0.6))
+		if on:
+			sx = x - 6
+			sw = w + 12
+		x += w + 32.0 + (10.0 if lk else 0.0)
+	key_hint(ci, Vector2(x - 12, y), "TAB_NEXT", "", 11, 0.8)
+	# the underline glides to the selected tab
+	var ux := glide([key, "ux"], sx, 18.0)
+	var uw := glide([key, "uw"], sw, 18.0)
+	if bleed.size.x > 0.0:
+		ci.draw_rect(Rect2(bleed.position.x, y + 13, bleed.size.x, 1), Color(1, 1, 1, 0.06))
+	elif full_w > 0.0:
+		ci.draw_rect(Rect2(0, y + 13, full_w, 1), Color(1, 1, 1, 0.06))
+	var ur := Rect2(ux, y + 11, uw, 3)
+	glow(ci, ur, 1.5, Color(ACCENT, 0.5), 8.0)
+	rrect(ci, ur, ACCENT, 1.5)
+	return hits
+
+
+# ================================================================ glyphs
+
+static func lock(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	ci.draw_arc(c + Vector2(0, -s * 0.35), s * 0.45, PI, TAU, 10, col, maxf(1.2, s * 0.2), true)
+	rrect(ci, Rect2(c + Vector2(-s * 0.6, -s * 0.3), Vector2(s * 1.2, s * 0.95)), col, 2)
+
+
+static func chevron(ci: CanvasItem, c: Vector2, dir: float, col: Color, s := 5.0, w := 1.8) -> void:
+	ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.5 * dir, -s), c + Vector2(s * 0.5 * dir, 0), c + Vector2(-s * 0.5 * dir, s)]),
+		col, w, true)
+
+
+static func check(ci: CanvasItem, c: Vector2, s: float, col: Color, w := 2.0) -> void:
+	ci.draw_polyline(PackedVector2Array([c + Vector2(-s, 0), c + Vector2(-s * 0.3, s * 0.7), c + Vector2(s, -s * 0.7)]), col, w, true)
+
+
+# ================================================================ stamps
+
+## A rubber stamp ("BUSTED", "CLEAN") that slams in: scales down from 1.8x with a little
+## overshoot, rotated, with a double rule box. `since` = seconds since it was shown.
+static func stamp(ci: CanvasItem, c: Vector2, s: String, col: Color, since: float, size := 44, angle := -0.1,
+		base := Transform2D.IDENTITY) -> void:
+	if since <= 0.0:
+		return
+	var k := clampf(since / 0.22, 0.0, 1.0)
+	var sc := lerpf(1.8, 1.0, ease_out_back(k, 2.2))
+	var a := clampf(since / 0.12, 0.0, 1.0)
+	var f := Gfx.display()
+	var w := Gfx.text_w(f, s, size)
+	ci.draw_set_transform_matrix(base * Transform2D(angle, Vector2(sc, sc), 0.0, c))
+	var r := Rect2(-w / 2.0 - 18, -size * 0.62, w + 36, size * 1.24)
+	glow(ci, r, 6, Color(col, 0.18 * a), 18.0)
+	rrect(ci, r, Color(col, 0.08 * a), 6, Color(col, 0.9 * a), 3.0)
+	ci.draw_style_box(box(Color(0, 0, 0, 0), 4, Color(col, 0.55 * a), 1.0), r.grow(-6))
+	ci.draw_string(f, Vector2(-w / 2.0, size * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(col, a))
+	ci.draw_set_transform_matrix(base)
+	# the impact: a quick ring of light
+	if since < 0.45 and since > 0.18:
+		var q := (since - 0.18) / 0.27
+		glow(ci, Rect2(c - Vector2(w / 2.0 + 18, size * 0.62), Vector2(w + 36, size * 1.24)).grow(q * 30.0), 10,
+			Color(col, 0.25 * (1.0 - q)), 10.0)
+
+
+# ================================================================ toasts
+
+## A toast pill that slides up and fades. `age` = seconds since it was posted; life ~2.6 s.
+static func toast(ci: CanvasItem, c: Vector2, s: String, col: Color, age: float, life := 2.6) -> void:
+	if age < 0.0 or age > life:
+		return
+	var a := ease_out(age / FAST) * clampf((life - age) / 0.35, 0.0, 1.0)
+	var y := c.y + (1.0 - ease_out(age / MED)) * 14.0
+	var f := Gfx.bold()
+	var w := Gfx.text_w(f, s, 13) + 56.0
+	var r := Rect2(c.x - w / 2.0, y - 19, w, 38)
+	shadow(ci, r, 19, 16.0, 0.5 * a, Vector2(0, 6))
+	grad_rrect(ci, r, Color(INK_3, 0.98 * a), Color(INK_2, 0.98 * a), 19)
+	ci.draw_style_box(box(Color(0, 0, 0, 0), 19, Color(col, 0.45 * a), 1.0), r)
+	ci.draw_circle(r.position + Vector2(20, 19), 8, Color(col, 0.2 * a))
+	if col == Gfx.DANGER:
+		ci.draw_line(r.position + Vector2(17, 16), r.position + Vector2(23, 22), Color(col, a), 2.0, true)
+		ci.draw_line(r.position + Vector2(23, 16), r.position + Vector2(17, 22), Color(col, a), 2.0, true)
+	else:
+		check(ci, r.position + Vector2(20, 19), 4.0, Color(col, a), 2.0)
+	ci.draw_string(f, Vector2(r.position.x + 36, y + 5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, a))
