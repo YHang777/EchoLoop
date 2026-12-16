@@ -64,8 +64,9 @@ const GRIP_R := 1.0 * 32.0    # crate grips: within a tile of its centre, holdin
 const CRATE_SPEED := 0.7      # carriers walk at 70 % and can't sprint
 const CRATE_MAX := 2.3 * 32.0 # carriers further apart than this rip it out of each other's hands
 const CLIMB_TICKS := 30
-const LIGHT_ITEMS := ["key", "gem", "coin"]
-const MOUNTABLE := ["dualkey", "keypad", "monitor", "note", "vent", "button", "lever", "talk"]
+const LIGHT_ITEMS := ["key", "gem", "coin", "card"]
+const MOUNTABLE := ["dualkey", "keypad", "monitor", "note", "vent", "button", "lever", "talk",
+	"emitter", "receiver", "twin", "reader", "tape", "fuse", "fusemap", "relay", "radio"]
 var _actors: Array = []       # everyone in the world this tick (for shove / snatch / rescue)
 var channels := {}
 var tick := 0
@@ -82,6 +83,7 @@ const ITEMS := {
 	"gold": {"weight": 0.55, "value": 400, "valuable": true, "name": "gold bar"},
 	"gem": {"weight": 0.92, "value": 250, "valuable": true, "name": "diamond"},
 	"coin": {"weight": 1.0, "value": 10, "valuable": false, "name": "coin"},
+	"card": {"weight": 1.0, "value": 0, "valuable": false, "name": "keycard"},
 }
 const SUS_FILL := 1.0 / 24.0  # 0.4 s of being watched -> caught
 const SUS_DECAY := 1.0 / 50.0
@@ -89,6 +91,7 @@ const NOISE_RANGE := 1.5 * 32.0   # 3 m: guards hear anyone sprinting this close
 var _door_at := {}
 var _lock_at := {}
 var gear: Gear = null         # progression hook: the crew's loadout in the sim (null = no gear)
+var dev: Devices              # mirrors, palm scanners, keycards, tape loops, breakers, relays, radios (docs/DEVICES.md)
 
 
 # ---------------------------------------------------------------- loading
@@ -101,6 +104,7 @@ func load_level(d: Dictionary) -> void:
 	w = String(rows[0]).length()
 	var legend: Dictionary = d.get("legend", {})
 	var pending: Array = []   # legend cells, added once the whole grid is known (wall mounting)
+	dev = Devices.new(self)
 	for y in h:
 		var row: Array = []
 		var s: String = rows[y]
@@ -136,6 +140,15 @@ func load_level(d: Dictionary) -> void:
 			row.append(t)
 		grid.append(row)
 	_fill_spawns(rows)
+	# generator specs ({"kind", "cells", "ch", "params"}): the same entries as map legend chars
+	for spec in d.get("devices", []):
+		for pc in Devices.spec_to_legend(spec):
+			if _crew_ok(pc[1]):
+				pending.append(pc)
+	_mount_pending.clear()
+	for pc in pending:      # wall parts side by side (a fuse panel) still sit in one wall line
+		if String(pc[1].get("type", "")) in MOUNTABLE:
+			_mount_pending[pc[0]] = true
 	for pc in pending:
 		_add_legend(pc[0], pc[1])
 	for kp in keypads:
@@ -181,6 +194,7 @@ func load_level(d: Dictionary) -> void:
 			"fov": deg_to_rad(float(cd.get("fov", 45.0))),
 			"ch": int(cd.get("ch", 0)), "angle": 0.0, "on": true, "sus": 0.0,
 		})
+	dev.finish()              # seeded fuse patterns, the guards' keycards
 	if gear:
 		gear.apply_heat(self)   # progression hook: Heat modifiers
 	reset()
@@ -312,6 +326,9 @@ func _add_legend(cell: Vector2i, info: Dictionary) -> void:
 		secrets[cell] = String(info.get("tell", "seam"))
 	if kind in MOUNTABLE:
 		_mount(cell, kind == "vent")
+	if Devices.is_kind(kind):
+		dev.add(cell, info, ch)
+		return
 	match kind:
 		"plate":
 			plates.append({"cell": cell, "ch": ch})
@@ -378,17 +395,24 @@ var _orphan_spokes: Array = []
 
 ## A prop set into a wall line (walls on both sides along one axis) becomes part of the
 ## wall: it blocks people and sight, and is used from the open side(s).
+var _mount_pending := {}       # legend cells of wall parts still to be mounted (load time)
+
+
+func _wallish(c: Vector2i) -> bool:
+	return tile_at(c) == WALL or _mount_pending.has(c)
+
+
 func _mount(cell: Vector2i, force: bool) -> void:
 	var sides: Array = []
-	var horiz := tile_at(cell + Vector2i(1, 0)) == WALL and tile_at(cell - Vector2i(1, 0)) == WALL
-	var vert := tile_at(cell + Vector2i(0, 1)) == WALL and tile_at(cell - Vector2i(0, 1)) == WALL
+	var horiz := _wallish(cell + Vector2i(1, 0)) and _wallish(cell - Vector2i(1, 0))
+	var vert := _wallish(cell + Vector2i(0, 1)) and _wallish(cell - Vector2i(0, 1))
 	if horiz:
 		for d in [Vector2i(0, -1), Vector2i(0, 1)]:
-			if tile_at(cell + d) != WALL:
+			if not _wallish(cell + d):
 				sides.append(d)
 	elif vert:
 		for d in [Vector2i(-1, 0), Vector2i(1, 0)]:
-			if tile_at(cell + d) != WALL:
+			if not _wallish(cell + d):
 				sides.append(d)
 	elif force:
 		for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
@@ -468,6 +492,7 @@ func reset() -> void:
 		it["thrower"] = null
 		it["got"] = -1
 		it["locked"] = it["safe"]
+	dev.reset()
 	if gear:
 		gear.reset(self)        # progression hook
 	_update_world([])
@@ -723,6 +748,9 @@ func interact(a: Actor) -> String:
 	for kp in keypads:
 		if _near(a, kp["cell"], 1.4):
 			return "keypad"        # digits come in through the DIGIT input bits
+	var dv := dev.interact(a)
+	if dv != "":
+		return dv
 	for v in vents:
 		var to_front: Vector2 = center(v["front"]) - a.position
 		if to_front.length() > 1.4 * TILE:
@@ -794,7 +822,7 @@ func _item_near(a: Actor) -> Variant:
 	var best = null
 	var best_d := 44.0
 	for it in items:
-		if it["gone"] or it["carrier"] != null or it["kind"] == "coin" or it["locked"]:
+		if it["gone"] or it["carrier"] != null or it["kind"] == "coin" or it["locked"] or int(it.get("guard", -1)) >= 0:
 			continue
 		var dd: float = a.position.distance_to(it["pos"])
 		if dd < best_d and _reach(a.position, it["pos"]):
@@ -900,6 +928,9 @@ func interact_info(a: Actor) -> Dictionary:
 	for kp in keypads:
 		if _near(a, kp["cell"], 1.4):
 			return {"verb": "use the keypad", "icon": "keypad", "pos": center(kp["cell"]), "cell": kp["cell"]}
+	var di := dev.info(a)
+	if not di.is_empty():
+		return di
 	for v in vents:
 		if (center(v["front"]) - a.position).length() > 1.4 * TILE:
 			continue
@@ -962,7 +993,7 @@ func coop_need(a: Actor, actors: Array) -> Vector2i:
 				if tick - int(other["last"]) <= int(other["window"]):
 					n += 1
 		return Vector2i(maxi(n, 1), total)
-	return Vector2i.ZERO
+	return dev.coop_need(a, actors)
 
 
 ## What pressing E would do right now (text). Mirrors interact().
@@ -1066,6 +1097,7 @@ func _update_world(actors: Array) -> void:
 					l["on"] = true
 		if l["on"]:
 			channels[l["ch"]] = true
+	dev.update(actors)
 	_update_coop(actors)
 	_update_talks(actors)
 	_update_crates(actors)
@@ -1252,6 +1284,7 @@ func hash_into(hv: int) -> int:
 	for k in variant:
 		parts.append(int(variant[k]) + 17)
 	parts.append(noises.size())
+	dev.hash_parts(parts)
 	if gear:
 		parts.append(gear.hash_state(self))   # progression hook: gadgets, wedges, charges
 	for p in parts:
@@ -1398,6 +1431,10 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 	for p in heard:
 		if (p as Vector2).distance_to(g["pos"]) <= g["hear"]:
 			_investigate(g, p)
+			return
+	for lure in dev.lures():   # a radio playing: he goes to switch it off
+		if (lure[0] as Vector2).distance_to(g["pos"]) <= float(lure[1]):
+			_investigate(g, lure[0])
 			return
 	for a in actors:
 		if a.sprinting and not a.cuffed and a.climb == 0 and not crawl.has(a.cell()) \
@@ -1567,6 +1604,8 @@ func _crate_near(a: Actor) -> Variant:
 func _update_item(it: Dictionary, actors: Array) -> void:
 	if it["gone"]:
 		return
+	if int(it.get("guard", -1)) >= 0:
+		return              # a keycard still on a guard's belt (Devices.update moves it with him)
 	if it["kind"] == "coin":
 		for a in actors:
 			if a.position.distance_to(it["pos"]) < 20.0:
@@ -1932,6 +1971,7 @@ func _draw_wires(t: float) -> void:
 		sources.append([b["cell"], b["ch"]])
 	for l in levers:
 		sources.append([l["cell"], l["ch"]])
+	sources.append_array(dev.sources())
 	var targets: Array = []
 	for dr in doors:
 		for ch in dr["chs"]:
@@ -2179,3 +2219,4 @@ func _draw_coop(t: float) -> void:
 		draw_circle(p, 9, Color(0.7, 0.18, 0.16) if not channels.get(dm["ch"], false) else _ch_color(dm["ch"]))
 		if dm["tripped"]:
 			draw_arc(p, 15, 0, TAU, 24, Color(Gfx.DANGER, 0.5 + 0.5 * sin(t * 10.0)), 2.0)
+	dev.draw_tablet(self, t)

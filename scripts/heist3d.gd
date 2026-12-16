@@ -962,12 +962,14 @@ func _build_objects() -> void:
 		_items.append({"it": it, "node": node})
 		if it["kind"] != "coin":
 			var itd: Dictionary = it
-			var label: String = {"key": "KEY  [E]", "loot": "LOOT  [E]", "gold": "GOLD BAR (heavy)  [E]", "gem": "DIAMOND  [E]"}.get(it["kind"], "[E]")
+			var label: String = {"key": "KEY  [E]", "loot": "LOOT  [E]", "gold": "GOLD BAR (heavy)  [E]", "gem": "DIAMOND  [E]",
+				"card": "KEYCARD  [E]"}.get(it["kind"], "[E]")
 			_hint(node, Vector3(0, 0.62, 0), Gfx.GOLD, func():
-				return label if itd["carrier"] == null and itd["fly"] <= 0.0 and not itd["locked"] else "")
+				return label if itd["carrier"] == null and itd["fly"] <= 0.0 and not itd["locked"] and int(itd.get("guard", -1)) < 0 else "")
 		if it["safe"]:
 			_safes.append(_make_safe(it))
 	_build_coop()
+	Devices3D.build(self, level)
 
 	for tc in level.terminals:
 		_make_terminal(tc)
@@ -1072,6 +1074,8 @@ func _make_item(kind: String) -> Node3D:
 			gem.rotation.z = 0.5
 			_add(Cute.sphere(0.06), _glow(Color(1, 1, 1), 4.0), spin, Vector3(0.05, 0.1, -0.1))
 			_light(root, Vector3.ZERO, Color(0.5, 0.9, 1.0), 1.0, 2.5)
+		"card":
+			Devices3D.make_card(self, spin, root)
 		"coin":
 			var coin := _add(Cute.cyl(0.18, 0.05), Cute.toon(Color(1.0, 0.8, 0.2), Color.WHITE, 0.0, 0.95), spin, Vector3.ZERO)
 			coin.rotation.x = PI / 2
@@ -1382,6 +1386,16 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			var cp := render_pos(carrier)
 			node.position = p3(cp, 0.62) + Vector3(carrier.facing.x, 0, carrier.facing.y) * 0.48
 			spin.rotation.y = yaw_of(carrier.facing)
+		elif int(it.get("guard", -1)) >= 0 and int(it["guard"]) < level.guards.size():
+			# a keycard clipped to the back of a guard's belt (Devices): it rides along with him
+			var gi := int(it["guard"])
+			var g: Dictionary = level.guards[gi]
+			var groot: Node3D = _guards[gi]["root"] if gi < _guards.size() else null
+			var gp: Vector3 = groot.position if groot != null else p3(g["pos"])
+			var gy: float = groot.rotation.y if groot != null else yaw_of(g["dir"])
+			var back := Vector3(sin(gy), 0, cos(gy))        # the model's +z is behind him
+			node.position = gp + back * (0.56 * Cute.GUARD_SCALE * 0.93 + 0.03) + Vector3(0, 0.6 * Cute.GUARD_SCALE, 0)
+			spin.rotation = Vector3(0, gy, 0)
 		else:
 			var flying: bool = it["fly"] > 0.0
 			var y := 0.5 + sin(_t * 2.5 + it["start"].x) * 0.08

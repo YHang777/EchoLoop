@@ -64,9 +64,9 @@ func _bot(_v) -> int:
 
 
 func _loops() -> Array:
-	# Level 3: lever, plates, the smart guard (the robber's sprint makes him investigate), safe,
-	# police, ping kinds
-	var l3_a1 := [V(2, 8), V(10, 8), V(10, 5), V(11, 3), {"use": 1}, V(11, 5), V(11, 13), V(14, 13), {"smoke": 1}]
+	# Level 3: tape loop, breaker (seeded fuses), plate, the smart guard (the robber's sprint
+	# makes him investigate), safe, police, ping kinds
+	var l3_a1: Array = L3_HACK + [{"smoke": 1}]
 	var l3_b1 := [V(2, 8), {"ping": "wait"}, V(11, 8), V(11, 13), {"ping": "danger"}, V(26, 13)]
 	# the robber: the tuned reference route (sneaks past the smart guard on his timetable, so
 	# the scripted run ends WON; an older hand-timed route got caught and ended FAILED)

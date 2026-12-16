@@ -187,6 +187,8 @@ static func links_of(lv: Level) -> Array:
 	for k in lv.keypads: sources.append([k["cell"], k["ch"]])
 	for wh in lv.wheels: sources.append([wh["cell"], wh["ch"]])
 	for dm in lv.deadmen: sources.append([dm["cell"], dm["ch"]])
+	if lv.dev != null:
+		sources.append_array(lv.dev.sources())
 	var targets: Array = []
 	for d in lv.doors:
 		for ch in d["chs"]:

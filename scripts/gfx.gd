@@ -213,6 +213,11 @@ static func draw_item(ci: CanvasItem, p: Vector2, kind: String, t: float) -> voi
 		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, 8), p + Vector2(8, -2), p + Vector2(4, -7), p + Vector2(-4, -7), p + Vector2(-8, -2)]),
 			Color(0.55, 0.9, 1.0))
 		return
+	if kind == "card":
+		ci.draw_rect(Rect2(p + Vector2(-8, -5), Vector2(16, 10)), Color(0.2, 0.55, 0.95))
+		ci.draw_rect(Rect2(p + Vector2(-8, -2), Vector2(16, 2.5)), Color(0.1, 0.12, 0.18))
+		ci.draw_rect(Rect2(p + Vector2(-6, 1.5), Vector2(4, 2.5)), GOLD)
+		return
 	if kind == "key":
 		var g := GOLD
 		ci.draw_circle(p + Vector2(-5, 0), 5.5, g.darkened(0.25))
