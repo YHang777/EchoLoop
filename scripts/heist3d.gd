@@ -1413,6 +1413,9 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		else:
 			var flying: bool = it["fly"] > 0.0
 			var y := 0.5 + sin(_t * 2.5 + it["start"].x) * 0.08
+			var riding: bool = not flying and level.dev != null and level.dev.belts.has(Level.cell_of(it["pos"]))
+			if riding:
+				y = 0.36      # on a mail belt: it sits on the slats and glides with them
 			if it["safe"] and it["pos"] == it["start"]:
 				node.visible = not it["locked"]     # inside the safe until it's cracked
 				y = 1.15 + sin(_t * 2.5) * 0.06
@@ -1427,7 +1430,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 				e["prev"] = e.get("cur", it["pos"])
 				e["cur"] = it["pos"]
 				e["tick"] = level.tick
-			var ip: Vector2 = (e["prev"] as Vector2).lerp(e["cur"], frac) if flying else it["pos"]
+			var ip: Vector2 = (e["prev"] as Vector2).lerp(e["cur"], frac) if flying or riding else it["pos"]
 			node.position = p3(ip, y)
 			spin.rotation.y += delta * (14.0 if flying else 2.0)
 

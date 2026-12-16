@@ -30,11 +30,11 @@ Every device:
 | 5 | Tape loop | Heist 3 | A long hold buys a window for someone else. |
 | 6 | Breaker | Heist 3 | One player reads, another acts, and the cut is short. |
 | 7 | Radio lure | test room, generator | Moving a guard on purpose. |
-| 8 | Mail conveyor | design only | Passing items through walls. |
-| 9 | Cryptex rings | design only | Combining partial info from several places. |
-| 10 | Scale floor | design only | Weight puzzles with bodies and loot. |
+| 8 | Mail belt | test room, generator (Pro+) | Passing items through walls; an echo can rob the vault for you. |
+| 9 | Cryptex rings | test room, generator (Pro+ vault) | Combining partial info from one spot with hands in several places. |
+| 10 | Floor scale | test room, generator (Pro+) | Your own echo has weight; loot crosses by air, not on foot. |
 
-Devices 1 to 7 are built. Devices 8 to 10 are designs for later.
+All ten are built.
 
 ## Generator spec
 
@@ -46,7 +46,8 @@ Devices 1 to 7 are built. Devices 8 to 10 are designs for later.
 ]
 ```
 
-* `kind`: one of `emitter mirror receiver twin reader tape fuse fusemap relay radio`.
+* `kind`: one of `emitter mirror receiver twin reader tape fuse fusemap relay radio belt cryptex
+  cryptex_sight scale`.
 * `cells`: one entry per part. Relay buttons get `order` 1, 2, 3 and so on from their
   position in this list, and fuses get their slot `k` the same way.
 * `ch`: the channel it drives. `links: [ch]` means the same. If you give a list, the
@@ -57,7 +58,7 @@ Devices 1 to 7 are built. Devices 8 to 10 are designs for later.
 `Devices.spec_to_legend(spec)` turns a spec into legend entries. The level loader calls
 it for each entry in `"devices"`.
 
-**Wall parts** (`emitter receiver twin reader tape fuse fusemap relay radio`) can be set
+**Wall parts** (`emitter receiver twin reader tape fuse fusemap relay radio cryptex cryptex_sight`) can be set
 into a straight wall line. You use them from the open side, and parts that sit next to
 each other (a fuse panel) still mount. On the floor they are a solid post. Mirrors always
 stand on the floor and are solid.
@@ -193,15 +194,56 @@ again switches it off.
 | Knobs | `range`, `play`, how far the guard has to walk. |
 | Solver | `go`, `use`, then wait for the guard's `G_LOOK`. |
 
-## Design only (not built)
+## 8. Mail belt: `belt`
 
-* **Mail conveyor.** A belt runs through a wall slot. Drop an item on it and the item comes
-  out on the other side after N s. It lets you get the key past a laser, and an echo can
-  feed it. Data: `{"kind": "conveyor", "cells": [in, out], "params": {"secs"}}`.
-* **Cryptex rings.** Three rings, each turned by E at its own wall. The answer is split over
-  several notes, like the keypad digits. Every echo's ring stays where it left it.
-* **Scale floor.** A plate that needs a given total weight: bodies are 1, a gold bar is 2.
-  It's satisfied with crates, loot and echoes standing on it.
+A conveyor of floor cells. Any loose item lying on a running belt cell (dropped with E, or
+thrown so it lands there) rides it at `speed` tiles/s to the last cell, the drop tray, and
+stops. Bodies don't ride. A belt cell on a wall tile is a **slot**: people and sight stop
+there, the belt goes through. Items on belts pass under lasers (a spec cell may share a cell
+with a laser). Thrown items still stop at walls: only the belt goes through.
+
+| | |
+|---|---|
+| Params | `speed` (default 3 tiles/s), `dir` (per cell; a spec derives it from the cell order), `end` (the tray; automatic in a spec), `slot` (force a legend cell into a wall), `ch` (optional: runs only while the channel is on). |
+| Placement | A path of orthogonal neighbours. Slots where it crosses walls. The tray somewhere the loader can't walk to quickly. |
+| Hands | One drop. Optional catcher at the tray. |
+| Echo | The echo drops the same item at the same tick, so it rides again. In a dealt job your echo can crack the safe and load the bag while you wait at the tray by the exit. |
+| Knobs | `speed`, length, where the tray is, a channel to start it. |
+| Solver | Loader `go` first cell, `use`. Catcher `go` tray, `wait` travel, `use`. |
+
+## 9. Cryptex rings: `cryptex` ×n + `cryptex_sight`
+
+Rings in one `group`, each in its own wall panel. E turns a ring one notch (of `notches`, 6).
+A ring springs back to rest (notch 0) `back` s after its last turn. The channel latches when
+every ring of the group shows its notch **at the same moment**. The notches come from the
+attempt seed (`Devices.ring_want`, never the rest notch). They show only at the sight glass,
+read up close and per player, like the fuse map. The ring and the glass use the same glyphs:
+a bar for rest, then 1 to 5 pips; pips under each panel say which ring it is.
+
+| | |
+|---|---|
+| Params | `group`, `ch`, `notches` (6), `back` (default 5 s). The sight takes `group`. |
+| Placement | Rings farther apart than one body walks in `back`. The glass out of sight of the rings, so someone reads and calls out. |
+| Hands | One per ring at one moment. Solo: rings in successive loops at the same loop time, with the notches remembered from the glass. |
+| Echo | The echo turns its ring at the same tick in every later loop, so you only have to match its time. Going one past means all the way round again. |
+| Knobs | Number of rings, `back`, distance, `notches`. |
+| Solver | Role per ring: `go`, `until T`, then `use` as many times as its notch. The generator's bots turn until the ring shows its notch. |
+
+## 10. Floor scale: `scale`
+
+A group of floor plates that weighs what is on it: a body is 2 (live or echo), a money bag
+or gold bar 2, a gem 1, a crate 4; loose items count too. Over `max` for longer than `grace`
+and it tips: the alarm (police on the way), red for the rest of the loop. With `ch` it is
+also a weight plate: the channel is on while `min` <= weight and it hasn't tipped.
+
+| | |
+|---|---|
+| Params | `group` (automatic in a spec), `max` (3: one body), `min` (0), `grace` (0.25 s), `alarm` (true), `ch`. |
+| Placement | Across a route loot must take. Narrower than a throw (6 tiles) to throw loot over; wider needs a catcher on a non-scale island. |
+| Hands | None, but only one body at a time. |
+| Echo | Echoes weigh. An echo crossing (or standing) when you step on tips it, so plan crossings around your own echoes. An echo can stand off the plates as the catcher. |
+| Knobs | `max`, width, `grace`, `min` / `ch` for a weight-plate door. |
+| Solver | `plan_for` with `from` and `dir`: `go from`, `throw dir`, `go` the landing cell, `use`. |
 
 ## Where they are in the heists
 
@@ -211,6 +253,9 @@ again switches it off.
 | 2 Over the Gap | 2-step relay chain → gate (2.5 s). Keycard in hold mode, from the dock guard → strongroom laser. | button b, plate q |
 | 3 Eyes Everywhere | Tape loop → gallery camera. Breaker with 3 fuses and a fuse map in the hall wall → vault laser (14 s cut). | lever s, plate q |
 | 4 Harbour Exchange | Tape loop → key-room camera, now present at every crew size. Cage keycard reader from the chatting wheel-room guard, AND-ed with the wheel, → vault door. | (new) |
+
+Devices 8 to 10 are dealt in generated jobs (docs/LEVELGEN.md) and have test rooms in
+`tests/devices_tests.gd`; the hand-made heists don't use them.
 
 Every heist is won by its reference plan at crew sizes 1 to 4 (`tests/run_tests.gd`), and
 `tests/playtest/slack.gd` measures the timing margins.

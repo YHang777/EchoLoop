@@ -150,6 +150,74 @@ func _shots() -> void:
 		var rn = game.heist.get_node_or_null("radio_10_8")
 		print("radio node: ", rn.global_position if rn else "none", " A at ", A.position, " cam ", game.local_view().cam.global_position)
 
+	# ---- 10. mail belt (test room): the key rides toward the wall slot; then out by the tray
+	if only == "" or "belt" in only.split(","):
+		var dt = load("res://tests/devices_tests.gd").new()
+		_room(dt.belt_room(), 2)
+		game.freeze_ticks = 0
+		lv = game.level
+		A = game.lives[0]
+		B = game.lives[1]
+		_place(A, Level.center(Vector2i(3, 5)))
+		_place(B, Level.center(Vector2i(12, 5)))
+		_ticks2(1, func(_i): return [N | Actor.INTERACT, N])
+		_place(A, Level.center(Vector2i(2, 3)))
+		_ticks2(1, func(_i): return [N | Actor.INTERACT, N])
+		_ticks2(40, func(_i): return [N, N])
+		_place(A, Level.center(Vector2i(2, 5)))
+		game.third_person = true
+		_stand(A, Vector2i(2, 5), Vector2(1, -0.35))
+		_look(-0.35, -0.35)
+		await _snap("dev_10_belt")
+		game.third_person = false
+		_ticks2(150, func(_i): return [N, N])
+		_place(B, Level.center(Vector2i(13, 4)))
+		game.third_person = true
+		_stand(A, Vector2i(9, 5), Vector2(1, -0.8))
+		_look(-0.55, -0.4)
+		await _snap("dev_10b_belt_tray")
+		game.third_person = false
+
+	# ---- 11. cryptex rings (test room): one ring turned, then the sight glass up close
+	if only == "" or "cryptex" in only.split(","):
+		var dt = load("res://tests/devices_tests.gd").new()
+		_room(dt.cryptex_room(), 1)
+		game.freeze_ticks = 0
+		lv = game.level
+		A = game.lives[0]
+		_place(A, Level.center(Vector2i(5, 1)))
+		for k in 2:
+			_ticks2(1, func(_i): return [N | Actor.INTERACT])
+			_ticks2(1, func(_i): return [N])
+		_ticks2(20, func(_i): return [N])
+		_stand(A, Vector2i(5, 2), Vector2(0.1, -1))
+		await _snap("dev_11_ring")
+		print("rings want: ", lv.dev.rings.map(func(r): return r["want"]))
+		_stand(A, Vector2i(16, 3), Vector2(1, 0))
+		_place(A, Level.center(Vector2i(16, 3)) + Vector2(-8, 0))
+		_look(0.0, 0.02)
+		_ticks2(3, func(_i): return [N])
+		await _snap("dev_11b_sight")
+
+	# ---- 12. floor scale (test room): one body is fine; then with the gold bar it tips
+	if only == "" or "scale" in only.split(","):
+		var dt = load("res://tests/devices_tests.gd").new()
+		_room(dt.scale_room(), 2)
+		game.freeze_ticks = 0
+		lv = game.level
+		A = game.lives[0]
+		B = game.lives[1]
+		_place(B, Level.center(Vector2i(7, 2)))
+		_ticks2(20, func(_i): return [N, N])
+		_stand(A, Vector2i(2, 3), Vector2(1, -0.6))
+		_look(-0.45, -0.12)
+		await _snap("dev_12_scale")
+		_place(A, Level.center(Vector2i(5, 3)))
+		_ticks2(40, func(_i): return [N, N])
+		_look(-0.9, -0.02)
+		await _snap("dev_12b_scale_tipped")
+		game.third_person = false
+
 	# ---- 9. the tablet after a scouting loop in H3: devices and their links
 	if only == "" or "tablet" in only.split(","):
 		game.set_players(2)

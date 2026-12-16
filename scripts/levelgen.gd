@@ -116,6 +116,7 @@ const GOAL := "Get the $ LOOT out through the green EXIT"
 ##   "solve"     solver hook: method name on LevelSolver, or [script path, static method]
 ##               called as hook(inst) -> Array of solver tasks (levelgen_solver.gd)
 static var _extra := {}
+const DEV_GEN := "res://scripts/devices_gen.gd"
 
 
 static func registry() -> Dictionary:
@@ -169,6 +170,18 @@ static func registry() -> Dictionary:
 			"place": "", "solve": "", "intel": ""},
 		"lockpick": {"role": "aid", "min_tier": 0, "weight": 0.0, "hands": 0, "needs": ["strongroom"],
 			"place": "", "solve": "", "intel": ""},
+		# cryptex rings, the strongroom floor scale and the mail chute (docs/DEVICES.md 8-10):
+		# hooks in scripts/devices_gen.gd. "odds" = pick weight next to the tier's own kinds;
+		# "chance" = dealt on top of the plan in that share of jobs (_place_extras)
+		"cryptex_vault": {"role": "vault", "min_tier": 1, "weight": 1.6, "hands": "rings", "odds": 0.7, "needs": ["wall_spot", "ante"],
+			"place": [DEV_GEN, "place_cryptex_vault"], "solve": [DEV_GEN, "solve_cryptex"],
+			"intel": "The vault door wears rings that won't sit still. Only one window knows how they should sit."},
+		"scale_floor": {"role": "threat", "min_tier": 1, "weight": 0.7, "hands": 0, "chance": 0.35, "excl": ["mail_chute"],
+			"needs": ["strongroom"], "place": [DEV_GEN, "place_scale_floor"], "solve": [DEV_GEN, "solve_scale"],
+			"intel": "The strongroom floor counts what walks on it."},
+		"mail_chute": {"role": "aid", "min_tier": 1, "weight": 0.4, "hands": 0, "chance": 0.3, "excl": ["scale_floor"],
+			"needs": ["strongroom", "corridor"], "place": [DEV_GEN, "place_mail_chute"], "solve": [DEV_GEN, "solve_chute"],
+			"intel": "The old mail belt still runs from the strongroom to the front desk."},
 	}
 	for k in _extra:
 		r[k] = _extra[k]
@@ -607,6 +620,7 @@ func _build(t: int, sd: int, n: int, attempt: int) -> Dictionary:
 		fail = "devices"
 		return {}
 	_place_threats()
+	_place_extras()
 	_place_loot()
 	_decorate()
 	var d := _emit()
@@ -796,14 +810,43 @@ func _zone_at_boundary(b: int) -> int:
 ## The tier's pick weights for a role, plus registered device kinds (docs/LEVELGEN.md) that
 ## are dealt from this tier on ("odds": their pick weight, default 0.8).
 func _offer(role: String, base: Dictionary) -> Dictionary:
-	if _extra.is_empty():
-		return base
 	var w := base.duplicate()
-	for k in _extra:
-		var sp: Dictionary = _extra[k]
+	var reg := registry()
+	var keys: Array = reg.keys()
+	keys.sort()
+	for k in keys:
+		var sp: Dictionary = reg[k]
+		if not (_extra.has(k) or (sp.has("odds") and not base.has(k))):
+			continue
 		if str(sp.get("role", "")) == role and int(sp.get("min_tier", 0)) <= tier:
 			w[k] = float(sp.get("odds", 0.8))
 	return w
+
+
+## Registry kinds dealt now and then on top of the plan ("chance" per job from "min_tier" on,
+## never next to a kind in "excl"): the strongroom floor scale, the mail chute.
+func _place_extras() -> void:
+	var reg := registry()
+	var keys: Array = reg.keys()
+	keys.sort()
+	for k in keys:
+		var sp: Dictionary = reg[k]
+		if not sp.has("chance") or int(sp.get("min_tier", 99)) > tier:
+			continue
+		if not chance(float(sp["chance"])):
+			continue
+		var clash := false
+		for dv in devices:
+			if str(dv["kind"]) in sp.get("excl", []):
+				clash = true
+		if clash:
+			continue
+		var inst = call_hook(sp["place"], self, [{"spec": sp}])
+		if inst is Dictionary and not (inst as Dictionary).is_empty():
+			inst["kind"] = k
+			inst["zone"] = gate_b.size()
+			devices.append(inst)
+			_intel(sp)
 
 
 func post_rooms(zone_before: int) -> Array:
@@ -848,6 +891,8 @@ func _place_devices() -> bool:
 			return hv
 		if str(hv) == "crew":
 			return need_wheel - 1
+		if str(hv) == "rings":       # cryptex vault: a body per ring (devices_gen.gd)
+			return 3 if tier >= 3 and not archive.is_empty() else 2
 		return 0
 	var all_kinds: Array = kinds + [vk]
 	var vars := 0
