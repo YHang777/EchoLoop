@@ -185,10 +185,16 @@ var guided := false             # assist setting: show the explicit floating lab
 var viewer: Actor = null        # the local player's actor (per-viewer info: codes on monitors / notes)
 var _special := {}
 var _fan_tick := -1
+var _fan_cache := {}        # cone key -> [tick, epoch, [verts, colours]] (see _update_fans)
+var _fan_shown: Array = []  # cone keys in the mesh right now
+var _fan_epoch := 0         # bumped on every build / loop reset: never reuse a cone across them
+var _sight_dirty := true
+var _sight_tick := -1
 # --- briefing fog (render only, per viewer: the sim never sees it)
 var fog_overview := false       # set by the game in the briefing: unscouted cells are a dark plateau
 var _fog_mi: MultiMeshInstance3D
 var _fog_v := -1
+var _fog_was_on := true
 var _fogables: Array = []       # [Node3D, Callable -> Vector2i cell]: hidden in the overview while unscouted
 
 const FOG_SHADER := """
@@ -378,8 +384,13 @@ func build(lv: Level) -> void:
 	_special.clear()
 	_conduits.clear(); _icon_mats.clear(); _door_lamps.clear(); _coop.clear(); _tells.clear(); _holds.clear()
 	_fan_tick = -1
+	_fan_cache.clear()
+	_fan_shown = []
+	_fan_epoch += 1
+	_sight_dirty = true
 	_fog_mi = null
 	_fog_v = -1
+	_fog_was_on = true
 	_warm = null
 	_fogables.clear()
 	for c in level.exit_cells: _special[c] = true
@@ -1374,7 +1385,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		if it["gone"]:
 			continue
 		var carrier = it["carrier"]
-		var spin: Node3D = node.get_node("spin")
+		var spin: Node3D = e.get("spin")
+		if spin == null:
+			spin = node.get_node("spin")
+			e["spin"] = spin
 		var lay: int = self_layers.get(carrier, 1) if carrier != null else 1
 		if e.get("layer", 1) != lay:
 			set_layers(node, lay)
@@ -1426,9 +1440,16 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		var sus: float = g.get("sus", 0.0)
 		var st: int = g.get("state", Level.G_PATROL)
 		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK]
-		Cute.animate_guard(n, delta, _t, level.alarm, maxf(sus, 0.6 if curious else 0.0))
-		_guard_pose(n, g, st, delta)
-		n["spot"].spot_range = float(g["range"]) * S * 1.3
+		var reach := float(g["range"]) * S * 1.3
+		# animated only while the guard or his flashlight's reach may be on screen (it
+		# catches up on the skipped time when he comes back into view)
+		var gdt: float = n.get("anim_dt", 0.0) + delta
+		if _on_screen(n["root"].position + Vector3(0, 1.0, 0), reach + 1.0) and _anim_due(n["root"].position, i):
+			Cute.animate_guard(n, minf(gdt, 0.25), _t, level.alarm, maxf(sus, 0.6 if curious else 0.0))
+			_guard_pose(n, g, st, minf(gdt, 0.25))
+			gdt = 0.0
+		n["anim_dt"] = gdt
+		n["spot"].spot_range = reach
 		n["spot"].spot_angle = rad_to_deg(float(g["fov"]) / 2.0)
 		n["spot"].light_color = Color(1, 0.3, 0.25) if level.alarm else Color(1.0, 0.93, 0.75).lerp(Color(1, 0.6, 0.3), maxf(sus, 0.35 if curious else 0.0))
 		_set_alert_sign(n["sign"], maxf(sus, 0.25 if curious else 0.0), level.alarm)
@@ -1518,6 +1539,9 @@ func _update_fog() -> void:
 		_fog_mi.multimesh = mm
 	if _fog_mi != null:
 		_fog_mi.visible = on
+	if not on and not _fog_was_on:
+		return      # already all restored after the overview
+	_fog_was_on = on
 	for f in _fogables:
 		var n: Node3D = f[0]
 		if not is_instance_valid(n):
@@ -1547,13 +1571,31 @@ func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
 var _frustums: Array = []
 
 
+var _cam_pos: Array = []    # positions of those cameras (animation level of detail)
+
+
 func _gather_frustums() -> void:
 	_frustums.clear()
+	_cam_pos.clear()
 	if game == null:
 		return
 	for v in game.views:
 		if v.active and v.cam != null and v.cam.is_inside_tree():
 			_frustums.append(v.cam.get_frustum())
+			_cam_pos.append(v.cam.global_position)
+
+
+## Animation level of detail: a body this far from every camera is a few pixels tall, so it
+## is animated every 2nd / 3rd frame (still >= 60 Hz at 180 fps; it catches up on the time
+## it skipped, so the motion is the same). Staggered by `salt` so they don't all land on one frame.
+func _anim_due(pos: Vector3, salt: int) -> bool:
+	if _cam_pos.is_empty():
+		return true
+	var d := 1e9
+	for cp: Vector3 in _cam_pos:
+		d = minf(d, cp.distance_squared_to(pos))
+	var every := 1 if d < 14.0 * 14.0 else (2 if d < 26.0 * 26.0 else 3)
+	return every == 1 or (Engine.get_process_frames() + salt) % every == 0
 
 
 ## True when a sphere (world position, radius in m) may be seen by any active camera.
@@ -1584,7 +1626,6 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			_chars[id] = _make_character(a)
 		var c: Dictionary = _chars[id]
 		var node: Node3D = c["root"]
-		node.visible = not hide_all_actors
 		var lay: int = self_layers.get(a, 1)
 		if c.get("layer", 1) != lay:
 			set_layers(node, lay)
@@ -1597,31 +1638,43 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
 		var fade := _crew_fade(a, node.position) if playing else 1.0
 		_apply_fade(c, fade)
-		node.visible = node.visible and fade > 0.01
+		var vis := not hide_all_actors and fade > 0.01
+		if node.visible != vis:        # (a visibility change walks ~30 child meshes: only on change)
+			node.visible = vis
 		_hold_ring(a, node)
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
 		# the bounce / blink animation only for bodies a camera can see (it is ~30 node
 		# writes each); off-screen ones catch up on the time they missed when they return
 		var adt: float = c.get("anim_dt", 0.0) + delta
-		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2):
+		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2) and _anim_due(node.position, id % 7):
 			Cute.animate_thief(c, minf(adt, 0.25), _t, a.walking and playing, a.alert or a.cuffed, loot,
 				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
 			adt = 0.0
 		c["anim_dt"] = adt
-		c["alert"].visible = a.alert or a.cuffed
-		c["alert"].text = "HELP" if a.cuffed else "!"
-		c["alert"].font_size = 40 if a.cuffed else 80
-		c["alert"].position.y = 1.6 if a.cuffed else 1.8
+		var alert_s := (2 if a.cuffed else 0) + (1 if a.alert else 0)
+		if c.get("alert_sig", -1) != alert_s:
+			c["alert_sig"] = alert_s
+			var al: Label3D = c["alert"]
+			al.visible = a.alert or a.cuffed
+			al.text = "HELP" if a.cuffed else "!"
+			al.font_size = 40 if a.cuffed else 80
+			al.position.y = 1.6 if a.cuffed else 1.8
 		if a.cuffed and not c.has("cuffs"):
 			var cuffs := _add(Cute.torus(0.045, 0.075), Cute.pbr(Color(0.75, 0.77, 0.8), 0.25, 1.0), c["pivot"], Vector3(0, 0.5, 0.4))
 			cuffs.rotation.x = PI / 2
 			c["cuffs"] = cuffs
 		if c.has("cuffs"):
 			c["cuffs"].visible = a.cuffed
-		c["tag"].visible = false
+		c["tag_on"] = false
 		if a.is_ghost and node.visible and c["fade"] > 0.5:
 			tagged.append(c)
 	_update_tags(tagged, playing and not eyes.is_empty())
+	for id in _chars:
+		var c: Dictionary = _chars[id]
+		var tl: Label3D = c["tag"]
+		var on: bool = c.get("tag_on", false)
+		if tl.visible != on:
+			tl.visible = on
 	for id in _chars.keys():
 		if not alive.has(id):
 			_chars[id]["root"].queue_free()
@@ -1669,63 +1722,62 @@ func _update_tags(tagged: Array, in_view: bool) -> void:
 				parts.append("%s ×%d" % [p, counts[p]] if counts[p] > 1 else tags.filter(func(t): return t.begins_with(p))[0])
 			text = "  ".join(parts)
 		var l: Label3D = lead["tag"]
-		l.text = text
+		if l.text != text:
+			l.text = text
 		var k := 1.0 - smoothstep(TAG_FADE.x, TAG_FADE.y, lp.distance_to(view_pos)) if in_view else 1.0
-		l.modulate.a = k
-		l.outline_modulate.a = 0.8 * k
-		l.visible = k > 0.02
+		k = snappedf(k, 0.02)
+		if l.modulate.a != k:
+			l.modulate.a = k
+			l.outline_modulate.a = 0.8 * k
+		lead["tag_on"] = k > 0.02
 
 
 func _update_fans() -> void:
-	if level.tick == _fan_tick:
-		return      # the cones only change when the simulation steps
+	# Each cone is rebuilt at most once per sim tick, and only while a camera can see it
+	# (the big dealt maps have up to ~10 cones, mostly off-screen in first person: they
+	# used to cost 1.5-2.5 ms on every sim tick). Off-screen cones are left out of the
+	# mesh and rebuilt from the current tick the moment they come into view.
 	_fan_tick = level.tick
-	_fan_mesh.clear_surfaces()
-	var cones: Array = []
+	var keys: Array = []
+	var changed := false
+	var gi := 0
 	for g in level.guards:
-		var sus: float = g.get("sus", 0.0)
-		cones.append([g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
-			Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15])
-	for c in level.cams:
-		if c["on"]:
-			cones.append([c["pos"], c["angle"], c["fov"], c["range"],
-				Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, c.get("sus", 0.0)), 0.18])
-	if cones.is_empty():
+		keys.append(gi)
+		gi += 1
+	for ci in level.cams.size():
+		if level.cams[ci]["on"]:
+			keys.append(-1 - ci)
+	var shown: Array = []
+	for k: int in keys:
+		var cone := _cone_params(k)
+		var eye: Vector2 = cone[0]
+		if not _on_screen(p3(eye), float(cone[3]) * S + 0.5):
+			continue
+		shown.append(k)
+		var e: Array = _fan_cache.get(k, [])
+		if e.is_empty() or e[0] != _fan_tick or e[1] != _fan_epoch:
+			_fan_cache[k] = [_fan_tick, _fan_epoch, _cone_verts(cone)]
+			changed = true
+	if not changed and shown == _fan_shown:
 		return
-	# Same rays as Level._ray_len (6 px steps until a sight-blocking cell), but against a
-	# per-tick cache of blocks_sight and written into packed arrays: this used to be
-	# ~3 ms on every simulation tick on the big maps (a visible hitch every 2-3 frames).
-	var n_cells := level.w * level.h
-	if _sight.size() != n_cells:
-		_sight.resize(n_cells)
-	_sight.fill(0)
-	const N := 24
-	var nv := cones.size() * N * 3
+	_fan_shown = shown
+	_fan_mesh.clear_surfaces()
+	if shown.is_empty():
+		return
+	var nv := 0
+	for k in shown:
+		nv += (_fan_cache[k][2][0] as PackedVector3Array).size()
 	if _fan_v.size() != nv:
 		_fan_v.resize(nv)
 		_fan_c.resize(nv)
 	var vi := 0
-	for cone in cones:
-		var eye: Vector2 = cone[0]
-		var ang: float = cone[1]
-		var fov: float = cone[2]
-		var rng: float = cone[3]
-		var col := Color(cone[4], cone[5])
-		var col_far := Color(col, col.a * 0.3)
-		var e3 := p3(eye, 0.03)
-		var a0 := ang - fov / 2.0
-		var prev := p3(eye + Vector2.from_angle(a0) * _ray_len(eye, a0, rng), 0.03)
-		for i in range(1, N + 1):
-			var a := a0 + fov * i / N
-			var p := p3(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng), 0.03)
-			_fan_v[vi] = e3
-			_fan_c[vi] = col
-			_fan_v[vi + 1] = prev
-			_fan_c[vi + 1] = col_far
-			_fan_v[vi + 2] = p
-			_fan_c[vi + 2] = col_far
-			vi += 3
-			prev = p
+	for k in shown:
+		var vs: PackedVector3Array = _fan_cache[k][2][0]
+		var cs: PackedColorArray = _fan_cache[k][2][1]
+		for i in vs.size():
+			_fan_v[vi] = vs[i]
+			_fan_c[vi] = cs[i]
+			vi += 1
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _fan_v
@@ -1734,25 +1786,128 @@ func _update_fans() -> void:
 	_fan_mesh.surface_set_material(0, _fan_mat)
 
 
+## [eye, angle, fov, range, colour, alpha] of a cone: k >= 0 guard k, k < 0 camera -1 - k.
+func _cone_params(k: int) -> Array:
+	if k >= 0:
+		var g: Dictionary = level.guards[k]
+		var sus: float = g.get("sus", 0.0)
+		return [g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
+			Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15]
+	var c: Dictionary = level.cams[-1 - k]
+	return [c["pos"], c["angle"], c["fov"], c["range"], Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, c.get("sus", 0.0)), 0.18]
+
+
+## One cone's triangles. Same rays as Level._ray_len (6 px steps until a sight-blocking
+## cell), against a per-tick cache of blocks_sight.
+func _cone_verts(cone: Array) -> Array:
+	_sight_fresh()
+	const N := 24
+	var vs := PackedVector3Array()
+	var cs := PackedColorArray()
+	vs.resize(N * 3)
+	cs.resize(N * 3)
+	var eye: Vector2 = cone[0]
+	var ang: float = cone[1]
+	var fov: float = cone[2]
+	var rng: float = cone[3]
+	var col := Color(cone[4], cone[5])
+	var col_far := Color(col, col.a * 0.3)
+	var e3 := p3(eye, 0.03)
+	var a0 := ang - fov / 2.0
+	var prev := p3(eye + Vector2.from_angle(a0) * _ray_len(eye, a0, rng), 0.03)
+	var vi := 0
+	for i in range(1, N + 1):
+		var a := a0 + fov * i / N
+		var p := p3(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng), 0.03)
+		vs[vi] = e3
+		cs[vi] = col
+		vs[vi + 1] = prev
+		cs[vi + 1] = col_far
+		vs[vi + 2] = p
+		cs[vi + 2] = col_far
+		vi += 3
+		prev = p
+	return [vs, cs]
+
+
 ## Level._ray_len with blocks_sight cached per tick (visual only: the 3D vision cones).
+## Same answer (the first 6 px sample inside a sight-blocking cell, or the range), but it
+## walks the ray cell by cell (a grid DDA) instead of sample by sample: ~5x fewer steps.
 func _ray_len(eye: Vector2, ang: float, rng: float) -> float:
+	const T := float(Level.TILE)
+	const STEP := 6.0
 	var dir := Vector2.from_angle(ang)
 	var w := level.w
 	var h := level.h
+	var last := ceilf(rng / STEP) * STEP        # the last sample Level._ray_len takes
+	var cx := floori(eye.x / T)
+	var cy := floori(eye.y / T)
+	var sx := 1 if dir.x > 0.0 else -1
+	var sy := 1 if dir.y > 0.0 else -1
+	var tmx := INF
+	var tdx := INF
+	if absf(dir.x) > 1e-9:
+		tmx = ((cx + (1 if sx > 0 else 0)) * T - eye.x) / dir.x
+		tdx = T / absf(dir.x)
+	var tmy := INF
+	var tdy := INF
+	if absf(dir.y) > 1e-9:
+		tmy = ((cy + (1 if sy > 0 else 0)) * T - eye.y) / dir.y
+		tdy = T / absf(dir.y)
+	var t_in := 0.0
+	while t_in <= last:
+		var t_out := minf(tmx, tmy)
+		var smp := maxf(STEP, ceilf(t_in / STEP) * STEP)     # first sample in this cell
+		if smp < t_out and smp <= last:
+			if cx < 0 or cy < 0 or cx >= w or cy >= h:
+				return smp
+			var i := cy * w + cx
+			var b := _sight[i]
+			if b == 0:
+				b = 2 if level.blocks_sight(Vector2i(cx, cy)) else 1
+				_sight[i] = b
+			if b == 2:
+				return smp
+		elif cx < 0 or cy < 0 or cx >= w or cy >= h:
+			if smp <= last:
+				return smp       # off the map: every later sample is too
+			break
+		t_in = t_out
+		if tmx < tmy:
+			tmx += tdx
+			cx += sx
+		else:
+			tmy += tdy
+			cy += sy
+	return rng
+
+
+## The per-tick blocks_sight cache, emptied when the sim stepped (or the level / loop changed).
+func _sight_fresh() -> void:
+	if level.tick != _sight_tick:
+		_sight_tick = level.tick
+		_sight_dirty = true
+	if _sight_dirty:
+		_sight_dirty = false
+		var n_cells := level.w * level.h
+		if _sight.size() != n_cells:
+			_sight.resize(n_cells)
+		_sight.fill(0)
+
+
+## Level._ray_len for the tablet's 2D cones (Level.ray_override): same answer, cached.
+func sight_ray(eye: Vector2, ang: float, rng: float) -> float:
+	_sight_fresh()
+	return _ray_len(eye, ang, rng)
+
+
+## The original sample-by-sample march (kept for the equivalence test).
+func _ray_len_ref(eye: Vector2, ang: float, rng: float) -> float:
+	var dir := Vector2.from_angle(ang)
 	var d := 0.0
 	while d < rng:
 		d += 6.0
-		var q := eye + dir * d
-		var cx := floori(q.x / Level.TILE)
-		var cy := floori(q.y / Level.TILE)
-		if cx < 0 or cy < 0 or cx >= w or cy >= h:
-			return d
-		var i := cy * w + cx
-		var b := _sight[i]
-		if b == 0:
-			b = 2 if level.blocks_sight(Vector2i(cx, cy)) else 1
-			_sight[i] = b
-		if b == 2:
+		if level.blocks_sight(Level.cell_of(eye + dir * d)):
 			return d
 	return rng
 
@@ -1798,6 +1953,8 @@ func _update_pings(pings: Array) -> void:
 
 
 func rebuild_paths(recordings: Array) -> void:
+	_fan_epoch += 1      # (called on every loop reset: the cones start over)
+	_sight_dirty = true
 	for c in _paths_root.get_children():
 		c.free()
 	var counts := {"A": 0, "B": 0, "C": 0, "D": 0}

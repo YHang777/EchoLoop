@@ -32,6 +32,7 @@ var persist_save := true      # false for tests, bots and `-- --no-save`: never 
 var levels: Array = []
 var level_index := 0              # job id: 0-3 hand-made heists, LevelGen.JOB0 + tier = a dealt job
 var deal_solves := true           # host: prove every dealt job with the solver bot (tests may skip it)
+var curtain: LoadCurtain = null   # see scripts/load_curtain.gd
 var dealing := ""                 # shown while the host proves a fresh job (worker thread)
 var _deal_task := -1
 var _deal_job := 0
@@ -173,6 +174,9 @@ func _ready() -> void:
 	prog.load_from(_save)
 	add_child(prog)
 	load_level(0)
+	if not test_mode:
+		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
+		add_child(curtain)
 	if not test_mode:
 		state = State.TITLE
 		_parse_net_args()
@@ -619,6 +623,8 @@ func par() -> int:
 
 ## Starts an attempt. The crew size is locked here (level.crew_size) unless given.
 func load_level(i: int, crew := 0) -> void:
+	if curtain != null:
+		curtain.cover()            # (client-side: the build's hitch happens behind it)
 	if prog and level:
 		prog.settle(self)          # progression hook: close the previous attempt (bust / walked away)
 	level_index = clampi(i, 0, maxi(levels.size(), LevelGen.JOB0 + LevelGen.TIER_COUNT) - 1)
@@ -640,6 +646,7 @@ func load_level(i: int, crew := 0) -> void:
 	prog.apply_intel(fog)   # progression hook: bought intel (visual only, this PC's tablet)
 	_fit_tablet()
 	heist.build(level)
+	level.ray_override = heist.sight_ray     # the tablet's cones: cached rays (visual only)
 	overlay = Node2D.new()
 	level.add_child(overlay)
 	overlay.draw.connect(_draw_overlay)
