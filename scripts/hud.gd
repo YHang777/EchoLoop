@@ -567,6 +567,10 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 		"mirror": # a slanted pane with a bent ray
 			ci.draw_line(p + Vector2(-6, 6), p + Vector2(6, -6), col, 2.2)
 			ci.draw_polyline(PackedVector2Array([p + Vector2(-8, 0), p + Vector2(0, 0), p + Vector2(0, -8)]), Color(col, 0.6), 1.2)
+		"ring":   # a dial ring with a notch mark
+			ci.draw_arc(p, 6.5, 0, TAU, 18, col, 1.6)
+			ci.draw_arc(p, 3.0, 0, TAU, 10, Color(col, 0.6), 1.2)
+			ci.draw_line(p + Vector2(0, -9), p + Vector2(0, -5), col, 2.0)
 		"tape":   # two reels
 			ci.draw_arc(p + Vector2(-4, 0), 3.4, 0, TAU, 12, col, 1.5)
 			ci.draw_arc(p + Vector2(4, 0), 3.4, 0, TAU, 12, col, 1.5)
