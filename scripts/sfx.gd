@@ -233,6 +233,21 @@ func _build() -> void:
 	_streams["radio_on"] = _wav(b)        # static, then a bright little jingle
 	b = _buf(0.3); _noise(b, 0, 0.12, 0.25, 0.1, 0.3, 1.0); _note(b, 0.1, 0.15, 900, 300, "sine", 0.12, 0.005, 1.5)
 	_streams["radio_off"] = _wav(b)
+	b = _buf(0.16); _noise(b, 0, 0.03, 0.45, 0.9, 0.9, 3.0); _note(b, 0.0, 0.12, 1046, 1046, "tri", 0.16, 0.002, 2.5)
+	_note(b, 0.0, 0.08, 2093, 2093, "sine", 0.05, 0.002, 3.0)
+	_streams["ring"] = _wav(b)            # a brass ring clicks round one notch
+	b = _buf(0.5)
+	for i in 5:
+		_note(b, i * 0.07, 0.06, 900 - i * 90, 880 - i * 90, "tri", 0.1, 0.002, 2.5)
+	_streams["ring_back"] = _wav(b)       # the spring ratchets it back to rest
+	b = _buf(0.5); _noise(b, 0, 0.08, 0.35, 0.4, 0.2, 2.0); _note(b, 0.08, 0.35, 1568, 1568, "sine", 0.14, 0.004, 1.6)
+	_note(b, 0.08, 0.3, 2349, 2349, "sine", 0.05, 0.004, 2.0)
+	_streams["chute"] = _wav(b)           # something lands in the tray: a soft thump and a bell
+	b = _buf(0.45); _note(b, 0, 0.42, 95, 80, "saw", 0.12, 0.05, 0.6); _noise(b, 0, 0.4, 0.08, 0.05, 0.08, 0.8)
+	_streams["scale_creak"] = _wav(b)     # the plates groan under too much weight
+	b = _buf(0.9); _noise(b, 0, 0.06, 0.6, 0.9, 0.6, 2.0); _note(b, 0.02, 0.5, 220, 110, "square", 0.14, 0.003, 1.2)
+	_note(b, 0.1, 0.7, 1400, 1380, "sine", 0.1, 0.002, 0.7)
+	_streams["scale_tip"] = _wav(b)       # the needle slams over: a clank and a bell
 	_build_music()
 
 
