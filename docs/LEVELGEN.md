@@ -126,12 +126,16 @@ thread on the host).
 | `relay_door` | Relay chain, 2 switches (3 from Mastermind), gap 1.8 / 1.5 / 1.3 s, latches a spine door | Pro | `Devices.plan_for` roles: one body per switch at T0 + 0.6 gap i. T0 comes from the second pass, so echoes from earlier loops take the early presses. |
 | `breaker_laser` | Breaker: 3 fuses (4 at Legend) in the spine wall, fuse map in an earlier room, laser gate, 11 / 10 / 9 s cut | Mastermind | Whoever reaches the live beams flips the fuses from `Devices.plan_for("fuse")`. One flipper at a time, and never over an echo. |
 | `tape_loop` | Tape terminal that blinds the first spine camera (half the time instead of the lever) | Pro | Optional for the crew. The bots sneak past the camera instead. |
+| `cryptex_vault` | Cryptex rings on the vault door: one in the security office, one in the store (a third in the archive at Legend), back 6 / 5.5 / 5 / 4.5 s, sight glass in the antechamber | Pro (vault pick, odds 0.7) | One `press` body per ring in a sync group, like the relay; each bot turns its ring until it shows the seeded notch (`ring` step). Hands = rings. |
+| `scale_floor` | The strongroom's west strip (2 columns, wall to wall) is a floor scale, limit one body | Pro (35 % of jobs) | Robber steps after the grab (`after`): `go` the throw spot, `throw` west out of the vault door, `fetch` the bag. |
+| `mail_chute` | A belt from the strongroom along the spine's bottom row (slots through every wall) to a tray by the exit | Pro (30 %, never with the scale) | Robber drops the bag on the intake, walks out, `fetch`es it from the tray. |
 | `twin_scanner` | Twin palm scanner: 2 panels in rooms before the gate, 9+ tiles apart, window 0.9 / 0.75 / 0.6 s, latches a spine door | Pro | `Devices.plan_for` roles with `same_player`: the solver's `_fit` puts both bodies in ONE seat's lane in two different loops; T comes from the second pass. Bodies for later zones go no earlier than the loop that completes the pair. |
 | `keycard_reader` | Keycard pickpocket: a guard posted at a bank of screens in a room before the gate (his back to the room, smart from Mastermind), reader in the spine wall by the gate; the swipe latches the door for the loop. Card valid 22 / 18 / 15 s, lift 0.6 / 0.8 / 1.0 s | Pro | `plan_for` reader role: `lift` (the bot walks to the cell behind him and holds E until the card is in hand), `go` the reader, `use`. One body, early; its echo repeats the lift every loop. |
 | `mirror_relay` | Mirror relay: emitter in a side wall, beam along a doorless wall of a side room, spring mirror that turns it into a receiver in that wall; the receiver opens the gate. Nobody else works in that room | Mastermind | `plan_for` mirror role: hold E at the generator's off-beam stand cell (`"stands"`), facing the mirror, for the whole loop. |
 | `radio_lure` | Radio within 3.5-6.5 tiles of a smart patrol's line, away from every other button | Mastermind (aid, odds 0.5 / 0.8) | Optional: the bots don't need it (like the tape loop). |
 
-Dealing: those four use the registry's per-tier `"odds"` list (`[casing, pro, mastermind,
+
+Dealing: the last four use the registry's per-tier `"odds"` list (`[casing, pro, mastermind,
 legend]`) via `_offer`, so no tier table edits are needed to tune them. Aids with `"odds"`
 and a `"place"` hook are placed after the guards (`_place_threats`).
 
@@ -162,6 +166,10 @@ LevelGen.register("pulley_gate", {
   and retry. The generator adds `"kind"` and `"zone"`; add whatever the solver needs (cells,
   channels). Put every cell a body must hold into `posts` (or `protect`) so the sight checks
   keep it unwatched.
+- Kinds with `"odds"` join the tier's pick list for their role from `min_tier` on; kinds with
+  `"chance"` (and `"excl"`) are dealt on top of the plan by `_place_extras()`. A hook can return
+  `"specs"` (levels.gd `"devices"` specs); `Level` loads them from `gen.devices`. A robber task
+  with `"after": true` and a `"plan"` runs once the loot is in hand.
 - `solve` returns tasks: `{"t": "post", "cell", "zone", "hold"?, "face"?, "group"?}` for a body
   that stays; `{"t": "rob", "step": "sync"|"spin"|"talk", ...}` for the robber's final-loop steps;
   `{"t": "sync", "cell", "group"}` for a one-moment helper. A new kind of action needs a bot

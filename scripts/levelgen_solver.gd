@@ -367,12 +367,18 @@ func _body_plan(t: Dictionary) -> Array:
 			p.append({"sync": t["group"]})
 		"press":
 			p.append({"sync": t["group"], "offset": int(t.get("offset", 0))})
+			if t.has("ring"):
+				p.append({"ring": t["ring"]})     # a cryptex ring: keep turning to its notch
 	return p
 
 
 func _robber_plan(steps: Array) -> Array:
 	var p: Array = [{"sneak": true}]
+	var after: Array = []        # device steps once the loot is in hand (scale, mail belt)
 	for s in steps:
+		if s.get("after", false):
+			after += s.get("plan", [])
+			continue
 		match str(s["step"]):
 			"sync":
 				p += [{"go": s["cell"]}, {"sync": s["group"]}]
@@ -380,7 +386,9 @@ func _robber_plan(steps: Array) -> Array:
 				p += [{"go": s["cell"]}, {"hold": true}, {"until_latched": s["ch"]}, {"hold": false}]
 			"talk":
 				p += [{"go": s["cell"]}, {"arrive": s["group"]}, {"until_talk": 1}]
-	p += [{"loot": 1}, {"wait": crack_wait}, {"crack": 1}, {"use": 1}, {"exit": 1}]
+	p += [{"loot": 1}, {"wait": crack_wait}, {"crack": 1}, {"use": 1}]
+	p += after
+	p += [{"exit": 1}]
 	return p
 
 
@@ -742,6 +750,19 @@ func _step(st: Dictionary, a: Actor) -> int:
 			_route(st, a, behind)
 			return _follow(st, a) if st.has("path") else idle
 		return idle | Actor.USE_HELD
+	if s.has("throw"):
+		st["step"] += 1
+		return Actor.encode(0, 0, Actor.yaw_to_q(Vector2(s["throw"]).angle()), false, true, false)
+	if s.has("fetch"):
+		return _fetch(st, a, s)
+	if s.has("ring"):
+		# a cryptex ring: one turn a frame until it shows this attempt's notch
+		for r in lv.dev.rings:
+			if r["cell"] == s["ring"]:
+				if int(r["pos"]) != int(r["want"]) and not lv.dev.cryptexes[r["group"]]["done"]:
+					return Actor.encode(0, 0, 0, true, false, false)
+		st["step"] += 1
+		return _step(st, a)
 	if s.has("until_latched"):
 		if lv.latched.has(int(s["until_latched"])):
 			st["step"] += 1
@@ -790,6 +811,27 @@ func _step(st: Dictionary, a: Actor) -> int:
 		return idle
 	st["step"] += 1
 	return idle
+
+
+## Pick the loot back up wherever it came down (a throw over a floor scale) or, with a
+## cell, once it has ridden a mail belt into that tray.
+func _fetch(st: Dictionary, a: Actor, s: Dictionary) -> int:
+	var idle := Actor.encode(0, 0, 0, false, false, false)
+	var loot: Dictionary = lv.items.filter(func(it): return it["kind"] == "loot")[0]
+	if loot["carrier"] == a:
+		st["step"] += 1
+		st.erase("fetch_t")
+		return _step(st, a)
+	var to: Vector2i = s["fetch"] if s["fetch"] is Vector2i else Level.cell_of(loot["pos"])
+	if a.cell() != to and a.position.distance_to(loot["pos"]) > 30.0:
+		if int(st.get("fetch_t", -999)) == tick:
+			return idle
+		st["fetch_t"] = tick
+		_route(st, a, to)
+		return _follow(st, a) if st.has("path") else idle
+	if float(loot["fly"]) > 0.0 or loot["carrier"] != null or a.position.distance_to(loot["pos"]) > 30.0:
+		return idle            # still in the air, still on the belt (or someone else has it)
+	return Actor.encode(0, 0, 0, true, false, false)
 
 
 ## Someone is waiting for a set tick (a dual-key moment, the crack wait): not a stall.

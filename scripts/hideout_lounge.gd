@@ -151,13 +151,14 @@ func _contract_name(i: int) -> String:
 
 func _row_bg(r: Rect2, on: bool, accent := Gfx.GOLD) -> void:
 	if on:
-		Gfx.rrect(ui, r, Color(1, 1, 1, 0.06), 5)
-		ui.draw_rect(Rect2(r.position, Vector2(2, r.size.y)), accent)
+		Ui.row_select(ui, r, 1.0, accent)
 
 
 func _switch(c: Vector2, on: bool, col := Gfx.GOLD) -> void:
 	var tog := Rect2(c - Vector2(17, 9), Vector2(34, 18))
-	Gfx.rrect(ui, tog, Color(col, 0.85) if on else Color(1, 1, 1, 0.12), 9)
+	if on:
+		Ui.glow(ui, tog, 9, Color(col, 0.3), 8.0)
+	Ui.rrect(ui, tog, Color(col, 0.9) if on else Color(1, 1, 1, 0.12), 9, Color(1, 1, 1, 0.08), 1)
 	ui.draw_circle(Vector2(tog.end.x - 9 if on else tog.position.x + 9, c.y), 6.5, Color.WHITE if on else Gfx.TEXT_DIM)
 
 
@@ -388,10 +389,7 @@ func draw_crew(es: Array) -> void:
 		var has: bool = prog.perks.has(id)
 		var lock: String = prog.lock_reason(id)
 		var why: String = prog.perk_reason(id)
-		Gfx.rrect(ui, r, Color(0.06, 0.065, 0.078, 0.95) if on else Color(0.05, 0.055, 0.066, 0.9), 6,
-			Color(Gfx.GOLD, 0.85) if on else (Color(Gfx.GOLD, 0.35) if has else Color(1, 1, 1, 0.07)), 1)
-		if on:
-			ui.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
+		r = ui.card(r, on, Gfx.GOLD, ["perk", i], false, has)
 		var ic := r.position + Vector2(52, 62)
 		Gfx.rrect(ui, Rect2(ic - Vector2(34, 34), Vector2(68, 68)), Color(Gfx.GOLD, 0.16 if has else 0.05), 34)
 		if has:
@@ -444,7 +442,7 @@ func draw_wardrobe(es: Array) -> void:
 	var pcol: Color = Gfx.PLAYER[me]
 	# preview panel
 	_ensure_preview()
-	Gfx.rrect(ui, PREVIEW, Color(0.045, 0.05, 0.062, 0.95), 8, Color(1, 1, 1, 0.07), 1)
+	Ui.panel(ui, PREVIEW, 1, 1.0, Color(0, 0, 0, 0), Ui.R_LG)
 	# warm lamp glow behind the figure
 	var gc := PREVIEW.get_center() + Vector2(0, -20)
 	for i in 6:
@@ -515,10 +513,7 @@ func draw_wardrobe(es: Array) -> void:
 		var on: bool = ui.sel[ui.tab] == idx
 		var owned: bool = prog.owns_cosmetic(id)
 		var worn: bool = prog.is_equipped(id)
-		Gfx.rrect(ui, r, Color(0.065, 0.07, 0.085, 0.96) if on else Color(0.05, 0.055, 0.066, 0.9), 7,
-			Color(Gfx.GOLD, 0.9) if on else (Color(Gfx.GOLD, 0.4) if worn else Color(1, 1, 1, 0.07)), 1.5 if on else 1.0)
-		if on:
-			ui.draw_rect(Rect2(r.position + Vector2(8, 0), Vector2(r.size.x - 16, 2)), Gfx.GOLD)
+		r = ui.card(r, on, Gfx.GOLD, ["look", idx], false, worn)
 		_swatch(r.position + Vector2(30, 34), 17, it, pcol)
 		var name: String = it["name"]
 		var fs := 12
