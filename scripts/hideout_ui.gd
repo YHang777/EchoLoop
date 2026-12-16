@@ -568,7 +568,7 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 		Ui.eyebrow(self, Vector2(x, y), row[0], Color(Gfx.TEXT_DIM, 0.8), 9)
 		draw_string(Gfx.font(), Vector2(x, y + 16), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 12, Gfx.TEXT)
 		y += 34
-	draw_string(Gfx.font(), Vector2(x, y), "Sealed dossier: revealed at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
+	draw_string(Gfx.font(), Vector2(x, y), "Sealed: revealed at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
 		Color(Gfx.TEXT_DIM, 0.8))
 	y = r.end.y - 52
 	Ui.rule(self, Vector2(x, y - 6), cw - 40, Color(1, 1, 1, 0.1))
