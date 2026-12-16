@@ -346,17 +346,13 @@ func _change(e: Dictionary, dir: int) -> void:
 func _draw() -> void:
 	_hits.clear()
 	_tab_hits.clear()
-	var a := clampf((Gfx.now() - _t0) * 6.0, 0.0, 1.0)
-	draw_rect(Gfx.bleed(self, Rect2(0, 0, W, H)), Color(0.022, 0.025, 0.031))
-	# a faint warm light from the top left, like a lamp over the planning table
-	var o := Gfx.bleed(self, Rect2(0, 0, W, H)).position
-	draw_polygon(PackedVector2Array([o, o + Vector2(720, 0), o + Vector2(0, 420)]),
-		PackedColorArray([Color(Gfx.GOLD, 0.06), Color(Gfx.GOLD, 0.0), Color(Gfx.GOLD, 0.0)]))
+	var a := Ui.ease_out((Gfx.now() - _t0) / Ui.MED)
+	Ui.backdrop(self, Gfx.bleed(self, Rect2(0, 0, W, H)))
 	_draw_header()
 	_draw_tabs()
 	var es := entries(tab)
 	sel[tab] = clampi(sel[tab], 0, maxi(es.size() - 1, 0))
-	draw_set_transform(Vector2(0, (1.0 - a) * 8.0))
+	draw_set_transform(Vector2(0, (1.0 - a) * 12.0))
 	match tab:
 		T_CONTRACTS: _draw_contracts(es)
 		T_INTEL: lounge.draw_intel(es)
@@ -367,16 +363,17 @@ func _draw() -> void:
 		T_WARDROBE: lounge.draw_wardrobe(es)
 		T_FENCE: _draw_fence(es)
 	draw_set_transform(Vector2.ZERO)
+	if a < 1.0:     # the new tab fades in over the backdrop
+		draw_rect(Rect2(0, TOP - 4, W, BOTTOM - TOP + 8), Color(Ui.INK_0, (1.0 - a) * 0.85))
 	_draw_footer()
 
 
 func _draw_header() -> void:
-	draw_string(Gfx.font(), Vector2(32, 34), "THE PRINT SHOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	draw_string(Gfx.heading(), Vector2(32, 64), "HIDEOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Gfx.TEXT)
+	var tw := Ui.header(self, Vector2(32, 34), "THE PRINT SHOP", "HIDEOUT")
 	if prog.game.net.active:
-		Gfx.pill(self, Vector2(32 + 150 + 50, 55), "ONLINE  ·  SEAT %s%s" % [Gfx.SEATS[prog.game.net.local_idx],
-			"  ·  HOST" if prog.game.net.is_host else ""], 10, Color(1, 1, 1, 0.07), Gfx.TEXT_DIM, 8)
-	# wallet, right-aligned chips
+		var s := "ONLINE  ·  SEAT %s%s" % [Gfx.SEATS[prog.game.net.local_idx], "  ·  HOST" if prog.game.net.is_host else ""]
+		Ui.badge(self, Vector2(32 + tw + 24 + Ui.eyebrow_w(s) / 2.0 + 8, 56), s, Gfx.TEXT_DIM)
+	# wallet, right-aligned stats
 	var x := W - 32.0
 	x = _chip_heat(x, prog.heat)
 	x = _chip_rank(x)
@@ -385,82 +382,49 @@ func _draw_header() -> void:
 
 
 func _chip(right: float, label: String, value: String, col: Color) -> float:
-	var w := maxf(Gfx.text_w(Gfx.heading(), value, 22), Gfx.text_w(Gfx.font(), label, 10)) + 4
-	var x := right - w
-	draw_string(Gfx.font(), Vector2(x, 34), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	draw_string(Gfx.heading(), Vector2(x, 62), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+	var x := Ui.stat(self, right, 34, label, value, col)
 	draw_rect(Rect2(x - 20, 24, 1, 42), Color(1, 1, 1, 0.08))
 	return x - 40
 
 
 func _chip_rank(right: float) -> float:
-	var w := 120.0
+	var w := 128.0
 	var x := right - w
 	var rk: int = prog.rank()
 	var lo := Progression.rep_for_rank(rk)
 	var hi := Progression.rep_for_rank(rk + 1)
-	draw_string(Gfx.font(), Vector2(x, 34), "CREW RANK", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	draw_string(Gfx.heading(), Vector2(x, 62), str(rk), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT)
+	Ui.eyebrow(self, Vector2(x, 34), "CREW RANK")
+	Ui.display(self, Vector2(x, 62), str(rk), 26, Gfx.TEXT)
 	var bx := x + 30
-	draw_rect(Rect2(bx, 52, w - 30, 4), Color(1, 1, 1, 0.1))
-	draw_rect(Rect2(bx, 52, (w - 30) * clampf(float(prog.rep - lo) / maxf(hi - lo, 1), 0, 1), 4), Gfx.GOLD)
-	draw_string(Gfx.font(), Vector2(bx, 46), "%d / %d rep" % [prog.rep, hi], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	Ui.meter(self, Rect2(bx, 54, w - 30, 4), float(prog.rep - lo) / maxf(hi - lo, 1), Gfx.GOLD, Color(1, 1, 1, 0.1), true)
+	draw_string(Gfx.font(), Vector2(bx, 47), "%d / %d rep" % [prog.rep, hi], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	draw_rect(Rect2(x - 20, 24, 1, 42), Color(1, 1, 1, 0.08))
 	return x - 40
 
 
 func _chip_heat(right: float, lv: int) -> float:
-	var w := 5 * 14.0
+	var w := 5 * 15.0
 	var x := right - w
-	draw_string(Gfx.font(), Vector2(x, 34), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	_heat_bars(Vector2(x, 46), lv, 12.0, 14.0)
+	Ui.eyebrow(self, Vector2(x, 34), "HEAT")
+	_heat_bars(Vector2(x, 48), lv, 12.0, 12.0)
 	return x - 40
 
 
 func _heat_bars(p: Vector2, lv: int, w: float, h: float) -> void:
-	for i in 5:
-		var col := Color(1, 1, 1, 0.1)
-		if i < lv:
-			col = Gfx.GOLD.lerp(Gfx.DANGER, i / 4.0)
-		draw_rect(Rect2(p + Vector2(i * (w + 2), 0), Vector2(w, h)), col)
+	Ui.heat_pips(self, p, lv, w, h, 3.0)
 
 
 func _draw_tabs() -> void:
-	var x := 32.0
-	var y := 104.0
-	x += maxf(Gfx.key_hint(self, Vector2(x, y), "TAB_PREV", "", 11, 0.7) + 2.0, 36.0)
-	for i in TABS.size():
-		var on := i == tab
-		var label: String = TABS[i]
-		var w := Gfx.text_w(Gfx.heading(), label, 15)
-		var r := Rect2(x - 10, y - 22, w + 20, 34)
-		_tab_hits.append(r)
-		var locked: bool = i == T_LAB and prog.rank() < Progression.LAB_RANK
-		if on:
-			draw_rect(Rect2(x - 10, y + 10, w + 20, 2), Gfx.GOLD)
-		draw_string(Gfx.heading(), Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
-			Gfx.TEXT if on else Color(Gfx.TEXT_DIM, 0.55 if locked else 0.9))
-		if locked:
-			_lock_glyph(Vector2(x + w + 9, y - 4), 7, Color(Gfx.TEXT_DIM, 0.6))
-		x += w + 30
-	Gfx.key_hint(self, Vector2(x - 8, y), "TAB_NEXT", "", 11, 0.7)
-	draw_rect(Gfx.bleed(self, Rect2(0, y + 12, W, 1)), Color(1, 1, 1, 0.07))
+	var locked: Array = [T_LAB] if prog.rank() < Progression.LAB_RANK else []
+	_tab_hits = Ui.tabs(self, 32.0, 108.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)))
 
 
 func _draw_footer() -> void:
 	var keys: Array = [["Q / E", "tabs"], ["W A S D", "move"], ["ENTER", _enter_label()], ["O", "settings"], ["ESC", "back"]]
-	var total := 0.0
-	for k in keys:
-		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 12) + 10, 20) + 14 + Gfx.text_w(Gfx.font(), k[1], 12) + 22
-	var x := W / 2.0 - total / 2.0
-	for k in keys:
-		x += Gfx.key_hint(self, Vector2(x, 626), k[0], k[1], 12) + 22
+	Ui.footer(self, Rect2(0, 604, W, 44), keys)
 	var age := Gfx.now() - _toast_t
-	if _toast != "" and age < 2.6:
-		var al := clampf((2.6 - age) * 3.0, 0.0, 1.0) * clampf(age * 8.0, 0.0, 1.0)
-		var r := Gfx.pill(self, Vector2(W / 2.0, 598 - age * 2.0), _toast, 12, Color(0.06, 0.065, 0.08, 0.96 * al),
-			Color(Gfx.DANGER if _toast_bad else Gfx.GOOD, al), 12)
-		draw_rect(Rect2(r.position.x + 10, r.end.y - 1, r.size.x - 20, 1), Color(Gfx.DANGER if _toast_bad else Gfx.GOOD, 0.4 * al))
+	if _toast != "":
+		Ui.toast(self, Vector2(W / 2.0, 574), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
 
 
 func _enter_label() -> String:
@@ -490,21 +454,20 @@ func _enter_label() -> String:
 
 
 func _panel(r: Rect2, title := "", sub := "") -> void:
-	Gfx.rrect(self, r, Color(0.05, 0.055, 0.066, 0.92), 6, Color(1, 1, 1, 0.07), 1)
+	Ui.panel(self, r, 1, 1.0, Color(0, 0, 0, 0), Ui.R_LG)
 	if title != "":
-		draw_string(Gfx.font(), r.position + Vector2(18, 26), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+		Ui.eyebrow(self, r.position + Vector2(18, 26), title, Color(Gfx.GOLD, 0.85))
 		if sub != "":
-			draw_string(Gfx.font(), r.position + Vector2(18 + Gfx.text_w(Gfx.font(), title, 10) + 12, 26), sub,
-				HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40, 10, Color(Gfx.TEXT_DIM, 0.6))
+			draw_string(Gfx.font(), r.position + Vector2(18 + Ui.eyebrow_w(title) + 12, 26), sub,
+				HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40 - Ui.eyebrow_w(title), 11, Color(Gfx.TEXT_DIM, 0.75))
 
 
 func _lock_glyph(c: Vector2, s: float, col: Color) -> void:
-	draw_arc(c + Vector2(0, -s * 0.35), s * 0.45, PI, TAU, 10, col, maxf(1.2, s * 0.18))
-	Gfx.rrect(self, Rect2(c + Vector2(-s * 0.6, -s * 0.3), Vector2(s * 1.2, s * 0.95)), col, 2)
+	Ui.lock(self, c, s, col)
 
 
 func _icon_tile(c: Vector2, id: String, size: float, col: Color, bg: Color) -> void:
-	Gfx.rrect(self, Rect2(c - Vector2(size, size) / 2.0, Vector2(size, size)), bg, 5)
+	Ui.rrect(self, Rect2(c - Vector2(size, size) / 2.0, Vector2(size, size)), bg, 6, Color(1, 1, 1, 0.06), 1)
 	ItemIcons.draw(self, id, c, size * 0.62, col)
 
 
@@ -574,82 +537,77 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 	var T: Dictionary = LevelGen.tier_info(t)
 	var accent := LevelGen.tier_color(t)
 	var locked: bool = not prog.tier_unlocked(t)
+	r = card(r, on, accent, ["contract", job], locked)
 	var cw := r.size.x
-	Gfx.rrect(self, r, Color(0.06, 0.065, 0.078, 0.95) if on else Color(0.05, 0.055, 0.066, 0.9), 6,
-		Color(accent, 0.85) if on else Color(1, 1, 1, 0.07), 1)
-	if on:
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), accent)
 	var x := r.position.x + 20
 	var y := r.position.y + 30
-	draw_string(Gfx.font(), Vector2(x, y), "DIFFICULTY  ·  %s" % String(T["tag"]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	Ui.eyebrow(self, Vector2(x, y), String(T["tag"]).to_upper(), Color(accent, 0.95) if not locked else Color(Gfx.TEXT_DIM, 0.7))
 	var mult := float(T["mult"])
-	Gfx.pill(self, Vector2(r.end.x - 42, y - 4), "×%.1f" % mult, 11, Color(accent, 0.14), accent, 7)
-	y += 34
-	draw_string(Gfx.heading(), Vector2(x, y), String(T["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, accent if on else Color(Gfx.TEXT, 0.85))
-	y += 18
+	Ui.badge(self, Vector2(r.end.x - 40, y - 4), "×%.1f" % mult, accent if not locked else Gfx.TEXT_DIM, 10)
+	Ui.tier_emblem(self, Vector2(x + 10, y + 26), t, 9.0, Color(accent, 0.9) if not locked else Color(1, 1, 1, 0.15))
+	y += 40
+	Ui.display(self, Vector2(x + 30, y), String(T["name"]), 28, Color(Gfx.TEXT, 0.55 if locked else 1.0))
+	y += 20
 	if locked:
-		draw_string(Gfx.font(), Vector2(x, y + 12), "Opens at Crew Rank %d  (you: %d)" % [T["rank"], prog.rank()],
-			HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 12, Gfx.TEXT_DIM)
+		Ui.lock(self, Vector2(x + 6, y + 12), 8, Color(Gfx.TEXT_DIM, 0.8))
+		draw_string(Gfx.font(), Vector2(x + 20, y + 16), "Opens at Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT, cw - 50, 12,
+			Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), Vector2(x + 20, y + 34), "The crew is rank %d" % prog.rank(), HORIZONTAL_ALIGNMENT_LEFT, cw - 50, 11,
+			Color(Gfx.TEXT_DIM, 0.7))
 		return
 	var best: int = prog.game.best_stars(job)
-	for s in 3:
-		Gfx.star(self, Vector2(x + 6 + s * 16, y + 4), 6.0, Gfx.GOLD if s < best else Color(1, 1, 1, 0.12))
+	Ui.stars(self, Vector2(x + 6, y + 4), best, 6.0, 16.0)
 	var clears := int(prog.clears.get(str(job), 0))
 	draw_string(Gfx.font(), Vector2(x + 56, y + 8), ("pulled off ×%d" % clears) if clears > 0 else "never pulled off",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	var ni: int = prog.intel_for(job).size()
 	if ni > 0:
-		Gfx.pill(self, Vector2(r.end.x - 52, y + 4), "INTEL ×%d" % ni, 10, Color(Gfx.GOOD, 0.14), Gfx.GOOD, 7)
+		Ui.badge(self, Vector2(r.end.x - 50, y + 4), "INTEL ×%d" % ni, Gfx.GOOD, 9)
 	y += 28
 	for row in [["THREATS", String(T["threats"])], ["CREW", "best with %s, %s" % [T["crew_hint"], T["blurb"]]]]:
-		draw_string(Gfx.font(), Vector2(x, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT_DIM, 0.8))
-		draw_string(Gfx.font(), Vector2(x, y + 15), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 11, Gfx.TEXT)
-		y += 32
-	draw_string(Gfx.font(), Vector2(x, y), "Sealed dossier: the job is revealed", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
-		Color(Gfx.TEXT_DIM, 0.85))
-	draw_string(Gfx.font(), Vector2(x, y + 13), "at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10, Color(Gfx.TEXT_DIM, 0.85))
-	y += 28
-	draw_rect(Rect2(x, y - 8, cw - 40, 1), Color(1, 1, 1, 0.07))
+		Ui.eyebrow(self, Vector2(x, y), row[0], Color(Gfx.TEXT_DIM, 0.8), 9)
+		draw_string(Gfx.font(), Vector2(x, y + 16), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 12, Gfx.TEXT)
+		y += 34
+	draw_string(Gfx.font(), Vector2(x, y), "Sealed dossier: revealed at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
+		Color(Gfx.TEXT_DIM, 0.8))
+	y = r.end.y - 52
+	Ui.rule(self, Vector2(x, y - 6), cw - 40, Color(1, 1, 1, 0.1))
 	var hm: float = 1.0 + 0.1 * prog.heat
 	var lo := roundi(1000 * mult * hm)
 	var hi := roundi((1000 + LevelGen.extra_take(t)) * mult * hm * 1.5)
-	draw_string(Gfx.font(), Vector2(x, y + 6), "TAKE AT HEAT %d" % prog.heat, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	Ui.eyebrow(self, Vector2(x, y + 10), "TAKE AT HEAT %d" % prog.heat, Gfx.TEXT_DIM, 9)
 	var txt := "%s - %s" % [Progression.money(lo), Progression.money(hi)]
-	var fs := 20
-	while fs > 12 and Gfx.text_w(Gfx.heading(), txt, fs) > cw - 40:
+	var fs := 24
+	while fs > 12 and Gfx.text_w(Gfx.display(), txt, fs) > cw - 40:
 		fs -= 1
-	draw_string(Gfx.heading(), Vector2(x, y + 28), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.GOLD)
-	if on:
-		Gfx.key_hint(self, Vector2(r.end.x - 92, y + 6), "ENTER", "take it", 10)
+	Ui.display(self, Vector2(x, y + 36), txt, fs, Gfx.GOLD)
 
 
 ## The first-run path: the next hand-made training heist, shown in full.
 func _training_card(r: Rect2, i: int, on: bool) -> void:
 	var lv: Dictionary = prog.game.levels[i]
+	r = card(r, on, Gfx.GOOD, ["training", i])
 	var cw := r.size.x
-	Gfx.rrect(self, r, Color(0.06, 0.065, 0.078, 0.95) if on else Color(0.05, 0.055, 0.066, 0.9), 6,
-		Color(Gfx.GOOD, 0.85) if on else Color(1, 1, 1, 0.07), 1)
-	if on:
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOOD)
 	var x := r.position.x + 20
 	var y := r.position.y + 30
-	draw_string(Gfx.font(), Vector2(x, y), "TRAINING  ·  HEIST %d OF %d" % [i + 1, prog.game.levels.size()],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	y += 34
+	Ui.eyebrow(self, Vector2(x, y), "TRAINING  ·  HEIST %d OF %d" % [i + 1, prog.game.levels.size()], Color(Gfx.GOOD, 0.95))
+	y += 40
 	var parts := String(lv["name"]).split(". ")
 	var title: String = (parts[1] if parts.size() > 1 else lv["name"]).to_upper()
-	var tsize := 22
-	while tsize > 13 and Gfx.text_w(Gfx.heading(), title, tsize) > cw - 40:
+	var tsize := 28
+	while tsize > 14 and Gfx.text_w(Gfx.display(), title, tsize) > cw - 40:
 		tsize -= 1
-	draw_string(Gfx.heading(), Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize, Gfx.TEXT if on else Color(Gfx.TEXT, 0.85))
-	y += 30
+	Ui.display(self, Vector2(x, y), title, tsize, Gfx.TEXT)
+	y += 26
 	draw_multiline_string(Gfx.font(), Vector2(x, y), "The crew's first jobs, built by hand. After these, the fence deals fresh jobs by difficulty.",
-		HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 11, 4, Gfx.TEXT_DIM)
-	y += 66
+		HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 12, 4, Gfx.TEXT_DIM)
+	y = r.end.y - 52
+	Ui.rule(self, Vector2(x, y - 6), cw - 40, Color(1, 1, 1, 0.1))
+	Ui.eyebrow(self, Vector2(x, y + 10), "EST. TAKE", Gfx.TEXT_DIM, 9)
 	var est := roundi(1000 * Progression.contract_mult(i) * (1.0 + 0.1 * prog.heat))
-	draw_string(Gfx.heading(), Vector2(x, y + 20), Progression.money(est), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.GOLD)
+	Ui.display(self, Vector2(x, y + 36), Progression.money(est), 24, Gfx.GOLD)
 	if on:
-		Gfx.key_hint(self, Vector2(r.end.x - 92, y + 8), "ENTER", "start", 10)
+		Gfx.key_hint(self, Vector2(r.end.x - 86, y + 30), "ENTER", "start", 11)
 
 
 func _draw_bringing(p: Vector2, width: float) -> void:
@@ -713,8 +671,7 @@ func _draw_armory(es: Array) -> void:
 		_hits.append([row, i])
 		var dim: bool = prog.lock_reason(id) != ""
 		if on:
-			Gfx.rrect(self, row, Color(1, 1, 1, 0.06), 4)
-			draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
+			Ui.row_select(self, row, 1.0)
 		var c := row.position + Vector2(24, 15.5)
 		ItemIcons.draw(self, id, c, 20, Color(Gfx.TEXT, 0.35 if dim else 0.95))
 		draw_string(Gfx.bold() if on else Gfx.font(), row.position + Vector2(46, 20), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
@@ -759,8 +716,7 @@ func _draw_armory(es: Array) -> void:
 		var row := Rect2(rr.position.x + 8, y, rr.size.x - 16, 38)
 		_hits.append([row, idx])
 		if on:
-			Gfx.rrect(self, row, Color(1, 1, 1, 0.06), 4)
-			draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
+			Ui.row_select(self, row, 1.0)
 		draw_string(Gfx.font(), row.position + Vector2(12, 24), rows[j][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 		var vx := row.position.x + 92
 		var cy := row.position.y + 19
@@ -916,10 +872,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 		var owned: bool = prog.owned.has(id)
 		var slotted: bool = cat == "echo" and prog.loadout["echo"] == id
 		var dim := why != "" and not owned
-		Gfx.rrect(self, r, Color(0.06, 0.065, 0.078, 0.95) if on else Color(0.05, 0.055, 0.066, 0.9), 6,
-			Color(accent, 0.85) if on else (Color(accent, 0.35) if slotted else Color(1, 1, 1, 0.07)), 1)
-		if on:
-			draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), accent)
+		r = card(r, on, accent, ["grid", tab, i], dim, slotted)
 		var ic := r.position + Vector2(r.size.x / 2.0, 46)
 		Gfx.rrect(self, Rect2(ic - Vector2(28, 28), Vector2(56, 56)), Color(accent, 0.1 if not dim else 0.03), 28)
 		ItemIcons.draw(self, id, ic, 34, Color(accent if owned else Gfx.TEXT, 0.3 if dim else 1.0))
@@ -986,8 +939,7 @@ func _draw_fence(es: Array) -> void:
 		var row := Rect2(lr.position.x + 8, y, lr.size.x - 16, 34)
 		_hits.append([row, i])
 		if on:
-			Gfx.rrect(self, row, Color(1, 1, 1, 0.06), 4)
-			draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
+			Ui.row_select(self, row, 1.0)
 		ItemIcons.draw(self, id, row.position + Vector2(24, 17), 20, Gfx.GHOST_TINT if it["cat"] == "echo" else Gfx.TEXT)
 		draw_string(Gfx.bold() if on else Gfx.font(), row.position + Vector2(46, 22), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 		var q := "×%d in stock" % int(prog.stock[id]) if prog.is_consumable(id) else "owned"
@@ -1046,3 +998,11 @@ func _draw_fence(es: Array) -> void:
 		hy += 30
 		if hy > hr.end.y - 10:
 			break
+
+
+func card(r: Rect2, on: bool, accent: Color, key, dim := false, marked := false) -> Rect2:
+	var k := Ui.glide(["ho_card", key], 1.0 if on else 0.0, 16.0)
+	var lr := Ui.card(self, r, k, accent, 1.0, Ui.R_LG, dim)
+	if marked and k < 0.99:
+		draw_style_box(Ui.box(Color(0, 0, 0, 0), Ui.R_LG, Color(accent, 0.4 * (1.0 - k)), 1.0), lr)
+	return lr
