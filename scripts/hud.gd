@@ -1046,6 +1046,12 @@ func _draw_briefing(t: float) -> void:
 			game.level.crew_size, GameSettings.inst().menu_glyph("R"), game.players.size()]
 	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 52, 12, -1, Gfx.TEXT_DIM)
 	var ky := r.end.y - 52
+	var gh = game.prog.gear_hud if game.prog != null else null
+	if gh != null and gh.can_edit():
+		var trim: bool = game.level.gear.echo_id() == "echo_trim"
+		var cap := ("click to edit echoes (%s)" if GameSettings.inst().using_pad else "edit echoes (%s)") % ("Echo Trim" if trim else "Delay Line")
+		ci.draw_rect(Rect2(x - 8, ky - 40, r.size.x - 36, 27), Color(Gfx.GHOST_TINT, 0.10))
+		Gfx.key_hint(ci, Vector2(x, ky - 24), "T", cap, 12)
 	Gfx.key_hint(ci, Vector2(x, ky), "ENTER", "start loop", 12)
 	if game.loop_no > 1:     # nothing to undo before the first loop
 		Gfx.key_hint(ci, Vector2(x + 180, ky), "BACKSPACE", "undo loop", 12)

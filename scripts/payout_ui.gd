@@ -67,7 +67,15 @@ func _draw() -> void:
 	draw_rect(Gfx.bleed(self, Rect2(0, 0, W, H)), Color(0.01, 0.012, 0.016, 0.72 * a))
 	var won: bool = p["result"] == "won"
 	var accent: Color = Gfx.GOLD if won else (Gfx.DANGER if p["result"] == "busted" else Gfx.TEXT_DIM)
-	var r := Rect2(W / 2.0 - 290, 30 + (1.0 - a) * 14.0, 580, 588)
+	# a bust / walk-away has a few rows only: size the panel to them (kit rows + 3 notes + footer)
+	var hgt := 588.0
+	if not won:
+		var rows := 0
+		for id in ["smoke_charge", "door_wedge", "extra_loop_cell"]:
+			if int(p["lost"].get(id, 0)) > 0:
+				rows += 1
+		hgt = 418.0 + 24.0 * maxi(rows, 1)
+	var r := Rect2(W / 2.0 - 290, maxf(30.0, (H - hgt) / 2.0) + (1.0 - a) * 14.0, 580, hgt)
 	Gfx.rrect(self, r, Color(0.04, 0.044, 0.054, a), 6, Color(1, 1, 1, 0.09 * a), 1)
 	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(accent, a))
 	var x0 := r.position.x + 32
@@ -242,7 +250,7 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> voi
 	var lines: Array = []
 	if busted:
 		lines = ["Everything in the kit is gone (used or not).", "Heat +2: security is tighter on every contract.",
-			"Retrying a busted loop instead costs nothing: only walking away counts."]
+			"Retrying a busted loop costs nothing, and a first-loop bust is free to leave."]
 	else:
 		lines = ["Only the gadgets your final timeline used are gone.", "No Heat: you walked away clean.",
 			"Undo a loop (%s) next time: it refunds that loop's gadgets." % GameSettings.inst().menu_glyph("BACKSPACE").capitalize()]

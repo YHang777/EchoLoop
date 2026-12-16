@@ -687,7 +687,7 @@ func _draw_bringing(p: Vector2, width: float) -> void:
 		_icon_tile(Vector2(p.x + width - 90, y - 4), "extra_loop_cell", 26, Gfx.GOLD, Color(Gfx.GOLD, 0.1))
 		draw_string(Gfx.bold(), Vector2(p.x + width - 72, y + 1), "+1 LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOLD)
 	var notes := ["A gadget an echo used is used again every loop, for one charge.",
-		"Walk away from a bust and the whole kit is lost."]
+		"Walk away from a bust after loop 1 and the whole kit is lost."]
 	y = maxf(y + 34, p.y + 118)
 	for nline in notes:
 		draw_circle(Vector2(p.x + 3, y - 4), 1.8, Color(Gfx.TEXT_DIM, 0.7))

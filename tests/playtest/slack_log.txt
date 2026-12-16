@@ -3,10 +3,10 @@
   H1 crew 2                          -> WON (max loops 6) | L1: plan 12.8s/40s | L2: plan 0.0s/40s  alarm@16.0s escape@28.7s police_left=6.3s
   H1 crew 3                          -> WON (max loops 5) | L1: plan 12.8s/40s | L2: plan 0.0s/40s  alarm@16.0s escape@28.7s police_left=6.3s
   H1 crew 4                          -> WON (max loops 4) | L1: plan 13.4s/40s | L2: plan 0.0s/40s  alarm@16.7s escape@30.9s police_left=4.8s
-  H2 crew 1                          -> WON (max loops 6) | L1: plan 10.0s/50s | L2: plan 21.7s/50s | L3: plan 0.0s/50s  alarm@24.8s escape@41.7s police_left=5.1s
-  H2 crew 2                          -> WON (max loops 6) | L1: plan 21.7s/50s | L2: plan 0.0s/50s  alarm@24.8s escape@41.7s police_left=5.1s
-  H2 crew 3                          -> WON (max loops 5) | L1: plan 21.7s/50s | L2: plan 0.0s/50s  alarm@24.8s escape@41.7s police_left=5.1s
-  H2 crew 4                          -> WON (max loops 4) | L1: plan 21.7s/50s | L2: plan 0.0s/50s  alarm@24.8s escape@41.7s police_left=5.1s
+  H2 crew 1                          -> WON (max loops 6) | L1: plan 10.0s/50s | L2: plan 25.3s/50s | L3: plan 0.0s/50s  alarm@26.4s escape@40.6s police_left=9.8s
+  H2 crew 2                          -> WON (max loops 6) | L1: plan 25.3s/50s | L2: plan 0.0s/50s  alarm@26.4s escape@40.6s police_left=9.8s
+  H2 crew 3                          -> WON (max loops 5) | L1: plan 25.3s/50s | L2: plan 0.0s/50s  alarm@26.4s escape@40.6s police_left=9.8s
+  H2 crew 4                          -> WON (max loops 4) | L1: plan 25.3s/50s | L2: plan 0.0s/50s  alarm@26.4s escape@40.6s police_left=9.8s
   H3 crew 1                          -> WON (max loops 8) | L1: plan 16.6s/45s | L2: plan 11.9s/45s | L3: plan 0.0s/45s  alarm@20.3s escape@38.2s police_left=3.6s
   H3 crew 2                          -> WON (max loops 7) | L1: plan 16.6s/45s | L2: plan 0.0s/45s  alarm@20.3s escape@38.2s police_left=3.6s
   H3 crew 3                          -> WON (max loops 5) | L1: plan 16.6s/45s | L2: plan 0.0s/45s  alarm@20.3s escape@38.2s police_left=3.6s
@@ -20,10 +20,10 @@
   H1 crew 2                          safe-crack budget: 10.4 s (a careful human needs ~5-8 s, worst ~12-29 s)
   H1 crew 3                          safe-crack budget: 10.4 s (a careful human needs ~5-8 s, worst ~12-29 s)
   H1 crew 4                          safe-crack budget: 9.8 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H2 crew 1                          safe-crack budget: 6.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H2 crew 2                          safe-crack budget: 6.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H2 crew 3                          safe-crack budget: 6.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
-  H2 crew 4                          safe-crack budget: 6.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 1                          safe-crack budget: 9.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 2                          safe-crack budget: 9.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 3                          safe-crack budget: 9.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
+  H2 crew 4                          safe-crack budget: 9.2 s (a careful human needs ~5-8 s, worst ~12-29 s)
   H3 crew 1                          safe-crack budget: 6.9 s (a careful human needs ~5-8 s, worst ~12-29 s)
   H3 crew 2                          safe-crack budget: 6.9 s (a careful human needs ~5-8 s, worst ~12-29 s)
   H3 crew 3                          safe-crack budget: 6.9 s (a careful human needs ~5-8 s, worst ~12-29 s)

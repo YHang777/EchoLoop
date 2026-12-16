@@ -923,6 +923,8 @@ func begin_attempt(g) -> Gear:
 
 ## game._prepare_loop(): each live player's charges = brought - used by their kept recordings.
 func prepare_loop(g) -> void:
+	if not attempt.is_empty():
+		attempt["busted"] = false     # a retried bust no longer sticks: only walking away from one counts
 	var gear: Gear = g.level.gear
 	if gear == null:
 		return
@@ -1055,8 +1057,10 @@ func settle(g) -> void:
 	attempt["open"] = false
 	var gear := Gear.new(int(attempt["code"]))
 	var loops: int = _loops_played(g)
-	if attempt["busted"]:
+	if bust_sticks(g):
 		_settle_lost(g, gear, "busted", loops)
+	elif attempt["busted"]:
+		_settle_lost(g, gear, "out", loops)   # busted on the first loop: only the kit it used
 	elif not g.recordings.is_empty():
 		_settle_lost(g, gear, "out", loops)
 
@@ -1162,7 +1166,11 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 
 
 func _walk_away_lost(g, gear: Gear, loops: int) -> Dictionary:
-	var used := count_uses(g.recordings)
+	var recs: Array = g.recordings.duplicate()
+	if attempt.get("busted", false):
+		for c in g.cur:              # the busted loop itself ran to its end: its gadgets were used
+			recs.append(c)
+	var used := count_uses(recs)
 	var cell_used: bool = gear.cell and loops > base_max_loops(g)
 	return {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
 
@@ -1183,9 +1191,9 @@ static func _haul(g) -> int:
 func walk_away_note(g) -> String:
 	if attempt.is_empty() or not attempt.get("open", false):
 		return ""
-	if attempt["busted"]:
-		return "This attempt ends as a bust: Heat +2 and the crew's loadout is lost."
-	if g.recordings.is_empty():
+	if bust_sticks(g):
+		return "This attempt ends as a bust: Heat +2 and the crew's whole loadout is lost."
+	if g.recordings.is_empty() and not attempt["busted"]:
 		return ""
 	var lost := _walk_away_lost(g, Gear.new(int(attempt["code"])), _loops_played(g))
 	var parts: Array = []
@@ -1195,6 +1203,12 @@ func walk_away_note(g) -> String:
 	if parts.is_empty():
 		return "" if _haul(g) == 0 else "Walking away leaves what the crew picked up behind."
 	return "Walking away uses up the kit your loops used: %s." % ", ".join(parts)
+
+
+## A bust only costs Heat and the whole kit if the crew had loops to lose: walking away from a
+## first-loop bust (nothing kept, nothing gained) only uses up the gadgets that loop threw.
+func bust_sticks(g) -> bool:
+	return not attempt.is_empty() and attempt.get("busted", false) and not g.recordings.is_empty()
 
 
 func _apply_result(fund: int, cut_each: int, rep_gain: int, heat_delta: int, lost: Dictionary) -> void:

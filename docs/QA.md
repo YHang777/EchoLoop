@@ -236,11 +236,27 @@ in sync (no desync), `net4.ps1` 4/4 copies match, `slack.gd`: every heist WON at
 No ERROR / WARNING / SCRIPT ERROR lines in these logs or in the shot scripts' logs (`shots`,
 `shots_coop`, `qa_shots`, `ux_shots`, `p2_shots`).
 
-Still open:
+Fixed since (open-items pass):
 
-- Echo Trim / Delay Line editing on a gamepad uses L-stick click to open; it works but is not
-  discoverable outside the briefing chip.
-- A failed busted card offers "retry" and the result screen's Y "restart heist" counts as walking
-  away (Heat +2, kit lost) even on loop 1 of a first heist. The confirm dialog says so, but a
-  first-time player could still take the hit; consider no penalty when nothing was spent.
-- The bust receipt is a tall panel with little in it.
+- **Echo editing on a gamepad**: the briefing panel has its own highlighted row, "LS click to edit
+  echoes (Echo Trim)", above the start / undo keys; the loadout chip says "click: trim echo"; the
+  editor's close key shows B (Esc) instead of the L-stick.
+- **Walking away from a first-loop bust is free**: no Heat, no lost loadout (only the
+  gadgets that loop threw are used up, and only then is there a confirm). From loop 2 on it is still Heat +2 and the whole kit.
+  The busted card says which applies. A retried bust no longer sticks either: before, a bust in
+  loop 2 that the crew retried and then walked away from later was still settled as a bust.
+- **Bust / walk-away receipt** is sized to its rows (about 440 px instead of 588) and centred.
+- **`net_exploit.ps1` flake (4/5, host saw the evil seat kicked too early)**. Two causes:
+  1. Test: the evil client's junk (100 kB name + 70 kB raw packets every 0.5 s) overflowed the
+     host's UDP receive buffer on a busy PC; ENet held the later reliable messages until the
+     resend, so 2+ s of junk landed at once and its 5 commands per batch went over `CMD_LIMIT`
+     (20 / s). The evil seat was kicked for "too many messages" in loop 1-2, before the flood.
+     The huge payloads now go out once, the command junk every 4th batch (2.5 / s).
+  2. Real bug in `Net.poll()`: the stall kick timed the host's own hitches (a 3 s freeze at a loop
+     start under load) as client silence, and the catch-up physics steps run before the network is
+     read, so the honest client was kicked for "no input". Host hitches over `Net.HITCH_MS` no
+     longer count.
+  3. Harness: every copy used port 24690 and one log folder, so two runs at once (parallel
+     checkouts) read each other's logs ("Couldn't host on port 24690"). `net_exploit.ps1` now
+     picks a free port per run (`--port=N`) and logs to `echoloop_net_exploit_<port>`.
+  Reproduced under 12 CPU burners (2 of 3 runs failed), then 3 of 3 passed under the same load.

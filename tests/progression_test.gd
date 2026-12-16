@@ -290,14 +290,32 @@ func _settle() -> void:
 	var prog: Progression = game.prog
 	prog.reset_state()
 	prog.stock = {"smoke_charge": 3, "door_wedge": 1}
-	# a bust that the crew walks away from: all kit brought is lost, Heat +2
+	# a first-loop bust (nothing kept, nothing gained) is free to walk away from: no Heat, kit kept
 	_with(0, 1, [_seat(0, 2, 1)])
 	game.start_turn()
 	game.level.police_ticks = 1
 	game.sim_tick([N])
-	var busted: bool = game.state_name() == "FAILED"
+	var busted1: bool = game.state_name() == "FAILED"
+	var note1: String = prog.walk_away_note(game)
 	game.load_level(0)    # walk away (restart)
-	t._ok("busted + walk away: the kit you brought is lost, Heat +2", busted and prog.heat == 2
+	t._ok("loop-1 bust + walk away: free (no Heat, kit kept, no confirm note)", busted1 and prog.heat == 0
+		and prog.stock["smoke_charge"] == 3 and prog.stock["door_wedge"] == 1 and note1 == "",
+		"(heat %d, stock %s, note '%s')" % [prog.heat, str(prog.stock), note1])
+	# a retried bust no longer sticks
+	_with(0, 1, [_seat(0, 2, 1)])
+	_walk_loop(30)
+	game.start_turn()
+	game.level.police_ticks = 1
+	game.sim_tick([N])
+	game.start_turn()     # retry the busted loop
+	var unstuck: bool = not prog.attempt["busted"]
+	# a bust after a kept loop that the crew walks away from: all kit brought is lost, Heat +2
+	game.level.police_ticks = 1
+	game.sim_tick([N])
+	var busted: bool = game.state_name() == "FAILED" and prog.walk_away_note(game).contains("Heat +2")
+	game.load_level(0)    # walk away (restart)
+	t._ok("retrying a bust clears it", unstuck)
+	t._ok("loop-2 bust + walk away: the kit you brought is lost, Heat +2", busted and prog.heat == 2
 		and prog.stock["smoke_charge"] == 1 and prog.stock["door_wedge"] == 0 and prog.last_payout["result"] == "busted",
 		"(heat %d, stock %s)" % [prog.heat, str(prog.stock)])
 	# a clean win pays out: L1 duo in 2 loops

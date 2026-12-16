@@ -133,7 +133,7 @@ static func all() -> Array:
 			"theme": "docks",
 			"signs": ["MIND THE GAP", "DO NOT THROW KEYS", "FRAGILE", "THIS SIDE UP", "CAUTION: VERY DEEP HOLE", "DOCK 7"],
 			"loop_seconds": 50,
-			"police_seconds": 22,
+			"police_seconds": 24,
 			"max_loops": 6,
 			"par": 2,
 			"par_solo": 3,
@@ -168,15 +168,17 @@ static func all() -> Array:
 				"r": {"type": "plate", "ch": 3, "crew": [3, 4]},
 				"s": {"type": "plate", "ch": 4, "crew": [4, 4]},
 			},
+			# the dock guard paces x=16 on a 10 s beat: wide enough to cross with the bag after a
+			# 7-9 s crack (tests/playtest/slack.gd; at 1.2 tiles/s the crack budget was 6.2 s)
 			"guards": [
-				{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0},
+				{"path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0},
 			],
 			"cameras": [],
 			"variants": {
 				"vault": [[28, 14], [27, 13], [29, 15]],
 				"guards": [
-					[{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0}],
-					[{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0, "offset": 5.0}],
+					[{"path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0}],
+					[{"path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0, "offset": 5.0}],
 				],
 			},
 		},
