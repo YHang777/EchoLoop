@@ -106,11 +106,15 @@ func _gen_loops(wait: int) -> Array:
 				pad.fill(Actor.NEUTRAL)
 				ls.append(pad + fr)
 			out.append(ls)
-		if late:
-			var idle := PackedInt32Array()
-			idle.resize(wait + 60)
-			idle.fill(Actor.NEUTRAL)
-			out[1].append(idle)     # D joins for loop 2 and stands by
+		# every seated player plays every loop: lanes the plan doesn't need stand by at spawn
+		# (late: D joins for loop 2 and stands by)
+		for li in out.size():
+			var want: int = crew if late and li == 1 else n
+			while out[li].size() < want:
+				var idle := PackedInt32Array()
+				idle.resize(wait + 60)
+				idle.fill(Actor.NEUTRAL)
+				out[li].append(idle)
 		return out
 	return []
 
