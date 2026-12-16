@@ -1,0 +1,1904 @@
+class_name LevelGen
+extends RefCounted
+## Dealt heists (docs/LEVELGEN.md). The player picks a difficulty TIER; the host picks a
+## seed; every PC builds the same level from (tier, seed, crew size), in the levels.gd format.
+##
+## Building plan (a floor plan, not noise):
+##   west: the LOBBY hall (spawns, the green EXIT), back rooms behind it
+##   middle: a CORRIDOR spine split into segments by GATES (the co-op locks), with front
+##           rooms on both sides and back rooms behind them on the bigger tiers
+##   east: the VAULT WING: the vault hall (antechamber), the security office above the
+##         strongroom, a store below it, an archive / loading dock in the back bands
+## Zones: every gate on the spine starts a new zone; rooms take the zone of the corridor
+## segment they open onto, and doors between zones exist only at gates. The controls
+## for gate g (plates, a vent, a talk hatch...) sit in rooms of zone <= g's own, so the
+## locks are layered: the crew opens them in order, with their echoes holding the way.
+##
+## Devices are data in a REGISTRY (registry(), register()): each kind declares where it
+## goes, how many hands it needs, a difficulty weight, a placement hook and a solver hook.
+## The solver (levelgen_solver.gd) turns the placed devices into tasks for bots and proves
+## the level in the real simulation.
+
+const JOB0 := 4                # job ids: 0-3 hand-made heists, JOB0 + tier = a dealt job
+const TIER_COUNT := 4
+const MAX_TRIES := 48          # layout retries per seed (static fairness checks)
+const CH := 3                  # corridor height
+
+## Difficulty tiers. Every number here is a knob (docs/LEVELGEN.md, "Tiers").
+const TIERS := [
+	{"id": "casing", "name": "CASING", "tag": "easy", "rank": 1, "crew_hint": "1-2", "threats": "A camera or two, sleepy patrols", "blurb": "short and forgiving",
+		"cols": [2, 2], "depth": [[1, 1]], "gates": 2, "lobby_w": [8, 9], "col_w": [8, 10], "front_h": [5, 6],
+		"back_h": [5, 6], "ante_w": [6, 7], "strong_w": [6, 7],
+		"loops": 2, "solo_loops": 3, "spare": 3,
+		"guards": [0, 1], "room_guards": [0, 0], "smart": 0.0, "guard_speed": [11, 13], "cams": [1, 1], "cam_switch": 0.0,
+		"laser_rooms": [0, 0], "kinds": {"plate_door": 1.0}, "vaults": {"plate_vault": 1.0}, "talk": 0.0,
+		"crack": 15.0, "loop_pad": 6.0, "police_slack": 11.0, "loop_slack": 22.0, "police_min": 7.0,
+		"mult": 1.0, "gold": [1, 1], "gems": [0, 1], "coins": [6, 9], "crate": 0.0, "key_room": 0.0, "secret": 0.0,
+		"heat": 0},
+	{"id": "pro", "name": "PRO", "tag": "normal", "rank": 1, "crew_hint": "2-3", "threats": "Patrols, cameras, keypads", "blurb": "a proper night out",
+		"cols": [3, 4], "depth": [[1, 1], [2, 1], [1, 2]], "gates": 3, "lobby_w": [8, 10], "col_w": [8, 11], "front_h": [5, 7],
+		"back_h": [5, 6], "ante_w": [6, 8], "strong_w": [6, 7],
+		"loops": 2, "solo_loops": 3, "spare": 2,
+		"guards": [1, 1], "room_guards": [0, 1], "smart": 0.3, "guard_speed": [12, 14], "cams": [1, 2], "cam_switch": 0.5,
+		"laser_rooms": [0, 1], "kinds": {"plate_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.8},
+		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.7, "plate_vault": 0.4}, "talk": 0.0,
+		"crack": 11.0, "loop_pad": 4.0, "police_slack": 7.5, "loop_slack": 15.0, "police_min": 5.0,
+		"mult": 1.6, "gold": [1, 2], "gems": [1, 1], "coins": [8, 12], "crate": 0.5, "key_room": 0.4, "secret": 0.5,
+		"heat": 0},
+	{"id": "mastermind", "name": "MASTERMIND", "tag": "hard", "rank": 1, "crew_hint": "3-4", "threats": "Sharp guards, lasers, tight clocks", "blurb": "every echo counts",
+		"cols": [4, 5], "depth": [[2, 1], [1, 2], [2, 2]], "gates": 4, "lobby_w": [9, 10], "col_w": [8, 11], "front_h": [5, 7],
+		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [6, 7],
+		"loops": 3, "solo_loops": 4, "spare": 1,
+		"guards": [1, 2], "room_guards": [1, 1], "smart": 0.6, "guard_speed": [12, 15], "cams": [2, 3], "cam_switch": 0.4,
+		"laser_rooms": [1, 1], "kinds": {"plate_door": 0.8, "laser_plate": 0.8, "keypad_door": 0.7, "deadman_door": 0.8, "vent_lever": 0.9},
+		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.8}, "talk": 0.6,
+		"crack": 9.0, "loop_pad": 3.0, "police_slack": 5.5, "loop_slack": 11.0, "police_min": 3.5,
+		"mult": 2.5, "gold": [2, 3], "gems": [1, 2], "coins": [10, 14], "crate": 0.6, "key_room": 0.5, "secret": 0.7,
+		"heat": 0},
+	{"id": "legend", "name": "LEGEND", "tag": "expert", "rank": 6, "crew_hint": "3-4", "threats": "Everything, awake, and on time", "blurb": "no room for error",
+		"cols": [5, 6], "depth": [[2, 2]], "gates": 5, "lobby_w": [9, 11], "col_w": [8, 11], "front_h": [6, 7],
+		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [7, 7],
+		"loops": 3, "solo_loops": 5, "spare": 1,
+		"guards": [2, 3], "room_guards": [1, 2], "smart": 1.0, "guard_speed": [13, 16], "cams": [3, 4], "cam_switch": 0.3,
+		"laser_rooms": [1, 2], "kinds": {"deadman_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.6, "vent_lever": 1.0, "plate_door": 0.6},
+		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.6}, "talk": 0.9,
+		"crack": 7.5, "loop_pad": 2.0, "police_slack": 4.0, "loop_slack": 8.0, "police_min": 2.5,
+		"mult": 4.0, "gold": [3, 4], "gems": [2, 3], "coins": [12, 16], "crate": 0.7, "key_room": 0.6, "secret": 0.8,
+		"heat": 1},
+]
+
+## Building styles: a heist3d.gd theme, a job-name generator and wall signs.
+const STYLES := {
+	"bank": {"pre": ["Copperline", "Ashgrove", "Kingsmere", "Brightwater", "Halloway", "Silverbrook", "Larkspur", "Ironvale",
+			"Old Mint", "Wexford", "Marrow & Sons", "Goldcrest"],
+		"post": ["Depository", "Savings & Loan", "Trust Company", "Reserve", "Exchange", "Bank"],
+		"signs": ["TELLERS: CLOSED", "PLEASE WAIT HERE", "VAULT HOURS: NEVER", "NO LOITERING", "INTEREST: SOME", "SMILE! :)",
+			"STAFF ONLY", "MIND THE ROPE", "TWO-PERSON RULE", "FREE PENS (NOT REALLY)"],
+		"rooms": ["tellers", "office", "records", "lounge", "office"]},
+	"museum": {"pre": ["Verity", "Halcyon", "Marlowe", "Northlight", "Aurelian", "Saint Ives", "Whitcombe", "Lumen", "Ashby",
+			"Cobalt", "Ellery", "Thistle"],
+		"post": ["Gallery", "Museum", "Collection", "Institute", "Archive", "Hall of Antiquities"],
+		"signs": ["PLEASE DO NOT TOUCH", "NO FLASH PHOTOGRAPHY", "GIFT SHOP ->", "QUIET PLEASE", "PRICELESS. PROBABLY.",
+			"MODERN ART (?)", "EXHIBIT CLOSED", "STAFF ONLY", "THIS WAY ->", "DO NOT FEED THE STATUES"],
+		"rooms": ["gallery", "gallery", "archive", "workshop", "office"]},
+	"casino": {"pre": ["Gilded Ace", "Lucky Seven", "Golden Fox", "Velvet Room", "Neon Palms", "Starlight", "Blue Baccarat",
+			"Royal Flush", "Silver Dice", "Crimson Queen", "High Roller", "Moonlit Jack"],
+		"post": ["Casino", "Card Club", "Resort", "Lounge", "Gaming Hall"],
+		"signs": ["HOUSE ALWAYS WINS", "NO CARD COUNTING", "CASHIER ->", "HIGH STAKES", "BUFFET CLOSED", "LUCKY!",
+			"STAFF ONLY", "PLAY NICE", "JACKPOT (SOON)", "NO REFUNDS"],
+		"rooms": ["gaming", "gaming", "counting", "lounge", "office"]},
+	"docks": {"pre": ["Saltmarsh", "Pier Nine", "Greywater", "Northbank", "Anchor Row", "Tidewell", "Rustgate", "Blackwharf",
+			"Gull Point", "Harbourline", "Ropewalk", "Ferrybridge"],
+		"post": ["Depot", "Customs House", "Bonded Warehouse", "Freight Yard", "Shipping Office"],
+		"signs": ["MIND THE GAP", "DO NOT THROW KEYS", "FRAGILE", "THIS SIDE UP", "DOCK 7", "FORKLIFTS ONLY",
+			"CAUTION: VERY DEEP HOLE", "STAFF ONLY", "NO SMOKING", "LOADING BAY ->"],
+		"rooms": ["warehouse", "warehouse", "office", "cold", "lounge"]},
+}
+const STYLE_ORDER := ["bank", "museum", "casino", "docks"]
+
+# map characters for legend entries (never the fixed ones: # . ~ X 1-4 K $ L c G J C)
+const POOL := "abdefghijkmnopqrstuvwxyzABDEFHIMNOPQRSTUVWYZ56789!=_@%&*+?^<>;:"
+const GOAL := "Get the $ LOOT out through the green EXIT"
+
+
+# ---------------------------------------------------------------- registry
+
+## Device registry: kind -> spec. Built-in kinds below; other scripts add theirs with
+## register() (docs/LEVELGEN.md "Adding a device"). Spec keys:
+##   "role"      "gate" (a corridor lock), "vault" (the strongroom door), "threat", "loot",
+##               "shortcut" or "aid"
+##   "min_tier"  first tier that deals it          "weight"  difficulty weight (metrics)
+##   "hands"     bodies it ties up: an int, or "var" (the generator picks 1-4)
+##   "sync"      extra bodies needed at one exact moment (dual keys: 2)
+##   "needs"     placement constraints: "back_room", "wall_spot", "gate_wall"...
+##   "place"     placement hook: method name on LevelGen, or [script path, static method]
+##               called as hook(gen, ctx) -> instance Dictionary ({} = can't place here)
+##   "solve"     solver hook: method name on LevelSolver, or [script path, static method]
+##               called as hook(inst) -> Array of solver tasks (levelgen_solver.gd)
+static var _extra := {}
+
+
+static func registry() -> Dictionary:
+	var r := {
+		"plate_door": {"role": "gate", "min_tier": 0, "weight": 1.0, "hands": "var", "needs": ["gate_wall", "post_room"],
+			"place": "place_plate_door", "solve": "solve_posts", "intel": "The doors on the spine are wired to the floor somewhere close by."},
+		"laser_plate": {"role": "gate", "min_tier": 1, "weight": 1.2, "hands": "var", "needs": ["gate_wall", "post_room"],
+			"place": "place_laser_plate", "solve": "solve_posts", "intel": "One corridor is strung with beams. Something nearby keeps them quiet."},
+		"deadman_door": {"role": "gate", "min_tier": 2, "weight": 1.6, "hands": 1, "needs": ["gate_wall", "post_room"],
+			"place": "place_deadman_door", "solve": "solve_posts", "intel": "One plate doesn't forgive. Step off it and the whole place knows."},
+		"keypad_door": {"role": "gate", "min_tier": 1, "weight": 1.1, "hands": 0, "needs": ["gate_wall", "wall_spot"],
+			"place": "place_keypad_door", "solve": "solve_keypad", "intel": "Security never remembers the codes: half on a screen, half on a note."},
+		"vent_lever": {"role": "gate", "min_tier": 2, "weight": 1.8, "hands": 2, "needs": ["gate_wall", "back_room"],
+			"place": "place_vent_lever", "solve": "solve_vent", "intel": "There's a control room nobody walks into. Nobody said anything about climbing."},
+		"plate_vault": {"role": "vault", "min_tier": 0, "weight": 1.0, "hands": "var", "needs": ["post_room"],
+			"place": "place_plate_vault", "solve": "solve_posts", "intel": "The strongroom door is held shut by its own floor wiring."},
+		"wheel_vault": {"role": "vault", "min_tier": 1, "weight": 1.5, "hands": "crew", "needs": ["ante"],
+			"place": "place_wheel_vault", "solve": "solve_wheel", "intel": "The vault wheel is heavier than it looks."},
+		"dualkey_vault": {"role": "vault", "min_tier": 1, "weight": 1.4, "hands": 0, "sync": 2, "needs": ["wall_spot"],
+			"place": "place_dualkey_vault", "solve": "solve_dualkey", "intel": "The vault is on a two-person rule. Two keys, far apart, one moment."},
+		"talk_guard": {"role": "threat", "min_tier": 2, "weight": 1.5, "hands": 1, "needs": ["strongroom"],
+			"place": "place_talk_guard", "solve": "solve_talk", "intel": "The strongroom has a minder who never says no to a chat."},
+		"patrol_guard": {"role": "threat", "min_tier": 0, "weight": 1.0, "hands": 0, "needs": ["crossing"],
+			"place": "place_patrol_guard", "solve": "", "intel": ""},
+		"room_guard": {"role": "threat", "min_tier": 1, "weight": 0.8, "hands": 0, "needs": ["side_room"],
+			"place": "place_room_guard", "solve": "", "intel": ""},
+		"camera": {"role": "threat", "min_tier": 0, "weight": 0.6, "hands": 0, "needs": ["corridor"],
+			"place": "place_camera", "solve": "", "intel": ""},
+		"laser_alcove": {"role": "loot", "min_tier": 1, "weight": 0.5, "hands": 0, "needs": ["side_room"],
+			"place": "place_laser_alcove", "solve": "", "intel": ""},
+		"crate": {"role": "loot", "min_tier": 1, "weight": 0.3, "hands": 0, "needs": ["side_room"],
+			"place": "place_crate", "solve": "", "intel": ""},
+		"key_room": {"role": "loot", "min_tier": 1, "weight": 0.3, "hands": 0, "needs": ["side_room"],
+			"place": "place_key_room", "solve": "", "intel": ""},
+		"secret_exit": {"role": "shortcut", "min_tier": 1, "weight": 0.2, "hands": 0, "needs": ["dock"],
+			"place": "place_secret_exit", "solve": "", "intel": "The loading crew always clocked out early. Nobody ever saw them leave."},
+		"terminal": {"role": "aid", "min_tier": 0, "weight": 0.0, "hands": 0, "needs": ["office"],
+			"place": "", "solve": "", "intel": ""},
+		"lockpick": {"role": "aid", "min_tier": 0, "weight": 0.0, "hands": 0, "needs": ["strongroom"],
+			"place": "", "solve": "", "intel": ""},
+	}
+	for k in _extra:
+		r[k] = _extra[k]
+	return r
+
+
+## Adds (or replaces) a device kind. Call it from your device script's static init, or
+## before generating (tests). See docs/LEVELGEN.md for the contract.
+static func register(kind: String, spec: Dictionary) -> void:
+	_extra[kind] = spec
+
+
+## Calls a hook given as a method name on `obj` or as [script path, static method].
+static func call_hook(hook, obj: Object, args: Array) -> Variant:
+	if hook is Array and (hook as Array).size() == 2:
+		var s = load(str(hook[0]))
+		return s.callv(str(hook[1]), args)
+	if hook is String and str(hook) != "" and obj.has_method(str(hook)):
+		return obj.callv(str(hook), args)
+	return null
+
+
+# ---------------------------------------------------------------- public API
+
+static func tier_of(job: int) -> int:
+	return clampi(job - JOB0, 0, TIER_COUNT - 1)
+
+
+static func is_dealt(job: int) -> bool:
+	return job >= JOB0 and job < JOB0 + TIER_COUNT
+
+
+static func tier_info(t: int) -> Dictionary:
+	return TIERS[clampi(t, 0, TIER_COUNT - 1)]
+
+
+## Most a crew can add to the money bag at a difficulty (gold, gems, a crate), for the cards.
+static func extra_take(t: int) -> int:
+	var T: Dictionary = tier_info(t)
+	return int(T["gold"][1]) * int(Level.ITEMS["gold"]["value"]) + int(T["gems"][1]) * int(Level.ITEMS["gem"]["value"]) \
+		+ (roundi(400 + 200 * t) if float(T["crate"]) > 0.0 else 0)
+
+
+## Card accent of a difficulty.
+static func tier_color(t: int) -> Color:
+	return [Color(0.45, 0.8, 0.55), Color(0.4, 0.68, 0.95), Color(0.95, 0.66, 0.3), Color(0.92, 0.36, 0.42)][clampi(t, 0, 3)]
+
+
+## Loops the reference plan needs for this crew (the "par").
+static func par_loops(t: int, crew: int) -> int:
+	var T: Dictionary = tier_info(t)
+	return int(T["solo_loops"]) if crew <= 1 else int(T["loops"])
+
+
+static var _cache := {}
+const SEED_BITS := 20
+const SEED_MASK := (1 << 20) - 1
+static var debug := false
+var fail := ""
+
+
+## The level dict for (tier, seed, crew). Pure and cached: every PC builds the same one.
+## seed = 20 bits of layout seed + (optional) 12 bits of solver-tuned timers above them
+## (see tune()): the host proves the job and tunes its clocks, the clients just rebuild it.
+static func generate(t: int, seed: int, crew: int) -> Dictionary:
+	var key := "%d:%d:%d" % [t, seed, crew]
+	if _cache.has(key):
+		return _cache[key]
+	var base := _generate_base(t, seed & SEED_MASK, crew)
+	var out := base
+	var tn := (seed >> SEED_BITS) & 4095
+	if tn != 0 and base.has("gen"):
+		out = base.duplicate(true)
+		out["loop_seconds"] = (tn & 31) * 5
+		out["police_seconds"] = float((tn >> 5) & 127) * 0.5
+		out["gen"]["timers"] = "tuned"
+		out["gen"]["seed"] = seed
+		out["hash"] = def_hash(out)
+	if _cache.size() > 64:
+		_cache.clear()
+	_cache[key] = out
+	return out
+
+
+static func _generate_base(t: int, seed: int, crew: int) -> Dictionary:
+	var key := "base:%d:%d:%d" % [t, seed, crew]
+	if _cache.has(key):
+		return _cache[key]
+	var out: Dictionary = {}
+	for attempt in MAX_TRIES:
+		var g := LevelGen.new()
+		out = g._build(clampi(t, 0, TIER_COUNT - 1), seed, clampi(crew, 1, 4), attempt)
+		if debug:
+			print("  attempt %d: %s" % [attempt, "ok" if not out.is_empty() else g.fail])
+		if not out.is_empty():
+			break
+	if out.is_empty():
+		push_error("levelgen: no valid layout for %s" % key)
+		out = Levels.all()[0].duplicate(true)
+	_cache[key] = out
+	return out
+
+
+## Stable hash of everything the simulation reads from a level dict (goes into the world hash).
+static func def_hash(d: Dictionary) -> int:
+	var s := "|".join(PackedStringArray(d.get("map", [])))
+	s += var_to_str(d.get("legend", {})) + var_to_str(d.get("guards", [])) + var_to_str(d.get("cameras", []))
+	s += str(d.get("police_seconds", 0)) + str(d.get("loop_seconds", 0)) + str(d.get("max_loops", 0))
+	return Level.h3(0, s.sha256_text(), 1)
+
+
+## Now and then a deal is a landmark job: a hand-made heist instead (-1: not this time).
+## Casing deals heist 2, Pro heist 3, Mastermind heist 4 (Legend: always a dealt job).
+static func landmark_for(t: int, seed: int) -> int:
+	if t >= 3 or Level.h3(seed, "landmark", t) % 10 != 0:
+		return -1
+	return t + 1
+
+
+## The fairness gate. Runs the solver (levelgen_solver.gd) on the layout of `seed` with its
+## generous first-guess clocks; if the crew can win it within the loop budget, sets the
+## clocks from the solved run: loop = the bot's escape time (which already includes the
+## tier's safe-crack wait) + a pad, police = the bot's alarm-to-escape time + the tier's
+## police slack. Returns the full seed (layout | tuned clocks), or -1 if the job fails.
+static func tune(t: int, seed: int, crew: int, report := {}) -> int:
+	var s := seed & SEED_MASK
+	var d := generate(t, s, crew)
+	if not d.has("gen"):
+		return -1
+	var rep := LevelSolver.solve(d, crew)
+	report.merge(rep, true)
+	if not rep.get("ok", false):
+		return -1
+	var T: Dictionary = tier_info(t)
+	var e := float(rep["escape_tick"]) / 60.0
+	var a := float(rep["alarm_tick"]) / 60.0
+	var loop_q := int(ceil((e + float(T["loop_pad"])) / 5.0))
+	var pol_q := int(ceil((e - a + float(T["police_slack"])) * 2.0))
+	if loop_q < 8 or loop_q > 31 or pol_q > 127:
+		report["ok"] = false
+		report["reason"] = "clocks out of range (loop %d s, police %.1f s)" % [loop_q * 5, pol_q * 0.5]
+		return -1
+	pol_q = maxi(pol_q, 16)
+	report["tuned_loop"] = loop_q * 5
+	report["tuned_police"] = pol_q * 0.5
+	report["tuned_crack_budget"] = float(rep.get("crack_budget", 0.0)) - float(rep["loop_ticks"]) / 60.0 + loop_q * 5
+	report["tuned_police_slack"] = pol_q * 0.5 - (e - a)
+	return s | ((loop_q | (pol_q << 5)) << SEED_BITS)
+
+
+## The host deals a job: the first layout seed from `seed` on whose level the solver wins
+## (tune), within `max_seeds`. Returns the full seed to send, which every PC feeds to
+## generate(). solve = false skips the solver (static checks only; tests, quick previews).
+static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8) -> int:
+	var s := seed & SEED_MASK
+	for i in max_seeds:
+		if not solve:
+			return s
+		var full := tune(t, s, crew)
+		if full >= 0:
+			return full
+		s = (s + 7919) & SEED_MASK
+	return s
+
+
+# ---------------------------------------------------------------- generator state
+
+var tier := 0
+var seed := 0
+var crew := 1
+var T: Dictionary
+var _s := 1
+var W := 0
+var H := 0
+var g: Array = []              # rows of single-character Strings
+var wallish := {}              # mounted props and the wheel hub: block people like walls
+var reserved := {}             # cells templates must leave alone (devices, routes, spawns)
+var areas: Array = []
+var legend := {}
+var _legend_key := {}
+var _pool_i := 0
+var _next_ch := 1
+var guards: Array = []
+var cameras: Array = []
+var devices: Array = []        # placed device instances (data for the solver)
+var posts: Array = []          # cells a body must hold (protected from guard / camera sight)
+var protect: Array = []        # more cells that must stay out of sight (spawns, consoles, wait spots)
+var crossing_lines: Array = [] # guard routes (kept clear)
+# layout
+var K := 0
+var dt := 1
+var db := 1
+var LW := 0
+var col_w: Array = []
+var xw: Array = []             # wall x of each column boundary (xw[0] = lobby | col 1)
+var AW := 0
+var SW := 0
+var xs := 0                    # wall between the vault hall and the strongroom column
+var yc0 := 0                   # top corridor row
+var bands := {}                # band name -> [y0, y1]
+var gate_b: Array = []         # boundaries with a gate (sorted)
+var lobby: Dictionary
+var ante: Dictionary
+var strong: Dictionary
+var office: Dictionary
+var store: Dictionary
+var dock: Dictionary = {}
+var archive: Dictionary = {}
+var spawn_cells: Array = []
+var exit_cells: Array = []
+var safe_cell := Vector2i.ZERO
+var vault_door := Vector2i.ZERO
+var style := "bank"
+var intel_lines: Array = []
+
+
+# ---------------------------------------------------------------- tiny deterministic RNG
+
+func _rand() -> int:
+	_s = (_s * 1103515245 + 12345) & 0x7fffffff
+	return _s >> 7
+
+
+func r(n: int) -> int:
+	return _rand() % n if n > 0 else 0
+
+
+func rr(a: Array) -> int:
+	return int(a[0]) + r(int(a[1]) - int(a[0]) + 1)
+
+
+func chance(p: float) -> bool:
+	return r(1000) < int(p * 1000.0)
+
+
+func pick(a: Array) -> Variant:
+	return a[r(a.size())] if not a.is_empty() else null
+
+
+func wpick(w: Dictionary) -> String:
+	var total := 0
+	for k in w:
+		total += int(float(w[k]) * 100.0)
+	var x := r(maxi(total, 1))
+	for k in w:
+		x -= int(float(w[k]) * 100.0)
+		if x < 0:
+			return str(k)
+	return str(w.keys()[0])
+
+
+func shuffle(a: Array) -> Array:
+	var b := a.duplicate()
+	for i in range(b.size() - 1, 0, -1):
+		var j := r(i + 1)
+		var t = b[i]
+		b[i] = b[j]
+		b[j] = t
+	return b
+
+
+# ---------------------------------------------------------------- grid helpers
+
+func at(c: Vector2i) -> String:
+	if c.x < 0 or c.y < 0 or c.x >= W or c.y >= H:
+		return "#"
+	return g[c.y][c.x]
+
+
+func put(c: Vector2i, ch: String) -> void:
+	g[c.y][c.x] = ch
+
+
+func walk_ok(c: Vector2i) -> bool:
+	var ch := at(c)
+	return ch != "#" and ch != "~" and not wallish.has(c)
+
+
+func is_floor(c: Vector2i) -> bool:
+	return at(c) == "." and not wallish.has(c)
+
+
+func carve(x0: int, y0: int, x1: int, y1: int) -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			g[y][x] = "."
+
+
+func ch() -> int:
+	_next_ch += 1
+	return _next_ch - 1
+
+
+## A legend character for this entry (the same entry always gets the same character).
+func lg(info: Dictionary) -> String:
+	var key := var_to_str(info)
+	if _legend_key.has(key):
+		return _legend_key[key]
+	var c := POOL[_pool_i]
+	_pool_i += 1
+	legend[c] = info
+	_legend_key[key] = c
+	return c
+
+
+func area(type: String, x0: int, y0: int, x1: int, y1: int, zone: int, extra := {}) -> Dictionary:
+	var a := {"id": areas.size(), "type": type, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "zone": zone,
+		"posts": 0, "guard": false, "purpose": type, "sealed": false, "col": -1, "band": ""}
+	for k in extra:
+		a[k] = extra[k]
+	areas.append(a)
+	return a
+
+
+func inside(a: Dictionary, c: Vector2i) -> bool:
+	return c.x >= int(a["x0"]) and c.x <= int(a["x1"]) and c.y >= int(a["y0"]) and c.y <= int(a["y1"])
+
+
+func center_of(a: Dictionary) -> Vector2i:
+	return Vector2i((int(a["x0"]) + int(a["x1"])) / 2, (int(a["y0"]) + int(a["y1"])) / 2)
+
+
+func cells_of(a: Dictionary, margin := 0) -> Array:
+	var out: Array = []
+	for y in range(int(a["y0"]) + margin, int(a["y1"]) - margin + 1):
+		for x in range(int(a["x0"]) + margin, int(a["x1"]) - margin + 1):
+			out.append(Vector2i(x, y))
+	return out
+
+
+## An opening (doorway) in the wall between two areas, on their shared edge, away from corners.
+func open_between(a: Dictionary, b: Dictionary, width := 1, at_x := -1) -> Vector2i:
+	# vertical neighbours (a above b or b above a)
+	var lo := maxi(int(a["x0"]), int(b["x0"])) + 1
+	var hi := mini(int(a["x1"]), int(b["x1"])) - 1
+	if int(a["y1"]) + 2 == int(b["y0"]) or int(b["y1"]) + 2 == int(a["y0"]):
+		var wy: int = int(a["y1"]) + 1 if int(a["y1"]) + 2 == int(b["y0"]) else int(b["y1"]) + 1
+		if hi < lo:
+			return Vector2i(-1, -1)
+		var x := at_x if at_x >= lo and at_x <= hi else lo + r(hi - lo + 1)
+		for k in width:
+			if x + k <= hi + 1:
+				put(Vector2i(x + k, wy), ".")
+				reserved[Vector2i(x + k, wy - 1)] = true
+				reserved[Vector2i(x + k, wy + 1)] = true
+		return Vector2i(x, wy)
+	var lo2 := maxi(int(a["y0"]), int(b["y0"])) + 1
+	var hi2 := mini(int(a["y1"]), int(b["y1"])) - 1
+	if int(a["x1"]) + 2 == int(b["x0"]) or int(b["x1"]) + 2 == int(a["x0"]):
+		var wx: int = int(a["x1"]) + 1 if int(a["x1"]) + 2 == int(b["x0"]) else int(b["x1"]) + 1
+		if hi2 < lo2:
+			return Vector2i(-1, -1)
+		var y := lo2 + r(hi2 - lo2 + 1)
+		for k in width:
+			if y + k <= hi2 + 1:
+				put(Vector2i(wx, y + k), ".")
+				reserved[Vector2i(wx - 1, y + k)] = true
+				reserved[Vector2i(wx + 1, y + k)] = true
+		return Vector2i(wx, y)
+	return Vector2i(-1, -1)
+
+
+## A wall cell on the area's edge where a wall-mounted prop fits: a straight wall line on
+## both sides, floor in front, nothing reserved there. Returns [cell, front] or [].
+func wall_spot(a: Dictionary, avoid: Array = []) -> Array:
+	var cands: Array = []
+	for x in range(int(a["x0"]) + 1, int(a["x1"])):
+		cands.append([Vector2i(x, int(a["y0"]) - 1), Vector2i(0, 1)])
+		cands.append([Vector2i(x, int(a["y1"]) + 1), Vector2i(0, -1)])
+	for y in range(int(a["y0"]) + 1, int(a["y1"])):
+		cands.append([Vector2i(int(a["x0"]) - 1, y), Vector2i(1, 0)])
+		cands.append([Vector2i(int(a["x1"]) + 1, y), Vector2i(-1, 0)])
+	for cnd in shuffle(cands):
+		var c: Vector2i = cnd[0]
+		var d: Vector2i = cnd[1]
+		var side := Vector2i(d.y, d.x)
+		if at(c) != "#" or wallish.has(c) or at(c + side) != "#" or at(c - side) != "#":
+			continue
+		if wallish.has(c + side) or wallish.has(c - side):
+			continue
+		if not is_floor(c + d) or reserved.has(c + d) or at(c - d) == ".":
+			continue
+		var bad := false
+		for o in avoid:
+			if Vector2(o).distance_to(Vector2(c)) < 2.5:
+				bad = true
+		if bad:
+			continue
+		return [c, c + d]
+	return []
+
+
+## A free interior floor cell of an area (not reserved, `margin` tiles from its walls).
+func free_cell(a: Dictionary, margin := 1, avoid: Array = [], min_d := 2.0) -> Vector2i:
+	for c in shuffle(cells_of(a, margin)):
+		if not is_floor(c) or reserved.has(c):
+			continue
+		var ok := true
+		for o in avoid:
+			if Vector2(o).distance_to(Vector2(c)) < min_d:
+				ok = false
+		if ok:
+			return c
+	return Vector2i(-1, -1)
+
+
+# ---------------------------------------------------------------- the build
+
+func _build(t: int, sd: int, n: int, attempt: int) -> Dictionary:
+	tier = t
+	seed = sd
+	crew = n
+	T = TIERS[t]
+	_s = Level.h3(sd, "levelgen:%d:%d" % [t, n], attempt) | 1
+	style = STYLE_ORDER[Level.h3(sd, "style", t) % STYLE_ORDER.size()]
+	_layout()
+	if not _place_devices():
+		fail = "devices"
+		return {}
+	_place_threats()
+	_place_loot()
+	_decorate()
+	var d := _emit()
+	if not _static_ok(d):
+		return {}
+	return d
+
+
+func _layout() -> void:
+	K = rr(T["cols"])
+	var dp: Array = pick(T["depth"])
+	dt = int(dp[0])
+	db = int(dp[1])
+	LW = rr(T["lobby_w"])
+	col_w = []
+	for j in K:
+		col_w.append(rr(T["col_w"]))
+	AW = rr(T["ante_w"])
+	SW = rr(T["strong_w"])
+	var hf_t := rr(T["front_h"])
+	var hf_b := rr(T["front_h"])
+	var hb_t := rr(T["back_h"])
+	var hb_b := rr(T["back_h"])
+	# rows
+	var y := 1
+	if dt == 2:
+		bands["back_t"] = [y, y + hb_t - 1]
+		y += hb_t + 1
+	bands["front_t"] = [y, y + hf_t - 1]
+	y += hf_t + 1
+	yc0 = y
+	bands["corr"] = [y, y + CH - 1]
+	y += CH + 1
+	bands["front_b"] = [y, y + hf_b - 1]
+	y += hf_b + 1
+	if db == 2:
+		bands["back_b"] = [y, y + hb_b - 1]
+		y += hb_b + 1
+	H = y
+	# columns
+	xw = [LW + 1]
+	for j in K:
+		xw.append(int(xw[j]) + int(col_w[j]) + 1)
+	xs = int(xw[K]) + AW + 1
+	W = xs + SW + 2
+	g = []
+	for yy in H:
+		var row: Array = []
+		row.resize(W)
+		row.fill("#")
+		g.append(row)
+	# zones: gates on boundaries 1..K (boundary b sits between column b and b + 1; K = the vault hall)
+	var bs: Array = range(1, K + 1)
+	gate_b = shuffle(bs).slice(0, int(T["gates"]) - 1)
+	gate_b.sort()
+	var zone_of_col := [0]
+	for j in range(1, K + 1):
+		zone_of_col.append(_zone_at_boundary(j - 1))
+	var z_ante := gate_b.size()
+	var ft: Array = bands["front_t"]
+	var fb: Array = bands["front_b"]
+	# lobby hall: front bands + corridor, one big room
+	carve(1, ft[0], LW, fb[1])
+	lobby = area("lobby", 1, ft[0], LW, fb[1], 0, {"col": 0})
+	# corridor spine (segments per column)
+	var segs: Array = []
+	for j in range(1, K + 1):
+		var x0: int = int(xw[j - 1]) + 1
+		var x1: int = int(xw[j]) - 1
+		carve(x0, yc0, x1, yc0 + CH - 1)
+		segs.append(area("corridor", x0, yc0, x1, yc0 + CH - 1, zone_of_col[j], {"col": j}))
+	# vault hall (antechamber) + strongroom column
+	var A0: int = int(xw[K]) + 1
+	var A1: int = A0 + AW - 1
+	carve(A0, ft[0], A1, fb[1])
+	ante = area("ante", A0, ft[0], A1, fb[1], z_ante, {"col": K + 1})
+	var S0 := xs + 1
+	var S1 := xs + SW
+	carve(S0, yc0 - 2, S1, yc0 + 4)
+	strong = area("strong", S0, yc0 - 2, S1, yc0 + 4, z_ante + 1, {"col": K + 2})
+	carve(S0, ft[0], S1, yc0 - 4)
+	office = area("office", S0, ft[0], S1, yc0 - 4, z_ante, {"col": K + 2, "purpose": "security"})
+	carve(S0, yc0 + 6, S1, fb[1])
+	store = area("store", S0, yc0 + 6, S1, fb[1], z_ante, {"col": K + 2, "purpose": "store"})
+	# boundaries along the spine: open unless gated
+	for b in range(0, K + 1):
+		if b in gate_b:
+			continue
+		var x: int = xw[b]
+		for k in CH:
+			put(Vector2i(x, yc0 + k), ".")
+	# front rooms (and back rooms) per column
+	var fronts := {"front_t": [], "front_b": []}
+	for j in range(1, K + 1):
+		var x0: int = int(xw[j - 1]) + 1
+		var x1: int = int(xw[j]) - 1
+		for band in ["front_t", "front_b"]:
+			var by: Array = bands[band]
+			carve(x0, by[0], x1, by[1])
+			var a := area("room", x0, by[0], x1, by[1], zone_of_col[j], {"col": j, "band": band})
+			fronts[band].append(a)
+			open_between(a, segs[j - 1])
+	# merge neighbouring same-zone front rooms into halls now and then
+	for band in ["front_t", "front_b"]:
+		var row: Array = fronts[band]
+		for j in range(0, row.size() - 1):
+			var a: Dictionary = row[j]
+			var b: Dictionary = row[j + 1]
+			if a.get("merged", false) or b.get("merged", false) or int(a["zone"]) != int(b["zone"]):
+				continue
+			if chance(0.3):
+				var by: Array = bands[band]
+				var wx: int = int(a["x1"]) + 1
+				carve(wx, by[0], wx, by[1])
+				a["x1"] = b["x1"]
+				b["merged"] = true
+				a["wide"] = true
+	for band in ["front_t", "front_b"]:
+		fronts[band] = (fronts[band] as Array).filter(func(a): return not a.get("merged", false))
+	areas = areas.filter(func(a): return not a.get("merged", false))
+	# shortcuts between same-zone neighbours in a band
+	for band in ["front_t", "front_b"]:
+		var row: Array = fronts[band]
+		for j in range(0, row.size() - 1):
+			if int(row[j]["zone"]) == int(row[j + 1]["zone"]) and chance(0.35):
+				open_between(row[j], row[j + 1])
+	# back rooms
+	for pair in [["back_t", "front_t"], ["back_b", "front_b"]]:
+		if not bands.has(pair[0]):
+			continue
+		var by: Array = bands[pair[0]]
+		# behind the lobby: cloak room / staff room, opens into the hall
+		carve(1, by[0], LW, by[1])
+		var lb := area("room", 1, by[0], LW, by[1], 0, {"col": 0, "band": pair[0], "back": true})
+		open_between(lb, lobby)
+		for a in fronts[pair[1]]:
+			carve(int(a["x0"]), by[0], int(a["x1"]), by[1])
+			var bk := area("room", int(a["x0"]), by[0], int(a["x1"]), by[1], int(a["zone"]),
+				{"col": a["col"], "band": pair[0], "back": true, "front": a["id"]})
+			open_between(bk, a)
+		# behind the vault wing
+		carve(A0, by[0], S1, by[1])
+		if pair[0] == "back_t":
+			archive = area("room", A0, by[0], S1, by[1], z_ante, {"col": K + 1, "band": "back_t", "back": true, "purpose": "archive"})
+			open_between(archive, ante)
+		else:
+			dock = area("room", A0, by[0], S1, by[1], z_ante, {"col": K + 1, "band": "back_b", "back": true, "purpose": "dock"})
+	# the vault wing's own doorways
+	open_between(office, ante)
+	open_between(store, ante)
+	vault_door = Vector2i(xs, yc0 + 1)
+	put(vault_door, ".")          # becomes the vault door (set by the vault device)
+	reserved[vault_door + Vector2i(-1, 0)] = true
+	reserved[vault_door + Vector2i(1, 0)] = true
+	# purposes for side rooms (by style)
+	var kinds: Array = STYLES[style]["rooms"]
+	for a in areas:
+		if a["type"] == "room" and a["purpose"] == "room":
+			a["purpose"] = pick(kinds)
+	# spawns + exit in the lobby
+	var my := yc0 + 1
+	exit_cells = [Vector2i(1, my - 1), Vector2i(1, my), Vector2i(1, my + 1)]
+	for c in exit_cells:
+		put(c, "X")
+		reserved[c] = true
+		reserved[c + Vector2i(1, 0)] = true
+	spawn_cells = [Vector2i(3, my - 1), Vector2i(5, my - 1), Vector2i(3, my + 1), Vector2i(5, my + 1)]
+	for i in 4:
+		put(spawn_cells[i], str(i + 1))
+		reserved[spawn_cells[i]] = true
+		protect.append(spawn_cells[i])
+	# keep the spine's middle row clear for walking
+	for x in range(1, A1 + 1):
+		reserved[Vector2i(x, yc0 + 1)] = true
+
+
+func _zone_at_boundary(b: int) -> int:
+	var z := 0
+	for gb in gate_b:
+		if int(gb) <= b:
+			z += 1
+	return z
+
+
+## Rooms where a body can hold something for the gate at zone `zone_before` (its own zone or
+## the one before): side rooms, never guard rooms, the lobby hall or the spine.
+func post_rooms(zone_before: int) -> Array:
+	var out: Array = []
+	for a in areas:
+		if a["type"] != "room" or a.get("sealed", false) or a.get("guard", false) or int(a["posts"]) >= 2:
+			continue
+		if a == dock:
+			continue
+		var z := int(a["zone"])
+		if z <= zone_before and z >= zone_before - 1:
+			out.append(a)
+	if out.is_empty():
+		for a in areas:
+			if a["type"] == "room" and not a.get("sealed", false) and not a.get("guard", false) and int(a["zone"]) <= zone_before \
+					and int(a["posts"]) < 3 and a != dock:
+				out.append(a)
+	return shuffle(out)
+
+
+# ---------------------------------------------------------------- devices (gates + vault)
+
+## Chooses gate kinds so the sustained hands add up to the tier's target for this crew,
+## then places each through its registry hook.
+func _place_devices() -> bool:
+	var reg := registry()
+	var S := crew * (int(T["loops"]) - 1) if crew >= 2 else int(T["solo_loops"]) - 1
+	var vk := wpick(T["vaults"])
+	var kinds: Array = []
+	for i in gate_b.size():
+		kinds.append(wpick(T["kinds"]))
+	var talk := chance(float(T["talk"])) and tier >= int(reg["talk_guard"]["min_tier"])
+	# vents need a back room in a zone at or before the gate
+	for i in kinds.size():
+		if kinds[i] == "vent_lever" and _back_rooms_before(i).is_empty():
+			kinds[i] = "plate_door"
+	var need_wheel: int = maxi(2, crew)
+	var fixed := 0
+	var hands_of := func(k: String) -> int:
+		var hv = reg[k]["hands"]
+		if hv is int:
+			return hv
+		if str(hv) == "crew":
+			return need_wheel - 1
+		return 0
+	var all_kinds: Array = kinds + [vk]
+	var vars := 0
+	for k in all_kinds:
+		fixed += hands_of.call(k)
+		if str(reg[k]["hands"]) == "var":
+			vars += 1
+	if talk:
+		fixed += 1
+	# too many fixed hands: swap the dearest kinds for keypads (0 hands), drop the talk
+	var guard_n := 0
+	while fixed + vars > S and guard_n < 20:
+		guard_n += 1
+		if talk:
+			talk = false
+			fixed -= 1
+			continue
+		var best := -1
+		for i in kinds.size():
+			if hands_of.call(kinds[i]) > 0 and (best < 0 or hands_of.call(kinds[i]) > hands_of.call(kinds[best])):
+				best = i
+		if best >= 0:
+			fixed -= hands_of.call(kinds[best])
+			kinds[best] = "keypad_door" if tier >= 1 else "plate_door"
+			if kinds[best] == "plate_door":
+				vars += 1
+			continue
+		var vi := kinds.find("plate_door")
+		if vi < 0:
+			vi = kinds.find("laser_plate")
+		if vi >= 0 and tier >= 1:
+			kinds[vi] = "keypad_door"
+			vars -= 1
+			continue
+		if vk == "wheel_vault" and need_wheel - 1 > 0:
+			vk = "dualkey_vault"
+			fixed -= need_wheel - 1
+			continue
+		break
+	all_kinds = kinds + [vk]
+	vars = 0
+	for k in all_kinds:
+		if str(reg[k]["hands"]) == "var":
+			vars += 1
+	var rest := S - fixed
+	if vars == 0 and rest > 0:
+		var ki := kinds.find("keypad_door")
+		if ki < 0:
+			ki = 0
+		kinds[ki] = "plate_door"
+		vars = 1
+		all_kinds = kinds + [vk]
+	if rest < vars:
+		return false
+	# share the rest out over the variable gates (1-4 plates each)
+	var var_idx: Array = []
+	for i in all_kinds.size():
+		if str(reg[all_kinds[i]]["hands"]) == "var":
+			var_idx.append(i)
+	var plates := {}
+	for i in var_idx:
+		plates[i] = 1
+	var left := rest - var_idx.size()
+	var k2 := 0
+	while left > 0 and not var_idx.is_empty():
+		var i: int = var_idx[k2 % var_idx.size()]
+		if int(plates[i]) < 4:
+			plates[i] = int(plates[i]) + 1
+			left -= 1
+		k2 += 1
+		if k2 > 64:
+			return false
+	# place the corridor gates in order, then the vault, then the talk guard
+	for i in kinds.size():
+		var b: int = gate_b[i]
+		var z_before := _zone_at_boundary(b) - 1
+		var ctx := {"index": i, "boundary": b, "x": xw[b], "zone_before": z_before, "hands": int(plates.get(i, 0)),
+			"spec": reg[kinds[i]]}
+		var inst = call_hook(reg[kinds[i]]["place"], self, [ctx])
+		if not (inst is Dictionary) or (inst as Dictionary).is_empty():
+			return false
+		inst["kind"] = kinds[i]
+		inst["zone"] = z_before
+		devices.append(inst)
+		_intel(reg[kinds[i]])
+	if talk:
+		var tinst = call_hook(reg["talk_guard"]["place"], self, [{"spec": reg["talk_guard"]}])
+		if tinst is Dictionary and not (tinst as Dictionary).is_empty():
+			tinst["kind"] = "talk_guard"
+			tinst["zone"] = gate_b.size()
+			devices.append(tinst)
+			_intel(reg["talk_guard"])
+		else:
+			return false
+	var vctx := {"index": kinds.size(), "zone_before": gate_b.size(), "hands": int(plates.get(kinds.size(), 0)),
+		"need": need_wheel, "spec": reg[vk]}
+	var vinst = call_hook(reg[vk]["place"], self, [vctx])
+	if not (vinst is Dictionary) or (vinst as Dictionary).is_empty():
+		return false
+	vinst["kind"] = vk
+	vinst["zone"] = gate_b.size()
+	devices.insert(kinds.size(), vinst)
+	_intel(reg[vk])
+	return true
+
+
+func _intel(spec: Dictionary) -> void:
+	var s := str(spec.get("intel", ""))
+	if s != "" and not intel_lines.has(s):
+		intel_lines.append(s)
+
+
+func _back_rooms_before(gi: int) -> Array:
+	var z := _zone_at_boundary(gate_b[gi]) - 1
+	return areas.filter(func(a): return a["type"] == "room" and a.get("back", false) and int(a["zone"]) <= z \
+		and int(a["zone"]) >= 0 and not a.get("sealed", false) and int(a["posts"]) == 0 and a["col"] != 0 \
+		and a != dock and a != archive)
+
+
+## Gate wall cells across the spine at x: [top, middle, bottom].
+func gate_cells(x: int) -> Array:
+	return [Vector2i(x, yc0), Vector2i(x, yc0 + 1), Vector2i(x, yc0 + 2)]
+
+
+## Plates for a gate: `n` cells in post rooms before it. Returns [cells, channels].
+func make_plates(n: int, zone_before: int, kind := "plate") -> Array:
+	var cells: Array = []
+	var chs: Array = []
+	for i in n:
+		var placed := false
+		for a in post_rooms(zone_before):
+			var c := free_cell(a, 1, cells + posts, 3.0)
+			if c.x < 0:
+				continue
+			var c_ := ch()
+			var info := {"type": kind, "ch": c_}
+			if kind == "deadman":
+				info["grace"] = 0.3
+			put(c, lg(info))
+			reserved[c] = true
+			cells.append(c)
+			chs.append(c_)
+			posts.append(c)
+			a["posts"] = int(a["posts"]) + 1
+			placed = true
+			break
+		if not placed:
+			return [[], []]
+	return [cells, chs]
+
+
+func place_plate_door(ctx: Dictionary) -> Dictionary:
+	var pl := make_plates(maxi(1, int(ctx["hands"])), int(ctx["zone_before"]))
+	if (pl[0] as Array).is_empty():
+		return {}
+	var gc := gate_cells(int(ctx["x"]))
+	put(gc[1], lg({"type": "door", "ch": pl[1]}))
+	return {"door": gc[1], "posts": pl[0], "chs": pl[1]}
+
+
+func place_laser_plate(ctx: Dictionary) -> Dictionary:
+	var pl := make_plates(maxi(1, int(ctx["hands"])), int(ctx["zone_before"]))
+	if (pl[0] as Array).is_empty():
+		return {}
+	var gc := gate_cells(int(ctx["x"]))
+	var c := lg({"type": "laser", "ch": pl[1]})
+	for cell in gc:
+		put(cell, c)
+	return {"lasers": gc, "posts": pl[0], "chs": pl[1]}
+
+
+func place_deadman_door(ctx: Dictionary) -> Dictionary:
+	var pl := make_plates(1, int(ctx["zone_before"]), "deadman")
+	if (pl[0] as Array).is_empty():
+		return {}
+	var gc := gate_cells(int(ctx["x"]))
+	put(gc[1], lg({"type": "door", "ch": pl[1]}))
+	return {"door": gc[1], "posts": pl[0], "chs": pl[1], "deadman": true}
+
+
+func place_keypad_door(ctx: Dictionary) -> Dictionary:
+	var x := int(ctx["x"])
+	var gc := gate_cells(x)
+	var zb := int(ctx["zone_before"])
+	# the keypad sits in the spine's top wall just before the gate (or the bottom wall)
+	var spots := [[Vector2i(x - 1, yc0 - 1), Vector2i(x - 1, yc0)], [Vector2i(x - 1, yc0 + CH), Vector2i(x - 1, yc0 + CH - 1)]]
+	var spot: Array = []
+	for s in spots:
+		var c: Vector2i = s[0]
+		if at(c) == "#" and at(c + Vector2i(-1, 0)) == "#" and at(c + Vector2i(1, 0)) == "#" and not wallish.has(c):
+			spot = s
+			break
+	if spot.is_empty():
+		return {}
+	var code := "door%d" % int(ctx["index"])
+	var c_ := ch()
+	put(spot[0], lg({"type": "keypad", "code": code, "ch": c_, "len": 4, "strikes": 2}))
+	wallish[spot[0]] = true
+	reserved[spot[1]] = true
+	protect.append(spot[1])
+	put(gc[1], lg({"type": "door", "ch": c_, "latch": true}))
+	# half the code on a screen, half on a sticky note, in two different rooms before the gate
+	var rooms: Array = areas.filter(func(a): return a["type"] == "room" and int(a["zone"]) <= zb and not a.get("sealed", false))
+	rooms = shuffle(rooms)
+	var used: Array = []
+	for info in [{"type": "monitor", "code": code, "digits": [0, 1]}, {"type": "note", "code": code, "digits": [2, 3]}]:
+		var ok := false
+		for a in rooms:
+			if used.has(a["id"]):
+				continue
+			var ws := wall_spot(a)
+			if ws.is_empty():
+				continue
+			put(ws[0], lg(info))
+			wallish[ws[0]] = true
+			reserved[ws[1]] = true
+			used.append(a["id"])
+			ok = true
+			break
+		if not ok:
+			return {}
+	return {"door": gc[1], "keypad": spot[0], "front": spot[1], "ch": c_, "code": code}
+
+
+func place_vent_lever(ctx: Dictionary) -> Dictionary:
+	var zb := int(ctx["zone_before"])
+	var cands: Array = shuffle(areas.filter(func(a): return a["type"] == "room" and a.get("back", false) and int(a["zone"]) <= zb \
+		and int(a["zone"]) >= maxi(0, zb - 1) and not a.get("sealed", false) and int(a["posts"]) == 0 and a["col"] != 0 \
+		and a != dock and a != archive))
+	for bk in cands:
+		var front: Dictionary = {}
+		for a in areas:
+			if a["id"] == bk.get("front", -1):
+				front = a
+		if front.is_empty() or front.get("guard", false):
+			continue
+		# seal the back room: wall up its doorway(s) into the front room
+		var wy: int = int(bk["y1"]) + 1 if int(bk["y1"]) + 2 == int(front["y0"]) else int(bk["y0"]) - 1
+		var up: bool = wy > int(bk["y1"])      # back room above the front room
+		for x in range(int(bk["x0"]), int(bk["x1"]) + 1):
+			if at(Vector2i(x, wy)) == ".":
+				put(Vector2i(x, wy), "#")
+		# a vent in that wall, away from the corners; a duct shaft (wall) right behind it
+		var vx := int(bk["x0"]) + 1 + r(maxi(1, int(bk["x1"]) - int(bk["x0"]) - 1))
+		var vc := Vector2i(vx, wy)
+		var fdir := Vector2i(0, 1) if up else Vector2i(0, -1)    # toward the front room
+		var front_cell := vc + fdir
+		var behind := vc - fdir
+		if not is_floor(front_cell) or reserved.has(front_cell):
+			continue
+		put(behind, "#")
+		var to := behind + Vector2i(1, 0) if is_floor(behind + Vector2i(1, 0)) else behind + Vector2i(-1, 0)
+		if not is_floor(to):
+			continue
+		var lever := free_cell(bk, 1, [to, behind], 1.5)
+		if lever.x < 0:
+			continue
+		var c_ := ch()
+		put(vc, lg({"type": "vent", "to": [to.x, to.y]}))
+		wallish[vc] = true
+		put(lever, lg({"type": "lever", "ch": c_}))
+		reserved[lever] = true
+		reserved[to] = true
+		reserved[front_cell] = true
+		bk["sealed"] = true
+		bk["purpose"] = "control"
+		front["posts"] = int(front["posts"]) + 1
+		posts.append(front_cell)
+		var gc := gate_cells(int(ctx["x"]))
+		put(gc[1], lg({"type": "door", "ch": c_}))
+		return {"door": gc[1], "vent": vc, "front": front_cell, "dir": [-fdir.x, -fdir.y], "to": to, "lever": lever, "ch": c_}
+	return {}
+
+
+func place_plate_vault(ctx: Dictionary) -> Dictionary:
+	var pl := make_plates(maxi(1, int(ctx["hands"])), int(ctx["zone_before"]))
+	if (pl[0] as Array).is_empty():
+		return {}
+	put(vault_door, lg({"type": "door", "ch": pl[1]}))
+	return {"door": vault_door, "posts": pl[0], "chs": pl[1]}
+
+
+func place_wheel_vault(ctx: Dictionary) -> Dictionary:
+	var need := int(ctx["need"])
+	var hub := vault_door + Vector2i(-3, 0)
+	if hub.x - 1 < int(ante["x0"]):
+		return {}
+	var c_ := ch()
+	var hands := {"1": 2, "2": 2, "3": 3, "4": 4}
+	put(hub, lg({"type": "wheel_hub", "ch": c_, "spin_s": 4.0 + 0.5 * tier, "hands": hands}))
+	wallish[hub] = true
+	var spokes: Array = [hub + Vector2i(1, 0), hub + Vector2i(-1, 0), hub + Vector2i(0, -1), hub + Vector2i(0, 1)]
+	var sc := lg({"type": "wheel_spoke"})
+	for s in spokes:
+		put(s, sc)
+		reserved[s] = true
+	for d in [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		reserved[hub + d] = true
+	put(vault_door, lg({"type": "door", "ch": c_, "latch": true}))
+	# ghosts hold every spoke but one: the robber takes the last
+	var held: Array = spokes.slice(1, need) if need > 1 else []
+	for s in held:
+		posts.append(s)
+	return {"door": vault_door, "hub": hub, "spokes": spokes, "held": held, "rob_spoke": spokes[0], "need": need, "ch": c_,
+		"spin": 4.0 + 0.5 * tier}
+
+
+func place_dualkey_vault(_ctx: Dictionary) -> Dictionary:
+	var a := wall_spot(office)
+	var b := wall_spot(store)
+	if a.is_empty() or b.is_empty():
+		return {}
+	var c_ := ch()
+	var info := lg({"type": "dualkey", "ch": c_, "window": 0.5})
+	for s in [a, b]:
+		put(s[0], info)
+		wallish[s[0]] = true
+		reserved[s[1]] = true
+		protect.append(s[1])
+	put(vault_door, lg({"type": "door", "ch": c_, "latch": true}))
+	return {"door": vault_door, "keys": [a[0], b[0]], "fronts": [a[1], b[1]], "ch": c_}
+
+
+## The strongroom minder: posted inside, watching the safe; a hatch in the strongroom's top
+## wall lets someone in the security office above chat him up.
+func place_talk_guard(_ctx: Dictionary) -> Dictionary:
+	var hx := int(strong["x0"]) + 1
+	var hatch := Vector2i(hx, int(strong["y0"]) - 1)
+	var post := Vector2i(hx, int(strong["y0"]))
+	var spot := Vector2i(hx, int(strong["y0"]) - 2)
+	if at(hatch) != "#" or not is_floor(spot) or reserved.has(spot) or not is_floor(post):
+		return {}
+	var gi := guards.size()
+	var face := rad_to_deg((Vector2(safe_cell - post)).angle()) if safe_cell != Vector2i.ZERO else 60.0
+	var patience := _patience()
+	put(hatch, lg({"type": "talk", "guard": -1, "patience": patience}))   # guard index set in _emit
+	wallish[hatch] = true
+	reserved[spot] = true
+	reserved[post] = true
+	posts.append(spot)
+	guards.append({"post": [post.x, post.y], "face": face, "range": 7.0, "fov": 80.0, "smart": false, "talk": true})
+	return {"hatch": hatch, "spot": spot, "post": post, "face": [0, 1], "guard": gi, "patience": patience,
+		"wait": vault_door + Vector2i(-1, 0)}
+
+
+# ---------------------------------------------------------------- threats
+
+func _place_threats() -> void:
+	var reg := registry()
+	# the safe goes in first (the minder watches it)
+	_place_safe()
+	for d in devices:
+		if d["kind"] == "talk_guard":
+			var gd: Dictionary = guards[d["guard"]]
+			var post := Vector2i(int(gd["post"][0]), int(gd["post"][1]))
+			gd["face"] = rad_to_deg(Vector2(safe_cell - post).angle())
+	var n := rr(T["guards"])
+	for i in n:
+		call_hook(reg["patrol_guard"]["place"], self, [{"index": i}])
+	var rn := rr(T["room_guards"])
+	for i in rn:
+		call_hook(reg["room_guard"]["place"], self, [{"index": i}])
+	var cn := rr(T["cams"])
+	var sw := -1
+	if chance(float(T["cam_switch"])):
+		sw = _camera_switch()
+	for i in cn:
+		call_hook(reg["camera"]["place"], self, [{"index": i, "ch": sw if i == 0 else 0}])
+
+
+func _place_safe() -> void:
+	var cands: Array = []
+	for c in cells_of(strong, 1):
+		if c.x >= int(strong["x0"]) + 3 and c.y >= int(strong["y0"]) + 3 and is_floor(c) and not reserved.has(c):
+			cands.append(c)
+	if cands.is_empty():
+		cands = [Vector2i(int(strong["x1"]) - 1, int(strong["y1"]) - 1)]
+	safe_cell = pick(cands)
+	put(safe_cell, "$")
+	reserved[safe_cell] = true
+
+
+## A crossing patrol: up from a top front room, across the spine, into the bottom one and back.
+func place_patrol_guard(ctx: Dictionary) -> Dictionary:
+	var cols: Array = []
+	for j in range(1, K + 1):
+		var top := _front(j, "front_t")
+		var bot := _front(j, "front_b")
+		if top.is_empty() or bot.is_empty() or top.get("guard", false) or bot.get("guard", false):
+			continue
+		if int(top["posts"]) > 0 or int(bot["posts"]) > 0 or top.get("wide", false) or bot.get("wide", false):
+			continue
+		if tier >= 1 and int(top["zone"]) == 0 and K > 2:
+			continue
+		cols.append(j)
+	if cols.is_empty():
+		return {}
+	var j: int = pick(cols)
+	var top := _front(j, "front_t")
+	var bot := _front(j, "front_b")
+	var x := clampi(int((int(top["x0"]) + int(top["x1"])) / 2) + r(3) - 1, int(top["x0"]) + 1, int(top["x1"]) - 1)
+	var y0 := int(top["y0"]) + 1
+	var y1 := int(bot["y1"]) - 1
+	for y in range(y0, y1 + 1):
+		var c := Vector2i(x, y)
+		if at(c) == "#" and not wallish.has(c):
+			put(c, ".")      # doorways on the guard's line
+		if not walk_ok(c):
+			return {}
+		reserved[c] = true
+	top["guard"] = true
+	bot["guard"] = true
+	var smart := chance(float(T["smart"]))
+	var gd := {"path": [[x, y0], [x, y1]], "speed": float(rr(T["guard_speed"])) / 10.0, "range": 4.0, "fov": 70.0,
+		"offset": float(r(8)), "smart": smart}
+	if smart:
+		gd["hear"] = 3.0
+	guards.insert(_patrol_count(), gd)
+	crossing_lines.append([Vector2i(x, y0), Vector2i(x, y1)])
+	devices.append({"kind": "patrol_guard", "line": [Vector2i(x, y0), Vector2i(x, y1)], "smart": smart})
+	return gd
+
+
+func _patrol_count() -> int:
+	var n := 0
+	for gd in guards:
+		if not gd.get("talk", false):
+			n += 1
+	return n
+
+
+func _front(j: int, band: String) -> Dictionary:
+	for a in areas:
+		if a["type"] == "room" and a.get("band", "") == band and int(a["col"]) <= j and int(a["x1"]) >= int(xw[j]) - 1 \
+				and int(a["x0"]) <= int(xw[j - 1]) + 1:
+			return a
+	return {}
+
+
+## A guard pacing a side room with loot in it (never a room anyone must hold).
+func place_room_guard(_ctx: Dictionary) -> Dictionary:
+	var cands: Array = areas.filter(func(a): return a["type"] == "room" and int(a["posts"]) == 0 and not a.get("guard", false) \
+		and not a.get("sealed", false) and a["col"] != 0 and int(a["x1"]) - int(a["x0"]) >= 6 and a != dock and a != archive)
+	if cands.is_empty():
+		return {}
+	var a: Dictionary = pick(cands)
+	var y := int(a["y0"]) + 1 + r(maxi(1, int(a["y1"]) - int(a["y0"]) - 1))
+	var x0 := int(a["x0"]) + 1
+	var x1 := int(a["x1"]) - 1
+	for x in range(x0, x1 + 1):
+		if not walk_ok(Vector2i(x, y)):
+			return {}
+		reserved[Vector2i(x, y)] = true
+	a["guard"] = true
+	var smart := chance(float(T["smart"]))
+	var gd := {"path": [[x0, y], [x1, y]], "speed": float(rr(T["guard_speed"])) / 10.0, "range": 3.5, "fov": 70.0,
+		"offset": float(r(6)), "smart": smart}
+	if smart:
+		gd["hear"] = 3.0
+	guards.insert(_patrol_count(), gd)
+	devices.append({"kind": "room_guard", "room": a["id"], "smart": smart})
+	# something worth guarding
+	var c := free_cell(a, 1, [], 1.0)
+	if c.x >= 0:
+		put(c, "G" if chance(0.5) else "J")
+		reserved[c] = true
+	return gd
+
+
+## A lever that switches camera channel `ch` off, in a security-type room early on.
+func _camera_switch() -> int:
+	var cands: Array = areas.filter(func(a): return a["type"] == "room" and int(a["zone"]) <= 1 and not a.get("sealed", false) \
+		and not a.get("guard", false) and a != dock)
+	if cands.is_empty():
+		return -1
+	var a: Dictionary = pick(cands)
+	var c := free_cell(a, 1, posts, 2.0)
+	if c.x < 0:
+		return -1
+	var c_ := ch()
+	put(c, lg({"type": "lever", "ch": c_}))
+	reserved[c] = true
+	a["purpose"] = "security"
+	devices.append({"kind": "camera_switch", "lever": c, "ch": c_})
+	return c_
+
+
+## A sweeping camera on the spine (zone 1+), looking across it.
+func place_camera(ctx: Dictionary) -> Dictionary:
+	var cands: Array = []
+	for j in range(1, K + 1):
+		var x0: int = int(xw[j - 1]) + 2
+		var x1: int = int(xw[j]) - 2
+		for x in range(x0, x1 + 1):
+			for top in [true, false]:
+				var c := Vector2i(x, yc0 if top else yc0 + CH - 1)
+				var wall := c + (Vector2i(0, -1) if top else Vector2i(0, 1))
+				if at(wall) != "#" or wallish.has(wall) or reserved.has(c):
+					continue
+				var door_near := false
+				for dx in range(-3, 4):
+					var wc := wall + Vector2i(dx, 0)
+					if at(wc) != "#":
+						door_near = true
+				if door_near:
+					continue
+				if tier >= 1 and _zone_at_boundary(j - 1) == 0:
+					continue
+				var near := false
+				for cm in cameras:
+					if Vector2(cm["cell"][0], cm["cell"][1]).distance_to(Vector2(c)) < 6.0:
+						near = true
+				if not near:
+					cands.append([c, top])
+	if cands.is_empty():
+		return {}
+	var p: Array = pick(cands)
+	var c: Vector2i = p[0]
+	var mid := 90.0 if p[1] else 270.0
+	# it watches the near half of the spine: hug the far wall, or time it
+	var cd := {"cell": [c.x, c.y], "from": mid - 55.0, "to": mid + 55.0, "period": 4.0 + float(r(3)), "range": 1.9, "fov": 50.0}
+	if int(ctx.get("ch", 0)) > 0:
+		cd["ch"] = int(ctx["ch"])
+	reserved[c] = true
+	cameras.append(cd)
+	devices.append({"kind": "camera", "cell": c})
+	return cd
+
+
+# ---------------------------------------------------------------- loot, shortcuts, aids
+
+func _place_loot() -> void:
+	var reg := registry()
+	# the strongroom: gold, diamonds and coins around the safe
+	var vault_cells: Array = shuffle(cells_of(strong, 0).filter(func(c): return is_floor(c) and not reserved.has(c) \
+		and c.x > int(strong["x0"]) + 1))
+	var ng := rr(T["gold"])
+	var nj := rr(T["gems"])
+	for i in vault_cells.size():
+		var c: Vector2i = vault_cells[i]
+		if ng > 0:
+			put(c, "G")
+			ng -= 1
+		elif nj > 0:
+			put(c, "J")
+			nj -= 1
+		elif i < 10:
+			put(c, "c")
+		reserved[c] = true
+		if i >= 10:
+			break
+	# coins around the building
+	var nc := rr(T["coins"])
+	var rooms: Array = areas.filter(func(a): return a["type"] == "room" and not a.get("sealed", false))
+	for i in nc:
+		var a: Dictionary = pick(rooms)
+		var c := free_cell(a, 1, [], 1.0)
+		if c.x >= 0:
+			put(c, "c")
+			reserved[c] = true
+	# the spotter's terminal: in the security office above the strongroom
+	var tc := free_cell(office, 0, posts + protect, 1.5)
+	if tc.x >= 0:
+		put(tc, "C")
+		reserved[tc] = true
+		protect.append(tc)
+	for i in rr(T["laser_rooms"]):
+		call_hook(reg["laser_alcove"]["place"], self, [{}])
+	if chance(float(T["crate"])):
+		call_hook(reg["crate"]["place"], self, [{}])
+	if chance(float(T["key_room"])):
+		call_hook(reg["key_room"]["place"], self, [{}])
+	if chance(float(T["secret"])):
+		call_hook(reg["secret_exit"]["place"], self, [{}])
+	if not dock.is_empty() and devices.filter(func(dv): return dv["kind"] == "secret_exit").is_empty():
+		open_between(dock, store)      # no hidden way out: just a back store
+		dock["purpose"] = "warehouse"
+
+
+## A beam line across a side room fencing off gold; a lever on the near side kills it.
+func place_laser_alcove(_ctx: Dictionary) -> Dictionary:
+	var cands: Array = areas.filter(func(a): return a["type"] == "room" and int(a["posts"]) == 0 and not a.get("guard", false) \
+		and not a.get("sealed", false) and a["col"] != 0 and int(a["x1"]) - int(a["x0"]) >= 6 and a != dock and a != archive)
+	for a in shuffle(cands):
+		# beams across the room's far third (x), clear of its doorways
+		var lx := int(a["x1"]) - 2
+		var ok := true
+		for y in range(int(a["y0"]), int(a["y1"]) + 1):
+			var c := Vector2i(lx, y)
+			if not is_floor(c) or reserved.has(c):
+				ok = false
+		if not ok or at(Vector2i(int(a["x1"]) + 1, int(a["y0"]) + 1)) == ".":
+			continue
+		var doorway := false
+		for y in range(int(a["y0"]) - 1, int(a["y1"]) + 2):
+			for x in range(lx, int(a["x1"]) + 2):
+				if (y == int(a["y0"]) - 1 or y == int(a["y1"]) + 1 or x == int(a["x1"]) + 1) and at(Vector2i(x, y)) != "#":
+					doorway = true
+		if doorway:
+			continue
+		var lever := free_cell({"x0": a["x0"], "y0": a["y0"], "x1": lx - 2, "y1": a["y1"]}, 1, [], 1.0)
+		if lever.x < 0:
+			continue
+		var c_ := ch()
+		var lz := lg({"type": "laser", "ch": c_})
+		for y in range(int(a["y0"]), int(a["y1"]) + 1):
+			put(Vector2i(lx, y), lz)
+			reserved[Vector2i(lx, y)] = true
+		put(lever, lg({"type": "lever", "ch": c_}))
+		reserved[lever] = true
+		var gc := Vector2i(int(a["x1"]) - 1, center_of(a).y)
+		put(gc, "G")
+		reserved[gc] = true
+		a["purpose"] = "display"
+		devices.append({"kind": "laser_alcove", "room": a["id"], "lever": lever})
+		return {"lever": lever}
+	return {}
+
+
+func place_crate(_ctx: Dictionary) -> Dictionary:
+	var cands: Array = areas.filter(func(a): return a["type"] == "room" and not a.get("sealed", false) and int(a["posts"]) == 0 \
+		and not a.get("guard", false) and a != dock and int(a["x1"]) - int(a["x0"]) >= 5 and int(a["y1"]) - int(a["y0"]) >= 4)
+	for a in shuffle(cands):
+		var c := free_cell(a, 2, [], 1.0)
+		if c.x < 0:
+			continue
+		put(c, lg({"type": "crate", "value": 400 + 200 * tier}))
+		reserved[c] = true
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			reserved[c + d] = true
+		a["purpose"] = "warehouse" if style == "docks" else a["purpose"]
+		devices.append({"kind": "crate", "cell": c})
+		return {"cell": c}
+	return {}
+
+
+## A side room behind a locked door; its key lies in another room on the same side of the gates.
+func place_key_room(_ctx: Dictionary) -> Dictionary:
+	var cands: Array = areas.filter(func(a): return a["type"] == "room" and a.get("back", false) and not a.get("sealed", false) \
+		and int(a["posts"]) == 0 and not a.get("guard", false) and a != dock and a != archive and a["col"] != 0)
+	for a in shuffle(cands):
+		# its single doorway becomes the lock
+		var doors: Array = []
+		for x in range(int(a["x0"]) - 1, int(a["x1"]) + 2):
+			for y in [int(a["y0"]) - 1, int(a["y1"]) + 1]:
+				if at(Vector2i(x, y)) == ".":
+					doors.append(Vector2i(x, y))
+		for y in range(int(a["y0"]), int(a["y1"]) + 1):
+			for x in [int(a["x0"]) - 1, int(a["x1"]) + 1]:
+				if at(Vector2i(x, y)) == ".":
+					doors.append(Vector2i(x, y))
+		if doors.size() != 1:
+			continue
+		var others: Array = areas.filter(func(b): return b["type"] == "room" and b != a and int(b["zone"]) <= int(a["zone"]) \
+			and not b.get("sealed", false))
+		if others.is_empty():
+			continue
+		var kr: Dictionary = pick(others)
+		var kc := free_cell(kr, 1, [], 1.0)
+		var gc := free_cell(a, 1, [], 1.0)
+		if kc.x < 0 or gc.x < 0:
+			continue
+		put(doors[0], "L")
+		put(kc, "K")
+		put(gc, "G")
+		reserved[kc] = true
+		reserved[gc] = true
+		var gc2 := free_cell(a, 1, [gc], 1.5)
+		if gc2.x >= 0:
+			put(gc2, "J")
+			reserved[gc2] = true
+		a["purpose"] = "locked"
+		a["sealed_loot"] = true
+		devices.append({"kind": "key_room", "lock": doors[0], "key": kc})
+		return {"lock": doors[0]}
+	return {}
+
+
+## The loading dock: walled off except a hidden door from the store, with its own exit.
+func place_secret_exit(_ctx: Dictionary) -> Dictionary:
+	if dock.is_empty():
+		return {}
+	var wy := int(store["y1"]) + 1
+	var x := int(store["x0"]) + 1 + r(maxi(1, int(store["x1"]) - int(store["x0"]) - 1))
+	var door := Vector2i(x, wy)
+	if at(door) != "#" or not is_floor(door + Vector2i(0, -1)) or not is_floor(door + Vector2i(0, 1)):
+		return {}
+	var c_ := ch()
+	put(door, lg({"type": "door", "ch": c_, "latch": true, "secret": true, "tell": "seam"}))
+	reserved[door + Vector2i(0, -1)] = true
+	reserved[door + Vector2i(0, 1)] = true
+	var ws := wall_spot(store, [door])
+	if ws.is_empty():
+		put(door, "#")
+		return {}
+	put(ws[0], lg({"type": "button", "ch": c_, "seconds": 1.0, "secret": true, "tell": "scratch"}))
+	wallish[ws[0]] = true
+	reserved[ws[1]] = true
+	# the dock's own way out (an exit by its outer wall)
+	var ex := Vector2i(int(dock["x1"]), int(dock["y1"]))
+	put(ex, "X")
+	put(ex + Vector2i(-1, 0), "X")
+	dock["purpose"] = "dock"
+	devices.append({"kind": "secret_exit", "door": door, "button": ws[0]})
+	return {"door": door}
+
+
+# ---------------------------------------------------------------- room dressing
+
+## Interior templates per room purpose. They never touch a room's outer ring or reserved
+## cells, and a connectivity check (in _static_ok) throws away any layout they'd break.
+func _decorate() -> void:
+	for a in areas:
+		var snap: Array = []
+		for c in cells_of(a, 0):
+			snap.append([c, at(c)])
+		_dress(a)
+		if not _room_connected(a):
+			for sc in snap:
+				put(sc[0], sc[1])
+
+
+## Every walkable cell of the room (and its doorways) is still one piece.
+func _room_connected(a: Dictionary) -> bool:
+	var x0 := int(a["x0"]) - 1
+	var x1 := int(a["x1"]) + 1
+	var y0 := int(a["y0"]) - 1
+	var y1 := int(a["y1"]) + 1
+	var start := Vector2i(-1, -1)
+	var total := 0
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			if walk_ok(Vector2i(x, y)):
+				total += 1
+				if start.x < 0:
+					start = Vector2i(x, y)
+	if start.x < 0:
+		return true
+	var seen := {start: true}
+	var q: Array = [start]
+	var qi := 0
+	while qi < q.size():
+		var c: Vector2i = q[qi]
+		qi += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if n.x < x0 or n.x > x1 or n.y < y0 or n.y > y1 or seen.has(n) or not walk_ok(n):
+				continue
+			seen[n] = true
+			q.append(n)
+	return seen.size() == total
+
+
+func _dress(a: Dictionary) -> void:
+	if true:
+		var p: String = a["purpose"]
+		match a["type"]:
+			"lobby":
+				_stamp_pillars(a, 3, 3)
+			"ante":
+				pass
+			"room":
+				match p:
+					"tellers", "counting":
+						_stamp_counter(a)
+					"office", "security":
+						_stamp_partitions(a)
+					"records", "archive", "warehouse", "cold":
+						_stamp_racks(a)
+					"gallery", "display":
+						_stamp_plinths(a)
+					"gaming":
+						_stamp_tables(a)
+					"lounge", "workshop":
+						if chance(0.5):
+							_stamp_pillars(a, 3, 3)
+					"dock":
+						_stamp_pit(a)
+
+
+func _free_for_stamp(c: Vector2i) -> bool:
+	if not is_floor(c) or reserved.has(c):
+		return false
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if reserved.has(c + d) and at(c + d) != ".":
+			return false
+		var n := at(c + d)
+		if n != "." and n != "#" and n != "c":
+			return false
+	return true
+
+
+func _stamp(cells: Array, chr := "#") -> void:
+	for c in cells:
+		if not _free_for_stamp(c):
+			return
+	for c in cells:
+		put(c, chr)
+
+
+func _stamp_pillars(a: Dictionary, sx: int, sy: int) -> void:
+	var w := int(a["x1"]) - int(a["x0"])
+	var h := int(a["y1"]) - int(a["y0"])
+	if w < 6 or h < 5:
+		return
+	for y in range(int(a["y0"]) + 2, int(a["y1"]) - 1, sy):
+		for x in range(int(a["x0"]) + 2, int(a["x1"]) - 1, sx):
+			if y == yc0 + 1 or y == yc0 or y == yc0 + 2:
+				continue
+			_stamp([Vector2i(x, y)])
+
+
+func _stamp_partitions(a: Dictionary) -> void:
+	for y in range(int(a["y0"]) + 2, int(a["y1"]) - 1, 2):
+		var x := int(a["x0"]) + 2
+		while x + 1 <= int(a["x1"]) - 2:
+			_stamp([Vector2i(x, y), Vector2i(x + 1, y)])
+			x += 4
+
+
+func _stamp_racks(a: Dictionary) -> void:
+	for x in range(int(a["x0"]) + 2, int(a["x1"]) - 1, 3):
+		var cells: Array = []
+		for y in range(int(a["y0"]) + 2, int(a["y1"]) - 1):
+			cells.append(Vector2i(x, y))
+		if cells.size() >= 2:
+			_stamp(cells)
+
+
+func _stamp_plinths(a: Dictionary) -> void:
+	for y in range(int(a["y0"]) + 2, int(a["y1"]) - 1, 3):
+		for x in range(int(a["x0"]) + 2, int(a["x1"]) - 1, 3):
+			_stamp([Vector2i(x, y)])
+
+
+func _stamp_tables(a: Dictionary) -> void:
+	for y in range(int(a["y0"]) + 2, int(a["y1"]) - 1, 3):
+		for x in range(int(a["x0"]) + 2, int(a["x1"]) - 2, 4):
+			_stamp([Vector2i(x, y), Vector2i(x + 1, y)])
+
+
+func _stamp_counter(a: Dictionary) -> void:
+	var y := int(a["y0"]) + 2
+	var cells: Array = []
+	for x in range(int(a["x0"]) + 2, int(a["x1"]) - 1):
+		cells.append(Vector2i(x, y))
+	if cells.size() >= 3:
+		cells.remove_at(cells.size() / 2)   # a gap in the counter
+		var half := cells.size() / 2
+		_stamp(cells.slice(0, half))
+		_stamp(cells.slice(half))
+
+
+func _stamp_pit(a: Dictionary) -> void:
+	var cells: Array = []
+	for y in range(int(a["y0"]) + 2, int(a["y1"]) - 1):
+		for x in range(int(a["x0"]) + 2, int(a["x1"]) - 2):
+			cells.append(Vector2i(x, y))
+	if cells.size() >= 4:
+		_stamp(cells, "~")
+
+
+# ---------------------------------------------------------------- output
+
+func _patience() -> float:
+	# the robber's time in the strongroom: in, crack, out, with a margin (s)
+	return snappedf(clampf(float(T["crack"]) + 12.0 + SW * 1.2, 16.0, 45.0), 0.5)
+
+
+func _emit() -> Dictionary:
+	var rows: Array = []
+	for y in H:
+		rows.append("".join(PackedStringArray(g[y])))
+	# talk hatches point at their guard's final index
+	for d in devices:
+		if d["kind"] == "talk_guard":
+			var gi := -1
+			for i in guards.size():
+				if guards[i].get("talk", false):
+					gi = i
+			d["guard"] = gi
+			var c: String = at(d["hatch"])
+			legend[c]["guard"] = gi
+	var gl: Array = []
+	for gd in guards:
+		var x: Dictionary = gd.duplicate(true)
+		x.erase("talk")
+		gl.append(x)
+	var st: Dictionary = STYLES[style]
+	var name := "The %s %s" % [st["pre"][r(st["pre"].size())], st["post"][r(st["post"].size())]]
+	var signs: Array = shuffle(st["signs"]).slice(0, 6)
+	var par := par_loops(tier, crew)
+	for d in devices:
+		if d["kind"] == "dualkey_vault" and crew == 1:
+			par += 1        # solo: a second key needs an echo of its own
+	var timers := _timers()
+	var hint := "Intel: " + "\n".join(PackedStringArray(intel_lines.slice(0, 3)))
+	if hint == "Intel: ":
+		hint = "Intel: a quiet building. The vault does the talking."
+	var d := {
+		"name": name, "hint": hint, "goal": GOAL, "theme": style, "signs": signs,
+		"loop_seconds": timers[0], "police_seconds": timers[1],
+		"max_loops": mini(par + int(T["spare"]), 1 + 12 / crew), "par": par, "par_solo": par,
+		"map": rows, "legend": legend, "guards": gl, "cameras": cameras,
+		"gen": {"tier": tier, "seed": seed, "crew": crew, "loops": par, "devices": devices, "style": style,
+			"rooms": areas.filter(func(a): return a["type"] == "room").size() + 3, "crack": float(T["crack"]),
+			"police_min": float(T["police_min"]), "posts": posts.size(), "spawns": spawn_cells, "exits": exit_cells,
+			"safe": safe_cell, "vault_door": vault_door, "w": W, "h": H, "gates": gate_b.size() + 1,
+			"timers": timers},
+	}
+	d["hash"] = def_hash(d)
+	return d
+
+
+## Loop and police time from the floor plan: walking time along the routes at bot speed,
+## stealth waits, the wheel and keypads, the tier's crack budget, and the tier's slack.
+func _timers() -> Array:
+	var dist := _bfs(spawn_cells[0])
+	var v := 2.6           # tiles / s: a mix of sprinting and sneaking
+	var vl := 1.9          # carrying the money bag
+	var smart_n := 0
+	for gd in guards:
+		if gd.get("smart", false):
+			smart_n += 1
+	if smart_n > 0:
+		v = 2.2
+		vl = 1.6
+	# when are the gates open? (ghosts walking to their posts)
+	var t_open := 0.0
+	for p in posts:
+		t_open = maxf(t_open, float(dist.get(p, 40)) / v + 1.5)
+	var d_safe := float(dist.get(safe_cell, 60))
+	var t := maxf(d_safe / v, t_open + 4.0)
+	for dv in devices:
+		match str(dv["kind"]):
+			"keypad_door": t += 4.0
+			"wheel_vault": t += float(dv["spin"]) + 2.0
+			"dualkey_vault": t += 5.0
+			"talk_guard": t += 3.0
+			"patrol_guard": t += 3.5
+			"camera": t += 2.0
+	var exit_d := float(_bfs(safe_cell).get(exit_cells[1], 60))
+	var t_out := exit_d / vl
+	for dv in devices:
+		if dv["kind"] in ["patrol_guard", "camera"]:
+			t_out += 2.5
+	var crack := float(T["crack"])
+	var loop := t + crack + 2.0 + t_out
+	# (a generous first guess: the solver plays with these, then tune() sets the real clocks)
+	var loop_s := int(ceil((loop * 1.3 + float(T["loop_slack"])) / 5.0) * 5.0)
+	var police := snappedf(t_out * 1.6 + float(T["police_slack"]) + 6.0, 0.5)
+	return [clampi(loop_s, 40, 155), clampf(police, 10.0, 63.5)]
+
+
+## Walking distance (tiles) from a cell to every reachable cell, all doors open.
+func _bfs(from: Vector2i) -> Dictionary:
+	var dist := {from: 0}
+	var q: Array = [from]
+	var qi := 0
+	while qi < q.size():
+		var c: Vector2i = q[qi]
+		qi += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if dist.has(n) or not walk_ok(n):
+				continue
+			dist[n] = int(dist[c]) + 1
+			q.append(n)
+	return dist
+
+
+# ---------------------------------------------------------------- static fairness checks
+
+## Cheap checks every PC could run (the host also runs the solver, levelgen_solver.gd):
+## everything needed is reachable, each gate really seals what lies behind it, and no
+## post, spawn or console is ever in a guard's or camera's sight.
+func _static_ok(d: Dictionary) -> bool:
+	var lv := Level.new()
+	lv.crew_size = crew
+	lv.level_seed = seed
+	lv.load_level(d)
+	var ok := _check_reach(lv)
+	if not ok:
+		fail = "reach"
+	if ok and not _check_gates(lv):
+		ok = false
+		fail = "gates"
+	if ok and not _check_sight(lv):
+		ok = false
+		fail = "sight"
+	lv.free()
+	return ok
+
+
+func _lv_bfs(lv: Level, from: Vector2i, blocked: Dictionary) -> Dictionary:
+	var seen := {from: true}
+	var q: Array = [from]
+	var qi := 0
+	while qi < q.size():
+		var c: Vector2i = q[qi]
+		qi += 1
+		for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + dd
+			if seen.has(n) or lv.tile_at(n) != Level.FLOOR or lv._solid.has(n) or blocked.has(n):
+				continue
+			seen[n] = true
+			q.append(n)
+	return seen
+
+
+func _gate_cells_all() -> Array:
+	var out: Array = []
+	for dv in devices:
+		if dv.has("door"):
+			out.append([dv["door"]])
+		elif dv.has("lasers"):
+			out.append(dv["lasers"])
+	return out
+
+
+func _check_reach(lv: Level) -> bool:
+	var blocked := {}
+	for lk in lv.locks:
+		blocked[lk["cell"]] = true       # key rooms are optional
+	for dv in devices:
+		if dv["kind"] == "secret_exit":
+			blocked[dv["door"]] = true
+	var seen := _lv_bfs(lv, spawn_cells[0], blocked)
+	var need: Array = posts + protect + [safe_cell] + exit_cells
+	for c in need:
+		if not seen.has(c):
+			return false
+	for dv in devices:
+		if dv.has("lever") and dv["kind"] == "vent_lever":
+			# the control room is only reachable through the vent
+			if seen.has(dv["lever"]):
+				return false
+	return true
+
+
+## Gate i closed (and every gate after it): nothing past it is reachable.
+func _check_gates(lv: Level) -> bool:
+	var gates := _gate_cells_all()
+	for i in gates.size():
+		var blocked := {}
+		for j in range(i, gates.size()):
+			for c in gates[j]:
+				blocked[c] = true
+		for lk in lv.locks:
+			blocked[lk["cell"]] = true
+		var seen := _lv_bfs(lv, spawn_cells[0], blocked)
+		if seen.has(safe_cell):
+			return false
+		# and every post that opens gate i is reachable with gates < i open
+		var dv: Dictionary = devices[i] if i < devices.size() else {}
+		for p in dv.get("posts", []):
+			if not seen.has(p):
+				return false
+		if dv.has("front") and not seen.has(dv["front"]):
+			return false
+	return true
+
+
+func _check_sight(lv: Level) -> bool:
+	for dr in lv.doors:
+		dr["open"] = true
+	var pts: Array = []
+	for c in posts + protect:
+		pts.append(Level.center(c))
+	for dv in devices:
+		if dv["kind"] == "talk_guard":
+			pts.append(Level.center(dv["wait"]))
+	for gi in lv.guards.size():
+		var gd: Dictionary = lv.guards[gi]
+		var cycle := int(2.0 * float(gd["total"]) / maxf(float(gd["speed"]), 0.01)) + 1
+		var talk_guard := false
+		for dv in devices:
+			if dv["kind"] == "talk_guard" and int(dv["guard"]) == gi:
+				talk_guard = true
+		for k in range(0, maxi(cycle, 1), 5):
+			var pose := lv.guard_pose(gd, k)
+			for p in pts:
+				# the minder may see the strongroom door's wait spot: that's what the chat is for
+				if talk_guard and p == Level.center(_talk_wait()):
+					continue
+				if lv._sees(pose[0], (pose[1] as Vector2).angle(), float(gd["fov"]) + 0.15, float(gd["range"]) + 10.0, p):
+					return false
+	for cm in lv.cams:
+		for k in 13:
+			var ang := lerpf(float(cm["a0"]), float(cm["a1"]), k / 12.0)
+			for p in pts:
+				if lv._sees(cm["pos"], ang, float(cm["fov"]) + 0.1, float(cm["range"]) + 8.0, p):
+					return false
+	return true
+
+
+func _talk_wait() -> Vector2i:
+	return vault_door + Vector2i(-1, 0)

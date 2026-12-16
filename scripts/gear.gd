@@ -124,9 +124,14 @@ func apply_heat(level: Level) -> void:
 	if heat >= 2:
 		for c in level.cams:
 			c["period"] = float(c["period"]) / 1.2           # cameras sweep 20% faster
-	if heat >= 3 and not level.guards.is_empty():
-		# one extra guard: walks the first guard's route half a cycle out of step
-		var g: Dictionary = level.guards[0].duplicate(true)
+	var walker := -1
+	for i in level.guards.size():
+		if float(level.guards[i].get("total", 0.0)) > 0.0:
+			walker = i      # (a posted guard - a strongroom minder - is never doubled)
+			break
+	if heat >= 3 and walker >= 0:
+		# one extra guard: walks the first patrolling guard's route half a cycle out of step
+		var g: Dictionary = level.guards[walker].duplicate(true)
 		g["offset"] = float(g["offset"]) + float(g["total"])
 		g["extra"] = true
 		level.guards.append(g)

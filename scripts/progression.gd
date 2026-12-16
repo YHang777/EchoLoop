@@ -237,8 +237,28 @@ static func rank_of(rp: int) -> int:
 	return r
 
 
+## Payout multiplier of a job: hand-made heists by number, dealt jobs by difficulty.
 static func contract_mult(level_index: int) -> float:
+	if LevelGen.is_dealt(level_index):
+		return float(LevelGen.tier_info(LevelGen.tier_of(level_index))["mult"])
 	return 1.0 + 0.15 * level_index
+
+
+## Is this difficulty open to the crew (Legend waits for Crew Rank 6)?
+func tier_unlocked(t: int) -> bool:
+	return rank() >= int(LevelGen.tier_info(t)["rank"])
+
+
+## The first-run path: the first hand-made heist not cleared yet (-1 once all are).
+func next_training(g) -> int:
+	for i in g.levels.size():
+		if int(clears.get(str(i), 0)) == 0:
+			return i
+	return -1
+
+
+func training_done(g) -> bool:
+	return next_training(g) < 0
 
 
 func _init() -> void:
@@ -819,6 +839,8 @@ func intel_mask(level_index: int) -> int:
 
 ## Does this contract have a secret for the Insider Tip?
 func has_secret(level_index: int) -> bool:
+	if LevelGen.is_dealt(level_index):
+		return float(LevelGen.tier_info(LevelGen.tier_of(level_index))["secret"]) > 0.0
 	if game == null or level_index < 0 or level_index >= game.levels.size():
 		return true
 	var legend: Dictionary = game.levels[level_index].get("legend", {})
@@ -1092,6 +1114,8 @@ func _settle_won(g) -> void:
 	var rep_gain: int = 20 + p["net"] / 10 + (100 if first else 0)
 	var heat_before: int = gear.heat if gear else heat
 	var heat_delta := -1 if ghost_job else (1 if cuffs > 0 else 0)
+	if LevelGen.is_dealt(g.level_index):
+		heat_delta += int(LevelGen.tier_info(LevelGen.tier_of(g.level_index))["heat"])   # a Legend score makes the news
 	# kit: what the final timeline really used (kept recordings + this loop)
 	var recs: Array = g.recordings.duplicate()
 	for i in g.lives.size():
@@ -1124,7 +1148,7 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 		lost = _walk_away_lost(g, gear, loops)
 	var rep_gain := (20 + 10 * loops) / 2
 	var heat_delta := 2 if why == "busted" else 0
-	var lvl: Dictionary = g.levels[int(attempt.get("level", g.level_index))]
+	var lvl: Dictionary = g.level.def if g.level != null else g.levels[0]
 	_apply_result(0, 0, rep_gain, heat_delta, lost)
 	if why == "busted":
 		_spend_intel(int(attempt.get("level", g.level_index)))

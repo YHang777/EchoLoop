@@ -30,7 +30,8 @@ var test_mode := false
 var bot_driven := false       # screenshots: visuals on, input off
 var persist_save := true      # false for tests, bots and `-- --no-save`: never write the save file
 var levels: Array = []
-var level_index := 0
+var level_index := 0              # job id: 0-3 hand-made heists, LevelGen.JOB0 + tier = a dealt job
+var deal_solves := true           # host: prove every dealt job with the solver bot (tests may skip it)
 var level: Level
 var overlay: Node2D
 var actor_layer: Node2D
@@ -322,9 +323,87 @@ func run_cmd(cmd: String, arg: int) -> void:
 			prog.run_cmd(self, cmd, arg)   # progression hook: "loadout", "trim", "delay"
 
 
-## "level" command argument: level index + a fresh seed for the attempt (restart = new codes).
+## "level" command argument: job id + the attempt's seed. Hand-made heists (0-3) get a fresh
+## seed (restart = new codes). Dealt jobs (LevelGen.JOB0 + tier): asking for the job that is
+## loaded, for the same crew, replays the same dealt heist (R, loadout reloads); any other
+## ask deals a fresh one (deal_arg). Online only the host builds these (net.gd re-deals
+## whatever a client asks for: host_level_arg), so nobody can force a seed.
 func level_arg(i: int) -> int:
+	if LevelGen.is_dealt(i):
+		if i == level_index and level != null and level.def.has("gen") and crew_lock == _crew_now():
+			return (i & 255) | (level_seed << 8)
+		return deal_arg(i)
 	return (i & 255) | ((randi() % 32768) << 8)
+
+
+## A fresh job of this difficulty: the host picks a seed, the fairness gate proves it (the
+## solver bot wins it with this crew in its loop budget) and tunes its clocks. Now and then
+## the deal is a landmark: one of the hand-made heists, once training is done.
+func deal_arg(job: int) -> int:
+	var t := LevelGen.tier_of(job)
+	var sd := randi() & LevelGen.SEED_MASK
+	var lm := LevelGen.landmark_for(t, sd)
+	if lm >= 0 and prog.training_done(self):
+		return (lm & 255) | ((randi() % 32768) << 8)
+	var full := LevelGen.deal(t, _crew_now(), sd, deal_solves)
+	return (job & 255) | (full << 8)
+
+
+## Host side of a client's "level" request: -1 drops it. A client may restart the loaded job
+## or ask for a difficulty; the host deals it (a client's seed is never used) and checks the
+## Crew Rank gate on Legend.
+func host_level_arg(arg: int) -> int:
+	var job := arg & 255
+	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
+		return -1
+	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
+		return -1
+	if job == level_index and (arg >> 8) == level_seed and level != null and crew_lock == _crew_now():
+		return arg
+	return level_arg(job)
+
+
+func _crew_now() -> int:
+	return maxi(net.occupied().size() if net.active else players.size(), 1)
+
+
+## The level dict of a job: a hand-made heist, or the dealt heist of (tier, seed, crew).
+func def_for(job: int, sd: int, crew: int) -> Dictionary:
+	if LevelGen.is_dealt(job) and job >= levels.size():     # (tests append custom maps after the four)
+		return LevelGen.generate(LevelGen.tier_of(job), sd, crew)
+	return levels[clampi(job, 0, levels.size() - 1)]
+
+
+## What the crew picks from (title, lobby, briefing): the next training heist while the
+## hand-made ones aren't all cleared, then the four difficulties (Legend: Crew Rank 6).
+func job_choices() -> Array:
+	var out: Array = []
+	var tr: int = prog.next_training(self)
+	if tr >= 0:
+		out.append(tr)
+	for t in LevelGen.TIER_COUNT:
+		out.append(LevelGen.JOB0 + t)
+	return out
+
+
+## Short label of a job: "HEIST 2" (hand-made) or "PRO JOB" (dealt).
+static func job_label(job: int) -> String:
+	if LevelGen.is_dealt(job):
+		return "%s JOB" % LevelGen.tier_info(LevelGen.tier_of(job))["name"]
+	return "HEIST %d" % (job + 1)
+
+
+func choice_job(sel: int) -> int:
+	var ch := job_choices()
+	return ch[posmod(sel, ch.size())]
+
+
+## After a win: the next training heist, then a fresh job of the same difficulty.
+func next_job() -> int:
+	if LevelGen.is_dealt(level_index):
+		return level_index
+	var tr: int = prog.next_training(self)
+	return tr if tr >= 0 else LevelGen.JOB0 + (1 if level_index >= 2 else 0)
 
 
 func _on_net_joined() -> void:
@@ -491,7 +570,7 @@ func par() -> int:
 func load_level(i: int, crew := 0) -> void:
 	if prog and level:
 		prog.settle(self)          # progression hook: close the previous attempt (bust / walked away)
-	level_index = clampi(i, 0, levels.size() - 1)
+	level_index = clampi(i, 0, maxi(levels.size(), LevelGen.JOB0 + LevelGen.TIER_COUNT) - 1)
 	crew_lock = crew if crew > 0 else players.size()
 	ghosts.clear()
 	lives.clear()
@@ -504,7 +583,7 @@ func load_level(i: int, crew := 0) -> void:
 	minimap_vp.add_child(level)
 	level.level_seed = level_seed
 	level.forced_variants = variant_override
-	level.load_level(levels[level_index])
+	level.load_level(def_for(level_index, level_seed, crew_lock))
 	fog.setup(level)
 	level.fog = fog
 	prog.apply_intel(fog)   # progression hook: bought intel (visual only, this PC's tablet)
@@ -1160,9 +1239,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	match state:
 		State.TITLE:
 			if k in [KEY_A, KEY_LEFT]:
-				hud.title_sel = posmod(hud.title_sel - 1, levels.size())
+				hud.title_sel = posmod(hud.title_sel - 1, job_choices().size())
 			elif k in [KEY_D, KEY_RIGHT]:
-				hud.title_sel = posmod(hud.title_sel + 1, levels.size())
+				hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
 			elif k in [KEY_W, KEY_UP]:
 				menu_sel = posmod(menu_sel - 1, TITLE_ITEMS)
 			elif k in [KEY_S, KEY_DOWN]:
@@ -1173,9 +1252,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				title_msg = ""
 				match menu_sel:
 					0:
+						var job := choice_job(hud.title_sel)
+						if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
+							title_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
+							return
 						set_players(1)
-						level_seed = randi() % 32768
-						load_level(hud.title_sel)
+						run_cmd("level", level_arg(job))
 					1:
 						prog.open_hideout(0)   # progression hook: the hideout from the title
 					2:
@@ -1200,12 +1282,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				state = State.TITLE
 			elif net.active and net.is_host:
 				if k in [KEY_A, KEY_LEFT]:
-					hud.title_sel = posmod(hud.title_sel - 1, levels.size())
+					hud.title_sel = posmod(hud.title_sel - 1, job_choices().size())
 				elif k in [KEY_D, KEY_RIGHT]:
-					hud.title_sel = posmod(hud.title_sel + 1, levels.size())
+					hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
 				elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
-					if net.all_ready():
-						net.request("level", level_arg(hud.title_sel))
+					var job := choice_job(hud.title_sel)
+					if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
+						lobby_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
+					elif net.all_ready():
+						net.request("level", level_arg(job))
 					else:
 						lobby_msg = "Waiting for everyone to be ready."
 			elif net.active and k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
@@ -1220,9 +1305,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k == KEY_BACKSPACE:
 				net.request("undo")
 			elif k == KEY_BRACKETRIGHT:
-				_switch_heist(posmod(level_index + 1, levels.size()))
+				_switch_heist(_step_job(1))
 			elif k == KEY_BRACKETLEFT:
-				_switch_heist(posmod(level_index - 1, levels.size()))
+				_switch_heist(_step_job(-1))
 		State.PLAYING:
 			if k == KEY_ESCAPE:
 				open_pause()
@@ -1233,8 +1318,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k == KEY_BACKSPACE:
 				net.request("undo")
 		State.WON:
-			if (k == KEY_N or k in CONFIRM_KEYS) and level_index < levels.size() - 1:
-				net.request("level", level_arg(level_index + 1))
+			if k == KEY_N or k in CONFIRM_KEYS:
+				var nj := next_job()
+				net.request("level", deal_arg(nj) if LevelGen.is_dealt(nj) else level_arg(nj))
 		State.OUT_OF_TURNS:
 			if k == KEY_BACKSPACE:
 				net.request("undo")
@@ -1404,6 +1490,15 @@ func _confirm_input(event: InputEvent) -> void:
 		act.call()
 	elif k == KEY_ESCAPE:
 		confirm = {}
+
+
+## [ ]: the neighbouring choice (training heist / difficulties; locked tiers skipped).
+func _step_job(dir: int) -> int:
+	var ch := job_choices().filter(func(j): return not LevelGen.is_dealt(j) or prog.tier_unlocked(LevelGen.tier_of(j)))
+	var at := ch.find(level_index)
+	if at < 0:
+		return ch[0]
+	return ch[posmod(at + dir, ch.size())]
 
 
 ## [ ] / R: another heist (or this one again). Asks first if leaving settles something.
