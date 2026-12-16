@@ -66,7 +66,7 @@ const CRATE_MAX := 2.3 * 32.0 # carriers further apart than this rip it out of e
 const CLIMB_TICKS := 30
 const LIGHT_ITEMS := ["key", "gem", "coin", "card"]
 const MOUNTABLE := ["dualkey", "keypad", "monitor", "note", "vent", "button", "lever", "talk",
-	"emitter", "receiver", "twin", "reader", "tape", "fuse", "fusemap", "relay", "radio"]
+	"emitter", "receiver", "twin", "reader", "tape", "fuse", "fusemap", "relay", "radio", "cryptex", "cryptex_sight"]
 var _actors: Array = []       # everyone in the world this tick (for shove / snatch / rescue)
 var channels := {}
 var tick := 0
@@ -142,7 +142,10 @@ func load_level(d: Dictionary) -> void:
 		grid.append(row)
 	_fill_spawns(rows)
 	# generator specs ({"kind", "cells", "ch", "params"}): the same entries as map legend chars
-	for spec in d.get("devices", []):
+	var specs: Array = d.get("devices", []).duplicate()
+	for inst in d.get("gen", {}).get("devices", []):     # a dealt job's device specs (levelgen.gd)
+		specs.append_array(inst.get("specs", []))
+	for spec in specs:
 		for pc in Devices.spec_to_legend(spec):
 			if _crew_ok(pc[1]):
 				pending.append(pc)
@@ -1137,6 +1140,7 @@ func _update_world(actors: Array) -> void:
 		c["on"] = not (c["ch"] != 0 and channels.get(c["ch"], false))
 	for it in items:
 		_update_item(it, actors)
+	dev.move_items()          # mail belts carry loose items
 	_settle_props()
 
 
@@ -1145,7 +1149,7 @@ func _update_world(actors: Array) -> void:
 ## function of positions and the grid, with a fixed neighbour order: deterministic.
 func _settle_props() -> void:
 	for it in items:
-		if not it["gone"] and it["carrier"] == null and blocks_item(cell_of(it["pos"])):
+		if not it["gone"] and it["carrier"] == null and blocks_item(cell_of(it["pos"])) and not dev.belts.has(cell_of(it["pos"])):
 			it["pos"] = _settled(it["pos"])
 			it["fly"] = 0.0
 	for cr in crates:

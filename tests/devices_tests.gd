@@ -123,6 +123,51 @@ static func radio_room() -> Dictionary:
 		{"guards": [{"post": [17, 2], "face": 0.0, "range": 3.0, "fov": 60.0, "smart": true, "hear": 5.0}]})
 
 
+## A mail belt from the west room through the wall slot at (7, 3), under a live laser at
+## (10, 3), to the tray at (13, 3). The door D between the rooms never opens.
+static func belt_room() -> Dictionary:
+	return base("T. Belt room", [
+		"################",
+		"#1.....#.......#",
+		"#2.....#.......#",
+		"#......#..=....#",
+		"#......#.......#",
+		"#..K...#.......#",
+		"#......D......X#",
+		"################",
+	], {"=": {"type": "laser", "ch": 2}, "D": {"type": "door", "ch": 9}},
+		{"devices": [{"kind": "belt", "cells": [[2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 3], [8, 3], [9, 3], [10, 3], [11, 3],
+			[12, 3], [13, 3]], "params": {"speed": 3.0}}]})
+
+
+## Two cryptex rings far apart on one wall, the sight glass on the east wall; the rings open D.
+static func cryptex_room() -> Dictionary:
+	return base("T. Cryptex room", [
+		"#####a######b#####",
+		"#1...............#",
+		"#2...............#",
+		"#................s",
+		"########D#########",
+		"#...............X#",
+		"##################",
+	], {"a": {"type": "cryptex", "group": "v", "ch": 1, "back": 2.0, "notches": 6},
+		"b": {"type": "cryptex", "group": "v", "ch": 1, "back": 2.0, "notches": 6},
+		"s": {"type": "cryptex_sight", "group": "v"}, "D": {"type": "door", "ch": 1}})
+
+
+## A floor scale (x 5-8) across the room, limit 3: one body (2) crosses, two bodies or a
+## body with the gold bar (2 + 2) tip it. The gold G sits west of it.
+static func scale_room() -> Dictionary:
+	var rows := [
+		"##############",
+		"#1...ssss....#",
+		"#2...ssss....#",
+		"#.G..ssss...X#",
+		"##############",
+	]
+	return base("T. Scale room", rows, {"s": {"type": "scale", "group": "floor", "max": 3, "grace": 0.25}})
+
+
 func run(tests) -> void:
 	t = tests
 	game = t.game
@@ -133,6 +178,9 @@ func run(tests) -> void:
 	_fuse()
 	_relay()
 	_radio()
+	_belt()
+	_cryptex()
+	_scale()
 	_specs()
 	_determinism()
 
@@ -496,6 +544,216 @@ func _radio() -> void:
 	t._ok("radio: the song ends after 'play' s if nobody comes", not game.level.dev.radios[0]["on"])
 
 
+# ---------------------------------------------------------------- mail belt
+
+func _belt() -> void:
+	t._room(belt_room(), 2)
+	var lv: Level = game.level
+	var key: Dictionary = lv.items.filter(func(i): return i["kind"] == "key")[0]
+	var tray := V(13, 3)
+	t._ok("belt: the cell in the wall is a slot: people can't pass it", lv.dev.belts.size() == 12 and lv.dev.belts[V(7, 3)]["slot"]
+		and lv.tile_at(V(7, 3)) == Level.WALL and lv.dev.belts[tray]["end"])
+	var a: Actor = game.lives[0]
+	var b: Actor = game.lives[1]
+	t._put(a, V(3, 5))
+	t._put(b, V(12, 5))
+	t._ticks(1, func(_t): return [E, N])
+	t._ok("belt: grab the key", a.held == key)
+	t._put(a, V(2, 3))
+	var landed := [-1]
+	t._ticks(60 * 6, func(tk):
+		if landed[0] < 0 and key["pos"] == Level.center(tray):
+			landed[0] = tk
+		return [E if tk == 2 else N, N])
+	t._ok("belt: dropped on the belt, it rides through the wall and under the live laser to the tray",
+		landed[0] > 0 and key["carrier"] == null and not a.cuffed and lv.lasers[0]["active"],
+		"(at %s, landed tick %d)" % [str(key["pos"]), landed[0]])
+	var secs := float(landed[0] - 3) / 60.0
+	t._ok("belt: at 'speed' tiles a second (11 cells at 3 / s ~ 3.7 s)", secs > 3.0 and secs < 4.4, "(%.2f s)" % secs)
+	t._put(b, tray + V(0, 1))
+	t._ticks(1, func(_t): return [N, E])
+	t._ok("belt: a crewmate on the far side picks it up out of the tray", b.held == key)
+	# you can't walk through the slot
+	t._put(a, V(6, 3))
+	t._ticks(60, func(_t): return [Actor.encode(1, 0, 0, false, false, false), N])
+	t._ok("belt: a body walking into the slot stops at the wall", a.position.x < Level.center(V(7, 3)).x - 10.0, str(a.position))
+	# echo: load it in loop 1, your echo loads it at the same tick in loop 2 while you wait at the tray
+	t._room(belt_room(), 1)
+	lv = game.level
+	t._put(game.lives[0], V(3, 5))
+	var plan := [{"use": 1}, V(2, 3), {"use": 1}]
+	t._play_probe([plan], func(): pass, 60 * 2)
+	_next_loop()
+	lv = game.level
+	key = lv.items.filter(func(i): return i["kind"] == "key")[0]
+	t._put(game.ghosts[0], V(3, 5))
+	t._put(game.lives[0], V(13, 4))
+	var got := [-1]
+	t._ticks(60 * 7, func(tk):
+		if got[0] < 0 and game.lives[0].held == key:
+			got[0] = tk
+		return [E if tk > 60 * 5 and game.lives[0].held == null else N])
+	t._ok("belt: your echo loads it, you take it out of the tray on the far side", got[0] > 0)
+	# a belt on a channel only runs while the channel is on
+	var d := belt_room()
+	d["devices"][0]["ch"] = 3
+	d["map"][5] = "#..K..p#.......#"
+	d["legend"]["p"] = {"type": "plate", "ch": 3}
+	t._room(d, 2)
+	lv = game.level
+	key = lv.items.filter(func(i): return i["kind"] == "key")[0]
+	key["pos"] = Level.center(V(4, 3))
+	t._put(game.lives[0], V(1, 1))
+	t._put(game.lives[1], V(2, 1))
+	t._ticks(60, func(_t): return [N, N])
+	var still: bool = key["pos"] == Level.center(V(4, 3))
+	t._put(game.lives[1], V(6, 5))
+	t._ticks(30, func(_t): return [N, N])
+	t._ok("belt: on a channel it only runs while the channel is on (a plate)", still and key["pos"].x > Level.center(V(4, 3)).x + 20.0)
+
+
+# ---------------------------------------------------------------- cryptex rings
+
+func _cryptex() -> void:
+	var D := V(8, 4)
+	t._room(cryptex_room(), 2)
+	var dv: Devices = game.level.dev
+	var ra: Dictionary = dv.rings[0]
+	var rb: Dictionary = dv.rings[1]
+	t._ok("cryptex: two rings, each wants a notch 1-5 (never the rest notch)", dv.rings.size() == 2
+		and ra["want"] >= 1 and ra["want"] <= 5 and rb["want"] >= 1 and rb["want"] <= 5 and dv.sights.size() == 1
+		and game.level.mounted.has(V(5, 0)) and game.level.mounted.has(V(17, 3)))
+	var wa: int = ra["want"]
+	var wb: int = rb["want"]
+	t._put(game.lives[0], V(5, 1))
+	t._put(game.lives[1], V(12, 1))
+	t._ticks(12, func(tk): return [E if tk % 2 == 0 and tk / 2 < wa else N, N])
+	t._ok("cryptex: one ring on its notch is not enough", not _door(D) and ra["pos"] == wa)
+	t._ticks(150, func(_t): return [N, N])
+	t._ok("cryptex: left alone, a turned ring springs back to rest after 'back' s", ra["pos"] == 0)
+	var t0: int = game.tick
+	t._ticks(12, func(tk): return [E if (tk - t0) % 2 == 0 and (tk - t0) / 2 < wa else N, E if (tk - t0) % 2 == 0 and (tk - t0) / 2 < wb else N])
+	t._ok("cryptex: both rings on their notches at the same moment: the lock rolls open and stays open",
+		_door(D) and game.level.latched.has(1), "(rings %d/%d want %d/%d)" % [ra["pos"], rb["pos"], wa, wb])
+	t._ticks(200, func(_t): return [N, N])
+	t._ok("cryptex: it stays open after the rings are let go", _door(D))
+	# one notch too far is wrong; going all the way round brings it back
+	t._room(cryptex_room(), 2)
+	dv = game.level.dev
+	ra = dv.rings[0]
+	rb = dv.rings[1]
+	t._put(game.lives[0], V(5, 1))
+	t._put(game.lives[1], V(12, 1))
+	t._ticks(14, func(tk): return [E if tk % 2 == 0 and tk / 2 < wa + 1 else N, N])
+	t._ticks(14, func(tk): return [N, E if tk % 2 == 0 and (tk - 14) / 2 < wb else N])
+	t._ok("cryptex: one notch past it does nothing", not _door(D) and ra["pos"] == (wa + 1) % 6 and rb["pos"] == wb)
+	t._ticks(12, func(tk): return [E if tk % 2 == 0 and (tk - 28) / 2 < 5 else N, N])
+	t._ticks(2, func(_t): return [N, N])
+	t._ok("cryptex: round the dial again (6 notches) to come back to it: open", ra["pos"] == wa and _door(D))
+	# one body can't do both: the first springs back on the way to the second
+	t._room(cryptex_room(), 1)
+	dv = game.level.dev
+	var plan := Devices.plan_for({"kind": "cryptex", "cells": [[5, 0], [12, 0]], "params": {"group": "v", "at": 0.5}}, game.level)
+	t._play_probe([plan["roles"][0] + [{"go": V(12, 1)}] + plan["roles"][1].slice(2)], func(): pass, 60 * 10)
+	t._ok("cryptex: one body turning both in turn is too slow (the first ring creeps back)", not _door(D))
+	# echo: turn ring a at T in loop 1, ring b at T in loop 2
+	t._room(cryptex_room(), 1)
+	plan = Devices.plan_for({"kind": "cryptex", "cells": [[5, 0], [12, 0]], "params": {"group": "v", "at": 7.0}}, game.level)
+	t._play_probe([plan["roles"][0]], func(): pass, 60 * 9)
+	_next_loop()
+	var opened := [-1]
+	t._play_probe([plan["roles"][1]], func(): if opened[0] < 0 and _door(D): opened[0] = game.tick, 60 * 9)
+	t._ok("cryptex: your echo turns one ring, you turn the other at the same loop time (plan_for)", opened[0] > 0)
+	# the answer changes with the attempt seed
+	var pats := {}
+	for sd in [1, 2, 3, 4, 5, 6, 7, 8]:
+		game.level_seed = sd
+		t._room(cryptex_room(), 1)
+		pats[str(game.level.dev.rings.map(func(r): return r["want"]))] = true
+	game.level_seed = 0
+	t._ok("cryptex: the notches change with the attempt seed", pats.size() > 3, str(pats.keys()))
+	t._ok("cryptex: the solver's static answer matches the level's", Devices.ring_want(0, "v", 1, 6) == wb)
+
+
+# ---------------------------------------------------------------- floor scale
+
+func _scale() -> void:
+	var R := Actor.encode(1, 0, 0, false, false, false)      # walk east
+	t._room(scale_room(), 2)
+	var lv: Level = game.level
+	t._ok("scale: twelve plates, one group", lv.dev.scales.size() == 1 and lv.dev.scales["floor"]["cells"].size() == 12)
+	t._put(game.lives[0], V(3, 1))
+	t._put(game.lives[1], V(1, 3))
+	t._ticks(60 * 5, func(_t): return [R, N])
+	t._ok("scale: one body walks across: fine", lv.police_ticks < 0 and not lv.dev.scales["floor"]["tripped"]
+		and game.lives[0].cell().x >= 10)
+	t._room(scale_room(), 2)
+	lv = game.level
+	t._put(game.lives[0], V(3, 1))
+	t._put(game.lives[1], V(3, 2))
+	t._ticks(60 * 5, func(_t): return [R, R])
+	t._ok("scale: two bodies on it at once: it tips, the alarm goes", lv.police_ticks > 0 and lv.dev.scales["floor"]["tripped"])
+	# carrying the gold bar across
+	t._room(scale_room(), 1)
+	lv = game.level
+	var a: Actor = game.lives[0]
+	t._put(a, V(2, 3))
+	t._ticks(1, func(_t): return [E])
+	var had: bool = a.held != null and a.held["kind"] == "gold"
+	t._ticks(60 * 5, func(_t): return [R])
+	t._ok("scale: a body with the gold bar (2 + 2 > 3) tips it", had and lv.dev.scales["floor"]["tripped"])
+	# throw it over, walk across empty-handed, pick it up
+	t._room(scale_room(), 1)
+	lv = game.level
+	var plan := Devices.plan_for({"kind": "scale", "cells": [[5, 3]], "params": {"from": V(4, 3), "dir": "E"}}, lv)
+	t._play_probe([[V(2, 3), {"use": 1}] + plan["roles"][0]], func(): pass, 60 * 10)
+	var gold: Dictionary = lv.items.filter(func(i): return i["kind"] == "gold")[0]
+	t._ok("scale: throw the bar over the plates, walk across, pick it up: no alarm (plan_for)",
+		game.lives[0].held == gold and not lv.dev.scales["floor"]["tripped"] and game.lives[0].cell().x > 8)
+	# a bar lying on the plates weighs too: you and it is too much
+	t._room(scale_room(), 1)
+	lv = game.level
+	gold = lv.items.filter(func(i): return i["kind"] == "gold")[0]
+	gold["pos"] = Level.center(V(6, 1))
+	t._put(game.lives[0], V(3, 3))
+	t._ticks(30, func(_t): return [N])
+	var calm: bool = not lv.dev.scales["floor"]["tripped"]
+	t._ticks(60 * 4, func(_t): return [R])
+	t._ok("scale: loot lying on it is fine alone (2), with you on it too it tips", calm and lv.dev.scales["floor"]["tripped"])
+	# your echo weighs as much as you do
+	t._room(scale_room(), 1)
+	t._put(game.lives[0], V(6, 2))
+	t._ticks(60 * 3, func(_t): return [N])
+	t._ok("scale: standing on it alone is fine", not game.level.dev.scales["floor"]["tripped"])
+	_next_loop()
+	t._put(game.ghosts[0], V(6, 2))
+	t._put(game.lives[0], V(3, 1))
+	t._ticks(60 * 3, func(_t): return [R])
+	t._ok("scale: your echo is still standing on it: you step on too and it tips", game.level.dev.scales["floor"]["tripped"])
+	# a quick step is forgiven (grace)
+	t._room(scale_room(), 2)
+	t._put(game.lives[0], V(6, 2))
+	t._put(game.lives[1], V(4, 2))
+	t._ticks(6, func(_t): return [N, R])
+	t._ticks(30, func(_t): return [N, Actor.encode(-1, 0, 0, false, false, false)])
+	t._ok("scale: a toe over the edge for a split second is forgiven ('grace')", not game.level.dev.scales["floor"]["tripped"])
+	# a weight plate: on a channel, `min` weight holds a door
+	var d := scale_room()
+	d["legend"]["s"] = {"type": "scale", "group": "floor", "max": 9, "min": 4, "alarm": false, "ch": 1}
+	d["map"][4] = "#####D########"
+	d["legend"]["D"] = {"type": "door", "ch": 1}
+	d["map"].append("#....#.......#")
+	d["map"].append("##############")
+	t._room(d, 2)
+	t._put(game.lives[0], V(6, 2))
+	t._put(game.lives[1], V(2, 2))
+	t._ticks(3, func(_t): return [N, N])
+	var shut: bool = not _door(V(5, 4))
+	t._put(game.lives[1], V(7, 2))
+	t._ticks(3, func(_t): return [N, N])
+	t._ok("scale: with a channel and 'min' it is a weight plate (two bodies hold the door)", shut and _door(V(5, 4)))
+
+
 # ---------------------------------------------------------------- generator contract
 
 func _specs() -> void:
@@ -537,7 +795,8 @@ func _specs() -> void:
 # ---------------------------------------------------------------- determinism
 
 func _determinism() -> void:
-	var rooms := [mirror_room(), card_room(), tape_room(), fuse_room(), relay_room(), radio_room(), twin_room()]
+	var rooms := [mirror_room(), card_room(), tape_room(), fuse_room(), relay_room(), radio_room(), twin_room(),
+		belt_room(), cryptex_room(), scale_room()]
 	var all_same := true
 	for room in rooms:
 		var runs: Array = []
