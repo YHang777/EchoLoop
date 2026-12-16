@@ -45,6 +45,9 @@ func _build() -> void:
 	_build_fuses(steel, dark, trim)
 	_build_relays(steel, dark, trim)
 	_build_radios(dark, trim)
+	_build_belts(steel, dark, trim)
+	_build_rings(steel, dark, trim)
+	_build_scales(steel, dark, trim)
 
 
 # ---------------------------------------------------------------- mirror relay
@@ -524,3 +527,323 @@ func _build_radios(dark: Material, trim: Material) -> void:
 				c.scale = Vector3.ONE * ((1.0 + 0.15 * absf(sin(h._t * 14.0))) if on else 1.0))
 		h._hint(h, Heist3D.c3(ro["cell"], 1.75), Gfx.TEXT, func():
 			return ("RADIO OFF  [%s]" if r["on"] else "RADIO  [%s]") % _use_key())
+
+
+# ---------------------------------------------------------------- mail belt
+
+const BELT_Y := 0.16        # m: top of the belt
+const SLATS := 4            # slats per cell
+
+
+func _build_belts(steel: Material, dark: Material, trim: Material) -> void:
+	if dev.belts.is_empty():
+		return
+	var rubber := Cute.toon(Color(0.13, 0.13, 0.15), Color.WHITE, 0.0, 0.2)
+	var slat_m := Cute.toon(Color(0.42, 0.44, 0.5), Color.WHITE, 0.0, 0.6)
+	var hazard := Cute.toon(Color(0.95, 0.8, 0.1), Color(0.06, 0.06, 0.06), 10.0, 0.5)
+	var arrow_m := h.glow_mat(Color(0.55, 0.85, 1.0), 0.9)
+	var movers: Array = []          # [slat, belt dict, base offset]
+	for c in dev.belts:
+		var b: Dictionary = dev.belts[c]
+		var d: Vector2i = b["dir"]
+		var root := Node3D.new()
+		root.position = Heist3D.c3(c)
+		root.rotation.y = atan2(float(d.x), float(d.y))     # local +z runs along the belt
+		h.add_child(root)
+		if b["slot"]:
+			_belt_slot(c, b, dark, hazard)
+			continue
+		var prev_belt := dev.belts.has(c - d) or _feeds(c)
+		var len := 2.0
+		if b["end"]:
+			# the drop tray: a shallow bin with a lip, open toward the incoming belt
+			h._add(h._box(Vector3(1.5, 0.06, 1.5)), steel, root, Vector3(0, 0.03, 0.1))
+			for s in [-1.0, 1.0]:
+				h._add(h._box(Vector3(0.08, 0.26, 1.5)), trim, root, Vector3(0.75 * s, 0.13, 0.1))
+			h._add(h._box(Vector3(1.58, 0.3, 0.08)), trim, root, Vector3(0, 0.15, 0.86))
+			h._add(h._box(Vector3(1.58, 0.05, 0.1)), hazard, root, Vector3(0, 0.32, 0.86))
+			# a little lamp on the back lip lights up while something waits in the tray
+			var lm := _lamp(Gfx.GOLD, 0.2)
+			h._add(Cute.sphere(0.07), lm, root, Vector3(0.55, 0.38, 0.86))
+			var cc: Vector2i = c
+			h._coop.append(func(_delta):
+				var full := false
+				for it in lv.items:
+					if not it["gone"] and it["carrier"] == null and Level.cell_of(it["pos"]) == cc:
+						full = true
+				lm.emission_energy_multiplier = (2.5 + sin(h._t * 6.0)) if full else 0.2)
+			if prev_belt:
+				h._add(h._box(Vector3(1.4, 0.1, 0.5)), rubber, root, Vector3(0, BELT_Y - 0.05, -0.75))
+			continue
+		# the bed: a rubber belt between two steel side rails, with rollers at the ends
+		h._add(h._box(Vector3(1.36, 0.1, len)), rubber, root, Vector3(0, BELT_Y - 0.05, 0))
+		for s in [-1.0, 1.0]:
+			h._add(h._box(Vector3(0.12, 0.24, len)), steel, root, Vector3(0.74 * s, 0.12, 0))
+			h._add(h._box(Vector3(0.14, 0.03, len)), hazard, root, Vector3(0.74 * s, 0.25, 0))
+		for z in [-0.95, 0.95]:
+			var roller := h._add(Cute.cyl(0.06, 1.38), dark, root, Vector3(0, BELT_Y - 0.06, z))
+			roller.rotation.z = PI / 2
+		# a faint arrow painted on the rail top, pointing the way things ride
+		for s in [-1.0, 1.0]:
+			var ar := h._add(h._box(Vector3(0.025, 0.012, 0.2)), arrow_m, root, Vector3(0.74 * s - 0.04, 0.27, 0.0))
+			ar.rotation.y = 0.6
+			var ar2 := h._add(h._box(Vector3(0.025, 0.012, 0.2)), arrow_m, root, Vector3(0.74 * s + 0.04, 0.27, 0.0))
+			ar2.rotation.y = -0.6
+		for i in SLATS:
+			var sl := h._add(h._box(Vector3(1.3, 0.025, 0.12)), slat_m, root, Vector3(0, BELT_Y + 0.01, 0))
+			sl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			movers.append([sl, b, float(i) / SLATS])
+	if movers.is_empty():
+		return
+	h._coop.append(func(delta):
+		for m in movers:
+			var b: Dictionary = m[1]
+			if not dev.belt_running(b):
+				continue
+			# slats travel at the belt's speed (px / tick -> m / s: x 60 / 16), wrapping every cell
+			m[2] = fmod(float(m[2]) + delta * float(b["speed"]) * 60.0 / 16.0 / 2.0, 1.0)
+			(m[0] as Node3D).position.z = -1.0 + float(m[2]) * 2.0)
+
+
+## A belt cell that feeds this one from the side (a corner).
+func _feeds(c: Vector2i) -> bool:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if dev.belts.has(c + d) and dev.belts[c + d]["dir"] == -d:
+			return true
+	return false
+
+
+## The slot where a belt goes through a wall: a dark hatch with rubber flaps on each side.
+func _belt_slot(c: Vector2i, b: Dictionary, dark: Material, hazard: Material) -> void:
+	var flap := Cute.toon(Color(0.08, 0.08, 0.09), Color.WHITE, 0.0, 0.15)
+	var hole := StandardMaterial3D.new()
+	hole.albedo_color = Color(0.01, 0.01, 0.012)
+	hole.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var d: Vector2i = b["dir"]
+	for side in [-d, d]:
+		var n := Node3D.new()
+		n.position = Heist3D.c3(c) + Vector3(side.x, 0, side.y) * 1.0
+		n.rotation.y = atan2(float(side.x), float(side.y))
+		h.add_child(n)
+		h._add(h._box(Vector3(1.4, 0.62, 0.02)), hole, n, Vector3(0, 0.36, 0.012))
+		h._add(h._box(Vector3(1.6, 0.09, 0.08)), hazard, n, Vector3(0, 0.72, 0.03))
+		for s in [-1.0, 1.0]:
+			h._add(h._box(Vector3(0.09, 0.72, 0.08)), hazard, n, Vector3(0.76 * s, 0.36, 0.03))
+		for i in 6:      # rubber flap strips
+			var f := h._add(h._box(Vector3(0.2, 0.5, 0.015)), flap, n, Vector3(-0.58 + i * 0.232, 0.42, 0.04))
+			f.rotation.z = 0.02 * (i - 2.5)
+		# the belt pokes out of the hatch to meet the floor belt
+		h._add(h._box(Vector3(1.36, 0.1, 0.3)), dark, n, Vector3(0, BELT_Y - 0.05, 0.12))
+
+
+# ---------------------------------------------------------------- cryptex rings
+
+## Notch glyph: notch 0 is a bar (rest), notch i is i pips. The sight glass uses the same.
+func _notch_glyph(parent: Node3D, mat: Material, i: int, pos: Vector3, sz: float) -> void:
+	if i == 0:
+		h._add(h._box(Vector3(sz * 2.2, sz * 0.7, 0.012)), mat, parent, pos)
+		return
+	for p in i:
+		var x := (p - (i - 1) / 2.0) * sz * 1.25 if i <= 3 else ((p % 3) - (mini(i, 3) - 1) / 2.0) * sz * 1.25
+		var y := 0.0 if i <= 3 else (sz * 0.65 if p < 3 else -sz * 0.65)
+		h._add(Cute.sphere(sz * 0.5), mat, parent, pos + Vector3(x, y, 0), Vector3(1, 1, 0.4))
+
+
+func _build_rings(steel: Material, dark: Material, trim: Material) -> void:
+	var brass := Cute.toon(Color(0.86, 0.66, 0.28), Color(1, 0.92, 0.6), 0.0, 0.95)
+	var ink := Cute.toon(Color(0.16, 0.12, 0.08))
+	for r in dev.rings:
+		var cx: Dictionary = dev.cryptexes[r["group"]]
+		var nn: int = cx["notches"]
+		var dials: Array = []
+		var lamps: Array = []
+		for n in h._face_nodes(r["cell"]):
+			h._add(h._box(Vector3(0.78, 0.86, 0.1)), steel, n, Vector3(0, 1.12, 0.05))
+			h._add(h._box(Vector3(0.82, 0.05, 0.12)), trim, n, Vector3(0, 1.57, 0.05))
+			var face := h._add(Cute.cyl(0.33, 0.04), Cute.toon(Color(0.93, 0.9, 0.8), Color.WHITE, 0.0, 0.3), n, Vector3(0, 1.1, 0.11))
+			face.rotation.x = PI / 2
+			# the ring itself turns: notch glyphs round its rim, the current one under the pointer
+			var dial := Node3D.new()
+			dial.position = Vector3(0, 1.1, 0.14)
+			n.add_child(dial)
+			var rim := h._add(Cute.torus(0.25, 0.33), brass, dial)
+			rim.rotation.x = PI / 2
+			for i in nn:
+				var a := TAU * i / nn
+				var g := Node3D.new()
+				g.position = Vector3(sin(a) * 0.2, cos(a) * 0.2, 0.0)
+				g.rotation.z = -a
+				dial.add_child(g)
+				_notch_glyph(g, ink, i, Vector3.ZERO, 0.042)
+			var hub := h._add(Cute.cyl(0.07, 0.06), brass, dial)
+			hub.rotation.x = PI / 2
+			# a knurled grip so it reads as something you turn
+			for i in 8:
+				var kn := h._add(h._box(Vector3(0.03, 0.05, 0.05)), dark, dial, Vector3(sin(TAU * i / 8) * 0.34, cos(TAU * i / 8) * 0.34, 0))
+				kn.rotation.z = -TAU * i / 8
+			dials.append(dial)
+			# the pointer (a red tab) at the top
+			var ptr := h._add(h._box(Vector3(0.07, 0.09, 0.05)), Cute.toon(Gfx.DANGER), n, Vector3(0, 1.49, 0.15))
+			ptr.rotation.z = PI / 4
+			# the spring lamp: lit while the ring is turned, fading as it creeps back
+			var lm := _lamp(Gfx.GOLD, 0.2)
+			h._add(Cute.sphere(0.04), lm, n, Vector3(0.3, 1.47, 0.12))
+			lamps.append(lm)
+			# which ring this is: pips under the panel (the sight glass counts the same way)
+			for i in int(r["k"]) + 1:
+				h._add(Cute.sphere(0.02), trim, n, Vector3((i - int(r["k"]) / 2.0) * 0.06, 0.74, 0.11))
+			h._icon(r["ch"], n, Vector3(-0.28, 0.76, 0.1), Vector3(PI / 2, 0, 0), 0.1)
+		var rd: Dictionary = r
+		h._coop.append(func(delta):
+			var target := -TAU * float(rd["pos"]) / float(nn)      # the current notch rolls up under the pointer
+			for dial in dials:
+				dial.rotation.z = lerp_angle(dial.rotation.z, -target, minf(1.0, delta * 12.0))
+			var done: bool = cx["done"]
+			var since := lv.tick - int(rd["last"])
+			var k := 1.0 - float(since) / maxf(float(cx["back"]), 1.0) if int(rd["pos"]) != 0 else 0.0
+			for lm in lamps:
+				lm.emission = Gfx.GOOD if done else Gfx.GOLD
+				lm.emission_energy_multiplier = 3.0 if done else (0.4 + 2.6 * clampf(k, 0.0, 1.0) if k > 0.0 else 0.15))
+		h._hint(h, Heist3D.c3(r["cell"], 1.85), h._ch_color(r["ch"]), func():
+			return "" if cx["done"] else "RING  [%s]" % _use_key())
+	for s in dev.sights:
+		var grp: String = s["group"]
+		if not dev.cryptexes.has(grp):
+			continue
+		var cx: Dictionary = dev.cryptexes[grp]
+		var nn: int = cx["notches"]
+		var mine: Array = dev.rings.filter(func(x): return x["group"] == grp)
+		mine.sort_custom(func(a, b): return int(a["k"]) < int(b["k"]))
+		var glyph_sets: Array = []
+		var fogs: Array = []
+		for n in h._face_nodes(s["cell"]):
+			# a brass porthole with a thick lens: the notches show only when you lean in close
+			var w := 0.2 + 0.24 * mine.size()
+			h._add(h._box(Vector3(w + 0.16, 0.6, 0.1)), steel, n, Vector3(0, 1.1, 0.05))
+			var frame := h._add(h._box(Vector3(w, 0.42, 0.04)), brass, n, Vector3(0, 1.1, 0.11))
+			frame.scale = Vector3.ONE
+			h._add(h._box(Vector3(w - 0.06, 0.34, 0.02)), Cute.toon(Color(0.93, 0.9, 0.8), Color.WHITE, 0.0, 0.3), n, Vector3(0, 1.1, 0.13))
+			var set: Array = []
+			for i in mine.size():
+				var x := (i - (mine.size() - 1) / 2.0) * 0.24
+				var g := Node3D.new()
+				g.position = Vector3(x, 1.14, 0.145)
+				n.add_child(g)
+				_notch_glyph(g, ink, int(mine[i]["want"]), Vector3.ZERO, 0.03)
+				set.append(g)
+				var lens := h._add(Cute.torus(0.085, 0.1), brass, n, Vector3(x, 1.14, 0.14))     # each ring's little window
+				lens.rotation.x = PI / 2
+				for p in i + 1:     # ring number, as on the ring panels
+					h._add(Cute.sphere(0.015), trim, n, Vector3(x + (p - i / 2.0) * 0.04, 0.98, 0.14))
+			glyph_sets.append(set)
+			var fog_m := StandardMaterial3D.new()
+			fog_m.albedo_color = Color(0.75, 0.85, 0.95, 0.92)
+			fog_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			fog_m.emission_enabled = true
+			fog_m.emission = Color(0.6, 0.75, 0.9)
+			fog_m.emission_energy_multiplier = 0.25
+			var fog := h._add(h._box(Vector3(w - 0.06, 0.3, 0.01)), fog_m, n, Vector3(0, 1.14, 0.16))
+			fogs.append(fog)
+			# a little eye-cup on top: lean in here
+			var cup := h._add(Cute.torus(0.04, 0.07), brass, n, Vector3(0, 1.45, 0.12))
+			cup.rotation.x = PI / 2
+		var cell: Vector2i = s["cell"]
+		h._coop.append(func(_delta):
+			var close := h._viewer_reads(cell)       # per viewer, like the fuse map and the notes
+			for set in glyph_sets:
+				for g in set:
+					(g as Node3D).visible = close
+			for f in fogs:
+				(f as Node3D).visible = not close)
+
+
+# ---------------------------------------------------------------- floor scale
+
+func _build_scales(steel: Material, dark: Material, trim: Material) -> void:
+	var plate_m := Cute.toon(Color(0.6, 0.63, 0.68), Color.WHITE, 0.0, 0.85)
+	var tread := Cute.toon(Color(0.45, 0.48, 0.53), Color.WHITE, 0.0, 0.7)
+	for grp in dev.scales:
+		var sg: Dictionary = dev.scales[grp]
+		var plates: Array = []
+		var edge_m := _lamp(Color(0.35, 0.8, 1.0), 0.6)
+		for c in sg["cells"]:
+			var root := Node3D.new()
+			root.position = Heist3D.c3(c)
+			h.add_child(root)
+			h._add(h._box(Vector3(1.98, 0.04, 1.98)), dark, root, Vector3(0, 0.02, 0))
+			var pl := Node3D.new()
+			root.add_child(pl)
+			h._add(h._box(Vector3(1.84, 0.06, 1.84)), plate_m, pl, Vector3(0, 0.05, 0))
+			for i in 3:          # diamond tread
+				for j in 3:
+					var tb := h._add(h._box(Vector3(0.22, 0.02, 0.06)), tread, pl, Vector3(-0.6 + i * 0.6, 0.085, -0.6 + j * 0.6))
+					tb.rotation.y = PI / 4 if (i + j) % 2 == 0 else -PI / 4
+			# a glowing seam round each plate: blue when calm, amber when it strains, red when it tipped
+			for s in [-1.0, 1.0]:
+				h._add(h._box(Vector3(1.9, 0.02, 0.03)), edge_m, root, Vector3(0, 0.05, 0.94 * s))
+				h._add(h._box(Vector3(0.03, 0.02, 1.9)), edge_m, root, Vector3(0.94 * s, 0.05, 0))
+			plates.append(pl)
+		# the gauge: on a wall next to the plates if there is one, else on a post
+		var gauge := _gauge_node(sg["cells"], steel)
+		var face := h._add(Cute.cyl(0.32, 0.04), Cute.toon(Color(0.96, 0.95, 0.9), Color.WHITE, 0.0, 0.3), gauge, Vector3(0, 0, 0.06))
+		face.rotation.x = PI / 2
+		var rim := h._add(Cute.torus(0.31, 0.36), trim, gauge, Vector3(0, 0, 0.06))
+		rim.rotation.x = PI / 2
+		# the scale's marks: a green arc up to the limit, red beyond it (one tick per weight unit)
+		var top := int(sg["max"]) + 3
+		for u in top + 1:
+			var a := _gauge_angle(float(u), top)
+			var col := Gfx.GOOD if u <= int(sg["max"]) else Gfx.DANGER
+			var tk := h._add(h._box(Vector3(0.03, 0.08 if u % 2 == 0 else 0.05, 0.01)), Cute.toon(col), gauge,
+				Vector3(sin(a) * 0.24, cos(a) * 0.24, 0.09))
+			tk.rotation.z = -a
+		for u in range(int(sg["max"]) + 1, top + 1):
+			var a := _gauge_angle(float(u) - 0.5, top)
+			var zone := h._add(h._box(Vector3(0.09, 0.04, 0.008)), Cute.toon(Gfx.DANGER.lerp(Color.WHITE, 0.3)), gauge,
+				Vector3(sin(a) * 0.17, cos(a) * 0.17, 0.088))
+			zone.rotation.z = -a
+		# one egg-shaped pip per body the scale takes before it strains (a body is 2)
+		var eggs := maxi(1, int(sg["max"]) / Devices.BODY_W)
+		for i in eggs:
+			h._add(Cute.sphere(0.035), Cute.toon(Color(0.98, 0.95, 0.86)), gauge, Vector3((i - (eggs - 1) / 2.0) * 0.08, -0.13, 0.09), Vector3(0.85, 1.1, 0.5))
+		var needle := Node3D.new()
+		needle.position = Vector3(0, 0, 0.1)
+		gauge.add_child(needle)
+		h._add(h._box(Vector3(0.025, 0.24, 0.012)), Cute.toon(Color(0.12, 0.12, 0.14)), needle, Vector3(0, 0.1, 0))
+		h._add(Cute.sphere(0.035), Cute.toon(Color(0.12, 0.12, 0.14)), needle)
+		var lamp := _lamp(Gfx.DANGER, 0.1)
+		h._add(Cute.sphere(0.06), lamp, gauge, Vector3(0, 0.42, 0.04))
+		var g: Dictionary = sg
+		h._coop.append(func(delta):
+			var wv := float(g["weight"])
+			needle.rotation.z = lerp_angle(needle.rotation.z, -_gauge_angle(minf(wv, float(top)), top), minf(1.0, delta * 10.0))
+			var strain: bool = int(g["over"]) > 0
+			var tipped: bool = g["tripped"]
+			edge_m.emission = Gfx.DANGER if tipped else (Gfx.GOLD if strain else Color(0.35, 0.8, 1.0))
+			edge_m.emission_energy_multiplier = (1.5 + sin(h._t * 10.0)) if tipped else (2.5 if strain else 0.6 + 0.25 * minf(wv, 3.0))
+			lamp.emission_energy_multiplier = (3.0 if fmod(h._t, 0.5) < 0.25 else 0.3) if tipped else (2.0 if strain else 0.1)
+			for pl in plates:
+				(pl as Node3D).position.y = lerpf((pl as Node3D).position.y, -0.035 * minf(wv, float(top)) / float(top), minf(1.0, delta * 8.0)))
+
+
+## Gauge needle angle (radians from straight up) for a weight on a dial that reads 0..top.
+static func _gauge_angle(wv: float, top: int) -> float:
+	return lerpf(-2.2, 2.2, clampf(wv / maxf(float(top), 1.0), 0.0, 1.0))
+
+
+func _gauge_node(cells: Array, steel: Material) -> Node3D:
+	var n := Node3D.new()
+	h.add_child(n)
+	for c in cells:
+		for d in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+			var wc: Vector2i = c + d
+			if lv.tile_at(wc) == Level.WALL and not lv.mounted.has(wc) and not dev.belts.has(wc) and not lv._door_at.has(wc):
+				n.position = Heist3D.c3(c) + Vector3(d.x, 0, d.y) * 1.0 + Vector3(0, 1.45, 0)
+				n.rotation.y = atan2(float(-d.x), float(-d.y))
+				h._add(h._box(Vector3(0.84, 0.9, 0.06)), steel, n, Vector3(0, 0, 0.0))
+				return n
+	# no wall beside it: a post at the first plate's corner
+	var c0: Vector2i = cells[0]
+	n.position = Heist3D.c3(c0) + Vector3(-0.8, 1.45, -0.8)
+	h._add(Cute.cyl(0.05, 1.45), steel, n, Vector3(0, -0.72, -0.05))
+	return n
