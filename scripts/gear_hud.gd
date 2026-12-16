@@ -62,19 +62,22 @@ func _draw() -> void:
 # ---------------------------------------------------------------- title
 
 func _draw_title_chip() -> void:
-	var r := Rect2(W - 300, 18, 282, 54)
-	Gfx.rrect(self, r, Color(Gfx.PANEL, 0.8), 6, Gfx.PANEL_EDGE, 1)
-	draw_string(Gfx.font(), r.position + Vector2(178, 44), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	var r := Rect2(W - 318, 22, 296, 62)
+	Ui.panel(self, r, 1, 0.92, Color(0, 0, 0, 0), Ui.R_LG)
+	Ui.eyebrow(self, r.position + Vector2(196, 47), "HEAT", Gfx.TEXT_DIM, 9)
 	# on the title the gamepad opens the hideout with X (Progression._unhandled_input)
 	var gs := GameSettings.inst()
 	var key := gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "H"
-	var kw := Gfx.key_hint(self, r.position + Vector2(14, 22), key, "HIDEOUT", 12)
-	draw_string(Gfx.font(), r.position + Vector2(14, 44), "CREW FUND", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
-	draw_string(Gfx.heading(), r.position + Vector2(72, 45), Progression.money(prog.crew_fund), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.GOLD)
-	draw_string(Gfx.font(), r.position + Vector2(130, 44), "RANK %d" % prog.rank(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
-	_heat_bars(r.position + Vector2(208, 37), prog.heat, 9.0, 7.0)
-	draw_string(Gfx.font(), r.position + Vector2(kw + 22, 26), "armory · workshop · contracts", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
-		Color(Gfx.TEXT_DIM, 0.7))
+	var kw := Ui.keycap(self, r.position + Vector2(16, 25), key, 12)
+	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 25), "HIDEOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
+	draw_string(Gfx.font(), r.position + Vector2(kw + 100, 24), "contracts · armory · wardrobe", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+		Color(Gfx.TEXT_DIM, 0.75))
+	Ui.rule(self, r.position + Vector2(14, 34), r.size.x - 28, Color(1, 1, 1, 0.08))
+	Ui.eyebrow(self, r.position + Vector2(16, 47), "FUND", Gfx.TEXT_DIM, 9)
+	Ui.display(self, r.position + Vector2(52, 49), Progression.money(prog.crew_fund), 16, Gfx.GOLD)
+	Ui.eyebrow(self, r.position + Vector2(126, 47), "RANK", Gfx.TEXT_DIM, 9)
+	Ui.display(self, r.position + Vector2(164, 49), str(prog.rank()), 16, Gfx.TEXT)
+	Ui.heat_pips(self, r.position + Vector2(234, 41), prog.heat, 9.0, 6.0, 2.0)
 
 
 func _heat_bars(p: Vector2, lv: int, w: float, h: float) -> void:
@@ -96,13 +99,12 @@ func _draw_loadout_card() -> void:
 	var shown := mini(g.players.size(), 4)     # every crew seat (A-D)
 	var hgt := 108.0 + shown * 22.0
 	var r := Rect2(W - 24 - 318, H - 50 - hgt, 318, hgt)
-	Gfx.rrect(self, r, Color(Gfx.PANEL, 0.9), 6, Gfx.PANEL_EDGE, 1)
-	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(Gfx.GOLD, 0.9))
+	Ui.panel(self, r, 1, 1.0, Gfx.GOLD)
 	var x := r.position.x + 16
 	var y := r.position.y + 24
-	draw_string(Gfx.font(), Vector2(x, y), "LOADOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	draw_string(Gfx.font(), Vector2(r.end.x - 98, y), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	_heat_bars(Vector2(r.end.x - 66, y - 8), gear.heat, 8.0, 8.0)
+	Ui.eyebrow(self, Vector2(x, y), "LOADOUT", Color(Gfx.GOLD, 0.85))
+	Ui.eyebrow(self, Vector2(r.end.x - 104, y), "HEAT", Gfx.TEXT_DIM)
+	Ui.heat_pips(self, Vector2(r.end.x - 66, y - 7), gear.heat, 8.0, 6.0, 2.0)
 	y += 10
 	for i in mini(g.players.size(), 4):
 		var p: String = g.players[i]
@@ -140,7 +142,7 @@ func _draw_loadout_card() -> void:
 		var what: String = "trim echo" if eid == "echo_trim" else "delay echo"
 		if GameSettings.inst().using_pad:
 			what = "click: " + what          # L-stick click: say it's a press, not a stick move
-		Gfx.key_hint(self, Vector2(x + kx + 6, ky), "T", what, 11)
+		Ui.key_hint(self, Vector2(x + kx + 6, ky), "T", what, 11)
 
 
 func can_edit() -> bool:
@@ -209,9 +211,8 @@ func _draw_editor() -> void:
 	var trim: bool = g.level.gear.echo_id() == "echo_trim"
 	var n: int = g.recordings.size()
 	var r := Rect2(W / 2.0 - 160, 96, 600, 120 + n * 30)
-	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.35))
-	Gfx.rrect(self, r, Color(0.035, 0.038, 0.045, 0.97), 6, Color(1, 1, 1, 0.1), 1)
-	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GHOST_TINT)
+	Ui.scrim(self, Rect2(-W, -H, W * 3, H * 3), 0.7)
+	Ui.panel(self, r, 1, 1.0, Gfx.GHOST_TINT)
 	var x := r.position.x + 22
 	ItemIcons.draw(self, "echo_trim" if trim else "delay_line", Vector2(x + 10, r.position.y + 30), 22, Gfx.GHOST_TINT)
 	draw_string(Gfx.heading(), Vector2(x + 30, r.position.y + 38), "ECHO TRIM" if trim else "DELAY LINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT)
@@ -227,8 +228,7 @@ func _draw_editor() -> void:
 		var sel: bool = i == edit_sel
 		var c: Color = Gfx.PLAYER[rec["player"]]
 		if sel:
-			draw_rect(Rect2(r.position.x + 8, y - 4, r.size.x - 16, 26), Color(1, 1, 1, 0.06))
-			draw_rect(Rect2(r.position.x + 8, y - 4, 2, 26), Gfx.GHOST_TINT)
+			Ui.row_select(self, Rect2(r.position.x + 8, y - 4, r.size.x - 16, 26), 1.0, Gfx.GHOST_TINT)
 		Gfx.player_shape(self, rec["player"], Vector2(x + 8, y + 9), 5, c.lerp(Gfx.GHOST_TINT, 0.4), 1.5)
 		draw_string(Gfx.bold(), Vector2(x + 20, y + 14), g.ghost_tag(rec), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT if sel else Gfx.TEXT_DIM)
 		var len_f: float = minf(rec["frames"].size(), loop)
@@ -254,10 +254,10 @@ func _draw_editor() -> void:
 				draw_string(Gfx.bold(), Vector2(sx + 4, bar.position.y - 5), "+%s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GHOST_TINT)
 	var ky := r.end.y - 20
 	var kx := r.position.x + 22
-	kx += Gfx.key_hint(self, Vector2(kx, ky), "W / S", "echo", 12) + 12
-	kx += Gfx.key_hint(self, Vector2(kx, ky), "A / D", "move cut" if trim else "delay", 12) + 12
-	kx += Gfx.key_hint(self, Vector2(kx, ky), "ENTER", "apply", 12) + 12
-	Gfx.key_hint(self, Vector2(kx, ky), "ESC", "close", 12)
+	kx += Ui.key_hint(self, Vector2(kx, ky), "W / S", "echo", 12) + 12
+	kx += Ui.key_hint(self, Vector2(kx, ky), "A / D", "move cut" if trim else "delay", 12) + 12
+	kx += Ui.key_hint(self, Vector2(kx, ky), "ENTER", "apply", 12) + 12
+	Ui.key_hint(self, Vector2(kx, ky), "ESC", "close", 12)
 
 
 func _secs(ticks: int) -> String:
@@ -283,7 +283,11 @@ func _draw_gadgets() -> void:
 		var ready: bool = left > 0 and not me.cuffed
 		var hot: bool = k == 1 and gear.can_wedge(g.level, me)
 		var r := Rect2(x, y, 142, 34)
-		Gfx.rrect(self, r, Color(0, 0, 0, 0.5), 5, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.1), 1)
+		Ui.shadow(self, r, 8, 10.0, 0.35, Vector2(0, 3))
+		Ui.grad_rrect(self, r, Color(Ui.INK_2, 0.86), Color(Ui.INK_1, 0.88), 8)
+		self.draw_style_box(Ui.box(Color(0, 0, 0, 0), 8, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.09), 1.0), r)
+		if hot:
+			Ui.glow(self, r, 8, Color(Gfx.GOLD, 0.3), 10.0)
 		Gfx.key_hint(self, r.position + Vector2(9, 22), str(k + 1), "", 11, 1.0 if ready else 0.4)
 		ItemIcons.draw(self, id, r.position + Vector2(48, 17), 20, Gfx.TEXT if ready else Color(Gfx.TEXT_DIM, 0.5))
 		draw_string(Gfx.bold(), r.position + Vector2(64, 15), ["SMOKE", "WEDGE"][k], HORIZONTAL_ALIGNMENT_LEFT, -1, 10,

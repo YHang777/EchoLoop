@@ -22,11 +22,47 @@ var _slow: Control
 var _fast: Control
 var _slow_t := 0.0
 var _view_sig := ""
+var _title_since := -1.0
+var _last_title_draw := -10.0
+var _modal_at := {}            # modal name -> when it opened (pause, confirm: their entrance motion)
+var _blur: ColorRect           # the blurred backdrop behind modals (render only)
+const TITLE_ITEMS := [["SOLO", "Team up with your own echoes"], ["HIDEOUT", "Contracts, intel, crew perks and your wardrobe"],
+	["HOST ONLINE", "Start a game and invite a friend"], ["JOIN ONLINE", "Join a friend's game by IP"],
+	["SETTINGS", "Graphics, audio, controls and accessibility"], ["STORY", "Replay the intro: how the crew began"],
+	["QUIT", "Close the game"]]
+
+
+const BLUR_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float amount = 0.0;
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE * 6.0 * amount;
+	float lod = 2.5 * amount;
+	vec3 c = textureLod(screen_tex, SCREEN_UV, lod).rgb * 0.25;
+	c += textureLod(screen_tex, SCREEN_UV + vec2(px.x, px.y), lod).rgb * 0.1875;
+	c += textureLod(screen_tex, SCREEN_UV + vec2(-px.x, px.y), lod).rgb * 0.1875;
+	c += textureLod(screen_tex, SCREEN_UV + vec2(px.x, -px.y), lod).rgb * 0.1875;
+	c += textureLod(screen_tex, SCREEN_UV + vec2(-px.x, -px.y), lod).rgb * 0.1875;
+	COLOR = vec4(c * (1.0 - 0.3 * amount), amount);
+}
+"""
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# modals (pause, confirm, settings / receipt over a heist) blur the scene behind them;
+	# hidden (zero cost) the rest of the time
+	_blur = ColorRect.new()
+	_blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm := ShaderMaterial.new()
+	sm.shader = Shader.new()
+	sm.shader.code = BLUR_SHADER
+	_blur.material = sm
+	_blur.visible = false
+	add_child(_blur)
 	for i in 2:
 		var c := Control.new()
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -59,7 +95,8 @@ func _process(delta: float) -> void:
 		_view_sig = sig
 		queue_redraw()
 	var st: String = game.state_name()
-	var animating: bool = Gfx.now() - game.fx_card_at < 0.4 or st == "TITLE" or st == "LOBBY" or settings_open() \
+	_update_blur(st)
+	var animating: bool = Gfx.now() - game.fx_card_at < 1.5 or st == "TITLE" or st == "LOBBY" or settings_open() \
 		or game.get("pause_open") == true
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
 	var k: float = GameSettings.inst().hud_scale() if st == "PLAYING" and game.get("pause_open") != true else 1.0
@@ -72,6 +109,18 @@ func _process(delta: float) -> void:
 		_slow_t = 1.0 / SLOW_HZ
 		_slow.queue_redraw()
 	_fast.queue_redraw()
+
+
+## Blur behind modals: glides in / out over ~200 ms, off entirely when no modal is up.
+func _update_blur(st: String) -> void:
+	var cf = game.get("confirm")
+	var pay = game.prog.payout_ui if game.prog != null else null
+	var want: bool = st not in ["TITLE", "LOBBY"] and (game.get("pause_open") == true or (cf != null and not cf.is_empty())
+		or settings_open() or (pay != null and pay.visible))
+	var k := Ui.glide("hud_blur", 1.0 if want else 0.0, 14.0)
+	_blur.visible = k > 0.01
+	if _blur.visible:
+		(_blur.material as ShaderMaterial).set_shader_parameter("amount", k)
 
 
 func settings_open() -> bool:
@@ -96,6 +145,7 @@ func _draw_slow(t: float) -> void:
 	if st == "LOBBY":
 		_draw_lobby(t)
 		return
+	_modal_t0("lobby", false)
 	if st == "PLAYING":
 		for v in game.views:
 			if v.active and v.actor:
@@ -144,57 +194,64 @@ func _draw_fast(t: float) -> void:
 	_draw_confirm(t)
 	if game.dealing != "":
 		# the host is proving a fresh job (the solver plays it on a worker thread)
-		var r := Rect2(W / 2.0 - 230, H / 2.0 - 34, 460, 68)
-		Gfx.rrect(ci, r, Color(Gfx.PANEL, 0.95), 6, Color(Gfx.GOLD, 0.6), 1)
-		Gfx.text_c(ci, Gfx.bold(), r.get_center() + Vector2(0, -6), game.dealing, 14, Gfx.GOLD)
+		var r := Rect2(W / 2.0 - 240, H / 2.0 - 40, 480, 80)
+		Ui.panel(ci, r, 1, 1.0, Gfx.GOLD)
+		for i in 3:     # three echoes chasing round: working
+			var ang := t * 4.0 - i * 0.5
+			ci.draw_circle(r.position + Vector2(40, 40) + Vector2.from_angle(ang) * 11, 3.5 - i, Color(Gfx.GOLD if i == 0
+				else Gfx.GHOST_TINT, 1.0 - i * 0.3))
+		ci.draw_string(Gfx.heading(), r.position + Vector2(72, 37), game.dealing.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 90,
+			15, Gfx.GOLD)
 		var dots := ".".repeat(1 + int(t * 3.0) % 3)
-		Gfx.text_c(ci, Gfx.font(), r.get_center() + Vector2(0, 16), "checking the plans hold up" + dots, 11, Gfx.TEXT_DIM)
+		ci.draw_string(Gfx.font(), r.position + Vector2(72, 56), "checking the plans hold up" + dots, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			Gfx.TEXT_DIM)
 
 
 # ---------------------------------------------------------------- pause menu & confirm
 
 func _draw_pause(t: float) -> void:
 	if game.get("pause_open") != true or settings_open():
+		_modal_t0("pause", false)
 		return
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.5))
 	var items: Array = game.pause_items()
-	var r := Rect2(W / 2.0 - 170, H / 2.0 - 40 - items.size() * 20, 340, 92 + items.size() * 40)
-	Gfx.rrect(ci, r, Color(0.035, 0.038, 0.045, 0.97), 8, Color(1, 1, 1, 0.1), 1)
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
-	ci.draw_string(Gfx.heading(), r.position + Vector2(24, 38), "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT)
+	var r := Rect2(W / 2.0 - 190, H / 2.0 - 64 - items.size() * 21, 380, 132 + items.size() * 42)
+	var a := _modal_panel("pause", r, Gfx.GOLD)
+	Ui.eyebrow(ci, r.position + Vector2(28, 34), _level_title().to_upper(), Color(Gfx.GOLD, 0.85 * a))
+	Ui.display(ci, r.position + Vector2(27, 66), "PAUSED", 32, Color(Gfx.TEXT, a))
 	var sub := "the loop keeps running online" if game.net.active and game.state_name() == "PLAYING" else ""
 	if sub != "":
-		ci.draw_string(Gfx.font(), Vector2(r.end.x - 24 - Gfx.text_w(Gfx.font(), sub, 11), r.position.y + 36), sub,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.GOLD, 0.8))
+		Ui.badge(ci, Vector2(r.end.x - 28 - Ui.eyebrow_w(sub.to_upper()) / 2.0 - 8, r.position.y + 56), sub.to_upper(), Gfx.GOLD, 9)
 	for i in items.size():
 		var it: Array = items[i]
-		var y: float = r.position.y + 74 + i * 40
+		var y: float = r.position.y + 90 + i * 42
 		var sel: bool = i == game.pause_sel
-		var row := Rect2(r.position.x + 12, y - 20, r.size.x - 24, 34)
-		if sel:
-			ci.draw_rect(row, Color(1, 1, 1, 0.07))
-			ci.draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
-		var col: Color = (Gfx.TEXT if sel else Gfx.TEXT_DIM) if it[2] else Color(Gfx.TEXT_DIM, 0.45)
-		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 16, y + 3), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
+		var k := Ui.glide(["pause", i], 1.0 if sel else 0.0, 22.0)
+		var row := Rect2(r.position.x + 14, y, r.size.x - 28, 36)
+		Ui.row_select(ci, row, k * a)
+		var col: Color = Color(Gfx.TEXT_DIM, 0.9).lerp(Gfx.TEXT, k) if it[2] else Color(Gfx.TEXT_DIM, 0.4)
+		ci.draw_string(Gfx.heading(), Vector2(row.position.x + 18 + 4 * k, row.get_center().y + 6), String(it[1]).to_upper(),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(col, a))
 		if it[3] != "":
-			ci.draw_string(Gfx.font(), Vector2(row.end.x - 14 - Gfx.text_w(Gfx.font(), it[3], 11), y + 2), it[3],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8))
-	_draw_keys(Vector2(r.position.x, r.end.y - 18), [["W / S", "select"], ["ENTER", "choose"], ["ESC", "resume"]], r.size.x)
+			ci.draw_string(Gfx.font(), Vector2(row.end.x - 14 - Gfx.text_w(Gfx.font(), it[3], 11), row.get_center().y + 4), it[3],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8 * a))
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 40, r.size.x, 40), [["W / S", "select"], ["ENTER", "choose"], ["ESC", "resume"]], a)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_confirm(t: float) -> void:
 	var cf = game.get("confirm")
 	if cf == null or cf.is_empty():
+		_modal_t0("confirm", false)
 		return
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.45))
 	var body: String = cf["body"]
-	var r := Rect2(W / 2.0 - 220, H / 2.0 - 90, 440, 180)
-	Gfx.rrect(ci, r, Color(0.035, 0.038, 0.045, 0.98), 8, Color(1, 1, 1, 0.1), 1)
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.DANGER)
-	Gfx.text_c(ci, Gfx.heading(), Vector2(r.get_center().x, r.position.y + 42), cf["title"], 19, Gfx.TEXT)
-	ci.draw_multiline_string(Gfx.font(), r.position + Vector2(30, 76), body, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 13,
-		-1, Gfx.TEXT_DIM)
-	_draw_keys(Vector2(r.position.x, r.end.y - 22), [["ENTER", cf["yes"]], ["ESC", "cancel"]], r.size.x)
+	var r := Rect2(W / 2.0 - 230, H / 2.0 - 96, 460, 192)
+	var a := _modal_panel("confirm", r, Gfx.DANGER)
+	Ui.eyebrow(ci, r.position + Vector2(30, 36), "ARE YOU SURE?", Color(Gfx.DANGER, 0.9 * a))
+	Ui.display(ci, r.position + Vector2(29, 68), String(cf["title"]).to_upper(), 26, Color(Gfx.TEXT, a))
+	ci.draw_multiline_string(Gfx.font(), r.position + Vector2(30, 96), body, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 60, 13,
+		-1, Color(Gfx.TEXT_DIM.lightened(0.1), a))
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 42, r.size.x, 42), [["ENTER", cf["yes"]], ["ESC", "cancel"]], a)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 # ---------------------------------------------------------------- top bar
@@ -205,48 +262,62 @@ func _level_title() -> String:
 
 
 func _draw_top_bar(t: float) -> void:
-	# a thin translucent strip: title left, loops + crew centre, haul + clock right
-	ci.draw_rect(Rect2(0, 0, W, 40), Color(0, 0, 0, 0.38))
-	ci.draw_rect(Rect2(0, 40, W, 1), Color(1, 1, 1, 0.06))
-	ci.draw_string(Gfx.font(), Vector2(20, 17), game.job_label(game.level_index), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	ci.draw_string(Gfx.heading(), Vector2(20, 33), _level_title().to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
+	# no hard band: a soft dark fade from the top edge. Title left, loops + crew centre,
+	# haul + the loop clock right (with its own progress line).
+	Ui.vfade(ci, Rect2(0, 0, W, 78), Color(0, 0, 0, 0.62))
+	Ui.eyebrow(ci, Vector2(22, 20), game.job_label(game.level_index).to_upper(), Color(Gfx.GOLD, 0.85))
+	Ui.display(ci, Vector2(21, 42), _level_title().to_upper(), 22, Gfx.TEXT, true)
 
+	# ---- centre: loop pips + crew
 	var max_loops: int = game.max_loops()
 	var par: int = game.par()
-	var x0 := 340.0 + (W - Gfx.DESIGN.x) / 2.0
-	ci.draw_string(Gfx.font(), Vector2(x0, 25), "LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	x0 += 38
+	var pw := 16.0
+	var gap := 4.0
+	var strip_w := Ui.eyebrow_w("LOOP") + 10 + max_loops * (pw + gap) + 46
+	var crew_w: float = 40.0 + game.lives.size() * 18.0 + game.ghosts.size() * 14.0
+	var x0: float = (W - (strip_w + 28 + crew_w)) / 2.0
+	Ui.eyebrow(ci, Vector2(x0, 25), "LOOP", Gfx.TEXT_DIM)
+	var x: float = x0 + Ui.eyebrow_w("LOOP") + 10
 	for i in max_loops:
-		var r := Rect2(x0 + i * 18, 17, 14, 6)
+		var r := Rect2(x + i * (pw + gap), 17, pw, 6)
 		var n := i + 1
 		if n < game.loop_no:
-			ci.draw_rect(r, Color(Gfx.GHOST_TINT, 0.75))
+			Ui.rrect(ci, r, Color(Gfx.GHOST_TINT, 0.7), 3)
 		elif n == game.loop_no:
-			ci.draw_rect(r, Gfx.GOLD)
+			Ui.glow(ci, r, 3, Color(Gfx.GOLD, 0.55), 8.0)
+			Ui.rrect(ci, r, Gfx.GOLD, 3)
 		else:
-			ci.draw_rect(r, Color(1, 1, 1, 0.12))
+			Ui.rrect(ci, r, Color(1, 1, 1, 0.12), 3)
 		if n == par:
-			ci.draw_rect(Rect2(r.end.x + 1.5, 13, 1, 14), Color(Gfx.GOLD, 0.5))
-	ci.draw_string(Gfx.font(), Vector2(x0 + max_loops * 18 + 4, 25), "par %d" % par, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
-		Color(Gfx.GOLD, 0.7))
-
-	var cx := x0 + max_loops * 18 + 56
-	ci.draw_string(Gfx.font(), Vector2(cx, 25), "CREW", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	cx += 42
+			ci.draw_rect(Rect2(r.end.x + gap / 2.0 - 0.5, 12, 1, 16), Color(Gfx.GOLD, 0.55))
+	x += max_loops * (pw + gap) + 4
+	ci.draw_string(Gfx.caps(), Vector2(x, 25), "PAR %d" % par, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.GOLD, 0.75))
+	var cx: float = x0 + strip_w + 28
+	ci.draw_rect(Rect2(cx - 14, 13, 1, 16), Color(1, 1, 1, 0.12))
+	Ui.eyebrow(ci, Vector2(cx, 25), "CREW", Gfx.TEXT_DIM)
+	cx += Ui.eyebrow_w("CREW") + 14
 	cx = _draw_crew_row(Vector2(cx, 20))
 	for g in game.ghosts:
 		Gfx.player_shape(ci, g.player, Vector2(cx, 20), 4.5, Color(g.color.lerp(Gfx.GHOST_TINT, 0.4), 0.9), 1.5)
 		cx += 14
 
-	ci.draw_string(Gfx.font(), Vector2(W - 240, 25), "HAUL", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	ci.draw_string(Gfx.heading(), Vector2(W - 206, 27), "$%d" % haul(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.GOLD)
-
+	# ---- right: haul, clock
 	var remaining: int = maxi(game.loop_ticks - game.tick, 0)
 	var urgent: bool = remaining < 300 and game.state_name() == "PLAYING"
-	Gfx.text_c(ci, Gfx.heading(), Vector2(W - 56, 20), game.fmt_time(remaining + 59), 22, Gfx.DANGER if urgent else Gfx.TEXT)
-
+	var clock: String = game.fmt_time(remaining + 59)
+	var tcol: Color = Gfx.DANGER if urgent else Gfx.TEXT
+	var tw := Gfx.text_w(Gfx.display(), clock, 34)
+	var tx := W - 22 - tw
+	if urgent:
+		Ui.light(ci, Vector2(tx + tw / 2.0, 26), Vector2(70, 30), Color(Gfx.DANGER, 0.18 + 0.1 * sin(t * 8.0)))
+	Ui.display(ci, Vector2(tx, 38), clock, 34, tcol, true)
 	var frac := 1.0 - float(game.tick) / maxf(game.loop_ticks, 1)
-	ci.draw_rect(Rect2(0, 40, W * frac, 2), Gfx.DANGER if urgent else Color(Gfx.GOLD, 0.8))
+	Ui.meter(ci, Rect2(tx, 46, tw, 3), frac, Gfx.DANGER if urgent else Color(Gfx.GOLD, 0.9), Color(1, 1, 1, 0.1))
+	var hx := tx - 30
+	var hv := "$%d" % haul()
+	var hw := Gfx.text_w(Gfx.display(), hv, 22)
+	Ui.eyebrow(ci, Vector2(hx - hw, 18), "HAUL", Gfx.TEXT_DIM)
+	Ui.display(ci, Vector2(hx - hw, 40), hv, 22, Gfx.GOLD, true)
 
 
 ## Live crew chips (up to 4): shape + colour, a tick when done, red when cuffed,
@@ -314,14 +385,15 @@ func haul() -> int:
 # ---------------------------------------------------------------- timeline
 
 func _draw_timeline(t: float) -> void:
-	var r := Rect2(W / 2.0 - 480, H - 32, 960, 20)
-	var bar := Rect2(r.position.x + 64, r.position.y + 5, r.size.x - 64, 10)
-	ci.draw_string(Gfx.font(), r.position + Vector2(0, 14), "TIMELINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	ci.draw_rect(bar, Color(0, 0, 0, 0.35))
+	var r := Rect2(W / 2.0 - 480, H - 30, 960, 20)
+	var bar := Rect2(r.position.x + 72, r.position.y + 4, r.size.x - 72, 10)
+	Ui.vfade(ci, Rect2(0, H - 64, W, 64), Color(0, 0, 0, 0.4), true)
+	Ui.eyebrow(ci, r.position + Vector2(0, 13), "TIMELINE", Color(Gfx.TEXT_DIM, 0.9), 9)
+	Ui.rrect(ci, bar.grow(2), Color(0, 0, 0, 0.42), 5, Color(1, 1, 1, 0.06), 1)
 	var loop: float = maxf(game.loop_ticks, 1)
 	for s in range(0, int(loop / 60.0) + 1, 5):
 		var x := bar.position.x + bar.size.x * (s * 60.0 / loop)
-		ci.draw_rect(Rect2(x, bar.end.y, 1, 3), Color(1, 1, 1, 0.2))
+		ci.draw_rect(Rect2(x, bar.end.y + 3, 1, 3), Color(1, 1, 1, 0.2))
 	var rows: int = maxi(game.recordings.size(), 1)
 	var row_h := bar.size.y / rows
 	for i in game.recordings.size():
@@ -330,7 +402,7 @@ func _draw_timeline(t: float) -> void:
 		var y: float = bar.position.y + row_h * i
 		var path: PackedVector2Array = rec["path"]
 		var end_x := bar.size.x * (path.size() / loop)
-		ci.draw_rect(Rect2(bar.position.x, y + 1, end_x, maxf(row_h - 2.0, 1.0)), Color(c, 0.22))
+		ci.draw_rect(Rect2(bar.position.x, y + 1, end_x, maxf(row_h - 2.0, 1.0)), Color(c, 0.24))
 		for m in rec["marks"]:
 			var x := bar.position.x + bar.size.x * (float(m["tick"]) / loop)
 			var passed: bool = game.state_name() == "PLAYING" and m["tick"] < game.tick
@@ -340,26 +412,31 @@ func _draw_timeline(t: float) -> void:
 			var x := bar.position.x + bar.size.x * (float(m["tick"]) / loop)
 			ci.draw_rect(Rect2(x - 1, bar.position.y - 2, 2, bar.size.y + 4), Color(game.lives[i].color, 0.9))
 	var px: float = bar.position.x + bar.size.x * (game.tick / loop)
-	ci.draw_rect(Rect2(px - 1, bar.position.y - 3, 2, bar.size.y + 6), Color.WHITE)
+	ci.draw_rect(Rect2(bar.position.x, bar.position.y, px - bar.position.x, bar.size.y), Color(1, 1, 1, 0.05))
+	var ph := Rect2(px - 1.5, bar.position.y - 4, 3, bar.size.y + 8)
+	Ui.glow(ci, ph, 1.5, Color(1, 1, 1, 0.4), 6.0)
+	Ui.rrect(ci, ph, Color.WHITE, 1.5)
 
 
 # ---------------------------------------------------------------- feed & minimap
 
 func _draw_feed(t: float) -> void:
-	var y := 58.0
+	var y := 64.0
 	var f := Gfx.font()
 	for e in game.feed:
 		var age: float = t - e["time"]
 		if age > 5.0:
 			continue
-		var a := clampf(5.0 - age, 0.0, 1.0) * clampf(age * 6.0, 0.0, 1.0)
+		var a := clampf(5.0 - age, 0.0, 1.0) * Ui.ease_out(age / Ui.FAST)
+		var dx := (1.0 - Ui.ease_out(age / Ui.MED)) * -18.0
 		var s: String = e["text"]
-		var w := Gfx.text_w(f, s, 12) + 22
-		var r := Rect2(16, y, w, 22)
-		ci.draw_rect(r, Color(0, 0, 0, 0.5 * a))
-		ci.draw_rect(Rect2(r.position, Vector2(2, r.size.y)), Color(e["color"], a))
-		ci.draw_string(f, r.position + Vector2(11, 15), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, a))
-		y += 25
+		var w := Gfx.text_w(f, s, 12) + 34
+		var r := Rect2(16 + dx, y, w, 24)
+		Ui.rrect(ci, r, Color(Ui.INK_1, 0.78 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
+		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w, 120), r.size.y)), Color(e["color"], 0.12 * a))
+		ci.draw_circle(r.position + Vector2(12, 12), 3.0, Color(e["color"], a))
+		ci.draw_string(f, r.position + Vector2(22, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, a))
+		y += 28
 
 
 ## Hold-Tab planning tablet: the crew's scouted map (fog of war kept across loops),
@@ -367,32 +444,39 @@ func _draw_feed(t: float) -> void:
 ## speed while it's up. Render only: the sim just sees the TABLET input bit.
 func _draw_tablet(t: float) -> void:
 	if game.minimap_vp == null:
+		_modal_t0("tablet", false)
 		return
+	var since := Gfx.now() - _modal_t0("tablet", true)
+	var ta := Ui.ease_out(since / Ui.FAST)
 	var tex: Texture2D = game.minimap_vp.get_texture()
 	var ts := Vector2(game.minimap_vp.size)
 	var area := Rect2(70, 70, W - 140, H - 130)
 	var k := minf(area.size.x / ts.x, (area.size.y - 60) / ts.y)
-	var mr := Rect2(area.get_center() - ts * k / 2.0 + Vector2(0, 14), ts * k)
+	var mr := Rect2(area.get_center() - ts * k / 2.0 + Vector2(0, 14 + (1.0 - ta) * 14.0), ts * k)
 	var frame := mr.grow(18)
 	frame.position.y -= 34
 	frame.size.y += 34 + 22
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0.0, 0.0, 0.02, 0.45))
-	Gfx.rrect(ci, frame.grow(6), Color(0.08, 0.085, 0.1, 0.98), 16)
-	Gfx.rrect(ci, frame, Color(0.02, 0.025, 0.035, 0.98), 10, Color(1, 1, 1, 0.07), 1)
-	ci.draw_texture_rect(tex, mr, false)
-	Gfx.text_c(ci, Gfx.bold(), Vector2(frame.position.x + 70, frame.position.y + 22), "TABLET", 13, Color(Gfx.TEXT, 0.9))
-	ci.draw_string(Gfx.font(), Vector2(frame.position.x + 120, frame.position.y + 27),
-		"%s   ·   scouted map (kept between loops)" % _level_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.55))
-	var lr := frame.position + Vector2(frame.size.x - 16, 26)
+	ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(0.0, 0.0, 0.02, 0.5 * ta))
+	# the device: a dark bezel with a soft shadow, the screen inset
+	Ui.shadow(ci, frame.grow(8), 20, 30.0, 0.6 * ta, Vector2(0, 12))
+	Ui.grad_rrect(ci, frame.grow(8), Color(0.13, 0.14, 0.17, ta), Color(0.07, 0.075, 0.09, ta), 20)
+	ci.draw_style_box(Ui.box(Color(0, 0, 0, 0), 20, Color(1, 1, 1, 0.1 * ta), 1.0), frame.grow(8))
+	Ui.rrect(ci, frame, Color(0.015, 0.02, 0.03, ta), 12, Color(0, 0, 0, 0.6 * ta), 1)
+	Ui.blueprint(ci, Rect2(frame.position + Vector2(6, 40), frame.size - Vector2(12, 64)), 0.03 * ta)
+	ci.draw_texture_rect(tex, mr, false, Color(1, 1, 1, ta))
+	var hy := frame.position.y + 26
+	Ui.eyebrow(ci, Vector2(frame.position.x + 18, hy), "TABLET", Color(Gfx.GOLD, ta))
+	ci.draw_string(Gfx.font(), Vector2(frame.position.x + 24 + Ui.eyebrow_w("TABLET"), hy),
+		"%s   ·   scouted map (kept between loops)" % _level_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.55 * ta))
 	var objs: Dictionary = game.objective(game.local_view())
 	if not objs.is_empty():
 		var s := "NEXT: %s" % objs["label"]
-		var w := Gfx.text_w(Gfx.bold(), s, 12)
-		ci.draw_string(Gfx.bold(), lr - Vector2(w, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, objs["col"])
+		var bw := Gfx.text_w(Gfx.caps(), s, 10) + 18
+		Ui.badge(ci, Vector2(frame.end.x - 16 - bw / 2.0, hy - 4), s, objs["col"], 10, 9.0, ta)
 	if objs.has("p2"):     # only once the crew has seen it (never a ring in unscouted black)
 		var op: Vector2 = mr.position + Vector2(objs["p2"]) * (mr.size.x / (game.level.w * Level.TILE))
 		var pulse := 0.5 + 0.5 * sin(t * 5.0)
-		ci.draw_arc(op, 9 + pulse * 5, 0, TAU, 28, Color(objs["col"], 0.9 - pulse * 0.5), 2.0)
+		ci.draw_arc(op, 9 + pulse * 5, 0, TAU, 28, Color(objs["col"], 0.9 - pulse * 0.5), 2.0, true)
 	# viewing cones for the crew (same colours / shapes as their markers)
 	var kk: float = mr.size.x / (game.level.w * Level.TILE)
 	for v in game.views:
@@ -404,21 +488,22 @@ func _draw_tablet(t: float) -> void:
 		ci.draw_colored_polygon(pts, Color(v.actor.color, 0.3))
 	# legend
 	var y := frame.end.y - 14
-	var x := frame.position.x + 16
+	var x := frame.position.x + 18
 	for e in [["?", Color(0.3, 0.32, 0.4), "unscouted"], ["o", Gfx.GOLD, "your echoes' marks"], ["!", Gfx.DANGER, "ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]:
-		ci.draw_circle(Vector2(x + 5, y - 4), 5, e[1])
-		ci.draw_string(Gfx.font(), Vector2(x + 14, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6))
-		x += Gfx.text_w(Gfx.font(), e[2], 10) + 34
+		ci.draw_circle(Vector2(x + 4, y - 4), 4, Color(e[1], ta))
+		ci.draw_string(Gfx.font(), Vector2(x + 13, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6 * ta))
+		x += Gfx.text_w(Gfx.font(), e[2], 10) + 30
 	if game.fog != null and game.fog.intel != 0:     # bought intel (progression): what this tablet adds
 		var names: Array = []
 		for pair in [[Fog.I_BLUEPRINT, "layout"], [Fog.I_GUARDS, "guard routes"], [Fog.I_CAMS, "cameras"], [Fog.I_TIP, "tip"]]:
 			if game.fog.intel & pair[0]:
 				names.append(pair[1])
-		var s := "INTEL  ·  " + "  ·  ".join(names)
-		var pw := Gfx.text_w(Gfx.bold(), s, 10) + 18
-		Gfx.pill(ci, Vector2(x + pw / 2.0, y - 4), s, 10, Color(Gfx.GOLD, 0.16), Gfx.GOLD, 9)
-	var hint := "release TAB to put it away"
-	ci.draw_string(Gfx.font(), Vector2(frame.end.x - 16 - Gfx.text_w(Gfx.font(), hint, 10), y), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.45))
+		var s := "INTEL  ·  " + "  ·  ".join(names).to_upper()
+		var pw := Gfx.text_w(Gfx.caps(), s, 9) + 18
+		Ui.badge(ci, Vector2(x + pw / 2.0, y - 4), s, Gfx.GOLD, 9, 9.0, ta)
+	var hint := "release %s to put it away" % GameSettings.inst().hint("p1_tablet")
+	ci.draw_string(Gfx.font(), Vector2(frame.end.x - 16 - Gfx.text_w(Gfx.font(), hint, 10), y), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+		Color(Gfx.TEXT, 0.45 * ta))
 
 
 ## A slim compass across the top of the view: headings, plus a diamond toward the objective.
@@ -433,7 +518,9 @@ func _draw_compass(v: PlayerView) -> void:
 	var y := r.position.y + (100.0 if game.net.active else 74.0)
 	var half := COMPASS_HALF
 	var span := PI * 0.75          # what the strip shows either side of straight ahead
-	Gfx.rrect(ci, Rect2(cx - half - 8, y - 11, half * 2 + 16, 22), Color(0, 0, 0, 0.32), 11)
+	var cr := Rect2(cx - half - 8, y - 11, half * 2 + 16, 22)
+	Ui.hfade(ci, Rect2(cr.get_center().x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.42))
+	Ui.hfade(ci, Rect2(cr.position.x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.42), true)
 	# 2D map: x east, y south; yaw 0 = east
 	for d in [[-PI / 2, "N"], [0.0, "E"], [PI / 2, "S"], [PI, "W"], [-PI / 4, "NE"], [PI / 4, "SE"], [3 * PI / 4, "SW"], [-3 * PI / 4, "NW"]]:
 		var rel := wrapf(float(d[0]) - v.yaw, -PI, PI)
@@ -442,14 +529,15 @@ func _draw_compass(v: PlayerView) -> void:
 		var x := cx + rel / span * half
 		var a := 1.0 - absf(rel) / span
 		var main: bool = String(d[1]).length() == 1
-		Gfx.text_c(ci, Gfx.bold() if main else Gfx.font(), Vector2(x, y + 4), d[1], 11 if main else 9, Color(1, 1, 1, a * (0.85 if main else 0.5)))
+		Gfx.text_c(ci, Gfx.heading() if main else Gfx.font(), Vector2(x, y + 4), d[1], 12 if main else 9,
+			Color(Gfx.GOLD if d[1] == "N" else Color.WHITE, a * (0.9 if main else 0.5)))
 	for i in 24:
 		var rel := wrapf(i * TAU / 24.0 - v.yaw, -PI, PI)
 		if absf(rel) > span or i % 3 == 0:
 			continue
 		var x := cx + rel / span * half
 		ci.draw_line(Vector2(x, y - 7), Vector2(x, y - 3), Color(1, 1, 1, 0.25 * (1.0 - absf(rel) / span)), 1.0)
-	ci.draw_line(Vector2(cx, y - 11), Vector2(cx, y - 6), Color(1, 1, 1, 0.8), 2.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(cx - 4, y - 12), Vector2(cx + 4, y - 12), Vector2(cx, y - 7)]), Color(1, 1, 1, 0.9))
 	var obj: Dictionary = game.objective(v)
 	if obj.has("p2") and v.actor != null:
 		var to: Vector2 = Vector2(obj["p2"]) - v.actor.position
@@ -493,13 +581,15 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 		var prompt: String = info["verb"]
 		var f := Gfx.font()
 		var w := Gfx.text_w(f, prompt, 14) + 48 + (30 if hold else 0)
-		var pr := Rect2(c.x - w / 2.0, c.y + 34, w, 28)
-		Gfx.rrect(ci, pr, Color(0, 0, 0, 0.55), 4)
-		Gfx.key_hint(ci, pr.position + Vector2(8, 19), key, prompt, 14)
+		var pr := Rect2(c.x - w / 2.0, c.y + 34, w, 30)
+		Ui.shadow(ci, pr, 15, 10.0, 0.35, Vector2(0, 3))
+		Ui.rrect(ci, pr, Color(Ui.INK_1, 0.82), 15, Color(1, 1, 1, 0.1), 1)
+		Gfx.key_hint(ci, pr.position + Vector2(8, 20), key, prompt, 14)
 		_draw_hold_progress(a, pr)
 		return
 	var pr := Rect2(c.x - 34 - (14 if hold else 0), c.y + 30, 68 + (28 if hold else 0), 30)
-	Gfx.rrect(ci, pr, Color(0, 0, 0, 0.45), 15)
+	Ui.shadow(ci, pr, 15, 10.0, 0.35, Vector2(0, 3))
+	Ui.rrect(ci, pr, Color(Ui.INK_1, 0.78), 15, Color(1, 1, 1, 0.1), 1)
 	var x := pr.position.x + 9
 	x += Gfx.key_hint(ci, Vector2(x, pr.position.y + 20), key, "", 13)
 	_icon(String(info.get("icon", "hand")), Vector2(pr.end.x - 18, pr.get_center().y), Gfx.TEXT)
@@ -514,8 +604,7 @@ func _draw_hold_progress(a: Actor, pr: Rect2) -> void:
 	if k < 0.0:
 		return
 	var bar := Rect2(pr.position.x + 6, pr.end.y + 5, pr.size.x - 12, 5)
-	Gfx.rrect(ci, bar, Color(0, 0, 0, 0.5), 2.5)
-	Gfx.rrect(ci, Rect2(bar.position, Vector2(bar.size.x * clampf(k, 0.0, 1.0), bar.size.y)), Gfx.GOOD, 2.5)
+	Ui.meter(ci, bar, k, Gfx.GOOD, Color(0, 0, 0, 0.5), true)
 
 
 ## Little line icons for the prompt (no words).
@@ -567,6 +656,10 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 		"mirror": # a slanted pane with a bent ray
 			ci.draw_line(p + Vector2(-6, 6), p + Vector2(6, -6), col, 2.2)
 			ci.draw_polyline(PackedVector2Array([p + Vector2(-8, 0), p + Vector2(0, 0), p + Vector2(0, -8)]), Color(col, 0.6), 1.2)
+		"ring":   # a dial ring with a notch mark
+			ci.draw_arc(p, 6.5, 0, TAU, 18, col, 1.6)
+			ci.draw_arc(p, 3.0, 0, TAU, 10, Color(col, 0.6), 1.2)
+			ci.draw_line(p + Vector2(0, -9), p + Vector2(0, -5), col, 2.0)
 		"tape":   # two reels
 			ci.draw_arc(p + Vector2(-4, 0), 3.4, 0, TAU, 12, col, 1.5)
 			ci.draw_arc(p + Vector2(4, 0), 3.4, 0, TAU, 12, col, 1.5)
@@ -612,35 +705,40 @@ func _draw_ping_wheel(_t: float) -> void:
 ## input bits; the code itself is on the monitor / sticky note, never on this screen.
 func _draw_keypad(t: float) -> void:
 	var kp: Dictionary = game._keypad_near()
-	var r := Rect2(W / 2.0 - 110, H / 2.0 - 150, 220, 300)
-	Gfx.rrect(ci, r.grow(4), Color(0.05, 0.05, 0.06, 0.95), 14)
-	Gfx.rrect(ci, r, Color(0.14, 0.15, 0.18), 10, Color(1, 1, 1, 0.08), 1)
-	var scr := Rect2(r.position + Vector2(18, 18), Vector2(r.size.x - 36, 44))
-	Gfx.rrect(ci, scr, Color(0.04, 0.09, 0.07), 6)
+	var r := Rect2(W / 2.0 - 116, H / 2.0 - 156, 232, 312)
+	Ui.shadow(ci, r, 18, 30.0, 0.6, Vector2(0, 12))
+	Ui.grad_rrect(ci, r, Color(0.2, 0.21, 0.25), Color(0.11, 0.115, 0.135), 18)
+	ci.draw_style_box(Ui.box(Color(0, 0, 0, 0), 18, Color(1, 1, 1, 0.12), 1.0), r)
+	var scr := Rect2(r.position + Vector2(18, 18), Vector2(r.size.x - 36, 48))
+	Ui.rrect(ci, scr, Color(0.02, 0.06, 0.045), 8, Color(0, 0, 0, 0.7), 1)
+	Ui.light(ci, scr.get_center(), scr.size * 0.6, Color(0.3, 1.0, 0.6, 0.08))
 	var n := int(kp.get("len", 4))
 	var typed: String = game.keypad_typed
 	var col := Color(0.6, 1.0, 0.8)
 	if kp.get("solved", false):
-		Gfx.text_c(ci, Gfx.bold(), scr.get_center() + Vector2(0, 7), "OPEN", 20, Gfx.GOOD)
+		Ui.display_c(ci, scr.get_center(), "OPEN", 26, Gfx.GOOD)
 	else:
 		for i in n:
 			var p := scr.get_center() + Vector2((i - (n - 1) / 2.0) * 30, 0)
 			if i < typed.length():
+				Ui.glow(ci, Rect2(p - Vector2(3, 3), Vector2(6, 6)), 3, Color(col, 0.6), 6.0)
 				ci.draw_circle(p, 6, col)
 			else:
 				ci.draw_line(p + Vector2(-8, 8), p + Vector2(8, 8), Color(col, 0.5), 2.0)
 	var strikes := int(kp.get("strikes", 0))
 	for i in int(kp.get("max_strikes", 2)):
-		ci.draw_circle(Vector2(r.end.x - 26 - i * 14, r.position.y + 74), 4, Gfx.DANGER if i < strikes else Color(0.3, 0.3, 0.32))
+		ci.draw_circle(Vector2(r.end.x - 26 - i * 14, r.position.y + 80), 4, Gfx.DANGER if i < strikes else Color(0.3, 0.3, 0.32))
 	var labels := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", ""]
 	for i in 12:
 		if labels[i] == "":
 			continue
-		var b := Rect2(r.position + Vector2(30 + (i % 3) * 56, 92 + (i / 3) * 44), Vector2(48, 36))
+		var b := Rect2(r.position + Vector2(32 + (i % 3) * 58, 98 + (i / 3) * 46), Vector2(50, 38))
 		var last: bool = typed.length() > 0 and labels[i] == typed[typed.length() - 1]
-		Gfx.rrect(ci, b, Color(0.85, 0.86, 0.9) if not last else Color(1, 1, 1), 6)
-		Gfx.text_c(ci, Gfx.bold(), b.get_center() + Vector2(0, 7), labels[i], 18, Color(0.1, 0.1, 0.12))
-	Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, r.end.y + 22), "0-9 type   BACKSPACE clear   E / ESC close", 11, Color(Gfx.TEXT, 0.75))
+		Ui.rrect(ci, Rect2(b.position + Vector2(0, 3), b.size), Color(0, 0, 0, 0.45), 8)
+		Ui.grad_rrect(ci, b, Color(0.95, 0.95, 0.97) if not last else Color(1, 0.93, 0.75), Color(0.78, 0.79, 0.83) if not last
+			else Gfx.GOLD, 8)
+		Ui.display_c(ci, b.get_center(), labels[i], 22, Color(0.1, 0.1, 0.12))
+	Ui.hint_row(ci, r.position.x - 60, r.end.y + 28, r.size.x + 120, [["0-9", "type"], ["BACKSPACE", "clear"], ["ESC", "close"]], 11)
 
 
 # ---------------------------------------------------------------- per-player overlay
@@ -653,9 +751,10 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 	if game.net.active:
 		Gfx.pill(ci, Vector2(r.position.x + 82, 72), "PLAYER %s" % a.player, 12, Color(a.color, 0.85), Color(0.04, 0.04, 0.05), 8)
 	if a.cuffed:
-		var cr := Rect2(c.x - 250, c.y - 118, 500, 58)
-		Gfx.rrect(ci, cr, Color(0.06, 0.02, 0.03, 0.82), 4, Color(Gfx.DANGER, 0.7), 1)
-		Gfx.text_c(ci, Gfx.bold(), cr.get_center() + Vector2(0, -10), "CUFFED", 22, Gfx.DANGER)
+		var cr := Rect2(c.x - 260, c.y - 124, 520, 64)
+		Ui.glow(ci, cr, 10, Color(Gfx.DANGER, 0.25), 14.0)
+		Ui.rrect(ci, cr, Color(0.07, 0.02, 0.03, 0.86), 10, Color(Gfx.DANGER, 0.7), 1)
+		Ui.display_c(ci, cr.get_center() + Vector2(0, -10), "CUFFED", 26, Gfx.DANGER)
 		Gfx.text_c(ci, Gfx.font(), cr.get_center() + Vector2(0, 14),
 			"A crewmate (or an echo) must press %s next to you.   %s  I'm done" % [GameSettings.inst().hint("p1_use"),
 				GameSettings.inst().hint("p1_done")], 12, Gfx.TEXT)
@@ -664,7 +763,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 	var show := _hints_k()
 	var bar := _controls_bar(r)
 	if show > 0.0:
-		Gfx.rrect(ci, bar, Color(0.03, 0.03, 0.04, 0.75 * show), 5, Color(1, 1, 1, 0.06 * show), 1)
+		Ui.rrect(ci, bar, Color(Ui.INK_1, 0.78 * show), 12, Color(1, 1, 1, 0.07 * show), 1)
 		var x := bar.position.x + 10
 		for k in control_keys():
 			x += Gfx.key_hint(ci, Vector2(x, r.end.y - 56), k[0], k[1], 11, show)
@@ -686,8 +785,8 @@ func _controls_bar(r: Rect2) -> Rect2:
 		return Rect2()
 	var total := 0.0
 	for k in control_keys():
-		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 11) + 10.0, 20.0) + 14.0 + Gfx.text_w(Gfx.font(), k[1], 11)
-	return Rect2(r.get_center().x - total / 2.0 - 10, r.end.y - 72, total + 12, 24)
+		total += Ui.key_hint_w(k[0], k[1], 11)
+	return Rect2(r.get_center().x - total / 2.0 - 12, r.end.y - 74, total + 16, 26)
 
 
 ## What you're holding: a small chip in the bottom-left corner above the timeline, so it
@@ -698,18 +797,21 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0)
 	var col: Color = Gfx.GOLD if wt > 0.7 else Color(1.0, 0.62, 0.3)
 	var label := Level.item_name(kind).to_upper()
-	var sub := "F throw"
+	var sub := "%s throw" % GameSettings.inst().hint("p1_throw")
 	if wt < 0.99:
-		sub = "%d%% slower  ·  F throw" % roundi((1.0 - wt) * 100.0)
-	var w := maxf(Gfx.text_w(Gfx.bold(), label, 12), Gfx.text_w(Gfx.font(), sub, 10)) + 34.0
-	var chip := Rect2(r.position.x + 16, minf(r.end.y - 8.0, H - 40.0) - 38.0, w, 38)
+		sub = "%d%% slower  ·  %s" % [roundi((1.0 - wt) * 100.0), sub]
+	var w := maxf(Gfx.text_w(Gfx.heading(), label, 14), Gfx.text_w(Gfx.font(), sub, 10)) + 44.0
+	var chip := Rect2(r.position.x + 16, minf(r.end.y - 8.0, H - 40.0) - 42.0, w, 42)
 	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
 		chip.position.y = avoid.position.y - 6.0 - chip.size.y
-	Gfx.rrect(ci, chip, Color(0.03, 0.03, 0.04, 0.78), 6, Color(1, 1, 1, 0.07), 1)
-	ci.draw_rect(Rect2(chip.position + Vector2(0, 7), Vector2(3, chip.size.y - 14)), col)
-	ci.draw_circle(chip.position + Vector2(16, 15), 3.5, col)
-	ci.draw_string(Gfx.bold(), chip.position + Vector2(25, 19), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
-	ci.draw_string(Gfx.font(), chip.position + Vector2(25, 32), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	Ui.shadow(ci, chip, 8, 12.0, 0.4, Vector2(0, 4))
+	Ui.grad_rrect(ci, chip, Color(Ui.INK_2, 0.88), Color(Ui.INK_1, 0.9), 8)
+	Ui.hfade(ci, Rect2(chip.position, Vector2(minf(w, 90), chip.size.y)), Color(col, 0.14))
+	ci.draw_style_box(Ui.box(Color(0, 0, 0, 0), 8, Color(1, 1, 1, 0.08), 1.0), chip)
+	Ui.glow(ci, Rect2(chip.position + Vector2(16, 17), Vector2(8, 8)), 4, Color(col, 0.5), 6.0)
+	ci.draw_circle(chip.position + Vector2(20, 21), 4.0, col)
+	ci.draw_string(Gfx.heading(), chip.position + Vector2(32, 20), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+	ci.draw_string(Gfx.font(), chip.position + Vector2(32, 34), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 
 
 ## Parts that move with the camera or pulse (redrawn every frame).
@@ -801,89 +903,108 @@ func _draw_police_eta(v: PlayerView, t: float) -> void:
 	var red := fmod(t, 0.8) < 0.4 or Gfx.calm_fx
 	var col := Color(0.95, 0.25, 0.25) if red else Color(0.3, 0.45, 1.0)
 	var y := v.rect.position.y + (100.0 if game.net.active else 74.0)
-	var r := Rect2(v.rect.get_center().x + COMPASS_HALF + 16, y - 13, 112, 26)
-	Gfx.rrect(ci, r, Color(0.03, 0.03, 0.04, 0.8), 13, Color(col, 0.8), 1)
-	ci.draw_circle(r.position + Vector2(14, 13), 4.0, col)
-	ci.draw_string(Gfx.font(), r.position + Vector2(24, 17), "POLICE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
-	ci.draw_string(Gfx.heading(), r.position + Vector2(64, 19), game.fmt_time(left + 59), HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
-		Gfx.TEXT)
+	var r := Rect2(v.rect.get_center().x + COMPASS_HALF + 16, y - 14, 118, 28)
+	Ui.glow(ci, r, 14, Color(col, 0.3), 10.0)
+	Ui.rrect(ci, r, Color(0.03, 0.03, 0.045, 0.86), 14, Color(col, 0.75), 1)
+	Ui.glow(ci, Rect2(r.position + Vector2(12, 12), Vector2(4, 4)), 2, Color(col, 0.8), 6.0)
+	ci.draw_circle(r.position + Vector2(14, 14), 4.0, col)
+	ci.draw_string(Gfx.caps(), r.position + Vector2(25, 18), "POLICE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	Ui.display(ci, r.position + Vector2(72, 21), game.fmt_time(left + 59), 19, Gfx.TEXT)
 
 
 func _draw_lockpick(t: float, lp: Lockpick) -> void:
 	var c := Vector2(W / 2.0, H / 2.0 + 10)
 	var shake := Vector2(sin(t * 80.0), 0) * lp.shake * 6.0
-	var r := Rect2(c.x - 220, c.y - 120, 440, 240)
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.3))
+	var r := Rect2(c.x - 230, c.y - 126, 460, 252)
+	ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(0, 0, 0, 0.35))
 	var o := r.position + shake
-	Gfx.rrect(ci, Rect2(o, r.size), Color(0.035, 0.038, 0.045, 0.94), 6, Color(1, 1, 1, 0.1), 1)
-	ci.draw_rect(Rect2(o, Vector2(r.size.x, 2)), Gfx.GOLD)
-	Gfx.text_c(ci, Gfx.heading(), o + Vector2(220, 28), "CRACK THE SAFE", 18, Gfx.TEXT)
+	Ui.panel(ci, Rect2(o, r.size), 1, 1.0, Gfx.GOLD)
+	Ui.eyebrow(ci, o + Vector2(28, 32), "THE SAFE", Color(Gfx.GOLD, 0.85))
+	Ui.display(ci, o + Vector2(27, 60), "CRACK IT", 26, Gfx.TEXT)
+	var mid := o.x + r.size.x / 2.0
 	for i in Lockpick.PINS:
-		var px := o.x + 220 - (Lockpick.PINS - 1) * 28.0 + i * 56.0
+		var px := mid + 60 - (Lockpick.PINS - 1) * 22.0 + i * 44.0
 		var set_pin := i < lp.pin
-		var base := Rect2(px - 12, o.y + 52, 24, 48)
-		ci.draw_rect(base, Color(1, 1, 1, 0.05))
-		var ph := 16.0 if set_pin else 32.0
-		ci.draw_rect(Rect2(px - 7, o.y + 52 + (48 - ph) - (12 if set_pin else 0), 14, ph), Gfx.GOOD if set_pin else
-			(Gfx.GOLD if i == lp.pin else Color(0.45, 0.47, 0.52)))
-	var tr := Rect2(o.x + 40, o.y + 128, 360, 22)
-	ci.draw_rect(tr, Color(0, 0, 0, 0.5))
-	ci.draw_rect(tr, Color(1, 1, 1, 0.08), false, 1.0)
+		var base := Rect2(px - 12, o.y + 30, 24, 46)
+		Ui.rrect(ci, base, Color(0, 0, 0, 0.35), 5, Color(1, 1, 1, 0.06), 1)
+		var ph := 16.0 if set_pin else 30.0
+		var pr := Rect2(px - 7, o.y + 30 + (46 - ph) - (12 if set_pin else 0) - 2, 14, ph)
+		var pc: Color = Gfx.GOOD if set_pin else (Gfx.GOLD if i == lp.pin else Color(0.45, 0.47, 0.52))
+		if set_pin or i == lp.pin:
+			Ui.glow(ci, pr, 3, Color(pc, 0.4), 6.0)
+		Ui.rrect(ci, pr, pc, 3)
+	var tr := Rect2(o.x + 40, o.y + 122, 380, 24)
+	Ui.rrect(ci, tr, Color(0, 0, 0, 0.5), 6, Color(1, 1, 1, 0.1), 1)
 	var zr := Rect2(tr.position.x + tr.size.x * (lp.zone - lp.width / 2.0), tr.position.y, tr.size.x * lp.width, tr.size.y)
 	if not lp.blind:
-		ci.draw_rect(zr, Color(Gfx.GOLD, 0.45 + 0.45 * lp.flash))
+		Ui.rrect(ci, zr, Color(Gfx.GOLD, 0.45 + 0.45 * lp.flash), 4)
 	elif lp.flash > 0.0:
-		ci.draw_rect(zr, Color(Gfx.GOLD, 0.6 * lp.flash))
+		Ui.rrect(ci, zr, Color(Gfx.GOLD, 0.6 * lp.flash), 4)
 	var nx := tr.position.x + tr.size.x * lp.needle
 	var ncol := Color.WHITE
 	if lp.blind and lp.in_zone():
 		ncol = Gfx.GOLD   # blind: the pick only "feels" the sweet spot
 		ci.draw_rect(Rect2(nx - 8, tr.position.y, 16, tr.size.y), Color(Gfx.GOLD, 0.3))
-	ci.draw_rect(Rect2(nx - 1.5, tr.position.y - 6, 3, tr.size.y + 12), ncol)
+	var nr := Rect2(nx - 1.5, tr.position.y - 6, 3, tr.size.y + 12)
+	Ui.glow(ci, nr, 1.5, Color(ncol, 0.5), 6.0)
+	Ui.rrect(ci, nr, ncol, 1.5)
 	var me: Actor = game.local_view().actor
 	var sp: Actor = game.level.spotter_for(me) if me != null else null
-	var srow := Vector2(o.x + 220, o.y + 172)
+	var srow := Vector2(mid, o.y + 172)
 	if sp != null:
-		Gfx.text_c(ci, Gfx.bold(), srow, "SPOTTER %s AT THE TERMINAL  ·  sweet spot shown" % sp.tag, 12, Gfx.GOOD)
+		Ui.badge(ci, srow, "SPOTTER %s AT THE TERMINAL  ·  SWEET SPOT SHOWN" % sp.tag, Gfx.GOOD, 10, 12.0)
 	else:
-		Gfx.text_c(ci, Gfx.bold(), srow, "CRACKING BLIND  ·  the pick glows in the sweet spot", 12, Gfx.DANGER)
+		Ui.badge(ci, srow, "CRACKING BLIND  ·  THE PICK GLOWS IN THE SWEET SPOT", Gfx.DANGER, 10, 12.0)
 	if lp.done:
-		Gfx.text_c(ci, Gfx.heading(), o + Vector2(220, 205), "OPEN", 18, Gfx.GOOD)
+		Ui.display_c(ci, Vector2(mid, o.y + 214), "OPEN", 24, Gfx.GOOD)
 	else:
 		var gs := GameSettings.inst()
 		var pick := gs.hint("p1_use") if gs.using_pad else gs.hint("p1_use") + " / click"
-		Gfx.text_c(ci, Gfx.font(), o + Vector2(220, 200), "%s in the sweet spot   ·   a miss drops a pin   ·   %s give up" % [
+		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 214), "%s in the sweet spot   ·   a miss drops a pin   ·   %s give up" % [
 			pick, gs.menu_glyph("ESC")], 12, Gfx.TEXT_DIM)
 
 
 func _draw_lobby(t: float) -> void:
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.022, 0.03, 0.75))
-	var r := Rect2(W / 2.0 - 280, H / 2.0 - 154, 560, 300)
-	Gfx.rrect(ci, r, Gfx.PANEL, 6, Gfx.PANEL_EDGE, 1)
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Gfx.GOLD)
+	Ui.scrim(ci, Rect2(0, 0, W, H), 1.0)
+	Ui.light(ci, Vector2(W / 2.0, H / 2.0 - 140), Vector2(520, 220), Color(Gfx.GOLD, 0.06))
+	var r := Rect2(W / 2.0 - 300, H / 2.0 - 170, 600, 330)
+	var a := Ui.ease_out((Gfx.now() - _modal_t0("lobby", true)) / Ui.MED)
+	r.position.y += (1.0 - a) * 12.0
+	Ui.panel(ci, r, 1, a, Gfx.GOLD)
 	var cx := r.get_center().x
 	if game.typing_ip:
-		Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 46), "JOIN A FRIEND", 24, Gfx.TEXT)
-		Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 84), "Host IP address", 13, Gfx.TEXT_DIM)
-		var box := Rect2(cx - 170, r.position.y + 102, 340, 42)
-		Gfx.rrect(ci, box, Color(0, 0, 0, 0.45), 4, Color(1, 1, 1, 0.2), 1)
-		var caret := "|" if fmod(t, 1.0) < 0.5 else " "
-		Gfx.text_c(ci, Gfx.bold(), box.get_center(), game.join_ip + caret, 20, Gfx.TEXT)
+		Ui.eyebrow(ci, r.position + Vector2(36, 42), "ONLINE", Color(Gfx.GOLD, 0.85 * a))
+		Ui.display(ci, r.position + Vector2(35, 76), "JOIN A FRIEND", 32, Color(Gfx.TEXT, a))
+		Ui.eyebrow(ci, r.position + Vector2(36, 120), "HOST IP ADDRESS", Color(Gfx.TEXT_DIM, a))
+		var box := Rect2(r.position.x + 36, r.position.y + 132, r.size.x - 72, 52)
+		Ui.rrect(ci, box, Color(0, 0, 0, 0.42 * a), 10, Color(1, 1, 1, 0.1 * a), 1)
+		Ui.focus_ring(ci, box, 10, a)
+		var caret_on := fmod(t, 1.0) < 0.55
+		var tx := box.position.x + 18
+		Ui.display(ci, Vector2(tx, box.get_center().y + 9), game.join_ip, 26, Color(Gfx.TEXT, a))
+		if caret_on:
+			var cxp := tx + Gfx.text_w(Gfx.display(), game.join_ip, 26) + 3
+			Ui.rrect(ci, Rect2(cxp, box.position.y + 13, 2, box.size.y - 26), Color(Gfx.GOLD, a), 1)
 		if game.lobby_msg != "":
-			ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 30, r.position.y + 178), game.lobby_msg,
-				HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 13, -1, Gfx.DANGER)
+			ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 36, r.position.y + 214), game.lobby_msg,
+				HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 72, 13, -1, Color(Gfx.DANGER, a))
+		var keys: Array = [["ENTER", "connect"], ["ESC", "back"]]
 		if GameSettings.inst().using_pad:
-			_draw_keys(Vector2(r.position.x, r.end.y - 26), [["D-PAD ↑↓", "digit"], ["D-PAD →", "add"],
-				["BACKSPACE", "delete"], ["ENTER", "connect"], ["ESC", "back"]], r.size.x)
-		else:
-			_draw_keys(Vector2(r.position.x, r.end.y - 26), [["ENTER", "connect"], ["ESC", "back"]], r.size.x)
+			keys = [["D-PAD ↑↓", "digit"], ["D-PAD →", "add"], ["BACKSPACE", "delete"], ["ENTER", "connect"], ["ESC", "back"]]
+		Ui.footer(ci, Rect2(r.position.x, r.end.y - 46, r.size.x, 46), keys, a)
 		return
 	if not game.net.active:
-		Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 46), "JOINING", 24, Gfx.TEXT)
+		Ui.eyebrow(ci, r.position + Vector2(36, 42), "ONLINE", Color(Gfx.GOLD, 0.85 * a))
+		Ui.display(ci, r.position + Vector2(35, 76), "JOINING", 32, Color(Gfx.TEXT, a))
 		var dots := ".".repeat(int(t * 2.0) % 4)
-		ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 30, r.position.y + 110), game.lobby_msg + dots,
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 60, 15, -1, Gfx.TEXT)
-		_draw_keys(Vector2(r.position.x, r.end.y - 26), [["ESC", "cancel"]], r.size.x)
+		# a little spinner: three echoes chasing round
+		for i in 3:
+			var ang := t * 4.0 - i * 0.5
+			ci.draw_circle(Vector2(r.end.x - 60, r.position.y + 62) + Vector2.from_angle(ang) * 12, 3.5 - i,
+				Color(Gfx.GOLD if i == 0 else Gfx.GHOST_TINT, (1.0 - i * 0.3) * a))
+		ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 36, r.position.y + 124), game.lobby_msg + dots,
+			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 72, 15, -1, Color(Gfx.TEXT, a))
+		Ui.footer(ci, Rect2(r.position.x, r.end.y - 46, r.size.x, 46), [["ESC", "cancel"]], a)
 		return
 	_draw_lobby_seats(r)
 
@@ -891,38 +1012,52 @@ func _draw_lobby(t: float) -> void:
 ## The crew lobby: 4 seats (shape, colour, name, ready, ping), the host's IP and the heist.
 func _draw_lobby_seats(r: Rect2) -> void:
 	var net: Net = game.net
-	var cx := r.get_center().x
-	Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 34), "CREW LOBBY", 22, Gfx.TEXT)
-	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 58), "Host IP: " + game.host_ip_text() if net.is_host
-		else "Seat %s  ·  waiting for the host to pick a job" % Gfx.SEATS[net.local_idx], 12, Gfx.TEXT_DIM)
+	Ui.eyebrow(ci, r.position + Vector2(36, 42), "ONLINE  ·  %d / %d SEATS" % [net.occupied().size(), Net.MAX_SEATS],
+		Color(Gfx.GOLD, 0.85))
+	Ui.display(ci, r.position + Vector2(35, 76), "CREW LOBBY", 32, Gfx.TEXT)
+	var sub: String = "Host IP  " + game.host_ip_text() if net.is_host \
+		else "Seat %s  ·  waiting for the host to pick a job" % Gfx.SEATS[net.local_idx]
+	ci.draw_string(Gfx.font(), Vector2(r.end.x - 36 - Gfx.text_w(Gfx.font(), sub, 12), r.position.y + 74), sub,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
 		var p: String = Gfx.SEATS[s]
-		var row := Rect2(r.position.x + 40, r.position.y + 76 + s * 34, r.size.x - 80, 28)
+		var row := Rect2(r.position.x + 28, r.position.y + 96 + s * 40, r.size.x - 56, 34)
 		var taken: bool = net.seat_peer[s] != 0
-		Gfx.rrect(ci, row, Color(1, 1, 1, 0.06 if taken else 0.025), 4,
-			Color(Gfx.PLAYER[p], 0.7) if s == net.local_idx else Color(0, 0, 0, 0), 1)
-		Gfx.player_shape(ci, p, row.position + Vector2(18, 14), 7, Gfx.PLAYER[p] if taken else Color(Gfx.PLAYER[p], 0.3))
-		ci.draw_string(Gfx.bold(), row.position + Vector2(36, 19), p, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.PLAYER[p])
+		var me: bool = s == net.local_idx
+		Ui.rrect(ci, row, Color(1, 1, 1, 0.05 if taken else 0.018), 8, Color(1, 1, 1, 0.05) if not me else Color(0, 0, 0, 0), 1)
+		if me:
+			Ui.focus_ring(ci, row, 8, 0.8, Gfx.PLAYER[p])
+		if taken:
+			Ui.hfade(ci, Rect2(row.position, Vector2(140, row.size.y)), Color(Gfx.PLAYER[p], 0.1))
+		Gfx.player_shape(ci, p, row.position + Vector2(22, 17), 7, Gfx.PLAYER[p] if taken else Color(Gfx.PLAYER[p], 0.3))
+		ci.draw_string(Gfx.heading(), row.position + Vector2(40, 23), p, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.PLAYER[p])
 		if not taken:
-			ci.draw_string(Gfx.font(), row.position + Vector2(60, 19), "open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
-				Gfx.TEXT_DIM)
+			ci.draw_string(Gfx.font(), row.position + Vector2(64, 22), "open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+				Color(Gfx.TEXT_DIM, 0.7))
 			continue
-		var nm: String = net.seat_name[s] + ("  (you)" if s == net.local_idx else "") + ("  · host" if s == 0 else "")
-		ci.draw_string(Gfx.font(), row.position + Vector2(60, 19), nm, HORIZONTAL_ALIGNMENT_LEFT, 260, 13, Gfx.TEXT)
+		var nm: String = net.seat_name[s] + ("  (you)" if me else "")
+		ci.draw_string(Gfx.bold(), row.position + Vector2(64, 22), nm, HORIZONTAL_ALIGNMENT_LEFT, 240, 13, Gfx.TEXT)
+		if s == 0:
+			Ui.badge(ci, Vector2(row.position.x + 72 + Gfx.text_w(Gfx.bold(), nm, 13) + 26, row.get_center().y), "HOST", Gfx.GOLD, 9, 7.0)
 		if s > 0:
-			ci.draw_string(Gfx.font(), row.position + Vector2(row.size.x - 170, 19), "%d ms" % net.seat_ping[s],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+			var pc: Color = Gfx.GOOD if net.seat_ping[s] < 60 else (Gfx.GOLD if net.seat_ping[s] < 120 else Gfx.DANGER)
+			ci.draw_string(Gfx.font(), row.position + Vector2(row.size.x - 170, 22), "%d ms" % net.seat_ping[s],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(pc, 0.85))
 		var rd: bool = net.seat_ready[s]
-		Gfx.pill(ci, Vector2(row.end.x - 48, row.get_center().y), "READY" if rd else "NOT READY", 10,
-			Color(Gfx.GOOD, 0.25) if rd else Color(1, 1, 1, 0.08), Gfx.GOOD if rd else Gfx.TEXT_DIM, 7)
-	var hy := r.position.y + 226
+		Ui.badge(ci, Vector2(row.end.x - 54, row.get_center().y), "READY" if rd else "NOT READY", Gfx.GOOD if rd else Gfx.TEXT_DIM, 9)
+	var hy := r.position.y + 272
 	if net.is_host:
-		Gfx.text_c(ci, Gfx.bold(), Vector2(cx, hy), "<  %s  >" % _choice_text(game.choice_job(title_sel)), 13, Gfx.GOLD)
+		var txt := _choice_text(game.choice_job(title_sel))
+		var tw := Gfx.text_w(Gfx.heading(), txt, 14)
+		var cx := r.get_center().x
+		Ui.chevron(ci, Vector2(cx - tw / 2.0 - 20, hy - 5), -1.0, Gfx.GOLD)
+		ci.draw_string(Gfx.heading(), Vector2(cx - tw / 2.0, hy), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOLD)
+		Ui.chevron(ci, Vector2(cx + tw / 2.0 + 20, hy - 5), 1.0, Gfx.GOLD)
 	if game.lobby_msg != "":
-		Gfx.text_c(ci, Gfx.font(), Vector2(cx, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
+		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
 	var keys: Array = [["A / D", "difficulty"], ["ENTER", "start"], ["ESC", "close lobby"]] if net.is_host \
 		else [["ENTER", "ready"], ["ESC", "leave"]]
-	_draw_keys(Vector2(r.position.x, r.end.y - 14), keys, r.size.x)
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 40, r.size.x, 40), keys)
 
 
 # ---------------------------------------------------------------- banners & cards
@@ -931,16 +1066,19 @@ func _draw_go_banner(t: float) -> void:
 	var since: float = t - game.fx_turn_start
 	if since > 1.2:
 		return
-	var a := clampf(1.2 - since, 0.0, 1.0)
+	var a := clampf((1.2 - since) * 2.5, 0.0, 1.0) * Ui.ease_out(since / 0.15)
 	var frozen: bool = game.freeze_ticks > 0
 	var c := Vector2(W / 2.0, H / 2.0 - 40)
 	var txt := "LOOP %d" % game.loop_no if frozen else "GO"
-	ci.draw_rect(Rect2(c.x - 160, c.y - 34, 320, 1), Color(1, 1, 1, 0.35 * a))
-	ci.draw_rect(Rect2(c.x - 160, c.y + 34, 320, 1), Color(1, 1, 1, 0.35 * a))
-	Gfx.text_c(ci, Gfx.heading(), c, txt, 40, Color(Gfx.TEXT, a))
+	var grow := Ui.ease_out(since / 0.5)
+	Ui.rule(ci, Vector2(c.x - 120 - 80 * grow, c.y - 40), 240 + 160 * grow, Color(Gfx.GOLD, 0.7 * a), 2.0)
+	Ui.rule(ci, Vector2(c.x - 120 - 80 * grow, c.y + 38), 240 + 160 * grow, Color(Gfx.GOLD, 0.7 * a), 2.0)
+	Ui.light(ci, c, Vector2(240, 70), Color(0, 0, 0, 0.35 * a))
+	Ui.display_c(ci, c + Vector2(0, 2), txt, 56, Color(0, 0, 0, 0.4 * a))
+	Ui.display_c(ci, c, txt, 56, Color(Gfx.TEXT, a))
 	if frozen:
 		var sub := "%d live  +  %d echo%s" % [game.lives.size(), game.ghosts.size(), "" if game.ghosts.size() == 1 else "es"]
-		Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 52), sub, 13, Color(Gfx.TEXT_DIM, a))
+		Gfx.text_c(ci, Gfx.caps(), c + Vector2(0, 58), sub.to_upper(), 11, Color(Gfx.GHOST_TINT, a))
 
 
 func _draw_rewind(t: float) -> void:
@@ -950,74 +1088,84 @@ func _draw_rewind(t: float) -> void:
 		var y := fmod(i * 67.0 + t * 260.0, H)
 		ci.draw_rect(Rect2(0, y, W, 1), Color(0.6, 0.85, 1, 0.08))
 	var c := Vector2(W / 2.0, H / 2.0)
-	Gfx.text_c(ci, Gfx.heading(), c, "REWIND", 40, Color.WHITE)
-	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 38), "your runs become echoes that join the crew", 13, Color(1, 1, 1, 0.7))
-	ci.draw_rect(Rect2(c.x - 140, c.y + 60, 280, 2), Color(1, 1, 1, 0.15))
-	ci.draw_rect(Rect2(c.x - 140, c.y + 60, 280 * k, 2), Color.WHITE)
+	Ui.light(ci, c, Vector2(300, 90), Color(0, 0.02, 0.06, 0.4))
+	Ui.display_c(ci, c, "REWIND", 56, Color.WHITE)
+	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 42), "your runs become echoes that join the crew", 13, Color(1, 1, 1, 0.75))
+	Ui.meter(ci, Rect2(c.x - 140, c.y + 62, 280, 3), k, Color.WHITE, Color(1, 1, 1, 0.15), true)
 
 
 func _card_rect(t: float, height: float) -> Rect2:
 	var since: float = t - game.fx_card_at
-	var e := 1.0 - pow(1.0 - clampf(since * 4.0, 0.0, 1.0), 3.0)
-	return Rect2(W / 2.0 - 300, H * 0.66 - height / 2.0 + (1.0 - e) * 16.0, 600, height)
+	var e := Ui.ease_out(since / 0.28)
+	return Rect2(W / 2.0 - 300, H * 0.64 - height / 2.0 + (1.0 - e) * 18.0, 600, height)
 
 
 func _card_frame(t: float, r: Rect2, accent: Color) -> float:
 	var since: float = t - game.fx_card_at
-	var a := clampf(since * 4.0, 0.0, 1.0)
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.3 * a))
-	Gfx.rrect(ci, r, Color(Gfx.PANEL, 0.94 * a), 6, Color(1, 1, 1, 0.08 * a), 1)
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(accent, a))
+	var a := Ui.ease_out(since / 0.25)
+	Ui.vfade(ci, Rect2(-W, H * 0.3, W * 3, H * 0.7 + H), Color(Ui.SCRIM, 0.7 * a), true)
+	Ui.panel(ci, r, 1, a, accent)
 	return a
 
 
 func _draw_keys(left: Vector2, keys: Array, width: float) -> void:
-	var total := 0.0
-	var f := Gfx.font()
-	for k in keys:
-		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 12) + 10, 20) + 14 + Gfx.text_w(f, k[1], 12) + 18
-	var x := left.x + (width - total) / 2.0
-	for k in keys:
-		x += Gfx.key_hint(ci, Vector2(x, left.y), k[0], k[1], 12) + 18
+	Ui.hint_row(ci, left.x, left.y, width, keys, 12, 22.0)
 
 
 func _draw_card(t: float, title: String, accent: Color, body: String, keys: Array) -> void:
-	var r := _card_rect(t, 200)
-	_card_frame(t, r, accent)
-	Gfx.text_c(ci, Gfx.heading(), Vector2(r.get_center().x, r.position.y + 42), title, 28, accent)
-	ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 40, r.position.y + 84), body, HORIZONTAL_ALIGNMENT_CENTER,
-		r.size.x - 80, 14, -1, Gfx.TEXT)
-	_draw_keys(Vector2(r.position.x, r.end.y - 24), keys, r.size.x)
+	var r := _card_rect(t, 214)
+	var a := _card_frame(t, r, accent)
+	Ui.stamp(ci, Vector2(r.get_center().x, r.position.y + 6), title, accent, t - game.fx_card_at - 0.12, 40, -0.06)
+	ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 44, r.position.y + 82), body, HORIZONTAL_ALIGNMENT_CENTER,
+		r.size.x - 88, 14, -1, Color(Gfx.TEXT, a))
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 44, r.size.x, 44), keys, a)
 
 
 func _draw_briefing(t: float) -> void:
 	var lv: Dictionary = game.level.def
 	var since: float = t - game.fx_card_at
-	var e := 1.0 - pow(1.0 - clampf(since * 4.0, 0.0, 1.0), 3.0)
-	var r := Rect2(24 - (1.0 - e) * 30.0, 60, 390, 540)
-	Gfx.rrect(ci, r, Color(Gfx.PANEL, 0.92 * e), 6, Color(1, 1, 1, 0.08 * e), 1)
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(Gfx.GOLD, e))
-	var x := r.position.x + 26
-	var y := r.position.y + 36
+	var e := Ui.ease_out(since / 0.3)
+	var r := Rect2(24 - (1.0 - e) * 30.0, 64, 390, 540)
+	Ui.panel(ci, r, 1, e, Gfx.GOLD)
+	var x := r.position.x + 28
+	var y := r.position.y + 38
 	var mode := "SOLO" if game.is_solo() else "CREW OF %d" % game.players.size()
 	if game.net.active:
 		mode = "ONLINE  ·  YOU ARE %s" % Gfx.SEATS[game.net.local_idx]
-	ci.draw_string(Gfx.font(), Vector2(x, y), "%s   ·   LOOP %d OF %d   ·   %s" % [game.job_label(game.level_index), game.loop_no,
-		game.max_loops(), mode], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
-	var best: int = game.best_stars(game.level_index)
-	for i in 3:
-		ci.draw_rect(Rect2(r.end.x - 66 + i * 14, y - 9, 10, 10), Gfx.GOLD if i < best else Color(1, 1, 1, 0.12))
-	y += 40
-	ci.draw_string(Gfx.heading(), Vector2(x, y), _level_title().to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Gfx.TEXT)
-	y += 24
-	ci.draw_rect(Rect2(x, y - 8, 3, 14), Gfx.GOOD)
-	ci.draw_string(Gfx.bold(), Vector2(x + 10, y + 4), String(lv["goal"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 70, 12, Gfx.GOOD)
-	y += 32
-	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), lv["hint"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 52, 13, -1, Gfx.TEXT_DIM)
-	y += 176
-	ci.draw_rect(Rect2(x, y, r.size.x - 52, 1), Color(1, 1, 1, 0.08))
+	Ui.eyebrow(ci, Vector2(x, y), "%s  ·  %s" % [game.job_label(game.level_index).to_upper(), mode], Color(Gfx.GOLD, 0.85 * e))
+	Ui.stars(ci, Vector2(r.end.x - 64, y - 4), game.best_stars(game.level_index), 5.5, 14.0, e)
+	y += 42
+	var title := _level_title().to_upper()
+	var fs := 34
+	while fs > 20 and Gfx.text_w(Gfx.display(), title, fs) > r.size.x - 56:
+		fs -= 1
+	Ui.display(ci, Vector2(x - 1, y), title, fs, Color(Gfx.TEXT, e))
+	y += 16
+	# loop pips: where this loop sits in the heist
+	var ml: int = game.max_loops()
+	for i in ml:
+		var pr := Rect2(x + i * 22, y, 18, 4)
+		var col := Color(Gfx.GHOST_TINT, 0.7) if i + 1 < game.loop_no else (Gfx.GOLD if i + 1 == game.loop_no else Color(1, 1, 1, 0.12))
+		Ui.rrect(ci, pr, Color(col, col.a * e), 2)
+	ci.draw_string(Gfx.caps(), Vector2(x + ml * 22 + 6, y + 6), "LOOP %d OF %d" % [game.loop_no, ml], HORIZONTAL_ALIGNMENT_LEFT, -1, 9,
+		Color(Gfx.TEXT_DIM, e))
+	y += 22
+	var goal := Rect2(x - 10, y, r.size.x - 36, 30)
+	Ui.rrect(ci, goal, Color(Gfx.GOOD, 0.09 * e), 8, Color(Gfx.GOOD, 0.25 * e), 1)
+	Ui.check(ci, goal.position + Vector2(16, 15), 4.0, Color(Gfx.GOOD, e))
+	ci.draw_string(Gfx.bold(), goal.position + Vector2(30, 20), String(lv["goal"]), HORIZONTAL_ALIGNMENT_LEFT, goal.size.x - 40, 12,
+		Color(Gfx.GOOD, e))
+	y += 52
+	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.TEXT_DIM, e), 9)
+	y += 18
+	var crew_top := r.end.y - 218.0
+	var lines := maxi(int((crew_top - 12.0 - y) / 17.0), 1)
+	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), lv["hint"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 13, lines,
+		Color(Gfx.TEXT_DIM.lightened(0.12), e))
+	y = crew_top
+	Ui.rule(ci, Vector2(x, y), r.size.x - 56, Color(1, 1, 1, 0.1 * e))
 	y += 26
-	ci.draw_string(Gfx.font(), Vector2(x, y), "THIS LOOP'S CREW", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+	Ui.eyebrow(ci, Vector2(x, y), "THIS LOOP'S CREW", Color(Gfx.TEXT_DIM, e), 9)
 	y += 24
 	var cx := x
 	for a in game.lives:
@@ -1025,17 +1173,17 @@ func _draw_briefing(t: float) -> void:
 		var name: String = ("YOU (%s)" % a.player) if you else (a.player if game.is_solo() else "PLAYER " + a.player)
 		if game.lives.size() > 2:
 			name = ("YOU" if you else a.player)
-		Gfx.player_shape(ci, a.player, Vector2(cx + 5, y - 4), 5, a.color)
-		ci.draw_string(Gfx.bold(), Vector2(cx + 15, y + 1), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
-		cx += Gfx.text_w(Gfx.bold(), name, 12) + 30
+		Gfx.player_shape(ci, a.player, Vector2(cx + 5, y - 4), 5, Color(a.color, e))
+		ci.draw_string(Gfx.heading(), Vector2(cx + 15, y + 1), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, e))
+		cx += Gfx.text_w(Gfx.heading(), name, 13) + 30
 	for g in game.ghosts:
 		var gc: Color = g.color.lerp(Gfx.GHOST_TINT, 0.4)
 		if cx > r.end.x - 60:
 			cx = x
 			y += 20
-		Gfx.player_shape(ci, g.player, Vector2(cx + 5, y - 4), 4.5, gc, 1.5)
-		ci.draw_string(Gfx.bold(), Vector2(cx + 15, y + 1), g.tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, gc)
-		cx += Gfx.text_w(Gfx.bold(), g.tag, 12) + 30
+		Gfx.player_shape(ci, g.player, Vector2(cx + 5, y - 4), 4.5, Color(gc, e), 1.5)
+		ci.draw_string(Gfx.heading(), Vector2(cx + 15, y + 1), g.tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(gc, e))
+		cx += Gfx.text_w(Gfx.heading(), g.tag, 13) + 30
 	y += 26
 	var expl := "Everyone plays at the same time. When the loop ends, the level rewinds and each of you leaves an echo that repeats your moves exactly." \
 		if game.ghosts.is_empty() else "Echoes replay their last run exactly (routes on the map). They can't react, so plan around them."
@@ -1044,19 +1192,31 @@ func _draw_briefing(t: float) -> void:
 	if game.players.size() != game.level.crew_size:
 		expl = "The crew changed since this heist started (planned for %d). Press %s to restart it for %d players." % [
 			game.level.crew_size, GameSettings.inst().menu_glyph("R"), game.players.size()]
-	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 52, 12, -1, Gfx.TEXT_DIM)
-	var ky := r.end.y - 52
+	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 12, 3, Color(Gfx.TEXT_DIM, e))
+	# echo-tech editing (Echo Trim / Delay Line): its own row, so a gamepad player finds the
+	# L-stick click (it used to be only a small chip on the loadout card)
 	var gh = game.prog.gear_hud if game.prog != null else null
 	if gh != null and gh.can_edit():
 		var trim: bool = game.level.gear.echo_id() == "echo_trim"
 		var cap := ("click to edit echoes (%s)" if GameSettings.inst().using_pad else "edit echoes (%s)") % ("Echo Trim" if trim else "Delay Line")
-		ci.draw_rect(Rect2(x - 8, ky - 40, r.size.x - 36, 27), Color(Gfx.GHOST_TINT, 0.10))
-		Gfx.key_hint(ci, Vector2(x, ky - 24), "T", cap, 12)
-	Gfx.key_hint(ci, Vector2(x, ky), "ENTER", "start loop", 12)
+		Ui.rrect(ci, Rect2(x - 4, r.end.y - 122, r.size.x - 48, 30), Color(Gfx.GHOST_TINT, 0.10 * e), 8)
+		Ui.key_hint(ci, Vector2(x + 6, r.end.y - 102), "T", cap, 12, e)
+	# actions: the primary one as a button, the rest as hints
+	var btn := Rect2(x - 4, r.end.y - 84, r.size.x - 48, 40)
+	var pulse := 0.5 + 0.5 * sin(t * 3.0)
+	Ui.glow(ci, btn, 10, Color(Gfx.GOLD, (0.18 + 0.12 * pulse) * e), 14.0)
+	Ui.grad_rrect(ci, btn, Color(Ui.ACCENT_HI, e), Color(Gfx.GOLD, e), 10)
+	var lab := "START LOOP %d" % game.loop_no
+	var kw := Ui.key_hint_w("ENTER", "", 12)
+	var lw := Gfx.text_w(Gfx.heading(), lab, 16)
+	var bx := btn.get_center().x - (kw + 10 + lw) / 2.0
+	Ui.keycap(ci, Vector2(bx, btn.get_center().y + 5), GameSettings.inst().menu_glyph("ENTER"), 12, e)
+	ci.draw_string(Gfx.heading(), Vector2(bx + kw + 10, btn.get_center().y + 6), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+		Color(Ui.ACCENT_INK, e))
+	var keys: Array = [["[ ]", "change heist"], ["O", "settings"]]
 	if game.loop_no > 1:     # nothing to undo before the first loop
-		Gfx.key_hint(ci, Vector2(x + 180, ky), "BACKSPACE", "undo loop", 12)
-	Gfx.key_hint(ci, Vector2(x, ky + 28), "[ ]", "change heist", 12)
-	Gfx.key_hint(ci, Vector2(x + 180, ky + 28), "O", "settings", 12)
+		keys.push_front(["BACKSPACE", "undo"])
+	Ui.hint_row(ci, r.position.x, r.end.y - 20, r.size.x, keys, 11, 18.0, e)
 
 
 func _draw_failed(t: float) -> void:
@@ -1087,27 +1247,29 @@ func _retry_keys() -> Array:
 
 
 func _draw_won(t: float) -> void:
-	var r := _card_rect(t, 250)
-	_card_frame(t, r, Gfx.GOLD)
+	var r := _card_rect(t, 260)
+	var a := _card_frame(t, r, Gfx.GOLD)
 	var cx := r.get_center().x
-	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 30), "HEIST COMPLETE", 12, Gfx.TEXT_DIM)
+	var since: float = t - game.fx_card_at
+	Ui.stamp(ci, Vector2(cx, r.position.y + 6), "HEIST COMPLETE", Gfx.GOLD, since - 0.1, 30, -0.04)
 	# the same figure as the payout receipt (net, after the fence), not just the bag's face value
 	var pay: Dictionary = game.prog.last_payout if game.prog != null else {}
 	var amt: int = int(pay.get("p", {}).get("net", 1000 + haul())) if pay.get("result", "") == "won" else 1000 + haul()
-	Gfx.text_c(ci, Gfx.heading(), Vector2(cx, r.position.y + 70), Progression.money(amt), 40, Gfx.GOLD)
+	Ui.light(ci, Vector2(cx, r.position.y + 92), Vector2(220, 60), Color(Gfx.GOLD, 0.12 * a))
+	Ui.display_c(ci, Vector2(cx, r.position.y + 92), Progression.money(Ui.count(amt, since, 0.9, 0.25)), 54, Color(Gfx.GOLD, a))
 	var stars: int = game.last_stars
-	var since: float = t - game.fx_card_at
 	for i in 3:
-		var appear := clampf((since - 0.25 - i * 0.15) * 5.0, 0.0, 1.0)
-		var rr := Rect2(cx - 40 + i * 30 - 9, r.position.y + 112, 18, 18)
-		ci.draw_rect(rr, Color(1, 1, 1, 0.08))
-		if i < stars:
-			ci.draw_rect(rr.grow(-9.0 * (1.0 - appear)), Gfx.GOLD)
-	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 162),
-		"Escaped in loop %d  (par %d)" % [game.loop_no, game.par()], 14, Gfx.TEXT)
+		var appear := Ui.ease_out_back(clampf((since - 0.6 - i * 0.14) / 0.25, 0.0, 1.0), 2.4)
+		var p := Vector2(cx - 30 + i * 30, r.position.y + 146)
+		Gfx.star(ci, p, 10.0, Color(1, 1, 1, 0.1 * a))
+		if i < stars and appear > 0.0:
+			Ui.glow(ci, Rect2(p - Vector2(4, 4), Vector2(8, 8)), 4, Color(Gfx.GOLD, 0.35 * appear), 10.0)
+			Gfx.star(ci, p, 10.0 * appear, Gfx.GOLD)
+	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 182),
+		"Escaped in loop %d  ·  par %d" % [game.loop_no, game.par()], 13, Color(Gfx.TEXT_DIM.lightened(0.15), a))
 	var keys: Array = [["R", "replay heist"], ["ESC", "menu"]]
 	keys.push_front(["ENTER", "next job" if LevelGen.is_dealt(game.next_job()) else "next heist"])
-	_draw_keys(Vector2(r.position.x, r.end.y - 24), keys, r.size.x)
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 44, r.size.x, 44), keys, a)
 
 
 # ---------------------------------------------------------------- title & settings
@@ -1125,78 +1287,127 @@ func _choice_text(job: int) -> String:
 ## the next training heist on the first run.
 func _job_card(r: Rect2, job: int, sel: bool) -> void:
 	var dealt := LevelGen.is_dealt(job)
-	var T: Dictionary = LevelGen.tier_info(LevelGen.tier_of(job)) if dealt else {}
-	var locked: bool = dealt and not game.prog.tier_unlocked(LevelGen.tier_of(job))
-	var accent: Color = LevelGen.tier_color(LevelGen.tier_of(job)) if dealt else Gfx.GOOD
-	Gfx.rrect(ci, r, Color(0.05, 0.055, 0.065, 0.9) if not sel else Color(0.08, 0.085, 0.1, 0.95), 6,
-		Color(1, 1, 1, 0.08) if not sel else Color(accent, 0.8), 1)
-	if sel:
-		ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), accent)
+	var tier := LevelGen.tier_of(job) if dealt else 0
+	var T: Dictionary = LevelGen.tier_info(tier) if dealt else {}
+	var locked: bool = dealt and not game.prog.tier_unlocked(tier)
+	var accent: Color = LevelGen.tier_color(tier) if dealt else Gfx.GOOD
+	var k := Ui.glide(["title_card", r.position.x], 1.0 if sel else 0.0, 14.0)
+	r = Ui.card(ci, r, k, accent, 1.0, Ui.R_LG, locked)
+	var x := r.position.x + 16
 	var cw := r.size.x
-	var head := ("DIFFICULTY  ·  " + String(T["tag"]).to_upper()) if dealt else "TRAINING  ·  HEIST %d" % (job + 1)
-	ci.draw_string(Gfx.font(), r.position + Vector2(18, 30), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
-	var title := String(T["name"]) if dealt else String(String(game.levels[job]["name"]).split(". ")[-1]).to_upper()
-	var fs := 19
-	while fs > 11 and Gfx.text_w(Gfx.heading(), title, fs) > cw - 36:
-		fs -= 1     # long names shrink to fit the card instead of being cut
-	ci.draw_string(Gfx.heading(), r.position + Vector2(18, 62), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-		(accent if dealt else Gfx.TEXT) if sel else Color(Gfx.TEXT, 0.75))
-	if locked:
-		ci.draw_string(Gfx.font(), r.position + Vector2(18, 92), "Opens at Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT,
-			cw - 30, 11, Color(Gfx.TEXT_DIM, 0.9))
-		return
-	var best: int = game.best_stars(job)
-	for s in 3:
-		ci.draw_rect(Rect2(r.position.x + 18 + s * 14, r.position.y + 86, 10, 10), Gfx.GOLD if s < best else Color(1, 1, 1, 0.1))
+	var head := String(T["tag"]).to_upper() if dealt else "TRAINING  ·  HEIST %d" % (job + 1)
+	Ui.eyebrow(ci, Vector2(x, r.position.y + 24), head, Color(accent, 0.9) if not locked else Color(Gfx.TEXT_DIM, 0.7))
 	if dealt:
-		ci.draw_string(Gfx.font(), r.position + Vector2(68, 96), "×%.1f payout  ·  crew %s" % [T["mult"], T["crew_hint"]],
-			HORIZONTAL_ALIGNMENT_LEFT, cw - 80, 10, Color(Gfx.TEXT_DIM, 0.9))
+		Ui.tier_emblem(ci, Vector2(r.end.x - 22, r.position.y + 22), tier, 7.0, Color(accent, 0.45 + 0.55 * k) if not locked
+			else Color(1, 1, 1, 0.15))
+	var title := String(T["name"]) if dealt else String(String(game.levels[job]["name"]).split(". ")[-1]).to_upper()
+	var fs := 24
+	while fs > 13 and Gfx.text_w(Gfx.display(), title, fs) > cw - 32:
+		fs -= 1     # long names shrink to fit the card instead of being cut
+	Ui.display(ci, Vector2(x, r.position.y + 54), title, fs, Color(Gfx.TEXT, 0.55 if locked else 0.78 + 0.22 * k))
+	if locked:
+		Ui.lock(ci, Vector2(x + 5, r.position.y + 76), 7, Color(Gfx.TEXT_DIM, 0.7))
+		ci.draw_string(Gfx.font(), Vector2(x + 16, r.position.y + 80), "Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT,
+			cw - 40, 11, Color(Gfx.TEXT_DIM, 0.9))
+		return
+	Ui.stars(ci, Vector2(x + 5, r.position.y + 75), game.best_stars(job), 5.5, 14.0)
+	var sub: String = ("×%.1f  ·  crew %s" % [T["mult"], T["crew_hint"]]) if dealt else "hand-built"
+	ci.draw_string(Gfx.font(), Vector2(x + 48, r.position.y + 79), sub, HORIZONTAL_ALIGNMENT_LEFT, cw - 64, 11,
+		Color(Gfx.TEXT_DIM, 0.95))
 
 
 func _draw_title(t: float) -> void:
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0.015, 0.017, 0.022, 0.55))
+	var full := Rect2(0, 0, W, H)
+	var since: float = t - _title_t0()
+	var a := Ui.ease_out(since / 0.6)
+	ci.draw_rect(full, Color(Ui.INK_0, 0.18))
+	Ui.hfade(ci, Rect2(0, 0, minf(W * 0.62, 820.0), H), Color(Ui.INK_0, 0.94))
+	Ui.vfade(ci, Rect2(0, H - 260, W, 260), Color(Ui.INK_0, 0.9), true)
+	Ui.vfade(ci, Rect2(0, 0, W, 120), Color(Ui.INK_0, 0.55))
+	Ui.light(ci, Vector2(-60, 40), Vector2(560, 380), Color(Gfx.GOLD, 0.07))
 	ci.draw_set_transform(Vector2(0, (H - Gfx.DESIGN.y) / 2.0).floor())    # taller screens: centred
-	var c := Vector2(W / 2.0, 118)
-	# a single faint echo offset behind the wordmark
-	Gfx.text_c(ci, Gfx.heading(), c + Vector2(-10, 0), "ECHO LOOP", 78, Color(Gfx.GHOST_TINT, 0.12))
-	Gfx.text_c(ci, Gfx.heading(), c, "ECHO LOOP", 78, Gfx.TEXT)
-	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 54), "A co-op heist where every loop, your past selves join the crew", 15, Gfx.TEXT_DIM)
-
+	var L := 64.0
+	# ---- wordmark, with a faint cold light drifting behind it
+	var lp := Vector2(L - 3, 116 + (1.0 - a) * 10.0)
+	var drift := sin(t * 0.9) * 2.0
+	var df := Gfx.display()
+	# the echoes: hollow outlines trailing behind, like the crew's past runs
+	Ui.light(ci, lp + Vector2(170 + drift * 6.0, -30), Vector2(300, 90), Color(Gfx.GHOST_TINT, 0.06 * a))
+	ci.draw_string(df, lp + Vector2(0, 4), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(0, 0, 0, 0.45 * a))
+	ci.draw_string(df, lp, "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(Color.WHITE, a))
+	Ui.glow(ci, Rect2(L, lp.y + 19, 44, 3), 1.5, Color(Gfx.GOLD, 0.5 * a), 8.0)
+	Ui.rrect(ci, Rect2(L, lp.y + 19, 44, 3), Color(Gfx.GOLD, a), 1.5)
+	ci.draw_string(Gfx.font(), Vector2(L + 56, lp.y + 25), "A co-op heist where every loop, your past selves join the crew",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(Gfx.TEXT_DIM.lightened(0.15), a))
+	# ---- menu: one clean list; the selected row says what it does
+	var y := 196.0
+	var rh := 34.0
+	for i in TITLE_ITEMS.size():
+		var sel: bool = i == game.menu_sel
+		var k := Ui.glide(["title_menu", i], 1.0 if sel else 0.0, 20.0)
+		var ia := Ui.ease_out((since - 0.08 - i * 0.035) / 0.3)
+		var row := Rect2(L - 14 - (1.0 - ia) * 12.0, y + i * rh, 440, rh - 4)
+		Ui.row_select(ci, row, k)
+		var label: String = TITLE_ITEMS[i][0]
+		ci.draw_string(Gfx.heading(), Vector2(row.position.x + 16 + 4 * k, row.get_center().y + 6), label, HORIZONTAL_ALIGNMENT_LEFT,
+			-1, 17, Color(Color(Gfx.TEXT_DIM, 0.85).lerp(Gfx.TEXT, k), ia))
+		if k > 0.02:
+			ci.draw_string(Gfx.font(), Vector2(row.position.x + 168, row.get_center().y + 5), TITLE_ITEMS[i][1],
+				HORIZONTAL_ALIGNMENT_LEFT, 270, 12, Color(Gfx.TEXT_DIM.lightened(0.15), k * ia))
+	# ---- jobs
 	var choices: Array = game.job_choices()
 	var n: int = choices.size()
-	var gap := 16.0
-	var cw := minf(240.0, (W - 80.0 - gap * (n - 1)) / n)
-	var x0 := W / 2.0 - (n * cw + (n - 1) * gap) / 2.0
+	var gap := 12.0
+	var cw := minf(232.0, (W - L * 2.0 - gap * (n - 1)) / n)
+	var cy := 478.0
+	Ui.eyebrow(ci, Vector2(L, cy - 12), "CHOOSE THE JOB", Color(Gfx.TEXT_DIM, a))
+	Ui.key_hint(ci, Vector2(L + Ui.eyebrow_w("CHOOSE THE JOB") + 12, cy - 12), "A / D", "", 10, 0.8 * a)
 	for i in n:
 		var job: int = choices[i]
 		var sel := i == posmod(title_sel, n)
-		var r := Rect2(x0 + i * (cw + gap), 228, cw, 116)
+		var ca := Ui.ease_out((since - 0.25 - i * 0.05) / 0.35)
+		var r := Rect2(L + i * (cw + gap), cy + (1.0 - ca) * 16.0, cw, 96)
 		_job_card(r, job, sel)
-
-	var items := [["SOLO", "Team up with your own echoes"], ["HIDEOUT", "Contracts, intel, crew perks and your wardrobe"],
-		["HOST ONLINE", "Start a game and invite a friend"],
-		["JOIN ONLINE", "Join a friend's game by IP"], ["SETTINGS", "Graphics, audio, controls and accessibility"],
-		["STORY", "Replay the intro: how the crew began"], ["QUIT", "Close the game"]]
-	var y := 378.0
-	var panel := Rect2(W / 2.0 - 246, y - 28, 492, items.size() * 28 + 20)
-	Gfx.rrect(ci, panel, Color(0.03, 0.032, 0.04, 0.86), 8, Color(1, 1, 1, 0.07), 1)
-	for i in items.size():
-		var sel: bool = i == game.menu_sel
-		var row := Rect2(W / 2.0 - 230, y + i * 28 - 15, 460, 26)
-		if sel:
-			ci.draw_rect(row, Color(1, 1, 1, 0.06))
-			ci.draw_rect(Rect2(row.position, Vector2(2, row.size.y)), Gfx.GOLD)
-		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 16, y + i * 28 + 3), items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
-			Gfx.TEXT if sel else Gfx.TEXT_DIM)
-		ci.draw_string(Gfx.font(), Vector2(row.position.x + 170, y + i * 28 + 3), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-			Gfx.TEXT if sel else Color(Gfx.TEXT_DIM, 0.95))
-	_draw_keys(Vector2(0, 586), [["A / D", "choose difficulty"], ["W / S", "choose mode"], ["ENTER", "go"]], W)
+	# ---- footer: keys left, controls right
+	var fy := 622.0
+	var gs := GameSettings.inst()
+	var kx := L
+	for k in [["W / S", "menu"], ["A / D", "job"], ["ENTER", "go"]]:
+		kx += Ui.key_hint(ci, Vector2(kx, fy), k[0], k[1], 12, a) + 20
 	if game.title_msg != "":
-		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 616), game.title_msg, 13, Gfx.DANGER)
+		Ui.badge(ci, Vector2(W / 2.0 + 120, fy - 4), game.title_msg.to_upper(), Gfx.DANGER, 10, 12.0)
 	else:
-		var gs := GameSettings.inst()
-		Gfx.text_c(ci, Gfx.font(), Vector2(W / 2, 616), "%s move  ·  %s look  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping%s" % [
+		var s := "%s move  ·  %s look  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping%s" % [
 			gs.move_hint(), gs.look_hint(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping"),
-			"" if gs.using_pad else "  ·  gamepad supported"], 12,
-			Color(Gfx.TEXT_DIM, 0.8))
+			"" if gs.using_pad else "  ·  gamepad supported"]
+		var sw := Gfx.text_w(Gfx.font(), s, 11)
+		if W - L - sw > kx + 20:
+			ci.draw_string(Gfx.font(), Vector2(W - L - sw, fy), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.7 * a))
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+func _title_t0() -> float:
+	if _title_since < 0.0 or Gfx.now() - _last_title_draw > 0.5:
+		_title_since = Gfx.now()
+	_last_title_draw = Gfx.now()
+	return _title_since
+
+
+func _modal_t0(name: String, open: bool) -> float:
+	if not open:
+		_modal_at.erase(name)
+		return 0.0
+	if not _modal_at.has(name):
+		_modal_at[name] = Gfx.now()
+	return _modal_at[name]
+
+
+func _modal_panel(name: String, r: Rect2, accent: Color) -> float:
+	var since := Gfx.now() - _modal_t0(name, true)
+	var a := Ui.ease_out(since / Ui.MED)
+	Ui.scrim(ci, Rect2(-W, -H, W * 3, H * 3), a)
+	var sc := lerpf(0.96, 1.0, a)
+	var c := r.get_center()
+	ci.draw_set_transform(c - c * sc, 0.0, Vector2(sc, sc))
+	Ui.panel(ci, r, 1, a, accent, Ui.R_LG)
+	return a

@@ -7,6 +7,8 @@ const H := 648.0
 
 var prog                       # Progression
 var _t0 := 0.0
+var _end := 0.0                # where the last frame's content ended (the panel fits its content)
+var _stamped := false
 
 
 func _ready() -> void:
@@ -18,6 +20,8 @@ func _ready() -> void:
 
 func show_receipt() -> void:
 	_t0 = Gfx.now()
+	_end = 0.0
+	_stamped = false
 	visible = true
 
 
@@ -63,32 +67,30 @@ func _draw() -> void:
 	if p.is_empty():
 		return
 	var since := Gfx.now() - _t0
-	var a := clampf(since * 5.0, 0.0, 1.0)
-	draw_rect(Gfx.bleed(self, Rect2(0, 0, W, H)), Color(0.01, 0.012, 0.016, 0.72 * a))
+	var a := Ui.ease_out(since / Ui.MED)
+	Ui.scrim(self, Gfx.bleed(self, Rect2(0, 0, W, H)), a)
 	var won: bool = p["result"] == "won"
 	var accent: Color = Gfx.GOLD if won else (Gfx.DANGER if p["result"] == "busted" else Gfx.TEXT_DIM)
-	# a bust / walk-away has a few rows only: size the panel to them (kit rows + 3 notes + footer)
-	var hgt := 588.0
-	if not won:
-		var rows := 0
-		for id in ["smoke_charge", "door_wedge", "extra_loop_cell"]:
-			if int(p["lost"].get(id, 0)) > 0:
-				rows += 1
-		hgt = 418.0 + 24.0 * maxi(rows, 1)
-	var r := Rect2(W / 2.0 - 290, maxf(30.0, (H - hgt) / 2.0) + (1.0 - a) * 14.0, 580, hgt)
-	Gfx.rrect(self, r, Color(0.04, 0.044, 0.054, a), 6, Color(1, 1, 1, 0.09 * a), 1)
-	draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color(accent, a))
-	var x0 := r.position.x + 32
-	var x1 := r.end.x - 32
+	# the panel fits its content (measured last frame): no dead space on a short receipt
+	var hgt := clampf((_end + 150.0) if _end > 0.0 else (560.0 if won else 420.0), 340.0, 600.0)
+	var r := Rect2(W / 2.0 - 290, (H - hgt) / 2.0 + (1.0 - a) * 16.0, 580, hgt)
+	Ui.rrect(self, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque under the panel: the HUD never shows through
+	Ui.panel(self, r, 1, a, accent)
+	var x0 := r.position.x + 36
+	var x1 := r.end.x - 36
 	var cx := r.get_center().x
 	var title := String(p["level"]).get_slice(". ", 1) if String(p["level"]).contains(". ") else String(p["level"])
 	var head: String = {"won": "HEIST COMPLETE", "busted": "BUSTED", "out": "WALKED AWAY"}[p["result"]]
-	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.position.y + 30), "%s  ·  %s  ·  %d LOOP%s" % [head, title.to_upper(),
-		p["loops"], "" if p["loops"] == 1 else "S"], 11, Color(Gfx.TEXT_DIM, a))
+	var line := "%s  ·  %s  ·  %d LOOP%s" % [head, title.to_upper(), p["loops"], "" if p["loops"] == 1 else "S"]
+	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 32), line, 10, Color(accent.lerp(Gfx.TEXT_DIM, 0.3), a))
+	if not _stamped and since > 0.42:
+		_stamped = true
+		if prog.game != null:
+			prog.game._play_ui("drop", -4.0, 0.7 if not won else 1.1)     # the stamp lands
 	if won:
-		_draw_won(p, r, x0, x1, cx, since)
+		_end = _draw_won(p, r, x0, x1, cx, since) - r.position.y
 	else:
-		_draw_lost(p, r, x0, x1, cx)
+		_end = _draw_lost(p, r, x0, x1, cx) - r.position.y
 	_draw_footer(p, r, x0, x1)
 	var ky := r.end.y - 18
 	# what the Personal Cut can buy now (the wardrobe is one ENTER away)
@@ -98,12 +100,7 @@ func _draw() -> void:
 		nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]
 	Gfx.text_c(self, Gfx.font(), Vector2(cx, ky - 22), nudge, 11, Color(Gfx.GHOST_TINT, 0.85 * a))
 	var keys: Array = [["ENTER", "to the hideout"], ["ESC", "close"]]
-	var total := 0.0
-	for k in keys:
-		total += maxf(Gfx.text_w(Gfx.bold(), k[0], 12) + 10, 20) + 14 + Gfx.text_w(Gfx.font(), k[1], 12) + 18
-	var kx := cx - total / 2.0
-	for k in keys:
-		kx += Gfx.key_hint(self, Vector2(kx, ky), k[0], k[1], 12, a) + 18
+	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, 22.0, a)
 
 
 func _row(y: float, x0: float, x1: float, label: String, amount: String, col: Color, i: int, sub := "", bold := false) -> void:
@@ -116,8 +113,8 @@ func _row(y: float, x0: float, x1: float, label: String, amount: String, col: Co
 	if sub != "":
 		draw_string(Gfx.font(), Vector2(x0 + dx + Gfx.text_w(f, label, 13) + 10, y), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Color(Gfx.TEXT_DIM, 0.8 * k))
-	var w := Gfx.text_w(Gfx.heading(), amount, 15)
-	draw_string(Gfx.heading(), Vector2(x1 - w, y + 1), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(col, k))
+	var w := Gfx.text_w(Gfx.display(), amount, 18)
+	draw_string(Gfx.display(), Vector2(x1 - w, y + 2), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(col, k))
 	# dotted leader
 	var lx: float = x0 + dx + Gfx.text_w(f, label, 13) + (Gfx.text_w(Gfx.font(), sub, 11) + 16.0 if sub != "" else 8.0)
 	var rx := x1 - w - 8
@@ -128,21 +125,23 @@ func _row(y: float, x0: float, x1: float, label: String, amount: String, col: Co
 
 
 func _rule(y: float, x0: float, x1: float, i: int) -> void:
-	draw_rect(Rect2(x0, y, (x1 - x0) * _reveal(i), 1), Color(1, 1, 1, 0.1))
+	Ui.rule(self, Vector2(x0, y), (x1 - x0) * _reveal(i), Color(1, 1, 1, 0.12))
 
 
 func _section(y: float, x0: float, label: String, i: int) -> void:
-	draw_string(Gfx.font(), Vector2(x0, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT_DIM, 0.85 * _reveal(i)))
+	Ui.eyebrow(self, Vector2(x0, y), label, Color(Gfx.GOLD, 0.8 * _reveal(i)))
 
 
-func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: float) -> void:
+func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: float) -> float:
 	var d: Dictionary = p["d"]
 	var q: Dictionary = p["p"]
 	# the big number counts up
 	var k := clampf((since - 0.2) / 1.1, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 3.0)
-	Gfx.text_c(self, Gfx.heading(), Vector2(cx, r.position.y + 72), Progression.money(roundi(q["net"] * k)), 46, Gfx.GOLD)
-	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.position.y + 104), "net, after the fence", 11, Gfx.TEXT_DIM)
+	Ui.light(self, Vector2(cx, r.position.y + 76), Vector2(240, 60), Color(Gfx.GOLD, 0.12))
+	Ui.display_c(self, Vector2(cx, r.position.y + 76), Progression.money(roundi(q["net"] * k)), 58, Gfx.GOLD)
+	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 112), "NET, AFTER THE FENCE", 9, Gfx.TEXT_DIM)
+	Ui.stamp(self, Vector2(r.end.x - 86, r.position.y + 78), "PAID", Gfx.GOOD, since - 1.2, 24, 0.18)
 	var y := r.position.y + 140
 	var i := 0
 	_section(y, x0, "THE TAKE", i)
@@ -216,14 +215,16 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 			Gfx.star(self, Vector2(cx - 92 + s * 20, y - 4), 7.0, Color(Gfx.GOLD if s < stars else Color(1, 1, 1, 0.15), ks))
 		draw_string(Gfx.font(), Vector2(cx - 30, y + 1), "escaped in loop %d  ·  par %d" % [p["loops"], p["par"]],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, ks))
+	return y
 
 
-func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> void:
+func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> float:
 	var busted: bool = p["result"] == "busted"
-	Gfx.text_c(self, Gfx.heading(), Vector2(cx, r.position.y + 72), "NO PAYOUT", 40, Gfx.DANGER if busted else Gfx.TEXT)
-	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.position.y + 104),
+	Ui.stamp(self, Vector2(cx, r.position.y + 72), "BUSTED" if busted else "NO PAYOUT", Gfx.DANGER if busted else Gfx.TEXT_DIM,
+		Gfx.now() - _t0 - 0.2, 44, -0.07)
+	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.position.y + 118),
 		"The police got there first and the crew walked away." if busted else "The crew walked away without the loot.", 12, Gfx.TEXT_DIM)
-	var y := r.position.y + 150
+	var y := r.position.y + 160
 	var i := 0
 	_section(y, x0, "KIT LOST" if busted else "KIT USED", i)
 	var any := false
@@ -260,47 +261,41 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> voi
 		var k := _reveal(i)
 		draw_circle(Vector2(x0 + 4, y - 4), 2.0, Color(Gfx.TEXT_DIM, k))
 		draw_string(Gfx.font(), Vector2(x0 + 14, y), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, k))
+	return y
 
 
 ## Rep + rank bar, Heat change, kit spent. Shared by every result.
 func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 	var y := r.end.y - 112
-	draw_rect(Rect2(r.position.x, y - 16, r.size.x, 1), Color(1, 1, 1, 0.07))
+	Ui.rule(self, Vector2(r.position.x + 20, y - 18), r.size.x - 40, Color(1, 1, 1, 0.1))
 	var k := _reveal(16)
 	var gain: int = p["rep"]
 	var before: int = p["rep_before"]
 	var rk := Progression.rank_of(before + gain)
 	var lo := Progression.rep_for_rank(rk)
 	var hi := Progression.rep_for_rank(rk + 1)
-	draw_string(Gfx.font(), Vector2(x0, y + 4), "REP", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	draw_string(Gfx.heading(), Vector2(x0 + 30, y + 6), "+%d" % gain, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(Gfx.TEXT, k))
+	Ui.eyebrow(self, Vector2(x0, y + 4), "REP", Gfx.TEXT_DIM)
+	Ui.display(self, Vector2(x0 + 34, y + 7), "+%d" % Ui.count(gain, Gfx.now() - _t0 - 1.0, 0.6, 0.0), 20, Color(Gfx.TEXT, k))
 	var up: bool = rk > int(p["rank_before"])
 	draw_string(Gfx.bold(), Vector2(x0, y + 30), ("RANK UP!  CREW RANK %d" % rk) if up else "CREW RANK %d" % rk, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		11, Gfx.GOLD if up else Gfx.TEXT)
 	var bar := Rect2(x0, y + 40, 220, 5)
-	draw_rect(bar, Color(1, 1, 1, 0.1))
 	var f0 := clampf(float(before - lo) / maxf(hi - lo, 1), 0.0, 1.0) if not up else 0.0
 	var f1 := clampf(float(before + gain - lo) / maxf(hi - lo, 1), 0.0, 1.0)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * f0, 5)), Gfx.TEXT_DIM)
-	draw_rect(Rect2(bar.position + Vector2(bar.size.x * f0, 0), Vector2(bar.size.x * (f1 - f0) * k, 5)), Gfx.GOLD)
+	Ui.meter(self, bar, f0 + (f1 - f0) * k, Gfx.GOLD, Color(1, 1, 1, 0.1), true)
+	Ui.meter(self, bar, f0, Gfx.TEXT_DIM, Color(0, 0, 0, 0))
 	draw_string(Gfx.font(), Vector2(x0, y + 60), "%d / %d to rank %d" % [before + gain, hi, rk + 1], HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 		Gfx.TEXT_DIM)
 	# heat
 	var hx := x0 + 270
 	var hb: int = p["heat_before"]
 	var ha: int = p["heat_after"]
-	draw_string(Gfx.font(), Vector2(hx, y + 4), "HEAT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	Ui.eyebrow(self, Vector2(hx, y + 4), "HEAT", Gfx.TEXT_DIM)
 	var delta := ha - hb
 	var dtxt := "no change" if delta == 0 else ("%+d" % delta)
-	draw_string(Gfx.heading(), Vector2(hx + 38, y + 6), dtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+	draw_string(Gfx.display(), Vector2(hx + 44, y + 7), dtxt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 		Gfx.TEXT_DIM if delta == 0 else (Gfx.GOOD if delta < 0 else Gfx.DANGER))
-	for i in 5:
-		var col := Color(1, 1, 1, 0.1)
-		if i < ha:
-			col = Gfx.GOLD.lerp(Gfx.DANGER, i / 4.0)
-		elif i < hb:
-			col = Color(Gfx.GOOD, 0.35)
-		draw_rect(Rect2(hx + i * 20, y + 22, 17, 10), col)
+	Ui.heat_pips(self, Vector2(hx, y + 22), ha, 17.0, 8.0, 3.0, hb)
 	draw_string(Gfx.font(), Vector2(hx, y + 50), Progression.HEAT_RULES[ha], HORIZONTAL_ALIGNMENT_LEFT, x1 - hx, 10, Gfx.TEXT_DIM)
 	if p["result"] == "won":
 		var lost: Dictionary = p["lost"]
@@ -316,4 +311,4 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 				draw_string(Gfx.bold(), Vector2(kx + 17, y + 67), "×%d" % lost[id], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT)
 				kx += 44
 		if p.get("first", false):
-			Gfx.pill(self, Vector2(x1 - 58, y + 4), "FIRST CLEAR +100", 10, Color(Gfx.GOLD, 0.18), Gfx.GOLD, 8)
+			Ui.badge(self, Vector2(x1 - 58, y + 2), "FIRST CLEAR +100", Gfx.GOLD, 9)

@@ -3,8 +3,8 @@ extends RefCounted
 ## Shared look: a restrained palette (near-black panels, one amber accent), clean
 ## sans-serif type and small drawing helpers.
 
-const BG := Color(0.035, 0.038, 0.045)
-const PANEL := Color(0.045, 0.05, 0.06, 0.86)
+const BG := Color(0.026, 0.030, 0.042)
+const PANEL := Color(0.05, 0.058, 0.078, 0.9)
 const PANEL_EDGE := Color(1, 1, 1, 0.09)
 const TEXT := Color(0.93, 0.94, 0.95)
 const TEXT_DIM := Color(0.62, 0.65, 0.7)
@@ -26,14 +26,17 @@ const GHOST_TINT := Color(0.62, 0.9, 1.0)
 static var _bold: Font
 static var _regular: Font
 static var _heading: Font
+static var _display: Font
+static var _caps: Font
 static var _boxes := {}
 
 
 ## Clean sans-serif UI fonts from the OS (no bundled files); Godot's default font if missing.
-static func _sys(names: Array, weight: int) -> Font:
+static func _sys(names: Array, weight: int, stretch := 100) -> Font:
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(names)
 	f.font_weight = weight
+	f.font_stretch = stretch
 	f.fallbacks = [ThemeDB.fallback_font]
 	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 	f.hinting = TextServer.HINTING_LIGHT
@@ -41,15 +44,18 @@ static func _sys(names: Array, weight: int) -> Font:
 	return f
 
 
+## Type system (see ui.gd for the scale): Segoe UI Variable for text, Bahnschrift (a DIN)
+## for headings, Bahnschrift Bold Condensed for display type and big numbers, and a
+## tracked variant of the bold face for small capitals labels.
 static func bold() -> Font:
 	if _bold == null:
-		_bold = _sys(["Segoe UI Semibold", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 600)
+		_bold = _sys(["Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 600)
 	return _bold
 
 
 static func font() -> Font:
 	if _regular == null:
-		_regular = _sys(["Segoe UI", "Inter", "Helvetica Neue", "Arial"], 400)
+		_regular = _sys(["Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 400)
 	return _regular
 
 
@@ -58,6 +64,27 @@ static func heading() -> Font:
 	if _heading == null:
 		_heading = _sys(["Bahnschrift", "DIN Alternate", "Roboto Condensed", "Segoe UI Semibold", "Arial"], 600)
 	return _heading
+
+
+## Bold condensed display face: screen titles, the logo, big figures.
+static func display() -> Font:
+	if _display == null:
+		var base := _sys(["Bahnschrift", "Barlow Condensed", "Roboto Condensed", "DIN Condensed", "Arial Narrow", "Arial"], 700, 75)
+		var v := FontVariation.new()     # (Bahnschrift's condensed kerning splits "TT": kerning off)
+		v.base_font = base
+		v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("kern"): 0}
+		_display = v
+	return _display
+
+
+## Small tracked capitals for labels.
+static func caps() -> Font:
+	if _caps == null:
+		var v := FontVariation.new()
+		v.base_font = bold()
+		v.spacing_glyph = 1
+		_caps = v
+	return _caps
 
 
 static func now() -> float:
@@ -147,21 +174,15 @@ static func pill(ci: CanvasItem, center: Vector2, s: String, size: int, bg: Colo
 	var w := text_w(f, s, size) + pad * 2.0
 	var hgt := size + pad * 0.9
 	var r := Rect2(center - Vector2(w, hgt) / 2.0, Vector2(w, hgt))
-	rrect(ci, r, bg, hgt / 2.0)
+	rrect(ci, r, bg, hgt / 2.0, Color(fg, 0.16 * fg.a), 1)
 	text_c(ci, f, center, s, size, fg)
 	return r
 
 
 ## Keyboard key chip + caption, drawn from a left point. Returns the width used.
+## (The keycap itself, and gamepad face-button glyphs, live in the design system: ui.gd.)
 static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0) -> float:
-	var f := bold()
-	key = GameSettings.inst().menu_glyph(key)     # keyboard menu keys -> gamepad buttons
-	var kw := maxf(text_w(f, key, size) + 10.0, 20.0)
-	var r := Rect2(left + Vector2(0, -size * 0.9), Vector2(kw, size + 7))
-	rrect(ci, r, Color(1, 1, 1, 0.1 * alpha), 3, Color(1, 1, 1, 0.28 * alpha), 1)
-	text_c(ci, f, r.get_center(), key, size - 1, Color(TEXT, alpha))
-	ci.draw_string(font(), left + Vector2(kw + 6, size * 0.4), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(TEXT_DIM, alpha))
-	return kw + 14.0 + text_w(font(), caption, size)
+	return Ui.key_hint(ci, left, key, caption, size, alpha)
 
 
 ## A player's marker shape (see SHAPE) centred on c with "radius" r.
