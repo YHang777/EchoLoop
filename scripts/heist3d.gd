@@ -11,35 +11,35 @@ const KEY_SHADOWS := 5     # only this many ceiling lights cast shadows (plus th
 
 const THEMES := {
 	"bank": {
-		"floor": [Color(0.93, 0.91, 0.86), Color(0.74, 0.72, 0.69)], "floor_mode": 0,
-		"carpet": [Color(0.12, 0.33, 0.27), Color(0.85, 0.7, 0.3)], "carpet_mode": 3,
-		"wain": Color(0.36, 0.22, 0.13), "paper": [Color(0.58, 0.72, 0.62), Color(0.52, 0.66, 0.56)],
-		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.88, 0.86, 0.8),
-		"light": Color(1.0, 0.9, 0.74),
+		"floor": [Color(0.86, 0.83, 0.77), Color(0.6, 0.58, 0.55)], "floor_mode": 0,
+		"carpet": [Color(0.1, 0.27, 0.21), Color(0.8, 0.62, 0.28)], "carpet_mode": 3,
+		"wain": Color(0.3, 0.17, 0.09), "paper": [Color(0.34, 0.45, 0.39), Color(0.29, 0.39, 0.33)],
+		"trim": Color(0.95, 0.74, 0.36), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.82, 0.8, 0.74),
+		"light": Color(1.0, 0.84, 0.64), "ambient": Color(0.5, 0.56, 0.7), "wall_mode": 0, "ceil_mode": 0,
 		"props": ["plant", "painting", "sign", "bench", "plant", "sign", "water", "painting"],
 	},
 	"docks": {
-		"floor": [Color(0.6, 0.43, 0.26), Color(0.5, 0.35, 0.2)], "floor_mode": 1,
-		"carpet": [Color(0.5, 0.5, 0.52), Color(0.46, 0.46, 0.48)], "carpet_mode": 0,
-		"wain": Color(0.6, 0.28, 0.2), "paper": [Color(0.26, 0.5, 0.55), Color(0.22, 0.45, 0.5)],
-		"trim": Color(1.0, 0.78, 0.15), "top": Color(0.4, 0.38, 0.36), "ceiling": Color(0.4, 0.4, 0.43),
-		"light": Color(1.0, 0.95, 0.85),
+		"floor": [Color(0.44, 0.31, 0.19), Color(0.34, 0.24, 0.15)], "floor_mode": 1,
+		"carpet": [Color(0.42, 0.42, 0.43), Color(0.36, 0.36, 0.37)], "carpet_mode": 0,
+		"wain": Color(0.27, 0.33, 0.31), "paper": [Color(0.44, 0.46, 0.47), Color(0.4, 0.42, 0.43)],
+		"trim": Color(0.9, 0.68, 0.12), "top": Color(0.4, 0.38, 0.36), "ceiling": Color(0.4, 0.4, 0.43),
+		"light": Color(1.0, 0.82, 0.58), "ambient": Color(0.45, 0.55, 0.72), "wall_mode": 1, "ceil_mode": 1,
 		"props": ["crate", "barrel", "crate", "sign", "lockers", "crate", "vending", "barrel"],
 	},
 	"museum": {
-		"floor": [Color(0.66, 0.46, 0.27), Color(0.54, 0.36, 0.2)], "floor_mode": 2,
-		"carpet": [Color(0.5, 0.1, 0.13), Color(0.9, 0.7, 0.3)], "carpet_mode": 3,
-		"wain": Color(0.38, 0.09, 0.12), "paper": [Color(0.93, 0.88, 0.75), Color(0.88, 0.82, 0.68)],
-		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.92, 0.9, 0.85),
-		"light": Color(1.0, 0.92, 0.8),
+		"floor": [Color(0.55, 0.36, 0.2), Color(0.42, 0.26, 0.14)], "floor_mode": 2,
+		"carpet": [Color(0.3, 0.05, 0.07), Color(0.85, 0.65, 0.3)], "carpet_mode": 3,
+		"wain": Color(0.28, 0.07, 0.08), "paper": [Color(0.76, 0.7, 0.58), Color(0.68, 0.62, 0.5)],
+		"trim": Color(0.95, 0.74, 0.36), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.88, 0.85, 0.8),
+		"light": Color(1.0, 0.86, 0.68), "ambient": Color(0.55, 0.52, 0.62), "wall_mode": 0, "ceil_mode": 0,
 		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "painting", "bench"],
 	},
 	"casino": {     # dealt jobs (scripts/levelgen.gd): a casino's counting rooms and vault
-		"floor": [Color(0.2, 0.17, 0.19), Color(0.12, 0.1, 0.12)], "floor_mode": 0,
-		"carpet": [Color(0.45, 0.06, 0.1), Color(0.95, 0.72, 0.25)], "carpet_mode": 3,
-		"wain": Color(0.16, 0.08, 0.1), "paper": [Color(0.5, 0.13, 0.17), Color(0.44, 0.11, 0.15)],
-		"trim": Color(1.0, 0.8, 0.3), "top": Color(0.3, 0.27, 0.27), "ceiling": Color(0.25, 0.2, 0.22),
-		"light": Color(1.0, 0.82, 0.62),
+		"floor": [Color(0.2, 0.17, 0.19), Color(0.1, 0.085, 0.1)], "floor_mode": 0,
+		"carpet": [Color(0.36, 0.04, 0.08), Color(0.92, 0.68, 0.25)], "carpet_mode": 3,
+		"wain": Color(0.14, 0.07, 0.08), "paper": [Color(0.4, 0.08, 0.11), Color(0.33, 0.06, 0.09)],
+		"trim": Color(1.0, 0.78, 0.32), "top": Color(0.3, 0.27, 0.27), "ceiling": Color(0.3, 0.24, 0.26),
+		"light": Color(1.0, 0.8, 0.58), "ambient": Color(0.6, 0.45, 0.62), "wall_mode": 0, "ceil_mode": 0,
 		"props": ["plant", "sign", "painting", "vending", "bench", "plant", "painting", "sign"],
 	},
 }
@@ -49,58 +49,104 @@ const TALK_LINES := ["Weather, huh?", "Did you see the match?", "My cat does tha
 const GUARD_LINES := ["Quiet night.", "Control, all clear.", "...", "Copy that.", "Did something move?",
 	"Two more hours.", "Checking the east wing.", "Radio check."]
 
+## Floors (render only): polished stone tiles with veins (0), worn planks (1), lacquered
+## parquet (2), wool carpet (3). Grout / seams are bump-mapped, roughness varies with wear
+## and a large grime pattern breaks up the repetition. "#NOISE": Look.GLSL_NOISE.
 const FLOOR_SHADER := """
 shader_type spatial;
 uniform vec3 col_a : source_color = vec3(0.9);
 uniform vec3 col_b : source_color = vec3(0.7);
 uniform int mode = 0;
+uniform float grime = 1.0;
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
+#NOISE
+float groove(float d, float w, float aa) { return 1.0 - smoothstep(w, w + aa, d); }
 void fragment() {
 	vec2 p = wpos.xz;
-	vec3 c = col_a; float rough = 0.5; float seam = 0.0;
+	float aa = max(fwidth(p.x), fwidth(p.y)) * 1.5;
+	vec3 c; float rough; float h = 0.0; float spec = 0.5;
 	if (mode == 0) {
-		vec2 g = floor(p);
-		c = mix(col_a, col_b, mod(g.x + g.y, 2.0));
-		c *= 0.93 + (noise(p * 3.0) * 0.6 + noise(p * 11.0) * 0.4) * 0.1;
-		vec2 f = abs(fract(p) - 0.5);
-		seam = smoothstep(0.485, 0.5, max(f.x, f.y));
-		rough = 0.18;
+		vec2 g = floor(p); vec2 f = fract(p);
+		float k = mod(g.x + g.y, 2.0);
+		vec3 base = mix(col_a, col_b, k);
+		vec2 q = p * 0.9 + vec2(hash(g), hash(g + 3.1)) * 13.0;
+		vec2 wq = q + vec2(fbm(q * 1.3), fbm(q * 1.3 + 5.2)) * 0.8;
+		float vein = 1.0 - smoothstep(0.0, 0.012 + aa * 2.0, abs(fbm(wq * 0.9) - 0.5));
+		float vein2 = 1.0 - smoothstep(0.0, 0.008 + aa * 2.0, abs(fbm(wq * 2.1 + 9.0) - 0.5));
+		float cloud = fbm(wq * 0.6 + 2.0);
+		c = base * (0.88 + 0.18 * cloud);
+		c = mix(c, base * mix(0.55, 1.3, k), clamp(vein * 0.55 + vein2 * 0.3, 0.0, 1.0));
+		vec2 e = abs(f - 0.5);
+		float sd = 0.5 - max(e.x, e.y);
+		float seam = groove(sd, 0.005, aa);
+		h = -seam * 0.002 - (1.0 - smoothstep(0.0, 0.025, sd)) * 0.0008;
+		c *= 1.0 - seam * 0.5;
+		rough = 0.06 + 0.16 * fbm(p * 1.3 + 5.0) + seam * 0.5;
 	} else if (mode == 1) {
 		float row = floor(p.y * 2.5);
 		float off = hash(vec2(row, 1.0)) * 3.0;
-		float plank = floor(p.x * 0.6 + off);
-		c = mix(col_a, col_b, hash(vec2(plank, row)));
-		c *= 0.88 + 0.16 * noise(vec2(p.x * 1.2, p.y * 30.0));
-		seam = max(smoothstep(0.45, 0.5, abs(fract(p.y * 2.5) - 0.5)), smoothstep(0.485, 0.5, abs(fract(p.x * 0.6 + off) - 0.5)));
-		rough = 0.75;
+		float px = p.x * 0.6 + off;
+		float plank = floor(px);
+		float id = hash(vec2(plank, row));
+		c = mix(col_a, col_b, id);
+		float grain = noise(vec2(p.x * 1.5, p.y * 40.0 + id * 50.0)) * 0.6 + noise(vec2(p.x * 6.0, p.y * 120.0)) * 0.4;
+		c *= 0.78 + 0.34 * grain;
+		float knot = (1.0 - smoothstep(0.0, 0.08, length((fract(vec2(px * 2.0, p.y * 2.5)) - 0.5) * vec2(1.0, 3.0)) - 0.02))
+			* step(0.7, hash(vec2(plank * 3.0, row)));
+		c *= 1.0 - knot * 0.35;
+		float sx = (0.5 - abs(fract(px) - 0.5)) / 0.6;
+		float sy = (0.5 - abs(fract(p.y * 2.5) - 0.5)) / 2.5;
+		float seam = max(groove(sy, 0.004, aa), groove(sx, 0.004, aa));
+		h = -seam * 0.003 + grain * 0.0004;
+		c *= 1.0 - seam * 0.6;
+		rough = 0.5 + 0.3 * grain + seam * 0.3;
+		spec = 0.4;
 	} else if (mode == 2) {
 		vec2 q = p * 2.0; vec2 g = floor(q); vec2 f = fract(q);
 		float d = mod(g.x + g.y, 2.0);
-		float strip = d > 0.5 ? floor(f.x * 4.0) : floor(f.y * 4.0);
-		c = mix(col_a, col_b, hash(g * 7.0 + strip));
-		c *= 0.9 + 0.12 * noise(q * vec2(9.0, 1.3));
-		float s1 = d > 0.5 ? abs(fract(f.x * 4.0) - 0.5) : abs(fract(f.y * 4.0) - 0.5);
+		float along = d > 0.5 ? f.y : f.x;
+		float across = d > 0.5 ? f.x : f.y;
+		float strip = floor(across * 4.0);
+		float id = hash(g * 7.0 + strip);
+		c = mix(col_a, col_b, id);
+		float grain = noise(vec2(along * 3.0, across * 60.0 + id * 20.0)) * 0.6 + noise(vec2(along * 12.0, across * 160.0)) * 0.4;
+		c *= 0.82 + 0.26 * grain;
+		float s1 = (0.5 - abs(fract(across * 4.0) - 0.5)) / 8.0;
 		vec2 e = abs(f - 0.5);
-		seam = max(smoothstep(0.42, 0.5, s1) * 0.5, smoothstep(0.47, 0.5, max(e.x, e.y)));
-		rough = 0.3;
+		float s2 = (0.5 - max(e.x, e.y)) / 2.0;
+		float seam = max(groove(s1, 0.0015, aa) * 0.6, groove(s2, 0.0025, aa));
+		h = -seam * 0.0015;
+		c *= 1.0 - seam * 0.45;
+		rough = 0.2 + 0.15 * grain + 0.12 * fbm(p * 0.8);
 	} else {
-		c = col_a * (0.85 + 0.2 * (noise(p * 25.0) * 0.5 + noise(p * 70.0) * 0.5));
+		float far = clamp(aa * 40.0, 0.0, 1.0);
+		float fib = mix(noise(p * 90.0) * 0.5 + noise(p * 33.0) * 0.5, 0.5, far);
+		c = col_a * (0.8 + 0.32 * fib);
 		vec2 d = abs(fract(p * 0.5 + 0.25) - 0.5);
-		float diamond = 1.0 - smoothstep(0.008, 0.02, abs(d.x + d.y - 0.5));
-		c = mix(c, col_b, diamond * 0.3);
+		float line = abs(d.x + d.y - 0.5);
+		float lw = 0.006 + aa;
+		float lk = 0.006 / lw;
+		float diamond = (1.0 - smoothstep(lw * 0.5, lw, line)) * lk;
+		float inner = (1.0 - smoothstep(lw * 0.4, lw * 0.8, abs(line - 0.04))) * lk;
+		c = mix(c, col_b * (0.6 + 0.3 * fib), diamond * 0.4 + inner * 0.16);
+		h = fib * 0.0015 * (1.0 - far);
 		rough = 0.95;
+		spec = 0.15;
 	}
-	ALBEDO = c * (1.0 - seam * 0.35);
+	float gr = fbm(p * 0.21 + 3.7);
+	c *= mix(1.0, 0.8 + 0.2 * smoothstep(0.25, 0.75, gr), grime);
+	rough = clamp(rough + (1.0 - gr) * 0.12 * grime, 0.04, 1.0);
+	ALBEDO = c;
 	ROUGHNESS = rough;
+	SPECULAR = spec;
+	NORMAL = bump(NORMAL, VERTEX, h);
 }
 """
 
+## Walls (render only). Mode 0: raised wood panelling below a brass chair rail, a quiet
+## damask paper above, crown moulding. Mode 1 (industrial): painted block below, painted
+## sheet metal above. Both darken towards the floor and the ceiling (cheap contact shadow).
 const WALL_SHADER := """
 shader_type spatial;
 uniform vec3 wain : source_color;
@@ -109,32 +155,110 @@ uniform vec3 paper2 : source_color;
 uniform vec3 trim : source_color;
 uniform vec3 top_col : source_color;
 uniform float wall_h = 2.8;
+uniform int mode = 0;
 varying vec3 wpos;
 varying vec3 wnorm;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
+#NOISE
+float groove(float d, float w, float aa) { return 1.0 - smoothstep(w, w + aa, d); }
 void fragment() {
 	float side = 1.0 - step(0.5, abs(wnorm.y));
 	float u = abs(wnorm.x) > 0.5 ? wpos.z : wpos.x;
 	float y = wpos.y;
-	vec3 c;
-	if (y < 0.95) {
-		c = wain * (1.0 - smoothstep(0.42, 0.5, abs(fract(u) - 0.5)) * 0.3);
-		c *= 1.0 - 0.1 * step(0.15, y) * step(y, 0.8) * step(abs(fract(u) - 0.5), 0.4);
+	float aa = max(fwidth(u), fwidth(y)) * 1.5;
+	vec3 c; float rough = 0.85; float metal = 0.0; float h = 0.0;
+	if (mode == 0) {
+		if (y < 0.95) {
+			float pu = fract(u) - 0.5;
+			float d = min(0.5 - abs(pu), 0.36 - abs(y - 0.53));
+			float field = smoothstep(0.075, 0.095, d);
+			float grain = noise(vec2(u * 60.0, y * 2.0)) * 0.55 + noise(vec2(u * 200.0, y * 6.0)) * 0.25 + fbm(vec2(u * 4.0, y * 0.5)) * 0.2;
+			c = wain * (0.72 + 0.4 * grain);
+			c *= mix(0.78, 1.0, field) * (1.0 - groove(abs(d - 0.07), 0.004, aa) * 0.35);
+			h = field * 0.004 + smoothstep(0.0, 0.07, d) * 0.002;
+			rough = 0.32 + 0.22 * grain;
+		} else {
+			float fade = 1.0 - clamp(aa * 25.0, 0.0, 1.0);
+			float stripe = step(0.5, fract(u * 3.0));
+			vec2 q = vec2(u * 6.0 + 0.25, y * 5.0);
+			q.x += mod(floor(q.y), 2.0) * 0.5;
+			vec2 cell = fract(q) - 0.5;
+			float motif = (1.0 - smoothstep(0.11, 0.14, abs(cell.x) * 1.5 + abs(cell.y))) * fade;
+			c = mix(paper, paper2, stripe);
+			c = mix(c, paper * 1.2, motif * 0.45);
+			c *= 0.95 + 0.07 * noise(vec2(u, y) * 70.0) * fade;
+			rough = 0.82 - motif * 0.3;
+			h = motif * 0.0005;
+		}
 	} else {
-		c = mix(paper, paper2, step(0.5, fract(u * 2.5)));
+		if (y < 0.95) {
+			vec2 q = vec2(u / 0.4, y / 0.2);
+			q.x += mod(floor(q.y), 2.0) * 0.5;
+			vec2 f = 0.5 - abs(fract(q) - 0.5);
+			float mort = max(groove(f.x * 0.4, 0.005, aa), groove(f.y * 0.2, 0.005, aa));
+			c = wain * (0.82 + 0.22 * fbm(vec2(u, y) * 6.0)) * (1.0 - mort * 0.4);
+			h = -mort * 0.003 + fbm(vec2(u, y) * 30.0) * 0.0004;
+			rough = 0.8;
+		} else {
+			float stain = fbm(vec2(u * 0.7, y * 0.3) + 3.0);
+			float streak = noise(vec2(u * 7.0, 0.5)) * smoothstep(0.95, wall_h, y);
+			c = mix(paper, paper2, step(0.5, fract(u * 0.5)));
+			c *= (0.78 + 0.26 * stain) * (1.0 - streak * 0.25);
+			float sheet = groove((0.5 - abs(fract(u) - 0.5)), 0.006, aa);
+			h = sin(u * 31.4159) * 0.0015 - sheet * 0.003;
+			c *= 1.0 - sheet * 0.4;
+			rough = 0.55 + 0.25 * stain;
+			metal = 0.25;
+		}
 	}
-	float rail = smoothstep(0.045, 0.0, abs(y - 0.97));
-	float crown = smoothstep(0.1, 0.0, abs(y - (wall_h - 0.07)));
+	float rail = 1.0 - smoothstep(0.0, 0.045, abs(y - 0.97));
+	float crown = 1.0 - smoothstep(0.0, 0.1, abs(y - (wall_h - 0.07)));
 	float shine = max(rail, crown);
-	c = mix(c, trim, shine);
-	c = mix(c, wain * 0.55, step(y, 0.1));
+	c = mix(c, trim * 0.7, step(0.02, shine));
+	h += shine * 0.012;
+	c = mix(c, wain * 0.35, step(y, 0.12));
+	h += step(y, 0.12) * 0.004;
+	c *= mix(0.6, 1.0, smoothstep(0.0, 0.4, y)) * mix(0.65, 1.0, smoothstep(wall_h, wall_h - 0.55, y));
 	c = mix(c, top_col, 1.0 - side);
 	ALBEDO = c;
-	ROUGHNESS = mix(0.85, 0.3, shine);
-	METALLIC = shine * 0.6;
+	ROUGHNESS = mix(rough, 0.3, step(0.02, shine));
+	METALLIC = max(metal, step(0.02, shine) * 0.75);
+	NORMAL = bump(NORMAL, VERTEX, h * side);
+}
+"""
+
+## Ceiling (render only): recessed plaster coffers (0) or an industrial deck between dark
+## beams (1), darker than the walls so the lamps make pools of light.
+const CEIL_SHADER := """
+shader_type spatial;
+uniform vec3 col : source_color = vec3(0.8);
+uniform int mode = 0;
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+#NOISE
+void fragment() {
+	vec2 p = wpos.xz;
+	vec3 c = col * 0.4;
+	float h = 0.0; float rough = 0.9;
+	if (mode == 0) {
+		vec2 e = abs(fract(p * 0.5) - 0.5);
+		float d = 0.5 - max(e.x, e.y);
+		float recess = smoothstep(0.08, 0.12, d);
+		h = recess * 0.03;
+		c *= mix(1.0, 0.82, recess);
+	} else {
+		float beam = step(0.44, abs(fract(p.x * 0.5) - 0.5));
+		h = -sin(p.y * 12.566) * 0.004 * (1.0 - beam) + beam * 0.05;
+		c = mix(c * (0.85 + 0.15 * sin(p.y * 12.566)), vec3(0.06, 0.06, 0.07), beam);
+		rough = mix(0.6, 0.5, beam);
+	}
+	c *= 0.85 + 0.25 * fbm(p * 0.6);
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	NORMAL = bump(NORMAL, VERTEX, h);
 }
 """
 
@@ -143,6 +267,15 @@ var game
 var theme: Dictionary
 var _env_node: WorldEnvironment
 var _alarm_light: OmniLight3D
+# --- cinematic look (render only; scripts/look.gd)
+var _lamps: Array = []        # ceiling SpotLight3Ds (dimmed / flickered by the alarm)
+var _panel_mat: StandardMaterial3D
+var _beacons: Array = []      # alarm beacons: {"root", "spin", "dome", "lights"}
+var _windows: Array = []      # moonlight windows: {"light", "pane"}
+var _window_faces := {}       # Vector3i(wall x, wall y, dir index): no props on these faces
+var _probes: Node3D
+var _look_state := -1
+var _alarm_t := -1.0          # seconds since the alarm went off (-1: calm)
 var _doors: Array = []
 var _plates: Array = []
 var _buttons: Array = []
@@ -204,7 +337,11 @@ void fragment() {
 	ALBEDO = c;
 }
 """
-const PLAY_AMBIENT := 0.25
+const PLAY_AMBIENT := 0.42
+const FOG_PLAY := 0.014       # volumetric fog density while playing
+const DEPTH_FOG := 0.01       # cheap depth fog (every preset)
+const MAX_WINDOWS := 8
+const LAMP_ENERGY := 8.0
 
 
 static func p3(p: Vector2, y := 0.0) -> Vector3:
@@ -262,7 +399,7 @@ func _shader_mat(code: String) -> ShaderMaterial:
 	var sh: Shader = _shaders.get(code)
 	if sh == null:
 		sh = Shader.new()
-		sh.code = code
+		sh.code = code.replace("#NOISE", Look.GLSL_NOISE)
 		_shaders[code] = sh
 	var m := ShaderMaterial.new()
 	m.shader = sh
@@ -381,6 +518,10 @@ func build(lv: Level) -> void:
 	_fog_mi = null
 	_fog_v = -1
 	_warm = null
+	_lamps.clear(); _beacons.clear(); _windows.clear(); _window_faces.clear()
+	_probes = null
+	_look_state = -1
+	_alarm_t = -1.0
 	_fogables.clear()
 	for c in level.exit_cells: _special[c] = true
 	for p in level.plates: _special[p["cell"]] = true
@@ -475,34 +616,71 @@ func _update_warmup() -> void:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.022, 0.03)
+	env.background_color = Color(0.008, 0.009, 0.014)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.6, 0.72)
+	env.ambient_light_color = theme.get("ambient", Color(0.55, 0.6, 0.72))
 	env.ambient_light_energy = PLAY_AMBIENT
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 1.15
+	# bloom: soft and wide on emissives (lamps, screens, lasers), nothing below ~1.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.2
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.02
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_hdr_threshold = 0.95
+	env.glow_hdr_scale = 2.0
+	env.set("glow_levels/1", 0.0)
+	env.set("glow_levels/2", 0.35)
+	env.set("glow_levels/3", 1.0)
+	env.set("glow_levels/4", 0.6)
+	env.set("glow_levels/5", 0.35)
 	env.ssao_enabled = true
-	env.ssao_intensity = 1.0
-	env.ssao_radius = 0.8
+	env.ssao_intensity = 1.6
+	env.ssao_radius = 0.9
+	env.ssao_power = 1.6
+	env.ssao_light_affect = 0.12
+	# GI / reflections: only switched on by settings.gd (reflections, gi) at High / Ultra
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.12
+	env.ssr_fade_out = 2.5
+	env.ssr_depth_tolerance = 0.25
+	env.ssil_radius = 3.0
+	env.ssil_intensity = 0.9
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_cascades = 3
+	env.sdfgi_min_cell_size = 0.12
+	env.sdfgi_energy = 0.8
+	env.sdfgi_bounce_feedback = 0.4
+	env.set_meta("look", true)
+	# haze: volumetric fog (Forward+, High+) catches lamp cones, flashlights and moonlight
+	# through the blinds; a cheap depth fog everywhere gives long halls their depth
 	env.volumetric_fog_enabled = not Gfx.is_compatibility()   # Forward+ only
-	env.volumetric_fog_density = 0.004
-	env.volumetric_fog_albedo = Color(0.85, 0.86, 0.9)
+	env.volumetric_fog_density = FOG_PLAY
+	env.volumetric_fog_albedo = Color(0.82, 0.84, 0.9)
+	env.volumetric_fog_anisotropy = 0.45
+	env.volumetric_fog_length = 40.0
+	env.volumetric_fog_ambient_inject = 0.0
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density = DEPTH_FOG
+	env.fog_light_color = Color(0.035, 0.04, 0.055)
+	env.fog_light_energy = 1.0
+	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.0
-	env.adjustment_contrast = 1.06
+	env.adjustment_contrast = 1.0
+	env.adjustment_color_correction = Look.lut(level.def.get("theme", "bank"), Look.CALM)
+	_look_state = Look.CALM
 	_env_node = WorldEnvironment.new()
 	_env_node.environment = env
 	add_child(_env_node)
 
-	# faint cool fill from above (no shadows: the ceiling lights do the shadowing)
+	# faint cool "moonlight" fill from above (no shadows: the lamps do the shadowing)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-62, 30, 0)
-	sun.light_color = Color(0.75, 0.82, 1.0)
-	sun.light_energy = 0.12
+	sun.light_color = Color(0.62, 0.72, 1.0)
+	sun.light_energy = 0.1
 	sun.shadow_enabled = false
 	add_child(sun)
 
@@ -513,7 +691,8 @@ func set_overhead(on: bool) -> void:
 	if _env_node == null:
 		return
 	var env := _env_node.environment
-	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else 0.004, 0.1)
+	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else FOG_PLAY, 0.1)
+	env.fog_density = lerpf(env.fog_density, 0.0 if on else DEPTH_FOG, 0.1)
 	env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.85 if on else PLAY_AMBIENT, 0.1)
 
 
@@ -543,11 +722,13 @@ func _build_geometry() -> void:
 	fm.set_shader_parameter("col_a", theme["floor"][0])
 	fm.set_shader_parameter("col_b", theme["floor"][1])
 	fm.set_shader_parameter("mode", theme["floor_mode"])
+	fm.set_shader_parameter("grime", 1.0)
 	_multimesh(_box(Vector3(2, 0.1, 2)), fm, floor_cells, -0.05)
 	var cm := _shader_mat(FLOOR_SHADER)
 	cm.set_shader_parameter("col_a", theme["carpet"][0])
 	cm.set_shader_parameter("col_b", theme["carpet"][1])
 	cm.set_shader_parameter("mode", theme["carpet_mode"])
+	cm.set_shader_parameter("grime", 0.6)
 	_multimesh(_box(Vector3(2, 0.1, 2)), cm, carpet_cells, -0.045)
 
 	var wm := _shader_mat(WALL_SHADER)
@@ -558,11 +739,15 @@ func _build_geometry() -> void:
 	wm.set_shader_parameter("trim", theme["trim"])
 	wm.set_shader_parameter("top_col", theme["top"])
 	wm.set_shader_parameter("wall_h", WALL_H)
+	wm.set_shader_parameter("mode", theme.get("wall_mode", 0))
 	_multimesh(_box(Vector3(2, WALL_H, 2)), wm, wall_cells, WALL_H / 2.0)
 
 	_ceiling_root = Node3D.new()
 	add_child(_ceiling_root)
-	var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), _mat(theme["ceiling"], 0.9),
+	var ceil_m := _shader_mat(CEIL_SHADER)
+	ceil_m.set_shader_parameter("col", theme["ceiling"])
+	ceil_m.set_shader_parameter("mode", theme.get("ceil_mode", 0))
+	var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), ceil_m,
 		_ceiling_root, center3() + Vector3(0, WALL_H + 0.05, 0))
 	ceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# recessed ceiling panels (one MultiMesh) over fewer, stronger lights: pools of
@@ -585,25 +770,41 @@ func _build_geometry() -> void:
 			key[lamp_cells[int((i + 0.5) * lamp_cells.size() / n)]] = true
 	var panel := MultiMesh.new()
 	panel.transform_format = MultiMesh.TRANSFORM_3D
-	panel.mesh = _box(Vector3(1.1, 0.04, 0.5))
+	panel.mesh = _box(Vector3(0.9, 0.04, 0.42))
 	panel.instance_count = lamp_cells.size()
 	for i in lamp_cells.size():
 		var c: Vector2i = lamp_cells[i]
 		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - 0.02)))
-		var l := _light(self, c3(c, WALL_H - 0.35), theme["light"], 3.2, 6.5)
-		l.omni_attenuation = 1.6
-		l.light_specular = 0.6
-		l.light_volumetric_fog_energy = 0.6
+		var l := SpotLight3D.new()
+		l.position = c3(c, WALL_H - 0.12)
+		l.rotation.x = -PI / 2
+		l.light_color = theme["light"]
+		l.light_energy = LAMP_ENERGY
+		l.spot_range = 8.0
+		l.spot_angle = 80.0
+		l.spot_attenuation = 1.1
+		l.spot_angle_attenuation = 1.1
+		l.light_specular = 0.5
+		l.light_volumetric_fog_energy = 0.7
+		add_child(l)
+		_lamps.append(l)
 		if key.has(c):
 			l.shadow_enabled = true
-			# (Compatibility / OpenGL can't render dual-paraboloid shadows: cube maps there)
-			l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if Gfx.is_compatibility() else OmniLight3D.SHADOW_DUAL_PARABOLOID
-			l.shadow_blur = 1.5
+			l.shadow_blur = 1.2
+			l.light_size = 0.12
+			l.shadow_normal_bias = 1.2
+	_panel_mat = StandardMaterial3D.new()
+	_panel_mat.albedo_color = theme["light"].darkened(0.3)
+	_panel_mat.emission_enabled = true
+	_panel_mat.emission = theme["light"]
+	_panel_mat.emission_energy_multiplier = 2.4
 	var pmi := MultiMeshInstance3D.new()
 	pmi.multimesh = panel
-	pmi.material_override = glow_mat(theme["light"], 1.6)
+	pmi.material_override = _panel_mat
 	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ceiling_root.add_child(pmi)
+	_build_beacons(lamp_cells, key)
+	_build_windows()
 
 	if not chasm_cells.is_empty():
 		var pit_mat := _mat(Color(0.12, 0.12, 0.15), 0.9)
@@ -658,6 +859,287 @@ func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
 	add_child(mmi)
 
 
+# ---------------------------------------------------------------- cinematic look (render only)
+# Moonlight through blinds on the outer walls, alarm beacons, reflection probes, the colour
+# grade per alarm state and the camera post layer. Nothing here is read by the simulation.
+
+## Laser beam: a white-hot core in a soft red halo (additive, so it blooms), flickering,
+## with haze motes drifting along it.
+const LASER_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+uniform vec3 col : source_color = vec3(1.0, 0.08, 0.08);
+uniform float seed = 0.0;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float edge = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	float core = pow(edge, 14.0);
+	float halo = pow(edge, 2.0);
+	float flick = 0.88 + 0.12 * sin(TIME * 61.0 + seed * 13.0) * sin(TIME * 23.0 + lp.y * 3.0);
+	float motes = 0.65 + 0.35 * sin(lp.y * 37.0 - TIME * 2.5 + seed) * sin(lp.y * 11.0 + TIME * 1.3);
+	ALBEDO = (col * halo * 0.9 * motes + mix(col, vec3(1.0, 0.85, 0.8), 0.55) * core * 3.0) * flick;
+}
+"""
+
+const WINDOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+uniform vec3 sky_top : source_color = vec3(0.012, 0.018, 0.04);
+uniform vec3 sky_bot : source_color = vec3(0.05, 0.07, 0.13);
+uniform vec3 flash : source_color = vec3(0.0);
+uniform float seed = 0.0;
+#NOISE
+void fragment() {
+	vec2 uv = UV;
+	vec3 c = mix(sky_top, sky_bot, uv.y);
+	vec2 g = vec2(uv.x * 22.0, uv.y * 12.0);
+	vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+	float r = hash(id + seed);
+	float lit = step(0.7, r) * step(0.5, uv.y);
+	vec3 lc = mix(vec3(1.0, 0.72, 0.38), vec3(0.6, 0.78, 1.0), hash(id + 7.0 + seed));
+	c += lc * lit * (1.0 - smoothstep(0.0, 0.32, length(f))) * 2.2 * (0.7 + 0.3 * sin(TIME * (0.4 + r) + r * 40.0));
+	c += flash * (0.5 + 0.5 * uv.y);
+	float sl = fract(uv.y * 15.0);
+	float slat = smoothstep(0.0, 0.05, sl) * (1.0 - smoothstep(0.6, 0.66, sl));
+	vec3 slat_c = vec3(0.1, 0.11, 0.13) * (0.5 + 0.8 * sl) + sky_bot * 0.4 + flash * 0.25;
+	c = mix(c, slat_c, slat * 0.9);
+	ALBEDO = c;
+}
+"""
+
+static var _blinds_tex: ImageTexture
+
+
+## The light-through-blinds projector: slats with soft edges inside a window frame.
+static func _blinds() -> ImageTexture:
+	if _blinds_tex == null:
+		var n := 64
+		var img := Image.create(n, n, false, Image.FORMAT_L8)
+		for y in n:
+			for x in n:
+				var u := (x + 0.5) / n
+				var v := (y + 0.5) / n
+				var frame := 1.0 if u > 0.08 and u < 0.92 and v > 0.06 and v < 0.94 else 0.0
+				var mullion := 0.0 if absf(u - 0.5) < 0.025 else 1.0
+				var sl := fmod(v * 15.0, 1.0)
+				var gap := smoothstep(0.58, 0.7, sl) * (1.0 - smoothstep(0.92, 1.0, sl))
+				img.set_pixel(x, y, Color.from_hsv(0, 0, frame * mullion * (0.12 + 0.88 * gap)))
+		_blinds_tex = ImageTexture.create_from_image(img)
+	return _blinds_tex
+
+
+func _build_windows() -> void:
+	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
+	var cand: Array = []
+	for y in level.h:
+		for x in level.w:
+			var c := Vector2i(x, y)
+			if level.grid[y][x] != Level.WALL or level.mounted.has(c):
+				continue
+			if not (x == 0 or y == 0 or x == level.w - 1 or y == level.h - 1):
+				continue
+			for di in 4:
+				var n: Vector2i = c + dirs[di]
+				if level.tile_at(n) == Level.FLOOR and not _special.has(n):
+					cand.append(Vector3i(x, y, di))
+	cand.sort_custom(func(a, b): return _hash(a.x, a.y, a.z + 7) < _hash(b.x, b.y, b.z + 7))
+	var picked: Array = []
+	for w in cand:
+		if picked.size() >= MAX_WINDOWS:
+			break
+		var ok := true
+		for q in picked:
+			if Vector2(w.x - q.x, w.y - q.y).length() < 7.0:
+				ok = false
+				break
+		if ok:
+			picked.append(w)
+	var frame := Cute.pbr(Color(0.05, 0.05, 0.06), 0.35, 0.7)
+	var sill := Cute.pbr(theme["trim"].darkened(0.55), 0.45, 0.5)
+	for w in picked:
+		_window_faces[w] = true
+		var d: Vector2i = dirs[w.z]
+		var node := Node3D.new()
+		node.position = c3(Vector2i(w.x, w.y)) + Vector3(d.x, 0, d.y) * 1.0
+		node.rotation.y = atan2(float(d.x), float(d.y))
+		add_child(node)
+		var pm := _shader_mat(WINDOW_SHADER)
+		pm.set_shader_parameter("seed", float(_hash(w.x, w.y)))
+		var q := QuadMesh.new()
+		q.size = Vector2(1.3, 1.0)
+		var pane := _add(q, pm, node, Vector3(0, 1.6, 0.012))
+		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for side in [-1.0, 1.0]:
+			_add(_box(Vector3(0.06, 1.12, 0.06)), frame, node, Vector3(0.68 * side, 1.6, 0.03))
+			_add(_box(Vector3(1.42, 0.06, 0.06)), frame, node, Vector3(0, 1.6 + 0.53 * side, 0.03))
+		_add(_box(Vector3(0.03, 1.0, 0.03)), frame, node, Vector3(0, 1.6, 0.025))
+		_add(_box(Vector3(1.5, 0.05, 0.14)), sill, node, Vector3(0, 1.05, 0.06))
+		var l := SpotLight3D.new()
+		l.position = Vector3(0, 1.95, -0.1)
+		l.rotation = Vector3(-0.62, PI, 0)
+		l.light_color = Color(0.55, 0.68, 1.0)
+		l.light_energy = 3.2
+		l.spot_range = 8.5
+		l.spot_angle = 30.0
+		l.spot_angle_attenuation = 0.8
+		l.light_specular = 0.3
+		l.light_projector = _blinds()
+		l.light_volumetric_fog_energy = 3.0
+		node.add_child(l)
+		_windows.append({"light": l, "pane": pm, "phase": float(_hash(w.x, w.y) % 7) * 0.13})
+
+
+func _build_beacons(lamp_cells: Array, key: Dictionary) -> void:
+	if lamp_cells.is_empty():
+		return
+	var n := clampi(lamp_cells.size() / 6, 2, 6)
+	var housing := Cute.pbr(Color(0.08, 0.08, 0.09), 0.4, 0.6)
+	for i in n:
+		var c: Vector2i = lamp_cells[int((i + 0.6) * lamp_cells.size() / n) % lamp_cells.size()]
+		var root := Node3D.new()
+		root.position = c3(c, WALL_H) + Vector3(0.75, 0, 0.0)
+		add_child(root)
+		_add(Cute.cyl(0.09, 0.06), housing, root, Vector3(0, -0.03, 0))
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = Color(0.35, 0.02, 0.02)
+		dm.emission_enabled = true
+		dm.emission = Color(1.0, 0.08, 0.05)
+		dm.emission_energy_multiplier = 0.2
+		dm.roughness = 0.2
+		_add(Cute.sphere(0.075), dm, root, Vector3(0, -0.1, 0), Vector3(1, 1.2, 1))
+		var spin := Node3D.new()
+		spin.position = Vector3(0, -0.1, 0)
+		root.add_child(spin)
+		var lights: Array = []
+		for k in 2:
+			var l := SpotLight3D.new()
+			l.rotation = Vector3(-0.42, k * PI, 0)
+			l.light_color = Color(1.0, 0.07, 0.04)
+			l.light_energy = 10.0
+			l.spot_range = 12.0
+			l.spot_angle = 22.0
+			l.spot_angle_attenuation = 0.7
+			l.light_volumetric_fog_energy = 4.0
+			spin.add_child(l)
+			lights.append(l)
+		spin.visible = false
+		_beacons.append({"root": root, "spin": spin, "dome": dm, "lights": lights})
+
+
+func _build_probes() -> void:
+	_probes = Node3D.new()
+	_probes.name = "Probes"
+	add_child(_probes)
+	var step := 8
+	while (ceili(level.w / float(step)) * ceili(level.h / float(step))) > 24:
+		step += 2
+	for by in range(0, level.h, step):
+		for bx in range(0, level.w, step):
+			var floors := 0
+			for y in range(by, mini(by + step, level.h)):
+				for x in range(bx, mini(bx + step, level.w)):
+					if level.grid[y][x] == Level.FLOOR:
+						floors += 1
+			if floors < 4:
+				continue
+			var cx := mini(bx + step, level.w) - bx
+			var cy := mini(by + step, level.h) - by
+			var rp := ReflectionProbe.new()
+			rp.position = Vector3((bx + cx * 0.5) * 2.0, WALL_H * 0.5, (by + cy * 0.5) * 2.0)
+			rp.size = Vector3(cx * 2.0 + 1.0, WALL_H + 0.3, cy * 2.0 + 1.0)
+			rp.box_projection = true
+			rp.interior = true
+			rp.update_mode = ReflectionProbe.UPDATE_ONCE
+			rp.intensity = 0.75
+			rp.blend_distance = 2.0
+			rp.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+			rp.enable_shadows = false
+			_probes.add_child(rp)
+
+
+var _lamp_k := 1.0
+var _post_grain := -1.0
+
+
+func _update_look(delta: float) -> void:
+	var st := Look.ALARM if level.alarm else (Look.POLICE if level.police_ticks > 0 else Look.CALM)
+	if st != _look_state and _env_node != null:
+		_look_state = st
+		_env_node.environment.adjustment_color_correction = Look.lut(level.def.get("theme", "bank"), st)
+	_alarm_t = (0.0 if _alarm_t < 0.0 else _alarm_t + delta) if level.alarm else -1.0
+	# the alarm: the lamps stutter, drop to an emergency glow and the beacons spin up
+	var k := 1.0
+	if _alarm_t >= 0.0:
+		if Gfx.calm_fx:
+			k = lerpf(1.0, 0.42, clampf(_alarm_t, 0.0, 1.0))
+		elif _alarm_t < 0.9:
+			k = [1.0, 0.08, 0.7, 0.04, 0.55, 0.06, 0.3][int(_alarm_t * 8.0) % 7]
+		else:
+			k = 0.42
+	if not is_equal_approx(k, _lamp_k):
+		_lamp_k = k
+		var col: Color = theme["light"].lerp(Color(1.0, 0.5, 0.4), clampf((1.0 - k) * 1.6, 0.0, 1.0) if _alarm_t >= 0.0 else 0.0)
+		for l in _lamps:
+			l.light_energy = LAMP_ENERGY * k
+			l.light_color = col
+		if _panel_mat != null:
+			_panel_mat.emission_energy_multiplier = 2.4 * k
+			_panel_mat.emission = col
+	var on := _alarm_t >= 0.0
+	for b in _beacons:
+		b["spin"].visible = on
+		if on:
+			b["spin"].rotation.y += delta * (1.4 if Gfx.calm_fx else 5.0)
+			var pulse := 0.5 + 0.5 * sin(b["spin"].rotation.y * 2.0)
+			b["dome"].emission_energy_multiplier = 3.0 + 3.0 * pulse
+		elif b["dome"].emission_energy_multiplier != 0.2:
+			b["dome"].emission_energy_multiplier = 0.2
+	# police on the way: red / blue light flashing in through the blinds
+	var police := level.police_ticks > 0 or level.alarm
+	for w in _windows:
+		var l: SpotLight3D = w["light"]
+		if police:
+			var red := fmod(_t + w["phase"], 0.7) < 0.35
+			var col := Color(1.0, 0.12, 0.1) if red else Color(0.15, 0.3, 1.0)
+			if Gfx.calm_fx:
+				col = Color(0.7, 0.2, 0.55)
+			l.light_color = col
+			l.light_energy = 4.5
+			w["pane"].set_shader_parameter("flash", col * 0.35)
+		elif w.get("police", false):
+			l.light_color = Color(0.55, 0.68, 1.0)
+			l.light_energy = 3.2
+			w["pane"].set_shader_parameter("flash", Color.BLACK)
+		w["police"] = police
+	# reflection probes follow the setting (built the first time they are wanted)
+	var gs := GameSettings.inst()
+	var refl := not Gfx.is_compatibility() and gs.get_i("reflections") >= 1
+	if refl and _probes == null:
+		_build_probes()
+	if _probes != null and _probes.visible != refl:
+		_probes.visible = refl
+	_update_post(gs)
+
+
+## The camera post layer (vignette + optional film grain) on every player camera.
+func _update_post(gs: GameSettings) -> void:
+	if game == null:
+		return
+	var grain := 0.06 if gs.get_b("film_grain") else 0.0
+	for v in game.views:
+		if v.cam == null or not v.active:
+			continue
+		var q: MeshInstance3D = v.cam.get_node_or_null("LookPost")
+		if q == null:
+			q = Look.post_quad()
+			v.cam.add_child(q)
+			q.set_meta("grain", -1.0)
+		if q.get_meta("grain") != grain:
+			q.set_meta("grain", grain)
+			q.material_override.set_shader_parameter("grain", grain)
+
+
 func _horizontal(c: Vector2i) -> bool:
 	return level.tile_at(c + Vector2i(-1, 0)) == Level.WALL or level.tile_at(c + Vector2i(1, 0)) == Level.WALL
 
@@ -683,7 +1165,7 @@ func _build_decor() -> void:
 			for di in 4:
 				var d: Vector2i = dirs[di]
 				var n := Vector2i(x, y) + d
-				if level.tile_at(n) != Level.FLOOR or _special.has(n):
+				if level.tile_at(n) != Level.FLOOR or _special.has(n) or _window_faces.has(Vector3i(x, y, di)):
 					continue
 				var h := _hash(x, y, di)
 				if (x + y) % 2 != 0 or h > 620:
@@ -949,10 +1431,12 @@ func _build_objects() -> void:
 			_add(Cute.sphere(0.1), _glow(Gfx.DANGER, 3.0), root, Vector3(x, 1.85, 0))
 		var beams := Node3D.new()
 		root.add_child(beams)
-		var bm := _glow(Color(1.0, 0.12, 0.15), 6.0)
+		var bm := _shader_mat(LASER_SHADER)
+		bm.set_shader_parameter("seed", float(_hash(z["cell"].x, z["cell"].y)))
 		for i in 4:
-			var beam := _add(Cute.cyl(0.015, 1.84), bm, beams, Vector3(0, 0.3 + i * 0.42, 0))
+			var beam := _add(Cute.cyl(0.045, 1.84), bm, beams, Vector3(0, 0.3 + i * 0.42, 0))
 			beam.rotation.z = PI / 2
+			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var light := _light(root, Vector3(0, 1.0, 0), Color(1, 0.15, 0.15), 1.5, 4.0)
 		_lasers.append({"z": z, "beams": beams, "light": light})
 
@@ -1475,15 +1959,17 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		s["hinge"].rotation.x = -e * e * (3.0 - 2.0 * e) * 1.9
 		s["led"].material_override.emission = Gfx.DANGER if it["locked"] else Gfx.GOOD
 	if level.alarm:
+		# a low red wash; the spinning beacons and the stuttering lamps do the drama (_update_look)
 		_alarm_light.light_color = Gfx.DANGER
-		_alarm_light.light_energy = (2.4 + 0.5 * sin(_t * 1.6)) if Gfx.calm_fx else 2.0 + 2.0 * sin(_t * 12.0)
+		_alarm_light.light_energy = (0.9 + 0.2 * sin(_t * 1.6)) if Gfx.calm_fx else 0.8 + 0.5 * sin(_t * 12.0)
 	elif level.police_ticks > 0:
-		# police on the way: red / blue
+		# police on the way: red / blue (and through the windows' blinds)
 		var red := fmod(_t, 0.6) < 0.3 or Gfx.calm_fx    # reduce flashing: a steady red
 		_alarm_light.light_color = Color(1, 0.15, 0.15) if red else Color(0.2, 0.35, 1.0)
-		_alarm_light.light_energy = 2.2
+		_alarm_light.light_energy = 0.8
 	else:
 		_alarm_light.light_energy = 0.0
+	_update_look(delta)
 	_update_fans()
 	_update_pings(pings)
 	_update_fog()
