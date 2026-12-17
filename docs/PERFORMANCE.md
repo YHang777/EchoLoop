@@ -193,3 +193,28 @@ Recommendation for `settings.gd`'s presets: the shipped look is SubViewport shad
 **2048** with `SOFT_LOW` filtering and SSAO **LOW, half size**. Its HIGH preset maps shadows 3
 -> atlas 4096 / `SOFT_MEDIUM` and SSAO 2 -> MEDIUM, which costs more than the original HIGH
 look; mapping HIGH to atlas 2048 / `SOFT_LOW` / SSAO LOW keeps HIGH identical to what shipped.
+
+## The heist look (render only)
+
+`scripts/look.gd` + `heist3d.gd` + `cute.gd`. None of it is read by the simulation.
+
+- **Lighting**: ceiling lamps are warm downward SpotLight3Ds (pools of light, a dark coffered
+  ceiling between them; 5 cast soft shadows). Moonlight comes in through up to 6 windows on the
+  outer walls (cool spot + a procedural blinds projector, light shafts in the volumetric fog).
+  Alarm: the lamps stutter, drop to a red-tinted emergency glow and 2-6 ceiling beacons spin
+  (two red spots each, hidden when calm). Police on the way: red / blue through the blinds.
+  "Reduce flashing" turns the stutter into a fade and slows the beacons.
+- **Materials**: procedural PBR with derivative bump mapping (no textures): veined polished
+  marble, worn planks, lacquered parquet, wool carpet; raised wood panelling, damask paper, brass
+  rail; industrial block + sheet metal for the docks; grime / roughness variation. Characters:
+  knitted sweater / beanie relief, felt mittens with fabric sheen, wrap ("subsurface") diffuse.
+  Lasers: additive core + halo with flicker and drifting motes.
+- **Post**: AgX, a 17^3 colour-grading LUT per building theme and per state (calm / police /
+  alarm), cheap depth fog everywhere, soft bloom, a vignette + optional film grain layer
+  (Settings > Camera > Film grain).
+- **Presets** (`settings.gd`): new keys `reflections` (Off / reflection probes / + SSR:
+  Low 0, Medium 1, High 1, Ultra 2) and `gi` (Off / SSIL / SSIL + SDFGI: Ultra only).
+  Forward+ only; disabled in Compatibility / safe mode.
+- **GPU cost** at 1080p (`tests/playtest/gfx_ablate.gd`, alternating on/off, H4 / dealt
+  Mastermind job): procedural surfaces ~0.4 ms, post layer ~0.2 ms, windows ~0.1-0.2 ms,
+  probes ~0, PCSS soft lamp shadows ~0. Review shots: `tests/playtest/gfx_shots.gd`.
