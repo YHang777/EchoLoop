@@ -2,7 +2,8 @@ extends "res://tests/playtest/playtest.gd"
 ## Frame-time benchmark (windowed, GPU, vsync off). Not part of the regular test suite.
 ##
 ## Run:   godot --path . --resolution 1920x1080 --script res://tests/playtest/bench.gd -- --no-save [tag=after] [quality=0..3] [only=0..3] [quick]
-##        [gen=0..3] [seed=N]: bench a dealt job of that difficulty (scripts/levelgen.gd) instead of the hand-made heists
+##        [gen=0,1,2,3] [seed=N] [crew=1..4]: bench dealt jobs of those difficulties (scripts/levelgen.gd) instead of
+##        the hand-made heists, for a crew of that size (default 4) with the max echoes it gets
 ##        (add --rendering-driver d3d12 or --rendering-method gl_compatibility to bench the fallbacks)
 ##
 ## Per heist (1-4), crew of 4 with the max echoes (12 ghosts in the last loop):
@@ -22,20 +23,33 @@ var _phase := ""
 var _events: Array = []      # sim events since the last rendered frame
 var _all: Array = []         # every measured frame of the run: {dt, gpu, cpu, comp, nodes, phase, ev}
 var _cam: Node
+var _fs: Node
 var _rows: Array = []        # [name, stats]
 var _seg_frames: Array = []
 var _tick_us := 0
 var _replay: Array = []      # live loop inputs per tick, recorded offline (same sim: deterministic)
 var _tick_n := 0
 var gen_seed := 777
+var crew := 4               # crew size for dealt jobs (crew=1..4)
 
 
 class CamOverride extends Node:
 	var fn := Callable()
+	var t_end := 0
 
 	func _process(delta: float) -> void:
 		if fn.is_valid():
 			fn.call(delta)
+		t_end = Time.get_ticks_usec()
+
+
+## Runs before every other node's _process: with CamOverride (after them) it brackets the
+## frame's script work (game._process: heist.update, cameras, HUD, minimap...).
+class FrameStart extends Node:
+	var t0 := 0
+
+	func _process(_delta: float) -> void:
+		t0 = Time.get_ticks_usec()
 
 
 func _initialize() -> void:
@@ -52,6 +66,9 @@ func _initialize() -> void:
 	_cam = CamOverride.new()
 	_cam.process_priority = 1000      # after game._process placed the cameras
 	root.add_child(_cam)
+	_fs = FrameStart.new()
+	_fs.process_priority = -1000
+	root.add_child(_fs)
 	_main.call_deferred()
 
 
@@ -112,7 +129,8 @@ func measure(name: String, secs: float, each := Callable()) -> void:
 			"ev": " | ".join(_events), "st": game.state_name(),
 			"draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			"phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
-			"rcpu": RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)}
+			"rcpu": RenderingServer.viewport_get_measured_render_time_cpu(vp_rid),
+			"scr": maxf(0.0, (_cam.t_end - _fs.t0) / 1000.0)}
 		comp0 = comp
 		nodes0 = nodes
 		last = now
@@ -134,7 +152,9 @@ func stats(frames: Array) -> Dictionary:
 	var cpu := 0.0
 	var phys := 0.0
 	var rcpu := 0.0
+	var scr: Array = []
 	for f in frames:
+		scr.append(f.get("scr", 0.0))
 		cpu += minf(f["cpu"], 100.0)
 		phys += f.get("phys", 0.0)
 		rcpu += f.get("rcpu", 0.0)
@@ -144,6 +164,10 @@ func stats(frames: Array) -> Dictionary:
 		draws += f["draws"]
 	var n := maxi(dts.size(), 1)
 	dts.sort()
+	scr.sort()
+	var scr_avg := 0.0
+	for v in scr:
+		scr_avg += v
 	var low := func(frac: float) -> float:
 		var k := maxi(1, int(ceil(dts.size() * frac)))
 		var s := 0.0
@@ -154,12 +178,13 @@ func stats(frames: Array) -> Dictionary:
 		return dts[clampi(int(dts.size() * p), 0, dts.size() - 1)]
 	return {"fps": 1000.0 * n / maxf(tot, 0.001), "low1": low.call(0.01), "low01": low.call(0.001),
 		"p50": pct.call(0.5), "p95": pct.call(0.95), "p99": pct.call(0.99), "max": dts[-1], "n": dts.size(),
-		"gpu": gpu / n, "draws": draws / n, "cpu": cpu / n, "phys": phys / n, "rcpu": rcpu / n}
+		"gpu": gpu / n, "draws": draws / n, "cpu": cpu / n, "phys": phys / n, "rcpu": rcpu / n,
+		"scr": scr_avg / n, "scr99": scr[clampi(int(scr.size() * 0.99), 0, scr.size() - 1)] if not scr.is_empty() else 0.0}
 
 
 func fmt(s: Dictionary) -> String:
-	return "avg %6.1f fps | 1%% %6.1f | 0.1%% %6.1f | p50 %5.2f p95 %5.2f p99 %5.2f max %6.2f ms (n=%d)" % [
-		s["fps"], s["low1"], s["low01"], s["p50"], s["p95"], s["p99"], s["max"], s["n"]]
+	return "avg %6.1f fps | 1%% %6.1f | 0.1%% %6.1f | p50 %5.2f p95 %5.2f p99 %5.2f max %6.2f ms | script %.2f p99 %.2f ms (n=%d)" % [
+		s["fps"], s["low1"], s["low01"], s["p50"], s["p95"], s["p99"], s["max"], s["scr"], s["scr99"], s["n"]]
 
 
 func floor_cells() -> Array:
@@ -283,13 +308,14 @@ func flythrough(secs: float) -> void:
 
 ## Loads heist li for a crew of 4 and records the echoes (max loops - 1 of them).
 func setup_heist(li: int, rng: RandomNumberGenerator) -> void:
-	game.set_players(4)
 	if li >= LevelGen.JOB0:
-		# a dealt job, crew of 4: echoes wander (the cost is the bodies, not the plan)
+		# a dealt job: echoes wander (the cost is the bodies, not the plan)
+		game.set_players(crew)
 		game.run_cmd("level", li | (gen_seed << 8))
 		for k in game.max_loops() - 1:
-			record_loop(wander_plans(rng, 4), 25.0)
+			record_loop(wander_plans(rng, crew), 25.0)
 		return
+	game.set_players(4)
 	game.load_level(li)
 	var ref: Dictionary = ref_plans(li, 4)
 	var secs := 25.0
@@ -317,13 +343,13 @@ func heist(li: int) -> void:
 	await _wait(10)
 	await measure("briefing overview", d)
 	# live loop: echoes replay, the live crew wanders
-	prerecord(wander_plans(rng, 4), 60.0)
+	prerecord(wander_plans(rng, game.players.size()), 60.0)
 	game.freeze_ticks = 0
 	await _wait(5)
 	await flythrough(d * 3.0)
 	_drive = true
 	game.third_person = false
-	await measure("live FP (16 bodies)", d * 2.5, func(i): look(sin(i / 70.0) * 2.0, -0.08 + 0.1 * sin(i / 50.0)))
+	await measure("live FP (%d bodies)" % (game.ghosts.size() + game.lives.size()), d * 2.5, func(i): look(sin(i / 70.0) * 2.0, -0.08 + 0.1 * sin(i / 50.0)))
 	game.third_person = true
 	await measure("live TP", d * 2.5, func(i): look(sin(i / 90.0) * 2.5, -0.15))
 	game.third_person = false
@@ -349,7 +375,7 @@ func heist(li: int) -> void:
 	if game.state_name() == "REWIND":
 		await measure("rewind", 1.2)
 	_drive = false
-	_rows.append(["%s %s" % [game.job_label(li), game.level.def["name"]], stats(_seg_frames)])
+	_rows.append(["%s %s (crew %d)" % [game.job_label(li), game.level.def["name"], game.players.size()], stats(_seg_frames)])
 
 
 func hideout() -> void:
@@ -404,6 +430,8 @@ func _main() -> void:
 				gens.append(int(t))
 		if a.begins_with("seed="):
 			gen_seed = int(a.substr(5))
+		if a.begins_with("crew="):
+			crew = clampi(int(a.substr(5)), 1, 4)
 	for t in gens:
 		await heist(LevelGen.JOB0 + t)
 	for li in game.levels.size():

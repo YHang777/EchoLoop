@@ -283,13 +283,13 @@ func visible_row(r: Dictionary) -> bool:
 func disabled_reason(id: String) -> String:
 	match id:
 		"resolution":
-			if int(values["display_mode"]) != 0:
+			if int(values.get("display_mode", 0)) != 0:
 				return "Fullscreen uses the monitor's resolution"
 		"upscaler":
-			if float(values["render_scale"]) >= 100.0 and int(values["upscaler"]) != 2:
+			if float(values.get("render_scale", 100.0)) >= 100.0 and int(values.get("upscaler", 0)) != 2:
 				return "Only used below 100% render scale"
 		"aa":
-			if int(values["upscaler"]) == 2 and _scaling_ok():
+			if int(values.get("upscaler", 0)) == 2 and _scaling_ok():
 				return "FSR 2.2 anti-aliases by itself"
 		"reflections", "gi":
 			if not _scaling_ok():
