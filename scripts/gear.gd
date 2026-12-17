@@ -66,6 +66,8 @@ var echo := 0                    # index into ECHO_IDS (one crew echo slot)
 var cell := false                # Extra Loop Cell brought
 var heat := 0                    # 0-5
 var perks: Array = [0, 0, 0, 0]  # crew perk bits per seat
+var mode_bits := 0               # game modes (modes.gd): contract modifiers | spree boons << 8. Set before the level loads.
+var bust_now := false            # Glass Cannon / Ghost: a cuff this tick is a bust (game.sim_tick calls the police)
 
 # ---- loop state (reset with the level)
 var clouds: Array = []           # {pos, until, r, t0}
@@ -215,6 +217,18 @@ func apply_heat(level: Level) -> void:
 	if heat >= 2:
 		for c in level.cams:
 			c["period"] = float(c["period"]) / 1.2           # cameras sweep 20% faster
+	if has_boon(Modes.H_HACKER):
+		for c in level.cams:
+			c["period"] = float(c["period"]) * Modes.HACKER_SLOW    # spree hire: the Hacker
+	if has_mod(Modes.M_PATROLS):
+		# Double Patrols: every patrolling guard gets a twin half a lap behind (posted guards stay single)
+		for i in level.guards.size():
+			var g0: Dictionary = level.guards[i]
+			if float(g0.get("total", 0.0)) > 0.0 and not g0.get("extra", false):
+				var tw: Dictionary = g0.duplicate(true)
+				tw["offset"] = float(tw["offset"]) + float(tw["total"]) * 0.5
+				tw["extra"] = true
+				level.guards.append(tw)
 	var walker := -1
 	for i in level.guards.size():
 		if float(level.guards[i].get("total", 0.0)) > 0.0:
@@ -233,6 +247,7 @@ func reset(level: Level) -> void:
 	fx.clear()
 	buffs.clear()
 	holds.clear()
+	bust_now = false
 	damper_used = false
 	max_sus = 0.0
 	cuffs = 0
@@ -247,6 +262,10 @@ func police_seconds(base: float) -> float:
 		s -= 2.0
 	if any_tool(T_SCANNER):
 		s += SCANNER_SECONDS
+	if has_boon(Modes.B_BENT_COP):
+		s += Modes.BENT_COP_S
+	if has_boon(Modes.H_DRIVER):
+		s += Modes.DRIVER_S
 	return s
 
 
@@ -256,6 +275,8 @@ func weight(a: Actor, w: float) -> float:
 		w = 1.0 - (1.0 - w) * (1.0 - HARNESS_CUT)
 	if w < 1.0 and has_perk(a.player, P_MULE):
 		w = 1.0 - (1.0 - w) * (1.0 - MULE_CUT)
+	if w < 1.0 and has_mod(Modes.M_GREEDY):
+		w = maxf(1.0 - (1.0 - w) * Modes.GREEDY_WEIGHT, 0.3)    # Greedy: everything you carry is heavier
 	return w
 
 
@@ -264,6 +285,10 @@ func sus_mult(a: Actor = null) -> float:
 	var k := 1.25 if heat >= 4 else 1.0
 	if a != null and has_perk(a.player, P_COOL):
 		k *= COOL_FILL
+	if has_mod(Modes.M_GLASS):
+		k *= 2.0                 # Glass Cannon
+	if has_boon(Modes.H_LOOKOUT):
+		k *= Modes.LOOKOUT_FILL  # spree hire: the Lookout
 	return k
 
 
@@ -300,6 +325,8 @@ func lockdown(level: Level) -> bool:
 ## Returns true if the call is damped.
 func damp(a: Actor) -> bool:
 	cuffs += 1
+	if has_mod(Modes.M_GLASS) or has_mod(Modes.M_GHOST):
+		bust_now = true          # one cuff and it's over (game.sim_tick calls the police)
 	if echo_id() == "paradox_damper" and a.is_ghost and not damper_used:
 		damper_used = true
 		return true
@@ -400,4 +427,13 @@ func hash_state(level: Level) -> int:
 	for t in ht:
 		h = (h * 31 + int(holds[t][0]) * 7 + int(holds[t][1]) % 100003) % 1000000007
 	h = (h * 31 + int(damper_used) + cuffs * 2) % 1000000007
+	h = (h * 31 + mode_bits + int(bust_now) * 4096) % 1000000007
 	return h
+
+
+func has_mod(bit: int) -> bool:
+	return (mode_bits & bit) != 0
+
+
+func has_boon(bit: int) -> bool:
+	return ((mode_bits >> 8) & bit) != 0

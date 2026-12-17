@@ -37,6 +37,7 @@ var _deal_task := -1
 var _deal_job := 0
 var _deal_out := 0
 var _deal_then: Callable
+var _deal_cache_key: Array = []   # a mode's forced deal: cached once proven
 var level: Level
 var overlay: Node2D
 var actor_layer: Node2D
@@ -63,8 +64,10 @@ var crew_lock := 0             # crew size of the current attempt (level.crew_si
 var auto_net := ""             # command line: "host" / "join" (several copies on one PC)
 var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
+var lobby_mode := 0             # host: the game mode picked in the lobby (W / S): Modes.STANDARD..SPREE
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 quit
 const TITLE_ITEMS := 7
+const HideoutBoard := preload("res://scripts/hideout_ui.gd")
 var join_ip := "127.0.0.1"
 var typing_ip := false
 var lobby_msg := ""
@@ -95,6 +98,7 @@ var _minimap_t := 0.0
 var _minimap_phase := false
 var _dash_cache := {}          # echo tag|path size -> the tablet's dashed path (render only)
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
+var modes := Modes.new()       # game modes: daily / weekly / crime spree / modifiers (scripts/modes.gd)
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
 var _intro_quit := false
 var fog := Fog.new()           # tablet fog of war: remembered for the attempt (visual only)
@@ -171,6 +175,8 @@ func _ready() -> void:
 	prog.persist = persist_save
 	prog.save_path = SAVE_PATH
 	prog.load_from(_save)
+	modes.game = self
+	modes.load_from(_save)
 	add_child(prog)
 	load_level(0)
 	if not test_mode:
@@ -320,6 +326,8 @@ func run_cmd(cmd: String, arg: int) -> void:
 			players = ps
 			if state in [State.BRIEFING, State.FAILED, State.WON, State.REWIND]:
 				_show_briefing()
+		"mode":
+			modes.apply_code(arg)          # host-only: the mode + modifiers of the next "level"
 		"undo":
 			undo_turn()
 		"briefing":
@@ -346,11 +354,18 @@ func level_arg(i: int) -> int:
 ## the deal is a landmark: one of the hand-made heists, once training is done.
 func deal_arg(job: int) -> int:
 	var t := LevelGen.tier_of(job)
-	var sd := randi() & LevelGen.SEED_MASK
-	var lm := LevelGen.landmark_for(t, sd)
+	var sd := modes.forced_seed(job)          # daily / weekly / spree: the mode's seed, never a landmark
+	var forced := sd >= 0
+	if not forced:
+		sd = randi() & LevelGen.SEED_MASK
+	var lm := -1 if forced else LevelGen.landmark_for(t, sd)
 	if lm >= 0 and prog.training_done(self):
 		return (lm & 255) | ((randi() % 32768) << 8)
-	var full := LevelGen.deal(t, _crew_now(), sd, deal_solves)
+	var full := modes.cached_deal(t, sd, _crew_now()) if forced and deal_solves else -1
+	if full < 0:
+		full = LevelGen.deal(t, _crew_now(), sd, deal_solves)
+		if forced and deal_solves:
+			modes.cache_deal(t, sd, _crew_now(), full)
 	return (job & 255) | (full << 8)
 
 
@@ -373,6 +388,8 @@ func host_level_arg(arg: int, deal := true) -> int:
 ## `dealing`; everything else (restarts, hand-made heists, tests) answers at once.
 ## fresh: deal a new job even if this difficulty's job is loaded (after a win).
 func with_level_arg(job: int, then: Callable, fresh := false) -> void:
+	if modes.forced_job() >= 0:
+		job = modes.forced_job()               # daily / weekly / spree: the mode's job, whatever was asked
 	var same: bool = job == level_index and level != null and level.def.has("gen") and crew_lock == _crew_now()
 	if not LevelGen.is_dealt(job) or (same and not fresh) or test_mode or not deal_solves:
 		then.call(deal_arg(job) if fresh and LevelGen.is_dealt(job) else level_arg(job))
@@ -380,8 +397,14 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 	if _deal_task >= 0:
 		return       # (one deal at a time)
 	var t := LevelGen.tier_of(job)
-	var sd := randi() & LevelGen.SEED_MASK
-	var lm := LevelGen.landmark_for(t, sd)
+	var sd := modes.forced_seed(job)
+	var forced := sd >= 0
+	if forced and modes.cached_deal(t, sd, _crew_now()) >= 0:
+		then.call((job & 255) | (modes.cached_deal(t, sd, _crew_now()) << 8))
+		return
+	if not forced:
+		sd = randi() & LevelGen.SEED_MASK
+	var lm := -1 if forced else LevelGen.landmark_for(t, sd)
 	if lm >= 0 and prog.training_done(self):
 		then.call((lm & 255) | ((randi() % 32768) << 8))
 		return
@@ -390,6 +413,7 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 	_deal_job = job
 	_deal_then = then
 	_deal_task = WorkerThreadPool.add_task(func() -> void: _deal_out = LevelGen.deal(t, crew, sd, true))
+	_deal_cache_key = [t, sd, crew] if forced else []
 
 
 ## Host: a client's "level" request, checked (host_level_arg) and dealt by the host.
@@ -411,6 +435,8 @@ func _poll_deal() -> void:
 	WorkerThreadPool.wait_for_task_completion(_deal_task)
 	_deal_task = -1
 	dealing = ""
+	if not _deal_cache_key.is_empty():
+		modes.cache_deal(_deal_cache_key[0], _deal_cache_key[1], _deal_cache_key[2], _deal_out)
 	_deal_then.call((_deal_job & 255) | (_deal_out << 8))
 
 
@@ -467,7 +493,7 @@ func snapshot() -> PackedByteArray:
 	for r in recordings:
 		recs.append({"player": r["player"], "loop": r["loop"], "frames": r["frames"], "path": r["path"], "marks": r["marks"]})
 	var d := {"state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
-		"recordings": recs, "gear": level.gear.code if level.gear else 0,   # progression hook: gear
+		"recordings": recs, "gear": level.gear.code if level.gear else 0, "mode": modes.code,   # progression hook: gear; game mode
 		"kit": level.gear.kits.duplicate() if level.gear else [0, 0, 0, 0]}
 	var raw := var_to_bytes(d)
 	var out := PackedByteArray()
@@ -487,6 +513,7 @@ func apply_snapshot(bytes: PackedByteArray) -> bool:
 	if kit is Array:
 		for i in mini(kit.size(), 4):
 			prog.synced_kit[i] = int(kit[i]) if (kit[i] is int) else 0
+	modes.apply_code(int(d["mode"]) if typeof(d.get("mode")) == TYPE_INT else 0)
 	level_seed = int(d.get("seed", 0))
 	load_level(int(d["level"]), int(d["crew"]))
 	recordings = d["recordings"]
@@ -616,7 +643,13 @@ func is_solo() -> bool:
 ## At most GHOST_CAP ghosts: 1 + 12 / N loops (4p: 4, 3p: 5, 2p: 7, solo: 13; never more than the level's own limit).
 func max_loops() -> int:
 	var n := maxi(maxi(crew_lock, players.size()), 1)
-	return mini(int(level.def["max_loops"]) + prog.extra_loops(self), 1 + GHOST_CAP / n)   # progression hook: Extra Loop Cell
+	var m := mini(int(level.def["max_loops"]) + prog.extra_loops(self), 1 + GHOST_CAP / n)   # progression hook: Extra Loop Cell
+	var gear: Gear = level.gear
+	if gear and gear.has_mod(Modes.M_TIGHT):
+		m = mini(m, par())                      # One Take: no spare loops
+	if gear and gear.has_boon(Modes.B_SPARE):
+		m = mini(m + 1, 1 + GHOST_CAP / n)     # spree boon: Spare Loop
+	return m
 
 
 func par() -> int:
@@ -637,15 +670,21 @@ func load_level(i: int, crew := 0) -> void:
 	level = Level.new()
 	level.crew_size = crew_lock
 	level.gear = prog.begin_attempt(self)   # progression hook: this attempt's loadout + Heat
+	level.gear.mode_bits = Modes.sim_bits_of(modes.code)   # game modes: modifiers + spree boons (synced "mode")
+	modes.on_attempt()
 	minimap_vp.add_child(level)
 	level.level_seed = level_seed
 	level.forced_variants = variant_override
 	level.load_level(def_for(level_index, level_seed, crew_lock))
+	fog.range_tiles = Fog.RANGE * (0.5 if level.gear.has_mod(Modes.M_LIGHTS) else 1.0)   # Lights Out: map only up close
 	fog.setup(level)
 	level.fog = fog
 	prog.apply_intel(fog)   # progression hook: bought intel (visual only, this PC's tablet)
+	if level.gear.has_boon(Modes.B_INSIDE):
+		fog.apply_intel(fog.intel | Fog.I_BLUEPRINT)   # spree boon: Inside Man
 	_fit_tablet()
 	heist.build(level)
+	ModesHud.apply_visuals(heist, level.gear.mode_bits)   # Lights Out (render only)
 	overlay = Node2D.new()
 	level.add_child(overlay)
 	overlay.draw.connect(_draw_overlay)
@@ -980,6 +1019,7 @@ func _lockpick_press() -> void:
 func sim_tick(inputs: Array) -> void:
 	if state != State.PLAYING:
 		return
+	var police0 := level.police_ticks
 	level._actors = ghosts + lives
 	for g in ghosts:
 		if g.cuffed:
@@ -1001,12 +1041,17 @@ func sim_tick(inputs: Array) -> void:
 		if f & Actor.END:
 			done[i] = not done[i]
 			f &= ~Actor.END
+		if f & Actor.PING and level.gear and level.gear.has_mod(Modes.M_QUIET):
+			f &= ~Actor.PING                     # No Talking: pings don't go out (nor into the recording)
+			if ((f & Actor.DIGIT_MASK) >> 24) in [11, 12]:
+				f &= ~Actor.DIGIT_MASK
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
 			f = (f & (1023 | Actor.PING | (Actor.DIGIT_MASK if f & Actor.PING else 0))) | Actor.NEUTRAL
 		cur[i]["frames"].append(f)
 		_apply(lives[i], f)
 		cur[i]["path"].append(lives[i].position)
 	var seen := level.step(ghosts + lives)
+	_mode_alarms(police0)
 	if tick % 6 == 0:
 		fog.reveal(ghosts + lives)     # visual only: the tablet's scouted map
 	for e in level.take_events():
@@ -1035,6 +1080,21 @@ func sim_tick(inputs: Array) -> void:
 		_win()
 	elif tick >= loop_ticks or vote_passed():
 		_end_loop()
+
+
+## Glass Cannon / Ghost: a cuff (or, Ghost, any alarm but lifting the loot) is a bust: the
+## police are already outside. Pure sim state, so every PC agrees.
+func _mode_alarms(police0: int) -> void:
+	var gear: Gear = level.gear
+	if gear == null or level.police_ticks == 0:
+		return
+	var bust := gear.bust_now
+	if gear.has_mod(Modes.M_GHOST) and police0 < 0 and level.police_ticks > 0 and not level.theft_alarm:
+		bust = true
+	if bust:
+		gear.bust_now = false
+		level.police_ticks = 1
+		level.events.append("No second chances: the police are already here!")
 
 
 ## Who votes on ending the loop: connected, un-cuffed live players (if everyone is
@@ -1316,9 +1376,10 @@ func _unhandled_input(event: InputEvent) -> void:
 							title_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 							return
 						set_players(1)
+						modes.use_standard()       # a plain contract, with the modifiers chosen on the Job Board
 						with_level_arg(job, func(a: int) -> void: run_cmd("level", a))
 					1:
-						prog.open_hideout(0)   # progression hook: the hideout from the title
+						prog.open_hideout(HideoutBoard.T_JOBS)   # the hideout from the title opens on the Job Board
 					2:
 						_host()
 					3:
@@ -1340,7 +1401,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_players(1)
 				state = State.TITLE
 			elif net.active and net.is_host:
-				if k in [KEY_A, KEY_LEFT]:
+				if k in [KEY_W, KEY_UP, KEY_S, KEY_DOWN]:
+					lobby_mode = posmod(lobby_mode + (1 if k in [KEY_S, KEY_DOWN] else -1), Modes.MODE_COUNT)
+					modes.announce(lobby_mode)       # the crew sees the mode in their lobby at once
+				elif k in [KEY_A, KEY_LEFT]:
 					hud.title_sel = posmod(hud.title_sel - 1, job_choices().size())
 				elif k in [KEY_D, KEY_RIGHT]:
 					hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
@@ -1348,7 +1412,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					var job := choice_job(hud.title_sel)
 					if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
 						lobby_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
+					elif lobby_mode != Modes.STANDARD:
+						var why := modes.start(lobby_mode)     # daily / weekly / spree, chosen with W / S
+						if why != "":
+							lobby_msg = why
 					elif net.all_ready():
+						modes.use_standard()
 						with_level_arg(job, func(a: int) -> void: net.request("level", a))
 					else:
 						lobby_msg = "Waiting for everyone to be ready."
@@ -1372,12 +1441,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				open_pause()
 				return
 		State.FAILED:
-			if k in CONFIRM_KEYS:
+			if spotted_actor == null and modes.bust_is_final() and k in CONFIRM_KEYS + [KEY_BACKSPACE]:
+				prog.open_hideout(HideoutBoard.T_JOBS)    # Crime Spree: a bust is final (the board shows the spree's end)
+			elif k in CONFIRM_KEYS:
 				net.request("start")
 			elif k == KEY_BACKSPACE:
 				net.request("undo")
 		State.WON:
-			if k == KEY_N or k in CONFIRM_KEYS:
+			if (k == KEY_N or k in CONFIRM_KEYS) and modes.mode() != Modes.STANDARD:
+				prog.open_hideout(HideoutBoard.T_JOBS)    # daily / weekly / spree: back to the Job Board
+			elif k == KEY_N or k in CONFIRM_KEYS:
 				with_level_arg(next_job(), func(a: int) -> void: net.request("level", a), true)
 		State.OUT_OF_TURNS:
 			if k == KEY_BACKSPACE:

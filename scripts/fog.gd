@@ -26,6 +26,7 @@ const I_GUARDS := 2             # guard routes + where every guard is
 const I_CAMS := 4               # every camera and its cone
 const I_TIP := 8                # one secret's location is marked
 var intel := 0
+var range_tiles := RANGE        # how far the crew maps (game modes: Lights Out maps only up close)
 var tip := Vector2i(-1, -1)     # the secret the Insider Tip points at
 var _bp_for := 0                # instance id of the Level whose tablet mask already shows the Blueprint
 
@@ -132,7 +133,7 @@ func _cast(p: Vector2) -> PackedInt32Array:
 	for i in RAYS:
 		var dir := Vector2.from_angle(TAU * i / RAYS)
 		var d := STEP
-		while d < RANGE * Level.TILE:
+		while d < range_tiles * Level.TILE:
 			var c := Level.cell_of(p + dir * d)
 			if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
 				break

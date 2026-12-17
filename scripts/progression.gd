@@ -410,6 +410,8 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "outfit", outfit)
 	c.set_value(SECTION, "perks", perks)
 	c.set_value(SECTION, "intel", intel)
+	if game != null and game.get("modes") != null:
+		game.modes.save_to(c)            # game modes (modes.gd): boards, mastery, spree, modifiers
 
 
 func save() -> void:
@@ -819,6 +821,8 @@ func cosmetic_reason(id: String) -> String:
 		return "Unknown item"
 	if owns_cosmetic(id):
 		return "Owned"
+	if it.get("earn", false):
+		return game.modes.earn_text(id) if game != null else "Earned in the game modes"
 	if int(it["price"]) > personal:
 		return "Not enough Personal Cut"
 	return ""
@@ -1072,6 +1076,8 @@ func begin_attempt(g) -> Gear:
 
 ## game._prepare_loop(): each live player's charges = brought - used by their kept recordings.
 func prepare_loop(g) -> void:
+	if not attempt.is_empty():
+		attempt["busted"] = false     # a retried bust no longer sticks: only walking away from one counts
 	var gear: Gear = g.level.gear
 	if gear == null:
 		return
@@ -1209,6 +1215,8 @@ func on_result(g, result: String) -> void:
 		return
 	if result == "busted":
 		attempt["busted"] = true
+		if g.modes.bust_is_final():
+			g.modes.on_lost(g, "busted")     # Crime Spree: a bust is final, even if the loop is retried
 		return
 	if result == "won" and attempt.get("open", false):
 		attempt["won"] = true
@@ -1222,8 +1230,10 @@ func settle(g) -> void:
 	attempt["open"] = false
 	var gear := Gear.new(int(attempt["code"]), attempt.get("kit", []))
 	var loops: int = _loops_played(g)
-	if attempt["busted"]:
+	if bust_sticks(g):
 		_settle_lost(g, gear, "busted", loops)
+	elif attempt["busted"]:
+		_settle_lost(g, gear, "out", loops)   # busted on the first loop: only the kit it used
 	elif not g.recordings.is_empty():
 		_settle_lost(g, gear, "out", loops)
 
@@ -1246,6 +1256,10 @@ static func compute_payout(d: Dictionary) -> Dictionary:
 		bonus["Clean Plan"] = roundi(take * 0.15)
 	if d.get("no_cuffs", false):
 		bonus["No Cuffs"] = roundi(take * 0.10)
+	var extra = d.get("extra", {})        # game modes: modifiers, mastery, daily / weekly (modes.gd)
+	if extra is Dictionary:
+		for k in extra:
+			bonus[str(k)] = clampi(int(extra[k]), 0, MAX_MONEY)
 	var bsum := 0
 	for k in bonus:
 		bsum += bonus[k]
@@ -1272,10 +1286,12 @@ func _settle_won(g) -> void:
 			cuffed_end += 1
 	var cuffs: int = gear.cuffs if gear else g.caught_log.size()
 	var ghost_job: bool = cuffs == 0 and (gear == null or gear.max_sus <= 0.0)
-	var d := {"loot": loot, "haul": g.level.haul, "coins": g.level.coins_taken,
+	var haul: int = g.level.haul * (2 if gear and gear.has_mod(Modes.M_GREEDY) else 1)   # Greedy: valuables x2
+	var d := {"loot": loot, "haul": haul, "coins": g.level.coins_taken,
 		"contract": contract_mult(g.level_index), "heat": gear.heat if gear else 0,
 		"ghost_job": ghost_job, "clean": g.loop_no <= g.par(), "no_cuffs": cuffs == 0,
 		"cuffed": cuffed_end, "crew": g.players.size()}
+	d["extra"] = g.modes.payout_extra(g, loot + haul + int(g.level.coins_taken) * 10)
 	var p := compute_payout(d)
 	var first: bool = int(clears.get(str(g.level_index), 0)) == 0
 	var rep_gain: int = 20 + p["net"] / 10 + (100 if first else 0)
@@ -1298,6 +1314,7 @@ func _settle_won(g) -> void:
 		"par": g.par(), "d": d, "p": p, "rep": rep_gain, "first": first, "rank_before": rank_of(rep - rep_gain),
 		"rep_before": rep - rep_gain, "heat_before": heat_before, "heat_after": clampi(heat_before + heat_delta, 0, 5),
 		"lost": lost, "crew": g.players.size(), "boss": is_boss()}
+	g.modes.on_won(g, last_payout)     # game modes: mastery, boards, spree, earned looks
 	_finish(g)
 
 
@@ -1317,6 +1334,8 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 	var heat_delta := 2 if why == "busted" else 0
 	var lvl: Dictionary = g.level.def if g.level != null else g.levels[0]
 	_apply_result(0, 0, rep_gain, heat_delta, lost)
+	if g.modes:
+		g.modes.on_lost(g, why)          # game modes: a lost job ends a crime spree
 	if why == "busted":
 		_spend_intel(int(attempt.get("level", g.level_index)))
 	# walked away after a quiet scouting loop: nothing to report, so no empty receipt
@@ -1329,8 +1348,12 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 
 
 func _walk_away_lost(g, gear: Gear, loops: int) -> Dictionary:
+	var recs: Array = g.recordings.duplicate()
+	if attempt.get("busted", false):
+		for c in g.cur:              # the busted loop itself ran to its end: its gadgets were used
+			recs.append(c)
 	var cell_used: bool = gear.cell and loops > base_max_loops(g)
-	var lost := uses_by_id(gear, g.recordings)
+	var lost := uses_by_id(gear, recs)
 	lost["extra_loop_cell"] = 1 if cell_used else 0
 	return lost
 
@@ -1351,9 +1374,9 @@ static func _haul(g) -> int:
 func walk_away_note(g) -> String:
 	if attempt.is_empty() or not attempt.get("open", false):
 		return ""
-	if attempt["busted"]:
-		return "This attempt ends as a bust: Heat +2 and the crew's loadout is lost."
-	if g.recordings.is_empty():
+	if bust_sticks(g):
+		return "This attempt ends as a bust: Heat +2 and the crew's whole loadout is lost."
+	if g.recordings.is_empty() and not attempt["busted"]:
 		return ""
 	var lost := _walk_away_lost(g, Gear.new(int(attempt["code"]), attempt.get("kit", [])), _loops_played(g))
 	var parts: Array = []
@@ -1363,6 +1386,12 @@ func walk_away_note(g) -> String:
 	if parts.is_empty():
 		return "" if _haul(g) == 0 else "Walking away leaves what the crew picked up behind."
 	return "Walking away uses up the kit your loops used: %s." % ", ".join(parts)
+
+
+## A bust only costs Heat and the whole kit if the crew had loops to lose: walking away from a
+## first-loop bust (nothing kept, nothing gained) only uses up the gadgets that loop threw.
+func bust_sticks(g) -> bool:
+	return not attempt.is_empty() and attempt.get("busted", false) and not g.recordings.is_empty()
 
 
 func _apply_result(fund: int, cut_each: int, rep_gain: int, heat_delta: int, lost: Dictionary) -> void:
@@ -1401,6 +1430,7 @@ func start_contract(level_index: int) -> void:
 	if not g.net.active:
 		g.set_players(1)
 	_sync_intel(level_index)
+	g.modes.use_standard()               # a plain contract, with the Job Board's modifiers
 	sync_gear(g.net.occupied().size() if g.net.active else 1)
 	g.with_level_arg(level_index, func(a: int) -> void: g.net.request("level", a))
 	close_hideout()
@@ -1486,6 +1516,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				gear_hud.begin_edit()
 				get_viewport().set_input_as_handled()
 		"LOBBY":
+			if k == KEY_H and game.net.active and game.net.is_host:
+				open_hideout(HideoutUi.T_JOBS)     # the host picks modifiers / spree contracts
+				get_viewport().set_input_as_handled()
+				return
 			# the host starts the heist: send the loadout first (the game sends "level" right after)
 			if game.net.active and game.net.is_host and k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and game.net.all_ready():
 				_sync_intel(game.hud.title_sel)
