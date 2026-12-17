@@ -77,7 +77,7 @@ static func mat(slot: String) -> Material:
 			_detail(m, "veins", Vector3(0.7, 0.7, 0.7))
 		"glass":
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.specular = 0.9
+			m.metallic_specular = 0.9
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"frost":
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -145,7 +145,7 @@ static func T(pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE) -> Transfor
 
 func _arr(slot: String) -> Array:
 	if not _slots.has(slot):
-		_slots[slot] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray()]
+		_slots[slot] = [[], [], []]     # plain Arrays while building (packed ones would copy on every append)
 	return _slots[slot]
 
 
@@ -155,23 +155,16 @@ func tri(slot: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vect
 	var s := _arr(slot)
 	var cc := col if cl.r < 0.0 else cl
 	var nb_ := xf.basis.inverse().transposed()
-	var pa := xf * a
-	var pb := xf * b
-	var pc := xf * c
-	var flip := xf.basis.determinant() < 0.0
-	var v: PackedVector3Array = s[0]
-	var n: PackedVector3Array = s[1]
-	var k: PackedColorArray = s[2]
-	if flip:
-		v.append_array([pa, pb, pc])
+	var v: Array = s[0]
+	var n: Array = s[1]
+	var k: Array = s[2]
+	if xf.basis.determinant() < 0.0:
+		v.append_array([xf * a, xf * b, xf * c])
 		n.append_array([(nb_ * na).normalized(), (nb_ * nb).normalized(), (nb_ * nc).normalized()])
 	else:
-		v.append_array([pc, pb, pa])
+		v.append_array([xf * c, xf * b, xf * a])
 		n.append_array([(nb_ * nc).normalized(), (nb_ * nb).normalized(), (nb_ * na).normalized()])
 	k.append_array([cc, cc, cc])
-	s[0] = v
-	s[1] = n
-	s[2] = k
 
 
 ## Flat quad a b c d (counter-clockwise from the front).
@@ -237,15 +230,18 @@ func box(slot: String, size: Vector3, pos := Vector3.ZERO, bevel := 0.0, rot := 
 					v2[a] = i[a] * sa
 					v2[c] = h[c] * sc
 					p.append([v1, v2])
-				var q := [p[0][0], p[1][0], p[1][1], p[0][1]]
+				var q0: Vector3 = p[0][0]
+				var q1: Vector3 = p[1][0]
+				var q2: Vector3 = p[1][1]
+				var q3: Vector3 = p[0][1]
 				var out := Vector3.ZERO
 				out[a] = sa
 				out[c] = sc
-				var nrm := (q[1] - q[0]).cross(q[2] - q[0])
+				var nrm := (q1 - q0).cross(q2 - q0)
 				if nrm.dot(out) >= 0.0:
-					quad(slot, q[0], q[1], q[2], q[3], cl)
+					quad(slot, q0, q1, q2, q3, cl)
 				else:
-					quad(slot, q[3], q[2], q[1], q[0], cl)
+					quad(slot, q3, q2, q1, q0, cl)
 	# corners
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
@@ -425,7 +421,7 @@ func is_empty() -> bool:
 func tri_count() -> int:
 	var n := 0
 	for s in _slots.values():
-		n += (s[0] as PackedVector3Array).size() / 3
+		n += (s[0] as Array).size() / 3
 	return n
 
 
@@ -435,13 +431,13 @@ func commit() -> ArrayMesh:
 	names.sort()
 	for slot in names:
 		var s: Array = _slots[slot]
-		if (s[0] as PackedVector3Array).is_empty():
+		if (s[0] as Array).is_empty():
 			continue
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = s[0]
-		arrays[Mesh.ARRAY_NORMAL] = s[1]
-		arrays[Mesh.ARRAY_COLOR] = s[2]
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(s[0])
+		arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array(s[1])
+		arrays[Mesh.ARRAY_COLOR] = PackedColorArray(s[2])
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		m.surface_set_material(m.get_surface_count() - 1, mat(slot))
 		m.surface_set_name(m.get_surface_count() - 1, slot)

@@ -62,14 +62,14 @@ func _build_beams(steel: Material, dark: Material, trim: Material) -> void:
 		h.add_child(root)
 		if not lv.mounted.has(e["cell"]):
 			h._add(Cute.cyl(0.22, BEAM_Y, 0.3), steel, root, Vector3(0, BEAM_Y / 2.0, 0))
-		h._add(h._box(Vector3(0.46, 0.4, 0.16)), steel, root, Vector3(0, BEAM_Y, 0.06))
-		h._add(h._box(Vector3(0.5, 0.06, 0.2)), trim, root, Vector3(0, BEAM_Y + 0.22, 0.06))
+		h._add(PropLib.bevel_box(Vector3(0.46, 0.4, 0.16)), steel, root, Vector3(0, BEAM_Y, 0.06))
+		h._add(PropLib.bevel_box(Vector3(0.5, 0.06, 0.2)), trim, root, Vector3(0, BEAM_Y + 0.22, 0.06))
 		var lens := h._add(Cute.cyl(0.12, 0.14), h.glow_mat(cd, 3.0), root, Vector3(0, BEAM_Y, 0.17))
 		lens.rotation.x = PI / 2
 		var ring := h._add(Cute.torus(0.12, 0.16), dark, root, Vector3(0, BEAM_Y, 0.22))
 		ring.rotation.x = PI / 2
 		# a warning chevron strip under the lens
-		h._add(h._box(Vector3(0.42, 0.05, 0.02)), Cute.toon(Color(0.95, 0.8, 0.1), Color(0.06, 0.06, 0.06), 10.0, 0.5), root,
+		h._add(PropLib.bevel_box(Vector3(0.42, 0.05, 0.02)), Cute.toon(Color(0.95, 0.8, 0.1), Color(0.06, 0.06, 0.06), 10.0, 0.5), root,
 			Vector3(0, BEAM_Y - 0.15, 0.15))
 	for m in dev.mirrors:
 		var root := Node3D.new()
@@ -82,7 +82,7 @@ func _build_beams(steel: Material, dark: Material, trim: Material) -> void:
 		pivot.position = Vector3(0, BEAM_Y, 0)
 		root.add_child(pivot)
 		var frame_m: Material = Cute.toon(Gfx.GOLD.darkened(0.15), Color.WHITE, 0.0, 0.95) if not m["fixed"] else steel
-		h._add(h._box(Vector3(1.3, 0.78, 0.07)), frame_m, pivot)
+		h._add(PropLib.bevel_box(Vector3(1.3, 0.78, 0.07)), frame_m, pivot)
 		var glass := StandardMaterial3D.new()
 		glass.albedo_color = Color(0.86, 0.93, 1.0)
 		glass.metallic = 0.9
@@ -92,9 +92,9 @@ func _build_beams(steel: Material, dark: Material, trim: Material) -> void:
 		glass.emission_energy_multiplier = 0.7
 		var shine := h.glow_mat(Color(1, 1, 1), 1.6)
 		for side in [1.0, -1.0]:
-			h._add(h._box(Vector3(1.18, 0.66, 0.01)), glass, pivot, Vector3(0, 0, 0.04 * side))
+			h._add(PropLib.bevel_box(Vector3(1.18, 0.66, 0.01)), glass, pivot, Vector3(0, 0, 0.04 * side))
 			for k in 2:     # two diagonal glints: it reads as a mirror, not a screen
-				var gl := h._add(h._box(Vector3(0.05 + k * 0.05, 0.62, 0.004)), shine, pivot, Vector3(-0.3 + k * 0.16, 0, 0.047 * side))
+				var gl := h._add(PropLib.bevel_box(Vector3(0.05 + k * 0.05, 0.62, 0.004)), shine, pivot, Vector3(-0.3 + k * 0.16, 0, 0.047 * side))
 				gl.rotation.z = 0.6
 		if m["fixed"]:
 			for x in [-0.6, 0.6]:
@@ -116,7 +116,7 @@ func _build_beams(steel: Material, dark: Material, trim: Material) -> void:
 				return ("TURN  [%s hold]" if md["spring"] else "FLIP  [%s]") % _use_key())
 	for r in dev.receivers:
 		for n in h._face_nodes(r["cell"]):
-			h._add(h._box(Vector3(0.5, 0.5, 0.1)), steel, n, Vector3(0, BEAM_Y, 0.05))
+			h._add(PropLib.bevel_box(Vector3(0.5, 0.5, 0.1)), steel, n, Vector3(0, BEAM_Y, 0.05))
 			var ring := h._add(Cute.torus(0.13, 0.2), trim, n, Vector3(0, BEAM_Y, 0.11))
 			ring.rotation.x = PI / 2
 			var gem_m := _lamp(h._ch_color(r["ch"]), 0.3)
@@ -158,9 +158,9 @@ func _build_beams(steel: Material, dark: Material, trim: Material) -> void:
 			while pool.size() < maxi(pts.size() - 1, 0):
 				var seg := Node3D.new()
 				root.add_child(seg)
-				var c := h._add(h._box(Vector3(1, 0.026, 0.026)), core, seg)
+				var c := h._add(PropLib.bevel_box(Vector3(1, 0.026, 0.026)), core, seg)
 				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				var g := h._add(h._box(Vector3(1, 0.09, 0.09)), halo, seg)
+				var g := h._add(PropLib.bevel_box(Vector3(1, 0.09, 0.09)), halo, seg)
 				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				pool.append(seg)
 			for k in pool.size():
@@ -226,8 +226,8 @@ func _build_twins(steel: Material, dark: Material) -> void:
 		var pads: Array = []
 		var lamps: Array = []
 		for n in h._face_nodes(tw["cell"]):
-			h._add(h._box(Vector3(0.52, 0.7, 0.07)), steel, n, Vector3(0, 1.05, 0.035))
-			h._add(h._box(Vector3(0.4, 0.5, 0.02)), dark, n, Vector3(0, 1.03, 0.075))
+			h._add(PropLib.bevel_box(Vector3(0.52, 0.7, 0.07)), steel, n, Vector3(0, 1.05, 0.035))
+			h._add(PropLib.bevel_box(Vector3(0.4, 0.5, 0.02)), dark, n, Vector3(0, 1.03, 0.075))
 			var pm := _lamp(Color(0.35, 0.8, 1.0), 0.5)
 			var hand := Node3D.new()
 			hand.position = Vector3(0, 0.97, 0.088)
@@ -242,7 +242,7 @@ func _build_twins(steel: Material, dark: Material) -> void:
 			th.rotation.z = -0.9
 			th.scale = Vector3(1, 1, 0.3)
 			# a scan line that sweeps the glass while the panel waits for a palm
-			var line := h._add(h._box(Vector3(0.36, 0.012, 0.005)), _lamp(Color(0.35, 0.8, 1.0), 2.0), n, Vector3(0, 1.0, 0.09))
+			var line := h._add(PropLib.bevel_box(Vector3(0.36, 0.012, 0.005)), _lamp(Color(0.35, 0.8, 1.0), 2.0), n, Vector3(0, 1.0, 0.09))
 			pads.append([pm, line])
 			var lm := _lamp(Gfx.GOLD, 0.2)
 			h._add(Cute.sphere(0.035), lm, n, Vector3(0.19, 1.34, 0.08))
@@ -276,14 +276,14 @@ func _build_readers(steel: Material, dark: Material) -> void:
 		var leds: Array = []
 		var bars: Array = []
 		for n in h._face_nodes(r["cell"]):
-			h._add(h._box(Vector3(0.3, 0.46, 0.08)), steel, n, Vector3(0, 1.05, 0.04))
-			h._add(h._box(Vector3(0.22, 0.03, 0.03)), dark, n, Vector3(0, 1.17, 0.085))     # the slot
-			h._add(h._box(Vector3(0.18, 0.12, 0.012)), _lamp(Color(0.2, 0.55, 0.95), 0.6), n, Vector3(0, 1.0, 0.085))
-			h._add(h._box(Vector3(0.1, 0.02, 0.014)), dark, n, Vector3(0, 1.02, 0.09))
+			h._add(PropLib.bevel_box(Vector3(0.3, 0.46, 0.08)), steel, n, Vector3(0, 1.05, 0.04))
+			h._add(PropLib.bevel_box(Vector3(0.22, 0.03, 0.03)), dark, n, Vector3(0, 1.17, 0.085))     # the slot
+			h._add(PropLib.bevel_box(Vector3(0.18, 0.12, 0.012)), _lamp(Color(0.2, 0.55, 0.95), 0.6), n, Vector3(0, 1.0, 0.085))
+			h._add(PropLib.bevel_box(Vector3(0.1, 0.02, 0.014)), dark, n, Vector3(0, 1.02, 0.09))
 			var led := _lamp(Gfx.DANGER, 2.0)
 			h._add(Cute.sphere(0.028), led, n, Vector3(0.09, 1.24, 0.085))
 			leds.append(led)
-			var bar := h._add(h._box(Vector3(0.22, 0.025, 0.012)), _lamp(Gfx.GOOD, 2.5), n, Vector3(0, 0.88, 0.085))
+			var bar := h._add(PropLib.bevel_box(Vector3(0.22, 0.025, 0.012)), _lamp(Gfx.GOOD, 2.5), n, Vector3(0, 0.88, 0.085))
 			bars.append(bar)
 			h._icon(r["ch"], n, Vector3(0, 0.72, 0.05), Vector3(PI / 2, 0, 0), 0.12)
 		var rd: Dictionary = r
@@ -322,10 +322,10 @@ func _build_tapes(steel: Material, dark: Material, trim: Material) -> void:
 		var bars: Array = []
 		var labels: Array = []
 		for n in h._face_nodes(tp["cell"]):
-			h._add(h._box(Vector3(0.66, 0.56, 0.16)), steel, n, Vector3(0, 1.1, 0.08))
-			h._add(h._box(Vector3(0.7, 0.05, 0.18)), trim, n, Vector3(0, 1.4, 0.08))
+			h._add(PropLib.bevel_box(Vector3(0.66, 0.56, 0.16)), steel, n, Vector3(0, 1.1, 0.08))
+			h._add(PropLib.bevel_box(Vector3(0.7, 0.05, 0.18)), trim, n, Vector3(0, 1.4, 0.08))
 			var sm := _lamp(Color(0.25, 0.45, 0.7), 0.7)
-			h._add(h._box(Vector3(0.4, 0.22, 0.01)), sm, n, Vector3(-0.06, 1.2, 0.165))
+			h._add(PropLib.bevel_box(Vector3(0.4, 0.22, 0.01)), sm, n, Vector3(-0.06, 1.2, 0.165))
 			screens.append(sm)
 			var l := h._label("", 32, Color(1, 1, 1), n, Vector3(-0.06, 1.2, 0.172), false)
 			l.pixel_size = 0.0022
@@ -337,10 +337,10 @@ func _build_tapes(steel: Material, dark: Material, trim: Material) -> void:
 				var disc := h._add(Cute.cyl(0.07, 0.015), dark, reel)
 				disc.rotation.x = PI / 2
 				for k in 3:
-					var sp := h._add(h._box(Vector3(0.012, 0.11, 0.02)), trim, reel)
+					var sp := h._add(PropLib.bevel_box(Vector3(0.012, 0.11, 0.02)), trim, reel)
 					sp.rotation.z = k * PI / 3
 				reels.append(reel)
-			var bar := h._add(h._box(Vector3(0.42, 0.025, 0.01)), _lamp(Gfx.GOLD, 2.5), n, Vector3(-0.06, 0.87, 0.165))
+			var bar := h._add(PropLib.bevel_box(Vector3(0.42, 0.025, 0.01)), _lamp(Gfx.GOLD, 2.5), n, Vector3(-0.06, 0.87, 0.165))
 			bars.append(bar)
 			h._add(Cute.sphere(0.03), _lamp(Gfx.DANGER, 1.5), n, Vector3(0.24, 1.26, 0.165))
 		var t: Dictionary = tp
@@ -374,15 +374,15 @@ func _build_fuses(steel: Material, dark: Material, trim: Material) -> void:
 		var levers: Array = []
 		var lamps: Array = []
 		for n in h._face_nodes(f["cell"]):
-			h._add(h._box(Vector3(0.42, 0.62, 0.12)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.0, 0.06))
-			h._add(h._box(Vector3(0.44, 0.04, 0.14)), Cute.toon(Color(0.95, 0.8, 0.1), Color(0.06, 0.06, 0.06), 10.0, 0.5), n,
+			h._add(PropLib.bevel_box(Vector3(0.42, 0.62, 0.12)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.0, 0.06))
+			h._add(PropLib.bevel_box(Vector3(0.44, 0.04, 0.14)), Cute.toon(Color(0.95, 0.8, 0.1), Color(0.06, 0.06, 0.06), 10.0, 0.5), n,
 				Vector3(0, 1.33, 0.06))
-			h._add(h._box(Vector3(0.14, 0.3, 0.04)), dark, n, Vector3(0, 0.98, 0.13))
+			h._add(PropLib.bevel_box(Vector3(0.14, 0.3, 0.04)), dark, n, Vector3(0, 0.98, 0.13))
 			var pivot := Node3D.new()
 			pivot.position = Vector3(0, 0.98, 0.15)
 			n.add_child(pivot)
-			h._add(h._box(Vector3(0.06, 0.16, 0.05)), trim, pivot, Vector3(0, 0.08, 0.02))
-			h._add(h._box(Vector3(0.1, 0.05, 0.07)), Cute.toon(Color(0.12, 0.12, 0.14)), pivot, Vector3(0, 0.16, 0.03))
+			h._add(PropLib.bevel_box(Vector3(0.06, 0.16, 0.05)), trim, pivot, Vector3(0, 0.08, 0.02))
+			h._add(PropLib.bevel_box(Vector3(0.1, 0.05, 0.07)), Cute.toon(Color(0.12, 0.12, 0.14)), pivot, Vector3(0, 0.16, 0.03))
 			levers.append(pivot)
 			var lm := _lamp(Gfx.GOLD, 0.2)
 			h._add(Cute.sphere(0.03), lm, n, Vector3(0, 1.22, 0.125))
@@ -407,18 +407,18 @@ func _build_fuses(steel: Material, dark: Material, trim: Material) -> void:
 		group_fuses.sort_custom(func(a, b): return int(a["k"]) < int(b["k"]))
 		var lamp_sets: Array = []
 		for n in h._face_nodes(fm["cell"]):
-			h._add(h._box(Vector3(0.8, 0.56, 0.05)), Cute.toon(Color(0.93, 0.92, 0.86), Color.WHITE, 0.0, 0.3), n, Vector3(0, 1.15, 0.025))
-			h._add(h._box(Vector3(0.84, 0.04, 0.06)), steel, n, Vector3(0, 1.44, 0.03))
+			h._add(PropLib.bevel_box(Vector3(0.8, 0.56, 0.05)), Cute.toon(Color(0.93, 0.92, 0.86), Color.WHITE, 0.0, 0.3), n, Vector3(0, 1.15, 0.025))
+			h._add(PropLib.bevel_box(Vector3(0.84, 0.04, 0.06)), steel, n, Vector3(0, 1.44, 0.03))
 			# a little floor plan sketch: the hall and the box, in ink lines
 			var ink := Cute.toon(Color(0.2, 0.25, 0.35))
-			h._add(h._box(Vector3(0.6, 0.012, 0.006)), ink, n, Vector3(0, 1.32, 0.053))
-			h._add(h._box(Vector3(0.012, 0.16, 0.006)), ink, n, Vector3(-0.3, 1.24, 0.053))
-			h._add(h._box(Vector3(0.012, 0.16, 0.006)), ink, n, Vector3(0.3, 1.24, 0.053))
+			h._add(PropLib.bevel_box(Vector3(0.6, 0.012, 0.006)), ink, n, Vector3(0, 1.32, 0.053))
+			h._add(PropLib.bevel_box(Vector3(0.012, 0.16, 0.006)), ink, n, Vector3(-0.3, 1.24, 0.053))
+			h._add(PropLib.bevel_box(Vector3(0.012, 0.16, 0.006)), ink, n, Vector3(0.3, 1.24, 0.053))
 			var set: Array = []
 			var cnt := group_fuses.size()
 			for i in cnt:
 				var x := (i - (cnt - 1) / 2.0) * 0.14
-				h._add(h._box(Vector3(0.1, 0.16, 0.006)), Cute.toon(Color(0.7, 0.72, 0.75)), n, Vector3(x, 1.04, 0.052))
+				h._add(PropLib.bevel_box(Vector3(0.1, 0.16, 0.006)), Cute.toon(Color(0.7, 0.72, 0.75)), n, Vector3(x, 1.04, 0.052))
 				var lm := _lamp(Gfx.GOLD, 0.1)
 				h._add(Cute.sphere(0.03), lm, n, Vector3(x, 1.08, 0.06))
 				set.append(lm)
@@ -441,7 +441,7 @@ func _build_relays(steel: Material, dark: Material, trim: Material) -> void:
 		var rings: Array = []
 		var caps: Array = []
 		for n in h._face_nodes(rl["cell"]):
-			h._add(h._box(Vector3(0.4, 0.5, 0.08)), steel, n, Vector3(0, 1.0, 0.04))
+			h._add(PropLib.bevel_box(Vector3(0.4, 0.5, 0.08)), steel, n, Vector3(0, 1.0, 0.04))
 			var ring_m := _lamp(Gfx.GOLD, 0.2)
 			var ring := h._add(Cute.torus(0.1, 0.135), ring_m, n, Vector3(0, 0.98, 0.09))
 			ring.rotation.x = PI / 2
@@ -482,7 +482,7 @@ func _build_radios(dark: Material, trim: Material) -> void:
 		var y0 := 0.85 if lv.mounted.has(ro["cell"]) else 0.0
 		if not lv.mounted.has(ro["cell"]):
 			# a little side table
-			h._add(h._box(Vector3(0.9, 0.06, 0.6)), Cute.toon(Color(0.55, 0.38, 0.24), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.62, 0))
+			h._add(PropLib.bevel_box(Vector3(0.9, 0.06, 0.6)), Cute.toon(Color(0.55, 0.38, 0.24), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.62, 0))
 			for x in [-0.38, 0.38]:
 				for z in [-0.24, 0.24]:
 					h._add(Cute.cyl(0.03, 0.62), Cute.toon(Color(0.4, 0.27, 0.17)), root, Vector3(x, 0.31, z))
@@ -490,8 +490,8 @@ func _build_radios(dark: Material, trim: Material) -> void:
 		var body := Node3D.new()
 		body.position = Vector3(0, y0, 0)
 		root.add_child(body)
-		h._add(h._box(Vector3(0.66, 0.34, 0.2)), Cute.toon(Color(0.95, 0.55, 0.62), Color.WHITE, 0.0, 0.6), body, Vector3(0, 0.17, 0))
-		h._add(h._box(Vector3(0.2, 0.08, 0.012)), _lamp(Color(0.5, 0.9, 1.0), 0.8), body, Vector3(0, 0.27, 0.105))
+		h._add(PropLib.bevel_box(Vector3(0.66, 0.34, 0.2)), Cute.toon(Color(0.95, 0.55, 0.62), Color.WHITE, 0.0, 0.6), body, Vector3(0, 0.17, 0))
+		h._add(PropLib.bevel_box(Vector3(0.2, 0.08, 0.012)), _lamp(Color(0.5, 0.9, 1.0), 0.8), body, Vector3(0, 0.27, 0.105))
 		var cones: Array = []
 		for x in [-0.2, 0.2]:
 			var cone := h._add(Cute.cyl(0.1, 0.03), dark, body, Vector3(x, 0.15, 0.1))
@@ -510,8 +510,8 @@ func _build_radios(dark: Material, trim: Material) -> void:
 			var nn := Node3D.new()
 			body.add_child(nn)
 			h._add(Cute.sphere(0.04), nm, nn, Vector3.ZERO, Vector3(1.2, 0.9, 0.6))
-			h._add(h._box(Vector3(0.012, 0.12, 0.012)), nm, nn, Vector3(0.04, 0.06, 0))
-			h._add(h._box(Vector3(0.05, 0.012, 0.012)), nm, nn, Vector3(0.06, 0.12, 0)).rotation.z = -0.4
+			h._add(PropLib.bevel_box(Vector3(0.012, 0.12, 0.012)), nm, nn, Vector3(0.04, 0.06, 0))
+			h._add(PropLib.bevel_box(Vector3(0.05, 0.012, 0.012)), nm, nn, Vector3(0.06, 0.12, 0)).rotation.z = -0.4
 			notes.append(nn)
 		var r: Dictionary = ro
 		h._coop.append(func(_delta):
@@ -557,11 +557,11 @@ func _build_belts(steel: Material, dark: Material, trim: Material) -> void:
 		var len := 2.0
 		if b["end"]:
 			# the drop tray: a shallow bin with a lip, open toward the incoming belt
-			h._add(h._box(Vector3(1.5, 0.06, 1.5)), steel, root, Vector3(0, 0.03, 0.1))
+			h._add(PropLib.bevel_box(Vector3(1.5, 0.06, 1.5)), steel, root, Vector3(0, 0.03, 0.1))
 			for s in [-1.0, 1.0]:
-				h._add(h._box(Vector3(0.08, 0.26, 1.5)), trim, root, Vector3(0.75 * s, 0.13, 0.1))
-			h._add(h._box(Vector3(1.58, 0.3, 0.08)), trim, root, Vector3(0, 0.15, 0.86))
-			h._add(h._box(Vector3(1.58, 0.05, 0.1)), hazard, root, Vector3(0, 0.32, 0.86))
+				h._add(PropLib.bevel_box(Vector3(0.08, 0.26, 1.5)), trim, root, Vector3(0.75 * s, 0.13, 0.1))
+			h._add(PropLib.bevel_box(Vector3(1.58, 0.3, 0.08)), trim, root, Vector3(0, 0.15, 0.86))
+			h._add(PropLib.bevel_box(Vector3(1.58, 0.05, 0.1)), hazard, root, Vector3(0, 0.32, 0.86))
 			# a little lamp on the back lip lights up while something waits in the tray
 			var lm := _lamp(Gfx.GOLD, 0.2)
 			h._add(Cute.sphere(0.07), lm, root, Vector3(0.55, 0.38, 0.86))
@@ -573,24 +573,24 @@ func _build_belts(steel: Material, dark: Material, trim: Material) -> void:
 						full = true
 				lm.emission_energy_multiplier = (2.5 + sin(h._t * 6.0)) if full else 0.2)
 			if prev_belt:
-				h._add(h._box(Vector3(1.4, 0.1, 0.5)), rubber, root, Vector3(0, BELT_Y - 0.05, -0.75))
+				h._add(PropLib.bevel_box(Vector3(1.4, 0.1, 0.5)), rubber, root, Vector3(0, BELT_Y - 0.05, -0.75))
 			continue
 		# the bed: a rubber belt between two steel side rails, with rollers at the ends
-		h._add(h._box(Vector3(1.36, 0.1, len)), rubber, root, Vector3(0, BELT_Y - 0.05, 0))
+		h._add(PropLib.bevel_box(Vector3(1.36, 0.1, len)), rubber, root, Vector3(0, BELT_Y - 0.05, 0))
 		for s in [-1.0, 1.0]:
-			h._add(h._box(Vector3(0.12, 0.24, len)), steel, root, Vector3(0.74 * s, 0.12, 0))
-			h._add(h._box(Vector3(0.14, 0.03, len)), hazard, root, Vector3(0.74 * s, 0.25, 0))
+			h._add(PropLib.bevel_box(Vector3(0.12, 0.24, len)), steel, root, Vector3(0.74 * s, 0.12, 0))
+			h._add(PropLib.bevel_box(Vector3(0.14, 0.03, len)), hazard, root, Vector3(0.74 * s, 0.25, 0))
 		for z in [-0.95, 0.95]:
 			var roller := h._add(Cute.cyl(0.06, 1.38), dark, root, Vector3(0, BELT_Y - 0.06, z))
 			roller.rotation.z = PI / 2
 		# a faint arrow painted on the rail top, pointing the way things ride
 		for s in [-1.0, 1.0]:
-			var ar := h._add(h._box(Vector3(0.025, 0.012, 0.2)), arrow_m, root, Vector3(0.74 * s - 0.04, 0.27, 0.0))
+			var ar := h._add(PropLib.bevel_box(Vector3(0.025, 0.012, 0.2)), arrow_m, root, Vector3(0.74 * s - 0.04, 0.27, 0.0))
 			ar.rotation.y = 0.6
-			var ar2 := h._add(h._box(Vector3(0.025, 0.012, 0.2)), arrow_m, root, Vector3(0.74 * s + 0.04, 0.27, 0.0))
+			var ar2 := h._add(PropLib.bevel_box(Vector3(0.025, 0.012, 0.2)), arrow_m, root, Vector3(0.74 * s + 0.04, 0.27, 0.0))
 			ar2.rotation.y = -0.6
 		for i in SLATS:
-			var sl := h._add(h._box(Vector3(1.3, 0.025, 0.12)), slat_m, root, Vector3(0, BELT_Y + 0.01, 0))
+			var sl := h._add(PropLib.bevel_box(Vector3(1.3, 0.025, 0.12)), slat_m, root, Vector3(0, BELT_Y + 0.01, 0))
 			sl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			movers.append([sl, b, float(i) / SLATS])
 	if movers.is_empty():
@@ -625,15 +625,15 @@ func _belt_slot(c: Vector2i, b: Dictionary, dark: Material, hazard: Material) ->
 		n.position = Heist3D.c3(c) + Vector3(side.x, 0, side.y) * 1.0
 		n.rotation.y = atan2(float(side.x), float(side.y))
 		h.add_child(n)
-		h._add(h._box(Vector3(1.4, 0.62, 0.02)), hole, n, Vector3(0, 0.36, 0.012))
-		h._add(h._box(Vector3(1.6, 0.09, 0.08)), hazard, n, Vector3(0, 0.72, 0.03))
+		h._add(PropLib.bevel_box(Vector3(1.4, 0.62, 0.02)), hole, n, Vector3(0, 0.36, 0.012))
+		h._add(PropLib.bevel_box(Vector3(1.6, 0.09, 0.08)), hazard, n, Vector3(0, 0.72, 0.03))
 		for s in [-1.0, 1.0]:
-			h._add(h._box(Vector3(0.09, 0.72, 0.08)), hazard, n, Vector3(0.76 * s, 0.36, 0.03))
+			h._add(PropLib.bevel_box(Vector3(0.09, 0.72, 0.08)), hazard, n, Vector3(0.76 * s, 0.36, 0.03))
 		for i in 6:      # rubber flap strips
-			var f := h._add(h._box(Vector3(0.2, 0.5, 0.015)), flap, n, Vector3(-0.58 + i * 0.232, 0.42, 0.04))
+			var f := h._add(PropLib.bevel_box(Vector3(0.2, 0.5, 0.015)), flap, n, Vector3(-0.58 + i * 0.232, 0.42, 0.04))
 			f.rotation.z = 0.02 * (i - 2.5)
 		# the belt pokes out of the hatch to meet the floor belt
-		h._add(h._box(Vector3(1.36, 0.1, 0.3)), dark, n, Vector3(0, BELT_Y - 0.05, 0.12))
+		h._add(PropLib.bevel_box(Vector3(1.36, 0.1, 0.3)), dark, n, Vector3(0, BELT_Y - 0.05, 0.12))
 
 
 # ---------------------------------------------------------------- cryptex rings
@@ -641,7 +641,7 @@ func _belt_slot(c: Vector2i, b: Dictionary, dark: Material, hazard: Material) ->
 ## Notch glyph: notch 0 is a bar (rest), notch i is i pips. The sight glass uses the same.
 func _notch_glyph(parent: Node3D, mat: Material, i: int, pos: Vector3, sz: float) -> void:
 	if i == 0:
-		h._add(h._box(Vector3(sz * 2.2, sz * 0.7, 0.012)), mat, parent, pos)
+		h._add(PropLib.bevel_box(Vector3(sz * 2.2, sz * 0.7, 0.012)), mat, parent, pos)
 		return
 	for p in i:
 		var x := (p - (i - 1) / 2.0) * sz * 1.25 if i <= 3 else ((p % 3) - (mini(i, 3) - 1) / 2.0) * sz * 1.25
@@ -658,8 +658,8 @@ func _build_rings(steel: Material, dark: Material, trim: Material) -> void:
 		var dials: Array = []
 		var lamps: Array = []
 		for n in h._face_nodes(r["cell"]):
-			h._add(h._box(Vector3(0.78, 0.86, 0.1)), steel, n, Vector3(0, 1.12, 0.05))
-			h._add(h._box(Vector3(0.82, 0.05, 0.12)), trim, n, Vector3(0, 1.57, 0.05))
+			h._add(PropLib.bevel_box(Vector3(0.78, 0.86, 0.1)), steel, n, Vector3(0, 1.12, 0.05))
+			h._add(PropLib.bevel_box(Vector3(0.82, 0.05, 0.12)), trim, n, Vector3(0, 1.57, 0.05))
 			var face := h._add(Cute.cyl(0.33, 0.04), Cute.toon(Color(0.93, 0.9, 0.8), Color.WHITE, 0.0, 0.3), n, Vector3(0, 1.1, 0.11))
 			face.rotation.x = PI / 2
 			# the ring itself turns: notch glyphs round its rim, the current one under the pointer
@@ -679,11 +679,11 @@ func _build_rings(steel: Material, dark: Material, trim: Material) -> void:
 			hub.rotation.x = PI / 2
 			# a knurled grip so it reads as something you turn
 			for i in 8:
-				var kn := h._add(h._box(Vector3(0.03, 0.05, 0.05)), dark, dial, Vector3(sin(TAU * i / 8) * 0.34, cos(TAU * i / 8) * 0.34, 0))
+				var kn := h._add(PropLib.bevel_box(Vector3(0.03, 0.05, 0.05)), dark, dial, Vector3(sin(TAU * i / 8) * 0.34, cos(TAU * i / 8) * 0.34, 0))
 				kn.rotation.z = -TAU * i / 8
 			dials.append(dial)
 			# the pointer (a red tab) at the top
-			var ptr := h._add(h._box(Vector3(0.07, 0.09, 0.05)), Cute.toon(Gfx.DANGER), n, Vector3(0, 1.49, 0.15))
+			var ptr := h._add(PropLib.bevel_box(Vector3(0.07, 0.09, 0.05)), Cute.toon(Gfx.DANGER), n, Vector3(0, 1.49, 0.15))
 			ptr.rotation.z = PI / 4
 			# the spring lamp: lit while the ring is turned, fading as it creeps back
 			var lm := _lamp(Gfx.GOLD, 0.2)
@@ -719,10 +719,10 @@ func _build_rings(steel: Material, dark: Material, trim: Material) -> void:
 		for n in h._face_nodes(s["cell"]):
 			# a brass porthole with a thick lens: the notches show only when you lean in close
 			var w := 0.2 + 0.24 * mine.size()
-			h._add(h._box(Vector3(w + 0.16, 0.6, 0.1)), steel, n, Vector3(0, 1.1, 0.05))
-			var frame := h._add(h._box(Vector3(w, 0.42, 0.04)), brass, n, Vector3(0, 1.1, 0.11))
+			h._add(PropLib.bevel_box(Vector3(w + 0.16, 0.6, 0.1)), steel, n, Vector3(0, 1.1, 0.05))
+			var frame := h._add(PropLib.bevel_box(Vector3(w, 0.42, 0.04)), brass, n, Vector3(0, 1.1, 0.11))
 			frame.scale = Vector3.ONE
-			h._add(h._box(Vector3(w - 0.06, 0.34, 0.02)), Cute.toon(Color(0.93, 0.9, 0.8), Color.WHITE, 0.0, 0.3), n, Vector3(0, 1.1, 0.13))
+			h._add(PropLib.bevel_box(Vector3(w - 0.06, 0.34, 0.02)), Cute.toon(Color(0.93, 0.9, 0.8), Color.WHITE, 0.0, 0.3), n, Vector3(0, 1.1, 0.13))
 			var set: Array = []
 			for i in mine.size():
 				var x := (i - (mine.size() - 1) / 2.0) * 0.24
@@ -742,7 +742,7 @@ func _build_rings(steel: Material, dark: Material, trim: Material) -> void:
 			fog_m.emission_enabled = true
 			fog_m.emission = Color(0.6, 0.75, 0.9)
 			fog_m.emission_energy_multiplier = 0.25
-			var fog := h._add(h._box(Vector3(w - 0.06, 0.3, 0.01)), fog_m, n, Vector3(0, 1.14, 0.16))
+			var fog := h._add(PropLib.bevel_box(Vector3(w - 0.06, 0.3, 0.01)), fog_m, n, Vector3(0, 1.14, 0.16))
 			fogs.append(fog)
 			# a little eye-cup on top: lean in here
 			var cup := h._add(Cute.torus(0.04, 0.07), brass, n, Vector3(0, 1.45, 0.12))
@@ -770,18 +770,18 @@ func _build_scales(steel: Material, dark: Material, trim: Material) -> void:
 			var root := Node3D.new()
 			root.position = Heist3D.c3(c)
 			h.add_child(root)
-			h._add(h._box(Vector3(1.98, 0.04, 1.98)), dark, root, Vector3(0, 0.02, 0))
+			h._add(PropLib.bevel_box(Vector3(1.98, 0.04, 1.98)), dark, root, Vector3(0, 0.02, 0))
 			var pl := Node3D.new()
 			root.add_child(pl)
-			h._add(h._box(Vector3(1.84, 0.06, 1.84)), plate_m, pl, Vector3(0, 0.05, 0))
+			h._add(PropLib.bevel_box(Vector3(1.84, 0.06, 1.84)), plate_m, pl, Vector3(0, 0.05, 0))
 			for i in 3:          # diamond tread
 				for j in 3:
-					var tb := h._add(h._box(Vector3(0.22, 0.02, 0.06)), tread, pl, Vector3(-0.6 + i * 0.6, 0.085, -0.6 + j * 0.6))
+					var tb := h._add(PropLib.bevel_box(Vector3(0.22, 0.02, 0.06)), tread, pl, Vector3(-0.6 + i * 0.6, 0.085, -0.6 + j * 0.6))
 					tb.rotation.y = PI / 4 if (i + j) % 2 == 0 else -PI / 4
 			# a glowing seam round each plate: blue when calm, amber when it strains, red when it tipped
 			for s in [-1.0, 1.0]:
-				h._add(h._box(Vector3(1.9, 0.02, 0.03)), edge_m, root, Vector3(0, 0.05, 0.94 * s))
-				h._add(h._box(Vector3(0.03, 0.02, 1.9)), edge_m, root, Vector3(0.94 * s, 0.05, 0))
+				h._add(PropLib.bevel_box(Vector3(1.9, 0.02, 0.03)), edge_m, root, Vector3(0, 0.05, 0.94 * s))
+				h._add(PropLib.bevel_box(Vector3(0.03, 0.02, 1.9)), edge_m, root, Vector3(0.94 * s, 0.05, 0))
 			plates.append(pl)
 		# the gauge: on a wall next to the plates if there is one, else on a post
 		var gauge := _gauge_node(sg["cells"], steel)
@@ -794,12 +794,12 @@ func _build_scales(steel: Material, dark: Material, trim: Material) -> void:
 		for u in top + 1:
 			var a := _gauge_angle(float(u), top)
 			var col := Gfx.GOOD if u <= int(sg["max"]) else Gfx.DANGER
-			var tk := h._add(h._box(Vector3(0.03, 0.08 if u % 2 == 0 else 0.05, 0.01)), Cute.toon(col), gauge,
+			var tk := h._add(PropLib.bevel_box(Vector3(0.03, 0.08 if u % 2 == 0 else 0.05, 0.01)), Cute.toon(col), gauge,
 				Vector3(sin(a) * 0.24, cos(a) * 0.24, 0.09))
 			tk.rotation.z = -a
 		for u in range(int(sg["max"]) + 1, top + 1):
 			var a := _gauge_angle(float(u) - 0.5, top)
-			var zone := h._add(h._box(Vector3(0.09, 0.04, 0.008)), Cute.toon(Gfx.DANGER.lerp(Color.WHITE, 0.3)), gauge,
+			var zone := h._add(PropLib.bevel_box(Vector3(0.09, 0.04, 0.008)), Cute.toon(Gfx.DANGER.lerp(Color.WHITE, 0.3)), gauge,
 				Vector3(sin(a) * 0.17, cos(a) * 0.17, 0.088))
 			zone.rotation.z = -a
 		# one egg-shaped pip per body the scale takes before it strains (a body is 2)
@@ -809,7 +809,7 @@ func _build_scales(steel: Material, dark: Material, trim: Material) -> void:
 		var needle := Node3D.new()
 		needle.position = Vector3(0, 0, 0.1)
 		gauge.add_child(needle)
-		h._add(h._box(Vector3(0.025, 0.24, 0.012)), Cute.toon(Color(0.12, 0.12, 0.14)), needle, Vector3(0, 0.1, 0))
+		h._add(PropLib.bevel_box(Vector3(0.025, 0.24, 0.012)), Cute.toon(Color(0.12, 0.12, 0.14)), needle, Vector3(0, 0.1, 0))
 		h._add(Cute.sphere(0.035), Cute.toon(Color(0.12, 0.12, 0.14)), needle)
 		var lamp := _lamp(Gfx.DANGER, 0.1)
 		h._add(Cute.sphere(0.06), lamp, gauge, Vector3(0, 0.42, 0.04))
@@ -840,7 +840,7 @@ func _gauge_node(cells: Array, steel: Material) -> Node3D:
 			if lv.tile_at(wc) == Level.WALL and not lv.mounted.has(wc) and not dev.belts.has(wc) and not lv._door_at.has(wc):
 				n.position = Heist3D.c3(c) + Vector3(d.x, 0, d.y) * 1.0 + Vector3(0, 1.45, 0)
 				n.rotation.y = atan2(float(-d.x), float(-d.y))
-				h._add(h._box(Vector3(0.84, 0.9, 0.06)), steel, n, Vector3(0, 0, 0.0))
+				h._add(PropLib.bevel_box(Vector3(0.84, 0.9, 0.06)), steel, n, Vector3(0, 0, 0.0))
 				return n
 	# no wall beside it: a post at the first plate's corner
 	var c0: Vector2i = cells[0]

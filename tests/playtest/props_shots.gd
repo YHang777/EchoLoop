@@ -27,6 +27,8 @@ func _shots() -> void:
 	var want := {"bank": true, "museum": true, "casino": true, "docks": true}
 	var seed := 11
 	var t := 1
+	if only != "" and not only.begins_with("gen"):
+		want.clear()
 	while not want.is_empty() and seed < 400:
 		var s := LevelGen.deal(t, 2, seed, false)
 		var d: Dictionary = LevelGen.generate(t, s, 2)

@@ -16,7 +16,7 @@ const THEMES := {
 		"wain": Color(0.36, 0.22, 0.13), "paper": [Color(0.58, 0.72, 0.62), Color(0.52, 0.66, 0.56)],
 		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.88, 0.86, 0.8),
 		"light": Color(1.0, 0.9, 0.74),
-		"props": ["plant", "painting", "sign", "bench", "plant", "sign", "water", "painting"],
+		"props": ["plant", "painting", "sign", "bench", "filing", "atm", "water", "clock", "plant", "painting", "extinguisher", "radiator"],
 	},
 	"docks": {
 		"floor": [Color(0.6, 0.43, 0.26), Color(0.5, 0.35, 0.2)], "floor_mode": 1,
@@ -24,7 +24,7 @@ const THEMES := {
 		"wain": Color(0.6, 0.28, 0.2), "paper": [Color(0.26, 0.5, 0.55), Color(0.22, 0.45, 0.5)],
 		"trim": Color(1.0, 0.78, 0.15), "top": Color(0.4, 0.38, 0.36), "ceiling": Color(0.4, 0.4, 0.43),
 		"light": Color(1.0, 0.95, 0.85),
-		"props": ["crate", "barrel", "crate", "sign", "lockers", "crate", "vending", "barrel"],
+		"props": ["crate", "barrel", "pallet", "sign", "lockers", "cylinders", "toolboard", "crate", "vending", "extinguisher", "barrel", "pallet"],
 	},
 	"museum": {
 		"floor": [Color(0.66, 0.46, 0.27), Color(0.54, 0.36, 0.2)], "floor_mode": 2,
@@ -32,7 +32,7 @@ const THEMES := {
 		"wain": Color(0.38, 0.09, 0.12), "paper": [Color(0.93, 0.88, 0.75), Color(0.88, 0.82, 0.68)],
 		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.92, 0.9, 0.85),
 		"light": Color(1.0, 0.92, 0.8),
-		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "painting", "bench"],
+		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "cabinet", "bench", "painting", "pedestal", "extinguisher"],
 	},
 	"casino": {     # dealt jobs (scripts/levelgen.gd): a casino's counting rooms and vault
 		"floor": [Color(0.2, 0.17, 0.19), Color(0.12, 0.1, 0.12)], "floor_mode": 0,
@@ -40,7 +40,7 @@ const THEMES := {
 		"wain": Color(0.16, 0.08, 0.1), "paper": [Color(0.5, 0.13, 0.17), Color(0.44, 0.11, 0.15)],
 		"trim": Color(1.0, 0.8, 0.3), "top": Color(0.3, 0.27, 0.27), "ceiling": Color(0.25, 0.2, 0.22),
 		"light": Color(1.0, 0.82, 0.62),
-		"props": ["plant", "sign", "painting", "vending", "bench", "plant", "painting", "sign"],
+		"props": ["plant", "sign", "slot", "painting", "bench", "slot", "plant", "vending", "painting", "slot", "clock"],
 	},
 }
 
@@ -538,6 +538,9 @@ func _build_geometry() -> void:
 						floor_cells.append(c)
 				Level.WALL: wall_cells.append(c)
 				Level.CHASM: chasm_cells.append(c)
+	_props = PropBatch.new()
+	var furniture := _find_furniture()
+	wall_cells = wall_cells.filter(func(c): return not _furn.has(c))
 
 	var fm := _shader_mat(FLOOR_SHADER)
 	fm.set_shader_parameter("col_a", theme["floor"][0])
@@ -585,11 +588,11 @@ func _build_geometry() -> void:
 			key[lamp_cells[int((i + 0.5) * lamp_cells.size() / n)]] = true
 	var panel := MultiMesh.new()
 	panel.transform_format = MultiMesh.TRANSFORM_3D
-	panel.mesh = _box(Vector3(1.1, 0.04, 0.5))
+	panel.mesh = PropLib.ceiling_lamp(level.def.get("theme", "bank"), theme["light"])["main"]
 	panel.instance_count = lamp_cells.size()
 	for i in lamp_cells.size():
 		var c: Vector2i = lamp_cells[i]
-		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - 0.02)))
+		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H)))
 		var l := _light(self, c3(c, WALL_H - 0.35), theme["light"], 3.2, 6.5)
 		l.omni_attenuation = 1.6
 		l.light_specular = 0.6
@@ -601,9 +604,10 @@ func _build_geometry() -> void:
 			l.shadow_blur = 1.5
 	var pmi := MultiMeshInstance3D.new()
 	pmi.multimesh = panel
-	pmi.material_override = glow_mat(theme["light"], 1.6)
 	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ceiling_root.add_child(pmi)
+	_build_ceiling_details(lamp_cells, floor_cells + carpet_cells)
+	_build_furniture(furniture)
 
 	if not chasm_cells.is_empty():
 		var pit_mat := _mat(Color(0.12, 0.12, 0.15), 0.9)
@@ -669,6 +673,8 @@ func _horizontal(c: Vector2i) -> bool:
 func _build_decor() -> void:
 	var props: Array = theme["props"]
 	var signs: Array = level.def.get("signs", [])
+	var theme_id: String = level.def.get("theme", "bank")
+	var museum := theme_id == "museum"
 	var sign_i := 0
 	var sconces := 0
 	var loot_cell := Vector2i(-99, -99)
@@ -678,7 +684,7 @@ func _build_decor() -> void:
 	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 	for y in level.h:
 		for x in level.w:
-			if level.grid[y][x] != Level.WALL or level.mounted.has(Vector2i(x, y)):
+			if level.grid[y][x] != Level.WALL or level.mounted.has(Vector2i(x, y)) or _furn.has(Vector2i(x, y)):
 				continue
 			for di in 4:
 				var d: Vector2i = dirs[di]
@@ -686,180 +692,137 @@ func _build_decor() -> void:
 				if level.tile_at(n) != Level.FLOOR or _special.has(n):
 					continue
 				var h := _hash(x, y, di)
-				if (x + y) % 2 != 0 or h > 620:
+				if (x + y) % 2 != 0 or h > 760:
 					continue
 				var kind: String = props[h % props.size()]
 				if Vector2(n).distance_to(Vector2(loot_cell)) < 2.6:
 					kind = "gold"
 				elif kind == "sign" and signs.is_empty():
 					kind = "painting"
-				var node := Node3D.new()
-				node.position = c3(Vector2i(x, y)) + Vector3(d.x, 0, d.y) * 1.0
-				node.rotation.y = atan2(float(d.x), float(d.y))
-				node.scale = Vector3.ONE * PROP_K
-				add_child(node)
+				if kind == "painting" and museum:
+					kind = "museum_painting"
+				var t := Transform3D(Basis(Vector3.UP, atan2(float(d.x), float(d.y))).scaled(Vector3.ONE * PROP_K),
+					c3(Vector2i(x, y)) + Vector3(d.x, 0, d.y) * 1.0)
+				var v := h / 7
 				match kind:
-					"plant": _prop_plant(node, h)
-					"painting": _prop_painting(node, h)
+					"bench": v = {"bank": 0, "museum": 1, "casino": 2}.get(theme_id, 0)
+					"plant": v = 2 if theme_id == "casino" else v % 2
+					"exhibit": _props.add_prop(PropLib.get_prop("museum_painting", v), t)
+				_props.add_prop(PropLib.get_prop("sign_plate" if kind == "sign" else kind, v), t)
+				match kind:
 					"sign":
-						_prop_sign(node, signs[sign_i % signs.size()], h)
+						var node := Node3D.new()
+						node.transform = t
+						add_child(node)
+						var light := (h / 7) % 2 == 1
+						var l := _label(signs[sign_i % signs.size()], 40, Color(0.15, 0.12, 0.1) if light else Color(1, 0.88, 0.55),
+							node, Vector3(0, 1.9, 0.05), false)
+						l.width = 380
+						l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 						sign_i += 1
-					"bench": _prop_bench(node)
-					"water": _prop_water(node)
-					"crate": _prop_crate(node, h)
-					"barrel": _prop_barrel(node, h)
-					"lockers": _prop_lockers(node)
-					"vending": _prop_vending(node)
-					"pedestal": _prop_pedestal(node, h)
-					"exhibit": _prop_exhibit(node, h)
-					"gold": _prop_gold(node)
+					"vending":
+						_light(self, t * Vector3(0, 1.2, 0.8), Color(0.7, 0.9, 1.0), 0.8, 3.0)
+					"gold":
+						_light(self, t * Vector3(0, 0.6, 0.5), Color(1.0, 0.8, 0.3), 0.8, 2.5)
+					"pedestal":
+						if (h / 7) % 3 == 2:
+							_light(self, t * Vector3(0, 1.4, 0.35), Color(0.6, 0.9, 1.0), 0.7, 2.0)
 				if sconces < 10 and h % 5 == 0 and kind != "gold":
-					_prop_sconce(node)
+					_props.add_prop(PropLib.get_prop("sconce"), t)
+					var l := _light(self, t * Vector3(0.95, 2.0, 0.4), theme["light"], 1.2, 3.5)
+					l.light_specular = 0.4
 					sconces += 1
+	_props.build(self)
 
 
-func _prop_plant(n: Node3D, h: int) -> void:
-	# tall planter with blade leaves (snake plant)
-	_add(Cute.cyl(0.17, 0.5, 0.14), Cute.pbr(Color(0.12, 0.12, 0.125), 0.55), n, Vector3(0, 0.25, 0.24))
-	_add(Cute.cyl(0.155, 0.02), Cute.pbr(Color(0.08, 0.065, 0.05), 0.95), n, Vector3(0, 0.49, 0.24))
-	var leaf := Cute.pbr(Color(0.18, 0.3, 0.17).lerp(Color(0.26, 0.34, 0.16), (h % 7) / 7.0), 0.6)
-	for i in 7:
-		var a := float(i) / 7.0 * TAU + h
-		var hgt := 0.55 + float((h + i * 37) % 5) * 0.07
-		var b := _add(_box(Vector3(0.05, hgt, 0.012)), leaf, n, Vector3(cos(a) * 0.05, 0.5 + hgt / 2.0, 0.24 + sin(a) * 0.05))
-		b.rotation = Vector3(sin(a) * 0.22, -a, cos(a) * 0.22)
+# ---------------------------------------------------------------- furniture
+# The generator's free-standing wall cells (counters, desks, racks, plinths, pillars:
+# scripts/levelgen.gd _dress) are dressed as furniture instead of wall blocks. Visual only:
+# they stay WALL in the simulation, and every piece fills its cells' whole footprint and is
+# at least head-high, so it reads as exactly the obstacle (and sight blocker) it is.
+
+var _furn := {}          # wall cell -> true: drawn as furniture, not as a wall block
+var _props: PropBatch    # static set dressing of this level (one MultiMesh per mesh per chunk)
 
 
-func _prop_painting(n: Node3D, h: int) -> void:
-	# thin dark frame, muted abstract canvas (colour fields)
-	var frame := Cute.pbr(Color(0.06, 0.06, 0.065), 0.4, 0.3)
-	var w := 0.9 + (h % 3) * 0.2
-	_add(_box(Vector3(w + 0.06, 0.8, 0.04)), frame, n, Vector3(0, 1.72, 0.02))
-	var hue := (h % 100) / 100.0
-	_add(_box(Vector3(w, 0.74, 0.02)), Cute.pbr(Color.from_hsv(hue, 0.12, 0.82), 0.9), n, Vector3(0, 1.72, 0.045))
-	var a := Color.from_hsv(fmod(hue + 0.5, 1.0), 0.35, 0.5)
-	var b := Color.from_hsv(fmod(hue + 0.08, 1.0), 0.25, 0.25)
-	match h % 3:
-		0:
-			_add(_box(Vector3(w * 0.45, 0.5, 0.01)), Cute.pbr(a, 0.9), n, Vector3(-w * 0.18, 1.72, 0.058))
-			_add(_box(Vector3(w * 0.25, 0.25, 0.01)), Cute.pbr(b, 0.9), n, Vector3(w * 0.25, 1.6, 0.058))
-		1:
-			_add(_box(Vector3(w * 0.9, 0.12, 0.01)), Cute.pbr(a, 0.9), n, Vector3(0, 1.62, 0.058))
-			_add(_box(Vector3(w * 0.9, 0.05, 0.01)), Cute.pbr(b, 0.9), n, Vector3(0, 1.84, 0.058))
-		_:
-			_add(Cute.cyl(0.2, 0.01), Cute.pbr(a, 0.9), n, Vector3(-w * 0.1, 1.74, 0.058)).rotation.x = PI / 2
-			_add(_box(Vector3(0.04, 0.6, 0.01)), Cute.pbr(b, 0.9), n, Vector3(w * 0.3, 1.72, 0.058))
+func _find_furniture() -> Array:
+	_furn.clear()
+	var seen := {}
+	var out: Array = []
+	for y in range(1, level.h - 1):
+		for x in range(1, level.w - 1):
+			var c0 := Vector2i(x, y)
+			if level.grid[y][x] != Level.WALL or seen.has(c0):
+				continue
+			var comp: Array = [c0]
+			seen[c0] = true
+			var qi := 0
+			var ok := true
+			while qi < comp.size():
+				var c: Vector2i = comp[qi]
+				qi += 1
+				if c.x <= 0 or c.y <= 0 or c.x >= level.w - 1 or c.y >= level.h - 1 or level.mounted.has(c) or comp.size() > 14:
+					ok = false
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var n: Vector2i = c + d
+					var t := level.tile_at(n)
+					if n.x < 0 or n.y < 0 or n.x >= level.w or n.y >= level.h:
+						ok = false
+					elif t == Level.WALL:
+						if not seen.has(n):
+							seen[n] = true
+							comp.append(n)
+					elif t != Level.FLOOR or _special.has(n):
+						ok = false
+			if not ok:
+				continue
+			var r := Rect2i(comp[0], Vector2i.ONE)
+			for c in comp:
+				r = r.expand(c).expand(c + Vector2i.ONE)
+			if r.size.x > 1 and r.size.y > 1:
+				continue
+			for c in comp:
+				_furn[c] = true
+			out.append({"cells": comp, "n": comp.size(), "horiz": r.size.x > 1, "rect": r})
+	return out
 
 
-func _prop_sign(n: Node3D, text: String, h: int) -> void:
-	var light := h % 2 == 0
-	var plate := Cute.toon(Color(0.98, 0.95, 0.85) if light else Color(0.18, 0.22, 0.35), Color.WHITE, 0.0, 0.4)
-	_add(_box(Vector3(1.45, 0.34, 0.04)), plate, n, Vector3(0, 1.9, 0.02))
-	var l := _label(text, 40, Color(0.15, 0.12, 0.1) if light else Color(1, 0.9, 0.5), n, Vector3(0, 1.9, 0.045), false)
-	l.width = 380
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _build_furniture(pieces: Array) -> void:
+	var th: String = level.def.get("theme", "bank")
+	for p in pieces:
+		var n: int = p["n"]
+		var kind := "column"
+		if n == 1:
+			kind = "plinth" if th == "museum" else "column"
+		elif th == "casino" and n == 2:
+			kind = "slots"
+		elif p["horiz"] and n == 2:
+			kind = "cubicle"
+		elif p["horiz"]:
+			kind = "counter"
+		elif th == "docks":
+			kind = "containers" if n >= 2 else "rack"
+		else:
+			kind = "rack"
+		var r: Rect2i = p["rect"]
+		var mid := Vector3((r.position.x + r.size.x / 2.0) * 2.0, 0.0, (r.position.y + r.size.y / 2.0) * 2.0)
+		var yaw := 0.0 if (p["horiz"] or n == 1) else PI / 2.0
+		if n == 1 and _hash(r.position.x, r.position.y, 3) % 2 == 0:
+			yaw = PI / 2.0
+		_props.add_prop(PropLib.furniture(kind, th, n), Transform3D(Basis(Vector3.UP, yaw), mid))
 
 
-func _prop_bench(n: Node3D) -> void:
-	var wood := Cute.toon(Color(0.55, 0.35, 0.2), Color.WHITE, 0.0, 0.3)
-	var metal := Cute.toon(Color(0.2, 0.2, 0.24), Color.WHITE, 0.0, 0.7)
-	_add(_box(Vector3(1.4, 0.1, 0.36)), wood, n, Vector3(0, 0.42, 0.2))
-	_add(_box(Vector3(1.4, 0.3, 0.06)), wood, n, Vector3(0, 0.68, 0.04))
-	for x in [-0.6, 0.6]:
-		_add(_box(Vector3(0.06, 0.42, 0.3)), metal, n, Vector3(x, 0.21, 0.2))
-
-
-func _prop_water(n: Node3D) -> void:
-	_add(_box(Vector3(0.36, 0.95, 0.34)), Cute.toon(Color(0.92, 0.92, 0.95)), n, Vector3(0, 0.48, 0.2))
-	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.4, 0.7, 1.0, 0.6)
-	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water.roughness = 0.1
-	_add(Cute.cyl(0.14, 0.4), water, n, Vector3(0, 1.15, 0.2))
-
-
-func _prop_crate(n: Node3D, h: int) -> void:
-	var wood := Cute.toon(Color(0.72, 0.52, 0.3), Color.WHITE, 0.0, 0.2)
-	var edge := Cute.toon(Color(0.5, 0.33, 0.18), Color.WHITE, 0.0, 0.2, false)
-	var s := 0.72
-	_add(_box(Vector3(s, s, s)), wood, n, Vector3(0, s / 2.0, 0.0))
-	for yy in [0.06, s - 0.06]:
-		_add(_box(Vector3(s + 0.01, 0.08, 0.02)), edge, n, Vector3(0, yy, s / 2.0 + 0.005))
-	_add(_box(Vector3(0.08, s * 1.3, 0.02)), edge, n, Vector3(0, s / 2.0, s / 2.0 + 0.006)).rotation.z = 0.78
-	if h % 3 == 0:
-		var top := _add(_box(Vector3(0.5, 0.5, 0.5)), wood, n, Vector3(0.1, s + 0.25, -0.05))
-		top.rotation.y = 0.4
-
-
-func _prop_barrel(n: Node3D, h: int) -> void:
-	var col: Color = [Color(0.75, 0.2, 0.18), Color(0.2, 0.45, 0.75), Color(0.95, 0.7, 0.15)][h % 3]
-	_add(Cute.cyl(0.3, 0.9), Cute.toon(col, Color.WHITE, 0.0, 0.5), n, Vector3(0, 0.45, 0.3))
-	for yy in [0.15, 0.75]:
-		_add(Cute.cyl(0.31, 0.05), Cute.toon(Color(0.2, 0.2, 0.22), Color.WHITE, 0.0, 0.7, false), n, Vector3(0, yy, 0.3))
-
-
-func _prop_lockers(n: Node3D) -> void:
-	var metal := Cute.toon(Color(0.35, 0.5, 0.65), Color.WHITE, 0.0, 0.6)
-	_add(_box(Vector3(1.5, 2.0, 0.36)), metal, n, Vector3(0, 1.0, 0.18))
-	var line := _mat(Color(0.15, 0.2, 0.28))
-	for i in 3:
-		var x := -0.5 + i * 0.5
-		_add(_box(Vector3(0.02, 1.9, 0.01)), line, n, Vector3(x + 0.25, 1.0, 0.365))
-		for k in 3:
-			_add(_box(Vector3(0.25, 0.02, 0.01)), line, n, Vector3(x, 1.6 + k * 0.05, 0.365))
-
-
-func _prop_vending(n: Node3D) -> void:
-	_add(_box(Vector3(0.95, 1.95, 0.38)), Cute.toon(Color(0.85, 0.2, 0.25), Color.WHITE, 0.0, 0.5), n, Vector3(0, 0.98, 0.19))
-	_add(_box(Vector3(0.6, 1.2, 0.02)), _glow(Color(0.7, 0.9, 1.0), 0.8), n, Vector3(-0.1, 1.2, 0.385))
-	var l := _label("SNAX", 56, Color(1, 0.95, 0.8), n, Vector3(0, 1.82, 0.39), false)
-	l.pixel_size = 0.004
-	_light(n, Vector3(0, 1.2, 0.8), Color(0.7, 0.9, 1.0), 0.8, 3.0)
-
-
-func _prop_pedestal(n: Node3D, h: int) -> void:
-	_add(_box(Vector3(0.5, 1.0, 0.5)), Cute.toon(Color(0.95, 0.94, 0.9)), n, Vector3(0, 0.5, 0.3))
-	var gem_col := Color.from_hsv((h % 100) / 100.0, 0.7, 1.0)
-	var gem := _add(Cute.sphere(0.13), _glow(gem_col, 2.5), n, Vector3(0, 1.18, 0.3), Vector3(1, 1.4, 1))
-	gem.rotation.z = 0.3
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.8, 0.95, 1.0, 0.18)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.05
-	_add(_box(Vector3(0.44, 0.45, 0.44)), glass, n, Vector3(0, 1.23, 0.3))
-	_light(n, Vector3(0, 1.4, 0.35), gem_col, 0.7, 2.0)
-
-
-func _prop_exhibit(n: Node3D, h: int) -> void:
-	_prop_painting(n, h + 17)
-	var gold := Cute.toon(theme["trim"], Color.WHITE, 0.0, 0.8)
-	var velvet := Cute.toon(Color(0.7, 0.08, 0.12), Color.WHITE, 0.0, 0.3)
-	for x in [-0.6, 0.6]:
-		_add(Cute.cyl(0.03, 0.8), gold, n, Vector3(x, 0.4, 0.32))
-		_add(Cute.sphere(0.05), gold, n, Vector3(x, 0.82, 0.32))
-	var rope := _add(Cute.cyl(0.025, 1.2), velvet, n, Vector3(0, 0.68, 0.32))
-	rope.rotation.z = PI / 2
-
-
-func _prop_gold(n: Node3D) -> void:
-	var gold := Cute.toon(Color(1.0, 0.78, 0.2), Color.WHITE, 0.0, 0.95)
-	var cash := Cute.toon(Color(0.45, 0.75, 0.4), Color.WHITE, 0.0, 0.2)
-	for i in 3:
-		_add(_box(Vector3(0.36, 0.12, 0.18)), gold, n, Vector3(-0.35 + i * 0.37, 0.06, 0.2))
-	for i in 2:
-		_add(_box(Vector3(0.36, 0.12, 0.18)), gold, n, Vector3(-0.17 + i * 0.37, 0.18, 0.2))
-	_add(_box(Vector3(0.36, 0.12, 0.18)), gold, n, Vector3(0.0, 0.3, 0.2))
-	for i in 3:
-		_add(_box(Vector3(0.3, 0.12, 0.16)), cash, n, Vector3(0.75, 0.06 + i * 0.13, 0.2))
-	_light(n, Vector3(0, 0.6, 0.5), Color(1.0, 0.8, 0.3), 0.8, 2.5)
-
-
-func _prop_sconce(n: Node3D) -> void:
-	# slim wall washer
-	_add(_box(Vector3(0.36, 0.06, 0.08)), Cute.pbr(Color(0.08, 0.08, 0.09), 0.4, 0.6), n, Vector3(0.95, 2.25, 0.04))
-	_add(_box(Vector3(0.32, 0.015, 0.06)), glow_mat(theme["light"], 4.0), n, Vector3(0.95, 2.215, 0.05))
-	var l := _light(n, Vector3(0.95, 2.1, 0.3), theme["light"], 1.2, 3.5)
-	l.light_specular = 0.4
+## Air vents and sprinkler heads between the ceiling lamps.
+func _build_ceiling_details(lamp_cells: Array, cells: Array) -> void:
+	var lamps := {}
+	for c in lamp_cells:
+		lamps[c] = true
+	var vent: Dictionary = PropLib.ceiling_vent()
+	var batch := PropBatch.new()
+	for c in cells:
+		if not lamps.has(c) and (c.x * 3 + c.y * 5) % 11 == 0:
+			batch.add_prop(vent, Transform3D(Basis(), c3(c, WALL_H)))
+	batch.build(_ceiling_root, false)
 
 
 # ---------------------------------------------------------------- gameplay objects
@@ -873,8 +836,12 @@ func _build_objects() -> void:
 		root.position = c3(p["cell"])
 		add_child(root)
 		var col := _ch_color(p["ch"])
-		var ring := _add(Cute.cyl(0.8, 0.04), _glow(col, 1.0), root, Vector3(0, 0.02, 0))
-		var top := _add(Cute.cyl(0.66, 0.14), Cute.toon(col.lerp(Color.WHITE, 0.35), Color.WHITE, 0.0, 0.5), root, Vector3(0, 0.08, 0))
+		var ring := _add(Cute.torus(0.68, 0.72), _glow(col, 1.0), root, Vector3(0, 0.03, 0))
+		PropParts.attach(root, PropParts.get_part("plate_base"))
+		var top := Node3D.new()
+		top.position = Vector3(0, 0.08, 0)
+		root.add_child(top)
+		PropParts.attach(top, PropParts.get_part("plate_top", col))
 		_plates.append({"p": p, "top": top, "ring": ring})
 		_icon(p["ch"], root, Vector3(0, 0.16, 0), Vector3.ZERO, 0.22)
 		var pd: Dictionary = p
@@ -943,10 +910,11 @@ func _build_objects() -> void:
 		if not _horizontal(z["cell"]):
 			root.rotation.y = PI / 2
 		add_child(root)
-		var post := Cute.toon(Color(0.85, 0.86, 0.9), Color.WHITE, 0.0, 0.9)
 		for x in [-0.92, 0.92]:
-			_add(Cute.cyl(0.08, 1.8), post, root, Vector3(x, 0.9, 0))
-			_add(Cute.sphere(0.1), _glow(Gfx.DANGER, 3.0), root, Vector3(x, 1.85, 0))
+			PropParts.attach(root, PropParts.get_part("laser_post"), Vector3(x, 0, 0))
+			_add(Cute.sphere(0.05), _glow(Gfx.DANGER, 3.0), root, Vector3(x, 1.95, 0))
+			for i in 4:
+				_add(Cute.cyl(0.03, 0.03), _glow(Gfx.DANGER, 4.0), root, Vector3(x - signf(x) * 0.07, 0.3 + i * 0.42, 0)).rotation.z = PI / 2
 		var beams := Node3D.new()
 		root.add_child(beams)
 		var bm := _glow(Color(1.0, 0.12, 0.15), 6.0)
@@ -1004,18 +972,13 @@ func _make_door(c: Vector2i, col: Color, is_lock: bool, dd := {}) -> Dictionary:
 	var slab := Node3D.new()
 	root.add_child(slab)
 	if is_lock:
-		var gold := Cute.toon(Color(0.95, 0.75, 0.25), Color.WHITE, 0.0, 0.95)
-		_add(_box(Vector3(2.0, WALL_H, 0.3)), Cute.toon(Color(0.45, 0.45, 0.5), Color.WHITE, 0.0, 0.8), slab, Vector3(0, WALL_H / 2.0, 0))
-		var disc := _add(Cute.cyl(0.85, 0.42), gold, slab, Vector3(0, 1.2, 0))
-		disc.rotation.x = PI / 2
+		PropParts.attach(slab, PropParts.get_part("vault_slab"))
+		PropParts.attach(root, PropParts.get_part("door_frame"))
 		var wheel := Node3D.new()
-		wheel.position = Vector3(0, 1.2, -0.24)
+		wheel.position = Vector3(0, 1.2, -0.3)
 		slab.add_child(wheel)
-		for k in 3:
-			var spoke := _add(Cute.cyl(0.035, 1.0), Cute.toon(Color(0.3, 0.3, 0.35)), wheel, Vector3.ZERO)
-			spoke.rotation.z = k * PI / 3
-		_add(Cute.sphere(0.12), gold, wheel, Vector3.ZERO)
-		var hole := _add(Cute.cyl(0.08, 0.05), _glow(Gfx.GOLD, 3.0), slab, Vector3(0.55, 1.2, -0.24))
+		PropParts.attach(wheel, PropParts.get_part("vault_wheel"))
+		var hole := _add(Cute.cyl(0.03, 0.02), _glow(Gfx.GOLD, 3.0), slab, Vector3(-0.55, 1.2, -0.265))
 		hole.rotation.x = PI / 2
 		return {"cell": c, "slab": slab, "lock": true, "open": 0.0, "wheel": wheel}
 	if level.secrets.has(c):
@@ -1035,17 +998,10 @@ func _make_door(c: Vector2i, col: Color, is_lock: bool, dd := {}) -> Dictionary:
 			_door_lamps.append([lm, chs[k]])
 		if not chs.is_empty():
 			_icon(chs[0], slab, Vector3(0, 1.98, 0.17 * side), Vector3(PI / 2 * side, 0, 0), 0.2)
-	var body := Cute.toon(col.lerp(Color.WHITE, 0.2), col.darkened(0.25), 3.0, 0.5)
-	_add(_box(Vector3(2.0, WALL_H, 0.32)), body, slab, Vector3(0, WALL_H / 2.0, 0))
-	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.7, 0.9, 1.0, 0.35)
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for z in [-0.17, 0.17]:
-		var win := _add(Cute.cyl(0.28, 0.02), glass, slab, Vector3(0, 1.6, z))
-		win.rotation.x = PI / 2
-		var rim := _add(Cute.torus(0.27, 0.34), Cute.toon(Color(0.9, 0.9, 0.95), Color.WHITE, 0.0, 0.9, false), slab, Vector3(0, 1.6, z))
-		rim.rotation.x = PI / 2
-		_add(_box(Vector3(1.6, 0.1, 0.02)), _glow(col, 2.0), slab, Vector3(0, 0.9, z))
+	PropParts.attach(slab, PropParts.get_part("door", col))
+	PropParts.attach(root, PropParts.get_part("door_frame"))
+	for z in [-0.172, 0.172]:
+		_add(_box(Vector3(1.7, 0.05, 0.01)), _glow(col, 2.0), slab, Vector3(0, 0.38, z))
 	return {"cell": c, "slab": slab, "lock": false, "open": 0.0}
 
 
@@ -1065,14 +1021,10 @@ func _make_item(kind: String) -> Node3D:
 			_add(_box(Vector3(0.05, 0.09, 0.05)), gold, spin, Vector3(0.3, -0.06, 0))
 			_light(root, Vector3.ZERO, Gfx.GOLD, 0.6, 1.5)
 		"gold":
-			var gold := Cute.toon(Color(1.0, 0.78, 0.18), Color(1, 0.9, 0.5), 0.0, 0.98)
-			_add(_box(Vector3(0.42, 0.14, 0.2)), gold, spin, Vector3.ZERO)
-			_add(_box(Vector3(0.32, 0.06, 0.14)), gold, spin, Vector3(0, 0.1, 0))
+			PropParts.attach(spin, PropParts.get_part("gold_bar"))
 			_light(root, Vector3.ZERO, Gfx.GOLD, 0.9, 2.0)
 		"gem":
-			var gem := _add(Cute.sphere(0.17), _glow(Color(0.5, 0.9, 1.0), 2.2), spin, Vector3.ZERO, Vector3(1, 1.3, 1))
-			gem.rotation.z = 0.5
-			_add(Cute.sphere(0.06), _glow(Color(1, 1, 1), 4.0), spin, Vector3(0.05, 0.1, -0.1))
+			PropParts.attach(spin, PropParts.get_part("gem"))
 			_light(root, Vector3.ZERO, Color(0.5, 0.9, 1.0), 1.0, 2.5)
 		"card":
 			Devices3D.make_card(self, spin, root)
@@ -1085,12 +1037,9 @@ func _make_item(kind: String) -> Node3D:
 				if side < 0:
 					l.rotation.y = PI
 		_:
-			var cloth := Cute.toon(Color(0.62, 0.5, 0.3), Color.WHITE, 0.0, 0.1)
-			_add(Cute.sphere(0.3), cloth, spin, Vector3.ZERO, Vector3(1, 0.88, 1))
-			_add(Cute.cyl(0.09, 0.16, 0.13), cloth, spin, Vector3(0, 0.29, 0))
-			_add(Cute.torus(0.08, 0.12), Cute.toon(Color(0.35, 0.22, 0.1)), spin, Vector3(0, 0.25, 0))
+			PropParts.attach(spin, PropParts.get_part("loot_bag"))
 			for side in [1.0, -1.0]:
-				var l := _label("$", 90, Color(0.4, 0.25, 0.05), spin, Vector3(0, 0.0, -0.3 * side), false)
+				var l := _label("$", 90, Color(0.4, 0.25, 0.05), spin, Vector3(0, 0.0, -0.325 * side), false)
 				l.pixel_size = 0.005
 				if side < 0:
 					l.rotation.y = PI
@@ -1104,22 +1053,12 @@ func _make_safe(it: Dictionary) -> Dictionary:
 	root.position = p3(it["start"])
 	root.scale = Vector3.ONE * 0.8
 	add_child(root)
-	var steel := Cute.toon(Color(0.42, 0.45, 0.52), Color.WHITE, 0.0, 0.85)
-	var dark := Cute.toon(Color(0.16, 0.17, 0.2), Color.WHITE, 0.0, 0.5)
-	var gold := Cute.toon(Color(1.0, 0.8, 0.25), Color.WHITE, 0.0, 0.95)
-	_add(_box(Vector3(0.95, 0.85, 0.95)), steel, root, Vector3(0, 0.43, 0))
-	for x in [-0.36, 0.36]:
-		for z in [-0.36, 0.36]:
-			_add(Cute.sphere(0.07), dark, root, Vector3(x, 0.05, z))
-	for sgn in [-1.0, 1.0]:
-		var dial := _add(Cute.cyl(0.16, 0.05), gold, root, Vector3(0, 0.48, 0.49 * sgn))
-		dial.rotation.x = PI / 2
-		_add(_box(Vector3(0.05, 0.16, 0.02)), dark, root, Vector3(0, 0.48, 0.52 * sgn))
+	PropParts.attach(root, PropParts.get_part("safe"))
 	var hinge := Node3D.new()
-	hinge.position = Vector3(0, 0.86, -0.48)
+	hinge.position = Vector3(0, 0.85, -0.48)
 	root.add_child(hinge)
-	_add(_box(Vector3(0.97, 0.1, 0.97)), steel, hinge, Vector3(0, 0.05, 0.48))
-	var led := _add(Cute.sphere(0.045), _glow(Gfx.DANGER, 4.0), root, Vector3(0.3, 0.72, 0.49))
+	PropParts.attach(hinge, PropParts.get_part("safe_lid"))
+	var led := _add(Cute.sphere(0.03), _glow(Gfx.DANGER, 4.0), root, Vector3(0.3, 0.72, 0.5))
 	var itd: Dictionary = it
 	_hint(root, Vector3(0, 1.45, 0), Gfx.GOLD, func():
 		return "SAFE: CRACK IT  [E]" if itd["locked"] else "")
@@ -1133,14 +1072,8 @@ func _make_terminal(cell: Vector2i) -> void:
 	root.position = p3(Level.center(cell))
 	root.scale = Vector3.ONE * 0.8
 	add_child(root)
-	var wood := Cute.toon(Color(0.36, 0.25, 0.18), Color.WHITE, 0.0, 0.6)
-	var dark := Cute.toon(Color(0.12, 0.13, 0.16), Color.WHITE, 0.0, 0.5)
-	_add(_box(Vector3(0.9, 0.08, 0.55)), wood, root, Vector3(0, 0.72, 0))
-	for x in [-0.38, 0.38]:
-		_add(_box(Vector3(0.06, 0.72, 0.5)), wood, root, Vector3(x, 0.36, 0))
-	_add(_box(Vector3(0.62, 0.42, 0.06)), dark, root, Vector3(0, 1.0, -0.12))
-	_add(_box(Vector3(0.54, 0.34, 0.02)), _glow(Color(0.3, 1.0, 0.6), 2.5), root, Vector3(0, 1.0, -0.085))
-	_add(_box(Vector3(0.4, 0.03, 0.16)), dark, root, Vector3(0, 0.78, 0.1))
+	PropParts.attach(root, PropParts.get_part("terminal"))
+	_add(_box(Vector3(0.58, 0.38, 0.01)), _glow(Color(0.3, 1.0, 0.6), 2.5), root, Vector3(0, 1.0, -0.095))
 	var lt := OmniLight3D.new()
 	lt.light_color = Color(0.4, 1.0, 0.6)
 	lt.light_energy = 1.2
@@ -1211,14 +1144,11 @@ func _make_camera(c: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.position = p3(c["pos"], WALL_H - 0.4)
 	add_child(root)
-	_add(_box(Vector3(0.3, 0.3, 0.3)), Cute.toon(Color(0.3, 0.3, 0.35)), root, Vector3(0, 0.25, 0))
+	PropParts.attach(root, PropParts.get_part("camera_mount"))
 	var head := Node3D.new()
 	root.add_child(head)
-	_add(_box(Vector3(0.34, 0.3, 0.6)), Cute.toon(Color(0.95, 0.95, 0.98), Color.WHITE, 0.0, 0.5), head, Vector3(0, 0, -0.2))
-	var lens := _add(Cute.cyl(0.13, 0.08), Cute.toon(Color(0.08, 0.08, 0.12), Color.WHITE, 0.0, 0.9), head, Vector3(0, 0, -0.52))
-	lens.rotation.x = PI / 2
-	_add(Cute.sphere(0.05), Cute.toon(Color(1, 1, 1), Color.WHITE, 0.0, 1.0, false), head, Vector3(0.04, 0.04, -0.57))
-	var led := _add(Cute.sphere(0.04), _glow(Gfx.DANGER, 5.0), head, Vector3(0.12, 0.12, -0.35))
+	PropParts.attach(head, PropParts.get_part("camera_head"))
+	var led := _add(Cute.sphere(0.022), _glow(Gfx.DANGER, 5.0), head, Vector3(0.08, 0.06, -0.43))
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 0, -0.55)
 	spot.light_color = Color(1.0, 0.95, 0.6)
@@ -1992,15 +1922,15 @@ func _build_coop() -> void:
 		var keys: Array = []
 		var lamps: Array = []
 		for n in _face_nodes(dk["cell"]):
-			_add(_box(Vector3(0.5, 0.62, 0.06)), steel, n, Vector3(0, 1.05, 0.03))
-			_add(_box(Vector3(0.42, 0.06, 0.02)), Cute.toon(Color(0.95, 0.8, 0.1), Color(0.06, 0.06, 0.06), 10.0, 0.5), n, Vector3(0, 1.3, 0.065))
+			_add(PropLib.bevel_box(Vector3(0.5, 0.62, 0.06)), steel, n, Vector3(0, 1.05, 0.03))
+			_add(PropLib.bevel_box(Vector3(0.42, 0.06, 0.02)), Cute.toon(Color(0.95, 0.8, 0.1), Color(0.06, 0.06, 0.06), 10.0, 0.5), n, Vector3(0, 1.3, 0.065))
 			var bezel := _add(Cute.torus(0.06, 0.1), brass, n, Vector3(0, 1.08, 0.065))
 			bezel.rotation.x = PI / 2
 			var pivot := Node3D.new()
 			pivot.position = Vector3(0, 1.08, 0.07)
 			n.add_child(pivot)
 			_add(Cute.cyl(0.022, 0.12), brass, pivot, Vector3(0, 0, 0.06)).rotation.x = PI / 2
-			_add(_box(Vector3(0.15, 0.1, 0.025)), brass, pivot, Vector3(0, 0, 0.13))
+			_add(PropLib.bevel_box(Vector3(0.15, 0.1, 0.025)), brass, pivot, Vector3(0, 0, 0.13))
 			_add(Cute.torus(0.02, 0.035), steel, pivot, Vector3(0.05, 0, 0.13)).rotation.x = PI / 2
 			keys.append(pivot)
 			var lm := StandardMaterial3D.new()
@@ -2027,11 +1957,11 @@ func _build_coop() -> void:
 		var labels: Array = []
 		var leds: Array = []
 		for n in _face_nodes(kp["cell"]):
-			_add(_box(Vector3(0.36, 0.52, 0.05)), Cute.toon(Color(0.14, 0.15, 0.18), Color.WHITE, 0.0, 0.6), n, Vector3(0, 1.05, 0.025))
-			_add(_box(Vector3(0.28, 0.09, 0.01)), glow_mat(Color(0.25, 0.6, 0.45), 0.8), n, Vector3(0, 1.23, 0.052))
+			_add(PropLib.bevel_box(Vector3(0.36, 0.52, 0.05)), Cute.toon(Color(0.14, 0.15, 0.18), Color.WHITE, 0.0, 0.6), n, Vector3(0, 1.05, 0.025))
+			_add(PropLib.bevel_box(Vector3(0.28, 0.09, 0.01)), glow_mat(Color(0.25, 0.6, 0.45), 0.8), n, Vector3(0, 1.23, 0.052))
 			for row in 4:
 				for col in 3:
-					_add(_box(Vector3(0.065, 0.05, 0.025)), Cute.toon(Color(0.85, 0.86, 0.9), Color.WHITE, 0.0, 0.4), n,
+					_add(PropLib.bevel_box(Vector3(0.065, 0.05, 0.025)), Cute.toon(Color(0.85, 0.86, 0.9), Color.WHITE, 0.0, 0.4), n,
 						Vector3(-0.08 + col * 0.08, 1.12 - row * 0.065, 0.06))
 			var led_m := StandardMaterial3D.new()
 			led_m.albedo_color = Color(0.1, 0.1, 0.1)
@@ -2118,7 +2048,7 @@ func _build_coop() -> void:
 			var bar := Node3D.new()
 			bar.rotation.y = i * PI / 2
 			spin.add_child(bar)
-			_add(_box(Vector3(0.09, 0.09, 1.25)), wood, bar, Vector3(0, 0, 0.95))
+			_add(PropLib.bevel_box(Vector3(0.09, 0.09, 1.25)), wood, bar, Vector3(0, 0, 0.95))
 			_add(Cute.sphere(0.08), brass, bar, Vector3(0, 0, 1.58))
 		var cap := _add(Cute.cyl(0.36, 0.05), brass, root, Vector3(0, 0.92, 0))
 		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -2135,7 +2065,7 @@ func _build_coop() -> void:
 		var plaque := _label("%s-PERSON RULE" % ["ONE", "TWO", "THREE", "FOUR"][clampi(int(wh["need"]) - 1, 0, 3)], 36,
 			Color(0.25, 0.15, 0.05), root, Vector3(0, 0.5, 0.445), false)
 		plaque.pixel_size = 0.0022
-		_add(_box(Vector3(0.36, 0.1, 0.01)), brass, root, Vector3(0, 0.5, 0.435))
+		_add(PropLib.bevel_box(Vector3(0.36, 0.1, 0.01)), brass, root, Vector3(0, 0.5, 0.435))
 		_icon(wh["ch"], root, Vector3(0, 0.96, 0), Vector3.ZERO, 0.2)
 		var rings: Array = []
 		for sc in wh["spokes"]:
@@ -2177,27 +2107,27 @@ func _build_coop() -> void:
 			# a secret vent: a small grille low in the wainscot, flush and painted to match it
 			vent_y = 0.5
 			var wain: Color = theme["wain"]
-			var frame := _add(_box(Vector3(0.54, 0.32, 0.016)), Cute.toon(wain.darkened(0.12), Color.WHITE, 0.0, 0.3), n, Vector3(0, vent_y, 0.006))
+			var frame := _add(PropLib.bevel_box(Vector3(0.54, 0.32, 0.016)), Cute.toon(wain.darkened(0.12), Color.WHITE, 0.0, 0.3), n, Vector3(0, vent_y, 0.006))
 			frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_add(_box(Vector3(0.48, 0.26, 0.004)), Cute.pbr(wain.darkened(0.7), 0.95), n, Vector3(0, vent_y, 0.015))
+			_add(PropLib.bevel_box(Vector3(0.48, 0.26, 0.004)), Cute.pbr(wain.darkened(0.7), 0.95), n, Vector3(0, vent_y, 0.015))
 			for i in 4:
-				_add(_box(Vector3(0.46, 0.022, 0.012)), Cute.toon(wain.darkened(0.05), Color.WHITE, 0.0, 0.3), n,
+				_add(PropLib.bevel_box(Vector3(0.46, 0.022, 0.012)), Cute.toon(wain.darkened(0.05), Color.WHITE, 0.0, 0.3), n,
 					Vector3(0, vent_y - 0.1 + i * 0.066, 0.018))
 		else:
-			var frame := _add(_box(Vector3(0.78, 0.5, 0.05)), Cute.toon(Color(0.42, 0.44, 0.48), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.32, 0.02))
+			var frame := _add(PropLib.bevel_box(Vector3(0.78, 0.5, 0.05)), Cute.toon(Color(0.42, 0.44, 0.48), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.32, 0.02))
 			frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_add(_box(Vector3(0.7, 0.42, 0.02)), Cute.pbr(Color(0.03, 0.03, 0.035), 0.9), n, Vector3(0, 1.32, 0.04))
+			_add(PropLib.bevel_box(Vector3(0.7, 0.42, 0.02)), Cute.pbr(Color(0.03, 0.03, 0.035), 0.9), n, Vector3(0, 1.32, 0.04))
 			for i in 5:
-				_add(_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), n, Vector3(0, 1.15 + i * 0.085, 0.055))
+				_add(PropLib.bevel_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), n, Vector3(0, 1.15 + i * 0.085, 0.055))
 		# the tell: a poster whose corner flaps in the draft
-		var poster := _add(_box(Vector3(0.5, 0.66, 0.008)), Cute.toon(Color(0.9, 0.55, 0.35), Color.WHITE, 0.0, 0.1), n, Vector3(0.75, 1.25, 0.02))
+		var poster := _add(PropLib.bevel_box(Vector3(0.5, 0.66, 0.008)), Cute.toon(Color(0.9, 0.55, 0.35), Color.WHITE, 0.0, 0.1), n, Vector3(0.75, 1.25, 0.02))
 		var txt := _label("HARBOUR\nREGATTA", 30, Color(0.2, 0.1, 0.05), n, Vector3(0.75, 1.32, 0.026), false)
 		txt.pixel_size = 0.0028
 		poster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var flap := Node3D.new()
 		flap.position = Vector3(0.5, 0.92, 0.026)
 		n.add_child(flap)
-		_add(_box(Vector3(0.14, 0.14, 0.006)), Cute.toon(Color(0.96, 0.92, 0.86), Color.WHITE, 0.0, 0.1), flap, Vector3(-0.07, 0.07, 0))
+		_add(PropLib.bevel_box(Vector3(0.14, 0.14, 0.006)), Cute.toon(Color(0.96, 0.92, 0.86), Color.WHITE, 0.0, 0.1), flap, Vector3(-0.07, 0.07, 0))
 		var vd: Dictionary = v
 		_coop.append(func(_delta):
 			flap.rotation.y = -0.35 - 0.3 * sin(_t * 7.0) * (0.6 + 0.4 * sin(_t * 1.3)))
@@ -2211,9 +2141,9 @@ func _build_coop() -> void:
 			return "LEG-UP: one braces (hold %s), one climbs (%s)" % [use, use])
 	var duct_mat := Cute.pbr(Color(0.42, 0.44, 0.47), 0.5, 0.6)
 	for c in level.crawl:
-		_add(_box(Vector3(2.0, WALL_H - 1.3, 2.0)), _wall_mat, self, c3(c, (WALL_H + 1.3) / 2.0))
-		_add(_box(Vector3(2.0, 0.04, 2.0)), duct_mat, self, c3(c, 1.29))
-		_add(_box(Vector3(2.0, 0.02, 2.0)), duct_mat, self, c3(c, 0.012))
+		_add(PropLib.bevel_box(Vector3(2.0, WALL_H - 1.3, 2.0)), _wall_mat, self, c3(c, (WALL_H + 1.3) / 2.0))
+		_add(PropLib.bevel_box(Vector3(2.0, 0.04, 2.0)), duct_mat, self, c3(c, 1.29))
+		_add(PropLib.bevel_box(Vector3(2.0, 0.02, 2.0)), duct_mat, self, c3(c, 0.012))
 
 	# ---- dead-man's plate: reads "always occupied", not "danger". Two painted footprints,
 	# a ring of hand-over arrows (step on as your crewmate steps off) and a DEAD-MAN
@@ -2237,7 +2167,7 @@ func _build_coop() -> void:
 		for half in 2:
 			for k in 7:
 				var a := half * PI + k * 0.36
-				var seg := _add(_box(Vector3(0.05, 0.02, 0.2)), amat, arrows, Vector3(cos(a), 0, sin(a)) * 0.56)
+				var seg := _add(PropLib.bevel_box(Vector3(0.05, 0.02, 0.2)), amat, arrows, Vector3(cos(a), 0, sin(a)) * 0.56)
 				seg.rotation.y = -a
 			var ha := half * PI + 7 * 0.36
 			var head := MeshInstance3D.new()
@@ -2267,13 +2197,13 @@ func _build_coop() -> void:
 		dial.rotation.x = PI / 2
 		for k in 5:                       # scale: red (empty) -> green (held)
 			var t := float(k) / 4.0
-			var tick := _add(_box(Vector3(0.025, 0.06, 0.01)), glow_mat(Gfx.DANGER.lerp(Gfx.GOOD, t), 1.0), face,
+			var tick := _add(PropLib.bevel_box(Vector3(0.025, 0.06, 0.01)), glow_mat(Gfx.DANGER.lerp(Gfx.GOOD, t), 1.0), face,
 				Vector3(cos(PI * (1.0 - t)) * 0.13, sin(PI * (1.0 - t)) * 0.13 - 0.02, 0.04))
 			tick.rotation.z = PI * (1.0 - t) - PI / 2
 		var needle := Node3D.new()
 		needle.position = Vector3(0, -0.02, 0.045)
 		face.add_child(needle)
-		_add(_box(Vector3(0.12, 0.016, 0.01)), Cute.toon(Color(0.1, 0.1, 0.12)), needle, Vector3(0.06, 0, 0))
+		_add(PropLib.bevel_box(Vector3(0.12, 0.016, 0.01)), Cute.toon(Color(0.1, 0.1, 0.12)), needle, Vector3(0.06, 0, 0))
 		_add(Cute.sphere(0.022), brass, face, Vector3(0, -0.02, 0.05))
 		var cap := _label("DEAD-MAN", 40, Color(0.15, 0.15, 0.18), face, Vector3(0, -0.09, 0.042), false)
 		cap.pixel_size = 0.0016
@@ -2327,12 +2257,12 @@ func _build_phase2() -> void:
 		var bubbles: Array = []
 		for n in _face_nodes(tk["cell"]):
 			# the window: a cream frame round a dark pane, a counter ledge, a desk bell, a plaque
-			_add(_box(Vector3(1.3, 0.08, 0.12)), trim, n, Vector3(0, 1.62, 0.04))
-			_add(_box(Vector3(1.3, 0.08, 0.12)), trim, n, Vector3(0, 0.98, 0.04))
+			_add(PropLib.bevel_box(Vector3(1.3, 0.08, 0.12)), trim, n, Vector3(0, 1.62, 0.04))
+			_add(PropLib.bevel_box(Vector3(1.3, 0.08, 0.12)), trim, n, Vector3(0, 0.98, 0.04))
 			for x in [-0.61, 0.61]:
-				_add(_box(Vector3(0.08, 0.7, 0.12)), trim, n, Vector3(x, 1.3, 0.04))
-			_add(_box(Vector3(1.16, 0.56, 0.02)), Cute.toon(Color(0.16, 0.22, 0.3), Color.WHITE, 0.0, 0.95), n, Vector3(0, 1.3, -0.02))
-			_add(_box(Vector3(1.4, 0.06, 0.42)), wood, n, Vector3(0, 0.95, 0.2))
+				_add(PropLib.bevel_box(Vector3(0.08, 0.7, 0.12)), trim, n, Vector3(x, 1.3, 0.04))
+			_add(PropLib.bevel_box(Vector3(1.16, 0.56, 0.02)), Cute.toon(Color(0.16, 0.22, 0.3), Color.WHITE, 0.0, 0.95), n, Vector3(0, 1.3, -0.02))
+			_add(PropLib.bevel_box(Vector3(1.4, 0.06, 0.42)), wood, n, Vector3(0, 0.95, 0.2))
 			_add(Cute.sphere(0.07), brass, n, Vector3(0.38, 1.02, 0.25)).scale = Vector3(1, 0.6, 1)
 			var pl := _label("INFO", 30, Color(0.95, 0.85, 0.5), n, Vector3(0, 1.75, 0.08), false)
 			pl.pixel_size = 0.004
@@ -2352,11 +2282,11 @@ func _build_phase2() -> void:
 		add_child(root)
 		var body := Node3D.new()
 		root.add_child(body)
-		_add(_box(Vector3(1.15, 0.85, 0.95)), wood, body, Vector3(0, 0.425, 0))
+		_add(PropLib.bevel_box(Vector3(1.15, 0.85, 0.95)), wood, body, Vector3(0, 0.425, 0))
 		for y in [0.12, 0.73]:
-			_add(_box(Vector3(1.19, 0.08, 0.99)), Cute.toon(Color(0.45, 0.3, 0.17), Color.WHITE, 0.0, 0.3), body, Vector3(0, y, 0))
+			_add(PropLib.bevel_box(Vector3(1.19, 0.08, 0.99)), Cute.toon(Color(0.45, 0.3, 0.17), Color.WHITE, 0.0, 0.3), body, Vector3(0, y, 0))
 		for x in [-0.56, 0.56]:
-			_add(_box(Vector3(0.06, 0.12, 0.3)), Cute.toon(Color(0.2, 0.2, 0.22), Color.WHITE, 0.0, 0.7), body, Vector3(x, 0.55, 0))
+			_add(PropLib.bevel_box(Vector3(0.06, 0.12, 0.3)), Cute.toon(Color(0.2, 0.2, 0.22), Color.WHITE, 0.0, 0.7), body, Vector3(x, 0.55, 0))
 		var tag := _label("FRAGILE", 34, Color(0.85, 0.2, 0.15), body, Vector3(0, 0.45, 0.48), false)
 		tag.pixel_size = 0.004
 		if int(cr["value"]) > 0:
@@ -2380,20 +2310,20 @@ func _build_phase2() -> void:
 func _make_security_desk(root: Node3D, screen_col: Color) -> Vector3:
 	var metal := Cute.toon(Color(0.42, 0.45, 0.5), Color.WHITE, 0.0, 0.7)
 	var dark := Cute.toon(Color(0.1, 0.11, 0.14), Color.WHITE, 0.0, 0.5)
-	_add(_box(Vector3(1.2, 0.07, 0.62)), metal, root, Vector3(0, 0.72, 0))
-	_add(_box(Vector3(0.36, 0.68, 0.56)), metal, root, Vector3(-0.4, 0.36, 0))      # drawer pedestal
-	_add(_box(Vector3(0.05, 0.68, 0.56)), metal, root, Vector3(0.56, 0.36, 0))
+	_add(PropLib.bevel_box(Vector3(1.2, 0.07, 0.62)), metal, root, Vector3(0, 0.72, 0))
+	_add(PropLib.bevel_box(Vector3(0.36, 0.68, 0.56)), metal, root, Vector3(-0.4, 0.36, 0))      # drawer pedestal
+	_add(PropLib.bevel_box(Vector3(0.05, 0.68, 0.56)), metal, root, Vector3(0.56, 0.36, 0))
 	for k in 3:
-		_add(_box(Vector3(0.2, 0.025, 0.01)), dark, root, Vector3(-0.4, 0.58 - k * 0.2, 0.285))
-	_add(_box(Vector3(0.66, 0.48, 0.07)), dark, root, Vector3(0, 1.04, -0.12))     # monitor housing
-	_add(_box(Vector3(0.08, 0.2, 0.08)), dark, root, Vector3(0, 0.82, -0.14))
-	_add(_box(Vector3(0.58, 0.4, 0.02)), glow_mat(screen_col.darkened(0.35), 1.6), root, Vector3(0, 1.04, -0.08))
+		_add(PropLib.bevel_box(Vector3(0.2, 0.025, 0.01)), dark, root, Vector3(-0.4, 0.58 - k * 0.2, 0.285))
+	_add(PropLib.bevel_box(Vector3(0.66, 0.48, 0.07)), dark, root, Vector3(0, 1.04, -0.12))     # monitor housing
+	_add(PropLib.bevel_box(Vector3(0.08, 0.2, 0.08)), dark, root, Vector3(0, 0.82, -0.14))
+	_add(PropLib.bevel_box(Vector3(0.58, 0.4, 0.02)), glow_mat(screen_col.darkened(0.35), 1.6), root, Vector3(0, 1.04, -0.08))
 	for k in 4:   # scan lines
-		_add(_box(Vector3(0.56, 0.008, 0.004)), glow_mat(screen_col.lightened(0.3), 0.8), root, Vector3(0, 0.9 + k * 0.09, -0.068))
-	_add(_box(Vector3(0.44, 0.03, 0.16)), dark, root, Vector3(0, 0.77, 0.1))       # keyboard
+		_add(PropLib.bevel_box(Vector3(0.56, 0.008, 0.004)), glow_mat(screen_col.lightened(0.3), 0.8), root, Vector3(0, 0.9 + k * 0.09, -0.068))
+	_add(PropLib.bevel_box(Vector3(0.44, 0.03, 0.16)), dark, root, Vector3(0, 0.77, 0.1))       # keyboard
 	var plate := _label("SECURITY", 40, Color(0.85, 0.9, 1.0), root, Vector3(0, 0.6, 0.315), false)
 	plate.pixel_size = 0.0022
-	_add(_box(Vector3(0.36, 0.08, 0.01)), Cute.toon(Color(0.15, 0.25, 0.55)), root, Vector3(0, 0.6, 0.31))
+	_add(PropLib.bevel_box(Vector3(0.36, 0.08, 0.01)), Cute.toon(Color(0.15, 0.25, 0.55)), root, Vector3(0, 0.6, 0.31))
 	return Vector3(0, 1.05, -0.065)
 
 
@@ -2403,16 +2333,16 @@ func _make_cork_board(root: Node3D) -> Vector3:
 	var wood := Cute.toon(Color(0.45, 0.3, 0.18), Color.WHITE, 0.0, 0.5)
 	var cork := Cute.toon(Color(0.72, 0.52, 0.32), Color.WHITE, 0.0, 0.1)
 	for x in [-0.5, 0.5]:
-		_add(_box(Vector3(0.06, 1.5, 0.06)), wood, root, Vector3(x, 0.75, -0.1))
-	_add(_box(Vector3(1.08, 0.78, 0.06)), wood, root, Vector3(0, 1.08, -0.1))
-	_add(_box(Vector3(0.98, 0.68, 0.02)), cork, root, Vector3(0, 1.08, -0.065))
+		_add(PropLib.bevel_box(Vector3(0.06, 1.5, 0.06)), wood, root, Vector3(x, 0.75, -0.1))
+	_add(PropLib.bevel_box(Vector3(1.08, 0.78, 0.06)), wood, root, Vector3(0, 1.08, -0.1))
+	_add(PropLib.bevel_box(Vector3(0.98, 0.68, 0.02)), cork, root, Vector3(0, 1.08, -0.065))
 	var scraps := [[Vector3(-0.3, 1.24, -0.05), Color(0.95, 0.95, 0.97), 0.1], [Vector3(-0.28, 0.92, -0.05), Color(1.0, 0.7, 0.75), -0.15],
 		[Vector3(0.3, 1.31, -0.05), Color(0.7, 0.85, 1.0), 0.06]]
 	for sc in scraps:
-		var pc := _add(_box(Vector3(0.22, 0.17, 0.004)), Cute.toon(sc[1], Color.WHITE, 0.0, 0.1), root, sc[0])
+		var pc := _add(PropLib.bevel_box(Vector3(0.22, 0.17, 0.004)), Cute.toon(sc[1], Color.WHITE, 0.0, 0.1), root, sc[0])
 		pc.rotation.z = sc[2]
 		_add(Cute.sphere(0.018), glow_mat(Gfx.DANGER, 0.4), root, sc[0] + Vector3(0, 0.06, 0.008))
-	var nt := _add(_box(Vector3(0.56, 0.34, 0.006)), Cute.toon(Color(1.0, 0.9, 0.25), Color.WHITE, 0.0, 0.1), root, Vector3(0.12, 0.99, -0.048))
+	var nt := _add(PropLib.bevel_box(Vector3(0.56, 0.34, 0.006)), Cute.toon(Color(1.0, 0.9, 0.25), Color.WHITE, 0.0, 0.1), root, Vector3(0.12, 0.99, -0.048))
 	nt.rotation.z = 0.12      # same tilt as the digits written on it
 	_add(Cute.sphere(0.02), glow_mat(Color(0.2, 0.5, 1.0), 0.4), root, Vector3(0.1, 1.15, -0.04))
 	return Vector3(0.12, 0.98, -0.042)
@@ -2432,7 +2362,7 @@ func _make_wall_button(b: Dictionary) -> void:
 		if secret:
 			var scratch := Cute.pbr(Color(0.12, 0.1, 0.09), 0.9)
 			for i in 6:
-				var s := _add(_box(Vector3(0.22, 0.008, 0.004)), scratch, n, Vector3(-0.12 + (i % 3) * 0.12, 0.83 + (i / 3) * 0.24, 0.003))
+				var s := _add(PropLib.bevel_box(Vector3(0.22, 0.008, 0.004)), scratch, n, Vector3(-0.12 + (i % 3) * 0.12, 0.83 + (i / 3) * 0.24, 0.003))
 				s.rotation.z = 0.5 + (i % 2) * 0.35
 		else:
 			_icon(b["ch"], n, Vector3(0, 1.15, 0.01), Vector3(PI / 2, 0, 0), 0.14)
@@ -2443,19 +2373,19 @@ func _make_wall_button(b: Dictionary) -> void:
 ## A door that looks like a stretch of wall: the same wall material, plus subtle tells
 ## (a seam that doesn't line up, light leaking under it, scuffs and a draft).
 func _make_secret_door(c: Vector2i, root: Node3D, slab: Node3D) -> Dictionary:
-	_add(_box(Vector3(2.0, WALL_H, 2.0)), _wall_mat, slab, Vector3(0, WALL_H / 2.0, 0))
+	_add(PropLib.bevel_box(Vector3(2.0, WALL_H, 2.0)), _wall_mat, slab, Vector3(0, WALL_H / 2.0, 0))
 	var seam := Cute.pbr(Color(0.03, 0.03, 0.03), 0.9)
 	var leak := glow_mat(Color(1.0, 0.85, 0.55), 1.6)
 	var scuff := StandardMaterial3D.new()
 	scuff.albedo_color = Color(0.1, 0.09, 0.08, 0.45)
 	scuff.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for side in [-1.0, 1.0]:
-		_add(_box(Vector3(0.012, WALL_H - 0.2, 0.01)), seam, slab, Vector3(0.55, WALL_H / 2.0, 1.003 * side))
-		_add(_box(Vector3(0.012, WALL_H - 0.2, 0.01)), seam, slab, Vector3(-0.62, WALL_H / 2.0 + 0.02, 1.003 * side))
-		_add(_box(Vector3(1.15, 0.012, 0.01)), leak, root, Vector3(-0.03, 0.008, 1.006 * side))
+		_add(PropLib.bevel_box(Vector3(0.012, WALL_H - 0.2, 0.01)), seam, slab, Vector3(0.55, WALL_H / 2.0, 1.003 * side))
+		_add(PropLib.bevel_box(Vector3(0.012, WALL_H - 0.2, 0.01)), seam, slab, Vector3(-0.62, WALL_H / 2.0 + 0.02, 1.003 * side))
+		_add(PropLib.bevel_box(Vector3(1.15, 0.012, 0.01)), leak, root, Vector3(-0.03, 0.008, 1.006 * side))
 		for i in 7:
 			var a := -0.9 + i * 0.3
-			var s := _add(_box(Vector3(0.28, 0.004, 0.035)), scuff, root, Vector3(-0.03 + sin(a) * 0.8, 0.006, (1.0 + cos(a) * 0.55) * side))
+			var s := _add(PropLib.bevel_box(Vector3(0.28, 0.004, 0.035)), scuff, root, Vector3(-0.03 + sin(a) * 0.8, 0.006, (1.0 + cos(a) * 0.55) * side))
 			s.rotation.y = a
 	var horizontal := _horizontal(c)
 	for side in [-1.0, 1.0]:
