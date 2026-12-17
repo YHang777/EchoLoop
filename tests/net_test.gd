@@ -246,7 +246,8 @@ func _online(want: String) -> void:
 	var ok: bool = got == want and not game.net.desynced and game.level.crew_size == (crew - 1 if late else crew) \
 		and game.level.gear.code == gear_code
 	if drop_mode:
-		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and game.ghosts.size() == crew
+		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] \
+			and game.ghosts.size() == crew + maxi(game.loop_no - 2, 0) * (crew - 1)   # D's loop-1 echo stays; none after
 		print("  [%s] after the drop: crew %s, ghosts %d, players %s" % [role, str(game.net.occupied()), game.ghosts.size(),
 			str(game.players)])
 	print("NET %s %s %s" % [role.to_upper(), Gfx.SEATS[game.net.local_idx], "PASS" if ok else "FAIL"])

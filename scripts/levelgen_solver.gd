@@ -173,6 +173,41 @@ func solve_breaker(_dv: Dictionary) -> Array:
 	return []
 
 
+## Twin palm scanner: the SAME player palms both panels at one loop time T, in two
+## different loops (you, then your echo's partner). Devices.plan_for gives the roles
+## (same_player); _assign puts both bodies in one seat's lane, in successive loops, and T
+## comes from the second pass like the relay's.
+func solve_twin(dv: Dictionary) -> Array:
+	var plan := Devices.plan_for({"kind": "twin", "cells": dv["cells"], "ch": int(dv["ch"]), "stands": dv["fronts"],
+		"params": {"at": 0.0, "window": float(dv.get("window", 0.75))}}, null)
+	var out: Array = []
+	var roles: Array = plan["roles"]
+	for i in roles.size():
+		var go: Vector2i = roles[i][0]["go"]
+		out.append({"t": "press", "cell": go, "zone": int(dv["zone"]), "group": "twin%d" % int(dv["ch"]), "offset": 0,
+			"order": i, "same": "twin%d" % int(dv["ch"]) if plan["same_player"] else "", "part": i})
+	return out
+
+
+## Keycard pickpocket: one body sneaks up behind the guard at his screens, holds E until
+## the card is lifted, walks it to the reader and swipes it (the gate latches for the loop).
+func solve_keycard(dv: Dictionary) -> Array:
+	var plan := Devices.plan_for({"kind": "reader", "cells": [dv["reader"]], "ch": int(dv["ch"]), "stands": [dv["front"]],
+		"params": {"guard": int(dv["guard"]), "hold": false, "valid": float(dv.get("valid", 20.0))}}, null)
+	return [{"t": "steps", "cell": dv["front"], "zone": int(dv["zone"]), "steps": plan["roles"][0], "order": 0}]
+
+
+## Mirror relay: one body holds E next to the spring mirror, off the beam, for the loop.
+func solve_mirror(dv: Dictionary) -> Array:
+	var plan := Devices.plan_for({"kind": "mirror", "cells": [dv["mirror"]], "stands": [dv["stand"]], "params": {}}, null)
+	var role: Array = plan["roles"][0]
+	var t := {"t": "post", "cell": role[0]["go"], "zone": int(dv["zone"]), "hold": true}
+	for st in role:
+		if st.has("face"):
+			t["face"] = st["face"]
+	return [t]
+
+
 ## Small Talk: a body chats the strongroom minder up through the hatch while the robber works.
 func solve_talk(dv: Dictionary) -> Array:
 	return [{"t": "post", "cell": dv["spot"], "zone": int(dv["zone"]), "hold": true, "face": Vector2(0, 1), "group": "talk"},
@@ -187,36 +222,43 @@ func _assign(tasks: Array) -> Dictionary:
 	var syncs: Array = []
 	for t in tasks:
 		match str(t["t"]):
-			"post", "climb", "press":
+			"post", "climb", "press", "steps":
 				posts.append(t)
 			"rob":
 				rob_steps.append(t)
 			"sync":
 				syncs.append(t)
 	posts.sort_custom(func(a, b): return int(a["zone"]) * 10 + int(a.get("order", 0)) < int(b["zone"]) * 10 + int(b.get("order", 0)))
-	rob_steps.sort_custom(func(a, b): return int(a.get("order", 0)) < int(b.get("order", 0)))
-	var q: Array = []
+	# a same-player pair (twin scanner) stays together in the queue
+	var ordered: Array = []
 	for p in posts:
-		q.append(_body_plan(p))
+		if str(p.get("same", "")) != "" and int(p.get("part", 0)) > 0:
+			continue
+		ordered.append(p)
+		if str(p.get("same", "")) != "":
+			for q2 in posts:
+				if str(q2.get("same", "")) == str(p["same"]) and int(q2.get("part", 0)) > 0:
+					ordered.append(q2)
+	rob_steps.sort_custom(func(a, b): return int(a.get("order", 0)) < int(b.get("order", 0)))
+	var bodies: Array = []
+	for p in ordered:
+		bodies.append({"plan": _body_plan(p), "zone": int(p["zone"]), "group": str(p.get("group", "")) if str(p["t"]) == "press" else "",
+			"same": str(p.get("same", "")), "part": int(p.get("part", 0))})
 	var helpers: Array = []
 	for s in syncs:
 		if crew >= 2:
 			helpers.append(_body_plan(s))
 		else:
-			q.append(_body_plan(s))      # solo: an echo of its own
+			bodies.append({"plan": _body_plan(s), "zone": 99, "group": "", "same": "", "part": 0})   # solo: an echo of its own
 	var loops: Array = []
-	while true:
-		var cap := crew - 1 - helpers.size()
-		if q.size() <= cap:
-			var fin: Array = [_robber_plan(rob_steps)]
-			for p in helpers + q:
-				fin.append(p)
-			loops.append(fin)
+	for F in 15:
+		loops = _fit(bodies, helpers, _robber_plan(rob_steps), F)
+		if not loops.is_empty():
 			break
-		loops.append(q.slice(0, crew))
-		q = q.slice(crew)
-		if loops.size() > 14:
-			break
+	if loops.is_empty():
+		loops = [[_robber_plan(rob_steps)]]
+		for i in 15:
+			loops.push_front([])
 	var groups: Array = []
 	for t in tasks:
 		if t.has("group") and not groups.has(t["group"]):
@@ -224,8 +266,88 @@ func _assign(tasks: Array) -> Dictionary:
 	return {"loops": loops, "groups": groups, "bodies": posts.size() + syncs.size() + 1}
 
 
+## Bodies into loops 0..F (F = the robber's loop), one lane per seat. In order (sorted by
+## zone): each body takes the earliest free lane from the current loop on. A same-player
+## pair takes one lane in two loops (the second later). A press group (relay, twin) opens
+## its gate only in the last loop that holds one of its bodies, so bodies for later zones
+## come no earlier than that loop. [] if they don't fit in F + 1 loops.
+func _fit(bodies: Array, helpers: Array, robber: Array, F: int) -> Array:
+	if crew - 1 - helpers.size() < 0:
+		return []
+	var slots: Array = []
+	for l in F + 1:
+		var row: Array = []
+		row.resize(crew)
+		slots.append(row)
+	slots[F][0] = robber
+	for h in helpers.size():
+		slots[F][crew - 1 - h] = helpers[h]
+	var cursor := 0
+	var group_at := {}        # group -> [zone, last loop]
+	var pair_at := {}         # same-player id -> [loop, lane]
+	for b in bodies:
+		var lo := cursor
+		for gk in group_at:
+			if int(b["zone"]) > int(group_at[gk][0]) and str(b["group"]) != str(gk):
+				lo = maxi(lo, int(group_at[gk][1]))
+		var got := Vector2i(-1, -1)
+		var same := str(b["same"])
+		if same != "" and pair_at.has(same):
+			var lane: int = pair_at[same][1]
+			for l in range(maxi(lo, int(pair_at[same][0]) + 1), F + 1):
+				if slots[l][lane] == null:
+					got = Vector2i(l, lane)
+					break
+		elif same != "":
+			for l in range(lo, F):
+				for k in crew:
+					var lane := crew - 1 - k
+					if slots[l][lane] != null:
+						continue
+					for l2 in range(l + 1, F + 1):
+						if slots[l2][lane] == null:
+							got = Vector2i(l, lane)
+							break
+					if got.x >= 0:
+						break
+				if got.x >= 0:
+					break
+			if got.x >= 0:
+				pair_at[same] = [got.x, got.y]
+		else:
+			for l in range(lo, F + 1):
+				for lane in crew:
+					if slots[l][lane] == null:
+						got = Vector2i(l, lane)
+						break
+				if got.x >= 0:
+					break
+		if got.x < 0:
+			return []
+		slots[got.x][got.y] = b["plan"]
+		if same == "" or int(b["part"]) == 0:
+			cursor = maxi(cursor, got.x)
+		if str(b["group"]) != "":
+			var prev: Array = group_at.get(b["group"], [int(b["zone"]), 0])
+			group_at[b["group"]] = [int(b["zone"]), maxi(int(prev[1]), got.x)]
+	var loops: Array = []
+	for l in F + 1:
+		var row: Array = slots[l]
+		var n := 0
+		for lane in crew:
+			if row[lane] != null:
+				n = lane + 1
+		var plans: Array = []
+		for lane in n:
+			plans.append(row[lane] if row[lane] != null else [])
+		loops.append(plans)
+	return loops
+
+
 func _body_plan(t: Dictionary) -> Array:
 	var c: Vector2i = t["cell"]
+	if str(t["t"]) == "steps":      # a device's own role (Devices.plan_for), as it is
+		return [{"sneak": true}] + (t["steps"] as Array)
 	var p: Array = [{"sneak": true}, {"go": c}]
 	match str(t["t"]):
 		"post":
@@ -310,6 +432,16 @@ func _run(plan: Dictionary) -> Dictionary:
 		return rep
 	for li in loops.size():
 		var final: bool = li == loops.size() - 1
+		if final:
+			# a group timed only by echoes (a twin pair in loops 1 and 2) has all its
+			# arrivals by now: no need to play the final loop before it has its moment
+			var early := false
+			for gname in plan["groups"]:
+				if not sync_t.has(gname) and not _probe_keys.has(gname) and arrivals.has(gname):
+					early = true
+			if early:
+				rep["reason"] = "probe"
+				break
 		if not final and _cache.has(li) and not _has_sync(loops[li]):
 			var c: Dictionary = _cache[li]
 			recordings += c["recs"]
@@ -469,7 +601,7 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 			out["tick"] = tick
 			var where := []
 			for i in lives.size():
-				where.append("%s%s step %d %s" % [SEATS[i], lives[i].cell(), sts[i]["step"], str(sts[i]["plan"][mini(sts[i]["step"], sts[i]["plan"].size() - 1)])])
+				where.append("%s%s step %d %s" % [SEATS[i], lives[i].cell(), sts[i]["step"], _step_str(sts[i])])
 			out["why"] = ", ".join(where)
 			_record(plans.size())
 			return out
@@ -486,7 +618,7 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 		var stuck := []
 		for i in lives.size():
 			if not _finished(sts[i], lives[i]):
-				stuck.append("%s at step %d %s" % [SEATS[i], sts[i]["step"], str(sts[i]["plan"][mini(sts[i]["step"], sts[i]["plan"].size() - 1)])])
+				stuck.append("%s at step %d %s" % [SEATS[i], sts[i]["step"], _step_str(sts[i])])
 		if not stuck.is_empty():
 			out["state"] = "STUCK"
 			out["why"] = ", ".join(stuck)
@@ -494,7 +626,7 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 	else:
 		var where := []
 		for i in lives.size():
-			where.append("%s step %d %s" % [SEATS[i], sts[i]["step"], str(sts[i]["plan"][mini(sts[i]["step"], sts[i]["plan"].size() - 1)])])
+			where.append("%s step %d %s" % [SEATS[i], sts[i]["step"], _step_str(sts[i])])
 		out["why"] = ", ".join(where)
 	return out
 
@@ -607,6 +739,17 @@ func _step(st: Dictionary, a: Actor) -> int:
 			st.erase("w0")
 			st["step"] += 1
 		return idle
+	if s.has("lift"):
+		# stalk the guard from behind and hold E until his keycard is ours (Devices)
+		if a.held != null and String(a.held.get("kind", "")) == "card":
+			st["step"] += 1
+			return _step(st, a)
+		var gd: Dictionary = lv.guards[int(s["lift"])]
+		var behind := Level.cell_of(gd["pos"] - (gd["dir"] as Vector2) * 32.0)
+		if a.cell() != behind or a.position.distance_to(Level.center(behind)) > 6.0:
+			_route(st, a, behind)
+			return _follow(st, a) if st.has("path") else idle
+		return idle | Actor.USE_HELD
 	if s.has("throw"):
 		st["step"] += 1
 		return Actor.encode(0, 0, Actor.yaw_to_q(Vector2(s["throw"]).angle()), false, true, false)
@@ -1080,3 +1223,8 @@ func _along(pts: Array, d: float) -> Vector2:
 	return pts[pts.size() - 1]
 
 
+
+
+func _step_str(st: Dictionary) -> String:
+	var plan: Array = st["plan"]
+	return "idle" if plan.is_empty() else str(plan[mini(int(st["step"]), plan.size() - 1)])

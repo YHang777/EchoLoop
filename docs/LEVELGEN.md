@@ -52,10 +52,21 @@ The generator is pure and cached. It uses its own LCG seeded with `Level.h3(seed
 and retries attempts until the static checks pass.
 
 1. **Layout:** a grid of bands (back rooms, front rooms, a 3-row spine corridor, front, back),
-   with columns of random widths. The lobby and exits sit on the left. The spine runs east
-   through the gates to the vault wing: an ante hall, the strongroom, a security office above it,
-   a store below it, an archive and a dock. Same-zone rooms sometimes merge. Shortcuts link
-   neighbours.
+   with columns of random widths (now and then a narrow closet column or a wide hall column).
+   The lobby and exits sit on the left. The spine runs east through the gates to the vault
+   wing: an ante hall, the strongroom, a security office above it, a store below it, an archive
+   and a dock. On top of that grid, so no two jobs read as the same maze:
+   - **split rooms**: a column's front room becomes a big room and a small one;
+   - **service passages**: a 1-wide corridor beside a front room runs from the spine to the
+     back band (a side route; that back room then has two ways in);
+   - **shifted walls**: the wall between a back room and its front room moves a row up or down
+     per column;
+   - **atriums** (Pro 1, Mastermind 1, Legend 2): a front room and its back room become one
+     tall hall with a centrepiece and a ring of columns;
+   - **ragged outline**: rooms on the building's edge lose a row or two on the outside;
+   - **L-rooms**: a corner block of some rooms goes solid (away from every doorway).
+   Same-zone rooms sometimes merge into halls. Shortcuts link neighbours. Every step keeps the
+   rooms connected and is deterministic from the seed.
 2. **Critical path:** the entrance, then corridor gates in zone order, then the vault device,
    then the escape. Every gate's helper post (plates, dead-man plates, laser plates, a sealed
    control room behind a leg-up vent, keypad clues) is placed in rooms **before** that gate,
@@ -65,8 +76,16 @@ and retries attempts until the static checks pass.
    Every post, spawn and talk spot is kept out of all sight.
 4. **Side loot and shortcuts:** gold, gems and coins, a laser alcove, a crate to carry, a key
    room, and a secret exit (a scratched seam plus a hidden button) out to the dock.
-5. **Dressing:** room templates (pillars, racks, plinths, tables, a counter, a pit). Each one is
-   reverted if it breaks connectivity.
+5. **Dressing:** room templates per purpose, three takes each (counters, cubicle desks,
+   racks along or across, islands of crates or slot machines, a ring of plinths, corner
+   planters, columns, a pit). Each one is reverted if it breaks connectivity. The blocks
+   are walls to the sim; `LevelGen.PROPS` names the furniture per building style and the
+   level carries it as `def["decor"]` (`[x, y, kind, face_x, face_y]`, render-only, not
+   hashed). Heist3D draws each kind from its data table `Heist3D.PROP_PARTS` as one MultiMesh
+   per part (restyle there). Every prop is near full height: it blocks sight, so it reads as
+   cover. A runner carpet with chevrons runs down the spine toward the vault and each gate
+   carries a wing letter (`gen["spine"]`, `gen["gate_x"]`), so the flow reads
+   entry, wings, vault, and back out to the green EXIT.
 6. **Themes:** bank, museum, casino and harbour depot. They have their own names
    ("The Gilded Ace Lounge"), signs and 3D theme. Intel hints are vague ("Something nearby
    keeps them quiet"). Hidden things are never spelled out.
@@ -110,7 +129,15 @@ thread on the host).
 | `cryptex_vault` | Cryptex rings on the vault door: one in the security office, one in the store (a third in the archive at Legend), back 6 / 5.5 / 5 / 4.5 s, sight glass in the antechamber | Pro (vault pick, odds 0.7) | One `press` body per ring in a sync group, like the relay; each bot turns its ring until it shows the seeded notch (`ring` step). Hands = rings. |
 | `scale_floor` | The strongroom's west strip (2 columns, wall to wall) is a floor scale, limit one body | Pro (35 % of jobs) | Robber steps after the grab (`after`): `go` the throw spot, `throw` west out of the vault door, `fetch` the bag. |
 | `mail_chute` | A belt from the strongroom along the spine's bottom row (slots through every wall) to a tray by the exit | Pro (30 %, never with the scale) | Robber drops the bag on the intake, walks out, `fetch`es it from the tray. |
-| `mirror_relay`, `twin_scanner`, `keycard_reader` | Mirror relay, twin palm scanner, keycard pickpocket | not yet (`min_tier` 99) | Not dealt yet. They need a beam-line layout, a same-player loop schedule and guard stalking in the solver. |
+| `twin_scanner` | Twin palm scanner: 2 panels in rooms before the gate, 9+ tiles apart, window 0.9 / 0.75 / 0.6 s, latches a spine door | Pro | `Devices.plan_for` roles with `same_player`: the solver's `_fit` puts both bodies in ONE seat's lane in two different loops; T comes from the second pass. Bodies for later zones go no earlier than the loop that completes the pair. |
+| `keycard_reader` | Keycard pickpocket: a guard posted at a bank of screens in a room before the gate (his back to the room, smart from Mastermind), reader in the spine wall by the gate; the swipe latches the door for the loop. Card valid 22 / 18 / 15 s, lift 0.6 / 0.8 / 1.0 s | Pro | `plan_for` reader role: `lift` (the bot walks to the cell behind him and holds E until the card is in hand), `go` the reader, `use`. One body, early; its echo repeats the lift every loop. |
+| `mirror_relay` | Mirror relay: emitter in a side wall, beam along a doorless wall of a side room, spring mirror that turns it into a receiver in that wall; the receiver opens the gate. Nobody else works in that room | Mastermind | `plan_for` mirror role: hold E at the generator's off-beam stand cell (`"stands"`), facing the mirror, for the whole loop. |
+| `radio_lure` | Radio within 3.5-6.5 tiles of a smart patrol's line, away from every other button | Mastermind (aid, odds 0.5 / 0.8) | Optional: the bots don't need it (like the tape loop). |
+
+
+Dealing: the last four use the registry's per-tier `"odds"` list (`[casing, pro, mastermind,
+legend]`) via `_offer`, so no tier table edits are needed to tune them. Aids with `"odds"`
+and a `"place"` hook are placed after the guards (`_place_threats`).
 
 ## Integration contract for new co-op devices (docs/DEVICES.md)
 
@@ -121,7 +148,7 @@ LevelGen.register("pulley_gate", {
 	"role": "gate",            # gate | vault | threat | loot | aid | shortcut
 	"min_tier": 1,             # first difficulty that may deal it
 	"weight": 2.0,             # difficulty weight (metrics)
-	"odds": 0.8,               # pick weight next to the tier's own kinds
+	"odds": 0.8,               # pick weight next to the tier's own kinds (or per tier: [0, 0.5, 0.6, 0.7])
 	"hands": 2,                # sustained hands it needs: int, "var" (scales with crew), "crew"
 	"needs": ["post_room"],    # placement constraints the generator must offer
 	"place": ["res://scripts/devices/pulley.gd", "place"],   # static func place(gen: LevelGen, ctx: Dictionary) -> Dictionary
