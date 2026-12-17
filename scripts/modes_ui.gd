@@ -1,0 +1,511 @@
+extends Node
+## The hideout's JOBS tab (docs/MODES.md): the four game modes as cards, and under the
+## selected one its details: contract modifiers to stack, the Daily Job / Weekly Heist with
+## the local best-score board and share code, or the Crime Spree (sealed contracts, the
+## bag, boons and hires, cash out). Drawn onto the hideout Control with the Ui design system.
+## Only the host (or solo) starts jobs and changes the crew's choices; clients see it all.
+
+const W := 1152.0
+const TOP := 132.0
+const BOTTOM := 598.0
+
+var ui                               # hideout_ui.gd (Control)
+var row := 0                         # 0 = the mode cards, 1+ = the detail rows
+var col := [0, 0, 0, 0, 0]
+var focus_mode := 0                  # which mode card is open
+var _hits: Array = []                # [Rect2, row, col]
+
+
+func _modes() -> Modes:
+	return ui.prog.game.modes
+
+
+# ---------------------------------------------------------------- layout model
+
+## Detail rows of the open mode: arrays of entries {"kind", ...}.
+func rows() -> Array:
+	var out: Array = [[]]
+	for m in Modes.MODE_COUNT:
+		out[0].append({"kind": "mode", "m": m})
+	var md := _modes()
+	match focus_mode:
+		Modes.STANDARD:
+			var a: Array = []
+			var b: Array = []
+			for i in Modes.MUTATORS.size():
+				(a if i < 4 else b).append({"kind": "mod", "bit": Modes.MUTATORS[i]["bit"]})
+			out.append(a)
+			out.append(b)
+			out.append([{"kind": "contracts"}])
+		Modes.DAILY, Modes.WEEKLY:
+			out.append([{"kind": "play", "m": focus_mode}])
+		Modes.SPREE:
+			if not md.spree_active():
+				out.append([{"kind": "new_spree"}])
+			else:
+				var os: Array = []
+				for o in md.offers():
+					os.append({"kind": "offer", "i": o["i"]})
+				out.append(os)
+				var bs: Array = []
+				for b2 in Modes.BOONS:
+					bs.append({"kind": "boon", "bit": b2["bit"]})
+				out.append(bs)
+				out.append([{"kind": "play", "m": Modes.SPREE}, {"kind": "cash_out"}])
+	return out
+
+
+func current() -> Dictionary:
+	var rs := rows()
+	row = clampi(row, 0, rs.size() - 1)
+	var r: Array = rs[row]
+	col[row] = clampi(col[row], 0, r.size() - 1)
+	return r[col[row]]
+
+
+# ---------------------------------------------------------------- input
+
+## Returns true if the event was used (tab keys, Esc and settings fall through to the hideout).
+func handle(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion:
+		for h in _hits:
+			if (h[0] as Rect2).has_point(ui._to_local(event.position)):
+				_focus(h[1], h[2])
+		return true
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var p: Vector2 = ui._to_local(event.position)
+		for h in _hits:
+			if (h[0] as Rect2).has_point(p):
+				_focus(h[1], h[2])
+				activate(current())
+				return true
+		return false
+	var k := -1
+	if event is InputEventKey and event.pressed:
+		k = event.physical_keycode
+	elif event is InputEventJoypadButton and event.pressed:
+		k = {JOY_BUTTON_DPAD_UP: KEY_W, JOY_BUTTON_DPAD_DOWN: KEY_S, JOY_BUTTON_DPAD_LEFT: KEY_A, JOY_BUTTON_DPAD_RIGHT: KEY_D,
+			JOY_BUTTON_A: KEY_ENTER}.get(event.button_index, -1)
+	var rs := rows()
+	match k:
+		KEY_W, KEY_UP:
+			_focus(maxi(row - 1, 0), -1)
+		KEY_S, KEY_DOWN:
+			_focus(mini(row + 1, rs.size() - 1), -1)
+		KEY_A, KEY_LEFT:
+			_focus(row, posmod(col[row] - 1, (rs[row] as Array).size()))
+		KEY_D, KEY_RIGHT:
+			_focus(row, posmod(col[row] + 1, (rs[row] as Array).size()))
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			activate(current())
+		_:
+			return false
+	if k in [KEY_W, KEY_S, KEY_A, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+		ui.prog.game._play_ui("lever", -14.0, 1.6)
+	return true
+
+
+func _focus(r: int, c: int) -> void:
+	row = r
+	if c >= 0:
+		col[r] = c
+	if row == 0:
+		var m: int = clampi(col[0], 0, Modes.MODE_COUNT - 1)
+		if m != focus_mode:
+			focus_mode = m
+			for i in range(1, col.size()):
+				col[i] = 0
+
+
+func enter_label() -> String:
+	var e := current()
+	match e["kind"]:
+		"mode": return "open"
+		"mod": return "add / remove"
+		"contracts": return "pick a difficulty"
+		"play": return "play"
+		"new_spree": return "start a spree"
+		"offer": return "choose this job"
+		"boon": return "buy"
+		"cash_out": return "cash out"
+	return "select"
+
+
+func activate(e: Dictionary) -> void:
+	var md := _modes()
+	var g = ui.prog.game
+	match e["kind"]:
+		"mode":
+			_focus(1, 0)
+		"mod":
+			if not ui._boss_or_toast():
+				return
+			md.toggle_std_mod(int(e["bit"]))
+			var m := Modes.mutator(int(e["bit"]))
+			ui.toast(("%s on  (+%d%%)" % [m["name"], m["bonus"]]) if md.std_mods & int(e["bit"]) else "%s off" % m["name"])
+			_announce_lobby(Modes.STANDARD)
+		"contracts":
+			ui._set_tab(ui.T_CONTRACTS)
+		"play":
+			var why := md.start(int(e["m"]))
+			if why != "":
+				ui.toast(why, true)
+				return
+			ui.close()
+		"new_spree":
+			if not ui._boss_or_toast():
+				return
+			md.new_spree()
+			ui.toast("The fence fronts you %s. Pick your first job." % Progression.money(Modes.SPREE_STAKE))
+			_focus(1, 0)
+			_announce_lobby(Modes.SPREE)
+		"offer":
+			if not ui._boss_or_toast():
+				return
+			if g.prog.loadout_locked() and Modes.mode_of(md.code) == Modes.SPREE:
+				ui.toast("Finish (or walk away from) the job in progress first.", true)
+				return
+			md.pick_offer(int(e["i"]))
+			ui.toast("%s job chosen. ENTER on PLAY to go." % String(md.current_offer().get("name", "")).capitalize())
+			_announce_lobby(Modes.SPREE)
+			_focus(3, 0)
+		"boon":
+			if not ui._boss_or_toast():
+				return
+			var why := md.boon_reason(int(e["bit"]))
+			if why != "":
+				ui.toast(why + ".", true)
+				return
+			md.buy_boon(int(e["bit"]))
+			ui.toast("%s  (-%s from the bag)" % [Modes.boon(int(e["bit"]))["name"], Progression.money(int(Modes.boon(int(e["bit"]))["price"]))])
+		"cash_out":
+			if not ui._boss_or_toast():
+				return
+			if g.prog.loadout_locked():
+				ui.toast("Finish (or walk away from) the job in progress first.", true)
+				return
+			g.ask_confirm("CASH OUT THE SPREE?", "You keep %s of the bag (%s) and the spree ends." % [
+				"half", Progression.money(roundi(int(md.spree.get("bag", 0)) * Modes.SPREE_CASH_OUT) if int(md.spree.get("stage", 0)) > 0 else 0)],
+				"cash out", func() -> void:
+					var paid := md.cash_out()
+					ui.toast("Cashed out: +%s to the Crew Fund." % Progression.money(paid)))
+
+
+## In the online lobby the crew sees the host's choice of mode at once.
+func _announce_lobby(m: int) -> void:
+	var g = ui.prog.game
+	if g.net.active and g.net.is_host and g.state_name() == "LOBBY":
+		_modes().announce(m)
+
+
+# ---------------------------------------------------------------- drawing
+
+func draw() -> void:
+	_hits.clear()
+	var md := _modes()
+	current()
+	var n := Modes.MODE_COUNT
+	var gap := 14.0
+	var cw := (W - 64 - gap * (n - 1)) / n
+	for m in n:
+		var r := Rect2(32 + m * (cw + gap), TOP + 6, cw, 150)
+		_hits.append([r, 0, m])
+		_mode_card(r, m, row == 0 and col[0] == m, focus_mode == m)
+	var dr := Rect2(32, TOP + 170, W - 64, BOTTOM - TOP - 172)
+	match focus_mode:
+		Modes.STANDARD: _draw_contract(dr)
+		Modes.DAILY, Modes.WEEKLY: _draw_daily(dr, focus_mode)
+		Modes.SPREE: _draw_spree(dr)
+
+
+func _mode_card(r: Rect2, m: int, on: bool, open: bool) -> void:
+	var info: Dictionary = Modes.MODE_INFO[m]
+	var acc: Color = info["col"]
+	var md := _modes()
+	var lr: Rect2 = ui.card(r, on, acc, ["jobs_mode", m], false, open)
+	var x := lr.position.x + 18
+	var y := lr.position.y + 26
+	Ui.eyebrow(ui, Vector2(x, y), String(info["tag"]).to_upper(), Color(acc, 0.9))
+	if Modes.mode_of(md.code) == m and ui.prog.game.state_name() not in ["TITLE", "LOBBY"]:
+		Ui.badge(ui, Vector2(lr.end.x - 46, y - 4), "PLAYING", acc)
+	Ui.display(ui, Vector2(x, y + 32), String(info["name"]), 24, Gfx.TEXT if on or open else Color(Gfx.TEXT, 0.8))
+	var line := ""
+	var sub := ""
+	var day := md.today()
+	match m:
+		Modes.STANDARD:
+			var nm := Modes.mod_list(md.std_mods).size()
+			line = ("%d modifier%s  ·  +%d%% payout" % [nm, "" if nm == 1 else "s", Modes.mod_bonus(md.std_mods)]) if nm > 0 else "No modifiers yet"
+			sub = "Any difficulty, your rules."
+		Modes.DAILY:
+			line = "%s  ·  %s" % [LevelGen.tier_info(Modes.daily_tier(day))["name"], Modes.mod_names(Modes.daily_mods(day))]
+			var best := md.best_for(Modes.DAILY)
+			sub = ("Best today: %d" % int(best["score"])) if not best.is_empty() else "Not played today"
+		Modes.WEEKLY:
+			line = "MASTERMIND  ·  %s" % Modes.mod_names(Modes.weekly_mods(Modes.week_of(day)))
+			var best := md.best_for(Modes.WEEKLY)
+			sub = ("Best this week: %d" % int(best["score"])) if not best.is_empty() else "Not cracked this week"
+		Modes.SPREE:
+			if md.spree_active():
+				line = "Job %d of %d  ·  bag %s" % [int(md.spree["stage"]) + 1, Modes.SPREE_LEN, Progression.money(int(md.spree["bag"]))]
+				sub = "Spree Heat %d" % int(md.spree["heat"])
+			else:
+				line = "Four jobs to the Big Score"
+				sub = ("Sprees finished: %d" % int(md.counters.get("sprees", 0)))
+	var lfs := 11
+	while lfs > 8 and Gfx.text_w(Gfx.bold(), line, lfs) > lr.size.x - 36:
+		lfs -= 1
+	ui.draw_string(Gfx.bold(), Vector2(x, y + 62), line, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Gfx.TEXT)
+	ui.draw_multiline_string(Gfx.font(), Vector2(x, y + 82), String(info["blurb"]), HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 11, 3,
+		Color(Gfx.TEXT_DIM, 0.95))
+	ui.draw_string(Gfx.font(), Vector2(x, lr.end.y - 12), sub, HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 10, Color(acc, 0.85))
+
+
+## A modifier tile: icon disc, name, bonus, on/off.
+func _mod_tile(r: Rect2, m: Dictionary, on_sel: bool, active: bool, locked := false) -> void:
+	var acc := Gfx.GOLD if active else Color(0.6, 0.65, 0.75)
+	var lr: Rect2 = ui.card(r, on_sel, acc, ["jobs_mod", m["bit"]], not active)
+	var c := lr.position + Vector2(26, lr.size.y / 2.0)
+	draw_mod_icon(ui, c, m, 13.0, active)
+	var fs := 13
+	while fs > 9 and Gfx.text_w(Gfx.heading(), String(m["name"]), fs) > lr.size.x - 80:
+		fs -= 1
+	ui.draw_string(Gfx.heading(), lr.position + Vector2(48, 25), String(m["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+		Gfx.TEXT if active else Color(Gfx.TEXT, 0.7))
+	ui.draw_string(Gfx.font(), lr.position + Vector2(48, 42), "+%d%% payout" % m["bonus"], HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+		Color(Gfx.GOLD, 0.9 if active else 0.5))
+	if active:
+		Ui.check(ui, Vector2(lr.end.x - 20, lr.position.y + 20), 6, Gfx.GOOD, 2.0)
+	elif locked:
+		Ui.lock(ui, Vector2(lr.end.x - 20, lr.position.y + 20), 6, Color(Gfx.TEXT_DIM, 0.6))
+
+
+## The round modifier glyph (also used by the HUD).
+static func draw_mod_icon(ci: CanvasItem, c: Vector2, m: Dictionary, r: float, active := true) -> void:
+	var col := Gfx.GOLD if active else Color(Gfx.TEXT_DIM, 0.7)
+	ci.draw_circle(c, r, Color(col, 0.16))
+	ci.draw_arc(c, r, 0, TAU, 24, Color(col, 0.8), 1.5, true)
+	Gfx.text_c(ci, Gfx.display(), c + Vector2(0, 0.5), String(m["icon"]), int(r * 1.25), col)
+
+
+func _draw_contract(dr: Rect2) -> void:
+	var md := _modes()
+	ui._panel(dr, "CONTRACT MODIFIERS", "stack them on any contract for a bigger payout  ·  the crew sees them on the briefing")
+	var gx := dr.position.x + 18
+	var gy := dr.position.y + 44
+	var tw := (dr.size.x - 36 - 340) / 4.0 - 8.0
+	for i in Modes.MUTATORS.size():
+		var m: Dictionary = Modes.MUTATORS[i]
+		var rr := 1 + i / 4
+		var cc := i % 4
+		var r := Rect2(gx + cc * (tw + 10), gy + (rr - 1) * 66, tw, 56)
+		_hits.append([r, rr, cc])
+		_mod_tile(r, m, row == rr and col[rr] == cc, md.std_mods & int(m["bit"]) != 0)
+	# focused modifier + total
+	var side := Rect2(dr.end.x - 318, dr.position.y + 40, 300, dr.size.y - 56)
+	var e := current()
+	var y := side.position.y + 8
+	if e["kind"] == "mod":
+		var m := Modes.mutator(int(e["bit"]))
+		Ui.eyebrow(ui, Vector2(side.position.x, y + 4), "MODIFIER", Color(Gfx.GOLD, 0.85))
+		Ui.display(ui, Vector2(side.position.x, y + 32), String(m["name"]), 20, Gfx.TEXT)
+		ui.draw_multiline_string(Gfx.font(), Vector2(side.position.x, y + 54), String(m["desc"]), HORIZONTAL_ALIGNMENT_LEFT,
+			side.size.x, 12, 4, Gfx.TEXT_DIM)
+	else:
+		ui.draw_multiline_string(Gfx.font(), Vector2(side.position.x, y + 16),
+			"Modifiers stack. Every one adds to the payout of a plain contract. Pick the difficulty in CONTRACTS (or on the title / lobby).",
+			HORIZONTAL_ALIGNMENT_LEFT, side.size.x, 12, 5, Gfx.TEXT_DIM)
+	var tot := Modes.mod_bonus(md.std_mods)
+	Ui.eyebrow(ui, Vector2(side.position.x, side.end.y - 30), "PAYOUT BONUS")
+	Ui.display(ui, Vector2(side.position.x + 110, side.end.y - 22), "+%d%%" % tot, 26, Gfx.GOLD if tot > 0 else Gfx.TEXT_DIM)
+	var br := Rect2(gx, gy + 2 * 66 + 4, 260, 34)
+	_hits.append([br, 3, 0])
+	var lr: Rect2 = ui.card(br, row == 3, Gfx.GOLD, "jobs_contracts")
+	Gfx.text_c(ui, Gfx.bold(), lr.get_center(), "PICK A DIFFICULTY  >", 12, Gfx.TEXT)
+
+
+func _draw_daily(dr: Rect2, m: int) -> void:
+	var md := _modes()
+	var day := md.today()
+	var weekly := m == Modes.WEEKLY
+	var acc: Color = Modes.MODE_INFO[m]["col"]
+	var t := 2 if weekly else Modes.daily_tier(day)
+	var mods := Modes.weekly_mods(Modes.week_of(day)) if weekly else Modes.daily_mods(day)
+	var lw := 520.0
+	var left := Rect2(dr.position, Vector2(lw, dr.size.y))
+	ui._panel(left, "THIS WEEK'S HEIST" if weekly else "TODAY'S JOB", ("week %d" % Modes.week_of(day)) if weekly else Modes.date_text(day) + " (UTC)")
+	var x := left.position.x + 18
+	var y := left.position.y + 60
+	Ui.tier_emblem(ui, Vector2(x + 12, y - 8), t, 10, LevelGen.tier_color(t))
+	Ui.display(ui, Vector2(x + 34, y), "%s JOB" % LevelGen.tier_info(t)["name"], 22, LevelGen.tier_color(t))
+	var sd := Modes.weekly_seed(Modes.week_of(day)) if weekly else Modes.daily_seed(day)
+	ui.draw_string(Gfx.font(), Vector2(x + 34, y + 20), "Somewhere like %s. Same job for every crew %s." % [
+		Modes.STYLE_WORDS.get(Modes.style_hint(t, sd), "a bank"), "this week" if weekly else "today"], HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 11, Gfx.TEXT_DIM)
+	y += 44
+	for mm in Modes.mod_list(mods):
+		draw_mod_icon(ui, Vector2(x + 12, y + 8), mm, 11.0)
+		ui.draw_string(Gfx.bold(), Vector2(x + 34, y + 6), "%s  +%d%%" % [mm["name"], mm["bonus"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
+		ui.draw_string(Gfx.font(), Vector2(x + 34, y + 22), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 11, Gfx.TEXT_DIM)
+		y += 40
+	y += 4
+	Ui.eyebrow(ui, Vector2(x, y + 6), "SHARE CODE")
+	ui.draw_string(Gfx.bold(), Vector2(x + 90, y + 7), Modes.share_code(m, day), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, acc)
+	ui.draw_string(Gfx.font(), Vector2(x, y + 26), "First clear %s: +%s and +%d rep." % ["this week" if weekly else "today",
+		Progression.money(Modes.WEEKLY_CASH if weekly else Modes.DAILY_CASH), Modes.WEEKLY_REP if weekly else Modes.DAILY_REP],
+		HORIZONTAL_ALIGNMENT_LEFT, lw - 40, 11, Color(Gfx.GOOD, 0.9))
+	var pr := Rect2(left.end.x - 168, left.end.y - 50, 150, 36)
+	_hits.append([pr, 1, 0])
+	var lr: Rect2 = ui.card(pr, row == 1, acc, ["jobs_play", m])
+	Gfx.text_c(ui, Gfx.heading(), lr.get_center(), "PLAY  >", 15, Gfx.TEXT)
+	# the board
+	var right := Rect2(left.end.x + 16, dr.position.y, dr.size.x - lw - 16, dr.size.y)
+	ui._panel(right, "YOUR BEST RUNS", "this PC  ·  score = loops, time, loot and stealth")
+	var runs := md.board_for(m)
+	var hx := right.position.x + 18
+	var hy := right.position.y + 52
+	var cols := [["#", 0], ["SCORE", 26], ["TIME", 120], ["LOOPS", 190], ["LOOT", 250], ["STEALTH", 340], ["CREW", 420]]
+	for c in cols:
+		Ui.eyebrow(ui, Vector2(hx + c[1], hy), c[0])
+	hy += 10
+	if runs.is_empty():
+		ui.draw_string(Gfx.font(), Vector2(hx, hy + 34), "No runs yet. Your first clear sets the bar.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+			Color(Gfx.TEXT_DIM, 0.85))
+	for i in runs.size():
+		var rn: Dictionary = runs[i]
+		var ry := hy + 14 + i * 32
+		if i == 0:
+			Ui.row_select(ui, Rect2(hx - 8, ry - 4, right.size.x - 20, 28), 0.7, acc)
+		var vals := ["%d" % (i + 1), "%d" % rn["score"], ui.prog.game.fmt_time(int(rn["ticks"])), "%d" % rn["loops"],
+			Progression.money(int(rn["loot"])), String(rn["stealth"]), "%d" % rn["crew"]]
+		for j in cols.size():
+			var f := Gfx.heading() if j == 1 else Gfx.bold()
+			ui.draw_string(f, Vector2(hx + cols[j][1], ry + 15), vals[j], HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if j == 1 else 12,
+				Gfx.GOLD if j == 1 else (_stealth_col(vals[j]) if j == 5 else Gfx.TEXT))
+
+
+static func _stealth_col(s: String) -> Color:
+	return {"S": Gfx.GOOD, "A": Color(0.6, 0.85, 1.0), "B": Gfx.GOLD}.get(s, Gfx.DANGER)
+
+
+func _draw_spree(dr: Rect2) -> void:
+	var md := _modes()
+	var acc: Color = Modes.MODE_INFO[Modes.SPREE]["col"]
+	if not md.spree_active():
+		ui._panel(dr, "CRIME SPREE", "a run of four jobs")
+		var x := dr.position.x + 18
+		var y := dr.position.y + 58
+		var lines := ["Four sealed jobs in a row, each harder than the last, ending in THE BIG SCORE.",
+			"Between jobs pick the next of 2-3 sealed contracts (theme and modifiers hinted), buy one-shot boons, hire specialists.",
+			"Every job pays as usual, and half of it also goes into the spree bag. Finish the Big Score and the bag pays out double.",
+			"Spree Heat rises with every cuff: at 2 the patrols double, at 3 the lights go out. A bust ends the spree and the bag is gone."]
+		for l in lines:
+			ui.draw_circle(Vector2(x + 4, y - 4), 2.2, acc)
+			ui.draw_string(Gfx.font(), Vector2(x + 16, y), l, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 60, 13, Gfx.TEXT)
+			y += 30
+		var last: String = md.spree.get("result", "")
+		if last != "":
+			var paid := int(md.spree.get("paid", 0))
+			ui.draw_string(Gfx.bold(), Vector2(x, y + 10), "Last spree: %s%s" % [{"won": "pulled off the Big Score", "busted": "busted",
+				"cashed": "cashed out"}.get(last, last), ("  ·  paid %s" % Progression.money(paid)) if paid > 0 else ""],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOOD if last == "won" else Gfx.TEXT_DIM)
+		var pr := Rect2(dr.end.x - 236, dr.end.y - 54, 218, 38)
+		_hits.append([pr, 1, 0])
+		var lr: Rect2 = ui.card(pr, row == 1, acc, "jobs_newspree")
+		Gfx.text_c(ui, Gfx.heading(), lr.get_center(), "START A SPREE  >", 15, Gfx.TEXT)
+		return
+	# progress strip
+	var st := int(md.spree["stage"])
+	var sx := dr.position.x
+	var head := Rect2(sx, dr.position.y, dr.size.x, 34)
+	Ui.panel(ui, head, 1, 1.0, Color(acc, 0.8), Ui.R_MD, false)
+	for i in Modes.SPREE_LEN:
+		var c := Vector2(sx + 30 + i * 34, head.get_center().y)
+		var done := i < st
+		ui.draw_circle(c, 9, Color(acc, 0.9) if done else (Color(acc, 0.3) if i == st else Color(1, 1, 1, 0.08)))
+		if done:
+			Ui.check(ui, c, 4, Ui.INK_0, 2.0)
+		else:
+			Gfx.text_c(ui, Gfx.bold(), c, str(i + 1), 10, Gfx.TEXT)
+	ui.draw_string(Gfx.heading(), Vector2(sx + 176, head.position.y + 23), ("JOB %d OF %d" % [st + 1, Modes.SPREE_LEN]) if st < Modes.SPREE_LEN - 1 else "THE BIG SCORE",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
+	var x := head.end.x - 18.0
+	for pair in [["BAG", Progression.money(int(md.spree["bag"])), Gfx.GOLD], ["SPREE HEAT", "", Gfx.DANGER]]:
+		if pair[0] == "SPREE HEAT":
+			var hx := x - 60
+			Ui.eyebrow(ui, Vector2(hx - 74, head.position.y + 21), "SPREE HEAT")
+			for k in 3:
+				Ui.rrect(ui, Rect2(hx + k * 18, head.position.y + 12, 14, 10), Gfx.GOLD.lerp(Gfx.DANGER, k / 2.0) if k < int(md.spree["heat"]) else Color(1, 1, 1, 0.09), 2)
+			x = hx - 96
+		else:
+			var w := Gfx.text_w(Gfx.heading(), pair[1], 16)
+			ui.draw_string(Gfx.heading(), Vector2(x - w, head.position.y + 24), pair[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, pair[2])
+			Ui.eyebrow(ui, Vector2(x - w - 36, head.position.y + 21), pair[0])
+			x -= w + 60
+	# sealed contracts
+	var os := md.offers()
+	var oy := head.end.y + 10
+	var n := os.size()
+	var ow := (dr.size.x - 330 - 10 * (n - 1)) / n
+	var pick := int(md.spree.get("pick", -1))
+	for i in n:
+		var o: Dictionary = os[i]
+		var r := Rect2(dr.position.x + i * (ow + 10), oy, ow, 150)
+		_hits.append([r, 1, i])
+		var tc := LevelGen.tier_color(int(o["tier"]))
+		var lr: Rect2 = ui.card(r, row == 1 and col[1] == i, tc, ["jobs_offer", i], false, pick == i)
+		var px := lr.position.x + 16
+		Ui.eyebrow(ui, Vector2(px, lr.position.y + 22), "SEALED  ·  %s" % o["name"], Color(tc, 0.9))
+		if pick == i:
+			Ui.badge(ui, Vector2(lr.end.x - 44, lr.position.y + 18), "CHOSEN", Gfx.GOOD)
+		Ui.tier_emblem(ui, Vector2(px + 10, lr.position.y + 44), int(o["tier"]), 8, tc)
+		Ui.display(ui, Vector2(px + 28, lr.position.y + 52), "%s" % LevelGen.tier_info(int(o["tier"]))["name"], 20, Gfx.TEXT)
+		ui.draw_string(Gfx.font(), Vector2(px, lr.position.y + 74), "Word is it's %s." % Modes.STYLE_WORDS.get(o["style"], "a bank"),
+			HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 32, 11, Gfx.TEXT_DIM)
+		var iy := lr.position.y + 96
+		var ix := px
+		if Modes.mod_list(int(o["mods"])).is_empty():
+			ui.draw_string(Gfx.font(), Vector2(px, iy + 4), "no modifiers", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8))
+		for mm in Modes.mod_list(int(o["mods"])):
+			draw_mod_icon(ui, Vector2(ix + 10, iy), mm, 9.0)
+			ui.draw_string(Gfx.bold(), Vector2(ix + 24, iy + 4), String(mm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT)
+			ix += 34 + Gfx.text_w(Gfx.bold(), String(mm["name"]), 10)
+		ui.draw_string(Gfx.heading(), Vector2(px, lr.end.y - 14), "×%.1f payout" % float(o["mult"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOLD)
+	# boons + hires
+	var br := Rect2(dr.end.x - 320, oy, 320, dr.end.y - oy)
+	ui._panel(br, "THE FIXER", "paid from the bag")
+	for i in Modes.BOONS.size():
+		var b: Dictionary = Modes.BOONS[i]
+		var rr := Rect2(br.position.x + 10, br.position.y + 38 + i * 30, br.size.x - 20, 27)
+		_hits.append([rr, 2, i])
+		var on: bool = row == 2 and col[2] == i
+		Ui.row_select(ui, rr, Ui.glide(["jobs_boon", i], 1.0 if on else 0.0, 18.0), acc)
+		var why := md.boon_reason(int(b["bit"]))
+		var owned := why in ["Bought", "Hired"]
+		ui.draw_string(Gfx.bold(), rr.position + Vector2(12, 18), String(b["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+			Gfx.GOOD if owned else Gfx.TEXT)
+		var ps := why.to_upper() if owned else Progression.money(int(b["price"]))
+		var pc := Gfx.GOOD if owned else (Gfx.TEXT if why == "" else Color(Gfx.DANGER, 0.8))
+		ui.draw_string(Gfx.bold(), Vector2(rr.end.x - 8 - Gfx.text_w(Gfx.bold(), ps, 11), rr.position.y + 18), ps, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, pc)
+	var e := current()
+	var ty := br.end.y - 18
+	if e["kind"] == "boon":
+		ui.draw_multiline_string(Gfx.font(), Vector2(br.position.x + 18, ty - 14), String(Modes.boon(int(e["bit"]))["desc"]),
+			HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 36, 11, 2, Gfx.TEXT_DIM)
+	# play / cash out
+	var py := oy + 160
+	var play := Rect2(dr.position.x, py, 220, 40)
+	_hits.append([play, 3, 0])
+	var lp: Rect2 = ui.card(play, row == 3 and col[3] == 0, acc, "jobs_spree_play", pick < 0)
+	Gfx.text_c(ui, Gfx.heading(), lp.get_center(), "PLAY THE JOB  >" if pick >= 0 else "CHOOSE A JOB FIRST", 14,
+		Gfx.TEXT if pick >= 0 else Gfx.TEXT_DIM)
+	var co := Rect2(dr.position.x + 232, py, 180, 40)
+	_hits.append([co, 3, 1])
+	var lc: Rect2 = ui.card(co, row == 3 and col[3] == 1, Gfx.GOLD, "jobs_cashout")
+	Gfx.text_c(ui, Gfx.bold(), lc.get_center(), "CASH OUT (½ BAG)", 12, Gfx.TEXT)
+	var log: Array = md.spree.get("log", [])
+	var lx := dr.position.x + 430
+	for i in log.size():
+		var le: Dictionary = log[i]
+		ui.draw_string(Gfx.font(), Vector2(lx, py + 14 + i * 16), "%d. %s  %s" % [i + 1, String(le["name"]).get_slice(". ", 1) if "." in String(le["name"]) else le["name"],
+			("+" + Progression.money(int(le["net"]))) if le["result"] == "won" else String(le["result"]).to_upper()],
+			HORIZONTAL_ALIGNMENT_LEFT, br.position.x - lx - 20, 11, Gfx.TEXT_DIM)

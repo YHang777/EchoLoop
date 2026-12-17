@@ -26,7 +26,7 @@ var _title_since := -1.0
 var _last_title_draw := -10.0
 var _modal_at := {}            # modal name -> when it opened (pause, confirm: their entrance motion)
 var _blur: ColorRect           # the blurred backdrop behind modals (render only)
-const TITLE_ITEMS := [["SOLO", "Team up with your own echoes"], ["HIDEOUT", "Contracts, intel, crew perks and your wardrobe"],
+const TITLE_ITEMS := [["SOLO", "Team up with your own echoes"], ["JOBS & HIDEOUT", "Daily Job, Weekly Heist, Crime Spree"],
 	["HOST ONLINE", "Start a game and invite a friend"], ["JOIN ONLINE", "Join a friend's game by IP"],
 	["SETTINGS", "Graphics, audio, controls and accessibility"], ["STORY", "Replay the intro: how the crew began"],
 	["QUIT", "Close the game"]]
@@ -151,6 +151,7 @@ func _draw_slow(t: float) -> void:
 			if v.active and v.actor:
 				_draw_view_overlay_slow(v, t)
 	_draw_top_bar(t)
+	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
 	_draw_timeline(t)
 	if st != "BRIEFING" and game.get("tablet_up") != true:
 		_draw_feed(t)     # (hidden under the planning tablet)
@@ -159,10 +160,12 @@ func _draw_slow(t: float) -> void:
 	match st:
 		"BRIEFING":
 			_draw_briefing(t)
+			ModesHud.draw_briefing(ci, game, t)
 		"FAILED":
 			_draw_failed(t)
 		"WON":
 			_draw_won(t)
+			ModesHud.draw_won(ci, game, t, _card_rect(t, 260))
 		"OUT_OF_TURNS":
 			_draw_card(t, "OUT OF LOOPS", Gfx.DANGER, "The heist took too many loops.\nUndo a loop and try a tighter plan.",
 				[["BACKSPACE", "undo last loop"], ["R", "restart heist"], ["ESC", "menu"]])
@@ -1055,7 +1058,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		Ui.chevron(ci, Vector2(cx + tw / 2.0 + 20, hy - 5), 1.0, Gfx.GOLD)
 	if game.lobby_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
-	var keys: Array = [["A / D", "difficulty"], ["ENTER", "start"], ["ESC", "close lobby"]] if net.is_host \
+	ModesHud.draw_lobby_mode(ci, game, Vector2(r.get_center().x, r.end.y + 30))
+	var keys: Array = [["W / S", "mode"], ["A / D", "difficulty"], ["H", "job board"], ["ENTER", "start"], ["ESC", "close"]] if net.is_host \
 		else [["ENTER", "ready"], ["ESC", "leave"]]
 	Ui.footer(ci, Rect2(r.position.x, r.end.y - 40, r.size.x, 40), keys)
 
@@ -1233,6 +1237,8 @@ func _draw_failed(t: float) -> void:
 
 ## The retry card's keys: undo only when there is a previous loop to undo.
 func _retry_keys() -> Array:
+	if game.spotted_actor == null and game.modes.bust_is_final():
+		return [["ENTER", "the spree is over"], ["ESC", "menu"]]
 	if game.loop_no > 1:
 		return [["ENTER", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]]
 	return [["ENTER", "retry loop"], ["ESC", "menu"]]
@@ -1260,7 +1266,7 @@ func _draw_won(t: float) -> void:
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 182),
 		"Escaped in loop %d  ·  par %d" % [game.loop_no, game.par()], 13, Color(Gfx.TEXT_DIM.lightened(0.15), a))
 	var keys: Array = [["R", "replay heist"], ["ESC", "menu"]]
-	keys.push_front(["ENTER", "next job" if LevelGen.is_dealt(game.next_job()) else "next heist"])
+	keys.push_front(["ENTER", "job board" if game.modes.mode() != Modes.STANDARD else ("next job" if LevelGen.is_dealt(game.next_job()) else "next heist")])
 	Ui.footer(ci, Rect2(r.position.x, r.end.y - 44, r.size.x, 44), keys, a)
 
 

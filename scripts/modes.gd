@@ -131,6 +131,7 @@ var mastery := {}                 # "job" -> challenge bits (saved)
 var counters := {"dailies": 0, "weeklies": 0, "sprees": 0}
 var day_override := -1            # tests: pretend it is this UTC day
 var last_run := {}                # the summary of the last mode run (HUD / payout)
+var attempt_spree := -1          # the spree (seed) the attempt in progress belongs to (-1: none)
 var _deal_cache := {}             # "tier:seed:crew" -> proven full seed (daily / weekly / spree replays deal at once)
 
 
@@ -401,7 +402,7 @@ func start(m: int, job := -1) -> String:
 	if why != "":
 		return why
 	if m == SPREE and current_offer().is_empty():
-		return "Pick the next contract first."
+		return "Pick the next spree contract on the Job Board (H)."
 	var g = game
 	if not g.net.active:
 		g.set_players(1)
@@ -432,7 +433,7 @@ func spree_active() -> bool:
 
 func new_spree() -> void:
 	spree = {"active": true, "seed": randi() & 0xFFFFF, "stage": 0, "bag": SPREE_STAKE, "heat": 0, "hires": 0, "boons": 0,
-		"pick": -1, "log": [], "result": ""}
+		"pick": -1, "log": [], "result": "", "paid": 0}
 	save()
 
 
@@ -605,7 +606,7 @@ static func stealth(g) -> String:
 
 
 static func score_of(loops: int, par: int, ticks: int, loot: int, rating: String, mods: int) -> int:
-	var s := 1000 * maxi(1, 6 + par - loops) + maxi(0, 3000 - ticks / 6) + loot + {"S": 2000, "A": 1200, "B": 500}.get(rating, 0)
+	var s: int = 1000 * maxi(1, 6 + par - loops) + maxi(0, 3000 - ticks / 6) + loot + {"S": 2000, "A": 1200, "B": 500}.get(rating, 0)
 	return roundi(s * (1.0 + mod_bonus(mods) / 100.0))
 
 
@@ -667,7 +668,7 @@ func _spree_won(g, payout: Dictionary) -> void:
 ## Progression._settle_lost (every PC): a bust or walking away ends a spree.
 func on_lost(g, why: String) -> void:
 	last_run = {"mode": mode(), "won": false, "why": why}
-	if mode() == SPREE and spree_active() and g.prog.is_boss() and int(spree.get("pick", -1)) >= 0:
+	if spree_active() and attempt_spree == int(spree.get("seed", -2)) and g.prog.is_boss():
 		var log: Array = spree.get("log", [])
 		log.append({"name": String(g.level.def.get("name", "")).left(40) if g.level else "", "tier": int(current_offer().get("tier", 0)),
 			"net": 0, "result": why})
@@ -676,6 +677,11 @@ func on_lost(g, why: String) -> void:
 
 
 ## Is a bust final right now (no retrying the loop)? Crime Spree: yes.
+## game.load_level (after the previous attempt is settled): which spree this attempt is for.
+func on_attempt() -> void:
+	attempt_spree = int(spree.get("seed", -1)) if mode() == SPREE and spree_active() and not current_offer().is_empty() else -1
+
+
 func bust_is_final() -> bool:
 	return mode() == SPREE
 
@@ -746,7 +752,7 @@ func load_from(c: ConfigFile) -> void:
 	std_mods = SaveIO.num(c.get_value(SECTION, "std_mods", 0), 0, 0, MOD_MASK)
 	spree = {}
 	var sp = c.get_value(SECTION, "spree", {})
-	if sp is Dictionary and sp.get("active", false) is bool:
+	if sp is Dictionary and sp.has("active") and sp["active"] is bool:
 		spree = {"active": sp.get("active", false), "seed": SaveIO.num(sp.get("seed", 0), 0, 0, 0xFFFFF),
 			"stage": SaveIO.num(sp.get("stage", 0), 0, 0, SPREE_LEN - 1), "bag": SaveIO.num(sp.get("bag", 0), 0, 0, MAX_BAG),
 			"heat": SaveIO.num(sp.get("heat", 0), 0, 0, 3), "hires": SaveIO.num(sp.get("hires", 0), 0, 0, HIRE_MASK) & HIRE_MASK,

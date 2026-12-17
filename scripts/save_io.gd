@@ -13,7 +13,7 @@ extends RefCounted
 
 const SIG_SECTION := "integrity"
 const SIG_KEY := "sig"
-const SIGNED := ["progression", "stars"]
+const SIGNED := ["progression", "stars", "modes"]
 const _SALT := "echo-loop/save/v1"
 
 
