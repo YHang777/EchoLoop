@@ -7,15 +7,23 @@ extends RefCounted
 ## tools, gadgets, echo-tech and Heat. Everything here is a pure function of
 ## (code, tick, actor inputs): no randomness, no clocks.
 ##
-## Gadgets are input bits (SMOKE, WEDGE). A ghost replays the bit, so a gadget used
-## in loop 1 is used again in every later loop ("used once, used forever"). A charge
+## Gadgets (gadgets.gd) sit in three kit SLOTS per crew member. The frame's gadget field
+## (G_MASK: 0 none, 1-3 = slot) says which slot was used; a ghost replays it, so a gadget
+## used in loop 1 is used again in every later loop ("used once, used forever"). A charge
 ## is spent once per recording: the live player's charges at the start of a loop are
 ## what they brought minus what their kept recordings already used.
+## The kits travel in the "kit" net command (one per seat, encode_kit), after "loadout".
+## A seat with no kit falls back to the legacy smoke / wedge counts in the loadout code
+## (slot 1 smoke, slot 2 wedge), so old codes and recordings keep working.
 
 # ---- input bits (actor.gd frames; clear of bits 0-28: GONE 22, USE_HELD 23, keypad 24-27, TABLET 28)
-const SMOKE := 1 << 29        # throw a Smoke Charge ahead of you
-const WEDGE := 1 << 30        # wedge the open door next to you
-const BITS := SMOKE | WEDGE
+const G_SHIFT := 29
+const G_MASK := 3 << 29       # gadget field: 0 none, 1-3 = kit slot used this tick
+const SMOKE := 1 << 29        # legacy name: slot 1 (the smoke charge in a legacy kit)
+const WEDGE := 2 << 29        # legacy name: slot 2 (the door wedge in a legacy kit)
+const BITS := G_MASK
+const SLOTS := 3
+const SLOT_MAX := 3           # charges per slot
 
 # ---- per-seat tool bits
 const T_WRENCH := 1
@@ -49,8 +57,11 @@ const SEAT_BITS := 10             # per seat: 4 tool bits, 3 bits smoke count, 3
 
 var code := 0
 var tools: Array = [0, 0, 0, 0]  # per seat (A-D)
-var smoke: Array = [0, 0, 0, 0]  # charges brought per seat
+var smoke: Array = [0, 0, 0, 0]  # legacy: smoke charges in the loadout code per seat
 var wedge: Array = [0, 0, 0, 0]
+var kit: Array = []              # per seat: SLOTS x [gadget index (Gadgets.IDS), charges]
+var kits: Array = [0, 0, 0, 0]   # the "kit" codes this Gear was built from
+var upg := 0                     # Workshop Mk II bits (bit = gadget index; Gadgets.KIT_BAG_BIT)
 var echo := 0                    # index into ECHO_IDS (one crew echo slot)
 var cell := false                # Extra Loop Cell brought
 var heat := 0                    # 0-5
@@ -59,8 +70,11 @@ var mode_bits := 0               # game modes (modes.gd): contract modifiers | s
 var bust_now := false            # Glass Cannon / Ghost: a cuff this tick is a bust (game.sim_tick calls the police)
 
 # ---- loop state (reset with the level)
-var clouds: Array = []           # {pos, until}
-var charges := {}                # live actor tag -> [smoke, wedge] left this loop
+var clouds: Array = []           # {pos, until, r, t0}
+var fx: Array = []               # placed gadget effects: {k, pos, t0, until, ...} (gadgets.gd)
+var buffs := {}                  # actor tag -> {"skate": until, "box": until}
+var holds := {}                  # ghost tag -> [until, frame]: an Echo Anchor holding it
+var charges := {}                # live actor tag -> [slot 1, slot 2, slot 3] charges left this loop
 var damper_used := false
 var max_sus := 0.0               # highest suspicion any watcher reached this loop (Ghost Job)
 var cuffs := 0                   # cuffs this loop
@@ -82,7 +96,34 @@ static func encode(seats: Array, echo_i: int, has_cell: bool, heat_lv: int) -> i
 	return c
 
 
-func _init(c := 0) -> void:
+## One seat's kit as the "kit" command argument: seat, 3 slots x (5-bit gadget, 3-bit charges), Mk II bits.
+static func encode_kit(seat: int, slots: Array, up_bits: int) -> int:
+	var c := (clampi(seat, 0, 3)) << 48
+	for k in mini(slots.size(), SLOTS):
+		var sl: Array = slots[k]
+		var g := clampi(int(sl[0]), 0, Gadgets.IDS.size() - 1)
+		var n := clampi(int(sl[1]), 0, 7) if g > 0 else 0
+		c |= (g | (n << 5)) << (k * 8)
+	c |= (up_bits & 0xFFFFFF) << 24
+	return c
+
+
+static func kit_seat(c: int) -> int:
+	return (c >> 48) & 3
+
+
+static func decode_kit(c: int) -> Array:
+	var out: Array = []
+	for k in SLOTS:
+		var v := (c >> (k * 8)) & 255
+		var g := v & 31
+		if g >= Gadgets.IDS.size():
+			g = 0
+		out.append([g, mini((v >> 5) & 7, SLOT_MAX) if g > 0 else 0])
+	return out
+
+
+func _init(c := 0, kit_codes: Array = []) -> void:
 	code = c
 	for s in 4:
 		var v := (c >> (s * SEAT_BITS)) & 1023
@@ -94,6 +135,56 @@ func _init(c := 0) -> void:
 	heat = mini((c >> 43) & 7, 5)
 	for s in 4:
 		perks[s] = (c >> (PERK_SHIFT + s * 4)) & 15
+	kit = []
+	for s in 4:
+		var kc: int = int(kit_codes[s]) if s < kit_codes.size() else 0
+		kits[s] = kc
+		if kc & 0xFFFFFF:
+			kit.append(decode_kit(kc))
+		else:
+			kit.append([[1, smoke[s]], [2, wedge[s]], [0, 0]])   # legacy code: smoke, wedge
+		if kc != 0:
+			upg |= (kc >> 24) & 0xFFFFFF
+
+
+## Gadget id in a seat's slot ("" empty).
+func slot_id(s: int, k: int) -> String:
+	if s < 0 or s >= kit.size() or k < 0 or k >= SLOTS:
+		return ""
+	return Gadgets.id_of(int(kit[s][k][0])) if int(kit[s][k][1]) > 0 else ""
+
+
+## Charges a seat brought in a slot.
+func slot_n(s: int, k: int) -> int:
+	return int(kit[s][k][1]) if s >= 0 and s < kit.size() and k >= 0 and k < SLOTS else 0
+
+
+func has_mk2(id: String) -> bool:
+	return (upg >> Gadgets.gid(id)) & 1 == 1
+
+
+func buff(a: Actor) -> Dictionary:
+	if not buffs.has(a.tag):
+		buffs[a.tag] = {}
+	return buffs[a.tag]
+
+
+## Echo Anchor: is this ghost holding still? (game.sim_tick then feeds it hold_frame)
+func holding(a: Actor) -> bool:
+	return holds.has(a.tag)
+
+
+func hold_frame(a: Actor) -> int:
+	return int(holds[a.tag][1])
+
+
+## The gadget field of a frame: 0 none, 1-3 the slot.
+static func slot_of(f: int) -> int:
+	return (f & G_MASK) >> G_SHIFT
+
+
+static func slot_bits(k: int) -> int:
+	return (clampi(k, 0, 2) + 1) << G_SHIFT
 
 
 func echo_id() -> String:
@@ -153,6 +244,9 @@ func apply_heat(level: Level) -> void:
 
 func reset(level: Level) -> void:
 	clouds.clear()
+	fx.clear()
+	buffs.clear()
+	holds.clear()
 	bust_now = false
 	damper_used = false
 	max_sus = 0.0
@@ -203,6 +297,25 @@ func noise_range(a: Actor, r: float) -> float:
 	return r * SOFT_RANGE if has_perk(a.player, P_SOFT) else r
 
 
+## Speed Skates, the Cardboard Box, Sticky Goo.
+func speed_k(level: Level, a: Actor) -> float:
+	return Gadgets.speed(self, level, a)
+
+
+## Hidden from guards' and cameras' eyes (the box, an echo in a veil).
+func hidden(level: Level, a: Actor, by_nose := false) -> bool:
+	return Gadgets.hidden(self, level, a, by_nose)
+
+
+func jammed(p: Vector2) -> bool:
+	return Gadgets.jammed(self, p)
+
+
+## Level._update_world hook (EMP, goo).
+func world(level: Level) -> void:
+	Gadgets.world(self, level)
+
+
 ## Heat 5 "Lockdown": the security terminal is offline for the first 10 s.
 func lockdown(level: Level) -> bool:
 	return heat >= 5 and level.tick < LOCKDOWN_TICKS
@@ -224,7 +337,7 @@ func damp(a: Actor) -> bool:
 func smoked(eye: Vector2, p: Vector2) -> bool:
 	for cl in clouds:
 		var c: Vector2 = cl["pos"]
-		if Geometry2D.get_closest_point_to_segment(c, eye, p).distance_to(c) < SMOKE_RADIUS:
+		if Geometry2D.get_closest_point_to_segment(c, eye, p).distance_to(c) < float(cl.get("r", SMOKE_RADIUS)):
 			return true
 	return false
 
@@ -236,29 +349,27 @@ func step(level: Level) -> void:
 		max_sus = maxf(max_sus, float(c["sus"]))
 	if not clouds.is_empty():
 		clouds = clouds.filter(func(cl): return int(cl["until"]) > level.tick)
+	Gadgets.step(self, level)
 
 
-## Gadget input bits. Returns {"did": verb, "fail": bits that did nothing} (live
-## players' failed bits are removed from the recording, so ghosts never replay a
-## gadget that wasn't really used).
+## The gadget field of a frame. Returns {"did": verb, "fail": bits that did nothing} (live
+## players' failed bits are removed from the recording, so ghosts never replay a gadget
+## that wasn't really used).
 func use(level: Level, a: Actor, f: int) -> Dictionary:
 	var out := {"did": "", "fail": 0}
-	if a.cuffed:
-		out["fail"] = f & BITS
+	var k := slot_of(f) - 1
+	if k < 0:
 		return out
-	if f & WEDGE:
-		if _charge(a, 1) and _wedge(level, a):
-			_spend(a, 1)
-			out["did"] = "wedge"
-		else:
-			out["fail"] |= WEDGE
-	if f & SMOKE:
-		if _charge(a, 0):
-			_smoke(level, a)
-			_spend(a, 0)
-			out["did"] = "smoke"
-		else:
-			out["fail"] |= SMOKE
+	var id := slot_id(seat_of(a.player), k)
+	if a.cuffed or id == "" or not _charge(a, k):
+		out["fail"] = f & G_MASK
+		return out
+	var did := Gadgets.use(self, level, a, id, f)
+	if did == "":
+		out["fail"] = f & G_MASK
+		return out
+	_spend(a, k)
+	out["did"] = did
 	return out
 
 
@@ -273,56 +384,22 @@ func _spend(a: Actor, k: int) -> void:
 		charges[a.tag][k] = int(charges[a.tag][k]) - 1
 
 
-func _smoke(level: Level, a: Actor) -> void:
-	var dir := a.facing.normalized() if a.facing.length() > 0.0 else Vector2.RIGHT
-	var p := a.position
-	var d := 0.0
-	while d < SMOKE_REACH:
-		var np := a.position + dir * (d + 4.0)
-		if level.blocks_item(Level.cell_of(np)):
-			break
-		p = np
-		d += 4.0
-	clouds.append({"pos": p, "until": level.tick + SMOKE_TICKS})
-	# anyone looking into the cloud loses track of what they saw
-	for g in level.guards:
-		if (g["pos"] as Vector2).distance_to(p) < 8.0 * 32.0:
-			g["sus"] = 0.0
-	for c in level.cams:
-		if (c["pos"] as Vector2).distance_to(p) < 8.0 * 32.0:
-			c["sus"] = 0.0
-	level.events.append("%s threw a smoke charge" % a.tag)
-	level.sounds.append(["throw", a.position])
-
-
-func _wedge(level: Level, a: Actor) -> bool:
-	var best = null
-	var best_d := WEDGE_RANGE
-	for dr in level.doors:
-		if not dr["open"] or dr.get("wedged", false):
-			continue
-		var dd := a.position.distance_to(Level.center(dr["cell"]))
-		if dd <= best_d:
-			best_d = dd
-			best = dr
-	if best == null:
-		return false
-	best["wedged"] = true
-	level.events.append("%s wedged the door open" % a.tag)
-	level.sounds.append(["lever", a.position])
-	return true
-
-
-## Can this live actor use the gadget right now? (HUD prompt; mirrors use()).
+## Can this live actor use the wedge right now? (HUD prompt; mirrors the wedge's use).
 func can_wedge(level: Level, a: Actor) -> bool:
-	if a.cuffed or not _charge(a, 1):
+	var k := -1
+	for i in SLOTS:
+		if slot_id(seat_of(a.player), i) == "door_wedge":
+			k = i
+	if a.cuffed or k < 0 or not _charge(a, k):
 		return false
+	var r: float = Gadgets.v(Gadgets.WEDGE_R, has_mk2("door_wedge"))
 	for dr in level.doors:
-		if dr["open"] and not dr.get("wedged", false) and a.position.distance_to(Level.center(dr["cell"])) <= WEDGE_RANGE:
+		if dr["open"] and not dr.get("wedged", false) and a.position.distance_to(Level.center(dr["cell"])) <= r:
 			return true
 	return false
 
 
+## Charges left this loop in slot k.
 func left(a: Actor, k: int) -> int:
 	return int(charges[a.tag][k]) if charges.has(a.tag) else 0
 
@@ -337,7 +414,18 @@ func hash_state(level: Level) -> int:
 	var tags := charges.keys()
 	tags.sort()
 	for t in tags:
-		h = (h * 31 + int(charges[t][0]) * 8 + int(charges[t][1])) % 1000000007
+		h = (h * 31 + int(charges[t][0]) * 64 + int(charges[t][1]) * 8 + int(charges[t][2])) % 1000000007
+	for kc in kits:
+		h = (h * 31 + int(kc) % 1000000007) % 1000000007
+	h = (h * 31 + Gadgets.hash_fx(fx)) % 1000000007
+	var bt := buffs.keys()
+	bt.sort()
+	for t in bt:
+		h = (h * 31 + int(buffs[t].get("skate", 0)) * 3 + int(buffs[t].get("box", 0))) % 1000000007
+	var ht := holds.keys()
+	ht.sort()
+	for t in ht:
+		h = (h * 31 + int(holds[t][0]) * 7 + int(holds[t][1]) % 100003) % 1000000007
 	h = (h * 31 + int(damper_used) + cuffs * 2) % 1000000007
 	h = (h * 31 + mode_bits + int(bust_now) * 4096) % 1000000007
 	return h

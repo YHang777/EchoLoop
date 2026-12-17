@@ -2,7 +2,7 @@ extends Control
 ## Small progression overlays on top of the game HUD (drawn on their own canvas layer):
 ##   title     - a hideout chip with the wallet
 ##   briefing  - the crew's loadout card, and the Echo Trim / Delay Line editor (T)
-##   playing   - gadget chips (1 smoke, 2 wedge) and the Police Scanner ETA
+##   playing   - the kit slot chips (keys 1-3) and the Police Scanner ETA
 ##   busted    - what walking away from a bust would cost
 
 # the heist HUD's canvas (grows past 1152 x 648 on ultrawide / taller screens)
@@ -118,10 +118,11 @@ func _draw_loadout_card() -> void:
 				ItemIcons.draw(self, Gear.TOOL_IDS[b], Vector2(cx + 8, y - 4), 16, Gfx.TEXT)
 				cx += 22
 				any = true
-		for pair in [["smoke_charge", gear.smoke[s]], ["door_wedge", gear.wedge[s]]]:
-			if int(pair[1]) > 0:
-				ItemIcons.draw(self, pair[0], Vector2(cx + 8, y - 4), 16, Gfx.TEXT)
-				draw_string(Gfx.bold(), Vector2(cx + 18, y + 1), "×%d" % int(pair[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT)
+		for k in Gear.SLOTS:
+			var gid := gear.slot_id(s, k)
+			if gid != "":
+				ItemIcons.draw(self, gid, Vector2(cx + 8, y - 4), 16, Gfx.GOLD if gear.has_mk2(gid) else Gfx.TEXT)
+				draw_string(Gfx.bold(), Vector2(cx + 18, y + 1), "×%d" % gear.slot_n(s, k), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT)
 				cx += 42
 				any = true
 		if not any:
@@ -266,6 +267,8 @@ func _secs(ticks: int) -> String:
 
 # ---------------------------------------------------------------- playing
 
+## The kit slots along the bottom left: key, icon, name, charges left; gold when there is
+## something right here to use it on; a draining bar while skates / a box are on.
 func _draw_gadgets() -> void:
 	var g = _g()
 	var gear: Gear = g.level.gear
@@ -275,28 +278,33 @@ func _draw_gadgets() -> void:
 	var s := Gear.seat_of(me.player)
 	var x := 16.0
 	var y := H - 124.0
-	for k in 2:
-		if int([gear.smoke, gear.wedge][k][s]) <= 0:
+	for k in Gear.SLOTS:
+		var id := gear.slot_id(s, k)
+		if id == "":
 			continue
-		var id: String = ["smoke_charge", "door_wedge"][k]
+		var d := Gadgets.def(id)
 		var left := gear.left(me, k)
 		var ready: bool = left > 0 and not me.cuffed
-		var hot: bool = k == 1 and gear.can_wedge(g.level, me)
-		var r := Rect2(x, y, 142, 34)
-		Ui.shadow(self, r, 8, 10.0, 0.35, Vector2(0, 3))
-		Ui.grad_rrect(self, r, Color(Ui.INK_2, 0.86), Color(Ui.INK_1, 0.88), 8)
-		self.draw_style_box(Ui.box(Color(0, 0, 0, 0), 8, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.09), 1.0), r)
+		var hint: String = Gadgets.hint(gear, g.level, me, id) if ready else ""
+		var hot := hint != ""
+		var on_t := Gadgets.active_left(gear, g.level, me, id)
+		var r := Rect2(x, y, 150, 38)
+		Ui.rrect(self, r, Color(Ui.INK_1, 0.82), Ui.R_MD, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.1), 1)
 		if hot:
-			Ui.glow(self, r, 8, Color(Gfx.GOLD, 0.3), 10.0)
-		Gfx.key_hint(self, r.position + Vector2(9, 22), str(k + 1), "", 11, 1.0 if ready else 0.4)
-		ItemIcons.draw(self, id, r.position + Vector2(48, 17), 20, Gfx.TEXT if ready else Color(Gfx.TEXT_DIM, 0.5))
-		draw_string(Gfx.bold(), r.position + Vector2(64, 15), ["SMOKE", "WEDGE"][k], HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+			Ui.glow(self, r, Ui.R_MD, Color(Gfx.GOLD, 0.25 + 0.15 * sin(_t * 6.0)), 8)
+		Ui.keycap(self, r.position + Vector2(8, 24), GameSettings.inst().hint("p1_gadget%d" % (k + 1)), 11, 1.0 if ready else 0.4)
+		var ic := Gfx.GOLD if gear.has_mk2(id) else Gfx.TEXT
+		ItemIcons.draw(self, id, r.position + Vector2(52, 19), 22, ic if ready else Color(Gfx.TEXT_DIM, 0.5))
+		draw_string(Gfx.bold(), r.position + Vector2(70, 16), String(d.get("short", id)), HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 			Gfx.GOLD if hot else (Gfx.TEXT if ready else Gfx.TEXT_DIM))
-		draw_string(Gfx.heading(), r.position + Vector2(64, 29), "×%d" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		draw_string(Gfx.heading(), r.position + Vector2(70, 31), "×%d" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Gfx.TEXT if ready else Color(Gfx.TEXT_DIM, 0.6))
 		if hot:
-			draw_string(Gfx.font(), r.position + Vector2(98, 29), "door!", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GOLD)
-		x += 150
+			draw_string(Gfx.bold(), r.position + Vector2(100, 31), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GOLD)
+		if on_t > 0.0:
+			var full: float = float(Gadgets.v(Gadgets.SKATE_T if id == "speed_skates" else Gadgets.BOX_T, gear.has_mk2(id))) / 60.0
+			Ui.meter(self, Rect2(r.position.x + 6, r.end.y - 5, r.size.x - 12, 3), clampf(on_t / full, 0, 1), Gfx.GOLD)
+		x += 158
 
 
 func _draw_scanner() -> void:

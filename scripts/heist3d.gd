@@ -1705,7 +1705,7 @@ func _build_objects() -> void:
 	for tc in level.terminals:
 		_make_terminal(tc)
 	for g in level.guards:
-		_guards.append(_make_guard())
+		_guards.append(_make_guard(GuardTypes.type_of(g)))
 		var gd: Dictionary = g
 		_fogables.append([_guards[-1]["root"], func(): return Level.cell_of(gd["pos"])])
 	for c in level.cams:
@@ -1852,12 +1852,19 @@ func _make_terminal(cell: Vector2i) -> void:
 		return "TERMINAL: STAND HERE TO GUIDE THE SAFE CRACKER")
 
 
-func _make_guard() -> Dictionary:
-	var c := Cute.guard()
+func _make_guard(kind := "guard") -> Dictionary:
+	var c := GuardModels.make(kind) if GuardModels.has_model(kind) else Cute.guard()   # archetypes: guards/guard_models.gd
 	add_child(c["root"])
+	c["seed"] = float(get_child_count() % 17) * 0.37
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 0, -0.31)
 	spot.rotation.x = deg_to_rad(-14)
+	if kind == "drone":
+		spot.position = Vector3(0, -0.08, 0)
+		spot.rotation.x = deg_to_rad(-62)     # a pool of light just ahead of it
+	elif kind == "hound":
+		spot.position = Vector3(0, 0, -0.05)
+		spot.rotation.x = deg_to_rad(-20)
 	spot.shadow_blur = 1.5
 	spot.light_color = Color(1.0, 0.93, 0.75)
 	spot.light_energy = 5.0
@@ -1867,6 +1874,9 @@ func _make_guard() -> Dictionary:
 	c["spot"] = spot
 	c["sign"] = _label("", 80, Gfx.GOLD, c["root"], Vector3(0, 2.0, 0))
 	c["bubble"] = _label("", 26, Color(0.9, 0.92, 0.95), c["root"], Vector3(0, 1.75, 0))
+	if kind == "drone":
+		c["sign"].position.y = 2.55
+		c["bubble"].position.y = 2.25
 	return c
 
 
@@ -2124,25 +2134,46 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		n["root"].rotation.y = lerp_angle(n["root"].rotation.y, yaw_of(g["dir"]), delta * 10.0)
 		var sus: float = g.get("sus", 0.0)
 		var st: int = g.get("state", Level.G_PATROL)
-		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK]
-		var reach := float(g["range"]) * S * 1.3
+		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK, GuardTypes.G_TRACK]
+		var out: bool = not GuardTypes.can_see(level, g)      # darted, napping, EMP'd: eyes shut, lamp off
+		var is_drone: bool = GuardTypes.type_of(g) == "drone"
+		var reach := 3.2 if is_drone else float(g["range"]) * S * 1.3
 		# animated only while the guard or his flashlight's reach may be on screen (it
 		# catches up on the skipped time when he comes back into view)
 		var gdt: float = n.get("anim_dt", 0.0) + delta
 		if _on_screen(n["root"].position + Vector3(0, 1.0, 0), reach + 1.0) and _anim_due(n["root"].position, i):
-			Cute.animate_guard(n, minf(gdt, 0.25), _t, level.alarm, maxf(sus, 0.6 if curious else 0.0))
-			_guard_pose(n, g, st, minf(gdt, 0.25))
+			var adt := minf(gdt, 0.25)
+			if n.has("kind"):     # archetypes (guards/guard_models.gd)
+				var moving: bool = (g["pos"] as Vector2).distance_to(prev) > 0.05
+				GuardModels.animate(n, g, adt, _t, 1.0 if level.alarm else maxf(sus, 0.6 if curious else 0.0), out, moving)
+			else:
+				Cute.animate_guard(n, adt, _t, level.alarm, maxf(sus, 0.6 if curious else 0.0))
+				_guard_pose(n, g, st, adt)
+				if out:
+					n["pivot"].rotation.x = 0.18
+					n["head"].rotation = Vector3(0.4, 0, 0.25)
+					for l in n["lids"]:
+						l.position.y = 0.035
 			gdt = 0.0
 		n["anim_dt"] = gdt
+		n["spot"].visible = not out
 		n["spot"].spot_range = reach
-		n["spot"].spot_angle = rad_to_deg(float(g["fov"]) / 2.0)
+		if is_drone:
+			n["spot"].spot_angle = rad_to_deg(atan2(float(g["range"]) * S, 2.0)) + 6.0
+		else:
+			n["spot"].spot_angle = rad_to_deg(float(g["fov"]) / 2.0)
 		n["spot"].light_color = Color(1, 0.3, 0.25) if level.alarm else Color(1.0, 0.93, 0.75).lerp(Color(1, 0.6, 0.3), maxf(sus, 0.35 if curious else 0.0))
 		_set_alert_sign(n["sign"], maxf(sus, 0.25 if curious else 0.0), level.alarm)
 		if st == Level.G_TALK and not level.alarm:
 			n["sign"].text = ""
 		var line := ""
-		if level.alarm:
+		var bark := GuardModels.bark(g, level, _t + i * 3.0)   # archetype barks (Zzz, sniff, radio...)
+		if out:
+			n["sign"].text = ""
+		if level.alarm and not out:
 			line = "HEY!!"
+		elif bark != "":
+			line = bark
 		elif g.get("radio_t", 0) > 0:
 			line = "Control, I've got one in cuffs!"
 		elif st == Level.G_TALK:
@@ -2318,7 +2349,11 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			set_layers(node, lay)
 			c["layer"] = lay
 		node.position = p3(render_pos(a))
-		if a.climb > 0:
+		if a.climb > 0 and a.climb_len > 0:
+			# zipping along a grapple line: a quick hop up, a straight glide, a drop at the end
+			var k: float = 1.0 - float(a.climb) / float(a.climb_len)
+			node.position = p3(a.climb_from.lerp(a.climb_to, smoothstep(0.0, 1.0, k)), 0.9 * sin(k * PI))
+		elif a.climb > 0:
 			# hauled up into the vent: an arc from the floor to the crawl space
 			var k := 1.0 - float(a.climb) / Level.CLIMB_TICKS
 			node.position = p3(a.climb_from.lerp(a.climb_to, smoothstep(0.35, 1.0, k)), sin(clampf(k * 1.4, 0.0, 1.0) * PI * 0.5) * 0.55)
@@ -2429,7 +2464,8 @@ func _update_fans() -> void:
 	var changed := false
 	var gi := 0
 	for g in level.guards:
-		keys.append(gi)
+		if GuardTypes.can_see(level, g):     # darted / napping / EMP'd guards show no cone
+			keys.append(gi)
 		gi += 1
 	for ci in level.cams.size():
 		if level.cams[ci]["on"]:
@@ -2478,6 +2514,9 @@ func _cone_params(k: int) -> Array:
 	if k >= 0:
 		var g: Dictionary = level.guards[k]
 		var sus: float = g.get("sus", 0.0)
+		if GuardTypes.type_of(g) == "drone":     # a lamp drone: its pool of light just ahead
+			return [g["pos"] + (g["dir"] as Vector2) * float(g["ahead"]), 0.0, TAU, g["range"],
+				Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15]
 		return [g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
 			Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15]
 	var c: Dictionary = level.cams[-1 - k]

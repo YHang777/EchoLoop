@@ -75,13 +75,13 @@ func _process(_delta: float) -> void:
 			continue
 		var cl: Dictionary = clouds[i / PUFFS]
 		var k := i % PUFFS
-		var age := (float(g.level.tick) + frac - (int(cl["until"]) - Gear.SMOKE_TICKS)) / 60.0
-		var life := float(Gear.SMOKE_TICKS) / 60.0
+		var age := (float(g.level.tick) + frac - int(cl.get("t0", int(cl["until"]) - Gear.SMOKE_TICKS))) / 60.0
+		var life := float(int(cl["until"]) - int(cl.get("t0", int(cl["until"]) - Gear.SMOKE_TICKS))) / 60.0
 		var grow := clampf(age / 0.35, 0.0, 1.0)
 		var fade := clampf((life - age) / 1.0, 0.0, 1.0)
 		var a := TAU * k / 5.0 + float(k / 5) * 0.6 + float(cl["pos"].x) * 0.01 + age * 0.15
 		var ring := float(k / 5)                       # 0, 1, 2: low, middle, top layer
-		var rr := (0.95 - ring * 0.3) * grow
+		var rr := (0.95 - ring * 0.3) * grow * float(cl.get("r", Gear.SMOKE_RADIUS)) / Gear.SMOKE_RADIUS
 		var pos: Vector2 = cl["pos"]
 		var base := Heist3D.p3(pos, 0.0)
 		m.visible = true
@@ -121,8 +121,8 @@ func _draw_minimap() -> void:
 	var gear: Gear = g.level.gear
 	for cl in gear.clouds:
 		var left := clampf((int(cl["until"]) - g.level.tick) / 60.0, 0.0, 1.0)
-		_mini.draw_circle(cl["pos"], Gear.SMOKE_RADIUS, Color(0.8, 0.82, 0.88, 0.42 * left))
-		_mini.draw_arc(cl["pos"], Gear.SMOKE_RADIUS, 0, TAU, 28, Color(1, 1, 1, 0.5 * left), 2.0)
+		_mini.draw_circle(cl["pos"], float(cl.get("r", Gear.SMOKE_RADIUS)), Color(0.8, 0.82, 0.88, 0.42 * left))
+		_mini.draw_arc(cl["pos"], float(cl.get("r", Gear.SMOKE_RADIUS)), 0, TAU, 28, Color(1, 1, 1, 0.5 * left), 2.0)
 	for dr in g.level.doors:
 		if dr.get("wedged", false):
 			var c := Level.center(dr["cell"])

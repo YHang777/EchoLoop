@@ -497,7 +497,8 @@ func snapshot() -> PackedByteArray:
 	for r in recordings:
 		recs.append({"player": r["player"], "loop": r["loop"], "frames": r["frames"], "path": r["path"], "marks": r["marks"]})
 	var d := {"state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
-		"recordings": recs, "gear": level.gear.code if level.gear else 0, "mode": modes.code}   # progression hook: gear; game mode
+		"recordings": recs, "gear": level.gear.code if level.gear else 0, "mode": modes.code,   # progression hook: gear; game mode
+		"kit": level.gear.kits.duplicate() if level.gear else [0, 0, 0, 0]}
 	var raw := var_to_bytes(d)
 	var out := PackedByteArray()
 	out.resize(4)
@@ -511,6 +512,11 @@ func apply_snapshot(bytes: PackedByteArray) -> bool:
 		return false
 	players = d["players"]
 	prog.synced_code = int(d.get("gear", 0))   # progression hook
+	prog.synced_kit = [0, 0, 0, 0]
+	var kit = d.get("kit", [])
+	if kit is Array:
+		for i in mini(kit.size(), 4):
+			prog.synced_kit[i] = int(kit[i]) if (kit[i] is int) else 0
 	modes.apply_code(int(d["mode"]) if typeof(d.get("mode")) == TYPE_INT else 0)
 	level_seed = int(d.get("seed", 0))
 	load_level(int(d["level"]), int(d["crew"]))
@@ -1025,6 +1031,8 @@ func sim_tick(inputs: Array) -> void:
 	for g in ghosts:
 		if g.cuffed:
 			_apply(g, Actor.NEUTRAL)      # frozen; its recording waits for a rescue
+		elif level.gear and level.gear.holding(g):
+			_apply(g, level.gear.hold_frame(g))   # progression hook: Echo Anchor (its recording waits)
 		elif g.frame_i < g.frames.size():
 			_apply(g, g.frames[g.frame_i])
 			g.frame_i += 1
@@ -1193,7 +1201,7 @@ func _apply(a: Actor, f: int) -> void:
 			"ghost": a.is_ghost})
 		did = ("ping: " + Actor.PING_NAMES[pk]) if did == "" else did
 	if f & Gear.BITS:
-		did = prog.use_gadgets(self, a, f, did)   # progression hook: Smoke Charge / Door Wedge
+		did = prog.use_gadgets(self, a, f, did)   # progression hook: gadgets (gadgets.gd)
 	var i := lives.find(a)
 	if did != "" and i >= 0:
 		cur[i]["marks"].append({"tick": tick, "pos": a.position, "text": did})

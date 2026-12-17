@@ -8,6 +8,8 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -
 	var u := s / 24.0          # glyphs are designed on a 24-unit grid
 	var w := maxf(1.5, 1.8 * u)
 	var p := func(x: float, y: float) -> Vector2: return c + Vector2(x, y) * u
+	if GadgetIcons.draw(ci, id, c, s, col):   # the gadget roster, Mk II upgrades, guard types
+		return
 	match id:
 		"smoke_charge":
 			ci.draw_rect(Rect2(p.call(-4, -2), Vector2(8, 11) * u), col, false, w)

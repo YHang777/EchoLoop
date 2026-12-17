@@ -237,9 +237,15 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 	var i := 0
 	_section(y, x0, "KIT LOST" if busted else "KIT USED", i)
 	var any := false
-	for id in ["smoke_charge", "door_wedge", "extra_loop_cell"]:
+	var rest_n := 0
+	var rest_v := 0
+	for id in Gadgets.IDS.slice(1) + ["extra_loop_cell"]:
 		var n: int = int(p["lost"].get(id, 0))
 		if n <= 0:
+			continue
+		if i >= 5:             # a big crew's kit: the rest on one line
+			rest_n += n
+			rest_v += n * int(Progression.item(id)["price"])
 			continue
 		any = true
 		y += 24
@@ -248,6 +254,10 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 			ItemIcons.draw(self, id, Vector2(x0 + 8, y - 5), 16, Color(Gfx.TEXT, _reveal(i)))
 		_row(y, x0 + 24, x1, Progression.item(id)["name"], "-" + Progression.money(n * int(Progression.item(id)["price"])),
 			Gfx.DANGER, i, "× %d" % n)
+	if rest_n > 0:
+		y += 24
+		i += 1
+		_row(y, x0 + 24, x1, "Other gadgets", "-" + Progression.money(rest_v), Gfx.DANGER, i, "× %d" % rest_n)
 	if not any:
 		y += 24
 		i += 1
@@ -310,7 +320,7 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 		var lost: Dictionary = p["lost"]
 		var kx := hx
 		var any := false
-		for id in ["smoke_charge", "door_wedge", "extra_loop_cell"]:
+		for id in Gadgets.IDS.slice(1) + ["extra_loop_cell"]:
 			if int(lost.get(id, 0)) > 0:
 				if not any:
 					draw_string(Gfx.font(), Vector2(kx, y + 66), "KIT SPENT", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)

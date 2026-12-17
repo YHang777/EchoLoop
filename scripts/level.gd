@@ -53,7 +53,9 @@ var reported := {}            # actor index -> true: a guard already radioed thi
 var variant := {}             # seeded layout picks for this attempt: key -> index ("vault", "guards", "cameras")
 var forced_variants := {}     # tests: key -> index, overrides the seed
 enum { G_PATROL, G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, G_RETURN, G_TALK }
-const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk"]
+const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk", "track"]   # 6: GuardTypes.G_TRACK
+var scent := {}               # cell -> last tick a crew body (live or echo) stood there (only with a hound: GuardTypes)
+var has_hound := false
 const HEAR_TILES := 5.0       # smart guards hear a sprint / a landing item this far away (tiles)
 const SUSPICIOUS_TICKS := 36  # "?": stop and turn toward the noise before walking over
 const LOOK_TICKS := 150       # look around at the spot (head turns, flashlight sweeps)
@@ -186,6 +188,7 @@ func load_level(d: Dictionary) -> void:
 			"clock": 0, "state": G_PATROL, "timer": 0, "route": [], "ri": 0, "home": pts[0], "target": pts[0],
 			"talk_by": -1, "talked": 0, "bored": false, "radio_t": 0, "saw": false, "last_seen": pts[0], "look0": 0.0,
 		})
+		GuardTypes.init(self, guards[-1], gd)   # archetypes: sleepy, hound, chief, drone, watcher (guards/guard_types.gd)
 
 	for cd in eff["cameras"]:
 		if not _crew_ok(cd):
@@ -452,6 +455,8 @@ func reset() -> void:
 		g["radio_t"] = 0
 		g["saw"] = false
 		g["dir"] = g["face"]
+		GuardTypes.reset(g)
+	scent.clear()
 	for cr in crates:
 		cr["pos"] = cr["start"]
 		cr["ca"] = null
@@ -567,9 +572,9 @@ func speed_mult(a: Actor) -> float:
 	if crate_of(a) != null:
 		return k * CRATE_SPEED
 	if a.held == null:
-		return k
+		return k * (gear.speed_k(self, a) if gear else 1.0)   # progression hook: skates, box, goo
 	var w := float(ITEMS.get(a.held["kind"], {}).get("weight", 1.0))
-	return k * (gear.weight(a, w) if gear else w)   # progression hook: Carry Harness
+	return k * (gear.weight(a, w) if gear else w) * (gear.speed_k(self, a) if gear else 1.0)   # progression hook: Carry Harness
 
 
 ## The crate this actor is carrying (one of its two grips), or null.
@@ -1071,8 +1076,8 @@ func step(actors: Array) -> Dictionary:
 		seen = {}
 	_spot_cuffed(actors)
 	for g in guards:
-		if g["state"] == G_PATROL and not (g["smart"] and g["radio_t"] > 0):
-			g["clock"] += 1          # F-GUARD: the timetable only runs while he patrols
+		if g["state"] == G_PATROL and not (g["smart"] and g["radio_t"] > 0) and GuardTypes.clock_runs(self, g):
+			g["clock"] += 1          # F-GUARD: the timetable only runs while he patrols (and is awake)
 	if gear:
 		gear.step(self)         # progression hook
 	if police_ticks > 0:
@@ -1103,6 +1108,7 @@ func _update_world(actors: Array) -> void:
 					l["on"] = true
 		if l["on"]:
 			channels[l["ch"]] = true
+	GuardTypes.world(self, actors)   # scent trails for hounds
 	dev.update(actors)
 	_update_coop(actors)
 	_update_talks(actors)
@@ -1138,6 +1144,8 @@ func _update_world(actors: Array) -> void:
 		var k := 0.5 - 0.5 * cos(TAU * tick / float(c["period"]))
 		c["angle"] = lerpf(c["a0"], c["a1"], k)
 		c["on"] = not (c["ch"] != 0 and channels.get(c["ch"], false))
+	if gear:
+		gear.world(self)        # progression hook: EMP puck, sticky goo
 	for it in items:
 		_update_item(it, actors)
 	dev.move_items()          # mail belts carry loose items
@@ -1292,6 +1300,7 @@ func hash_into(hv: int) -> int:
 		parts.append(int(variant[k]) + 17)
 	parts.append(noises.size())
 	dev.hash_parts(parts)
+	GuardTypes.hash_parts(self, parts)
 	if gear:
 		parts.append(gear.hash_state(self))   # progression hook: gadgets, wedges, charges
 	for p in parts:
@@ -1305,7 +1314,7 @@ func guard_pose(g: Dictionary, clock: int) -> Array:
 	var pts: Array = g["pts"]
 	var total: float = g["total"]
 	if pts.size() < 2 or total <= 0.0:
-		return [pts[0], g["face"]]
+		return [pts[0], GuardTypes.posted_dir(g, clock)]
 	var d := fmod(clock * float(g["speed"]) + float(g["offset"]), total * 2.0)
 	var back := d > total
 	if back:
@@ -1329,6 +1338,13 @@ func _update_guard(g: Dictionary, actors: Array) -> void:
 	g["prev"] = g["pos"]
 	if g["radio_t"] > 0:
 		g["radio_t"] -= 1
+	if GuardTypes.pre_update(self, g, actors):   # darted, gooed, EMP'd, napping, tracking a scent
+		return
+	_guard_state(g, actors)
+	GuardTypes.post_update(self, g)
+
+
+func _guard_state(g: Dictionary, actors: Array) -> void:
 	match int(g["state"]):
 		G_PATROL:
 			var pose := guard_pose(g, g["clock"])
@@ -1433,6 +1449,9 @@ func _guard_route(from: Vector2i, to: Vector2i, max_len := MAX_ROUTE) -> Array:
 ## A smart guard hears a sprint, a thrown item landing or a crate dropped within earshot
 ## and goes to have a look (never while chatting or on the radio).
 func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
+	if not GuardTypes.can_hear(self, g):
+		GuardTypes.hear_wake(self, g, heard, actors)   # a napping Snoozer wakes on noise
+		return
 	if not g["smart"]:
 		return
 	for p in heard:
@@ -1440,7 +1459,7 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 			_investigate(g, p)
 			return
 	for lure in dev.lures():   # a radio playing: he goes to switch it off
-		if (lure[0] as Vector2).distance_to(g["pos"]) <= float(lure[1]):
+		if (lure[0] as Vector2).distance_to(g["pos"]) <= float(lure[1]) * GuardTypes.lure_k(g):   # the Radio Chief: x2
 			_investigate(g, lure[0])
 			return
 	for a in actors:
@@ -1452,7 +1471,8 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 
 func _investigate(g: Dictionary, p: Vector2) -> void:
 	var st: int = g["state"]
-	if not g["smart"] or st in [G_TALK, G_SUSPICIOUS, G_INVESTIGATE] or g["radio_t"] > 0:
+	if not g["smart"] or st in [G_TALK, G_SUSPICIOUS, G_INVESTIGATE, GuardTypes.G_TRACK] or g["radio_t"] > 0 \
+			or not GuardTypes.can_hear(self, g):
 		return
 	if st == G_PATROL:
 		g["home"] = g["pos"]
@@ -1463,6 +1483,7 @@ func _investigate(g: Dictionary, p: Vector2) -> void:
 	if to.length() > 1.0:
 		g["dir"] = to.normalized()
 	sounds.append(["huh", g["pos"]])
+	GuardTypes.on_investigate(self, g, p)   # the Radio Chief calls his crew
 
 
 ## Small Talk: standing at a talk spot, holding E and facing its guard keeps him chatting:
@@ -1524,13 +1545,15 @@ func _update_talks(actors: Array) -> void:
 ## A guard who sees a cuffed crewmate (live or ghost) radios it in: the police come sooner.
 func _spot_cuffed(actors: Array) -> void:
 	for g in guards:
-		if g["state"] == G_TALK:
+		if g["state"] == G_TALK or not GuardTypes.can_see(self, g) or GuardTypes.type_of(g) == "drone":
+			continue
+		if gear and gear.jammed(g["pos"]):   # progression hook: Signal Jammer (no radio)
 			continue
 		for i in actors.size():
 			var a: Actor = actors[i]
 			if not a.cuffed or reported.has(i):
 				continue
-			if _sees(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], a.position):
+			if GuardTypes.sees(self, g, g["pos"], (g["dir"] as Vector2).angle(), a.position):
 				reported[i] = true
 				g["radio_t"] = RADIO_TICKS
 				sounds.append(["radio", g["pos"]])
@@ -1681,20 +1704,24 @@ func _detect(actors: Array) -> Dictionary:
 				return {"actor": a, "by": "a laser"}
 	var watchers: Array = []
 	for g in guards:
-		watchers.append([g, g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], "the guard", true])
+		watchers.append([g, g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], GuardTypes.label(g),
+			GuardTypes.can_see(self, g), true])
 	for c in cams:
-		watchers.append([c, c["pos"], c["angle"], c["fov"], c["range"], "a camera", c["on"]])
+		watchers.append([c, c["pos"], c["angle"], c["fov"], c["range"], "a camera", c["on"], false])
 	for w in watchers:
 		var d: Dictionary = w[0]
 		var seen = null
-		var guard: bool = w[5] == "the guard"
+		var guard: bool = w[7]
+		var nose: bool = guard and GuardTypes.type_of(d) == "hound"
 		var talker = _actors[d["talk_by"]] if guard and d["state"] == G_TALK and d["talk_by"] < _actors.size() else null
 		if w[6]:
 			for a in actors:
-				if a != talker and _sees(w[1], w[2], w[3], w[4], a.position):
+				if a == talker or (gear and gear.hidden(self, a, nose)):   # progression hook: box, veil
+					continue
+				if (GuardTypes.sees(self, d, w[1], w[2], a.position) if guard else _sees(w[1], w[2], w[3], w[4], a.position)):
 					seen = a
 					break
-			if seen == null and guard and d["state"] != G_TALK:
+			if seen == null and guard and d["state"] != G_TALK and GuardTypes.can_hear(self, d):
 				# running footsteps carry (a chatting guard doesn't notice): a guard turns on anyone sprinting nearby
 				for a in actors:
 					if a != talker and a.sprinting and a.position.distance_to(w[1]) < (gear.noise_range(a, NOISE_RANGE) if gear else NOISE_RANGE) and _clear_line(w[1], a.position):   # progression hook: Soft Step
@@ -1706,7 +1733,8 @@ func _detect(actors: Array) -> Dictionary:
 			if guard:
 				d["saw"] = true
 				d["last_seen"] = seen.position
-			d["sus"] = minf(1.0, before + SUS_FILL * (gear.sus_mult(seen) if gear else 1.0))   # progression hook: Heat 4, Cool Head
+			d["sus"] = minf(1.0, before + SUS_FILL * (gear.sus_mult(seen) if gear else 1.0) \
+				* (GuardTypes.sus_k(self, d, seen, actors) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl
 			if before == 0.0:
 				sounds.append(["huh", w[1]])
 			if d["sus"] >= 1.0:
@@ -1839,10 +1867,11 @@ func _draw() -> void:
 		if _known(lk["cell"]):
 			_draw_door(lk["cell"], Gfx.GOLD, true)
 	_draw_coop(t)
-	for g in guards:
-		if _in_sight(cell_of(g["pos"])):
-			_draw_cone(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
-				Color(1, 0.25, 0.2, 0.30 if alarm else 0.16))
+	var watched: Array = Gadgets.watched_guards(gear, self) if gear else []   # sticky cams: shown through walls
+	for gi in guards.size():
+		var g: Dictionary = guards[gi]
+		if _in_sight(cell_of(g["pos"])) or watched.has(gi):
+			draw_guard_view(g, Color(1, 0.25, 0.2, 0.30 if alarm else 0.16))
 	for c in cams:
 		if c["on"] and _known(cell_of(c["pos"])):
 			_draw_cone(c["pos"], c["angle"], c["fov"], c["range"], Color(1, 0.9, 0.3, 0.14))
@@ -1850,9 +1879,12 @@ func _draw() -> void:
 		if not it["gone"] and it["carrier"] == null and _known(cell_of(it["pos"])):
 			var bob := 0.0 if it["fly"] > 0.0 else sin(t * 2.5 + it["start"].x) * 1.5
 			Gfx.draw_item(self, it["pos"] + Vector2(0, bob), it["kind"], t)
-	for g in guards:
-		if _in_sight(cell_of(g["pos"])):
+	for gi in guards.size():
+		var g: Dictionary = guards[gi]
+		if _in_sight(cell_of(g["pos"])) or watched.has(gi):
 			_draw_guard(g, t)
+			if watched.has(gi):
+				draw_arc(g["pos"], 16.0, 0, TAU, 20, Color(1.0, 0.3, 0.3, 0.8), 1.5)
 	for c in cams:
 		if _known(cell_of(c["pos"])):
 			_draw_camera(c, t)
@@ -2120,7 +2152,31 @@ func _draw_door(c: Vector2i, col: Color, is_lock: bool) -> void:
 		draw_rect(r.grow(-1), Color(col, 0.25 * open), false, 1.0)
 
 
+## A guard's sight on the tablet: a cone, a drone's pool of light, nothing while out cold.
+func draw_guard_view(g: Dictionary, col: Color) -> void:
+	if not GuardTypes.can_see(self, g):
+		return
+	if GuardTypes.type_of(g) == "drone":
+		var c: Vector2 = g["pos"] + (g["dir"] as Vector2) * float(g["ahead"])
+		draw_circle(c, g["range"], col)
+		draw_arc(c, g["range"], 0, TAU, 24, Color(col, minf(1.0, col.a * 3.0)), 1.5)
+		return
+	_draw_cone(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], col)
+
+
 func _draw_guard(g: Dictionary, t: float) -> void:
+	var kind := GuardTypes.type_of(g)
+	if kind != "guard":
+		# archetypes: a dark disc with their glyph (the tablet is a map, not a portrait)
+		var pos2: Vector2 = g["pos"]
+		Gfx.ellipse(self, pos2 + Vector2(0, 10), Vector2(11, 4), Color(0, 0, 0, 0.4))
+		draw_circle(pos2, 11.0, Color(0.12, 0.13, 0.2))
+		draw_arc(pos2, 11.0, 0, TAU, 20, Color(1.0, 0.45, 0.38), 1.5)
+		GadgetIcons.draw(self, "guard_" + kind, pos2, 18.0, Color(1.0, 0.85, 0.75))
+		draw_line(pos2 + (g["dir"] as Vector2) * 11.0, pos2 + (g["dir"] as Vector2) * 16.0, Color(1.0, 0.45, 0.38), 3.0)
+		if not GuardTypes.can_see(self, g):
+			Gfx.text_c(self, Gfx.bold(), pos2 + Vector2(10, -14), "z", 12, Color(0.8, 0.85, 1.0))
+		return
 	var pos: Vector2 = g["pos"]
 	var dir: Vector2 = g["dir"]
 	var step := sin(t * 14.0) * 2.5

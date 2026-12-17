@@ -24,7 +24,7 @@ func _ready() -> void:
 
 
 ## Audio buses (created by settings.gd): Music, SFX, UI, Voice (guard chatter and radio).
-const VOICE := ["huh", "chat", "radio"]
+const VOICE := ["huh", "chat", "radio", "snore", "sniff", "hoot"]
 
 
 func play(name: String, vol_db := 0.0, pitch := 1.0, bus := "") -> void:
@@ -248,6 +248,7 @@ func _build() -> void:
 	b = _buf(0.9); _noise(b, 0, 0.06, 0.6, 0.9, 0.6, 2.0); _note(b, 0.02, 0.5, 220, 110, "square", 0.14, 0.003, 1.2)
 	_note(b, 0.1, 0.7, 1400, 1380, "sine", 0.1, 0.002, 0.7)
 	_streams["scale_tip"] = _wav(b)       # the needle slams over: a clank and a bell
+	GadgetSfx.build(self)     # gadgets and guard archetypes (gadget_sfx.gd)
 	_build_music()
 
 

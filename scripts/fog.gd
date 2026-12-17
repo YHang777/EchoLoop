@@ -247,7 +247,7 @@ func draw_intel(lv, t: float) -> void:
 				lv.draw_circle(p, 2.5, Color(1.0, 0.42, 0.36, 0.7))
 			var gc := Level.cell_of(g["pos"])
 			if not is_visible(gc):
-				lv._draw_cone(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], Color(1, 0.3, 0.25, 0.09))
+				lv.draw_guard_view(g, Color(1, 0.3, 0.25, 0.09))
 				lv._draw_guard(g, t)
 				lv.draw_arc(g["pos"], 15.0, 0, TAU, 20, Color(1.0, 0.42, 0.36, 0.6), 1.5)
 	if intel & I_CAMS:

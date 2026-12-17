@@ -27,7 +27,7 @@ const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1
 #   bits 24-27 keypad digit this tick (0 none, 1-10 = digits 0-9, 15 = clear); on a PING
 #              frame the same field holds the ping kind (0 "go here", 11 "danger", 12 "wait")
 #   bit 28 tablet raised (walk at half speed, can't use things)
-#   bits 29-30 gadgets (Gear.SMOKE / Gear.WEDGE)
+#   bits 29-30 gadget field: 0 none, 1-3 the kit slot used (Gear.G_MASK; gadgets.gd)
 const INTERACT := 1 << 16
 const THROW := 1 << 17
 const PING := 1 << 18
@@ -66,6 +66,7 @@ var tablet := false                 # planning tablet raised this tick
 var climb := 0                      # ticks left climbing into a vent (frozen meanwhile)
 var climb_from := Vector2.ZERO
 var climb_to := Vector2.ZERO
+var climb_len := 0                  # ticks of this climb when it isn't a vent leg-up (grapple line)
 
 # --- visual only (never affects the simulation)
 var alert := false
@@ -158,6 +159,7 @@ func apply_move(f: int) -> void:
 		if climb == 0:
 			position = climb_to
 			prev_position = position
+			climb_len = 0
 		return
 	facing = Vector2.from_angle(q_to_yaw(f & 1023))
 	var fwd := ((f >> 10) & 7) - AXIS

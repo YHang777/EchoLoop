@@ -413,7 +413,7 @@ func start(m: int, job := -1) -> String:
 	if LevelGen.is_dealt(j) and not g.prog.tier_unlocked(LevelGen.tier_of(j)):
 		return "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(3)["rank"]
 	g.prog._sync_intel(j)
-	g.net.request("loadout", g.prog.local_code(_crew()))
+	g.prog.sync_gear(_crew())          # loadout code + every seat's kit
 	# fresh: a mode's job is always dealt anew from its seed (cached once proven)
 	g.with_level_arg(j, func(a: int) -> void: g.net.request("level", a), true)
 	return ""
@@ -559,7 +559,7 @@ func challenges_met(g) -> int:
 	for i in g.lives.size():
 		recs.append({"player": g.players[i], "frames": g.cur[i]["frames"]})
 	var used := Progression.count_uses(recs)
-	if g.loop_no <= g.par() and used[0] + used[1] == 0:
+	if g.loop_no <= g.par() and used[0] + used[1] + used[2] == 0:   # no gadget in any kit slot
 		bits |= C_CLEAN
 	if int(g.level.haul) >= max_haul(g.level) and max_haul(g.level) > 0:
 		bits |= C_LOOT
