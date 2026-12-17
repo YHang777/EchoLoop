@@ -164,7 +164,28 @@ Volumetric fog cost grows with the number of lights inside the fog volume that h
 
 ### Before / after (dealt jobs, High preset, crew of 4 + 12 echoes, seed 777)
 
-BENCH_TABLE
+Main before vs this branch, same bench script, run back to back (`bench_fb` / `bench_fa`). 1% low =
+mean of the slowest 1% of frames as FPS; script = frame `_process` CPU (avg / p99).
+
+| tier (map) | avg FPS | 1% low | p99 frame | script avg / p99 |
+|---|---|---|---|---|
+| Casing (Lumen Institute) | 198.9 -> 186.7 | 99.7 -> 93.4 | 8.66 -> 9.09 ms | 1.38 / 2.49 -> 1.38 / 2.47 ms |
+| Pro (Crimson Queen Resort) | 158.6 -> 159.2 | 82.7 -> 85.2 | 10.52 -> 10.54 ms | 1.64 / 3.25 -> 1.42 / 2.78 ms |
+| Mastermind (Northbank Freight Yard) | 105.5 -> 133.6 | 58.1 -> 72.6 | 16.08 -> 12.31 ms | 2.73 / 5.52 -> 1.95 / 3.34 ms |
+| Legend (Old Mint Reserve) | 120.2 -> 144.0 | 46.7 -> 83.9 | 15.00 -> 11.06 ms | 2.02 / 3.90 -> 1.57 / 2.78 ms |
+| all | 145.8 -> 155.9 | 59.9 -> 80.4 | 14.08 -> 11.11 ms | 1.82 / 4.77 -> 1.56 / 2.90 ms |
+
+Crew sizes 1-3 after (`crew=N quick`, all four tiers): 1% lows of 75-95 (solo), 93-120 (duo) and 93-126 (trio) fps,
+script p99 1.9-3.6 ms. Earlier interleaved pairs agree on the direction (Legend script 3.11 / 6.12 -> 2.33 / 4.19 ms,
+3.38 / 6.49 -> 1.81 / 3.30 ms). `game.sim_tick` is unchanged (0.83-0.85 ms avg).
+
+**Caveat, and the 120 fps target.** All of this was measured while up to ~10 other Godot instances (other
+agents' tests and benches) shared the CPU and GPU: the same scenes measured 3D-viewport GPU times of 2.4 ms on a
+quiet machine and 8-22 ms during these runs, and single runs varied 2x. The render-side CPU cost that set the
+lows on a quiet machine (cone rebuilds every tick, ~3 ms of script spikes) is gone. But the >= 120 fps 1% low
+target could not be confirmed under this load: on a quiet machine, re-run
+`bench.gd gen=0,1,2,3` and `crew=1..4` to confirm it. What is left per frame is mostly the GPU (3D viewport) and
+`game.sim_tick` (the sim, not touched here: determinism).
 
 ## Frame pacing
 
