@@ -75,6 +75,7 @@ var sounds: Array = []        # [name, position] for the game to play
 var coins_taken := 0
 var haul := 0                 # $ value of bonus valuables carried out
 var police_ticks := -1        # -1: nobody has touched the valuables yet; then counts down to 0
+var theft_alarm := false      # the police were called by lifting a valuable (Ghost modifier: other alarms are a bust)
 const POLICE_SECONDS := 20.0
 ## weight = speed multiplier while carried. valuable = taking it alerts the police.
 const ITEMS := {
@@ -435,6 +436,7 @@ func reset() -> void:
 	coins_taken = 0
 	haul = 0
 	police_ticks = -1
+	theft_alarm = false
 	noises.clear()
 	reported.clear()
 	for g in guards:
@@ -596,6 +598,7 @@ func police_seconds() -> float:
 func _took(a: Actor, it: Dictionary) -> void:
 	if ITEMS.get(it["kind"], {}).get("valuable", false) and police_ticks < 0:
 		police_ticks = int(police_seconds() * 60)
+		theft_alarm = true
 		events.append("ALARM! %s set off the alarm. Police on the way!" % a.tag)
 		sounds.append(["siren", a.position])
 
@@ -2150,13 +2153,17 @@ func _draw_camera(c: Dictionary, t: float) -> void:
 	draw_circle(pos + fwd * 2, 2.2, Gfx.DANGER if blink else Color(0.3, 0.1, 0.1))
 
 
+## Visual only: the 3D view's cached ray march (Heist3D.sight_ray), same answer as _ray_len.
+var ray_override := Callable()
+
+
 func _draw_cone(eye: Vector2, ang: float, fov: float, rng: float, col: Color) -> void:
 	var n := 22
 	var a0 := ang - fov / 2.0
 	var far: Array = []
 	for i in range(n + 1):
 		var a := a0 + fov * i / n
-		far.append(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng))
+		far.append(eye + Vector2.from_angle(a) * (ray_override.call(eye, a, rng) if ray_override.is_valid() else _ray_len(eye, a, rng)))
 	var uvs := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 	var c_in := Color(col, col.a * 1.6)
 	var c_out := Color(col, col.a * 0.35)

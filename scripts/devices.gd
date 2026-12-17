@@ -1135,32 +1135,39 @@ func draw_tablet(ci, t: float) -> void:
 ## `device` is a spec ({"kind", "cells", "ch", "params"}) or a level legend entry plus "cell".
 ## Roles that share a time ("same moment") are listed together; "same_player" means the roles
 ## must be bodies of ONE player (you and your echo), "timed" that the effect is a window.
+## A generator that already knows where each part is worked from (it planned the room
+## around it) passes "stands": [[x, y], ...], one per cell; otherwise stand_cell() picks.
 static func plan_for(device: Dictionary, level) -> Dictionary:
 	var kind := String(device.get("kind", device.get("type", "")))
 	var cells: Array = []
 	for c in device.get("cells", [device.get("cell", Vector2i.ZERO)]):
 		cells.append(c if c is Vector2i else Vector2i(int(c[0]), int(c[1])))
 	var params: Dictionary = device.get("params", device)
+	var stands: Array = device.get("stands", [])
+	var stand := func(i: int, off_beam := false) -> Vector2i:
+		if i < stands.size():
+			var s = stands[i]
+			return s if s is Vector2i else Vector2i(int(s[0]), int(s[1]))
+		return stand_cell(level, cells[i], off_beam)
 	match kind:
 		"mirror":
 			# one hand per spring mirror, standing off the beam
 			var roles: Array = []
-			for c in cells:
-				roles.append([{"go": stand_cell(level, c, true)}, {"hold": true}])
+			for i in cells.size():
+				roles.append([{"go": stand.call(i, true)}, {"face": Vector2(cells[i] - stand.call(i, true))}, {"hold": true}])
 			return {"hands": roles.size() if bool(params.get("spring", true)) else 0, "roles": roles, "same_player": false,
 				"timed": false, "note": "hold E next to each spring mirror (off the beam) while the door is needed"}
 		"twin":
 			var t := float(params.get("at", 3.0))
 			var roles: Array = []
-			for c in cells:
-				roles.append([{"go": stand_cell(level, c)}, {"until": t}, {"use": 1}])
+			for i in cells.size():
+				roles.append([{"go": stand.call(i)}, {"until": t}, {"use": 1}])
 			return {"hands": cells.size(), "roles": roles, "same_player": true, "timed": false,
 				"note": "the same player presses every palm scanner at the same loop time, in different loops"}
 		"reader":
 			var gi := int(params.get("guard", 0))
-			var c: Vector2i = cells[0]
 			var work: Dictionary = {"hold": true} if bool(params.get("hold", false)) else {"use": 1}
-			return {"hands": 1, "roles": [[{"lift": gi}, {"go": stand_cell(level, c)}, work]], "same_player": false, "timed": true,
+			return {"hands": 1, "roles": [[{"lift": gi}, {"go": stand.call(0)}, work]], "same_player": false, "timed": true,
 				"note": "lift the card off guard %d's back (hold E behind him), then %s within %.0f s" % [gi,
 					"hold it to the reader" if work.has("hold") else "swipe it", float(params.get("valid", 20.0))]}
 		"tape":

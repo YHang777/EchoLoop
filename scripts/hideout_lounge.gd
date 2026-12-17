@@ -91,6 +91,9 @@ func activate(e: Dictionary) -> void:
 				ui.toast("Wearing %s." % it["name"])
 				return
 			var why: String = prog.cosmetic_reason(id)
+			if why != "" and it.get("earn", false):
+				ui.toast(why, true)
+				return
 			if why != "":
 				ui.toast("%s: %s more needed." % [why, Progression.money(int(it["price"]) - prog.personal)], true)
 				return
@@ -529,6 +532,9 @@ func draw_wardrobe(es: Array) -> void:
 		elif owned:
 			st = "OWNED"
 			col = Gfx.GOOD
+		elif it.get("earn", false):
+			st = "EARN IT"           # game modes (modes.gd): never sold
+			col = Gfx.GOLD
 		else:
 			st = Progression.money(int(it["price"]))
 			col = Gfx.GHOST_TINT if int(it["price"]) <= prog.personal else Color(Gfx.DANGER, 0.85)
@@ -550,6 +556,9 @@ func draw_wardrobe(es: Array) -> void:
 		elif prog.owns_cosmetic(e["id"]):
 			act = "ENTER  ·  WEAR"
 			acol = Gfx.GOOD
+		elif it.get("earn", false):
+			act = prog.cosmetic_reason(e["id"]).to_upper()
+			acol = Gfx.GOLD
 		elif int(it["price"]) <= prog.personal:
 			act = "ENTER  ·  BUY %s" % Progression.money(int(it["price"]))
 			acol = Gfx.GHOST_TINT

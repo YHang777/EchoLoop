@@ -174,6 +174,15 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		var amt: int = int(q["bonus"].get(b[0], 0))
 		_row(y, x0, x1, b[0], ("+" + Progression.money(amt)) if got else "—", Gfx.GOOD if got else Gfx.TEXT_DIM, i,
 			"+%d%%  ·  %s" % [b[3], b[2]])
+	# game modes (modes.gd): modifiers, mastery, daily / weekly first clear, on one line
+	var ex: Dictionary = d.get("extra", {}) if d.get("extra", {}) is Dictionary else {}
+	if not ex.is_empty():
+		y += 21
+		i += 1
+		var tot := 0
+		for bk in ex:
+			tot += int(q["bonus"].get(bk, 0))
+		_row(y, x0, x1, "Job bonuses", "+" + Progression.money(tot), Gfx.GOLD, i, "  ·  ".join(PackedStringArray(ex.keys())).to_lower())
 	y += 14
 	_rule(y, x0, x1, i)
 	y += 24
@@ -251,7 +260,7 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 	var lines: Array = []
 	if busted:
 		lines = ["Everything in the kit is gone (used or not).", "Heat +2: security is tighter on every contract.",
-			"Retrying a busted loop instead costs nothing: only walking away counts."]
+			"Retrying a busted loop costs nothing, and a first-loop bust is free to leave."]
 	else:
 		lines = ["Only the gadgets your final timeline used are gone.", "No Heat: you walked away clean.",
 			"Undo a loop (%s) next time: it refunds that loop's gadgets." % GameSettings.inst().menu_glyph("BACKSPACE").capitalize()]

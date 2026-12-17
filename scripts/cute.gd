@@ -41,6 +41,7 @@ void fragment() {
 ## in dark rooms.
 const SATIN := """
 shader_type spatial;
+render_mode diffuse_lambert_wrap;
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform vec4 stripe_col : source_color = vec4(1.0);
 uniform float stripes = 0.0;
@@ -54,6 +55,8 @@ uniform vec4 pat_col : source_color = vec4(1.0);
 uniform vec4 pat_col2 : source_color = vec4(1.0);
 uniform float pat_scale = 5.0;
 uniform float pat_around = 14.0;
+uniform float knit = 0.0;            // > 0: knitted stitch relief, rows per metre of mesh height
+uniform float fuzz = 0.0;            // fabric: soft sheen at grazing angles instead of a plastic shine
 instance uniform float fade = 1.0;   // < 1: screen-door dither (crew close to / in front of a camera)
 varying vec3 lpos;
 void vertex() { lpos = VERTEX; }
@@ -73,6 +76,23 @@ float bayer4(vec2 p) {
 	int i = int(mod(p.x, 4.0)) + int(mod(p.y, 4.0)) * 4;
 	float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 	return (m[i] + 0.5) / 16.0;
+}
+float knit_h(vec3 p, float rows) {
+	float cols = floor(rows * 2.6);
+	vec2 st = vec2(atan(p.x, p.z) / 6.2831853 * cols, p.y * rows);
+	vec2 f = fract(st) - 0.5;
+	float ax = abs(f.x);
+	vec2 q = vec2(ax - 0.25, f.y - ax * 0.9 + 0.12);
+	float h = 1.0 - smoothstep(0.0, 0.34, length(q * vec2(2.2, 1.6)));
+	float fw = length(fwidth(st));
+	return h * (1.0 - smoothstep(0.12, 0.4, fw));
+}
+vec3 bump(vec3 N, vec3 pos, float h) {
+	vec3 dpdx = dFdx(pos); vec3 dpdy = dFdy(pos);
+	vec3 r1 = cross(dpdy, N); vec3 r2 = cross(N, dpdx);
+	float det = dot(dpdx, r1);
+	vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+	return normalize(abs(det) * N - grad);
 }
 float band(float x) {
 	float w = max(fwidth(x), 0.001);
@@ -111,13 +131,19 @@ void fragment() {
 		c = mix(c, pat_col.rgb, smoothstep(0.55 - w, 0.55 + w, n));
 		c = mix(c, pat_col2.rgb, smoothstep(0.58 - w, 0.58 + w, n2) * (1.0 - smoothstep(0.5, 0.56, n)));
 	}
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	if (knit > 0.0) {
+		float kh = knit_h(lpos, knit);
+		c *= 0.86 + 0.18 * kh;
+		NORMAL = bump(NORMAL, VERTEX, kh * 0.0016);
+	}
 	ALBEDO = c;
 	ROUGHNESS = clamp(r, 0.05, 1.0);
 	SPECULAR = spec;
-	RIM = 0.25;
-	RIM_TINT = 0.4;
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = c * (lift + fres * rim_glow);
+	RIM = 0.25 + fuzz * 0.5;
+	RIM_TINT = 0.4 + fuzz * 0.3;
+	BACKLIGHT = c * 0.18 * fuzz;
+	EMISSION = c * (lift + fres * rim_glow * (1.0 - fuzz * 0.5));
 }
 """
 
@@ -203,9 +229,9 @@ static var _satin_shader: Shader
 ## Character satin material (cached). `stripes`: horizontal stripes per metre of mesh
 ## height; `ribs`: vertical knit ribs around the Y axis.
 static func satin(col: Color, rough := 0.5, stripe := Color.WHITE, stripes := 0.0, ribs := 0.0,
-		lift := 0.05, rim_glow := 0.3, spec := 0.5) -> ShaderMaterial:
+		lift := 0.05, rim_glow := 0.3, spec := 0.5, knit := 0.0, fuzz := 0.0) -> ShaderMaterial:
 	var key := ["satin", col, snappedf(rough, 0.01), stripe, snappedf(stripes, 0.01), snappedf(ribs, 0.1),
-		snappedf(lift, 0.001), snappedf(rim_glow, 0.01), snappedf(spec, 0.01)]
+		snappedf(lift, 0.001), snappedf(rim_glow, 0.01), snappedf(spec, 0.01), snappedf(knit, 0.1), snappedf(fuzz, 0.01)]
 	if _mats.has(key):
 		return _mats[key]
 	if _satin_shader == null:
@@ -221,6 +247,8 @@ static func satin(col: Color, rough := 0.5, stripe := Color.WHITE, stripes := 0.
 	m.set_shader_parameter("lift", lift)
 	m.set_shader_parameter("rim_glow", rim_glow)
 	m.set_shader_parameter("spec", spec)
+	m.set_shader_parameter("knit", knit)
+	m.set_shader_parameter("fuzz", fuzz)
 	_mats[key] = m
 	return m
 
@@ -264,7 +292,7 @@ static func on_top(m: ShaderMaterial) -> ShaderMaterial:
 		return _mats[key]
 	if _top_shader == null:
 		_top_shader = Shader.new()
-		_top_shader.code = SATIN.replace("shader_type spatial;", "shader_type spatial;\nrender_mode depth_test_disabled;") \
+		_top_shader.code = SATIN.replace("render_mode diffuse_lambert_wrap;", "render_mode diffuse_lambert_wrap, depth_test_disabled;") \
 			.replace("ALBEDO = c;", "ALBEDO = c;\n\tALPHA = 1.0;")
 	var t := m.duplicate() as ShaderMaterial
 	t.shader = _top_shader
@@ -412,15 +440,15 @@ static func _thief_palette(col: Color, ghost: bool, tint := Gfx.GHOST_TINT) -> D
 	var base := col.lerp(tint, 0.45).lightened(0.15) if ghost else col
 	var lift := 0.4 if ghost else 0.05
 	return {
-		"body": satin(base, 0.5, CREAM, 6.5, 0.0, lift),
+		"body": satin(base, 0.74, CREAM, 6.5, 0.0, lift, 0.22, 0.32, 0.0 if ghost else 46.0, 0.0 if ghost else 0.8),
 		"band": satin(Color(0.15, 0.15, 0.19), 0.3, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.6),
 		"white": satin(Color(0.97, 0.97, 0.98), 0.12, Color.WHITE, 0.0, 0.0, maxf(lift, 0.16), 0.1, 0.7),
 		"ink": satin(INK, 0.08, Color.WHITE, 0.0, 0.0, 0.0, 0.15, 0.8),
 		"glint": eye_mat(Color.WHITE, 2.2),
-		"hat": satin(base.darkened(0.2), 0.75, base.darkened(0.3), 0.0, 40.0, lift),
-		"cuff": satin(CREAM, 0.75, CREAM.darkened(0.1), 0.0, 56.0, lift),
-		"pom": satin(CREAM, 0.9, Color.WHITE, 0.0, 0.0, lift),
-		"mitt": satin(Color(0.97, 0.96, 0.94), 0.5, Color.WHITE, 0.0, 0.0, lift + 0.03),
+		"hat": satin(base.darkened(0.2), 0.8, base.darkened(0.3), 0.0, 40.0, lift, 0.2, 0.3, 0.0 if ghost else 90.0, 0.9),
+		"cuff": satin(CREAM, 0.8, CREAM.darkened(0.1), 0.0, 56.0, lift, 0.2, 0.3, 0.0 if ghost else 110.0, 0.9),
+		"pom": satin(CREAM, 0.95, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.25, 0.0, 1.0),
+		"mitt": satin(Color(0.97, 0.96, 0.94), 0.78, Color.WHITE, 0.0, 0.0, lift + 0.03, 0.22, 0.3, 0.0, 0.9),
 		"shoe": satin(Color(0.22, 0.22, 0.27), 0.42, Color.WHITE, 0.0, 0.0, lift),
 		"sole": satin(CREAM, 0.65, Color.WHITE, 0.0, 0.0, lift),
 		"bag": satin(Color(0.68, 0.54, 0.34), 0.85, Color.WHITE, 0.0, 0.0, lift),
@@ -451,7 +479,7 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 	var body_mat: Material = m["body"]
 	match look.get("body", "stripes"):
 		"pinstripe":
-			body_mat = satin(base, 0.45, wc.call(CREAM), 13.0, 0.0, lift)
+			body_mat = satin(base, 0.72, wc.call(CREAM), 13.0, 0.0, lift, 0.22, 0.32, 64.0, 0.8)
 		"solid":
 			body_mat = satin(base, 0.32, CREAM, 0.0, 0.0, lift, 0.35, 0.65)
 		"dots":
@@ -491,11 +519,11 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 	match look.get("mitt", "mitt"):
 		"mitt":
 			if look.get("mitt_col", Color(0, 0, 0, 0)).a > 0.0:
-				mitt_mat = satin(wc.call(look["mitt_col"]), 0.5, Color.WHITE, 0.0, 0.0, lift + 0.03)
+				mitt_mat = satin(wc.call(look["mitt_col"]), 0.78, Color.WHITE, 0.0, 0.0, lift + 0.03, 0.22, 0.3, 0.0, 0.9)
 		"knit":
 			var kc: Color = wc.call(look.get("mitt_col", Color(0.86, 0.3, 0.32)))
-			mitt_mat = satin(kc, 0.8, kc.darkened(0.16), 0.0, 22.0, lift + 0.03)
-			cuff_mat = satin(wc.call(look.get("mitt_col2", CREAM)), 0.8, CREAM.darkened(0.1), 0.0, 40.0, lift + 0.03)
+			mitt_mat = satin(kc, 0.8, kc.darkened(0.16), 0.0, 22.0, lift + 0.03, 0.2, 0.3, 120.0, 0.9)
+			cuff_mat = satin(wc.call(look.get("mitt_col2", CREAM)), 0.8, CREAM.darkened(0.1), 0.0, 40.0, lift + 0.03, 0.2, 0.3, 120.0, 0.9)
 	var hands: Array = []
 	for sx in [-1.0, 1.0]:
 		var h := _joint(pivot, Vector3(0.45 * sx, 0.47, 0))
@@ -602,15 +630,15 @@ static func _hat(hat: Node3D, kind: String, look: Dictionary, m: Dictionary, wc:
 	var pom_mat: Material = m["pom"]
 	if hc.a > 0.0:
 		var c: Color = wc.call(hc)
-		knit = satin(c, 0.75, c.darkened(0.12), 0.0, 40.0, lift)
+		knit = satin(c, 0.8, c.darkened(0.12), 0.0, 40.0, lift, 0.2, 0.3, 90.0, 0.9)
 		var c2: Color = wc.call(hc2) if hc2.a > 0.0 else wc.call(CREAM)
-		cuff = satin(c2, 0.75, c2.darkened(0.1), 0.0, 56.0, lift)
-		pom_mat = satin(c2, 0.9, Color.WHITE, 0.0, 0.0, lift)
+		cuff = satin(c2, 0.8, c2.darkened(0.1), 0.0, 56.0, lift, 0.2, 0.3, 110.0, 0.9)
+		pom_mat = satin(c2, 0.95, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.25, 0.0, 1.0)
 	var pom := _joint(hat, Vector3(0, 0.26, 0.01))
 	match kind:
 		"beret":
 			var c: Color = wc.call(hc if hc.a > 0.0 else Color(0.13, 0.12, 0.15))
-			var felt := satin(c, 0.85, Color.WHITE, 0.0, 0.0, lift, 0.35)
+			var felt := satin(c, 0.85, Color.WHITE, 0.0, 0.0, lift, 0.25, 0.3, 0.0, 0.9)
 			_mi(csphere(0.3), felt, hat, Vector3(0, 0.05, 0), Vector3(1, 0.5, 1))
 			var tilt := _joint(hat, Vector3(0.05, 0.13, 0.0))
 			tilt.rotation = Vector3(0.05, 0, -0.22)
@@ -707,9 +735,9 @@ static func guard() -> Dictionary:
 	var model := _joint(root, Vector3.ZERO)
 	model.scale = Vector3.ONE * GUARD_SCALE
 	var pivot := _joint(model, Vector3.ZERO)
-	var uni := satin(Color(0.3, 0.38, 0.68), 0.55, Color.WHITE, 0.0, 0.0, 0.06)
+	var uni := satin(Color(0.24, 0.31, 0.56), 0.72, Color.WHITE, 0.0, 0.0, 0.05, 0.2, 0.32, 0.0, 0.7)
 	var dark := satin(Color(0.11, 0.11, 0.14), 0.32, Color.WHITE, 0.0, 0.0, 0.05, 0.3, 0.6)
-	var skin := satin(Color(0.98, 0.78, 0.64), 0.55, Color.WHITE, 0.0, 0.0, 0.06)
+	var skin := satin(Color(0.98, 0.78, 0.64), 0.6, Color.WHITE, 0.0, 0.0, 0.06, 0.25, 0.4, 0.0, 0.5)
 	var gold := pbr(Color(1.0, 0.78, 0.3), 0.28, 0.85)
 	var ink := satin(INK, 0.08, Color.WHITE, 0.0, 0.0, 0.0, 0.15, 0.8)
 	var brown := satin(Color(0.33, 0.2, 0.12), 0.7)
@@ -767,7 +795,7 @@ static func fp_mitt(col: Color, side: float) -> Node3D:
 	var root := Node3D.new()
 	var sq := _joint(root, Vector3.ZERO)
 	sq.name = "squash"
-	var mitt := on_top(satin(Color(0.97, 0.96, 0.94), 0.5, Color.WHITE, 0.0, 0.0, 0.09, 0.45))
+	var mitt := on_top(satin(Color(0.97, 0.96, 0.94), 0.78, Color.WHITE, 0.0, 0.0, 0.09, 0.3, 0.3, 0.0, 0.9))
 	_mi(csphere(0.095), mitt, sq, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
 	_mi(csphere(0.042), mitt, sq, Vector3(-0.05 * side, 0.035, -0.06), Vector3(1, 1.2, 1))
 	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))

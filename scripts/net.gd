@@ -53,6 +53,7 @@ const CMD_LIMIT := 20            # game-flow commands per second per client
 const AHEAD_WINDOW := 240        # host: inputs further than this past the next bundle are dropped
 const FUTURE_CAP := 4096         # host/clients: early messages kept for the next loop
 const HASH_KEEP := 8             # desync checks remembered
+const HITCH_MS := 250            # host: a gap this long between two physics frames is our own hitch
 const STALL_KICK_MS := 30000     # host: a seat that sends no input for this long is dropped
 const CLIENT_CMDS := ["start", "undo", "level", "briefing", "trim", "delay"]   # never "loadout" / "seats"
 
@@ -100,6 +101,7 @@ var _drop_at: Array = []         # per lane: tick from which the seat is gone (-
 var _last_in: Array = []         # per lane: last bundled input (keeps the yaw when dropped)
 var _hashes: Dictionary = {}     # tick -> {seat: hash}
 var last_bundle_ms := 0          # when the last tick became available (stall display)
+var _poll_ms := 0                # host: when poll() last ran (spots our own hitches)
 var protocol := PROTOCOL         # tests: pretend to be another version
 var stall_kick_ms := STALL_KICK_MS   # tests: shorter
 var kicked: Array = []           # host: [peer id, reason] of every peer removed for abuse (log, tests)
@@ -121,6 +123,7 @@ func host(port := PORT) -> String:
 		(multiplayer as SceneMultiplayer).server_relay = false     # star: clients only talk to the host
 	is_host = true
 	kicked.clear()
+	_poll_ms = 0
 	desync_log.clear()
 	_rate.clear()
 	local_idx = 0
@@ -406,6 +409,14 @@ func _hello(name: String) -> void:
 func poll() -> void:
 	if not active or not is_host:
 		return
+	# Our own hitch (a level load, a dragged window, a starved CPU) is nobody's stall: the
+	# clients' inputs are sitting unread in the socket, and the physics steps that catch up
+	# run before the network is polled again. Without this, a long enough host hitch kicked
+	# every client whose input for the next tick hadn't been read yet.
+	var now := Time.get_ticks_msec()
+	if _poll_ms > 0 and now - _poll_ms > HITCH_MS:
+		last_bundle_ms += now - _poll_ms
+	_poll_ms = now
 	# a seat that stops sending input freezes everyone (lockstep): drop it after a while
 	if game.state == game.State.PLAYING and lanes > 0 and Time.get_ticks_msec() - last_bundle_ms > stall_kick_ms:
 		for letter in waiting_for():

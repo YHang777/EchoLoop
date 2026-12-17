@@ -51,8 +51,12 @@ func _draw() -> void:
 			_draw_scanner()
 		"FAILED":
 			if g.spotted_by == "police" and g.spotted_actor == null and Gfx.now() - g.fx_card_at > 0.3:
-				Gfx.pill(self, Vector2(W / 2.0, H - 96), "Walk away now and it counts as a bust: kit lost, Heat +2.   Retrying costs nothing.",
-					12, Color(0, 0, 0, 0.6), Color(Gfx.DANGER, 0.95), 10)
+				if prog.bust_sticks(g):
+					Gfx.pill(self, Vector2(W / 2.0, H - 96), "Walk away now and it counts as a bust: kit lost, Heat +2.   Retrying costs nothing.",
+						12, Color(0, 0, 0, 0.6), Color(Gfx.DANGER, 0.95), 10)
+				else:
+					Gfx.pill(self, Vector2(W / 2.0, H - 96), "First loop: retrying or walking away costs no Heat.",
+						12, Color(0, 0, 0, 0.6), Color(Gfx.TEXT_DIM, 0.95), 10)
 
 
 # ---------------------------------------------------------------- title
@@ -135,7 +139,10 @@ func _draw_loadout_card() -> void:
 	var ky := r.end.y - 14
 	var kx := Gfx.key_hint(self, Vector2(x, ky), "H", "hideout", 11)
 	if can_edit():
-		Gfx.key_hint(self, Vector2(x + kx + 6, ky), "T", "trim echo" if eid == "echo_trim" else "delay echo", 11)
+		var what: String = "trim echo" if eid == "echo_trim" else "delay echo"
+		if GameSettings.inst().using_pad:
+			what = "click: " + what          # L-stick click: say it's a press, not a stick move
+		Ui.key_hint(self, Vector2(x + kx + 6, ky), "T", what, 11)
 
 
 func can_edit() -> bool:
@@ -247,10 +254,10 @@ func _draw_editor() -> void:
 				draw_string(Gfx.bold(), Vector2(sx + 4, bar.position.y - 5), "+%s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GHOST_TINT)
 	var ky := r.end.y - 20
 	var kx := r.position.x + 22
-	kx += Gfx.key_hint(self, Vector2(kx, ky), "W / S", "echo", 12) + 12
-	kx += Gfx.key_hint(self, Vector2(kx, ky), "A / D", "move cut" if trim else "delay", 12) + 12
-	kx += Gfx.key_hint(self, Vector2(kx, ky), "ENTER", "apply", 12) + 12
-	Gfx.key_hint(self, Vector2(kx, ky), "T", "close", 12)
+	kx += Ui.key_hint(self, Vector2(kx, ky), "W / S", "echo", 12) + 12
+	kx += Ui.key_hint(self, Vector2(kx, ky), "A / D", "move cut" if trim else "delay", 12) + 12
+	kx += Ui.key_hint(self, Vector2(kx, ky), "ENTER", "apply", 12) + 12
+	Ui.key_hint(self, Vector2(kx, ky), "ESC", "close", 12)
 
 
 func _secs(ticks: int) -> String:

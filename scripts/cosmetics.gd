@@ -83,6 +83,17 @@ const ITEMS := [
 		"desc": "A soft pink shimmer."},
 	{"id": "trail_lime", "slot": "trail", "name": "Lime Echo", "price": 260, "kind": "trail", "col": Color(0.62, 1.0, 0.42),
 		"desc": "Radioactive. Very visible on the tablet."},
+	# ---- earned in the game modes, never sold (modes.gd EARNED: mastery stars, dailies, weeklies, sprees)
+	{"id": "beanie_gold", "slot": "hat", "name": "Gold Beanie", "price": 1, "earn": true, "kind": "beanie",
+		"col": Color(0.98, 0.76, 0.28), "col2": Color(0.55, 0.36, 0.1), "desc": "For crews who master their jobs (6 mastery stars)."},
+	{"id": "domino_master", "slot": "mask", "name": "Mastermind Domino", "price": 1, "earn": true, "kind": "domino",
+		"col": Color(0.95, 0.74, 0.3), "col2": Color(0.18, 0.12, 0.05), "desc": "Gold leaf. 15 mastery stars."},
+	{"id": "trail_gold", "slot": "trail", "name": "Daily Gold Echo", "price": 1, "earn": true, "kind": "trail",
+		"col": Color(1.0, 0.86, 0.4), "desc": "Your echoes shine gold. Clear 3 Daily Jobs."},
+	{"id": "duffel_weekly", "slot": "back", "name": "Weekly Duffel", "price": 1, "earn": true, "kind": "duffel",
+		"col": Color(0.5, 0.3, 0.72), "col2": Color(0.98, 0.84, 0.4), "desc": "A violet duffel. Crack a Weekly Heist."},
+	{"id": "mitt_spree", "slot": "mitt", "name": "Spree Mittens", "price": 1, "earn": true, "kind": "knit",
+		"col": Color(0.95, 0.42, 0.42), "col2": Color(0.2, 0.2, 0.24), "desc": "Red knit with a black cuff. Finish a Crime Spree."},
 	{"id": "trail_violet", "slot": "trail", "name": "Violet Echo", "price": 300, "kind": "trail", "col": Color(0.7, 0.5, 1.0),
 		"desc": "Deep violet, like a paradox."},
 ]
@@ -105,7 +116,7 @@ static func items_in(slot: String) -> Array:
 
 ## Purchasable items (the defaults are free and always owned).
 static func for_sale() -> Array:
-	return ITEMS.filter(func(it): return int(it["price"]) > 0)
+	return ITEMS.filter(func(it): return int(it["price"]) > 0 and not it.get("earn", false))
 
 
 ## A clean outfit: every slot present, unknown ids (or ids in the wrong slot) replaced by

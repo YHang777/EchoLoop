@@ -11,35 +11,35 @@ const KEY_SHADOWS := 5     # only this many ceiling lights cast shadows (plus th
 
 const THEMES := {
 	"bank": {
-		"floor": [Color(0.93, 0.91, 0.86), Color(0.74, 0.72, 0.69)], "floor_mode": 0,
-		"carpet": [Color(0.12, 0.33, 0.27), Color(0.85, 0.7, 0.3)], "carpet_mode": 3,
-		"wain": Color(0.36, 0.22, 0.13), "paper": [Color(0.58, 0.72, 0.62), Color(0.52, 0.66, 0.56)],
-		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.88, 0.86, 0.8),
-		"light": Color(1.0, 0.9, 0.74),
+		"floor": [Color(0.86, 0.83, 0.77), Color(0.6, 0.58, 0.55)], "floor_mode": 0,
+		"carpet": [Color(0.1, 0.27, 0.21), Color(0.8, 0.62, 0.28)], "carpet_mode": 3,
+		"wain": Color(0.3, 0.17, 0.09), "paper": [Color(0.34, 0.45, 0.39), Color(0.29, 0.39, 0.33)],
+		"trim": Color(0.95, 0.74, 0.36), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.82, 0.8, 0.74),
+		"light": Color(1.0, 0.84, 0.64), "ambient": Color(0.5, 0.56, 0.7), "wall_mode": 0, "ceil_mode": 0,
 		"props": ["plant", "painting", "sign", "bench", "filing", "atm", "water", "clock", "plant", "painting", "extinguisher", "radiator"],
 	},
 	"docks": {
-		"floor": [Color(0.6, 0.43, 0.26), Color(0.5, 0.35, 0.2)], "floor_mode": 1,
-		"carpet": [Color(0.5, 0.5, 0.52), Color(0.46, 0.46, 0.48)], "carpet_mode": 0,
-		"wain": Color(0.6, 0.28, 0.2), "paper": [Color(0.26, 0.5, 0.55), Color(0.22, 0.45, 0.5)],
-		"trim": Color(1.0, 0.78, 0.15), "top": Color(0.4, 0.38, 0.36), "ceiling": Color(0.4, 0.4, 0.43),
-		"light": Color(1.0, 0.95, 0.85),
+		"floor": [Color(0.44, 0.31, 0.19), Color(0.34, 0.24, 0.15)], "floor_mode": 1,
+		"carpet": [Color(0.42, 0.42, 0.43), Color(0.36, 0.36, 0.37)], "carpet_mode": 0,
+		"wain": Color(0.27, 0.33, 0.31), "paper": [Color(0.44, 0.46, 0.47), Color(0.4, 0.42, 0.43)],
+		"trim": Color(0.9, 0.68, 0.12), "top": Color(0.4, 0.38, 0.36), "ceiling": Color(0.4, 0.4, 0.43),
+		"light": Color(1.0, 0.82, 0.58), "ambient": Color(0.45, 0.55, 0.72), "wall_mode": 1, "ceil_mode": 1,
 		"props": ["crate", "barrel", "pallet", "sign", "lockers", "cylinders", "toolboard", "crate", "vending", "extinguisher", "barrel", "pallet"],
 	},
 	"museum": {
-		"floor": [Color(0.66, 0.46, 0.27), Color(0.54, 0.36, 0.2)], "floor_mode": 2,
-		"carpet": [Color(0.5, 0.1, 0.13), Color(0.9, 0.7, 0.3)], "carpet_mode": 3,
-		"wain": Color(0.38, 0.09, 0.12), "paper": [Color(0.93, 0.88, 0.75), Color(0.88, 0.82, 0.68)],
-		"trim": Color(0.95, 0.77, 0.33), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.92, 0.9, 0.85),
-		"light": Color(1.0, 0.92, 0.8),
+		"floor": [Color(0.55, 0.36, 0.2), Color(0.42, 0.26, 0.14)], "floor_mode": 2,
+		"carpet": [Color(0.3, 0.05, 0.07), Color(0.85, 0.65, 0.3)], "carpet_mode": 3,
+		"wain": Color(0.28, 0.07, 0.08), "paper": [Color(0.76, 0.7, 0.58), Color(0.68, 0.62, 0.5)],
+		"trim": Color(0.95, 0.74, 0.36), "top": Color(0.45, 0.42, 0.4), "ceiling": Color(0.88, 0.85, 0.8),
+		"light": Color(1.0, 0.86, 0.68), "ambient": Color(0.55, 0.52, 0.62), "wall_mode": 0, "ceil_mode": 0,
 		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "cabinet", "bench", "painting", "pedestal", "extinguisher"],
 	},
 	"casino": {     # dealt jobs (scripts/levelgen.gd): a casino's counting rooms and vault
-		"floor": [Color(0.2, 0.17, 0.19), Color(0.12, 0.1, 0.12)], "floor_mode": 0,
-		"carpet": [Color(0.45, 0.06, 0.1), Color(0.95, 0.72, 0.25)], "carpet_mode": 3,
-		"wain": Color(0.16, 0.08, 0.1), "paper": [Color(0.5, 0.13, 0.17), Color(0.44, 0.11, 0.15)],
-		"trim": Color(1.0, 0.8, 0.3), "top": Color(0.3, 0.27, 0.27), "ceiling": Color(0.25, 0.2, 0.22),
-		"light": Color(1.0, 0.82, 0.62),
+		"floor": [Color(0.2, 0.17, 0.19), Color(0.1, 0.085, 0.1)], "floor_mode": 0,
+		"carpet": [Color(0.36, 0.04, 0.08), Color(0.92, 0.68, 0.25)], "carpet_mode": 3,
+		"wain": Color(0.14, 0.07, 0.08), "paper": [Color(0.4, 0.08, 0.11), Color(0.33, 0.06, 0.09)],
+		"trim": Color(1.0, 0.78, 0.32), "top": Color(0.3, 0.27, 0.27), "ceiling": Color(0.3, 0.24, 0.26),
+		"light": Color(1.0, 0.8, 0.58), "ambient": Color(0.6, 0.45, 0.62), "wall_mode": 0, "ceil_mode": 0,
 		"props": ["plant", "sign", "slot", "painting", "bench", "slot", "plant", "vending", "painting", "slot", "clock"],
 	},
 }
@@ -49,58 +49,105 @@ const TALK_LINES := ["Weather, huh?", "Did you see the match?", "My cat does tha
 const GUARD_LINES := ["Quiet night.", "Control, all clear.", "...", "Copy that.", "Did something move?",
 	"Two more hours.", "Checking the east wing.", "Radio check."]
 
+## Floors (render only): polished stone tiles with veins (0), worn planks (1), lacquered
+## parquet (2), wool carpet (3). Grout / seams are bump-mapped, roughness varies with wear
+## and a large grime pattern breaks up the repetition. "#NOISE": Look.GLSL_NOISE.
 const FLOOR_SHADER := """
 shader_type spatial;
 uniform vec3 col_a : source_color = vec3(0.9);
 uniform vec3 col_b : source_color = vec3(0.7);
 uniform int mode = 0;
+uniform float grime = 1.0;
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
+#NOISE
+float groove(float d, float w, float aa) { return 1.0 - smoothstep(w, w + aa, d); }
 void fragment() {
 	vec2 p = wpos.xz;
-	vec3 c = col_a; float rough = 0.5; float seam = 0.0;
+	float aa = max(fwidth(p.x), fwidth(p.y)) * 1.5;
+	vec3 c; float rough; float h = 0.0; float spec = 0.5;
 	if (mode == 0) {
-		vec2 g = floor(p);
-		c = mix(col_a, col_b, mod(g.x + g.y, 2.0));
-		c *= 0.93 + (noise(p * 3.0) * 0.6 + noise(p * 11.0) * 0.4) * 0.1;
-		vec2 f = abs(fract(p) - 0.5);
-		seam = smoothstep(0.485, 0.5, max(f.x, f.y));
-		rough = 0.18;
+		vec2 g = floor(p); vec2 f = fract(p);
+		float k = mod(g.x + g.y, 2.0);
+		vec3 base = mix(col_a, col_b, k);
+		vec2 q = p * 0.9 + vec2(hash(g), hash(g + 3.1)) * 13.0;
+		float wn = noise(q * 1.3);
+		vec2 wq = q + vec2(wn, noise(q * 1.3 + 5.2)) * 0.8;
+		float vein = 1.0 - smoothstep(0.0, 0.012 + aa * 2.0, abs(fbm(wq * 0.9) - 0.5));
+		float vein2 = 1.0 - smoothstep(0.0, 0.008 + aa * 2.0, abs(noise(wq * 2.1 + 9.0) - 0.5));
+		float cloud = wn * 0.6 + noise(wq * 0.6 + 2.0) * 0.4;
+		c = base * (0.88 + 0.18 * cloud);
+		c = mix(c, base * mix(0.55, 1.3, k), clamp(vein * 0.55 + vein2 * 0.3, 0.0, 1.0));
+		vec2 e = abs(f - 0.5);
+		float sd = 0.5 - max(e.x, e.y);
+		float seam = groove(sd, 0.005, aa);
+		h = -seam * 0.002 - (1.0 - smoothstep(0.0, 0.025, sd)) * 0.0008;
+		c *= 1.0 - seam * 0.5;
+		rough = 0.06 + 0.16 * cloud + seam * 0.5;
 	} else if (mode == 1) {
 		float row = floor(p.y * 2.5);
 		float off = hash(vec2(row, 1.0)) * 3.0;
-		float plank = floor(p.x * 0.6 + off);
-		c = mix(col_a, col_b, hash(vec2(plank, row)));
-		c *= 0.88 + 0.16 * noise(vec2(p.x * 1.2, p.y * 30.0));
-		seam = max(smoothstep(0.45, 0.5, abs(fract(p.y * 2.5) - 0.5)), smoothstep(0.485, 0.5, abs(fract(p.x * 0.6 + off) - 0.5)));
-		rough = 0.75;
+		float px = p.x * 0.6 + off;
+		float plank = floor(px);
+		float id = hash(vec2(plank, row));
+		c = mix(col_a, col_b, id);
+		float grain = noise(vec2(p.x * 1.5, p.y * 40.0 + id * 50.0)) * 0.6 + noise(vec2(p.x * 6.0, p.y * 120.0)) * 0.4;
+		c *= 0.78 + 0.34 * grain;
+		float knot = (1.0 - smoothstep(0.0, 0.08, length((fract(vec2(px * 2.0, p.y * 2.5)) - 0.5) * vec2(1.0, 3.0)) - 0.02))
+			* step(0.7, hash(vec2(plank * 3.0, row)));
+		c *= 1.0 - knot * 0.35;
+		float sx = (0.5 - abs(fract(px) - 0.5)) / 0.6;
+		float sy = (0.5 - abs(fract(p.y * 2.5) - 0.5)) / 2.5;
+		float seam = max(groove(sy, 0.004, aa), groove(sx, 0.004, aa));
+		h = -seam * 0.003 + grain * 0.0004;
+		c *= 1.0 - seam * 0.6;
+		rough = 0.5 + 0.3 * grain + seam * 0.3;
+		spec = 0.4;
 	} else if (mode == 2) {
 		vec2 q = p * 2.0; vec2 g = floor(q); vec2 f = fract(q);
 		float d = mod(g.x + g.y, 2.0);
-		float strip = d > 0.5 ? floor(f.x * 4.0) : floor(f.y * 4.0);
-		c = mix(col_a, col_b, hash(g * 7.0 + strip));
-		c *= 0.9 + 0.12 * noise(q * vec2(9.0, 1.3));
-		float s1 = d > 0.5 ? abs(fract(f.x * 4.0) - 0.5) : abs(fract(f.y * 4.0) - 0.5);
+		float along = d > 0.5 ? f.y : f.x;
+		float across = d > 0.5 ? f.x : f.y;
+		float strip = floor(across * 4.0);
+		float id = hash(g * 7.0 + strip);
+		c = mix(col_a, col_b, id);
+		float grain = noise(vec2(along * 3.0, across * 60.0 + id * 20.0)) * 0.6 + noise(vec2(along * 12.0, across * 160.0)) * 0.4;
+		c *= 0.82 + 0.26 * grain;
+		float s1 = (0.5 - abs(fract(across * 4.0) - 0.5)) / 8.0;
 		vec2 e = abs(f - 0.5);
-		seam = max(smoothstep(0.42, 0.5, s1) * 0.5, smoothstep(0.47, 0.5, max(e.x, e.y)));
-		rough = 0.3;
+		float s2 = (0.5 - max(e.x, e.y)) / 2.0;
+		float seam = max(groove(s1, 0.0015, aa) * 0.6, groove(s2, 0.0025, aa));
+		h = -seam * 0.0015;
+		c *= 1.0 - seam * 0.45;
+		rough = 0.2 + 0.15 * grain + 0.12 * fbm(p * 0.8);
 	} else {
-		c = col_a * (0.85 + 0.2 * (noise(p * 25.0) * 0.5 + noise(p * 70.0) * 0.5));
+		float far = clamp(aa * 40.0, 0.0, 1.0);
+		float fib = mix(noise(p * 90.0) * 0.5 + noise(p * 33.0) * 0.5, 0.5, far);
+		c = col_a * (0.8 + 0.32 * fib);
 		vec2 d = abs(fract(p * 0.5 + 0.25) - 0.5);
-		float diamond = 1.0 - smoothstep(0.008, 0.02, abs(d.x + d.y - 0.5));
-		c = mix(c, col_b, diamond * 0.3);
+		float line = abs(d.x + d.y - 0.5);
+		float lw = 0.006 + aa;
+		float lk = 0.006 / lw;
+		float diamond = (1.0 - smoothstep(lw * 0.5, lw, line)) * lk;
+		float inner = (1.0 - smoothstep(lw * 0.4, lw * 0.8, abs(line - 0.04))) * lk;
+		c = mix(c, col_b * (0.6 + 0.3 * fib), diamond * 0.4 + inner * 0.16);
+		h = fib * 0.0015 * (1.0 - far);
 		rough = 0.95;
+		spec = 0.15;
 	}
-	ALBEDO = c * (1.0 - seam * 0.35);
+	float gr = noise(p * 0.21 + 3.7) * 0.7 + noise(p * 0.5 + 1.3) * 0.3;
+	c *= mix(1.0, 0.8 + 0.2 * smoothstep(0.25, 0.75, gr), grime);
+	rough = clamp(rough + (1.0 - gr) * 0.12 * grime, 0.04, 1.0);
+	ALBEDO = c;
 	ROUGHNESS = rough;
+	SPECULAR = spec;
+	NORMAL = bump(NORMAL, VERTEX, h);
 }
 """
 
+## Walls (render only). Mode 0: raised wood panelling below a brass chair rail, a quiet
+## damask paper above, crown moulding. Mode 1 (industrial): painted block below, painted
+## sheet metal above. Both darken towards the floor and the ceiling (cheap contact shadow).
 const WALL_SHADER := """
 shader_type spatial;
 uniform vec3 wain : source_color;
@@ -109,32 +156,110 @@ uniform vec3 paper2 : source_color;
 uniform vec3 trim : source_color;
 uniform vec3 top_col : source_color;
 uniform float wall_h = 2.8;
+uniform int mode = 0;
 varying vec3 wpos;
 varying vec3 wnorm;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
+#NOISE
+float groove(float d, float w, float aa) { return 1.0 - smoothstep(w, w + aa, d); }
 void fragment() {
 	float side = 1.0 - step(0.5, abs(wnorm.y));
 	float u = abs(wnorm.x) > 0.5 ? wpos.z : wpos.x;
 	float y = wpos.y;
-	vec3 c;
-	if (y < 0.95) {
-		c = wain * (1.0 - smoothstep(0.42, 0.5, abs(fract(u) - 0.5)) * 0.3);
-		c *= 1.0 - 0.1 * step(0.15, y) * step(y, 0.8) * step(abs(fract(u) - 0.5), 0.4);
+	float aa = max(fwidth(u), fwidth(y)) * 1.5;
+	vec3 c; float rough = 0.85; float metal = 0.0; float h = 0.0;
+	if (mode == 0) {
+		if (y < 0.95) {
+			float pu = fract(u) - 0.5;
+			float d = min(0.5 - abs(pu), 0.36 - abs(y - 0.53));
+			float field = smoothstep(0.075, 0.095, d);
+			float grain = noise(vec2(u * 60.0, y * 2.0)) * 0.55 + noise(vec2(u * 200.0, y * 6.0)) * 0.25 + fbm(vec2(u * 4.0, y * 0.5)) * 0.2;
+			c = wain * (0.72 + 0.4 * grain);
+			c *= mix(0.78, 1.0, field) * (1.0 - groove(abs(d - 0.07), 0.004, aa) * 0.35);
+			h = field * 0.004 + smoothstep(0.0, 0.07, d) * 0.002;
+			rough = 0.32 + 0.22 * grain;
+		} else {
+			float fade = 1.0 - clamp(aa * 25.0, 0.0, 1.0);
+			float stripe = step(0.5, fract(u * 3.0));
+			vec2 q = vec2(u * 6.0 + 0.25, y * 5.0);
+			q.x += mod(floor(q.y), 2.0) * 0.5;
+			vec2 cell = fract(q) - 0.5;
+			float motif = (1.0 - smoothstep(0.11, 0.14, abs(cell.x) * 1.5 + abs(cell.y))) * fade;
+			c = mix(paper, paper2, stripe);
+			c = mix(c, paper * 1.2, motif * 0.45);
+			c *= 0.95 + 0.07 * noise(vec2(u, y) * 70.0) * fade;
+			rough = 0.82 - motif * 0.3;
+			h = motif * 0.0005;
+		}
 	} else {
-		c = mix(paper, paper2, step(0.5, fract(u * 2.5)));
+		if (y < 0.95) {
+			vec2 q = vec2(u / 0.4, y / 0.2);
+			q.x += mod(floor(q.y), 2.0) * 0.5;
+			vec2 f = 0.5 - abs(fract(q) - 0.5);
+			float mort = max(groove(f.x * 0.4, 0.005, aa), groove(f.y * 0.2, 0.005, aa));
+			c = wain * (0.82 + 0.22 * fbm(vec2(u, y) * 6.0)) * (1.0 - mort * 0.4);
+			h = -mort * 0.003 + fbm(vec2(u, y) * 30.0) * 0.0004;
+			rough = 0.8;
+		} else {
+			float stain = fbm(vec2(u * 0.7, y * 0.3) + 3.0);
+			float streak = noise(vec2(u * 7.0, 0.5)) * smoothstep(0.95, wall_h, y);
+			c = mix(paper, paper2, step(0.5, fract(u * 0.5)));
+			c *= (0.78 + 0.26 * stain) * (1.0 - streak * 0.25);
+			float sheet = groove((0.5 - abs(fract(u) - 0.5)), 0.006, aa);
+			h = sin(u * 31.4159) * 0.0015 - sheet * 0.003;
+			c *= 1.0 - sheet * 0.4;
+			rough = 0.55 + 0.25 * stain;
+			metal = 0.25;
+		}
 	}
-	float rail = smoothstep(0.045, 0.0, abs(y - 0.97));
-	float crown = smoothstep(0.1, 0.0, abs(y - (wall_h - 0.07)));
+	float rail = 1.0 - smoothstep(0.0, 0.045, abs(y - 0.97));
+	float crown = 1.0 - smoothstep(0.0, 0.1, abs(y - (wall_h - 0.07)));
 	float shine = max(rail, crown);
-	c = mix(c, trim, shine);
-	c = mix(c, wain * 0.55, step(y, 0.1));
+	c = mix(c, trim * 0.7, step(0.02, shine));
+	h += shine * 0.012;
+	c = mix(c, wain * 0.35, step(y, 0.12));
+	h += step(y, 0.12) * 0.004;
+	c *= mix(0.6, 1.0, smoothstep(0.0, 0.4, y)) * mix(0.65, 1.0, smoothstep(wall_h, wall_h - 0.55, y));
 	c = mix(c, top_col, 1.0 - side);
 	ALBEDO = c;
-	ROUGHNESS = mix(0.85, 0.3, shine);
-	METALLIC = shine * 0.6;
+	ROUGHNESS = mix(rough, 0.3, step(0.02, shine));
+	METALLIC = max(metal, step(0.02, shine) * 0.75);
+	NORMAL = bump(NORMAL, VERTEX, h * side);
+}
+"""
+
+## Ceiling (render only): recessed plaster coffers (0) or an industrial deck between dark
+## beams (1), darker than the walls so the lamps make pools of light.
+const CEIL_SHADER := """
+shader_type spatial;
+uniform vec3 col : source_color = vec3(0.8);
+uniform int mode = 0;
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+#NOISE
+void fragment() {
+	vec2 p = wpos.xz;
+	vec3 c = col * 0.4;
+	float h = 0.0; float rough = 0.9;
+	if (mode == 0) {
+		vec2 e = abs(fract(p * 0.5) - 0.5);
+		float d = 0.5 - max(e.x, e.y);
+		float recess = smoothstep(0.08, 0.12, d);
+		h = recess * 0.03;
+		c *= mix(1.0, 0.82, recess);
+	} else {
+		float beam = step(0.44, abs(fract(p.x * 0.5) - 0.5));
+		h = -sin(p.y * 12.566) * 0.004 * (1.0 - beam) + beam * 0.05;
+		c = mix(c * (0.85 + 0.15 * sin(p.y * 12.566)), vec3(0.06, 0.06, 0.07), beam);
+		rough = mix(0.6, 0.5, beam);
+	}
+	c *= 0.85 + 0.25 * noise(p * 0.6);
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	NORMAL = bump(NORMAL, VERTEX, h);
 }
 """
 
@@ -143,6 +268,15 @@ var game
 var theme: Dictionary
 var _env_node: WorldEnvironment
 var _alarm_light: OmniLight3D
+# --- cinematic look (render only; scripts/look.gd)
+var _lamps: Array = []        # ceiling SpotLight3Ds (dimmed / flickered by the alarm)
+var _panel_mat: StandardMaterial3D
+var _beacons: Array = []      # alarm beacons: {"root", "spin", "dome", "lights"}
+var _windows: Array = []      # moonlight windows: {"light", "pane"}
+var _window_faces := {}       # Vector3i(wall x, wall y, dir index): no props on these faces
+var _probes: Node3D
+var _look_state := -1
+var _alarm_t := -1.0          # seconds since the alarm went off (-1: calm)
 var _doors: Array = []
 var _plates: Array = []
 var _buttons: Array = []
@@ -185,10 +319,16 @@ var guided := false             # assist setting: show the explicit floating lab
 var viewer: Actor = null        # the local player's actor (per-viewer info: codes on monitors / notes)
 var _special := {}
 var _fan_tick := -1
+var _fan_cache := {}        # cone key -> [tick, epoch, [verts, colours]] (see _update_fans)
+var _fan_shown: Array = []  # cone keys in the mesh right now
+var _fan_epoch := 0         # bumped on every build / loop reset: never reuse a cone across them
+var _sight_dirty := true
+var _sight_tick := -1
 # --- briefing fog (render only, per viewer: the sim never sees it)
 var fog_overview := false       # set by the game in the briefing: unscouted cells are a dark plateau
 var _fog_mi: MultiMeshInstance3D
 var _fog_v := -1
+var _fog_was_on := true
 var _fogables: Array = []       # [Node3D, Callable -> Vector2i cell]: hidden in the overview while unscouted
 
 const FOG_SHADER := """
@@ -204,7 +344,11 @@ void fragment() {
 	ALBEDO = c;
 }
 """
-const PLAY_AMBIENT := 0.25
+const PLAY_AMBIENT := 0.42
+const FOG_PLAY := 0.014       # volumetric fog density while playing
+const DEPTH_FOG := 0.01       # cheap depth fog (every preset)
+const MAX_WINDOWS := 6
+const LAMP_ENERGY := 8.0
 
 
 static func p3(p: Vector2, y := 0.0) -> Vector3:
@@ -262,7 +406,7 @@ func _shader_mat(code: String) -> ShaderMaterial:
 	var sh: Shader = _shaders.get(code)
 	if sh == null:
 		sh = Shader.new()
-		sh.code = code
+		sh.code = code.replace("#NOISE", Look.GLSL_NOISE)
 		_shaders[code] = sh
 	var m := ShaderMaterial.new()
 	m.shader = sh
@@ -378,9 +522,18 @@ func build(lv: Level) -> void:
 	_special.clear()
 	_conduits.clear(); _icon_mats.clear(); _door_lamps.clear(); _coop.clear(); _tells.clear(); _holds.clear()
 	_fan_tick = -1
+	_fan_cache.clear()
+	_fan_shown = []
+	_fan_epoch += 1
+	_sight_dirty = true
 	_fog_mi = null
 	_fog_v = -1
+	_fog_was_on = true
 	_warm = null
+	_lamps.clear(); _beacons.clear(); _windows.clear(); _window_faces.clear()
+	_probes = null
+	_look_state = -1
+	_alarm_t = -1.0
 	_fogables.clear()
 	for c in level.exit_cells: _special[c] = true
 	for p in level.plates: _special[p["cell"]] = true
@@ -400,9 +553,12 @@ func build(lv: Level) -> void:
 		_special[wh["cell"]] = true
 		for sc in wh["spokes"]: _special[sc] = true
 	for c in level.terminals: _special[c] = true
+	_load_props()
 	_build_environment()
 	_build_geometry()
 	_build_decor()
+	_build_props()
+	_build_flow()
 	_build_objects()
 	_paths_root = Node3D.new()
 	add_child(_paths_root)
@@ -475,34 +631,68 @@ func _update_warmup() -> void:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.022, 0.03)
+	env.background_color = Color(0.008, 0.009, 0.014)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.6, 0.72)
+	env.ambient_light_color = theme.get("ambient", Color(0.55, 0.6, 0.72))
 	env.ambient_light_energy = PLAY_AMBIENT
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 1.15
+	# bloom: soft and wide on emissives (lamps, screens, lasers), nothing below ~1.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.2
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.02
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_hdr_threshold = 0.95
+	env.glow_hdr_scale = 2.0
+	env.set("glow_levels/3", 1.0)
+	env.set("glow_levels/5", 0.6)
 	env.ssao_enabled = true
-	env.ssao_intensity = 1.0
-	env.ssao_radius = 0.8
+	env.ssao_intensity = 1.6
+	env.ssao_radius = 0.9
+	env.ssao_power = 1.6
+	env.ssao_light_affect = 0.12
+	# GI / reflections: only switched on by settings.gd (reflections, gi) at High / Ultra
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.12
+	env.ssr_fade_out = 2.5
+	env.ssr_depth_tolerance = 0.25
+	env.ssil_radius = 3.0
+	env.ssil_intensity = 0.9
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_cascades = 3
+	env.sdfgi_min_cell_size = 0.12
+	env.sdfgi_energy = 0.8
+	env.sdfgi_bounce_feedback = 0.4
+	env.set_meta("look", true)
+	# haze: volumetric fog (Forward+, High+) catches lamp cones, flashlights and moonlight
+	# through the blinds; a cheap depth fog everywhere gives long halls their depth
 	env.volumetric_fog_enabled = not Gfx.is_compatibility()   # Forward+ only
-	env.volumetric_fog_density = 0.004
-	env.volumetric_fog_albedo = Color(0.85, 0.86, 0.9)
+	env.volumetric_fog_density = FOG_PLAY
+	env.volumetric_fog_albedo = Color(0.82, 0.84, 0.9)
+	env.volumetric_fog_anisotropy = 0.45
+	env.volumetric_fog_length = 40.0
+	env.volumetric_fog_ambient_inject = 0.0
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density = DEPTH_FOG
+	env.fog_light_color = Color(0.035, 0.04, 0.055)
+	env.fog_light_energy = 1.0
+	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.0
-	env.adjustment_contrast = 1.06
+	env.adjustment_contrast = 1.0
+	env.adjustment_color_correction = Look.lut(level.def.get("theme", "bank"), Look.CALM)
+	_look_state = Look.CALM
 	_env_node = WorldEnvironment.new()
 	_env_node.environment = env
 	add_child(_env_node)
 
-	# faint cool fill from above (no shadows: the ceiling lights do the shadowing)
+	# faint cool "moonlight" fill from above (no shadows: the lamps do the shadowing)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-62, 30, 0)
-	sun.light_color = Color(0.75, 0.82, 1.0)
-	sun.light_energy = 0.12
+	sun.light_color = Color(0.62, 0.72, 1.0)
+	sun.light_energy = 0.1
 	sun.shadow_enabled = false
 	add_child(sun)
 
@@ -513,7 +703,8 @@ func set_overhead(on: bool) -> void:
 	if _env_node == null:
 		return
 	var env := _env_node.environment
-	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else 0.004, 0.1)
+	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else FOG_PLAY, 0.1)
+	env.fog_density = lerpf(env.fog_density, 0.0 if on else DEPTH_FOG, 0.1)
 	env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.85 if on else PLAY_AMBIENT, 0.1)
 
 
@@ -536,9 +727,11 @@ func _build_geometry() -> void:
 						carpet_cells.append(c)
 					else:
 						floor_cells.append(c)
-				Level.WALL: wall_cells.append(c)
+				Level.WALL:
+					if not _prop_block(c):
+						wall_cells.append(c)
 				Level.CHASM: chasm_cells.append(c)
-	_props = PropBatch.new()
+	_batch = PropBatch.new()
 	var furniture := _find_furniture()
 	wall_cells = wall_cells.filter(func(c): return not _furn.has(c))
 
@@ -546,11 +739,13 @@ func _build_geometry() -> void:
 	fm.set_shader_parameter("col_a", theme["floor"][0])
 	fm.set_shader_parameter("col_b", theme["floor"][1])
 	fm.set_shader_parameter("mode", theme["floor_mode"])
+	fm.set_shader_parameter("grime", 1.0)
 	_multimesh(_box(Vector3(2, 0.1, 2)), fm, floor_cells, -0.05)
 	var cm := _shader_mat(FLOOR_SHADER)
 	cm.set_shader_parameter("col_a", theme["carpet"][0])
 	cm.set_shader_parameter("col_b", theme["carpet"][1])
 	cm.set_shader_parameter("mode", theme["carpet_mode"])
+	cm.set_shader_parameter("grime", 0.6)
 	_multimesh(_box(Vector3(2, 0.1, 2)), cm, carpet_cells, -0.045)
 
 	var wm := _shader_mat(WALL_SHADER)
@@ -561,11 +756,15 @@ func _build_geometry() -> void:
 	wm.set_shader_parameter("trim", theme["trim"])
 	wm.set_shader_parameter("top_col", theme["top"])
 	wm.set_shader_parameter("wall_h", WALL_H)
+	wm.set_shader_parameter("mode", theme.get("wall_mode", 0))
 	_multimesh(_box(Vector3(2, WALL_H, 2)), wm, wall_cells, WALL_H / 2.0)
 
 	_ceiling_root = Node3D.new()
 	add_child(_ceiling_root)
-	var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), _mat(theme["ceiling"], 0.9),
+	var ceil_m := _shader_mat(CEIL_SHADER)
+	ceil_m.set_shader_parameter("col", theme["ceiling"])
+	ceil_m.set_shader_parameter("mode", theme.get("ceil_mode", 0))
+	var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), ceil_m,
 		_ceiling_root, center3() + Vector3(0, WALL_H + 0.05, 0))
 	ceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# recessed ceiling panels (one MultiMesh) over fewer, stronger lights: pools of
@@ -588,24 +787,41 @@ func _build_geometry() -> void:
 			key[lamp_cells[int((i + 0.5) * lamp_cells.size() / n)]] = true
 	var panel := MultiMesh.new()
 	panel.transform_format = MultiMesh.TRANSFORM_3D
-	panel.mesh = PropLib.ceiling_lamp(level.def.get("theme", "bank"), theme["light"])["main"]
+	panel.mesh = _box(Vector3(0.9, 0.04, 0.42))
 	panel.instance_count = lamp_cells.size()
 	for i in lamp_cells.size():
 		var c: Vector2i = lamp_cells[i]
-		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H)))
-		var l := _light(self, c3(c, WALL_H - 0.35), theme["light"], 3.2, 6.5)
-		l.omni_attenuation = 1.6
-		l.light_specular = 0.6
-		l.light_volumetric_fog_energy = 0.6
+		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - 0.02)))
+		var l := SpotLight3D.new()
+		l.position = c3(c, WALL_H - 0.12)
+		l.rotation.x = -PI / 2
+		l.light_color = theme["light"]
+		l.light_energy = LAMP_ENERGY
+		l.spot_range = 8.0
+		l.spot_angle = 80.0
+		l.spot_attenuation = 1.1
+		l.spot_angle_attenuation = 1.1
+		l.light_specular = 0.5
+		l.light_volumetric_fog_energy = 0.7
+		add_child(l)
+		_lamps.append(l)
 		if key.has(c):
 			l.shadow_enabled = true
-			# (Compatibility / OpenGL can't render dual-paraboloid shadows: cube maps there)
-			l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if Gfx.is_compatibility() else OmniLight3D.SHADOW_DUAL_PARABOLOID
-			l.shadow_blur = 1.5
+			l.shadow_blur = 1.2
+			l.light_size = 0.12
+			l.shadow_normal_bias = 1.2
+	_panel_mat = StandardMaterial3D.new()
+	_panel_mat.albedo_color = theme["light"].darkened(0.3)
+	_panel_mat.emission_enabled = true
+	_panel_mat.emission = theme["light"]
+	_panel_mat.emission_energy_multiplier = 2.4
 	var pmi := MultiMeshInstance3D.new()
 	pmi.multimesh = panel
+	pmi.material_override = _panel_mat
 	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ceiling_root.add_child(pmi)
+	_build_beacons(lamp_cells, key)
+	_build_windows()
 	_build_ceiling_details(lamp_cells, floor_cells + carpet_cells)
 	_build_furniture(furniture)
 
@@ -647,6 +863,60 @@ func _build_geometry() -> void:
 		_fogables.append([sign, func(): return ec])
 
 
+
+## Dealt jobs: a runner carpet down the spine from the lobby to the vault hall, chevrons
+## pointing at the vault, and a wing letter over every gate, so the way in reads at a glance
+## (entry, wing B, C..., vault; the green EXIT is behind you). Static: two MultiMeshes.
+func _build_flow() -> void:
+	var gen: Dictionary = level.def.get("gen", {})
+	if not gen.has("spine"):
+		return
+	var sp: Array = gen["spine"]
+	var y: int = sp[2]
+	var cells: Array = []
+	var chev: Array = []
+	for x in range(int(sp[0]), int(sp[1]) + 1):
+		var c := Vector2i(x, y)
+		if level.tile_at(c) != Level.FLOOR or _special.has(c) or level._door_at.has(c):
+			continue
+		cells.append(c)
+		if x % 6 == 0:
+			chev.append(c)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _box(Vector3(2.0, 0.012, 1.1))
+	mm.instance_count = cells.size()
+	for i in cells.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), c3(cells[i], 0.01)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _mat((theme["carpet"][0] as Color).lerp(theme["trim"], 0.15), 0.95)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var cm := MultiMesh.new()
+	cm.transform_format = MultiMesh.TRANSFORM_3D
+	cm.mesh = _box(Vector3(0.6, 0.014, 0.12))
+	cm.instance_count = chev.size() * 2
+	for i in chev.size():
+		for k in 2:
+			var b := Basis(Vector3.UP, 0.75 if k == 0 else -0.75)
+			cm.set_instance_transform(i * 2 + k, Transform3D(b, c3(chev[i], 0.018) + Vector3(0, 0, -0.2 if k == 0 else 0.2)))
+	var ci := MultiMeshInstance3D.new()
+	ci.multimesh = cm
+	ci.material_override = _mat(theme["trim"], 0.4, 0.5)
+	ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ci)
+	var gx: Array = gen.get("gate_x", [])
+	for i in gx.size():
+		var gate := Vector2i(int(gx[i]), y)
+		var l := _label("WING %s" % char(66 + i), 40, (theme["trim"] as Color).lightened(0.2), self,
+			c3(gate, WALL_H - 0.25) - Vector3(1.05, 0, 0), false)
+		l.rotation.y = -PI * 0.5
+		l.pixel_size = 0.006
+		var gc: Vector2i = gate
+		_fogables.append([l, func(): return gc])
+
+
 func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
 	if cells.is_empty():
 		return
@@ -660,6 +930,287 @@ func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	add_child(mmi)
+
+
+# ---------------------------------------------------------------- cinematic look (render only)
+# Moonlight through blinds on the outer walls, alarm beacons, reflection probes, the colour
+# grade per alarm state and the camera post layer. Nothing here is read by the simulation.
+
+## Laser beam: a white-hot core in a soft red halo (additive, so it blooms), flickering,
+## with haze motes drifting along it.
+const LASER_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+uniform vec3 col : source_color = vec3(1.0, 0.08, 0.08);
+uniform float seed = 0.0;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float edge = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	float core = pow(edge, 14.0);
+	float halo = pow(edge, 2.0);
+	float flick = 0.88 + 0.12 * sin(TIME * 61.0 + seed * 13.0) * sin(TIME * 23.0 + lp.y * 3.0);
+	float motes = 0.65 + 0.35 * sin(lp.y * 37.0 - TIME * 2.5 + seed) * sin(lp.y * 11.0 + TIME * 1.3);
+	ALBEDO = (col * halo * 0.9 * motes + mix(col, vec3(1.0, 0.85, 0.8), 0.55) * core * 3.0) * flick;
+}
+"""
+
+const WINDOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+uniform vec3 sky_top : source_color = vec3(0.012, 0.018, 0.04);
+uniform vec3 sky_bot : source_color = vec3(0.05, 0.07, 0.13);
+uniform vec3 flash : source_color = vec3(0.0);
+uniform float seed = 0.0;
+#NOISE
+void fragment() {
+	vec2 uv = UV;
+	vec3 c = mix(sky_top, sky_bot, uv.y);
+	vec2 g = vec2(uv.x * 22.0, uv.y * 12.0);
+	vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+	float r = hash(id + seed);
+	float lit = step(0.7, r) * step(0.5, uv.y);
+	vec3 lc = mix(vec3(1.0, 0.72, 0.38), vec3(0.6, 0.78, 1.0), hash(id + 7.0 + seed));
+	c += lc * lit * (1.0 - smoothstep(0.0, 0.32, length(f))) * 2.2 * (0.7 + 0.3 * sin(TIME * (0.4 + r) + r * 40.0));
+	c += flash * (0.5 + 0.5 * uv.y);
+	float sl = fract(uv.y * 15.0);
+	float slat = smoothstep(0.0, 0.05, sl) * (1.0 - smoothstep(0.6, 0.66, sl));
+	vec3 slat_c = vec3(0.1, 0.11, 0.13) * (0.5 + 0.8 * sl) + sky_bot * 0.4 + flash * 0.25;
+	c = mix(c, slat_c, slat * 0.9);
+	ALBEDO = c;
+}
+"""
+
+static var _blinds_tex: ImageTexture
+
+
+## The light-through-blinds projector: slats with soft edges inside a window frame.
+static func _blinds() -> ImageTexture:
+	if _blinds_tex == null:
+		var n := 64
+		var img := Image.create(n, n, false, Image.FORMAT_L8)
+		for y in n:
+			for x in n:
+				var u := (x + 0.5) / n
+				var v := (y + 0.5) / n
+				var frame := 1.0 if u > 0.08 and u < 0.92 and v > 0.06 and v < 0.94 else 0.0
+				var mullion := 0.0 if absf(u - 0.5) < 0.025 else 1.0
+				var sl := fmod(v * 15.0, 1.0)
+				var gap := smoothstep(0.58, 0.7, sl) * (1.0 - smoothstep(0.92, 1.0, sl))
+				img.set_pixel(x, y, Color.from_hsv(0, 0, frame * mullion * (0.12 + 0.88 * gap)))
+		_blinds_tex = ImageTexture.create_from_image(img)
+	return _blinds_tex
+
+
+func _build_windows() -> void:
+	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
+	var cand: Array = []
+	for y in level.h:
+		for x in level.w:
+			var c := Vector2i(x, y)
+			if level.grid[y][x] != Level.WALL or level.mounted.has(c):
+				continue
+			if not (x == 0 or y == 0 or x == level.w - 1 or y == level.h - 1):
+				continue
+			for di in 4:
+				var n: Vector2i = c + dirs[di]
+				if level.tile_at(n) == Level.FLOOR and not _special.has(n):
+					cand.append(Vector3i(x, y, di))
+	cand.sort_custom(func(a, b): return _hash(a.x, a.y, a.z + 7) < _hash(b.x, b.y, b.z + 7))
+	var picked: Array = []
+	for w in cand:
+		if picked.size() >= MAX_WINDOWS:
+			break
+		var ok := true
+		for q in picked:
+			if Vector2(w.x - q.x, w.y - q.y).length() < 7.0:
+				ok = false
+				break
+		if ok:
+			picked.append(w)
+	var frame := Cute.pbr(Color(0.05, 0.05, 0.06), 0.35, 0.7)
+	var sill := Cute.pbr(theme["trim"].darkened(0.55), 0.45, 0.5)
+	for w in picked:
+		_window_faces[w] = true
+		var d: Vector2i = dirs[w.z]
+		var node := Node3D.new()
+		node.position = c3(Vector2i(w.x, w.y)) + Vector3(d.x, 0, d.y) * 1.0
+		node.rotation.y = atan2(float(d.x), float(d.y))
+		add_child(node)
+		var pm := _shader_mat(WINDOW_SHADER)
+		pm.set_shader_parameter("seed", float(_hash(w.x, w.y)))
+		var q := QuadMesh.new()
+		q.size = Vector2(1.3, 1.0)
+		var pane := _add(q, pm, node, Vector3(0, 1.6, 0.012))
+		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for side in [-1.0, 1.0]:
+			_add(_box(Vector3(0.06, 1.12, 0.06)), frame, node, Vector3(0.68 * side, 1.6, 0.03))
+			_add(_box(Vector3(1.42, 0.06, 0.06)), frame, node, Vector3(0, 1.6 + 0.53 * side, 0.03))
+		_add(_box(Vector3(0.03, 1.0, 0.03)), frame, node, Vector3(0, 1.6, 0.025))
+		_add(_box(Vector3(1.5, 0.05, 0.14)), sill, node, Vector3(0, 1.05, 0.06))
+		var l := SpotLight3D.new()
+		l.position = Vector3(0, 1.95, -0.1)
+		l.rotation = Vector3(-0.62, PI, 0)
+		l.light_color = Color(0.55, 0.68, 1.0)
+		l.light_energy = 3.2
+		l.spot_range = 8.5
+		l.spot_angle = 30.0
+		l.spot_angle_attenuation = 0.8
+		l.light_specular = 0.3
+		l.light_projector = _blinds()
+		l.light_volumetric_fog_energy = 3.0
+		node.add_child(l)
+		_windows.append({"light": l, "pane": pm, "phase": float(_hash(w.x, w.y) % 7) * 0.13})
+
+
+func _build_beacons(lamp_cells: Array, key: Dictionary) -> void:
+	if lamp_cells.is_empty():
+		return
+	var n := clampi(lamp_cells.size() / 6, 2, 6)
+	var housing := Cute.pbr(Color(0.08, 0.08, 0.09), 0.4, 0.6)
+	for i in n:
+		var c: Vector2i = lamp_cells[int((i + 0.6) * lamp_cells.size() / n) % lamp_cells.size()]
+		var root := Node3D.new()
+		root.position = c3(c, WALL_H) + Vector3(0.75, 0, 0.0)
+		add_child(root)
+		_add(Cute.cyl(0.09, 0.06), housing, root, Vector3(0, -0.03, 0))
+		var dm := StandardMaterial3D.new()
+		dm.albedo_color = Color(0.35, 0.02, 0.02)
+		dm.emission_enabled = true
+		dm.emission = Color(1.0, 0.08, 0.05)
+		dm.emission_energy_multiplier = 0.2
+		dm.roughness = 0.2
+		_add(Cute.sphere(0.075), dm, root, Vector3(0, -0.1, 0), Vector3(1, 1.2, 1))
+		var spin := Node3D.new()
+		spin.position = Vector3(0, -0.1, 0)
+		root.add_child(spin)
+		var lights: Array = []
+		for k in 2:
+			var l := SpotLight3D.new()
+			l.rotation = Vector3(-0.42, k * PI, 0)
+			l.light_color = Color(1.0, 0.07, 0.04)
+			l.light_energy = 10.0
+			l.spot_range = 12.0
+			l.spot_angle = 22.0
+			l.spot_angle_attenuation = 0.7
+			l.light_volumetric_fog_energy = 4.0
+			spin.add_child(l)
+			lights.append(l)
+		spin.visible = false
+		_beacons.append({"root": root, "spin": spin, "dome": dm, "lights": lights})
+
+
+func _build_probes() -> void:
+	_probes = Node3D.new()
+	_probes.name = "Probes"
+	add_child(_probes)
+	var step := 8
+	while (ceili(level.w / float(step)) * ceili(level.h / float(step))) > 24:
+		step += 2
+	for by in range(0, level.h, step):
+		for bx in range(0, level.w, step):
+			var floors := 0
+			for y in range(by, mini(by + step, level.h)):
+				for x in range(bx, mini(bx + step, level.w)):
+					if level.grid[y][x] == Level.FLOOR:
+						floors += 1
+			if floors < 4:
+				continue
+			var cx := mini(bx + step, level.w) - bx
+			var cy := mini(by + step, level.h) - by
+			var rp := ReflectionProbe.new()
+			rp.position = Vector3((bx + cx * 0.5) * 2.0, WALL_H * 0.5, (by + cy * 0.5) * 2.0)
+			rp.size = Vector3(cx * 2.0 + 1.0, WALL_H + 0.3, cy * 2.0 + 1.0)
+			rp.box_projection = true
+			rp.interior = true
+			rp.update_mode = ReflectionProbe.UPDATE_ONCE
+			rp.intensity = 0.75
+			rp.blend_distance = 2.0
+			rp.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+			rp.enable_shadows = false
+			_probes.add_child(rp)
+
+
+var _lamp_k := 1.0
+var _post_grain := -1.0
+
+
+func _update_look(delta: float) -> void:
+	var st := Look.ALARM if level.alarm else (Look.POLICE if level.police_ticks > 0 else Look.CALM)
+	if st != _look_state and _env_node != null:
+		_look_state = st
+		_env_node.environment.adjustment_color_correction = Look.lut(level.def.get("theme", "bank"), st)
+	_alarm_t = (0.0 if _alarm_t < 0.0 else _alarm_t + delta) if level.alarm else -1.0
+	# the alarm: the lamps stutter, drop to an emergency glow and the beacons spin up
+	var k := 1.0
+	if _alarm_t >= 0.0:
+		if Gfx.calm_fx:
+			k = lerpf(1.0, 0.42, clampf(_alarm_t, 0.0, 1.0))
+		elif _alarm_t < 0.9:
+			k = [1.0, 0.08, 0.7, 0.04, 0.55, 0.06, 0.3][int(_alarm_t * 8.0) % 7]
+		else:
+			k = 0.42
+	if not is_equal_approx(k, _lamp_k):
+		_lamp_k = k
+		var col: Color = theme["light"].lerp(Color(1.0, 0.5, 0.4), clampf((1.0 - k) * 1.6, 0.0, 1.0) if _alarm_t >= 0.0 else 0.0)
+		for l in _lamps:
+			l.light_energy = LAMP_ENERGY * k
+			l.light_color = col
+		if _panel_mat != null:
+			_panel_mat.emission_energy_multiplier = 2.4 * k
+			_panel_mat.emission = col
+	var on := _alarm_t >= 0.0
+	for b in _beacons:
+		b["spin"].visible = on
+		if on:
+			b["spin"].rotation.y += delta * (1.4 if Gfx.calm_fx else 5.0)
+			var pulse := 0.5 + 0.5 * sin(b["spin"].rotation.y * 2.0)
+			b["dome"].emission_energy_multiplier = 3.0 + 3.0 * pulse
+		elif b["dome"].emission_energy_multiplier != 0.2:
+			b["dome"].emission_energy_multiplier = 0.2
+	# police on the way: red / blue light flashing in through the blinds
+	var police := level.police_ticks > 0 or level.alarm
+	for w in _windows:
+		var l: SpotLight3D = w["light"]
+		if police:
+			var red := fmod(_t + w["phase"], 0.7) < 0.35
+			var col := Color(1.0, 0.12, 0.1) if red else Color(0.15, 0.3, 1.0)
+			if Gfx.calm_fx:
+				col = Color(0.7, 0.2, 0.55)
+			l.light_color = col
+			l.light_energy = 4.5
+			w["pane"].set_shader_parameter("flash", col * 0.35)
+		elif w.get("police", false):
+			l.light_color = Color(0.55, 0.68, 1.0)
+			l.light_energy = 3.2
+			w["pane"].set_shader_parameter("flash", Color.BLACK)
+		w["police"] = police
+	# reflection probes follow the setting (built the first time they are wanted)
+	var gs := GameSettings.inst()
+	var refl := not Gfx.is_compatibility() and gs.get_i("reflections") >= 1
+	if refl and _probes == null:
+		_build_probes()
+	if _probes != null and _probes.visible != refl:
+		_probes.visible = refl
+	_update_post(gs)
+
+
+## The camera post layer (vignette + optional film grain) on every player camera.
+func _update_post(gs: GameSettings) -> void:
+	if game == null:
+		return
+	var grain := 0.06 if gs.get_b("film_grain") else 0.0
+	for v in game.views:
+		if v.cam == null or not v.active:
+			continue
+		var q: MeshInstance3D = v.cam.get_node_or_null("LookPost")
+		if q == null:
+			q = Look.post_quad()
+			v.cam.add_child(q)
+			q.set_meta("grain", -1.0)
+		if q.get_meta("grain") != grain:
+			q.set_meta("grain", grain)
+			q.material_override.set_shader_parameter("grain", grain)
 
 
 func _horizontal(c: Vector2i) -> bool:
@@ -684,12 +1235,12 @@ func _build_decor() -> void:
 	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 	for y in level.h:
 		for x in level.w:
-			if level.grid[y][x] != Level.WALL or level.mounted.has(Vector2i(x, y)) or _furn.has(Vector2i(x, y)):
+			if level.grid[y][x] != Level.WALL or level.mounted.has(Vector2i(x, y)) or _furn.has(Vector2i(x, y)) or _props.has(Vector2i(x, y)):
 				continue
 			for di in 4:
 				var d: Vector2i = dirs[di]
 				var n := Vector2i(x, y) + d
-				if level.tile_at(n) != Level.FLOOR or _special.has(n):
+				if level.tile_at(n) != Level.FLOOR or _special.has(n) or _window_faces.has(Vector3i(x, y, di)):
 					continue
 				var h := _hash(x, y, di)
 				if (x + y) % 2 != 0 or h > 760:
@@ -707,8 +1258,8 @@ func _build_decor() -> void:
 				match kind:
 					"bench": v = {"bank": 0, "museum": 1, "casino": 2}.get(theme_id, 0)
 					"plant": v = 2 if theme_id == "casino" else v % 2
-					"exhibit": _props.add_prop(PropLib.get_prop("museum_painting", v), t)
-				_props.add_prop(PropLib.get_prop("sign_plate" if kind == "sign" else kind, v), t)
+					"exhibit": _batch.add_prop(PropLib.get_prop("museum_painting", v), t)
+				_batch.add_prop(PropLib.get_prop("sign_plate" if kind == "sign" else kind, v), t)
 				match kind:
 					"sign":
 						var node := Node3D.new()
@@ -728,11 +1279,175 @@ func _build_decor() -> void:
 						if (h / 7) % 3 == 2:
 							_light(self, t * Vector3(0, 1.4, 0.35), Color(0.6, 0.9, 1.0), 0.7, 2.0)
 				if sconces < 10 and h % 5 == 0 and kind != "gold":
-					_props.add_prop(PropLib.get_prop("sconce"), t)
+					_batch.add_prop(PropLib.get_prop("sconce"), t)
 					var l := _light(self, t * Vector3(0.95, 2.0, 0.4), theme["light"], 1.2, 3.5)
 					l.light_specular = 0.4
 					sconces += 1
-	_props.build(self)
+	_batch.build(self)
+
+
+# ---------------------------------------------------------------- generated furniture (decor)
+# Dealt jobs (scripts/levelgen.gd) mark some wall cells as furniture: shelves, counters,
+# slot machines, plinths... The sim still treats them as walls (they block people and
+# sight), so every prop is drawn close to full height: cover you can read. Pure data, so
+# the look can be restyled here without touching the generator. Each part:
+#   [shape ("box" | "cyl"), size (m), centre (m, cell-local, y up, the run is along x),
+#    colour (a Color, a theme key "trim" / "wain" / "paper" / "top" / "light", or "tint"
+#    = a per-instance colour from PROP_TINTS), roughness, metallic, glow energy (0 = none)]
+# All instances of one part share one MultiMesh (one draw call per part per level).
+# "face" kinds sit on a wall's face (the wall stays); block kinds replace the wall box.
+const PROP_FACE := ["screens"]
+const PROP_TINTS := [Color(0.75, 0.25, 0.2), Color(0.2, 0.45, 0.7), Color(0.85, 0.6, 0.15), Color(0.25, 0.55, 0.35),
+	Color(0.55, 0.55, 0.6), Color(0.6, 0.3, 0.55)]
+const PROP_PARTS := {
+	"pillar": [["cyl", Vector3(1.1, 2.3, 1.1), Vector3(0, 1.15, 0), "paper", 0.35, 0.0, 0.0],
+		["box", Vector3(1.5, 0.3, 1.5), Vector3(0, 0.15, 0), "wain", 0.5, 0.0, 0.0],
+		["box", Vector3(1.5, 0.22, 1.5), Vector3(0, 2.19, 0), "trim", 0.3, 0.6, 0.0]],
+	"counter": [["box", Vector3(2.0, 1.05, 1.4), Vector3(0, 0.525, 0), "wain", 0.5, 0.0, 0.0],
+		["box", Vector3(2.04, 0.07, 1.5), Vector3(0, 1.08, 0), "trim", 0.3, 0.5, 0.0],
+		["box", Vector3(1.96, 1.15, 0.05), Vector3(0, 1.7, 0), Color(0.75, 0.88, 0.95), 0.05, 0.3, 0.0],
+		["box", Vector3(2.0, 0.08, 0.1), Vector3(0, 2.28, 0), "trim", 0.3, 0.5, 0.0]],
+	"files": [["box", Vector3(1.95, 2.1, 1.7), Vector3(0, 1.05, 0), Color(0.62, 0.64, 0.6), 0.55, 0.05, 0.0],
+		["box", Vector3(1.97, 0.03, 1.72), Vector3(0, 0.7, 0), Color(0.32, 0.33, 0.35), 0.6, 0.0, 0.0],
+		["box", Vector3(1.97, 0.03, 1.72), Vector3(0, 1.4, 0), Color(0.32, 0.33, 0.35), 0.6, 0.0, 0.0],
+		["box", Vector3(0.5, 0.35, 0.6), Vector3(-0.5, 2.27, 0.2), Color(0.8, 0.68, 0.45), 0.9, 0.0, 0.0]],
+	"desk": [["box", Vector3(1.8, 0.75, 1.0), Vector3(0, 0.375, 0.35), "wain", 0.6, 0.0, 0.0],
+		["box", Vector3(2.0, 2.0, 0.12), Vector3(0, 1.0, -0.45), Color(0.38, 0.42, 0.5), 0.9, 0.0, 0.0],
+		["box", Vector3(0.6, 0.4, 0.06), Vector3(0.2, 1.05, -0.3), Color(0.3, 0.6, 0.9), 0.2, 0.0, 1.2]],
+	"planter": [["box", Vector3(1.3, 0.8, 1.3), Vector3(0, 0.4, 0), "wain", 0.6, 0.0, 0.0],
+		["cyl", Vector3(1.6, 1.4, 1.6), Vector3(0, 1.5, 0), Color(0.22, 0.48, 0.25), 0.9, 0.0, 0.0],
+		["cyl", Vector3(1.0, 0.5, 1.0), Vector3(0, 2.3, 0), Color(0.3, 0.58, 0.3), 0.9, 0.0, 0.0]],
+	"plinth": [["box", Vector3(1.2, 1.1, 1.2), Vector3(0, 0.55, 0), "paper", 0.4, 0.0, 0.0],
+		["cyl", Vector3(0.5, 0.8, 0.5), Vector3(0, 1.5, 0), "trim", 0.25, 0.7, 0.0],
+		["box", Vector3(1.25, 1.15, 1.25), Vector3(0, 1.68, 0), Color(0.8, 0.9, 1.0), 0.05, 0.2, 0.0]],
+	"statue": [["box", Vector3(1.9, 0.9, 1.9), Vector3(0, 0.45, 0), "paper", 0.45, 0.0, 0.0],
+		["cyl", Vector3(0.9, 1.4, 0.9), Vector3(0, 1.6, 0), Color(0.72, 0.7, 0.66), 0.6, 0.0, 0.0],
+		["cyl", Vector3(0.55, 0.5, 0.55), Vector3(0, 2.25, 0), Color(0.72, 0.7, 0.66), 0.6, 0.0, 0.0]],
+	"slots": [["box", Vector3(0.9, 1.9, 1.5), Vector3(-0.48, 0.95, 0), Color(0.62, 0.12, 0.17), 0.4, 0.05, 0.0],
+		["box", Vector3(0.9, 1.9, 1.5), Vector3(0.48, 0.95, 0), Color(0.62, 0.12, 0.17), 0.4, 0.05, 0.0],
+		["box", Vector3(1.8, 0.5, 1.52), Vector3(0, 1.3, 0), Color(1.0, 0.75, 0.3), 0.2, 0.0, 1.6],
+		["box", Vector3(1.9, 0.2, 1.6), Vector3(0, 2.05, 0), "trim", 0.3, 0.6, 1.0]],
+	"bar": [["box", Vector3(1.9, 1.1, 1.9), Vector3(0, 0.55, 0), Color(0.3, 0.16, 0.1), 0.5, 0.0, 0.0],
+		["box", Vector3(2.0, 0.06, 2.0), Vector3(0, 1.13, 0), "trim", 0.3, 0.6, 0.0],
+		["box", Vector3(0.8, 1.15, 0.8), Vector3(0, 1.72, 0), Color(0.18, 0.1, 0.07), 0.5, 0.0, 0.0],
+		["box", Vector3(0.84, 0.1, 0.84), Vector3(0, 1.5, 0), Color(1.0, 0.7, 0.35), 0.2, 0.0, 1.2],
+		["box", Vector3(0.84, 0.1, 0.84), Vector3(0, 1.95, 0), Color(0.5, 0.85, 1.0), 0.2, 0.0, 1.2]],
+	"container": [["box", Vector3(1.98, 2.25, 1.98), Vector3(0, 1.125, 0), "tint", 0.7, 0.05, 0.0],
+		["box", Vector3(2.0, 0.08, 2.0), Vector3(0, 2.2, 0), Color(0.25, 0.25, 0.27), 0.7, 0.05, 0.0]],
+	"shelf": [["box", Vector3(1.95, 2.2, 0.1), Vector3(0, 1.1, 0), Color(0.42, 0.45, 0.5), 0.6, 0.1, 0.0],
+		["box", Vector3(1.95, 0.06, 1.7), Vector3(0, 0.25, 0), Color(0.9, 0.45, 0.1), 0.6, 0.0, 0.0],
+		["box", Vector3(1.95, 0.06, 1.7), Vector3(0, 1.05, 0), Color(0.9, 0.45, 0.1), 0.6, 0.0, 0.0],
+		["box", Vector3(1.95, 0.06, 1.7), Vector3(0, 1.85, 0), Color(0.9, 0.45, 0.1), 0.6, 0.0, 0.0],
+		["box", Vector3(1.6, 0.7, 1.5), Vector3(0, 0.62, 0), "tint", 0.9, 0.0, 0.0],
+		["box", Vector3(1.4, 0.7, 1.5), Vector3(0.1, 1.42, 0), Color(0.75, 0.6, 0.4), 0.9, 0.0, 0.0]],
+	"crates": [["box", Vector3(1.9, 1.1, 1.9), Vector3(0, 0.55, 0), Color(0.62, 0.45, 0.25), 0.9, 0.0, 0.0],
+		["box", Vector3(1.4, 1.0, 1.4), Vector3(0.15, 1.6, -0.1), Color(0.7, 0.52, 0.3), 0.9, 0.0, 0.0],
+		["box", Vector3(1.96, 0.1, 1.96), Vector3(0, 1.1, 0), "tint", 0.8, 0.0, 0.0]],
+	"screens": [["box", Vector3(1.8, 0.08, 0.5), Vector3(0, 0.9, 0.25), Color(0.35, 0.37, 0.4), 0.6, 0.1, 0.0],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(-0.6, 1.35, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(0.0, 1.35, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(0.6, 1.35, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(-0.3, 1.78, 0.04), Color(0.4, 1.0, 0.6), 0.2, 0.0, 1.5],
+		["box", Vector3(0.55, 0.38, 0.05), Vector3(0.3, 1.78, 0.04), Color(0.35, 0.75, 1.0), 0.2, 0.0, 1.8]],
+}
+
+var _props := {}           # cell -> [kind, face] (level.def["decor"])
+
+
+func _load_props() -> void:
+	_props.clear()
+	for e in level.def.get("decor", []):
+		if PROP_PARTS.has(String(e[2])):
+			_props[Vector2i(int(e[0]), int(e[1]))] = [String(e[2]), Vector2i(int(e[3]), int(e[4]))]
+
+
+## A furniture cell the wall box isn't drawn for.
+func _prop_block(c: Vector2i) -> bool:
+	return _props.has(c) and not (String(_props[c][0]) in PROP_FACE)
+
+
+func _prop_color(spec) -> Color:
+	if spec is Color:
+		return spec
+	match String(spec):
+		"paper": return (theme["paper"][0] as Color).lerp(Color.WHITE, 0.35)
+		"light": return theme["light"]
+	return theme.get(String(spec), Color(0.6, 0.6, 0.6))
+
+
+## Generated decor kind -> PropLib furniture kind (scripts/props/prop_lib.gd). Face kinds
+## (and anything unmapped) keep the part renderer below.
+const DECOR_FURNITURE := {"pillar": "column", "counter": "counter", "files": "rack", "desk": "cubicle",
+	"planter": "column", "plinth": "plinth", "statue": "plinth", "slots": "slots", "bar": "counter",
+	"container": "containers", "shelf": "rack", "crates": "column"}
+
+
+func _build_props() -> void:
+	if _props.is_empty():
+		return
+	_build_decor_furniture()
+	var by_kind := {}
+	for c in _props:
+		var kind: String = _props[c][0]
+		if DECOR_FURNITURE.has(kind):
+			continue
+		var basis := Basis()
+		var origin := c3(c)
+		if kind in PROP_FACE:
+			var f: Vector2i = _props[c][1]
+			origin += Vector3(f.x, 0, f.y) * 1.0
+			basis = Basis(Vector3.UP, atan2(float(f.x), float(f.y)))
+		else:
+			# runs follow their neighbours (a rack of shelves, a counter, a row of slots)
+			var along_y: bool = _props.get(c + Vector2i(0, 1), [""])[0] == kind or _props.get(c - Vector2i(0, 1), [""])[0] == kind
+			var along_x: bool = _props.get(c + Vector2i(1, 0), [""])[0] == kind or _props.get(c - Vector2i(1, 0), [""])[0] == kind
+			if along_y and not along_x:
+				basis = Basis(Vector3.UP, PI * 0.5)
+			elif not along_x and not along_y and _hash(c.x, c.y, 7) % 2 == 0:
+				basis = Basis(Vector3.UP, PI * 0.5)
+		if not by_kind.has(kind):
+			by_kind[kind] = []
+		by_kind[kind].append([Transform3D(basis, origin), c])
+	for kind in by_kind:
+		var parts: Array = PROP_PARTS[kind]
+		var list: Array = by_kind[kind]
+		for part in parts:
+			var mesh: Mesh
+			if String(part[0]) == "cyl":
+				var cy := CylinderMesh.new()
+				cy.top_radius = part[1].x * 0.5
+				cy.bottom_radius = part[1].x * 0.5
+				cy.height = part[1].y
+				cy.radial_segments = 16
+				mesh = cy
+			else:
+				mesh = _box(part[1])
+			var tint: bool = String(part[3]) == "tint" if not (part[3] is Color) else false
+			var mat: StandardMaterial3D
+			if float(part[6]) > 0.0:
+				mat = _glow(_prop_color(part[3]), float(part[6]))
+			else:
+				mat = _mat(Color.WHITE if tint else _prop_color(part[3]), float(part[4]), float(part[5]))
+			if tint:
+				mat.vertex_color_use_as_albedo = true
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = tint
+			mm.mesh = mesh
+			mm.instance_count = list.size()
+			for i in list.size():
+				var tr: Transform3D = list[i][0]
+				mm.set_instance_transform(i, tr * Transform3D(Basis(), part[2]))
+				if tint:
+					var cc: Vector2i = list[i][1]
+					mm.set_instance_color(i, PROP_TINTS[_hash(cc.x, cc.y, 3) % PROP_TINTS.size()])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = mat
+			if float(part[6]) > 0.0 or (part[1] as Vector3).length() < 1.0:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mmi)
+
 
 
 # ---------------------------------------------------------------- furniture
@@ -742,7 +1457,7 @@ func _build_decor() -> void:
 # at least head-high, so it reads as exactly the obstacle (and sight blocker) it is.
 
 var _furn := {}          # wall cell -> true: drawn as furniture, not as a wall block
-var _props: PropBatch    # static set dressing of this level (one MultiMesh per mesh per chunk)
+var _batch: PropBatch    # static set dressing of this level (one MultiMesh per mesh per chunk)
 
 
 func _find_furniture() -> Array:
@@ -761,7 +1476,8 @@ func _find_furniture() -> Array:
 			while qi < comp.size():
 				var c: Vector2i = comp[qi]
 				qi += 1
-				if c.x <= 0 or c.y <= 0 or c.x >= level.w - 1 or c.y >= level.h - 1 or level.mounted.has(c) or comp.size() > 14:
+				if c.x <= 0 or c.y <= 0 or c.x >= level.w - 1 or c.y >= level.h - 1 or level.mounted.has(c) or comp.size() > 14 \
+						or _props.has(c):
 					ok = false
 				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 					var n: Vector2i = c + d
@@ -809,7 +1525,52 @@ func _build_furniture(pieces: Array) -> void:
 		var yaw := 0.0 if (p["horiz"] or n == 1) else PI / 2.0
 		if n == 1 and _hash(r.position.x, r.position.y, 3) % 2 == 0:
 			yaw = PI / 2.0
-		_props.add_prop(PropLib.furniture(kind, th, n), Transform3D(Basis(Vector3.UP, yaw), mid))
+		_batch.add_prop(PropLib.furniture(kind, th, n), Transform3D(Basis(Vector3.UP, yaw), mid))
+
+
+## The generator's decor runs (same kind, in a straight line) as detailed PropLib pieces.
+func _build_decor_furniture() -> void:
+	var th: String = level.def.get("theme", "bank")
+	var batch := PropBatch.new()
+	var done := {}
+	for c0 in _props:
+		var kind: String = _props[c0][0]
+		if done.has(c0) or not DECOR_FURNITURE.has(kind):
+			continue
+		# the run along x or y through c0 (a lone cell is a run of one)
+		var run: Array = [c0]
+		var horiz := true
+		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var cells: Array = [c0]
+			for sgn in [1, -1]:
+				var c: Vector2i = c0 + d * sgn
+				while _props.has(c) and _props[c][0] == kind and not done.has(c):
+					cells.append(c)
+					c += d * sgn
+			if cells.size() > run.size():
+				run = cells
+				horiz = d.x == 1
+		for c in run:
+			done[c] = true
+		var mn: Vector2i = run[0]
+		var mx: Vector2i = run[0]
+		for c in run:
+			mn = Vector2i(mini(mn.x, c.x), mini(mn.y, c.y))
+			mx = Vector2i(maxi(mx.x, c.x), maxi(mx.y, c.y))
+		var fk: String = DECOR_FURNITURE[kind]
+		var theme_for := "docks" if kind == "crates" else ("casino" if kind == "bar" else th)
+		var n := run.size()
+		if fk in ["column", "plinth"] and n > 1:
+			# one per cell
+			for c in run:
+				batch.add_prop(PropLib.furniture(fk, theme_for, 1), Transform3D(Basis(Vector3.UP, PI / 2.0 * (_hash(c.x, c.y, 7) % 2)), c3(c)))
+			continue
+		var mid := (c3(mn) + c3(mx)) / 2.0
+		var yaw := 0.0 if horiz else PI / 2.0
+		if n == 1:
+			yaw = PI / 2.0 * (_hash(c0.x, c0.y, 7) % 2)
+		batch.add_prop(PropLib.furniture(fk, theme_for, n), Transform3D(Basis(Vector3.UP, yaw), mid))
+	batch.build(self)
 
 
 ## Air vents and sprinkler heads between the ceiling lamps.
@@ -917,10 +1678,12 @@ func _build_objects() -> void:
 				_add(Cute.cyl(0.03, 0.03), _glow(Gfx.DANGER, 4.0), root, Vector3(x - signf(x) * 0.07, 0.3 + i * 0.42, 0)).rotation.z = PI / 2
 		var beams := Node3D.new()
 		root.add_child(beams)
-		var bm := _glow(Color(1.0, 0.12, 0.15), 6.0)
+		var bm := _shader_mat(LASER_SHADER)
+		bm.set_shader_parameter("seed", float(_hash(z["cell"].x, z["cell"].y)))
 		for i in 4:
-			var beam := _add(Cute.cyl(0.015, 1.84), bm, beams, Vector3(0, 0.3 + i * 0.42, 0))
+			var beam := _add(Cute.cyl(0.045, 1.84), bm, beams, Vector3(0, 0.3 + i * 0.42, 0))
 			beam.rotation.z = PI / 2
+			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var light := _light(root, Vector3(0, 1.0, 0), Color(1, 0.15, 0.15), 1.5, 4.0)
 		_lasers.append({"z": z, "beams": beams, "light": light})
 
@@ -1304,7 +2067,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		if it["gone"]:
 			continue
 		var carrier = it["carrier"]
-		var spin: Node3D = node.get_node("spin")
+		var spin: Node3D = e.get("spin")
+		if spin == null:
+			spin = node.get_node("spin")
+			e["spin"] = spin
 		var lay: int = self_layers.get(carrier, 1) if carrier != null else 1
 		if e.get("layer", 1) != lay:
 			set_layers(node, lay)
@@ -1359,9 +2125,16 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		var sus: float = g.get("sus", 0.0)
 		var st: int = g.get("state", Level.G_PATROL)
 		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK]
-		Cute.animate_guard(n, delta, _t, level.alarm, maxf(sus, 0.6 if curious else 0.0))
-		_guard_pose(n, g, st, delta)
-		n["spot"].spot_range = float(g["range"]) * S * 1.3
+		var reach := float(g["range"]) * S * 1.3
+		# animated only while the guard or his flashlight's reach may be on screen (it
+		# catches up on the skipped time when he comes back into view)
+		var gdt: float = n.get("anim_dt", 0.0) + delta
+		if _on_screen(n["root"].position + Vector3(0, 1.0, 0), reach + 1.0) and _anim_due(n["root"].position, i):
+			Cute.animate_guard(n, minf(gdt, 0.25), _t, level.alarm, maxf(sus, 0.6 if curious else 0.0))
+			_guard_pose(n, g, st, minf(gdt, 0.25))
+			gdt = 0.0
+		n["anim_dt"] = gdt
+		n["spot"].spot_range = reach
 		n["spot"].spot_angle = rad_to_deg(float(g["fov"]) / 2.0)
 		n["spot"].light_color = Color(1, 0.3, 0.25) if level.alarm else Color(1.0, 0.93, 0.75).lerp(Color(1, 0.6, 0.3), maxf(sus, 0.35 if curious else 0.0))
 		_set_alert_sign(n["sign"], maxf(sus, 0.25 if curious else 0.0), level.alarm)
@@ -1408,15 +2181,17 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		s["hinge"].rotation.x = -e * e * (3.0 - 2.0 * e) * 1.9
 		s["led"].material_override.emission = Gfx.DANGER if it["locked"] else Gfx.GOOD
 	if level.alarm:
+		# a low red wash; the spinning beacons and the stuttering lamps do the drama (_update_look)
 		_alarm_light.light_color = Gfx.DANGER
-		_alarm_light.light_energy = (2.4 + 0.5 * sin(_t * 1.6)) if Gfx.calm_fx else 2.0 + 2.0 * sin(_t * 12.0)
+		_alarm_light.light_energy = (0.9 + 0.2 * sin(_t * 1.6)) if Gfx.calm_fx else 0.8 + 0.5 * sin(_t * 12.0)
 	elif level.police_ticks > 0:
-		# police on the way: red / blue
+		# police on the way: red / blue (and through the windows' blinds)
 		var red := fmod(_t, 0.6) < 0.3 or Gfx.calm_fx    # reduce flashing: a steady red
 		_alarm_light.light_color = Color(1, 0.15, 0.15) if red else Color(0.2, 0.35, 1.0)
-		_alarm_light.light_energy = 2.2
+		_alarm_light.light_energy = 0.8
 	else:
 		_alarm_light.light_energy = 0.0
+	_update_look(delta)
 	_update_fans()
 	_update_pings(pings)
 	_update_fog()
@@ -1451,6 +2226,9 @@ func _update_fog() -> void:
 		_fog_mi.multimesh = mm
 	if _fog_mi != null:
 		_fog_mi.visible = on
+	if not on and not _fog_was_on:
+		return      # already all restored after the overview
+	_fog_was_on = on
 	for f in _fogables:
 		var n: Node3D = f[0]
 		if not is_instance_valid(n):
@@ -1480,13 +2258,31 @@ func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
 var _frustums: Array = []
 
 
+var _cam_pos: Array = []    # positions of those cameras (animation level of detail)
+
+
 func _gather_frustums() -> void:
 	_frustums.clear()
+	_cam_pos.clear()
 	if game == null:
 		return
 	for v in game.views:
 		if v.active and v.cam != null and v.cam.is_inside_tree():
 			_frustums.append(v.cam.get_frustum())
+			_cam_pos.append(v.cam.global_position)
+
+
+## Animation level of detail: a body this far from every camera is a few pixels tall, so it
+## is animated every 2nd / 3rd frame (still >= 60 Hz at 180 fps; it catches up on the time
+## it skipped, so the motion is the same). Staggered by `salt` so they don't all land on one frame.
+func _anim_due(pos: Vector3, salt: int) -> bool:
+	if _cam_pos.is_empty():
+		return true
+	var d := 1e9
+	for cp: Vector3 in _cam_pos:
+		d = minf(d, cp.distance_squared_to(pos))
+	var every := 1 if d < 14.0 * 14.0 else (2 if d < 26.0 * 26.0 else 3)
+	return every == 1 or (Engine.get_process_frames() + salt) % every == 0
 
 
 ## True when a sphere (world position, radius in m) may be seen by any active camera.
@@ -1517,7 +2313,6 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			_chars[id] = _make_character(a)
 		var c: Dictionary = _chars[id]
 		var node: Node3D = c["root"]
-		node.visible = not hide_all_actors
 		var lay: int = self_layers.get(a, 1)
 		if c.get("layer", 1) != lay:
 			set_layers(node, lay)
@@ -1530,31 +2325,43 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
 		var fade := _crew_fade(a, node.position) if playing else 1.0
 		_apply_fade(c, fade)
-		node.visible = node.visible and fade > 0.01
+		var vis := not hide_all_actors and fade > 0.01
+		if node.visible != vis:        # (a visibility change walks ~30 child meshes: only on change)
+			node.visible = vis
 		_hold_ring(a, node)
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
 		# the bounce / blink animation only for bodies a camera can see (it is ~30 node
 		# writes each); off-screen ones catch up on the time they missed when they return
 		var adt: float = c.get("anim_dt", 0.0) + delta
-		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2):
+		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2) and _anim_due(node.position, id % 7):
 			Cute.animate_thief(c, minf(adt, 0.25), _t, a.walking and playing, a.alert or a.cuffed, loot,
 				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
 			adt = 0.0
 		c["anim_dt"] = adt
-		c["alert"].visible = a.alert or a.cuffed
-		c["alert"].text = "HELP" if a.cuffed else "!"
-		c["alert"].font_size = 40 if a.cuffed else 80
-		c["alert"].position.y = 1.6 if a.cuffed else 1.8
+		var alert_s := (2 if a.cuffed else 0) + (1 if a.alert else 0)
+		if c.get("alert_sig", -1) != alert_s:
+			c["alert_sig"] = alert_s
+			var al: Label3D = c["alert"]
+			al.visible = a.alert or a.cuffed
+			al.text = "HELP" if a.cuffed else "!"
+			al.font_size = 40 if a.cuffed else 80
+			al.position.y = 1.6 if a.cuffed else 1.8
 		if a.cuffed and not c.has("cuffs"):
 			var cuffs := _add(Cute.torus(0.045, 0.075), Cute.pbr(Color(0.75, 0.77, 0.8), 0.25, 1.0), c["pivot"], Vector3(0, 0.5, 0.4))
 			cuffs.rotation.x = PI / 2
 			c["cuffs"] = cuffs
 		if c.has("cuffs"):
 			c["cuffs"].visible = a.cuffed
-		c["tag"].visible = false
+		c["tag_on"] = false
 		if a.is_ghost and node.visible and c["fade"] > 0.5:
 			tagged.append(c)
 	_update_tags(tagged, playing and not eyes.is_empty())
+	for id in _chars:
+		var c: Dictionary = _chars[id]
+		var tl: Label3D = c["tag"]
+		var on: bool = c.get("tag_on", false)
+		if tl.visible != on:
+			tl.visible = on
 	for id in _chars.keys():
 		if not alive.has(id):
 			_chars[id]["root"].queue_free()
@@ -1602,63 +2409,62 @@ func _update_tags(tagged: Array, in_view: bool) -> void:
 				parts.append("%s ×%d" % [p, counts[p]] if counts[p] > 1 else tags.filter(func(t): return t.begins_with(p))[0])
 			text = "  ".join(parts)
 		var l: Label3D = lead["tag"]
-		l.text = text
+		if l.text != text:
+			l.text = text
 		var k := 1.0 - smoothstep(TAG_FADE.x, TAG_FADE.y, lp.distance_to(view_pos)) if in_view else 1.0
-		l.modulate.a = k
-		l.outline_modulate.a = 0.8 * k
-		l.visible = k > 0.02
+		k = snappedf(k, 0.02)
+		if l.modulate.a != k:
+			l.modulate.a = k
+			l.outline_modulate.a = 0.8 * k
+		lead["tag_on"] = k > 0.02
 
 
 func _update_fans() -> void:
-	if level.tick == _fan_tick:
-		return      # the cones only change when the simulation steps
+	# Each cone is rebuilt at most once per sim tick, and only while a camera can see it
+	# (the big dealt maps have up to ~10 cones, mostly off-screen in first person: they
+	# used to cost 1.5-2.5 ms on every sim tick). Off-screen cones are left out of the
+	# mesh and rebuilt from the current tick the moment they come into view.
 	_fan_tick = level.tick
-	_fan_mesh.clear_surfaces()
-	var cones: Array = []
+	var keys: Array = []
+	var changed := false
+	var gi := 0
 	for g in level.guards:
-		var sus: float = g.get("sus", 0.0)
-		cones.append([g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
-			Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15])
-	for c in level.cams:
-		if c["on"]:
-			cones.append([c["pos"], c["angle"], c["fov"], c["range"],
-				Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, c.get("sus", 0.0)), 0.18])
-	if cones.is_empty():
+		keys.append(gi)
+		gi += 1
+	for ci in level.cams.size():
+		if level.cams[ci]["on"]:
+			keys.append(-1 - ci)
+	var shown: Array = []
+	for k: int in keys:
+		var cone := _cone_params(k)
+		var eye: Vector2 = cone[0]
+		if not _on_screen(p3(eye), float(cone[3]) * S + 0.5):
+			continue
+		shown.append(k)
+		var e: Array = _fan_cache.get(k, [])
+		if e.is_empty() or e[0] != _fan_tick or e[1] != _fan_epoch:
+			_fan_cache[k] = [_fan_tick, _fan_epoch, _cone_verts(cone)]
+			changed = true
+	if not changed and shown == _fan_shown:
 		return
-	# Same rays as Level._ray_len (6 px steps until a sight-blocking cell), but against a
-	# per-tick cache of blocks_sight and written into packed arrays: this used to be
-	# ~3 ms on every simulation tick on the big maps (a visible hitch every 2-3 frames).
-	var n_cells := level.w * level.h
-	if _sight.size() != n_cells:
-		_sight.resize(n_cells)
-	_sight.fill(0)
-	const N := 24
-	var nv := cones.size() * N * 3
+	_fan_shown = shown
+	_fan_mesh.clear_surfaces()
+	if shown.is_empty():
+		return
+	var nv := 0
+	for k in shown:
+		nv += (_fan_cache[k][2][0] as PackedVector3Array).size()
 	if _fan_v.size() != nv:
 		_fan_v.resize(nv)
 		_fan_c.resize(nv)
 	var vi := 0
-	for cone in cones:
-		var eye: Vector2 = cone[0]
-		var ang: float = cone[1]
-		var fov: float = cone[2]
-		var rng: float = cone[3]
-		var col := Color(cone[4], cone[5])
-		var col_far := Color(col, col.a * 0.3)
-		var e3 := p3(eye, 0.03)
-		var a0 := ang - fov / 2.0
-		var prev := p3(eye + Vector2.from_angle(a0) * _ray_len(eye, a0, rng), 0.03)
-		for i in range(1, N + 1):
-			var a := a0 + fov * i / N
-			var p := p3(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng), 0.03)
-			_fan_v[vi] = e3
-			_fan_c[vi] = col
-			_fan_v[vi + 1] = prev
-			_fan_c[vi + 1] = col_far
-			_fan_v[vi + 2] = p
-			_fan_c[vi + 2] = col_far
-			vi += 3
-			prev = p
+	for k in shown:
+		var vs: PackedVector3Array = _fan_cache[k][2][0]
+		var cs: PackedColorArray = _fan_cache[k][2][1]
+		for i in vs.size():
+			_fan_v[vi] = vs[i]
+			_fan_c[vi] = cs[i]
+			vi += 1
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _fan_v
@@ -1667,25 +2473,128 @@ func _update_fans() -> void:
 	_fan_mesh.surface_set_material(0, _fan_mat)
 
 
+## [eye, angle, fov, range, colour, alpha] of a cone: k >= 0 guard k, k < 0 camera -1 - k.
+func _cone_params(k: int) -> Array:
+	if k >= 0:
+		var g: Dictionary = level.guards[k]
+		var sus: float = g.get("sus", 0.0)
+		return [g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
+			Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15]
+	var c: Dictionary = level.cams[-1 - k]
+	return [c["pos"], c["angle"], c["fov"], c["range"], Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, c.get("sus", 0.0)), 0.18]
+
+
+## One cone's triangles. Same rays as Level._ray_len (6 px steps until a sight-blocking
+## cell), against a per-tick cache of blocks_sight.
+func _cone_verts(cone: Array) -> Array:
+	_sight_fresh()
+	const N := 24
+	var vs := PackedVector3Array()
+	var cs := PackedColorArray()
+	vs.resize(N * 3)
+	cs.resize(N * 3)
+	var eye: Vector2 = cone[0]
+	var ang: float = cone[1]
+	var fov: float = cone[2]
+	var rng: float = cone[3]
+	var col := Color(cone[4], cone[5])
+	var col_far := Color(col, col.a * 0.3)
+	var e3 := p3(eye, 0.03)
+	var a0 := ang - fov / 2.0
+	var prev := p3(eye + Vector2.from_angle(a0) * _ray_len(eye, a0, rng), 0.03)
+	var vi := 0
+	for i in range(1, N + 1):
+		var a := a0 + fov * i / N
+		var p := p3(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng), 0.03)
+		vs[vi] = e3
+		cs[vi] = col
+		vs[vi + 1] = prev
+		cs[vi + 1] = col_far
+		vs[vi + 2] = p
+		cs[vi + 2] = col_far
+		vi += 3
+		prev = p
+	return [vs, cs]
+
+
 ## Level._ray_len with blocks_sight cached per tick (visual only: the 3D vision cones).
+## Same answer (the first 6 px sample inside a sight-blocking cell, or the range), but it
+## walks the ray cell by cell (a grid DDA) instead of sample by sample: ~5x fewer steps.
 func _ray_len(eye: Vector2, ang: float, rng: float) -> float:
+	const T := float(Level.TILE)
+	const STEP := 6.0
 	var dir := Vector2.from_angle(ang)
 	var w := level.w
 	var h := level.h
+	var last := ceilf(rng / STEP) * STEP        # the last sample Level._ray_len takes
+	var cx := floori(eye.x / T)
+	var cy := floori(eye.y / T)
+	var sx := 1 if dir.x > 0.0 else -1
+	var sy := 1 if dir.y > 0.0 else -1
+	var tmx := INF
+	var tdx := INF
+	if absf(dir.x) > 1e-9:
+		tmx = ((cx + (1 if sx > 0 else 0)) * T - eye.x) / dir.x
+		tdx = T / absf(dir.x)
+	var tmy := INF
+	var tdy := INF
+	if absf(dir.y) > 1e-9:
+		tmy = ((cy + (1 if sy > 0 else 0)) * T - eye.y) / dir.y
+		tdy = T / absf(dir.y)
+	var t_in := 0.0
+	while t_in <= last:
+		var t_out := minf(tmx, tmy)
+		var smp := maxf(STEP, ceilf(t_in / STEP) * STEP)     # first sample in this cell
+		if smp < t_out and smp <= last:
+			if cx < 0 or cy < 0 or cx >= w or cy >= h:
+				return smp
+			var i := cy * w + cx
+			var b := _sight[i]
+			if b == 0:
+				b = 2 if level.blocks_sight(Vector2i(cx, cy)) else 1
+				_sight[i] = b
+			if b == 2:
+				return smp
+		elif cx < 0 or cy < 0 or cx >= w or cy >= h:
+			if smp <= last:
+				return smp       # off the map: every later sample is too
+			break
+		t_in = t_out
+		if tmx < tmy:
+			tmx += tdx
+			cx += sx
+		else:
+			tmy += tdy
+			cy += sy
+	return rng
+
+
+## The per-tick blocks_sight cache, emptied when the sim stepped (or the level / loop changed).
+func _sight_fresh() -> void:
+	if level.tick != _sight_tick:
+		_sight_tick = level.tick
+		_sight_dirty = true
+	if _sight_dirty:
+		_sight_dirty = false
+		var n_cells := level.w * level.h
+		if _sight.size() != n_cells:
+			_sight.resize(n_cells)
+		_sight.fill(0)
+
+
+## Level._ray_len for the tablet's 2D cones (Level.ray_override): same answer, cached.
+func sight_ray(eye: Vector2, ang: float, rng: float) -> float:
+	_sight_fresh()
+	return _ray_len(eye, ang, rng)
+
+
+## The original sample-by-sample march (kept for the equivalence test).
+func _ray_len_ref(eye: Vector2, ang: float, rng: float) -> float:
+	var dir := Vector2.from_angle(ang)
 	var d := 0.0
 	while d < rng:
 		d += 6.0
-		var q := eye + dir * d
-		var cx := floori(q.x / Level.TILE)
-		var cy := floori(q.y / Level.TILE)
-		if cx < 0 or cy < 0 or cx >= w or cy >= h:
-			return d
-		var i := cy * w + cx
-		var b := _sight[i]
-		if b == 0:
-			b = 2 if level.blocks_sight(Vector2i(cx, cy)) else 1
-			_sight[i] = b
-		if b == 2:
+		if level.blocks_sight(Level.cell_of(eye + dir * d)):
 			return d
 	return rng
 
@@ -1731,6 +2640,8 @@ func _update_pings(pings: Array) -> void:
 
 
 func rebuild_paths(recordings: Array) -> void:
+	_fan_epoch += 1      # (called on every loop reset: the cones start over)
+	_sight_dirty = true
 	for c in _paths_root.get_children():
 		c.free()
 	var counts := {"A": 0, "B": 0, "C": 0, "D": 0}

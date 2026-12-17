@@ -9,7 +9,7 @@ extends Control
 
 const W := 1152.0
 const H := 648.0
-const TABS := ["CONTRACTS", "INTEL", "ARMORY", "WORKSHOP", "ECHO LAB", "CREW", "WARDROBE", "FENCE"]
+const TABS := ["CONTRACTS", "INTEL", "ARMORY", "WORKSHOP", "ECHO LAB", "CREW", "WARDROBE", "FENCE", "JOBS"]
 const T_CONTRACTS := 0
 const T_INTEL := 1
 const T_ARMORY := 2
@@ -18,14 +18,17 @@ const T_LAB := 4
 const T_CREW := 5
 const T_WARDROBE := 6
 const T_FENCE := 7
+const T_JOBS := 8             # game modes: daily, weekly, crime spree, modifiers (modes_ui.gd)
 const Lounge := preload("res://scripts/hideout_lounge.gd")
+const Board := preload("res://scripts/modes_ui.gd")
 const TOP := 132.0            # content area
 const BOTTOM := 598.0
 
 var prog                       # Progression
 var tab := 0
-var sel := [0, 0, 0, 0, 0, 0, 0, 0]
+var sel := [0, 0, 0, 0, 0, 0, 0, 0, 0]
 var intel_level := 0           # INTEL: which contract the intel is for
+var board                      # JOBS: the game modes (modes_ui.gd)
 var lounge                     # INTEL / CREW / WARDROBE drawing + the wardrobe's 3D preview (hideout_lounge.gd)
 var seat := 0                  # Armory: whose loadout
 var _t0 := 0.0
@@ -44,6 +47,9 @@ func _ready() -> void:
 	lounge = Lounge.new()
 	lounge.ui = self
 	add_child(lounge)
+	board = Board.new()
+	board.ui = self
+	add_child(board)
 	Gfx.keep_centered(self)     # any aspect: the 16:9 hideout centred, its backdrop to the edges
 
 
@@ -147,6 +153,8 @@ func _cols(t: int) -> int:
 # ---------------------------------------------------------------- input
 
 func handle(event: InputEvent) -> void:
+	if tab == T_JOBS and _handle_jobs(event):
+		return
 	if tab in [T_INTEL, T_WARDROBE] and lounge.handle(event):
 		return
 	var es := entries(tab)
@@ -192,7 +200,7 @@ func handle(event: InputEvent) -> void:
 			_set_tab(posmod(tab - 1, TABS.size()))
 		KEY_E, KEY_TAB, KEY_PAGEDOWN:
 			_set_tab(posmod(tab + 1, TABS.size()))
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			_set_tab(k - KEY_1)
 		KEY_W, KEY_UP:
 			sel[tab] = posmod(sel[tab] - cols, n) if cols > 1 else posmod(sel[tab] - 1, n)
@@ -362,6 +370,7 @@ func _draw() -> void:
 		T_CREW: lounge.draw_crew(es)
 		T_WARDROBE: lounge.draw_wardrobe(es)
 		T_FENCE: _draw_fence(es)
+		T_JOBS: board.draw()
 	draw_set_transform(Vector2.ZERO)
 	if a < 1.0:     # the new tab fades in over the backdrop
 		draw_rect(Rect2(0, TOP - 4, W, BOTTOM - TOP + 8), Color(Ui.INK_0, (1.0 - a) * 0.85))
@@ -428,6 +437,8 @@ func _draw_footer() -> void:
 
 
 func _enter_label() -> String:
+	if tab == T_JOBS:
+		return board.enter_label()
 	var es := entries(tab)
 	if es.is_empty():
 		return "select"
@@ -568,7 +579,7 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 		Ui.eyebrow(self, Vector2(x, y), row[0], Color(Gfx.TEXT_DIM, 0.8), 9)
 		draw_string(Gfx.font(), Vector2(x, y + 16), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 12, Gfx.TEXT)
 		y += 34
-	draw_string(Gfx.font(), Vector2(x, y), "Sealed dossier: revealed at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
+	draw_string(Gfx.font(), Vector2(x, y), "Sealed: revealed at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
 		Color(Gfx.TEXT_DIM, 0.8))
 	y = r.end.y - 52
 	Ui.rule(self, Vector2(x, y - 6), cw - 40, Color(1, 1, 1, 0.1))
@@ -645,7 +656,7 @@ func _draw_bringing(p: Vector2, width: float) -> void:
 		_icon_tile(Vector2(p.x + width - 90, y - 4), "extra_loop_cell", 26, Gfx.GOLD, Color(Gfx.GOLD, 0.1))
 		draw_string(Gfx.bold(), Vector2(p.x + width - 72, y + 1), "+1 LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOLD)
 	var notes := ["A gadget an echo used is used again every loop, for one charge.",
-		"Walk away from a bust and the whole kit is lost."]
+		"Walk away from a bust after loop 1 and the whole kit is lost."]
 	y = maxf(y + 34, p.y + 118)
 	for nline in notes:
 		draw_circle(Vector2(p.x + 3, y - 4), 1.8, Color(Gfx.TEXT_DIM, 0.7))
@@ -1006,3 +1017,13 @@ func card(r: Rect2, on: bool, accent: Color, key, dim := false, marked := false)
 	if marked and k < 0.99:
 		draw_style_box(Ui.box(Color(0, 0, 0, 0), Ui.R_LG, Color(accent, 0.4 * (1.0 - k)), 1.0), lr)
 	return lr
+
+
+## JOBS tab: the board takes movement and ENTER; tab keys, Esc and settings fall through.
+func _handle_jobs(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.pressed:
+		var p := _to_local(event.position)
+		for r in _tab_hits:
+			if (r as Rect2).has_point(p):
+				return false
+	return board.handle(event)
