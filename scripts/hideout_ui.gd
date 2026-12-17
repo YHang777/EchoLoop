@@ -739,7 +739,10 @@ func _draw_armory(es: Array) -> void:
 		var ic := cr.position + Vector2(24, 26)
 		Ui.rrect(self, Rect2(ic - Vector2(17, 17), Vector2(34, 34)), Color(Gfx.GOLD, 0.03 if dim else 0.1), 17)
 		ItemIcons.draw(self, id, ic, 24, Color(Gfx.GOLD if mk2 else Gfx.TEXT, 0.3 if dim else 1.0))
-		draw_string(Gfx.bold(), cr.position + Vector2(46, 22), it["name"], HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 50, 12,
+		var fs := 12                  # long names shrink to fit the card rather than clip
+		while fs > 9 and Gfx.text_w(Gfx.bold(), it["name"], fs) > cr.size.x - 52:
+			fs -= 1
+		draw_string(Gfx.bold(), cr.position + Vector2(46, 22), it["name"], HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 50, fs,
 			Color(Gfx.TEXT, 0.45 if dim else 1.0))
 		if it["cat"] == "gadget":
 			for k in int(it["kit"]):
@@ -791,18 +794,18 @@ func _draw_armory(es: Array) -> void:
 			y += 4
 			draw_rect(Rect2(x, y - 3, rr.size.x - 36, 1), Color(1, 1, 1, 0.07))
 			y += 3
-		var row := Rect2(rr.position.x + 8, y, rr.size.x - 16, 36)
+		var row := Rect2(rr.position.x + 8, y, rr.size.x - 16, 31)
 		_hits.append([row, idx])
 		if on:
 			Ui.row_select(self, row, 1.0)
-		draw_string(Gfx.font(), row.position + Vector2(12, 23), lrows[j][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), row.position + Vector2(12, 20), lrows[j][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 		var vx := row.position.x + 84
-		var cy := row.position.y + 18
+		var cy := row.position.y + 15.5
 		match kind:
 			"seat":
 				for s in _crew_seats():
 					var pl: String = Gfx.SEATS[s]
-					var chip := Rect2(vx, row.position.y + 5, 62, 26)
+					var chip := Rect2(vx, row.position.y + 3, 62, 26)
 					var me: bool = s == seat
 					Gfx.rrect(self, chip, Color(Gfx.PLAYER[pl], 0.22) if me else Color(1, 1, 1, 0.04), 13,
 						Color(Gfx.PLAYER[pl], 0.9) if me else Color(1, 1, 1, 0.1), 1)
@@ -836,7 +839,7 @@ func _draw_armory(es: Array) -> void:
 				var tog := Rect2(row.end.x - 54, cy - 8, 32, 16)
 				Gfx.rrect(self, tog, Color(Gfx.GOLD, 0.8) if has else Color(1, 1, 1, 0.12), 8)
 				draw_circle(Vector2(tog.end.x - 8 if has else tog.position.x + 8, cy), 6, Color.WHITE if has else Gfx.TEXT_DIM)
-		y += 38
+		y += 33
 	# detail of what's selected
 	var e: Dictionary = es[sel[tab]]
 	var did := ""
@@ -852,7 +855,8 @@ func _draw_armory(es: Array) -> void:
 		did = prog.loadout["echo"]
 	elif e["kind"] == "cell":
 		did = "extra_loop_cell"
-	var dr := Rect2(rr.position.x + 8, rr.end.y - 112, rr.size.x - 16, 104)
+	var dtop := maxf(y + 4.0, rr.end.y - 112.0)     # below the last loadout row
+	var dr := Rect2(rr.position.x + 8, dtop, rr.size.x - 16, rr.end.y - 8.0 - dtop)
 	Ui.rrect(self, dr, Color(0, 0, 0, 0.25), Ui.R_MD)
 	if did != "":
 		var it := Progression.item(did)
@@ -877,7 +881,7 @@ func _draw_armory(es: Array) -> void:
 
 
 func _value_row(row: Rect2, vx: float, id: String, label: String, empty: bool, on: bool, col := Gfx.TEXT) -> void:
-	var cy := row.position.y + 19
+	var cy := row.position.y + row.size.y * 0.5 + 1.0
 	if id != "":
 		_icon_tile(Vector2(vx + 14, cy), id, 28, Color(col, 0.45) if empty else col, Color(1, 1, 1, 0.05))
 	else:
@@ -968,7 +972,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 			Gfx.text_c(self, Gfx.bold(), r.position + Vector2(r.size.x / 2.0, 58), nm, 11 if Gfx.text_w(Gfx.bold(), nm, 11) < r.size.x - 8 else 9,
 				Color(Gfx.TEXT, 0.45 if dim else 1.0))
 			if it["cat"] == "upgrade" and it["id"] != "kit_bag":
-				Gfx.text_c(self, Gfx.font(), r.position + Vector2(r.size.x / 2.0, 70), "MK II", 9, Color(accent, 0.8))
+				Ui.badge(self, r.position + Vector2(24, 14), "MK II", Color(accent, 0.45 if dim else 1.0), 8, 4)   # corner tag, clear of the price
 			Gfx.text_c(self, Gfx.heading() if not dim else Gfx.font(), r.position + Vector2(r.size.x / 2.0, r.size.y - 9), st[0],
 				12 if not dim else 8, st[1])
 			if dim and why != "Coming soon":

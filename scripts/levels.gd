@@ -171,15 +171,15 @@ static func all() -> Array:
 			# the dock guard paces x=16 on a 10 s beat: wide enough to cross with the bag after a
 			# 7-9 s crack (tests/playtest/slack.gd; at 1.2 tiles/s the crack budget was 6.2 s)
 			"guards": [
-				# a Snoozer (guards/guard_types.gd): naps on his feet now and then; noise wakes him
-				{"type": "sleepy", "path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0},
+				# a Snoozer (guards/guard_types.gd): dozes off late in the shift (44 s on, 6 s nap); noise wakes him
+				{"type": "sleepy", "awake": 44.0, "nap": 6.0, "path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0},
 			],
 			"cameras": [],
 			"variants": {
 				"vault": [[28, 14], [27, 13], [29, 15]],
 				"guards": [
-					[{"type": "sleepy", "path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0}],
-					[{"type": "sleepy", "path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0, "offset": 5.0}],
+					[{"type": "sleepy", "awake": 44.0, "nap": 6.0, "path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0}],
+					[{"type": "sleepy", "awake": 44.0, "nap": 6.0, "path": [[16, 10], [16, 15]], "speed": 1.0, "range": 4.0, "fov": 70.0, "offset": 5.0}],
 				],
 			},
 		},

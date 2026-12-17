@@ -199,4 +199,25 @@ func _shots() -> void:
 		_tp(-0.55, -0.3)
 		await _snap("gad_anchor_veil_magnet")
 
+	# ---- the Armory (kit cards, slots, detail) and the Workshop's Mk II upgrades
+	if want.call("armory"):
+		var prog: Progression = game.prog
+		prog.persist = false
+		prog.reset_state()
+		prog.crew_fund = 4200
+		prog.rep = Progression.rep_for_rank(8)
+		prog.workshop = 2
+		prog.stock = {"smoke_charge": 2, "decoy_egg": 3, "tranq_dart": 2, "grapple_line": 1, "emp_puck": 1, "sticky_goo": 2}
+		prog.owned["tranq_dart_mk2"] = true
+		prog.loadout["seats"][0] = {"tools": [], "kit": [["decoy_egg", 2], ["tranq_dart", 1], ["", 0]]}
+		game.set_players(1)
+		game.load_level(0)
+		game.state = game.State.TITLE
+		prog.hideout.open(2)
+		prog.hideout.sel[2] = 4
+		await _snap("gad_armory")
+		prog.hideout.open(3)
+		prog.hideout.sel[3] = 8
+		await _snap("gad_workshop")
+		prog.hideout.close()
 	quit()

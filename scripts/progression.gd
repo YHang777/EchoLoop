@@ -1350,8 +1350,8 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 func _walk_away_lost(g, gear: Gear, loops: int) -> Dictionary:
 	var recs: Array = g.recordings.duplicate()
 	if attempt.get("busted", false):
-		for c in g.cur:              # the busted loop itself ran to its end: its gadgets were used
-			recs.append(c)
+		for i in g.cur.size():       # the busted loop itself ran to its end: its gadgets were used
+			recs.append({"player": g.players[i] if i < g.players.size() else "A", "frames": g.cur[i]["frames"]})
 	var cell_used: bool = gear.cell and loops > base_max_loops(g)
 	var lost := uses_by_id(gear, recs)
 	lost["extra_loop_cell"] = 1 if cell_used else 0

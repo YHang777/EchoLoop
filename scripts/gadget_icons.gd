@@ -11,7 +11,7 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -
 	var p := func(x: float, y: float) -> Vector2: return c + Vector2(x, y) * u
 	var fill := Color(col, 0.22)
 	if id.ends_with("_mk2"):
-		draw(ci, id.trim_suffix("_mk2"), c + Vector2(-2, 1) * u, s * 0.86, col)
+		ItemIcons.draw(ci, id.trim_suffix("_mk2"), c + Vector2(-2, 1) * u, s * 0.86, col)   # (smoke, wedge live there)
 		# two upgrade chevrons in the corner
 		for i in 2:
 			var y := -6.5 + i * 3.5
