@@ -245,6 +245,10 @@ Fixed since (open-items pass):
   gadgets that loop threw are used up, and only then is there a confirm). From loop 2 on it is still Heat +2 and the whole kit.
   The busted card says which applies. A retried bust no longer sticks either: before, a bust in
   loop 2 that the crew retried and then walked away from later was still settled as a bust.
+- **Heist 2 crack budget 6.2 s → 9.2 s** (crews 1-4). The bag carrier must slip past the x=16 dock
+  guard; at 1.2 tiles/s his 8.3 s beat left only a ~6 s window after the crack (both guard
+  variants). Guard speed 1.0 (10 s beat), police 22 → 24 s: police time left at the escape 9.8 s
+  (layout 0) / 3.9 s (offset guard variant).
 - **Bust / walk-away receipt** is sized to its rows (about 440 px instead of 588) and centred.
 - **`net_exploit.ps1` flake (4/5, host saw the evil seat kicked too early)**. Two causes:
   1. Test: the evil client's junk (100 kB name + 70 kB raw packets every 0.5 s) overflowed the
