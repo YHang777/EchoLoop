@@ -85,7 +85,7 @@ float knit_h(vec3 p, float rows) {
 	vec2 q = vec2(ax - 0.25, f.y - ax * 0.9 + 0.12);
 	float h = 1.0 - smoothstep(0.0, 0.34, length(q * vec2(2.2, 1.6)));
 	float fw = length(fwidth(st));
-	return h * (1.0 - smoothstep(0.25, 0.7, fw));
+	return h * (1.0 - smoothstep(0.12, 0.4, fw));
 }
 vec3 bump(vec3 N, vec3 pos, float h) {
 	vec3 dpdx = dFdx(pos); vec3 dpdy = dFdy(pos);
@@ -135,7 +135,7 @@ void fragment() {
 	if (knit > 0.0) {
 		float kh = knit_h(lpos, knit);
 		c *= 0.86 + 0.18 * kh;
-		NORMAL = bump(NORMAL, VERTEX, kh * 0.0022);
+		NORMAL = bump(NORMAL, VERTEX, kh * 0.0016);
 	}
 	ALBEDO = c;
 	ROUGHNESS = clamp(r, 0.05, 1.0);
@@ -440,7 +440,7 @@ static func _thief_palette(col: Color, ghost: bool, tint := Gfx.GHOST_TINT) -> D
 	var base := col.lerp(tint, 0.45).lightened(0.15) if ghost else col
 	var lift := 0.4 if ghost else 0.05
 	return {
-		"body": satin(base, 0.74, CREAM, 6.5, 0.0, lift, 0.22, 0.32, 0.0 if ghost else 64.0, 0.0 if ghost else 0.8),
+		"body": satin(base, 0.74, CREAM, 6.5, 0.0, lift, 0.22, 0.32, 0.0 if ghost else 46.0, 0.0 if ghost else 0.8),
 		"band": satin(Color(0.15, 0.15, 0.19), 0.3, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.6),
 		"white": satin(Color(0.97, 0.97, 0.98), 0.12, Color.WHITE, 0.0, 0.0, maxf(lift, 0.16), 0.1, 0.7),
 		"ink": satin(INK, 0.08, Color.WHITE, 0.0, 0.0, 0.0, 0.15, 0.8),

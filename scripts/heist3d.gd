@@ -71,10 +71,11 @@ void fragment() {
 		float k = mod(g.x + g.y, 2.0);
 		vec3 base = mix(col_a, col_b, k);
 		vec2 q = p * 0.9 + vec2(hash(g), hash(g + 3.1)) * 13.0;
-		vec2 wq = q + vec2(fbm(q * 1.3), fbm(q * 1.3 + 5.2)) * 0.8;
+		float wn = noise(q * 1.3);
+		vec2 wq = q + vec2(wn, noise(q * 1.3 + 5.2)) * 0.8;
 		float vein = 1.0 - smoothstep(0.0, 0.012 + aa * 2.0, abs(fbm(wq * 0.9) - 0.5));
-		float vein2 = 1.0 - smoothstep(0.0, 0.008 + aa * 2.0, abs(fbm(wq * 2.1 + 9.0) - 0.5));
-		float cloud = fbm(wq * 0.6 + 2.0);
+		float vein2 = 1.0 - smoothstep(0.0, 0.008 + aa * 2.0, abs(noise(wq * 2.1 + 9.0) - 0.5));
+		float cloud = wn * 0.6 + noise(wq * 0.6 + 2.0) * 0.4;
 		c = base * (0.88 + 0.18 * cloud);
 		c = mix(c, base * mix(0.55, 1.3, k), clamp(vein * 0.55 + vein2 * 0.3, 0.0, 1.0));
 		vec2 e = abs(f - 0.5);
@@ -82,7 +83,7 @@ void fragment() {
 		float seam = groove(sd, 0.005, aa);
 		h = -seam * 0.002 - (1.0 - smoothstep(0.0, 0.025, sd)) * 0.0008;
 		c *= 1.0 - seam * 0.5;
-		rough = 0.06 + 0.16 * fbm(p * 1.3 + 5.0) + seam * 0.5;
+		rough = 0.06 + 0.16 * cloud + seam * 0.5;
 	} else if (mode == 1) {
 		float row = floor(p.y * 2.5);
 		float off = hash(vec2(row, 1.0)) * 3.0;
@@ -134,7 +135,7 @@ void fragment() {
 		rough = 0.95;
 		spec = 0.15;
 	}
-	float gr = fbm(p * 0.21 + 3.7);
+	float gr = noise(p * 0.21 + 3.7) * 0.7 + noise(p * 0.5 + 1.3) * 0.3;
 	c *= mix(1.0, 0.8 + 0.2 * smoothstep(0.25, 0.75, gr), grime);
 	rough = clamp(rough + (1.0 - gr) * 0.12 * grime, 0.04, 1.0);
 	ALBEDO = c;
@@ -255,7 +256,7 @@ void fragment() {
 		c = mix(c * (0.85 + 0.15 * sin(p.y * 12.566)), vec3(0.06, 0.06, 0.07), beam);
 		rough = mix(0.6, 0.5, beam);
 	}
-	c *= 0.85 + 0.25 * fbm(p * 0.6);
+	c *= 0.85 + 0.25 * noise(p * 0.6);
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	NORMAL = bump(NORMAL, VERTEX, h);
@@ -340,7 +341,7 @@ void fragment() {
 const PLAY_AMBIENT := 0.42
 const FOG_PLAY := 0.014       # volumetric fog density while playing
 const DEPTH_FOG := 0.01       # cheap depth fog (every preset)
-const MAX_WINDOWS := 8
+const MAX_WINDOWS := 6
 const LAMP_ENERGY := 8.0
 
 
@@ -630,11 +631,8 @@ func _build_environment() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_hdr_threshold = 0.95
 	env.glow_hdr_scale = 2.0
-	env.set("glow_levels/1", 0.0)
-	env.set("glow_levels/2", 0.35)
 	env.set("glow_levels/3", 1.0)
-	env.set("glow_levels/4", 0.6)
-	env.set("glow_levels/5", 0.35)
+	env.set("glow_levels/5", 0.6)
 	env.ssao_enabled = true
 	env.ssao_intensity = 1.6
 	env.ssao_radius = 0.9
