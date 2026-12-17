@@ -1193,6 +1193,14 @@ func _draw_briefing(t: float) -> void:
 		expl = "The crew changed since this heist started (planned for %d). Press %s to restart it for %d players." % [
 			game.level.crew_size, GameSettings.inst().menu_glyph("R"), game.players.size()]
 	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 12, 3, Color(Gfx.TEXT_DIM, e))
+	# echo-tech editing (Echo Trim / Delay Line): its own row, so a gamepad player finds the
+	# L-stick click (it used to be only a small chip on the loadout card)
+	var gh = game.prog.gear_hud if game.prog != null else null
+	if gh != null and gh.can_edit():
+		var trim: bool = game.level.gear.echo_id() == "echo_trim"
+		var cap := ("click to edit echoes (%s)" if GameSettings.inst().using_pad else "edit echoes (%s)") % ("Echo Trim" if trim else "Delay Line")
+		Ui.rrect(ci, Rect2(x - 4, r.end.y - 122, r.size.x - 48, 30), Color(Gfx.GHOST_TINT, 0.10 * e), 8)
+		Ui.key_hint(ci, Vector2(x + 6, r.end.y - 102), "T", cap, 12, e)
 	# actions: the primary one as a button, the rest as hints
 	var btn := Rect2(x - 4, r.end.y - 84, r.size.x - 48, 40)
 	var pulse := 0.5 + 0.5 * sin(t * 3.0)

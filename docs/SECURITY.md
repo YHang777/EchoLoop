@@ -149,7 +149,7 @@ Code: `scripts/save_io.gd`, `Progression.load_from`, `GameSettings.load_file`.
 | Client calls the host's own RPCs (`_cmd`, `_down`, `_welcome`, `_seats`, `_desync`, `_kick`) | Rejected | Authority-only RPCs. |
 | Forged mid-heist state | Impossible | Snapshots only go host → client. Clients validate them (`Game.parse_snapshot`). |
 | Message flood | Kicked | New: more than 2400 messages/s or 20 commands/s per client. |
-| A client stops sending input (lag-switch, frozen PC) and freezes the lockstep | Kicked after 30 s | New: `Net.STALL_KICK_MS`. The seat stands still from then on, like a disconnect. |
+| A client stops sending input (lag-switch, frozen PC) and freezes the lockstep | Kicked after 30 s | New: `Net.STALL_KICK_MS`. The seat stands still from then on, like a disconnect. The host's own hitches (a gap of over `Net.HITCH_MS` between physics frames) don't count toward it: the catch-up physics steps run before the network is read, so a long host freeze used to kick every client whose input was still unread. |
 | Host relays altered or wrong-size bundles or junk seats info | No crash | New: clients check the bundle size and the seats types. A malicious host is otherwise out of scope. |
 | Names: control, invisible and RTL-override characters; huge; BBCode; "Host" or another player's name | Cleaned and made unique | New: `Net.clean_name` (16 chars), and `_seat_name_for` adds the seat letter. Names are drawn with `draw_string`, never parsed as BBCode. There is no chat. |
 

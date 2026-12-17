@@ -87,7 +87,7 @@ The police timer from taking loot is the normal heist clock, not an alarm.
 | Outcome | Consequence |
 |---|---|
 | **Escaped** | Full payout. Heat +1 if any alarm/cuff happened, +0 if Ghost Job. |
-| **Busted** (police arrive) | No payout. Every consumable in the loadout is lost (not just the used ones). One equipped **tool** is **impounded**: buy it back from the Fence at 40% of its price, or wait 3 contracts for it to come back. Heat +2. Rep x0.5. |
+| **Busted** (police arrive) and the crew walks away | Retrying the busted loop costs nothing. Walking away from a bust on the **first loop** (nothing kept) only uses up the gadgets that loop threw: no Heat. From loop 2 on: no payout. Every consumable in the loadout is lost (not just the used ones). One equipped **tool** is **impounded**: buy it back from the Fence at 40% of its price, or wait 3 contracts for it to come back. Heat +2. Rep x0.5. |
 | **Out of loops** | No payout. Only the consumables you used are lost. Heat +0 ("you walked away clean"). Rep x0.5. |
 | **Give up (Esc)** before the first loop ends | Nothing lost, nothing gained. |
 

@@ -251,7 +251,7 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 	var lines: Array = []
 	if busted:
 		lines = ["Everything in the kit is gone (used or not).", "Heat +2: security is tighter on every contract.",
-			"Retrying a busted loop instead costs nothing: only walking away counts."]
+			"Retrying a busted loop costs nothing, and a first-loop bust is free to leave."]
 	else:
 		lines = ["Only the gadgets your final timeline used are gone.", "No Heat: you walked away clean.",
 			"Undo a loop (%s) next time: it refunds that loop's gadgets." % GameSettings.inst().menu_glyph("BACKSPACE").capitalize()]
