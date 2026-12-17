@@ -20,7 +20,7 @@ const TABS := ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY"]
 const BUSES := ["Music", "SFX", "UI", "Voice"]
 const REVERT_SECONDS := 15.0
 const DISPLAY_KEYS := ["display_mode", "monitor", "resolution"]
-const PRESET_KEYS := ["shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles"]
+const PRESET_KEYS := ["shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles", "reflections", "gi"]
 ## Quality presets (Low, Medium, High, Ultra) for every PRESET_KEYS option.
 const PRESETS := {
 	"shadows": [1, 2, 2, 4],        # High = the shipped look (2048 atlas); Ultra spends more
@@ -29,6 +29,8 @@ const PRESETS := {
 	"glow": [false, true, true, true],
 	"vol_fog": [0, 0, 1, 2],
 	"particles": [0, 1, 2, 2],
+	"reflections": [0, 1, 1, 2],   # 1: reflection probes (baked once per heist), 2: + screen-space reflections
+	"gi": [0, 0, 0, 2],            # 1: SSIL bounce light, 2: + SDFGI
 }
 const SHADOW_ATLAS := [0, 1024, 2048, 4096, 8192]
 const SHADOW_FILTER := [0, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
@@ -194,10 +196,15 @@ func _build_schema() -> void:
 		"desc": "Hazy air that catches flashlight beams and lamps. High uses a finer fog volume."})
 	_row("particles", G, "QUALITY", "Particle density", "choice", 2, {"opts": ["Low", "Medium", "High"],
 		"desc": "How many particles effects such as air drafts and dust emit."})
+	_row("reflections", G, "QUALITY", "Reflections", "choice", 1, {"opts": ["Off", "Probes", "Probes + screen space"],
+		"desc": "Polished floors, glass and steel reflect the room. Screen-space reflections add sharp reflections of lamps and people."})
+	_row("gi", G, "QUALITY", "Global illumination", "choice", 0, {"opts": ["Off", "Screen-space bounce", "Bounce + SDFGI"],
+		"desc": "Light bouncing off floors and walls into the shadows. SDFGI is the most expensive option."})
 	_row("fov", G, "CAMERA", "Field of view", "slider", 100.0, {"min": 70.0, "max": 110.0, "step": 1.0, "fmt": "%d°",
 		"desc": "Horizontal field of view in first person (measured at 16:9). Third person uses a little less."})
 	_row("head_bob", G, "CAMERA", "Head bob", "toggle", true, {"desc": "The first-person camera bobs a little with each step."})
 	_row("camera_shake", G, "CAMERA", "Camera shake", "toggle", true, {"desc": "The camera jolts when you're spotted."})
+	_row("film_grain", G, "CAMERA", "Film grain", "toggle", true, {"desc": "A fine film grain over the 3D view."})
 	_row("brightness", G, "CAMERA", "Brightness", "slider", 100.0, {"min": 50.0, "max": 150.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "Overall brightness of the 3D scene."})
 	_row("fps_counter", G, "CAMERA", "Performance overlay", "choice", 0, {"opts": ["Off", "FPS", "FPS + frame time"],
@@ -284,6 +291,9 @@ func disabled_reason(id: String) -> String:
 		"aa":
 			if int(values["upscaler"]) == 2 and _scaling_ok():
 				return "FSR 2.2 anti-aliases by itself"
+		"reflections", "gi":
+			if not _scaling_ok():
+				return "Needs the Vulkan / Direct3D 12 renderer"
 	return ""
 
 
@@ -556,7 +566,7 @@ func apply_key(id: String) -> void:
 			Engine.max_fps = FPS_CAPS[get_i("fps_limit")]
 		"render_scale", "upscaler", "aa":
 			_apply_viewports()
-		"preset", "shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles":
+		"preset", "shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles", "reflections", "gi":
 			_apply_render_globals()
 			_apply_viewports()
 			_apply_envs()
@@ -697,6 +707,12 @@ func apply_env(we: WorldEnvironment) -> void:
 	env.ssao_enabled = base["ssao"] and get_i("ssao") > 0
 	env.glow_enabled = base["glow"] and get_b("glow")
 	env.volumetric_fog_enabled = base["fog"] and get_i("vol_fog") > 0
+	if env.get_meta("look", false):
+		# the heist's cinematic extras (heist3d.gd): Forward+ only
+		var fwd := RenderingServer.get_current_rendering_method() == "forward_plus"
+		env.ssr_enabled = fwd and get_i("reflections") >= 2
+		env.ssil_enabled = fwd and get_i("gi") >= 1
+		env.sdfgi_enabled = fwd and get_i("gi") >= 2
 	var b := get_f("brightness") / 100.0
 	env.adjustment_enabled = base["adj"] or absf(b - 1.0) > 0.001
 	env.adjustment_brightness = float(base["bright"]) * b
