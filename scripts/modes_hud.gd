@@ -1,0 +1,190 @@
+class_name ModesHud
+extends RefCounted
+## Game-mode overlays on the HUD (docs/MODES.md), kept apart from hud.gd: the mode chip and
+## active modifiers under the job title, the speedrun clock, the briefing's mode panel
+## (modifiers, boons, mastery challenges, today's best), the run summary over the win card,
+## the lobby's mode line, and the Lights Out look of the 3D level. Render only.
+
+const BoardUi := preload("res://scripts/modes_ui.gd")
+
+
+static func _active(g) -> bool:
+	return g.modes.mode() != Modes.STANDARD or g.modes.mods() != 0 or (g.level and g.level.gear and g.level.gear.mode_bits != 0)
+
+
+static func _bits(g) -> int:
+	return g.level.gear.mode_bits if g.level and g.level.gear else Modes.sim_bits_of(g.modes.code)
+
+
+## Under the job title: the mode badge and one round glyph per modifier; the run clock.
+static func draw_top(ci: CanvasItem, g, t: float) -> void:
+	if not _active(g) or g.state_name() == "BRIEFING":
+		return          # (the briefing's own mode panel shows it all)
+	var m: int = g.modes.mode()
+	var info: Dictionary = Modes.MODE_INFO[m]
+	var x := 22.0
+	var y := 62.0
+	var label := String(info["name"])
+	if m == Modes.SPREE:
+		label += "  ·  JOB %d / %d" % [Modes.stage_of(g.modes.code) + 1, Modes.SPREE_LEN]
+	var r := Ui.badge(ci, Vector2(x + Ui.eyebrow_w(label) / 2.0 + 8, y), label, info["col"])
+	x = r.end.x + 10
+	for mm in Modes.mod_list(_bits(g) & Modes.MOD_MASK):
+		BoardUi.draw_mod_icon(ci, Vector2(x + 9, y), mm, 9.0)
+		x += 22
+	# speedrun: the run clock against the target
+	if _bits(g) & Modes.M_SPEED and g.state_name() in ["PLAYING", "BRIEFING", "FAILED", "WON"]:
+		var used := Modes.run_ticks(g)
+		var target := Modes.speed_target(g)
+		var over := used > target
+		var s := "RUN %s / %s" % [g.fmt_time(used), g.fmt_time(target)]
+		x += 8
+		Ui.badge(ci, Vector2(x + Ui.eyebrow_w(s) / 2.0 + 8, y), s, Gfx.DANGER if over else Gfx.GOOD)
+
+
+## Briefing: a panel on the right with the mode, its modifiers and boons, and this job's
+## mastery challenges (ticked once done on this save).
+static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
+	var md: Modes = g.modes
+	var bits := _bits(g)
+	var mods := bits & Modes.MOD_MASK
+	var boons := (bits >> 8) & Modes.BOON_MASK
+	var since: float = t - g.fx_card_at
+	var e := Ui.ease_out((since - 0.08) / 0.3)
+	var ml := Modes.mod_list(mods)
+	var bl: Array = Modes.BOONS.filter(func(b): return boons & int(b["bit"]))
+	var h := 136.0 + ml.size() * 50.0 + (bl.size() * 18.0 + 22.0 if not bl.is_empty() else 0.0) + 74.0
+	var W: float = Hud.W
+	var r := Rect2(W - 24 - 330 + (1.0 - e) * 30.0, 84, 330, h)
+	var m := md.mode()
+	var acc: Color = Modes.MODE_INFO[m]["col"]
+	Ui.panel(ci, r, 1, e, acc)
+	var x := r.position.x + 22
+	var y := r.position.y + 30
+	Ui.eyebrow(ci, Vector2(x, y), String(Modes.MODE_INFO[m]["tag"]).to_upper(), Color(acc, 0.9 * e))
+	var title := String(Modes.MODE_INFO[m]["name"])
+	if m == Modes.DAILY:
+		title += "  " + Modes.date_text(Modes.day_of(md.code))
+	elif m == Modes.SPREE:
+		title = "SPREE  ·  JOB %d OF %d" % [Modes.stage_of(md.code) + 1, Modes.SPREE_LEN]
+	Ui.display(ci, Vector2(x, y + 30), title, 20, Color(Gfx.TEXT, e))
+	y += 52
+	if ml.is_empty():
+		ci.draw_string(Gfx.font(), Vector2(x, y + 8), "No modifiers on this job.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, e))
+		y += 22
+	else:
+		Ui.eyebrow(ci, Vector2(x, y + 4), "MODIFIERS  ·  +%d%% PAYOUT" % Modes.mod_bonus(mods), Color(Gfx.GOLD, 0.85 * e))
+		y += 16
+		for mm in ml:
+			BoardUi.draw_mod_icon(ci, Vector2(x + 10, y + 10), mm, 10.0)
+			ci.draw_string(Gfx.bold(), Vector2(x + 28, y + 8), String(mm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, e))
+			ci.draw_multiline_string(Gfx.font(), Vector2(x + 28, y + 23), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 10,
+				2, Color(Gfx.TEXT_DIM, e))
+			y += 50
+	if not bl.is_empty():
+		Ui.eyebrow(ci, Vector2(x, y + 6), "ON YOUR SIDE", Color(Gfx.GOOD, 0.85 * e))
+		y += 10
+		for b in bl:
+			y += 18
+			ci.draw_string(Gfx.font(), Vector2(x, y), "%s: %s" % [String(b["name"]).replace("Hire: ", ""), b["desc"]],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT, e))
+		y += 4
+	# mastery
+	y += 12
+	Ui.rule(ci, Vector2(x, y), r.size.x - 44, Color(1, 1, 1, 0.08 * e))
+	y += 18
+	Ui.eyebrow(ci, Vector2(x, y), "MASTERY  ·  THIS JOB", Color(Gfx.TEXT_DIM, e))
+	var have := int(md.mastery.get(str(g.level_index), 0))
+	y += 8
+	for c in Modes.CHALLENGES:
+		y += 17
+		var done := have & int(c["bit"]) != 0
+		if done:
+			Ui.check(ci, Vector2(x + 5, y - 4), 4.0, Gfx.GOOD, 1.8)
+		else:
+			ci.draw_arc(Vector2(x + 5, y - 4), 4.5, 0, TAU, 12, Color(Gfx.TEXT_DIM, 0.6 * e), 1.2)
+		ci.draw_string(Gfx.bold(), Vector2(x + 16, y), String(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			Color(Gfx.GOOD if done else Gfx.TEXT, e))
+		ci.draw_string(Gfx.font(), Vector2(x + 110, y), String(c["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 132, 10,
+			Color(Gfx.TEXT_DIM, e))
+	if m in [Modes.DAILY, Modes.WEEKLY]:
+		var best := md.best_for(m)
+		ci.draw_string(Gfx.font(), Vector2(x, r.end.y - 12), ("Your best: %d" % int(best["score"])) if not best.is_empty() else "First clear pays a bonus.",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(acc, e))
+
+
+## Over the win card: the run summary (time, loops, loot, stealth, score) and mastery.
+static func draw_won(ci: CanvasItem, g, t: float, card: Rect2) -> void:
+	var run: Dictionary = g.modes.last_run
+	if run.is_empty() or not run.get("won", false):
+		return
+	var since: float = t - g.fx_card_at
+	var a := Ui.ease_out((since - 0.5) / 0.3)
+	if a <= 0.0:
+		return
+	var m := int(run["mode"])
+	var acc: Color = Modes.MODE_INFO[m]["col"]
+	var r := Rect2(card.position.x, card.position.y - 132 - (1.0 - a) * 10.0, card.size.x, 116)
+	Ui.panel(ci, r, 1, a, acc)
+	var x := r.position.x + 22
+	Ui.eyebrow(ci, Vector2(x, r.position.y + 26), "RUN SUMMARY  ·  %s" % Modes.MODE_INFO[m]["name"], Color(acc, 0.9 * a))
+	var stats := [["TIME", g.fmt_time(int(run["ticks"]))], ["LOOPS", "%d / par %d" % [run["loops"], run["par"]]],
+		["TAKE", Progression.money(int(run["loot"]))], ["STEALTH", String(run["stealth"])], ["SCORE", str(run["score"])]]
+	var cw := (r.size.x - 44) / stats.size()
+	for i in stats.size():
+		var sx := x + i * cw
+		Ui.eyebrow(ci, Vector2(sx, r.position.y + 50), stats[i][0], Color(Gfx.TEXT_DIM, a))
+		var col := Gfx.GOLD if i == 4 else (BoardUi._stealth_col(stats[i][1]) if i == 3 else Gfx.TEXT)
+		Ui.display(ci, Vector2(sx, r.position.y + 76), stats[i][1], 20, Color(col, a))
+	# mastery ticks + unlocks
+	var y := r.position.y + 100
+	var cx := x
+	for c in Modes.CHALLENGES:
+		var ok: bool = int(run["challenges"]) & int(c["bit"]) != 0
+		if ok:
+			Ui.check(ci, Vector2(cx + 5, y - 4), 4.0, Gfx.GOOD, 1.8)
+		else:
+			ci.draw_arc(Vector2(cx + 5, y - 4), 4.5, 0, TAU, 12, Color(Gfx.TEXT_DIM, 0.5 * a), 1.2)
+		ci.draw_string(Gfx.bold(), Vector2(cx + 15, y), String(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			Color(Gfx.GOOD if ok else Gfx.TEXT_DIM, a))
+		cx += 30 + Gfx.text_w(Gfx.bold(), String(c["name"]), 11)
+	var note := ""
+	if run.get("spree_paid", 0) > 0:
+		note = "SPREE COMPLETE: the bag pays %s" % Progression.money(int(run["spree_paid"]))
+	elif not (run.get("unlocked", []) as Array).is_empty():
+		note = "UNLOCKED: " + ", ".join((run["unlocked"] as Array).map(func(id): return Cosmetics.item(id).get("name", id)))
+	elif m in [Modes.DAILY, Modes.WEEKLY]:
+		var best: Dictionary = g.modes.best_for(m)
+		note = "NEW BEST!" if not best.is_empty() and int(best["score"]) == int(run["score"]) else ""
+	if note != "":
+		ci.draw_string(Gfx.bold(), Vector2(r.end.x - 22 - Gfx.text_w(Gfx.bold(), note, 11), y), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			Color(Gfx.GOLD, a))
+
+
+## The lobby: which mode the host picked (everyone sees it).
+static func draw_lobby_mode(ci: CanvasItem, g, c: Vector2) -> void:
+	var m: int = g.modes.mode() if not g.net.is_host else g.lobby_mode
+	var info: Dictionary = Modes.MODE_INFO[m]
+	var mods := Modes.mods_of(g.modes.code) if not g.net.is_host else Modes.mods_of(g.modes.code_for(m))
+	var s := "MODE: %s%s" % [info["name"], ("  ·  " + Modes.mod_names(mods).to_upper()) if mods else ""]
+	Ui.badge(ci, c, s, info["col"], 11, 12.0)
+
+
+## Lights Out: the ceiling lamps go dark except a few red emergency lights, the scene dims.
+static func apply_visuals(heist: Node, bits: int) -> void:
+	if not (bits & Modes.M_LIGHTS) or heist == null:
+		return
+	var i := 0
+	for n in heist.get_children():
+		if n is OmniLight3D and is_equal_approx((n as OmniLight3D).omni_attenuation, 1.6):
+			i += 1
+			if i % 4 == 0:
+				n.light_color = Color(1.0, 0.32, 0.26)
+				n.light_energy = 1.4
+			else:
+				n.visible = false
+	var env_node = heist.get("_env_node")
+	if env_node is WorldEnvironment and env_node.environment:
+		env_node.environment.adjustment_brightness = 0.8
+		env_node.environment.tonemap_exposure = 0.5
+		env_node.environment.glow_intensity = 0.9     # the red emergency lights bloom in the dark

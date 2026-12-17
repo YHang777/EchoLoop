@@ -75,6 +75,7 @@ var sounds: Array = []        # [name, position] for the game to play
 var coins_taken := 0
 var haul := 0                 # $ value of bonus valuables carried out
 var police_ticks := -1        # -1: nobody has touched the valuables yet; then counts down to 0
+var theft_alarm := false      # the police were called by lifting a valuable (Ghost modifier: other alarms are a bust)
 const POLICE_SECONDS := 20.0
 ## weight = speed multiplier while carried. valuable = taking it alerts the police.
 const ITEMS := {
@@ -435,6 +436,7 @@ func reset() -> void:
 	coins_taken = 0
 	haul = 0
 	police_ticks = -1
+	theft_alarm = false
 	noises.clear()
 	reported.clear()
 	for g in guards:
@@ -596,6 +598,7 @@ func police_seconds() -> float:
 func _took(a: Actor, it: Dictionary) -> void:
 	if ITEMS.get(it["kind"], {}).get("valuable", false) and police_ticks < 0:
 		police_ticks = int(police_seconds() * 60)
+		theft_alarm = true
 		events.append("ALARM! %s set off the alarm. Police on the way!" % a.tag)
 		sounds.append(["siren", a.position])
 
