@@ -2209,13 +2209,17 @@ func _draw_camera(c: Dictionary, t: float) -> void:
 	draw_circle(pos + fwd * 2, 2.2, Gfx.DANGER if blink else Color(0.3, 0.1, 0.1))
 
 
+## Visual only: the 3D view's cached ray march (Heist3D.sight_ray), same answer as _ray_len.
+var ray_override := Callable()
+
+
 func _draw_cone(eye: Vector2, ang: float, fov: float, rng: float, col: Color) -> void:
 	var n := 22
 	var a0 := ang - fov / 2.0
 	var far: Array = []
 	for i in range(n + 1):
 		var a := a0 + fov * i / n
-		far.append(eye + Vector2.from_angle(a) * _ray_len(eye, a, rng))
+		far.append(eye + Vector2.from_angle(a) * (ray_override.call(eye, a, rng) if ray_override.is_valid() else _ray_len(eye, a, rng)))
 	var uvs := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 	var c_in := Color(col, col.a * 1.6)
 	var c_out := Color(col, col.a * 0.35)
