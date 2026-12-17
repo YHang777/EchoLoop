@@ -169,14 +169,15 @@ static func all() -> Array:
 				"s": {"type": "plate", "ch": 4, "crew": [4, 4]},
 			},
 			"guards": [
-				{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0},
+				# a Snoozer (guards/guard_types.gd): naps on his feet now and then; noise wakes him
+				{"type": "sleepy", "path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0},
 			],
 			"cameras": [],
 			"variants": {
 				"vault": [[28, 14], [27, 13], [29, 15]],
 				"guards": [
-					[{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0}],
-					[{"path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0, "offset": 5.0}],
+					[{"type": "sleepy", "path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0}],
+					[{"type": "sleepy", "path": [[16, 10], [16, 15]], "speed": 1.2, "range": 4.0, "fov": 70.0, "offset": 5.0}],
 				],
 			},
 		},

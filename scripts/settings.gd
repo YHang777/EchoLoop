@@ -46,7 +46,8 @@ const ACTIONS := [
 	["p1_up", "Move forward"], ["p1_down", "Move back"], ["p1_left", "Strafe left"], ["p1_right", "Strafe right"],
 	["p1_sprint", "Sprint"], ["p1_use", "Use / interact"], ["p1_throw", "Throw / shove"],
 	["p1_ping", "Ping (hold: wheel)"], ["p1_tablet", "Planning tablet"], ["p1_done", "I'm done (end loop)"],
-	["p1_camera", "Switch camera view"], ["p1_gadget1", "Gadget: smoke charge"], ["p1_gadget2", "Gadget: door wedge"],
+	["p1_camera", "Switch camera view"], ["p1_gadget1", "Gadget: kit slot 1"], ["p1_gadget2", "Gadget: kit slot 2"],
+	["p1_gadget3", "Gadget: kit slot 3"],
 ]
 const DEFAULT_BINDS := {
 	"p1_up": ["k:%d" % KEY_W, "k:%d" % KEY_UP, ""], "p1_down": ["k:%d" % KEY_S, "k:%d" % KEY_DOWN, ""],
@@ -58,6 +59,7 @@ const DEFAULT_BINDS := {
 	"p1_camera": ["k:%d" % KEY_V, "", "jb:%d" % JOY_BUTTON_RIGHT_STICK],
 	"p1_gadget1": ["k:%d" % KEY_1, "", "jb:%d" % JOY_BUTTON_DPAD_UP],
 	"p1_gadget2": ["k:%d" % KEY_2, "", "jb:%d" % JOY_BUTTON_DPAD_DOWN],
+	"p1_gadget3": ["k:%d" % KEY_3, "", "jb:%d" % JOY_BUTTON_DPAD_RIGHT],
 }
 ## Keys the menus need; they can't be bound to a gameplay action.
 const RESERVED_KEYS := [KEY_ESCAPE]

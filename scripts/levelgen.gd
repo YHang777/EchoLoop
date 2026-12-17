@@ -156,6 +156,25 @@ static func registry() -> Dictionary:
 			"place": "place_patrol_guard", "solve": "", "intel": ""},
 		"room_guard": {"role": "threat", "min_tier": 1, "weight": 0.8, "hands": 0, "needs": ["side_room"],
 			"place": "place_room_guard", "solve": "", "intel": ""},
+		# guard archetypes (guards/guard_types.gd): each turns one placed guard into its type,
+		# by a seeded roll per tier ("chance"); the solver reads them through GuardTypes
+		"sleepy_guard": {"role": "guard_type", "min_tier": 0, "max_tier": 1, "tier_chance": [0.7, 0.4, 0.0, 0.0], "weight": -0.3, "hands": 0,
+			"needs": ["patrol"], "place": ["res://scripts/guards/guard_types.gd", "gen_assign"], "solve": "",
+			"intel": "One of the night patrol naps on his feet. Don't run past him."},
+		"drone_guard": {"role": "guard_type", "min_tier": 1, "tier_chance": [0.0, 0.35, 0.5, 0.6], "weight": 0.5, "hands": 0,
+			"needs": ["patrol"], "place": ["res://scripts/guards/guard_types.gd", "gen_assign"], "solve": "",
+			"intel": "A lamp drone flies one of the routes. EMP pucks drop it."},
+		"chief_guard": {"role": "guard_type", "min_tier": 1, "tier_chance": [0.0, 0.3, 0.5, 0.6], "weight": 0.6, "hands": 0,
+			"needs": ["room_guard"], "place": ["res://scripts/guards/guard_types.gd", "gen_assign"], "solve": "",
+			"intel": "The shift chief carries the radio. If he hears you, they all do."},
+		# the Sniffer paces a side loot room (never a spine patrol): it only tracks crews who go
+		# in after the extra loot, so the solver's main plan never crosses a nose
+		"hound_guard": {"role": "guard_type", "min_tier": 2, "tier_chance": [0.0, 0.0, 0.45, 0.6], "weight": 0.8, "hands": 0,
+			"needs": ["room_guard"], "place": ["res://scripts/guards/guard_types.gd", "gen_assign"], "solve": "",
+			"intel": "A sniffer minds one of the side rooms. It follows footsteps, and your echoes leave them too."},
+		"watcher_guard": {"role": "guard_type", "min_tier": 2, "tier_chance": [0.0, 0.0, 0.25, 0.45], "weight": 0.7, "hands": 0,
+			"needs": ["room_guard"], "place": ["res://scripts/guards/guard_types.gd", "gen_assign"], "solve": "",
+			"intel": "A night owl keeps watch over one room. It hates seeing double."},
 		"camera": {"role": "threat", "min_tier": 0, "weight": 0.6, "hands": 0, "needs": ["corridor"],
 			"place": "place_camera", "solve": "", "intel": ""},
 		"laser_alcove": {"role": "loot", "min_tier": 1, "weight": 0.5, "hands": 0, "needs": ["side_room"],
@@ -1375,6 +1394,9 @@ func _place_threats() -> void:
 		sw = _camera_switch()
 	for i in cn:
 		call_hook(reg["camera"]["place"], self, [{"index": i, "ch": sw if i == 0 else 0}])
+	for k in reg:     # guard archetypes (registry role "guard_type")
+		if str(reg[k].get("role", "")) == "guard_type" and tier >= int(reg[k]["min_tier"]) and tier <= int(reg[k].get("max_tier", 99)):
+			call_hook(reg[k]["place"], self, [{"spec": reg[k], "kind": k}])
 
 
 func _place_safe() -> void:
@@ -2094,6 +2116,8 @@ func _check_sight(lv: Level) -> bool:
 	for gi in lv.guards.size():
 		var gd: Dictionary = lv.guards[gi]
 		var cycle := int(2.0 * float(gd["total"]) / maxf(float(gd["speed"]), 0.01)) + 1
+		if gd.has("sweep"):
+			cycle = int(gd["period"]) + 1     # the Night Owl's gaze sweeps on its own clock
 		var talk_guard := false
 		for dv in devices:
 			if dv["kind"] == "talk_guard" and int(dv["guard"]) == gi:
@@ -2104,7 +2128,7 @@ func _check_sight(lv: Level) -> bool:
 				# the minder may see the strongroom door's wait spot: that's what the chat is for
 				if talk_guard and p == Level.center(_talk_wait()):
 					continue
-				if lv._sees(pose[0], (pose[1] as Vector2).angle(), float(gd["fov"]) + 0.15, float(gd["range"]) + 10.0, p):
+				if GuardTypes.sees(lv, gd, pose[0], (pose[1] as Vector2).angle(), p, 0.15, 10.0):
 					return false
 	for cm in lv.cams:
 		for k in 13:

@@ -336,9 +336,9 @@ func _save_roundtrip() -> void:
 	cfg2.load(path)
 	var b := Progression.new()
 	b.load_from(cfg2)
-	t._ok("save/load round trip keeps wallet, items and loadout", b.crew_fund == 4321 and b.personal == 77 and b.rep == 512
+	t._ok("save/load round trip keeps wallet, items and loadout (an old smoke count migrates into kit slot 1)", b.crew_fund == 4321 and b.personal == 77 and b.rep == 512
 		and b.heat == 3 and b.owned.has("echo_trim") and b.stock["smoke_charge"] == 2 and b.loadout["seats"][0]["tools"] == ["tension_wrench"]
-		and b.loadout["seats"][0]["smoke"] == 2 and b.loadout["echo"] == "echo_trim" and b.local_code(1) == a.local_code(1))
+		and b.loadout["seats"][0]["kit"][0] == ["smoke_charge", 2] and b.loadout["echo"] == "echo_trim" and b.local_code(1) == a.local_code(1))
 	t._ok("...and leaves the save file's other sections alone", cfg2.get_value("progress", "intro_seen", false) == true
 		and cfg2.get_value("settings", "fov", 0.0) == 74.0 and cfg2.get_value("stars", "0", 0) == 3)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -357,6 +357,6 @@ func _net_code() -> void:
 	game.load_level(1)
 	t._ok("the \"loadout\" command decides the heist's gear on every PC", game.level.gear.code == code
 		and game.snapshot().size() > 0)
-	var catalog_ok: bool = Progression.CATALOG.size() == 54 and Progression.CATALOG.filter(func(it): return it["mvp"]).size() == 18
-	t._ok("catalog: 54 items, 18 working (10 MVP + 4 intel + 4 perks)", catalog_ok, "(%d, %d)" % [Progression.CATALOG.size(),
+	var catalog_ok: bool = Progression.CATALOG.size() == 74 and Progression.CATALOG.filter(func(it): return it["mvp"]).size() == 47
+	t._ok("catalog: 74 items, 47 working (15 gadgets + 15 Mk II + Kit Bag, 8 tools/echo/cell, 4 intel, 4 perks)", catalog_ok, "(%d, %d)" % [Progression.CATALOG.size(),
 		Progression.CATALOG.filter(func(it): return it["mvp"]).size()])

@@ -39,34 +39,15 @@ const GearHud := preload("res://scripts/gear_hud.gd")
 const PayoutUi := preload("res://scripts/payout_ui.gd")
 const HideoutUi := preload("res://scripts/hideout_ui.gd")
 const GearFx := preload("res://scripts/gear_fx.gd")
+const Gadgets3D := preload("res://scripts/gadgets3d.gd")
 const LOCKPICK_TOOLS := ["tension_wrench", "contact_mic", "steady_rig", "thermal_drill"]
 const INTEL_BITS := {"blueprint": Fog.I_BLUEPRINT, "guard_schedule": Fog.I_GUARDS, "camera_feed": Fog.I_CAMS,
 	"insider_tip": Fog.I_TIP}
 
 ## The whole catalog (docs/PROGRESSION.md section 3). "mvp" items work; the others are data.
 ## req: "" (start), "rank:N", "ws:N" (Workshop tier), "lab:N" (Echo Lab tier), "later" (district / mastery).
-const CATALOG := [
-	# ---- 3.1 gadgets (consumable, bought into stock, brought in the kit)
-	{"id": "smoke_charge", "name": "Smoke Charge", "cat": "gadget", "price": 60, "kit": 2, "req": "", "mvp": true,
-		"desc": "Throw it ahead of you: for 4 s a cloud 3 m wide blocks guards' and cameras' sight and wipes their suspicion. Your echo throws it again every loop."},
-	{"id": "camera_jammer", "name": "Camera Jammer", "cat": "gadget", "price": 80, "kit": 1, "req": "", "mvp": false,
-		"desc": "Switches off one camera within 4 tiles for 8 s."},
-	{"id": "door_wedge", "name": "Door Wedge", "cat": "gadget", "price": 50, "kit": 1, "req": "", "mvp": true,
-		"desc": "Use at an open door: it stays open for the rest of the loop, even when its plate is let go. Not for key-locked doors."},
-	{"id": "pressure_weight", "name": "Pressure Weight", "cat": "gadget", "price": 200, "kit": 3, "req": "rank:6", "mvp": false,
-		"desc": "A heavy weight that holds a plate down. One per crew."},
-	{"id": "laser_prism", "name": "Laser Prism", "cat": "gadget", "price": 90, "kit": 2, "req": "later", "mvp": false,
-		"desc": "Place on a laser: it is off for 6 s."},
-	{"id": "button_clip", "name": "Button Clip", "cat": "gadget", "price": 40, "kit": 1, "req": "", "mvp": false,
-		"desc": "Doubles a button's timer for one press."},
-	{"id": "grapple_line", "name": "Grapple Line", "cat": "gadget", "price": 120, "kit": 2, "req": "later", "mvp": false,
-		"desc": "Cross one chasm tile in a straight line."},
-	{"id": "decoy_phone", "name": "Decoy Phone", "cat": "gadget", "price": 70, "kit": 2, "req": "rank:4", "mvp": false,
-		"desc": "Thrown; rings for 3 s and turns nearby guards toward it."},
-	{"id": "cuff_shim", "name": "Cuff Shim", "cat": "gadget", "price": 100, "kit": 1, "req": "rank:3", "mvp": false,
-		"desc": "The first time you're cuffed, you free yourself after 3 s."},
-	{"id": "scanner_spoof", "name": "Scanner Spoof", "cat": "gadget", "price": 150, "kit": 2, "req": "rank:8", "mvp": false,
-		"desc": "After the alarm, push the police back by 6 s. One per heist."},
+const BASE_CATALOG := [
+	# ---- 3.1 gadgets: built from Gadgets.DEFS (gadgets.gd) by _build_catalog(), with their Workshop Mk II upgrades
 	# ---- 3.2 tools (permanent, Workshop)
 	{"id": "tension_wrench", "name": "Tension Wrench Set", "cat": "tool", "price": 600, "req": "", "mvp": true,
 		"desc": "Lock-pick sweet spot 20% wider on every pin."},
@@ -93,8 +74,6 @@ const CATALOG := [
 		"desc": "In the briefing, cut the tail of any echo's recording: it stops there and stands still for the rest of the loop."},
 	{"id": "delay_line", "name": "Delay Line", "cat": "echo", "price": 1500, "req": "lab:1", "mvp": true,
 		"desc": "In the briefing, start any echo up to 3 s later. Fixes timing without replaying a loop."},
-	{"id": "echo_anchor", "name": "Echo Anchor", "cat": "echo", "price": 2000, "req": "lab:1", "mvp": false,
-		"desc": "Drop an anchor: next loop your echo holds that spot for 2 s."},
 	{"id": "extra_loop_cell", "name": "Extra Loop Cell", "cat": "consumable", "price": 300, "req": "", "mvp": true,
 		"desc": "+1 loop for this heist. Par doesn't change, so stars still need a clean plan. Only spent if you use the extra loop."},
 	{"id": "loop_stretcher", "name": "Loop Stretcher", "cat": "consumable", "price": 250, "req": "", "mvp": false,
@@ -162,6 +141,31 @@ const CATALOG := [
 		"desc": "Every bonus valuable you've carried out, on display."},
 ]
 
+## The whole catalog: BASE_CATALOG + every gadget (Gadgets.DEFS) and its Mk II upgrade.
+static var CATALOG: Array = _build_catalog()
+
+
+static func _build_catalog() -> Array:
+	var out: Array = []
+	for id in Gadgets.IDS:
+		if id == "":
+			continue
+		var d: Dictionary = Gadgets.DEFS[id]
+		out.append({"id": id, "name": d["name"], "cat": "gadget", "price": d["price"], "kit": d["kit"], "req": d["req"],
+			"mvp": true, "desc": d["desc"], "counter": d.get("counter", "")})
+	for it in BASE_CATALOG:
+		out.append(it)
+	for id in Gadgets.IDS:
+		if id == "":
+			continue
+		var d: Dictionary = Gadgets.DEFS[id]
+		out.append({"id": Gadgets.mk2_id(id), "name": "%s Mk II" % d["name"], "cat": "upgrade", "gadget": id, "price": d["mk2_price"],
+			"req": d["mk2_req"], "mvp": true, "desc": "%s: %s" % [d["mk2"], d["mk2_desc"]]})
+	out.append({"id": "kit_bag", "name": "Kit Bag", "cat": "upgrade", "gadget": "", "price": 1200, "req": "ws:2", "mvp": true,
+		"desc": "Every player carries one more kit point of gadgets (capacity 4 to 5)."})
+	return out
+
+
 ## Heat 0-5: what each level adds (cumulative) and its payout multiplier.
 const HEAT_RULES := [
 	"No extra security",
@@ -187,7 +191,7 @@ var stock := {}                   # consumable id -> count
 var workshop := 1
 var clears := {}                  # "level index" -> wins
 var history: Array = []           # last payouts (short summaries)
-var loadout := {}                 # {"seats": [{tools: [ids], smoke, wedge} x4], "echo": id, "cell": bool}
+var loadout := {}                 # {"seats": [{tools: [ids], kit: [[gadget id, n] x3]} x4], "echo": id, "cell": bool}
 var wardrobe := {}                # cosmetic id -> true (bought with the Personal Cut; defaults are free)
 var outfit := {}                  # slot -> cosmetic id (Cosmetics.SLOTS)
 var perks := {}                   # perk id -> true (this player's Crew Board)
@@ -196,12 +200,14 @@ var save_edited := false          # the save's integrity signature didn't match 
 
 # ---- session
 var synced_code := 0              # the loadout every PC simulates with (set by the "loadout" command)
+var synced_kit: Array = [0, 0, 0, 0]   # each seat's gadget kit (the "kit" commands; Gear.encode_kit)
 var attempt := {}                 # the heist attempt in progress (for settling it)
 var last_payout := {}             # the receipt shown on the payout screen
 var hideout: Control
 var payout_ui: Control
 var gear_hud: Control
 var gear_fx: Node
+var gadgets_fx: Node
 var _layer: CanvasLayer
 
 
@@ -285,10 +291,14 @@ func reset_state() -> void:
 	last_payout = {}
 
 
+static func _empty_seat() -> Dictionary:
+	return {"tools": [], "kit": [["", 0], ["", 0], ["", 0]]}
+
+
 static func empty_loadout() -> Dictionary:
 	var seats: Array = []
 	for i in 4:
-		seats.append({"tools": [], "smoke": 0, "wedge": 0})
+		seats.append(_empty_seat())
 	return {"seats": seats, "echo": "", "cell": false}
 
 
@@ -312,6 +322,9 @@ func _ready() -> void:
 	gear_fx = GearFx.new()
 	gear_fx.prog = self
 	add_child(gear_fx)
+	gadgets_fx = Gadgets3D.new()
+	gadgets_fx.prog = self
+	add_child(gadgets_fx)
 	if game != null:
 		game.net.seats_changed.connect(_on_seats_changed)
 	push_profile()
@@ -336,7 +349,7 @@ func load_from(c: ConfigFile) -> void:
 	if ow is Dictionary:
 		for id in ow:
 			var it := item(str(id)) if id is String else {}
-			if not it.is_empty() and it["cat"] in ["tool", "echo"] and it["mvp"]:
+			if not it.is_empty() and it["cat"] in ["tool", "echo", "upgrade"] and it["mvp"]:
 				owned[id] = true
 	var st = c.get_value(SECTION, "stock", {})
 	if st is Dictionary:
@@ -507,17 +520,81 @@ func upgrade_workshop() -> bool:
 
 # ---------------------------------------------------------------- loadout
 
+func kit_cap() -> int:
+	return KIT_CAP + (1 if owned.has("kit_bag") else 0)
+
+
 func kit_used(seat: int) -> int:
-	var s: Dictionary = loadout["seats"][seat]
-	return int(s["smoke"]) * int(item("smoke_charge")["kit"]) + int(s["wedge"]) * int(item("door_wedge")["kit"])
+	var n := 0
+	for sl in loadout["seats"][seat]["kit"]:
+		if String(sl[0]) != "":
+			n += int(sl[1]) * int(Gadgets.def(sl[0]).get("kit", 1))
+	return n
 
 
-## Total of a consumable assigned across seats (the crew shares one stock).
+## Total of a gadget assigned across seats (the crew shares one stock). Legacy keys
+## "smoke" / "wedge" mean the smoke charge / door wedge.
 func assigned(key: String, seats_in_use := 4) -> int:
+	var id: String = {"smoke": "smoke_charge", "wedge": "door_wedge"}.get(key, key)
 	var n := 0
 	for i in seats_in_use:
-		n += int(loadout["seats"][i][key])
+		for sl in loadout["seats"][i]["kit"]:
+			if sl[0] == id:
+				n += int(sl[1])
 	return n
+
+
+## Gadgets a seat could put in slot k: in stock, unlocked, not in its other slots.
+func slot_choices(seat: int, k: int) -> Array:
+	var out: Array = [""]
+	var kit: Array = loadout["seats"][seat]["kit"]
+	for id in Gadgets.IDS:
+		if id == "" or lock_reason(id) != "" or int(stock.get(id, 0)) <= 0:
+			continue
+		var taken := false
+		for j in kit.size():
+			if j != k and kit[j][0] == id:
+				taken = true
+		if not taken:
+			out.append(id)
+	return out
+
+
+## A/D on a kit slot: the next gadget that fits (one charge of it).
+func cycle_slot(seat: int, k: int, dir: int) -> bool:
+	var kit: Array = loadout["seats"][seat]["kit"]
+	var ch := slot_choices(seat, k)
+	var i := ch.find(kit[k][0])
+	for step in range(1, ch.size() + 1):
+		var id: String = ch[posmod(i + dir * step, ch.size())]
+		var old: Array = kit[k].duplicate()
+		kit[k] = [id, 1 if id != "" else 0]
+		if id == "" or (kit_used(seat) <= kit_cap() and assigned(id) <= int(stock.get(id, 0))):
+			save()
+			return true
+		kit[k] = old
+	return false
+
+
+## +/- one charge in a kit slot (max Gear.SLOT_MAX, the stock and the kit capacity).
+func change_slot_n(seat: int, k: int, dir: int) -> String:
+	var sl: Array = loadout["seats"][seat]["kit"][k]
+	var id: String = sl[0]
+	if id == "":
+		return "Pick a gadget first."
+	var n: int = int(sl[1]) + dir
+	if n < 1:
+		return ""
+	if dir > 0:
+		if n > Gear.SLOT_MAX:
+			return "A slot holds %d at most." % Gear.SLOT_MAX
+		if assigned(id) + 1 > int(stock.get(id, 0)):
+			return "None left in stock: buy more."
+		if kit_used(seat) + int(Gadgets.def(id)["kit"]) > kit_cap():
+			return "Kit is full (capacity %d)." % kit_cap()
+	sl[1] = n
+	save()
+	return ""
 
 
 func set_tool(seat: int, slot: int, id: String) -> void:
@@ -552,20 +629,32 @@ func cycle_tool(seat: int, slot: int, dir: int) -> void:
 	save()
 
 
+## Legacy helper (tests): +/- one smoke charge ("smoke") or door wedge ("wedge"), in the
+## slot that already holds it or the first free slot.
 func change_kit(seat: int, key: String, dir: int) -> bool:
-	var s: Dictionary = loadout["seats"][seat]
-	var id := "smoke_charge" if key == "smoke" else "door_wedge"
-	var n: int = int(s[key]) + dir
-	if n < 0:
-		return false
-	if dir > 0:
-		if assigned(key) + 1 > int(stock.get(id, 0)):
+	var id: String = {"smoke": "smoke_charge", "wedge": "door_wedge"}.get(key, key)
+	var kit: Array = loadout["seats"][seat]["kit"]
+	var k := -1
+	for j in kit.size():
+		if kit[j][0] == id:
+			k = j
+	if k < 0:
+		if dir < 0:
 			return false
-		if kit_used(seat) + int(item(id)["kit"]) > KIT_CAP:
+		for j in kit.size():
+			if kit[j][0] == "":
+				k = j
+				break
+		if k < 0 or int(stock.get(id, 0)) <= assigned(id) or kit_used(seat) + int(Gadgets.def(id)["kit"]) > kit_cap():
 			return false
-	s[key] = n
-	save()
-	return true
+		kit[k] = [id, 1]
+		save()
+		return true
+	if dir < 0 and int(kit[k][1]) <= 1:
+		kit[k] = ["", 0]
+		save()
+		return true
+	return change_slot_n(seat, k, dir) == ""
 
 
 func echo_choices() -> Array:
@@ -587,14 +676,15 @@ func toggle_cell() -> void:
 	save()
 
 
-## Drops anything no longer owned / in stock / over capacity.
+## Drops anything no longer owned / in stock / over capacity (and migrates old saves'
+## smoke / wedge counts into kit slots).
 func _sanitize_loadout() -> void:
 	if not (loadout.get("seats") is Array) or loadout["seats"].size() < 4:
 		loadout = empty_loadout()
 	loadout["seats"] = loadout["seats"].slice(0, 4)
 	for i in 4:
 		if not (loadout["seats"][i] is Dictionary):
-			loadout["seats"][i] = {"tools": [], "smoke": 0, "wedge": 0}
+			loadout["seats"][i] = _empty_seat()
 	if not (loadout.get("echo", "") is String):
 		loadout["echo"] = ""
 	for s in loadout["seats"]:
@@ -606,22 +696,48 @@ func _sanitize_loadout() -> void:
 					continue
 				keep.append(id)
 		s["tools"] = keep
-		s["smoke"] = SaveIO.num(s.get("smoke", 0), 0, 0, 7)
-		s["wedge"] = SaveIO.num(s.get("wedge", 0), 0, 0, 7)
-	for key in ["smoke", "wedge"]:
-		var id := "smoke_charge" if key == "smoke" else "door_wedge"
-		var have := int(stock.get(id, 0))
-		for s in loadout["seats"]:
-			var take := mini(int(s[key]), have)
-			s[key] = take
-			have -= take
-	for i in 4:
-		while kit_used(i) > KIT_CAP:
-			var s: Dictionary = loadout["seats"][i]
-			if int(s["smoke"]) > 0:
-				s["smoke"] = int(s["smoke"]) - 1
+		var kit = s.get("kit", null)
+		if not (kit is Array):
+			kit = [["smoke_charge", SaveIO.num(s.get("smoke", 0), 0, 0, Gear.SLOT_MAX)],
+				["door_wedge", SaveIO.num(s.get("wedge", 0), 0, 0, Gear.SLOT_MAX)], ["", 0]]
+		var clean: Array = []
+		for j in Gear.SLOTS:
+			var sl = kit[j] if j < kit.size() else null
+			var id := ""
+			var n := 0
+			if sl is Array and sl.size() == 2 and sl[0] is String and Gadgets.is_gadget(sl[0]):
+				id = sl[0]
+				n = SaveIO.num(sl[1], 0, 0, Gear.SLOT_MAX)
+			for prev in clean:
+				if prev[0] == id:
+					id = ""
+			clean.append([id, n] if id != "" and n > 0 else ["", 0])
+		s["kit"] = clean
+		s.erase("smoke")
+		s.erase("wedge")
+	var have := {}
+	for s in loadout["seats"]:
+		for sl in s["kit"]:
+			if sl[0] == "":
+				continue
+			var left: int = int(have.get(sl[0], stock.get(sl[0], 0)))
+			var take := mini(int(sl[1]), left)
+			have[sl[0]] = left - take
+			if take <= 0 or lock_reason(sl[0]) != "":
+				sl[0] = ""
+				sl[1] = 0
 			else:
-				s["wedge"] = int(s["wedge"]) - 1
+				sl[1] = take
+	for i in 4:
+		var kit: Array = loadout["seats"][i]["kit"]
+		var j := Gear.SLOTS - 1
+		while kit_used(i) > kit_cap() and j >= 0:
+			if int(kit[j][1]) > 0:
+				kit[j][1] = int(kit[j][1]) - 1
+				if int(kit[j][1]) == 0:
+					kit[j] = ["", 0]
+			else:
+				j -= 1
 	if loadout.get("echo", "") != "" and not owned.has(loadout["echo"]):
 		loadout["echo"] = ""
 	if not loadout.has("echo"):
@@ -641,10 +757,42 @@ func local_code(crew := 4) -> int:
 				for b in Gear.TOOL_IDS:
 					if Gear.TOOL_IDS[b] == id:
 						bits |= b
-		seats.append({"tools": bits, "smoke": int(s["smoke"]) if i < crew else 0, "wedge": int(s["wedge"]) if i < crew else 0,
-			"perks": seat_perk_bits(i) if i < crew else 0})
+		seats.append({"tools": bits, "perks": seat_perk_bits(i) if i < crew else 0})
 	var e := Gear.ECHO_IDS.find(loadout["echo"])
 	return Gear.encode(seats, maxi(e, 0), bool(loadout["cell"]), heat)
+
+
+## Workshop Mk II bits (and the Kit Bag) for Gear.encode_kit.
+func upgrade_bits() -> int:
+	var b := 0
+	for id in Gadgets.IDS:
+		if id != "" and owned.has(Gadgets.mk2_id(id)):
+			b |= 1 << Gadgets.gid(id)
+	if owned.has("kit_bag"):
+		b |= 1 << Gadgets.KIT_BAG_BIT
+	return b
+
+
+## Each seat's kit as the "kit" command arguments (empty for seats not in the crew).
+func local_kits(crew := 4) -> Array:
+	var out: Array = []
+	var up := upgrade_bits()
+	for i in 4:
+		var slots: Array = []
+		if i < crew:
+			for sl in loadout["seats"][i]["kit"]:
+				slots.append([Gadgets.gid(sl[0]), int(sl[1])])
+		out.append(Gear.encode_kit(i, slots, up))
+	return out
+
+
+## The host sends the loadout code, then one "kit" per seat (every PC builds the same Gear).
+func sync_gear(crew: int) -> void:
+	if game == null:
+		return
+	game.net.request("loadout", local_code(crew))
+	for kc in local_kits(crew):
+		game.net.request("kit", kc)
 
 
 ## Who decides crew things (fund, stock, Heat): offline, or the host online.
@@ -738,7 +886,7 @@ func _on_seats_changed() -> void:
 		_seen_perks = g.net.seat_perks.duplicate()
 		if not g.test_mode and g.state_name() == "BRIEFING" and g.recordings.is_empty() and not hideout.visible \
 				and local_code(g.net.occupied().size()) != synced_code:
-			g.net.request("loadout", local_code(g.net.occupied().size()))
+			sync_gear(g.net.occupied().size())
 			g.net.request("level", g.level_arg(g.level_index))
 
 
@@ -913,12 +1061,13 @@ func begin_attempt(g) -> Gear:
 	if not g.test_mode and not g.net.active:
 		code = local_code(g.players.size())     # offline: always the saved loadout + current Heat
 		synced_code = code
-	attempt = {"open": true, "code": code, "level": g.level_index, "busted": false, "won": false,
+		synced_kit = local_kits(g.players.size())
+	attempt = {"open": true, "code": code, "kit": synced_kit.duplicate(), "level": g.level_index, "busted": false, "won": false,
 		"crew": g.players.size()}
 	refresh_outfits()
 	if not g.test_mode:
 		_sync_intel(g.level_index)
-	return Gear.new(code)
+	return Gear.new(code, synced_kit)
 
 
 ## game._prepare_loop(): each live player's charges = brought - used by their kept recordings.
@@ -930,21 +1079,36 @@ func prepare_loop(g) -> void:
 	for a in g.lives:
 		var s := Gear.seat_of(a.player)
 		var used := count_uses(g.recordings, a.player)
-		gear.charges[a.tag] = [maxi(int(gear.smoke[s]) - used[0], 0), maxi(int(gear.wedge[s]) - used[1], 0)]
+		var ch: Array = []
+		for k in Gear.SLOTS:
+			ch.append(maxi(gear.slot_n(s, k) - int(used[k]), 0))
+		gear.charges[a.tag] = ch
 
 
-## [smoke, wedge] uses in a player's recordings.
+## Uses per kit slot [slot 1, slot 2, slot 3] in a player's recordings (all players: "").
 static func count_uses(recs: Array, player := "") -> Array:
-	var n := [0, 0]
+	var n := [0, 0, 0]
 	for r in recs:
 		if player != "" and r["player"] != player:
 			continue
 		for f in r["frames"]:
-			if f & Gear.SMOKE:
-				n[0] += 1
-			if f & Gear.WEDGE:
-				n[1] += 1
+			var k := Gear.slot_of(f)
+			if k > 0:
+				n[k - 1] += 1
 	return n
+
+
+## Gadget id -> uses in these recordings (each player's slots read from the gear's kits).
+static func uses_by_id(gear: Gear, recs: Array) -> Dictionary:
+	var out := {}
+	for r in recs:
+		var s := Gear.seat_of(String(r["player"]))
+		var n := count_uses([r])
+		for k in Gear.SLOTS:
+			var id := gear.slot_id(s, k)
+			if id != "" and int(n[k]) > 0:
+				out[id] = int(out.get(id, 0)) + mini(int(n[k]), gear.slot_n(s, k))
+	return out
 
 
 ## game._apply(): gadget bits. A live player's failed gadget bit is removed from the recording.
@@ -988,6 +1152,9 @@ func run_cmd(g, cmd: String, arg: int) -> void:
 	match cmd:
 		"loadout":
 			synced_code = arg
+			synced_kit = [0, 0, 0, 0]     # the "kit" commands follow
+		"kit":
+			synced_kit[Gear.kit_seat(arg)] = arg
 		"trim":
 			_edit_recording(g, arg / 100000, arg % 100000, false)
 		"delay":
@@ -1053,7 +1220,7 @@ func settle(g) -> void:
 	if attempt.is_empty() or not attempt.get("open", false):
 		return
 	attempt["open"] = false
-	var gear := Gear.new(int(attempt["code"]))
+	var gear := Gear.new(int(attempt["code"]), attempt.get("kit", []))
 	var loops: int = _loops_played(g)
 	if attempt["busted"]:
 		_settle_lost(g, gear, "busted", loops)
@@ -1120,9 +1287,9 @@ func _settle_won(g) -> void:
 	var recs: Array = g.recordings.duplicate()
 	for i in g.lives.size():
 		recs.append({"player": g.players[i], "frames": g.cur[i]["frames"]})
-	var used := count_uses(recs)
 	var cell_used: bool = gear != null and gear.cell and g.loop_no > base_max_loops(g)
-	var lost := {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
+	var lost := uses_by_id(gear, recs) if gear else {}
+	lost["extra_loop_cell"] = 1 if cell_used else 0
 	_apply_result(p["fund"], p["cut_each"], rep_gain, heat_delta, lost)
 	_spend_intel(g.level_index)
 	clears[str(g.level_index)] = int(clears.get(str(g.level_index), 0)) + 1
@@ -1138,12 +1305,12 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 	var lost := {}
 	if why == "busted":
 		var crew: int = int(attempt.get("crew", 4))
-		var sm := 0
-		var wd := 0
 		for s in mini(crew, 4):
-			sm += int(gear.smoke[s])
-			wd += int(gear.wedge[s])
-		lost = {"smoke_charge": sm, "door_wedge": wd, "extra_loop_cell": 1 if gear.cell else 0}
+			for k in Gear.SLOTS:
+				var id := gear.slot_id(s, k)
+				if id != "":
+					lost[id] = int(lost.get(id, 0)) + gear.slot_n(s, k)
+		lost["extra_loop_cell"] = 1 if gear.cell else 0
 	else:
 		lost = _walk_away_lost(g, gear, loops)
 	var rep_gain := (20 + 10 * loops) / 2
@@ -1162,9 +1329,10 @@ func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
 
 
 func _walk_away_lost(g, gear: Gear, loops: int) -> Dictionary:
-	var used := count_uses(g.recordings)
 	var cell_used: bool = gear.cell and loops > base_max_loops(g)
-	return {"smoke_charge": used[0], "door_wedge": used[1], "extra_loop_cell": 1 if cell_used else 0}
+	var lost := uses_by_id(gear, g.recordings)
+	lost["extra_loop_cell"] = 1 if cell_used else 0
+	return lost
 
 
 static func _sum(d: Dictionary) -> int:
@@ -1187,7 +1355,7 @@ func walk_away_note(g) -> String:
 		return "This attempt ends as a bust: Heat +2 and the crew's loadout is lost."
 	if g.recordings.is_empty():
 		return ""
-	var lost := _walk_away_lost(g, Gear.new(int(attempt["code"])), _loops_played(g))
+	var lost := _walk_away_lost(g, Gear.new(int(attempt["code"]), attempt.get("kit", [])), _loops_played(g))
 	var parts: Array = []
 	for id in lost:
 		if int(lost[id]) > 0:
@@ -1220,7 +1388,7 @@ func _finish(g, show := true) -> void:
 	# online host: the new Heat / stock applies from the next heist. Deferred: a settle can run
 	# inside load_level, and the clients have already loaded this heist with the old code.
 	if g.net.active and g.net.is_host:
-		g.net.request.call_deferred("loadout", local_code(g.players.size()))
+		sync_gear.call_deferred(g.players.size())
 
 
 # ---------------------------------------------------------------- flow
@@ -1233,7 +1401,7 @@ func start_contract(level_index: int) -> void:
 	if not g.net.active:
 		g.set_players(1)
 	_sync_intel(level_index)
-	g.net.request("loadout", local_code(g.net.occupied().size() if g.net.active else 1))
+	sync_gear(g.net.occupied().size() if g.net.active else 1)
 	g.with_level_arg(level_index, func(a: int) -> void: g.net.request("level", a))
 	close_hideout()
 
@@ -1292,9 +1460,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# gadgets: rebindable actions (Settings > Controls), sent as input bits
 	if game.state_name() == "PLAYING" and game.lockpick == null and not game.keypad_open:
-		for i in 2:
+		for i in Gear.SLOTS:
 			if event.is_action_pressed("p1_gadget%d" % (i + 1)):
-				game._pending_bits |= Gear.SMOKE if i == 0 else Gear.WEDGE
+				game._pending_bits = (game._pending_bits & ~Gear.G_MASK) | Gear.slot_bits(i)
 				get_viewport().set_input_as_handled()
 				return
 	var k := -1
@@ -1321,4 +1489,4 @@ func _unhandled_input(event: InputEvent) -> void:
 			# the host starts the heist: send the loadout first (the game sends "level" right after)
 			if game.net.active and game.net.is_host and k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and game.net.all_ready():
 				_sync_intel(game.hud.title_sel)
-				game.net.request("loadout", local_code(game.net.occupied().size()))
+				sync_gear(game.net.occupied().size())

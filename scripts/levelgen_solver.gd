@@ -996,7 +996,7 @@ func _seek(path: Array, a: Actor, run: bool) -> int:
 
 func _near_smart_guard(a: Actor) -> bool:
 	for gd in lv.guards:
-		if gd["smart"] and (gd["pos"] as Vector2).distance_to(a.position) < float(gd["hear"]) + 40.0:
+		if GuardTypes.ear(gd) > 0.0 and (gd["pos"] as Vector2).distance_to(a.position) < GuardTypes.ear(gd) + 40.0:   # archetype hook
 			return true
 	return false
 
@@ -1023,7 +1023,7 @@ func _sneak_wait2(path: Array, a: Actor) -> int:
 		pts.append(Level.center(c))
 	var quiet := false
 	for gd in lv.guards:
-		var ear: float = maxf(Level.NOISE_RANGE + 40.0, float(gd["hear"]) + 40.0) if gd["smart"] else Level.NOISE_RANGE + 40.0
+		var ear: float = maxf(Level.NOISE_RANGE + 40.0, GuardTypes.ear(gd) + 40.0)   # archetype hook (sleepers wake too)
 		if (gd["pos"] as Vector2).distance_to(a.position) < ear:
 			quiet = true
 	var v: float = (Actor.WALK if quiet else Actor.RUN) * lv.speed_mult(a)
@@ -1065,10 +1065,7 @@ func _sees_at(w: Dictionary, p: Vector2, t: int) -> bool:
 	if w.has("a0"):
 		var ang := lerpf(w["a0"], w["a1"], 0.5 - 0.5 * cos(TAU * t / float(w["period"])))
 		return lv._sees(w["pos"], ang, w["fov"] + 0.06, w["range"] + 4.0, p)
-	var pose: Array = [w["pos"], w["dir"]]
-	if w["state"] == Level.G_PATROL:
-		pose = lv.guard_pose(w, int(w["clock"]) + t - lv.tick)
-	return lv._sees(pose[0], (pose[1] as Vector2).angle(), w["fov"] + 0.1, w["range"] + 4.0, p)
+	return GuardTypes.sees_at(lv, w, p, t)   # archetype hook: naps, darts, drones' light pools, the owl's sweep
 
 
 func _along(pts: Array, d: float) -> Vector2:
