@@ -93,6 +93,79 @@ Already in place and kept: Godot 4.4+ ubershaders + background pipeline compilat
 on-disk pipeline cache (`rendering_device/pipeline_cache/enable`) and shader cache (both on by
 default), MultiMesh floors / carpets / walls / ceiling panels, a staggered minimap / HUD.
 
+## Dealt jobs (scripts/levelgen.gd)
+
+The generated maps are much bigger than the hand-made heists (Legend ~90x34 tiles, ~3000 render
+instances, ~150 lights counting the small prop lights, 5-6 guards, 3-4 cameras). Bench them with
+
+```
+godot --path . --resolution 1920x1080 --script res://tests/playtest/bench.gd -- --no-save gen=0,1,2,3 [crew=1..4] [seed=777] [quality=2]
+```
+
+(`crew=` sets the crew size, default 4, each with the max echoes it gets). Every row now also
+reports **script**: the CPU time of the frame's `_process` work (game, heist, HUD, minimap)
+between two probe nodes, which is far less sensitive to other programs on the machine than the
+frame-time lows. `perf_gen.gd gen=N` ablates systems on a dealt job (HUD, sim, shadows, fog,
+lights) and times the pieces of `Heist3D.update`.
+
+### Where the frame went (Legend, crew of 4, 12 echoes, before)
+
+GPU was not the problem (3D viewport 2.4-3.5 ms at High). The main thread was:
+
+| piece | cost before |
+|---|---|
+| 3D vision cones (`_update_fans`): ~10 cones x 25 rays, 6 px ray steps over the whole range | **1.5-2.5 ms on every sim tick** (every 3rd frame at 180 Hz: the 1% lows) |
+| the tablet's 2D cones (`Level._draw_cone`), same ray march, uncached `blocks_sight` | ~1-2 ms on every tablet refresh (6 Hz) |
+| `game.sim_tick` (sim, not touched) | 0.8-1.3 ms per tick |
+| characters (16 bodies: bounce/blink animation, labels) | 0.55-0.75 ms/frame |
+| items / guards / co-op props / briefing fog-of-war | 0.15-0.2 / 0.15-0.27 / 0.12 / 0.12 ms |
+| level load: the first frame after `Heist3D.build` | **100-150 ms** (Casing 40-70 ms), even with the level hidden: deferred engine work (primitive meshes, material shaders, ~3000 instances, freeing the old level) |
+
+### What changed (render side only: the sim, world_hash and determinism are untouched)
+
+- **Vision cones**: each cone is rebuilt at most once per sim tick and **only while a camera can
+  see it** (sphere of its range vs the view frustums); off-screen cones are left out of the mesh
+  and rebuilt from the current tick the moment they come into view. The rays walk the grid cell
+  by cell (DDA) and return the same 6 px sample `Level._ray_len` would (checked on 80 000 random
+  rays over all tiers: 4 differ by one 6 px step, on exact cell-boundary hits). Typical tick cost
+  on Legend: ~1.5-2.5 ms -> ~0.1-0.4 ms.
+- **Tablet cones**: `Level.ray_override` = `Heist3D.sight_ray` (the same cached DDA). Also covers
+  the bought-intel cones (`fog.gd`).
+- **Animation level of detail**: bodies (and guards) more than 14 m / 26 m from every camera are
+  animated every 2nd / 3rd frame (still >= 60 Hz at 180 fps, staggered, catching up on the
+  skipped time, so the motion is the same); guards are not animated at all while neither they nor
+  their flashlight's reach can be on screen. The briefing overview (everything far away) gains most.
+- **No per-frame churn**: a crew member's visibility, alert label and name tag are only written
+  when they change (a visibility write walks ~30 child meshes); item nodes cached; the briefing
+  fog-of-war pass is skipped once everything is restored.
+- **Level-load hitch: hidden.** `scripts/load_curtain.gd`: `game.load_level` puts a dark
+  "CASING THE JOINT..." curtain on screen *before* the build (`RenderingServer.force_draw`), keeps
+  it opaque for the build and the 4 frames after it (the 100-150 ms deferred-work frame and the
+  first draws), then fades it out over 0.3 s onto the briefing overview. Before: a frozen menu /
+  briefing frame, then a 95-150 ms stutter in the animated overview. After: a static curtain
+  while it loads, then a smooth fade. Not in tests / headless (`test_mode`).
+
+### Light and shadow budget (what the frame budget above relies on)
+
+Keep to these when changing the look (`scripts/heist3d.gd`):
+
+| what | budget |
+|---|---|
+| ceiling lamps (`MAX_LAMPS`) | <= 56 omni, unshadowed, range 6.5 m; big maps space the grid out to stay under it |
+| shadowed ceiling lamps (`KEY_SHADOWS`) | 5 (dual-paraboloid; cube on Compatibility), atlas 2048, `SOFT_LOW` |
+| guard flashlights | 1 shadowed spot per guard (Legend: up to 6). They move every frame, so each re-renders its shadow every frame: **the most expensive lights; do not add more shadowed movers** |
+| security cameras | 1 unshadowed spot each |
+| small prop / device lights (sconces <= 10, plinths, exits, screens, lasers, buttons) | unshadowed, range <= 4 m, volumetric-fog energy low or 0; Legend has ~90 of them |
+| vision-cone mesh | 1 draw, rebuilt per tick only for on-screen cones |
+| level geometry | floors / carpets / walls / ceiling panels are one MultiMesh each (one draw, no per-cell nodes) |
+
+Volumetric fog cost grows with the number of lights inside the fog volume that have
+`light_volumetric_fog_energy > 0`: give new small lights 0.
+
+### Before / after (dealt jobs, High preset, crew of 4 + 12 echoes, seed 777)
+
+BENCH_TABLE
+
 ## Frame pacing
 
 - Default: **vsync on**, no cap (the display paces; 180 Hz here). Sim at 60 ticks/s, every
