@@ -1,33 +1,21 @@
 extends SceneTree
-## How long LevelGen.deal() takes per tier (the host proves every dealt job), and where it goes.
-##   godot --headless --path . -s res://tests/playtest/deal_timing.gd -- --no-save [n=6] [tiers=0,1,2,3] [mods=0]
-## Prints per tier: median / worst deal time, seeds tried, time in generate / static checks / solver.
+## How long one LevelGen.deal() call takes, per tier, crew and modifier set (the game runs it on a
+## worker thread or ahead of time: scripts/predeal.gd; tests/deal_thread_test.gd checks the main thread).
+## Run: godot_console --headless --path . -s res://tests/playtest/deal_timing.gd -- --no-save
 
-func _initialize() -> void:
-	var n := 6
-	var tiers: Array = [0, 1, 2, 3]
-	var mods := 0
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("n="):
-			n = int(a.substr(2))
-		elif a.begins_with("tiers="):
-			tiers = []
-			for s in a.substr(6).split(","):
-				tiers.append(int(s))
-		elif a.begins_with("mods="):
-			mods = int(a.substr(5))
-	for t in tiers:
-		var times: Array = []
-		var crew := 2
-		for i in n:
-			var seed: int = (1000 + i * 7717 + t * 31) & LevelGen.SEED_MASK
-			LevelGen.prof = {}
-			LevelGen._cache.clear()
-			var t0 := Time.get_ticks_usec()
-			var full := LevelGen.deal(t, crew, seed, true, 8, mods)
-			var ms := (Time.get_ticks_usec() - t0) / 1000.0
-			times.append(ms)
-			print("  tier %d seed %d -> %d  %.0f ms  %s" % [t, seed, full & LevelGen.SEED_MASK, ms, LevelGen.prof])
-		times.sort()
-		print("TIER %d  median %.0f ms  worst %.0f ms" % [t, times[times.size() / 2], times[-1]])
-	quit()
+func _init() -> void:
+	var mod_sets := [0, 1 << 1, 0xFF]
+	for t in 4:
+		for m in mod_sets:
+			var times: Array = []
+			var unproven := 0
+			for s in 12:
+				var crew := 1 + (s % 4)
+				var t0 := Time.get_ticks_usec()
+				LevelGen.deal(t, crew, 1000 + s * 7919, true, 8, m)
+				times.append((Time.get_ticks_usec() - t0) / 1000.0)
+				if not LevelGen.last_deal_proven:
+					unproven += 1
+			times.sort()
+			print("tier %d mods %3d  median %7.0f ms  max %7.0f ms  unproven %d" % [t, m, times[6], times[-1], unproven])
+	quit(0)
