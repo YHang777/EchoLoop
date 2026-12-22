@@ -41,3 +41,4 @@ anti_aliasing/quality/screen_space_aa=0
 environment/ssao/quality=1
 environment/ssao/half_size=true
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=2
+occlusion_culling/use_occlusion_culling=true

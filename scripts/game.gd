@@ -270,6 +270,7 @@ func _make_view(i: int) -> PlayerView:
 	v.vp.msaa_3d = Viewport.MSAA_4X
 	v.vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	v.vp.use_occlusion_culling = true      # walls hide what is behind them (Heist3D._build_occluder)
 	add_child(v.vp)
 	v.cam = Camera3D.new()
 	v.cam.fov = fov

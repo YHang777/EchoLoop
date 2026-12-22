@@ -858,6 +858,7 @@ func _build_geometry() -> void:
 	Look.bind(wm, theme["tex"]["up"][0], "up_")
 	wm.set_shader_parameter("up_scale", theme["tex"]["up"][1])
 	_multimesh(_box(Vector3(2, WALL_H, 2)), wm, wall_cells, WALL_H / 2.0)
+	_build_occluder(wall_cells)
 
 	_ceiling_root = Node3D.new()
 	add_child(_ceiling_root)
@@ -1083,6 +1084,57 @@ func _bind_floor(m: ShaderMaterial, spec: Array) -> void:
 	m.set_shader_parameter("tex_k", spec[2])
 	m.set_shader_parameter("rough_mul", spec[3])
 	m.set_shader_parameter("rough_add", spec[4])
+
+
+## Occlusion culling (render only; rendering/occlusion_culling/use_occlusion_culling): the
+## wall blocks as one ArrayOccluder3D, merged into rectangles, a hair inside the drawn walls.
+## Bodies, guards, props and lamps behind a wall skip their draws (and their depth / shadow
+## passes): a long corridor view of a Legend map held ~1900 instances, most of them far
+## behind walls.
+func _build_occluder(cells: Array) -> void:
+	if cells.is_empty():
+		return
+	var solid := {}
+	for c in cells:
+		solid[c] = true
+	var used := {}
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	const E := 0.04
+	for y in level.h:
+		for x in level.w:
+			var c := Vector2i(x, y)
+			if not solid.has(c) or used.has(c):
+				continue
+			var w := 1
+			while solid.has(Vector2i(x + w, y)) and not used.has(Vector2i(x + w, y)):
+				w += 1
+			var h := 1
+			var grow := true
+			while grow:
+				for k in w:
+					var cc := Vector2i(x + k, y + h)
+					if not solid.has(cc) or used.has(cc):
+						grow = false
+						break
+				if grow:
+					h += 1
+			for dy in h:
+				for dx in w:
+					used[Vector2i(x + dx, y + dy)] = true
+			var a := Vector3(x * 2.0 + E, 0.0, y * 2.0 + E)
+			var b := Vector3((x + w) * 2.0 - E, WALL_H - 0.05, (y + h) * 2.0 - E)
+			var o := verts.size()
+			for k in 8:
+				verts.append(Vector3(b.x if k & 1 else a.x, b.y if k & 2 else a.y, b.z if k & 4 else a.z))
+			for q in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
+				idx.append_array([o + q[0], o + q[1], o + q[2], o + q[0], o + q[2], o + q[3]])
+	var occ := ArrayOccluder3D.new()
+	occ.set_arrays(verts, idx)
+	var oi := OccluderInstance3D.new()
+	oi.name = "WallOccluder"
+	oi.occluder = occ
+	add_child(oi)
 
 
 func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
