@@ -334,6 +334,10 @@ items never rest inside walls or props (`_settle_props`); a bag over the chasm c
 start; a loop reset restores every device; the bag can't go through a vent, but no layout needs
 it to.
 
+`--long` (3,551 s): 8,576 static cases, 62 One Take layouts over par (all skipped by `deal()`), 512 fuzz sessions (7,006 grabs, 918 throws, 6,124 drops, 796 cuffs, 0 soft-locks), 204/204 dealt jobs won (Legend loop margin 2.1-7.0 s, police slack 4.0-4.5 s), 8/8 Daily/Weekly, 133/144 hand-made ref-plan runs.
+
+The 11 hand-made runs that are not won are the fixed reference plans under Double Patrols (heists 2 and 3) and Glass Cannon (heist 4, crews 2-4). A scripted plan can't dodge a second guard, so this doesn't show a soft-lock, but it doesn't prove those combinations winnable either. 
+
 Still open: a keycard that runs out can't be lifted again in the same loop (the next loop
 resets it), and a dead-man plate tripped stays tripped until the loop ends. Both cost only the
 rest of that loop. Spree Heat's own sim effects (faster cameras, police 2 s sooner, an extra
