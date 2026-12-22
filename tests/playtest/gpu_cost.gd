@@ -94,6 +94,10 @@ func _main() -> void:
 		"ceiling": func(on): h._ceiling_root.visible = on,
 	}
 	var variants := "variants" in OS.get_cmdline_user_args()
+	var reps := 2
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("reps="):
+			reps = int(a.substr(5))
 	if variants:
 		toggles = {
 			"ssao->verylow": func(on): RenderingServer.environment_set_ssao_quality(
@@ -107,7 +111,21 @@ func _main() -> void:
 			"lamp specular off": func(on): for l in h._lamps: l.light_specular = 0.5 if on else 0.0,
 			"lamp volfog 0": func(on): for l in h._lamps: l.light_volumetric_fog_energy = 0.7 if on else 0.0,
 			"glow levels 5 off": func(on): env.set("glow_levels/5", 0.6 if on else 0.0),
+			"glow levels 3+5 -> 2+4": func(on):
+				env.set("glow_levels/3", 1.0 if on else 0.0); env.set("glow_levels/5", 0.6 if on else 0.0)
+				env.set("glow_levels/2", 0.0 if on else 1.0); env.set("glow_levels/4", 0.0 if on else 0.6),
+			"half the lamps": func(on): for i in h._lamps.size(): if i % 2 == 1: h._lamps[i].visible = on,
+			"volfog 64->48": func(on): RenderingServer.environment_set_volumetric_fog_volume_size(64 if on else 48, 64 if on else 48),
 		}
+	# only ablate what the preset actually has on: the toggle switches a feature back ON afterwards
+	if not env.ssao_enabled:
+		toggles.erase("ssao")
+	if not env.glow_enabled:
+		toggles.erase("glow")
+	if not env.volumetric_fog_enabled:
+		toggles.erase("volfog")
+	if vp.msaa_3d == Viewport.MSAA_DISABLED:
+		toggles.erase("msaa")
 	if env.ssr_enabled:
 		toggles["ssr"] = func(on): env.ssr_enabled = on
 	if env.ssil_enabled:
@@ -119,12 +137,12 @@ func _main() -> void:
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	for k in toggles:
 		var d := 0.0
-		for r in 2:
+		for r in reps:
 			var b0 := await _gpu_at_spots()
 			toggles[k].call(false)
 			d += b0 - await _gpu_at_spots()
 			toggles[k].call(true)
-		say("  %-16s %.2f ms" % [k, d / 2.0])
+		say("  %-16s %.2f ms" % [k, d / reps])
 	var f := FileAccess.open("res://tests/playtest/gpu_cost_log.txt", FileAccess.WRITE)
 	f.store_string("\n".join(log_lines))
 	quit()
