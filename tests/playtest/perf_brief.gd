@@ -29,6 +29,21 @@ func _main() -> void:
 		game.set_process(false)
 		await measure("game._process off", 2.0)
 		game.set_process(true)
+		var lights: Array = h.find_children("*", "Light3D", true, false).filter(func(l): return l.visible and not (l in h._lamps) and not l is DirectionalLight3D)
+		for l in lights:
+			l.visible = false
+		await measure("%d non-lamp lights hidden" % lights.size(), 2.0)
+		for l in lights:
+			l.visible = true
+		var lbl: Array = h.find_children("*", "Label3D", true, false).filter(func(l): return l.visible)
+		for l in lbl:
+			l.visible = false
+		await measure("%d labels hidden" % lbl.size(), 2.0)
+		for l in lbl:
+			l.visible = true
+		for c in h._chars.values():
+			c["root"].visible = false
+		await measure("bodies hidden", 2.0)
 	var f := FileAccess.open("res://tests/playtest/perf_brief_log.txt", FileAccess.WRITE)
 	f.store_string("\n".join(log_lines))
 	quit()

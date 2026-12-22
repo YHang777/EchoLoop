@@ -14,8 +14,12 @@ func _main() -> void:
 	var by := {}
 	var total := 0
 	var surf := 0
+	var cam: Camera3D = game.local_view().cam
+	var inf := {}
+	for id in RenderingServer.instances_cull_convex(cam.get_frustum(), cam.get_world_3d().scenario):
+		inf[id] = true
 	for n in game.heist.find_children("*", "GeometryInstance3D", true, false):
-		if not n.is_visible_in_tree():
+		if not n.is_visible_in_tree() or not inf.has(n.get_instance_id()):
 			continue
 		var k: String = n.get_class()
 		var s := 1
@@ -34,9 +38,14 @@ func _main() -> void:
 		by[k] = by.get(k, 0) + 1
 		total += 1
 		surf += s
+	var gn: Node = game.heist.get_parent()
+	print("heist parent: %s  script %s" % [gn.name, gn.get_script().resource_path if gn.get_script() else "-"])
+	for ch in game.get_children():
+		if ch is Node3D:
+			print("  game child 3D: %s %s script %s" % [ch.name, ch.get_class(), ch.get_script().resource_path if ch.get_script() else "-"])
 	var keys := by.keys()
 	keys.sort_custom(func(a, b): return by[a] > by[b])
-	print("visible geometry instances: %d (surfaces %d)" % [total, surf])
+	print("visible geometry instances in the %s camera: %d (surfaces %d)" % [game.state_name(), total, surf])
 	for k in keys.slice(0, 40):
 		print("  %5d  %s" % [by[k], k])
 	quit()
