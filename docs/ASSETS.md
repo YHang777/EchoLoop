@@ -85,6 +85,16 @@ Two more slots reuse architecture scans listed above (Poly Haven, CC0): `concret
 Concrete Floor Worn 001 (`assets/textures/props/concrete_*.jpg`) and `paint` from Plastered
 Wall 04 (`assets/textures/props/paint_*.jpg`), so props and rooms share the same surfaces.
 
+## Audio (`assets/audio/`)
+
+**No third-party audio ships.** Every sound, ambience bed and music cue is original, rendered
+offline from code in `tools/audio/` (numpy / scipy synthesis, Ogg Vorbis via ffmpeg) and owned
+by the project; see docs/AUDIO.md. Rebuild with `python tools/audio/build.py`.
+
+| Source considered | Licence | Outcome |
+|---|---|---|
+| Kenney.nl audio packs (Impact Sounds, Interface Sounds, Casino Audio), https://kenney.nl/assets/category:Audio | CC0 | Not used: the download sits behind a JavaScript donation dialog that refuses scripted requests (2026-12), so per policy it was skipped. Nothing was downloaded. |
+
 ## Adding more
 
 Use only Poly Haven, ambientCG, Kenney or Quaternius (all CC0). Prefer Poly Haven for props

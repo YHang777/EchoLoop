@@ -100,7 +100,7 @@ func toast(s: String, bad := false) -> void:
 	_toast_t = Gfx.now()
 	_toast_bad = bad
 	if prog.game:
-		prog.game._play_ui("drop" if bad else "button", -6.0, 0.8 if bad else 1.3)
+		prog.game._play_ui("ui_error" if bad else "ui_toast")
 
 
 # ---------------------------------------------------------------- entries per tab
@@ -261,7 +261,7 @@ func _to_local(p: Vector2) -> Vector2:
 func _set_tab(t: int) -> void:
 	tab = t
 	_t0 = Gfx.now() - 0.15
-	prog.game._play_ui("lever", -10.0, 1.3)
+	prog.game._play_ui("ui_tab")
 
 
 func _boss_or_toast() -> bool:
@@ -298,6 +298,7 @@ func _activate(e: Dictionary) -> void:
 				toast(why if why != "Owned" else "Already owned.", true)
 				return
 			prog.buy(id)
+			prog.game._play_ui("purchase")
 			toast("Bought %s  (%s)" % [Progression.item(id)["name"], Progression.money(-int(Progression.item(id)["price"]))])
 		"tier":
 			if not _boss_or_toast():

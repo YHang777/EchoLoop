@@ -1056,7 +1056,7 @@ func _keypad_key(k: int) -> void:
 	if d >= 0:
 		_digit_queue.append(d)
 		keypad_typed += str(d)
-		_play("beep", -6.0, 1.0 + d * 0.03)
+		_play("key_%d" % d)
 		var kp := _keypad_near()
 		if not kp.is_empty() and keypad_typed.length() >= int(kp["len"]):
 			keypad_typed = ""
@@ -1089,8 +1089,8 @@ func _lockpick_press() -> void:
 	var r := lockpick.press()
 	local_view().use_at = Gfx.now()
 	match r:
-		"hit": _play("button", -2.0, 1.0 + lockpick.pin * 0.15)
-		"miss": _play("drop", 0.0, 0.8)
+		"hit": _play("pick_hit", 0.0, 1.0 + lockpick.pin * 0.08)
+		"miss": _play("pick_miss")
 		"done":
 			_play("unlock")
 			_pending_bits |= Actor.CRACK
@@ -1141,16 +1141,21 @@ func sim_tick(inputs: Array) -> void:
 			caught_log.append(e.get_slice(" ", 0))
 			if e.get_slice(" ", 0).length() > 1:
 				_play("paradox", -4.0)   # a ghost got caught: your past self needs rescuing
+			else:
+				_play("cuffs")           # (Sfx adds the egg's "eep!")
 		last_event = "[%s] %s" % [fmt_time(tick), e]
 		_push_feed(e)
 	# one voice per sound per tick (the nearest): a crew of echoes hitting the same plates and
-	# doors on the same tick used to stack the same sample up to a dozen times, very loud
-	var loudest := {}
+	# doors on the same tick used to stack the same sample up to a dozen times, very loud.
+	# Sfx pans and rolls them off against the local player (presentation only).
+	var nearest := {}
 	for snd in level.sounds:
-		var db := -clampf(_dist_to_lives(snd[1]) * 1.2, 0.0, 22.0)
-		loudest[snd[0]] = maxf(float(loudest.get(snd[0], -100.0)), db)
-	for name in loudest:
-		_play(name, loudest[name])
+		var d := _dist_to_lives(snd[1])
+		if not nearest.has(snd[0]) or d < nearest[snd[0]][0]:
+			nearest[snd[0]] = [d, snd[1]]
+	if sfx:
+		for name in nearest:
+			sfx.play_at(name, nearest[name][1])
 	level.sounds.clear()
 	tick += 1
 	pings = pings.filter(func(p): return p["until"] > tick)
@@ -1909,7 +1914,9 @@ func _update_bob(v: PlayerView, delta: float) -> void:
 	var before := v.bob
 	v.bob += spd * delta / stride * PI
 	if floorf(before / PI) != floorf(v.bob / PI) and v.active:
-		_play("step", -10.0 if spd < 4.6 else -5.0, randf_range(0.9, 1.1) * (1.0 if spd < 4.6 else 1.12))
+		_play("step", 0.0 if spd < 4.6 else 4.0, 1.0 if spd < 4.6 else 1.08)
+		if v.actor.held != null:
+			_play("carry")       # the loot jingles as you walk
 
 
 func _fps_xform(v: PlayerView) -> Transform3D:
