@@ -1,0 +1,518 @@
+extends Control
+## "Play online": room codes over Epic Online Services (no port forwarding), with Direct IP
+## (LAN / advanced) one level down. Drawn in code with the Ui design system like the
+## Settings menu; opened from the title (game.gd), it takes input while game.settings_open.
+##
+## Pages: MENU (Host a room / Join with code / Direct IP) -> HOST (the big code, Copy invite,
+## Open crew lobby) / JOIN (6-character code box) / DIRECT (Host by IP / Join by IP).
+## Keyboard: W / S or arrows select, ENTER use, ESC back; typing, BACKSPACE and Ctrl+V in
+## the code box. Gamepad: D-pad, A use, B back; in the code box D-pad ↑↓ spins the
+## character, ←→ moves, X deletes, Y pastes. Mouse: hover and click.
+## Without the EOS plugin or credentials (RoomCode.available() false) the room options are
+## greyed out with the reason, and Direct IP works as before.
+
+enum Page { MENU, HOST, JOIN, DIRECT }
+
+const W := 1152.0
+const H := 648.0
+const PANEL_W := 520.0
+const PANEL_H := 476.0           # menu / host / direct: room for 3 cards and a PAD under the last
+const PANEL_H_JOIN := 352.0
+const PAD := 40.0
+const CARD_H := 76.0
+const CARD_GAP := 16.0
+
+var game
+var page := Page.MENU
+var sel := 0
+var busy := false
+var status := ""                 # progress line ("Connecting to Epic…")
+var error := ""                  # last failure, in plain words
+var room := ""                   # HOST: our code once the room is ready
+var entry := ""                  # JOIN: the code typed so far (normalized)
+var cursor := 0                  # JOIN: gamepad cursor
+var _eos: Node = null            # scripts/eos_transport.gd, made on first use
+var _joining := false            # a room join is in flight / connecting (net failures come back here)
+var _t0 := 0.0
+var _toast := ""
+var _toast_t := -10.0
+var _hits: Array = []            # [Rect2, index]
+var _on_close := Callable()
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Gfx.keep_centered(self)
+
+
+func open(on_close := Callable(), p := Page.MENU) -> void:
+	_on_close = on_close
+	visible = true
+	_t0 = Gfx.now()
+	_go(p)
+
+
+func close() -> void:
+	visible = false
+	var cb := _on_close
+	_on_close = Callable()
+	if cb.is_valid():
+		cb.call()
+
+
+func _go(p: int) -> void:
+	page = p
+	sel = 2 if p == Page.MENU and not RoomCode.available() else 0     # focus what works
+	error = ""
+	status = ""
+	if p == Page.JOIN:
+		entry = ""
+		cursor = 0
+	queue_redraw()
+
+
+func _process(_d: float) -> void:
+	if visible:
+		queue_redraw()
+
+
+func _eos_node() -> Node:
+	if _eos == null:
+		_eos = load("res://scripts/eos_transport.gd").new()
+		_eos.name = "EosTransport"
+		add_child(_eos)
+		_eos.status.connect(func(s: String) -> void: status = s)
+	return _eos
+
+
+# ---------------------------------------------------------------- actions
+
+## The rows of the current page: [label, detail, enabled].
+func _items() -> Array:
+	var on := RoomCode.available()
+	match page:
+		Page.MENU:
+			return [["Host a room", "Get a short code to send to your friends", on],
+				["Join with code", "Type the code a friend sent you", on],
+				["Direct IP (advanced)", "Same network (LAN), or an open port %d (advanced)" % Net.PORT, true]]
+		Page.HOST:
+			if room != "":
+				return [["Open the crew lobby", "Friends appear here as they join", true],
+					["Copy invite", "Puts the code and how to join on your clipboard", true]]
+			if error != "":
+				return [["Try again", "", true], ["Back", "", true]]
+			return []
+		Page.DIRECT:
+			return [["Host by IP", "Friends join with your address and port %d" % Net.PORT, true],
+				["Join by IP", "Type the host's IP address", true]]
+	return []
+
+
+func _activate(i: int) -> void:
+	var items := _items()
+	if i < 0 or i >= items.size() or not items[i][2] or busy:
+		if i >= 0 and i < items.size() and not items[i][2]:
+			_flash("Room codes need Epic Online Services in this build. Use Direct IP.")
+		return
+	game._play_ui("lever", -14.0, 1.6)
+	match page:
+		Page.MENU:
+			match i:
+				0: _host_room()
+				1: _go(Page.JOIN)
+				2: _go(Page.DIRECT)
+		Page.HOST:
+			if room != "":
+				if i == 0:
+					close()
+				else:
+					_copy_invite()
+			elif i == 0:
+				_host_room()
+			else:
+				_back()
+		Page.DIRECT:
+			close()
+			if i == 0:
+				game._host()
+			else:
+				game.typing_ip = true
+				game.lobby_msg = ""
+				game.state = game.State.LOBBY
+
+
+static func invite_text(code: String) -> String:
+	return "Join my Echo Loop crew! Play online > Join with code > %s" % RoomCode.pretty(code)
+
+
+func _back() -> void:
+	if busy:
+		return
+	match page:
+		Page.MENU:
+			close()
+		Page.HOST:
+			if room != "":
+				close()           # the room stays open: the crew lobby is behind this
+			else:
+				_go(Page.MENU)
+		_:
+			_go(Page.MENU)
+
+
+func _host_room() -> void:
+	_go(Page.HOST)
+	room = ""
+	busy = true
+	game.net.leave()
+	var r: Dictionary = await _eos_node().host_room(game.net.my_name)
+	busy = false
+	if r["err"] != "":
+		error = r["err"]
+		status = ""
+		return
+	var e: String = game.net.host_with(r["peer"], "eos", _eos.close_room)
+	if e != "":
+		_eos.close_room()
+		error = e
+		return
+	room = r["code"]
+	status = "Room ready"
+	game.players = ["A"]
+	game.lobby_msg = ""
+	game.state = game.State.LOBBY      # the crew lobby is behind this page: friends show up there
+	sel = 0
+
+
+func _join_room() -> void:
+	if entry.length() != RoomCode.LEN or busy:
+		if not busy:
+			error = "A room code has %d characters." % RoomCode.LEN
+		return
+	error = ""
+	busy = true
+	game.net.leave()
+	var r: Dictionary = await _eos_node().join_room(entry, game.net.my_name)
+	busy = false
+	if r["err"] != "":
+		error = r["err"]
+		status = ""
+		return
+	var e: String = game.net.join_with(r["peer"], "eos", _eos.close_room)
+	if e != "":
+		_eos.close_room()
+		error = e
+		return
+	_joining = true
+	game.lobby_msg = "Connecting to room %s…" % RoomCode.pretty(entry)
+	game.typing_ip = false
+	game.state = game.State.LOBBY
+	close()
+
+
+## game._on_net_failed asks first: a failed room join comes back to the code box with the
+## reason (instead of the IP box). True = handled here.
+func take_failure(reason: String) -> bool:
+	if not _joining:
+		return false
+	_joining = false
+	game.state = game.State.TITLE
+	game.settings_open = true
+	open(func() -> void: game.settings_open = false, Page.JOIN)
+	error = reason
+	return true
+
+
+## Net welcomed us into a seat: room joins no longer come back here.
+func joined() -> void:
+	_joining = false
+
+
+func _copy_invite() -> void:
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		DisplayServer.clipboard_set(invite_text(room))
+		_flash("Invite copied")
+	else:
+		_flash("Tell your friends: " + RoomCode.pretty(room))
+
+
+func _flash(s: String) -> void:
+	_toast = s
+	_toast_t = Gfx.now()
+
+
+func _paste() -> void:
+	paste_text(DisplayServer.clipboard_get() if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) else "")
+
+
+func paste_text(text: String) -> void:
+	var got := RoomCode.from_text(text)
+	if got == "":
+		error = "No room code on the clipboard."
+		return
+	entry = got
+	cursor = mini(entry.length(), RoomCode.LEN - 1)
+	error = ""
+
+
+# ---------------------------------------------------------------- input
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	get_viewport().set_input_as_handled()
+	if event is InputEventMouseMotion:
+		for h in _hits:
+			if h[0].has_point(_local(event.position)):
+				sel = h[1]
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for h in _hits:
+			if h[0].has_point(_local(event.position)):
+				sel = h[1]
+				if page == Page.JOIN:
+					_join_room()
+				else:
+					_activate(h[1])
+				return
+		return
+	if page == Page.JOIN:
+		_join_input(event)
+		return
+	var n := _items().size()
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_W, KEY_UP:
+				sel = posmod(sel - 1, maxi(n, 1))
+			KEY_S, KEY_DOWN, KEY_TAB:
+				sel = posmod(sel + 1, maxi(n, 1))
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_E:
+				_activate(sel)
+			KEY_ESCAPE, KEY_BACKSPACE:
+				_back()
+			KEY_C:
+				if event.ctrl_pressed and room != "":
+					_copy_invite()
+	elif event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_DPAD_UP:
+				sel = posmod(sel - 1, maxi(n, 1))
+			JOY_BUTTON_DPAD_DOWN:
+				sel = posmod(sel + 1, maxi(n, 1))
+			JOY_BUTTON_A, JOY_BUTTON_START:
+				_activate(sel)
+			JOY_BUTTON_B:
+				_back()
+
+
+func _join_input(event: InputEvent) -> void:
+	if busy:
+		if (event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE) or \
+				(event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B):
+			pass      # an EOS request can't be cancelled midway; it ends with a result or a timeout
+		return
+	if event is InputEventKey and event.pressed:
+		var kc: int = event.physical_keycode
+		if kc == KEY_V and (event.ctrl_pressed or event.meta_pressed):
+			_paste()
+		elif kc == KEY_BACKSPACE:
+			entry = entry.left(-1)
+			cursor = entry.length()
+			error = ""
+		elif kc in [KEY_ENTER, KEY_KP_ENTER]:
+			_join_room()
+		elif kc == KEY_ESCAPE:
+			_back()
+		elif event.unicode > 0 and entry.length() < RoomCode.LEN:
+			var add := RoomCode.normalize(char(event.unicode))
+			if add != "":
+				entry += add
+				cursor = mini(entry.length(), RoomCode.LEN - 1)
+				error = ""
+	elif event is InputEventJoypadButton and event.pressed:
+		var A := RoomCode.ALPHABET
+		match event.button_index:
+			JOY_BUTTON_A, JOY_BUTTON_START:
+				_join_room()
+			JOY_BUTTON_B:
+				_back()
+			JOY_BUTTON_Y:
+				_paste()
+			JOY_BUTTON_X:
+				entry = entry.left(-1)
+				cursor = entry.length()
+			JOY_BUTTON_DPAD_LEFT:
+				cursor = maxi(cursor - 1, 0)
+			JOY_BUTTON_DPAD_RIGHT:
+				if cursor < entry.length():
+					cursor = mini(cursor + 1, RoomCode.LEN - 1)
+			JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+				var d := 1 if event.button_index == JOY_BUTTON_DPAD_UP else -1
+				if cursor >= entry.length():
+					entry += A[0] if d > 0 else A[A.length() - 1]
+				else:
+					var i := A.find(entry[cursor])
+					entry = entry.left(cursor) + A[posmod(i + d, A.length())] + entry.substr(cursor + 1)
+				error = ""
+		game._play_ui("lever", -14.0, 1.6)
+
+
+func _local(p: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * p
+
+
+# ---------------------------------------------------------------- drawing
+
+func _draw() -> void:
+	_hits.clear()
+	var a := Ui.ease_out((Gfx.now() - _t0) / Ui.MED)
+	Ui.backdrop(self, Gfx.bleed(self, Rect2(0, 0, W, H)))
+	var r := panel_rect()
+	r.position.y += (1.0 - a) * 10.0
+	Ui.panel(self, r, 1, a, Gfx.GOLD)
+	var eyebrow := "Play online"
+	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP"][page]
+	if page == Page.MENU:
+		eyebrow = "Echo Loop"
+	Ui.header(self, r.position + Vector2(PAD, 44), eyebrow.to_upper(), title, a)
+	var y := r.position.y + 112.0
+	match page:
+		Page.MENU:
+			y = _draw_note(r, y, a)
+			_draw_items(r, y, a)
+		Page.HOST:
+			_draw_host(r, y, a)
+		Page.JOIN:
+			_draw_join(r, y, a)
+		Page.DIRECT:
+			y = _draw_text(r, y, "Works straight away on the same network (LAN). Over the internet the host's router must let UDP port %d through: Echo Loop asks it automatically (UPnP), otherwise it has to be forwarded by hand. Room codes need none of this. Press F1 in the lobby for the guide." % Net.PORT, Gfx.TEXT_DIM, a)
+			_draw_items(r, y + Ui.S4, a)
+	_draw_footer(a)
+	if _toast != "":
+		Ui.toast(self, Vector2(W / 2.0, panel_rect().end.y + 12), _toast, Gfx.GOOD, Gfx.now() - _toast_t, 2.4)
+
+
+## The page's panel, centred above the footer (the join page is shorter: no empty half).
+func panel_rect() -> Rect2:
+	var h := PANEL_H_JOIN if page == Page.JOIN else PANEL_H
+	return Rect2((W - PANEL_W) / 2.0, 92.0 + (PANEL_H - h) / 2.0, PANEL_W, h)
+
+
+## The "unavailable in this build" note on the first page. Returns the y below it.
+func _draw_note(r: Rect2, y: float, a: float) -> float:
+	var why := RoomCode.unavailable_reason()
+	if why == "":
+		return _draw_text(r, y, "Room codes connect through Epic Online Services. No Epic account and no router setup needed.", Gfx.TEXT_DIM, a) + Ui.S4
+	return _draw_text(r, y, why, Gfx.GOLD, a) + Ui.S4
+
+
+## Wrapped body text across the panel. Returns the y below it.
+func _draw_text(r: Rect2, y: float, s: String, col: Color, a: float, size := Ui.T_BODY) -> float:
+	var w := r.size.x - PAD * 2.0
+	var lines := Gfx.font().get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, w, size).y
+	draw_multiline_string(Gfx.font(), Vector2(r.position.x + PAD, y + size), s, HORIZONTAL_ALIGNMENT_LEFT, w, size, -1,
+		Color(col, col.a * a))
+	return y + lines + Ui.S2
+
+
+func _draw_items(r: Rect2, y: float, a: float) -> void:
+	var items := _items()
+	for i in items.size():
+		var it: Array = items[i]
+		var cr := Rect2(r.position.x + PAD, y + i * (CARD_H + CARD_GAP), r.size.x - PAD * 2.0, CARD_H)
+		if it[1] == "":
+			cr.size.y = 52.0
+			cr.position.y = y + i * (52.0 + CARD_GAP)
+		var on: bool = i == sel and not busy
+		var k := Ui.glide("online_card_%d_%d" % [page, i], 1.0 if on else 0.0)
+		var lr := Ui.card(self, cr, k, Gfx.GOLD, a, Ui.R_LG, not it[2])
+		_hits.append([cr, i])
+		var tc := Color(Gfx.TEXT if it[2] else Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.55))
+		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0)
+		draw_string(Gfx.heading(), Vector2(lr.position.x + Ui.S5, ty), it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.T_H2 - 2, tc)
+		if it[1] != "":
+			draw_string(Gfx.font(), Vector2(lr.position.x + Ui.S5, ty + 24), it[1], HORIZONTAL_ALIGNMENT_LEFT,
+				lr.size.x - Ui.S5 * 2 - 24, Ui.T_BODY, Color(Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.6)))
+		if it[2]:
+			Ui.chevron(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 1.0, Color(Gfx.TEXT_DIM, a * (0.4 + 0.6 * k)), 6.0)
+		else:
+			Ui.lock(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 7.0, Color(Gfx.TEXT_DIM, a * 0.6))
+
+
+func _draw_host(r: Rect2, y: float, a: float) -> void:
+	if room == "":
+		if error != "":
+			y = _draw_text(r, y, error, Gfx.DANGER, a) + Ui.S4
+			_draw_items(r, y, a)
+			return
+		_draw_spinner(Vector2(r.get_center().x, y + 72), a)
+		var s := status if status != "" else "Connecting to Epic…"
+		Ui.display_c(self, Vector2(r.get_center().x, y + 136), s, Ui.T_H2, Color(Gfx.TEXT, a))
+		return
+	Ui.eyebrow(self, Vector2(r.position.x + PAD, y + 4), "ROOM CODE", Color(Gfx.TEXT_DIM, a))
+	var box := Rect2(r.position.x + PAD, y + 16, r.size.x - PAD * 2.0, 88)
+	Ui.rrect(self, box, Color(0, 0, 0, 0.42 * a), Ui.R_LG, Color(Gfx.GOLD, 0.35 * a), 1)
+	Ui.display_c(self, box.get_center(), RoomCode.pretty(room), 52, Color(Gfx.GOLD, a))
+	var n: int = game.net.occupied().size()
+	var who := "Room ready · waiting for friends" if n <= 1 else "Room ready · %d of %d in the crew" % [n, Net.MAX_SEATS]
+	y = _draw_text(r, box.end.y + Ui.S3, who, Gfx.GOOD, a) + Ui.S3
+	_draw_items(r, y, a)
+
+
+func _draw_join(r: Rect2, y: float, a: float) -> void:
+	y = _draw_text(r, y, "Ask the host for their room code. Letters and numbers, no spaces needed.", Gfx.TEXT_DIM, a) + Ui.S3
+	var slot_w := 56.0
+	var gap := Ui.S3
+	var dash := 24.0
+	var total := slot_w * RoomCode.LEN + gap * (RoomCode.LEN - 2) + dash
+	var x := r.get_center().x - total / 2.0
+	var pad: bool = GameSettings.inst().using_pad
+	var caret_on := fmod(Gfx.now() - _t0, 1.0) < 0.55
+	for i in RoomCode.LEN:
+		var sr := Rect2(x, y, slot_w, 72)
+		_hits.append([sr, 0])
+		var filled := i < entry.length()
+		var here := (i == cursor) if pad else (i == entry.length())
+		Ui.rrect(self, sr, Color(0, 0, 0, 0.42 * a), Ui.R_MD, Color(1, 1, 1, (0.16 if filled else 0.08) * a), 1)
+		if here and not busy:
+			Ui.focus_ring(self, sr, Ui.R_MD, a)
+		if filled:
+			Ui.display_c(self, sr.get_center(), entry[i], 36, Color(Gfx.TEXT, a))
+		elif here and caret_on and not busy:
+			Ui.rrect(self, Rect2(sr.get_center().x - 1, sr.position.y + 20, 2, 32), Color(Gfx.GOLD, a), 1)
+		x += slot_w + (dash if i == 2 else gap)
+		if i == 2:
+			Ui.rrect(self, Rect2(x - dash / 2.0 - 5, y + 35, 10, 2), Color(Gfx.TEXT_DIM, 0.6 * a), 1)
+	y += 72 + Ui.S5
+	if busy:
+		_draw_spinner(Vector2(r.position.x + PAD + 10, y + 8), a, 9.0)
+		draw_string(Gfx.font(), Vector2(r.position.x + PAD + 30, y + 13), status, HORIZONTAL_ALIGNMENT_LEFT,
+			r.size.x - PAD * 2 - 30, Ui.T_BODY, Color(Gfx.TEXT, a))
+	elif error != "":
+		_draw_text(r, y - Ui.S1, error, Gfx.DANGER, a)
+	elif entry.length() == RoomCode.LEN:
+		_draw_text(r, y - Ui.S1, "Press %s to join room %s." % [GameSettings.inst().menu_glyph("ENTER"), RoomCode.pretty(entry)], Gfx.GOOD, a)
+
+
+func _draw_spinner(c: Vector2, a: float, rad := 18.0) -> void:
+	var t := Gfx.now() * 4.0
+	draw_arc(c, rad, 0.0, TAU, 40, Color(1, 1, 1, 0.08 * a), 3.0, true)
+	draw_arc(c, rad, t, t + 1.8, 24, Color(Gfx.GOLD, a), 3.0, true)
+
+
+func _draw_footer(a: float) -> void:
+	var pad: bool = GameSettings.inst().using_pad
+	var keys: Array
+	if page == Page.JOIN:
+		keys = [["D-PAD", "Change"], ["X", "Delete"], ["Y", "Paste"], ["A", "Join"], ["B", "Back"]] if pad \
+			else [["CTRL+V", "Paste"], ["BACKSPACE", "Delete"], ["ENTER", "Join"], ["ESC", "Back"]]
+	elif pad:
+		keys = [["D-PAD", "Select"], ["A", "Choose"], ["B", "Back"]]
+	else:
+		keys = [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Back"]]
+		if page == Page.HOST and room != "":
+			keys.insert(2, ["CTRL+C", "Copy invite"])
+	Ui.footer(self, Rect2(0, 592, W, 52), keys, a)

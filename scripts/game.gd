@@ -53,6 +53,7 @@ var look_sens := 1.0           # mirrored from settings.gd (user://settings.cfg)
 var invert_y := false
 var fov := 72.0                # first person (vertical degrees); third person uses fov - 6
 var _need_prev := Vector2i.ZERO   # coop_need() last frame (the short-handed rattle plays once)
+var online_ui: Control         # "Play online" (online_rooms.gd): room codes + Direct IP; open while settings_open
 var settings_open := false     # the Settings menu (settings_ui.gd) is up over the game
 var pause_open := false        # Esc menu (local; online it never pauses the simulation)
 var pause_sel := 0
@@ -150,6 +151,12 @@ func _ready() -> void:
 	net.joined.connect(_on_net_joined)
 	net.left.connect(_on_net_left)
 	net.failed.connect(_on_net_failed)
+	var online_layer := CanvasLayer.new()
+	online_layer.layer = 55
+	add_child(online_layer)
+	online_ui = load("res://scripts/online_rooms.gd").new()
+	online_ui.game = self
+	online_layer.add_child(online_ui)
 	get_viewport().disable_3d = true     # 3D is drawn through the per-player viewports
 	# minimap: the 1024x544 map drawn at the size it is shown, refreshed at MINIMAP_HZ
 	minimap_vp = SubViewport.new()
@@ -290,6 +297,13 @@ func _apply_settings(key := "") -> void:
 	guided_labels = gs.get_b("guided_labels")
 	if key == "" or key == "third_person":
 		third_person = gs.get_b("third_person")
+
+
+## "Play online" (room codes), or straight to its Direct IP page.
+func _open_online(direct := false) -> void:
+	settings_open = true
+	tablet_up = false
+	online_ui.open(func() -> void: settings_open = false, 3 if direct else 0)
 
 
 func _open_settings() -> void:
@@ -492,6 +506,7 @@ func next_job() -> int:
 
 
 func _on_net_joined() -> void:
+	online_ui.joined()
 	lobby_msg = "" if net.is_host else "Connected! Press %s when you're ready." % GameSettings.inst().menu_glyph("ENTER")
 
 
@@ -579,6 +594,8 @@ func _on_net_left(reason: String) -> void:
 
 
 func _on_net_failed(reason: String) -> void:
+	if online_ui.take_failure(reason):
+		return     # a room-code join: back to the code box with the reason
 	lobby_msg = reason
 	if state == State.LOBBY and not net.active:
 		typing_ip = true     # back to the address box with the reason, not a "JOINING..." screen that never ends
@@ -592,6 +609,13 @@ func _host() -> void:
 	players = ["A"]
 	lobby_msg = ""
 	state = State.LOBBY
+
+
+## What the host tells the crew: the room code, or the IP address(es).
+func lobby_invite_text() -> String:
+	if net.transport == "eos" and online_ui.room != "":
+		return "Room code  " + RoomCode.pretty(online_ui.room)
+	return "Host IP  " + host_ip_text()
 
 
 ## The host's address(es) to tell the crew.
@@ -1398,11 +1422,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					1:
 						prog.open_hideout(HideoutBoard.T_JOBS)   # the hideout from the title opens on the Job Board
 					2:
-						_host()
+						_open_online()
 					3:
-						typing_ip = true
-						lobby_msg = ""
-						state = State.LOBBY
+						_open_online(true)
 					4:
 						_open_settings()
 					5:

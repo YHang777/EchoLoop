@@ -154,7 +154,7 @@ Or open **Godot 4.8**, click **Import**, pick `project.godot` in this folder, an
 
 On the title screen choose a difficulty (A/D): Casing, Pro, Mastermind or Legend (Crew Rank 6).
 The fence deals a fresh, solver-proven heist for it, and the job is revealed at the briefing.
-On a first run the four hand-made training heists come first. Then **SOLO**, **HOST ONLINE**, **JOIN ONLINE**,
+On a first run the four hand-made training heists come first. Then **SOLO**, **PLAY ONLINE**, **DIRECT IP**,
 **SETTINGS** or **STORY**.
 
 ## 🎮 Controls
@@ -186,19 +186,26 @@ On a first run the four hand-made training heists come first. Then **SOLO**, **H
 
 ## 🌐 Playing online
 
-- **Host:** pick **HOST ONLINE** on the title screen. The **Invite your crew** card beside the
-  lobby shows your **Same Wi-Fi** address (press **C** to copy an invite) and, when your router
-  allows it, your **Internet** address (**I** to copy, **P** to hide it while streaming).
-- **Join:** up to 3 friends pick **JOIN ONLINE**, paste the invite (**Ctrl+V**) or type the
-  address (`192.168.1.20`, `203.0.113.7:24680` or a whole invite all work), and press **Enter**.
-- **Same Wi-Fi** works straight away. **Direct IP over the internet is the advanced option:**
-  when you host, Echo Loop asks your router to open UDP port **24680** by itself (UPnP; turn it
-  off in Settings > Gameplay > Online). If the lobby says *Needs port forwarding*, forward UDP
-  24680 by hand or use a virtual LAN (Tailscale, ZeroTier, Radmin VPN).
-- Press **F1** (gamepad **Y**) on the host or join screen for the illustrated **How to play
-  online** guide. The full player guide is in [docs/ONLINE.md](docs/ONLINE.md).
-- Your public address only comes from your own router and is only shown on your own screen:
-  Echo Loop never sends it to any server.
+- **Room codes (the easy way, no router setup):** pick **PLAY ONLINE**, then **Host a room**. You get a
+  short code like `K7Q-4MX` (**Copy invite** puts it on the clipboard). Up to 3 friends pick
+  **PLAY ONLINE**, then **Join with code**, and type or paste it. The connection goes through Epic
+  Online Services (P2P with NAT traversal and Epic relays). Nobody needs an Epic account and no
+  port has to be forwarded. Builds without EOS credentials show "Online rooms unavailable in this
+  build" and offer Direct IP. Setup and the Epic portal steps: [docs/EOS_PLAN.md](docs/EOS_PLAN.md).
+- **Direct IP (LAN / advanced):** **DIRECT IP** on the title (or Play online, then Direct IP (advanced)).
+  - **Host by IP:** The **Invite your crew** card beside the
+    lobby shows your **Same Wi-Fi** address (press **C** to copy an invite) and, when your router
+    allows it, your **Internet** address (**I** to copy, **P** to hide it while streaming).
+  - **Join by IP:** up to 3 friends paste the invite (**Ctrl+V**) or type the
+    address (`192.168.1.20`, `203.0.113.7:24680` or a whole invite all work), and press **Enter**.
+  - **Same Wi-Fi** works straight away. **Direct IP over the internet is the advanced option:**
+    when you host, Echo Loop asks your router to open UDP port **24680** by itself (UPnP; turn it
+    off in Settings > Gameplay > Online). If the lobby says *Needs port forwarding*, forward UDP
+    24680 by hand or use a virtual LAN (Tailscale, ZeroTier, Radmin VPN).
+  - Press **F1** (gamepad **Y**) on the host or join screen for the illustrated **How to play
+    online** guide. The full player guide is in [docs/ONLINE.md](docs/ONLINE.md).
+  - Your public address only comes from your own router and is only shown on your own screen:
+    Echo Loop never sends it to any server.
 - The **crew lobby** shows the 4 seats, names, ping and who is ready (joiners press **Enter**).
   The host picks the heist with **A/D** and starts with **Enter** once everyone is ready.
 - **The crew:** **A** blue circle (host), **B** orange triangle, **C** mint square, **D** magenta
@@ -397,7 +404,9 @@ If a script fails with "Could not find type", run `godot --headless --path . --i
 | Path | What's there |
 |---|---|
 | `scripts/game.gd` | Loops, recording, ghosts, online/solo flow, input, cameras, safe puzzle hookup |
-| `scripts/net.gd` | Online play for 1–4 seats: deterministic lockstep over ENet (inputs only; the host relays one bundle of all inputs per tick), ping-adaptive input delay, seats/lobby, joins between loops, mid-loop drops, desync check |
+| `scripts/net.gd` | Online play for 1–4 seats: deterministic lockstep over any MultiplayerPeer (ENet direct IP, or EOS P2P for room codes) (inputs only; the host relays one bundle of all inputs per tick), ping-adaptive input delay, seats/lobby, joins between loops, mid-loop drops, desync check |
+| `scripts/online_rooms.gd`, `scripts/room_code.gd`, `scripts/eos_transport.gd` | "Play online": room codes over Epic Online Services (lobby + P2P, Device ID login), Direct IP one level down; see `docs/EOS_PLAN.md` |
+| `addons/epic-online-services-godot/` | The EOSG plugin 3.1.0 (MIT) with the EOS SDK DLL, Windows only |
 | `scripts/level.gd` | The deterministic simulation (also drawn as the tablet map): map parsing, doors/plates/buttons/levers/lasers, guards, cameras, items |
 | `scripts/levels.gd` | Level data as ASCII maps (easy to add levels) |
 | `scripts/actor.gd` | The player/ghost body (both use the same code); input = look direction + WASD |
@@ -458,4 +467,5 @@ Add a bot solution to `tests/run_tests.gd` so you know it's solvable.
 - [ ] Weekly heists from stitched room chunks, with leaderboards
 - [ ] Heat modifiers / endless mode
 - [ ] Level editor and Workshop sharing
-- [ ] Steam networking instead of port forwarding
+- [x] Room codes over Epic Online Services instead of port forwarding (needs the product's EOS credentials)
+- [ ] Steam lobbies through the same transport seam

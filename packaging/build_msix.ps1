@@ -91,6 +91,13 @@ if (-not (Test-Path $Exe)) { throw "$Exe missing (run without -SkipExport)." }
 if (Test-Path $Layout) { Remove-Item -Recurse -Force $Layout }
 New-Item -ItemType Directory -Force (Join-Path $Layout "Assets") | Out-Null
 Copy-Item $Exe $Layout
+# GDExtension libraries Godot exports next to the exe (EOS plugin: libeosg, EOSSDK-Win64-Shipping, xaudio2_9redist)
+Get-ChildItem (Split-Path $Exe) -Filter *.dll -ErrorAction SilentlyContinue | Copy-Item -Destination $Layout
+# Room codes (Epic Online Services): the real credentials go in the package when present (gitignored,
+# never in the repo). Without them the game runs with Direct IP only. See docs/EOS_PLAN.md.
+$Creds = Join-Path $Root "eos_credentials.cfg"
+if (Test-Path $Creds) { Copy-Item $Creds $Layout; Write-Host "Including eos_credentials.cfg (online room codes on)" }
+else { Write-Warning "No eos_credentials.cfg: this package has no online room codes (Direct IP only)." }
 Copy-Item (Join-Path $Src "Assets\*.png") (Join-Path $Layout "Assets")
 $xml = Get-Content (Join-Path $Src "AppxManifest.xml") -Raw
 $esc = { param($s) [System.Security.SecurityElement]::Escape($s) }

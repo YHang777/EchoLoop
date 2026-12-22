@@ -37,7 +37,7 @@ var gen_seed := 0
 
 func _initialize() -> void:
 	gen_mode = "gen" in OS.get_cmdline_user_args()
-	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return a != "--no-save" and a != "gen")   # flags are not positional
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and a != "gen")   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0
@@ -183,6 +183,11 @@ func _gen_main(wait: int) -> void:
 	await _online("%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()])
 
 
+## Opens the session (tests/eos_smoke.gd overrides this with an Epic room code). "" = ok.
+func _connect() -> String:
+	return game.net.host() if role == "host" else game.net.join("127.0.0.1")
+
+
 func _online(want: String) -> void:
 	print("OFFLINE ", want, "  smoke/wedge uses ", Progression.count_uses(game.recordings))
 
@@ -195,7 +200,7 @@ func _online(want: String) -> void:
 	if crew == 2:
 		game.net.force_delay = Net.DELAY
 	game.net.extra_rtt_ms = lag
-	var err: String = game.net.host() if role == "host" else game.net.join("127.0.0.1")
+	var err: String = await _connect()
 	if err != "":
 		print("NETFAIL ", err)
 		quit(1)

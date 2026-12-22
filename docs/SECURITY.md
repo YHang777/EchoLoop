@@ -172,3 +172,10 @@ Code: `scripts/save_io.gd`, `Progression.load_from`, `GameSettings.load_file`.
 - Window resize, renderer or display-mode changes mid-loop are visual only and never touch the
   sim. They are covered by `tests/playtest/qa_shots.gd`, which needs a GPU, not by these
   headless suites.
+- Room codes (Epic Online Services, [EOS_PLAN.md](EOS_PLAN.md)) only change the transport:
+  the EOS peer goes through the same SceneMultiplayer handshake, rate limits, seat checks and
+  staller kicks. The room code isn't a secret: anyone with it can try to join, as with an IP.
+  The lobby caps a room at 4 members. The EOS client secret ships in the game, as for every EOS
+  game client. The portal's client policy limits it to Connect, Lobbies and P2P. Kicks on EOS
+  use `disconnect_peer` after the kick message, because there is no ENet `peer_disconnect_later`.
+  `net_exploit.ps1` covers ENet only; the EOS path is not abuse-tested yet (it needs credentials).

@@ -30,7 +30,7 @@ var _modal_at := {}            # modal name -> when it opened (pause, confirm: t
 var _blur: ColorRect           # the blurred backdrop behind modals (render only)
 var _compass := {}             # PlayerView -> {yaw, pos, at}: the compass shows while you move
 const TITLE_ITEMS := [["SOLO", "Team up with your own echoes"], ["JOBS & HIDEOUT", "Daily Job, Weekly Heist, Crime Spree"],
-	["HOST ONLINE", "Start a game and invite a friend"], ["JOIN ONLINE", "Join a friend's game by IP"],
+	["PLAY ONLINE", "Host or join a crew with a room code"], ["DIRECT IP", "LAN and advanced: host or join by IP address"],
 	["SETTINGS", "Graphics, audio, controls and accessibility"], ["STORY", "Replay the intro: how the crew began"],
 	["QUIT", "Close the game"]]
 

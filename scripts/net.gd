@@ -29,8 +29,13 @@ extends Node
 ## clean names); a forged world hash only flags the sender; a seat that stalls the lockstep
 ## for STALL_KICK_MS is dropped. Clients validate what the host sends (sizes, types).
 ##
-## Transport: Godot ENet (direct IP). For Steam, swap the peer for a
-## SteamMultiplayerPeer (GodotSteam): same RPCs, no port forwarding.
+## Transport seam: everything above runs on Godot's MultiplayerPeer + SceneMultiplayer, so
+## the transport is only the peer handed to host_with() / join_with():
+## - "enet": ENetMultiplayerPeer, direct IP (LAN / advanced / tests). host() and join().
+## - "eos": EOSGMultiplayerPeer over Epic P2P (NAT traversal + relays), found by a room
+##   code (scripts/eos_transport.gd, docs/EOS_PLAN.md). No port forwarding.
+## - later "steam": a SteamMultiplayerPeer (GodotSteam) the same way.
+## The handshake, flood limits, staller kicks and the lockstep are the same on every one.
 
 signal joined                    # host: hosting started; client: welcomed into a seat
 signal left(reason: String)      # the session ended (host left / we lost the connection)
@@ -109,6 +114,8 @@ var desync_seats: Array = []     # host: seats whose world hash didn't match our
 var desync_log: Array = []       # host: every seat ever flagged out of sync this session (tests)
 var dropped_msgs := 0            # host: client messages ignored as invalid (tests)
 var _rate: Dictionary = {}       # host: peer id -> [window start ms, messages, commands]
+var transport := "enet"          # the peer in use: "enet" (direct IP) or "eos" (room code)
+var _on_close := Callable()      # transport clean-up leave() runs (EOS: leave / close the lobby)
 
 
 func host(port := PORT) -> String:
@@ -117,6 +124,14 @@ func host(port := PORT) -> String:
 	var err := peer.create_server(port, MAX_CLIENTS)
 	if err != OK:
 		return "Couldn't host on port %d (%s). Is another copy already hosting?" % [port, error_string(err)]
+	return host_with(peer)
+
+
+## Hosts on a server peer that is already listening (any transport). [param on_close] runs
+## once when the session ends (leave()), e.g. to close the room's lobby.
+func host_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable()) -> String:
+	transport = kind
+	_on_close = on_close
 	_setup_auth()
 	multiplayer.multiplayer_peer = peer
 	if multiplayer is SceneMultiplayer:
@@ -146,6 +161,13 @@ func join(ip: String, port := PORT) -> String:
 	var err := peer.create_client(ip, port)
 	if err != OK:
 		return "Couldn't connect to %s (%s)" % [ip, error_string(err)]
+	return join_with(peer)
+
+
+## Joins through a client peer that is already connecting to the host (any transport).
+func join_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable()) -> String:
+	transport = kind
+	_on_close = on_close
 	_setup_auth()
 	multiplayer.multiplayer_peer = peer
 	is_host = false
@@ -166,6 +188,11 @@ func leave() -> void:
 	if multiplayer.multiplayer_peer and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if _on_close.is_valid():
+		var cb := _on_close
+		_on_close = Callable()
+		cb.call()
+	transport = "enet"
 	active = false
 	is_host = false
 	local_idx = 0
@@ -383,7 +410,10 @@ func _on_connected() -> void:
 
 func _on_connection_failed() -> void:
 	leave()
-	failed.emit("Couldn't reach the host. Check the address, that the host is in their crew lobby, and that their firewall allows UDP port %d. Press F1 for help." % PORT)
+	if transport == "eos":
+		failed.emit("Couldn't reach the room's host through Epic. Check your internet connection, or ask for a new code.")
+	else:
+		failed.emit("Couldn't reach the host. Check the address, that the host is in their crew lobby, and that their firewall allows UDP port %d. Press F1 for help." % PORT)
 
 
 func _on_server_gone() -> void:

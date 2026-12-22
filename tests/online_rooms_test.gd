@@ -1,0 +1,92 @@
+extends "res://tests/run_tests.gd"
+## Room codes and the "Play online" screen (scripts/room_code.gd, scripts/online_rooms.gd),
+## headless and without Epic: codes, forgiving entry, the no-credentials fallback, Direct IP
+## still reachable, and the transport seam in net.gd (ENet by default, reset by leave()).
+## Run:  godot --headless --path . --script res://tests/online_rooms_test.gd -- --no-save --no-eos
+
+
+func _initialize() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	game.test_mode = true
+	root.add_child(game)
+	_run.call_deferred()
+
+
+func _key(kc: int, unicode := 0, ctrl := false) -> void:
+	var e := InputEventKey.new()
+	e.pressed = true
+	e.physical_keycode = kc
+	e.keycode = kc
+	e.unicode = unicode
+	e.ctrl_pressed = ctrl
+	game.online_ui._input(e)
+
+
+func _run() -> void:
+	for i in 3:
+		await process_frame
+	# codes
+	var bad := false
+	for i in 200:
+		var c := RoomCode.generate()
+		if not RoomCode.is_valid(c) or c.length() != 6:
+			bad = true
+		for ch in "ILOU":
+			if c.contains(ch):
+				bad = true
+	_ok("200 codes: 6 characters, never I / L / O / U", not bad)
+	_ok("typing is forgiving (case, dash, spaces)", RoomCode.normalize(" k7q-4mx ") == "K7Q4MX")
+	_ok("look-alikes read as the code character", RoomCode.normalize("o1lu") == "011V")
+	_ok("codes show as ABC-DEF", RoomCode.pretty("K7Q4MX") == "K7Q-4MX")
+	_ok("junk is dropped, length capped", RoomCode.normalize("K7Q4MX99!!") == "K7Q4MX")
+	_ok("invite text names the code", game.online_ui.invite_text("K7Q4MX").contains("K7Q-4MX"))
+	# no credentials (--no-eos): rooms off, Direct IP on
+	_ok("--no-eos: room codes off", not RoomCode.available())
+	_ok("an unavailable reason is given", RoomCode.unavailable_reason().begins_with("Online rooms unavailable"))
+	_ok("the EOS plugin loads in this Godot", RoomCode.plugin_loaded())
+	game._open_online()
+	await process_frame
+	var ui = game.online_ui
+	_ok("Play online opens, as a menu over the title", ui.visible and game.settings_open)
+	var items: Array = ui._items()
+	_ok("3 choices, room ones disabled without credentials", items.size() == 3 and not items[0][2] and not items[1][2] and items[2][2])
+	_ok("focus starts on what works (Direct IP)", ui.sel == 2)
+	ui._activate(0)
+	_ok("a disabled choice explains itself instead of acting", ui.page == ui.Page.MENU and ui._toast != "" and not game.net.active)
+	ui.sel = 2
+	_key(KEY_ENTER)
+	_ok("Direct IP page", ui.page == ui.Page.DIRECT)
+	ui.queue_redraw()
+	await process_frame
+	_key(KEY_ESCAPE)
+	_ok("Esc goes back a page", ui.page == ui.Page.MENU and ui.visible)
+	# the join box (drawn and typed into even without Epic; joining itself needs credentials)
+	ui._go(ui.Page.JOIN)
+	for ch in "k7q-4m":
+		_key(KEY_A, ch.unicode_at(0))
+	_ok("typing fills the code box", ui.entry == "K7Q4M")
+	_key(KEY_BACKSPACE)
+	_ok("backspace deletes", ui.entry == "K7Q4")
+	ui.paste_text("Join my Echo Loop crew! Play online > Join with code > ab1-o2z")
+	_ok("paste takes the code out of an invite", ui.entry == "AB102Z", ui.entry)
+	ui.paste_text("hello there friend")
+	_ok("pasting text without a code keeps the box and says so", ui.entry == "AB102Z" and ui.error != "")
+	ui.queue_redraw()
+	await process_frame
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	_ok("Esc twice closes it", not ui.visible and not game.settings_open)
+	# Direct IP host through the overlay: the ENet transport, unchanged
+	game._open_online(true)
+	ui._activate(0)
+	_ok("Host by IP hosts on ENet", game.net.active and game.net.is_host and game.net.transport == "enet" and not ui.visible)
+	_ok("the lobby shows the host IP", game.lobby_invite_text().begins_with("Host IP"))
+	var closed := [false]
+	game.net.leave()
+	game.net.host_with(OfflineMultiplayerPeer.new(), "eos", func() -> void: closed[0] = true)
+	_ok("host_with takes any peer and names the transport", game.net.transport == "eos" and game.net.is_host)
+	game.net.leave()
+	_ok("leave() runs the transport clean-up once and resets to ENet", closed[0] and game.net.transport == "enet")
+	game.state = game.State.TITLE
+	print("online_rooms_test: %d failures" % failures)
+	quit(1 if failures > 0 else 0)

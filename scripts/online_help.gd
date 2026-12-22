@@ -241,7 +241,7 @@ func _exit_tree() -> void:
 func _process(_d: float) -> void:
 	if game == null or game.net == null:
 		return
-	var hosting: bool = game.net.active and game.net.is_host
+	var hosting: bool = game.net.active and game.net.is_host and game.net.transport == "enet"   # room codes need no router
 	if hosting and not _was_hosting:
 		_start_upnp()
 	elif not hosting and _was_hosting:
@@ -320,6 +320,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _host_lobby():
 		if help_key:
 			_open_help(4)
+			get_viewport().set_input_as_handled()
+		return
+	if _room() != "":
+		if kc == KEY_C or jb == JOY_BUTTON_X:
+			if DisplayServer.get_name() != "headless":
+				DisplayServer.clipboard_set(game.online_ui.invite_text(_room()))
+			_say("Room invite copied")
+			_ui_sound()
 			get_viewport().set_input_as_handled()
 		return
 	if help_key:
@@ -455,11 +463,20 @@ func status_text() -> Array:
 	return ["", Gfx.TEXT_DIM]
 
 
+## The room code while hosting a room-code (EOS) session, else "".
+func _room() -> String:
+	var ui = game.get("online_ui")
+	return String(ui.room) if ui != null and game.net.transport == "eos" else ""
+
+
 func _draw_invite_card(W: float, H: float, t: float) -> void:
 	var r := Rect2(W / 2.0 - 300.0 - lobby_shift(game) + 600.0 + GAP, H / 2.0 - 180.0, CARD_W, 356.0)
 	Ui.panel(_c, r, 1, 1.0, Gfx.GHOST_TINT)
 	var x := r.position.x + Ui.S5
 	var w := r.size.x - Ui.S5 * 2.0
+	if _room() != "":
+		_draw_room_card(r, x, w)
+		return
 	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GHOST_TINT, 0.85))
 	# ---- same Wi-Fi
 	var y := r.position.y + 78.0
@@ -507,6 +524,21 @@ func _draw_invite_card(W: float, H: float, t: float) -> void:
 		Gfx.text_c(_c, Gfx.font(), fr.get_center() + Vector2(6, 0), _toast, 12, Gfx.GOOD)
 	else:
 		Ui.footer(_c, fr, [[_k("F1", JOY_BUTTON_Y), "How to play online"]])
+
+
+## Room-code session: the code is all the crew needs (no addresses, no router).
+func _draw_room_card(r: Rect2, x: float, w: float) -> void:
+	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GHOST_TINT, 0.85))
+	_c.draw_string(Gfx.bold(), Vector2(x, r.position.y + 82), "Room code", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
+	var box := Rect2(x, r.position.y + 98, w, 64)
+	Ui.rrect(_c, box, Color(0, 0, 0, 0.42), Ui.R_MD, Color(Gfx.GOLD, 0.35), 1)
+	Ui.display_c(_c, box.get_center(), RoomCode.pretty(_room()), 34, Gfx.GOLD)
+	Ui.key_hint(_c, Vector2(x, box.end.y + 32), _k("C", JOY_BUTTON_X), "Copy invite", 12)
+	_c.draw_multiline_string(Gfx.font(), Vector2(x, box.end.y + 76), "Friends pick Play online, then Join with code, and type it. No router setup needed.",
+		HORIZONTAL_ALIGNMENT_LEFT, w, 12, 4, Color(Gfx.TEXT_DIM.lightened(0.1), 1.0))
+	var fr := Rect2(r.position.x, r.end.y - 48, r.size.x, 48)
+	if Gfx.now() - _toast_t < 2.2:
+		Gfx.text_c(_c, Gfx.font(), fr.get_center(), _toast, 12, Gfx.GOOD)
 
 
 # ---------------------------------------------------------------- the guide

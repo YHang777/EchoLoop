@@ -12,3 +12,9 @@ tools/rcedit*.exe
 packaging/trailer/work/
 override.cfg
 packaging/trailer/*.mp4
+
+# Epic Online Services credentials: never commit (public repo). Template: eos_credentials.example.cfg
+eos_credentials.cfg
+
+# Epic's EOS SDK and plugin binaries: kept locally, not in the public repo (see docs/EOS_PLAN.md)
+addons/epic-online-services-godot/bin/
