@@ -483,10 +483,6 @@ func _main() -> void:
 		say("  %6.2f ms  gpu %5.2f  rcpu %5.2f  script %5.2f  sim %5.2f (%d ticks)  pipelines+%d  nodes%+d  [%s @%.2fs %s] %s" % [f["dt"], f["gpu"],
 			f.get("rcpu", 0.0), f.get("scr", 0.0), f.get("sim", 0.0), f.get("tk", 0), f["comp"], f["nodes"], f["phase"], f["t"], f["st"], f["ev"]])
 	say("  game.sim_tick: %.3f ms avg over %d ticks (60 Hz, on the main thread)" % [_tick_us / 1000.0 / maxi(_tick_n, 1), _tick_n])
-	var pk: Array = Level.PROF.keys()
-	pk.sort()
-	for k in pk:
-		say("    sim %-18s %.3f ms/tick" % [k, Level.PROF[k] / 1000.0 / maxi(_tick_n, 1)])
 	var comp_total := 0
 	for f in _all:
 		comp_total += int(f["comp"])
