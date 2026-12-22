@@ -28,6 +28,7 @@ var _title_since := -1.0
 var _last_title_draw := -10.0
 var _modal_at := {}            # modal name -> when it opened (pause, confirm: their entrance motion)
 var _blur: ColorRect           # the blurred backdrop behind modals (render only)
+var _compass := {}             # PlayerView -> {yaw, pos, at}: the compass shows while you move
 const TITLE_ITEMS := [["SOLO", "Team up with your own echoes"], ["JOBS & HIDEOUT", "Daily Job, Weekly Heist, Crime Spree"],
 	["HOST ONLINE", "Start a game and invite a friend"], ["JOIN ONLINE", "Join a friend's game by IP"],
 	["SETTINGS", "Graphics, audio, controls and accessibility"], ["STORY", "Replay the intro: how the crew began"],
@@ -297,9 +298,9 @@ func _level_title() -> String:
 func _draw_top_bar(t: float) -> void:
 	# no hard band: a soft dark fade from the top edge. Title left, loops + crew centre,
 	# haul + the loop clock right (with its own progress line).
-	Ui.vfade(ci, Rect2(0, 0, W, 78), Color(0, 0, 0, 0.62))
+	Ui.vfade(ci, Rect2(0, 0, W, 70), Color(0, 0, 0, 0.48))
 	Ui.eyebrow(ci, Vector2(22, 20), game.job_label(game.level_index).to_upper(), Color(Gfx.GOLD, 0.85))
-	Ui.display(ci, Vector2(21, 42), _level_title().to_upper(), 22, Gfx.TEXT, true)
+	Ui.display(ci, Vector2(21, 41), _level_title().to_upper(), 19, Color(Gfx.TEXT, 0.92), true)
 
 	# ---- centre: loop pips + crew
 	var max_loops: int = game.max_loops()
@@ -456,11 +457,13 @@ func _draw_timeline(t: float) -> void:
 func _draw_feed(t: float) -> void:
 	var y := 64.0
 	var f := Gfx.font()
+	var live: Array = []          # at most the 3 newest, each gone after 4 s
 	for e in game.feed:
+		if t - float(e["time"]) <= 4.0:
+			live.append(e)
+	for e in live.slice(maxi(live.size() - 3, 0)):
 		var age: float = t - e["time"]
-		if age > 5.0:
-			continue
-		var a := clampf(5.0 - age, 0.0, 1.0) * Ui.ease_out(age / Ui.FAST)
+		var a := clampf(4.0 - age, 0.0, 1.0) * Ui.ease_out(age / Ui.FAST)
 		var dx := (1.0 - Ui.ease_out(age / Ui.MED)) * -18.0
 		var s: String = e["text"]
 		var w := Gfx.text_w(f, s, 12) + 34
@@ -546,21 +549,33 @@ const COMPASS_HALF := 150.0
 func _draw_compass(v: PlayerView) -> void:
 	if game.get("tablet_up") == true:
 		return
+	# only while you move or turn: it fades in at once and out ~1.5 s after you stop
+	var now := Gfx.now()
+	var st: Dictionary = _compass.get(v, {"yaw": v.yaw, "pos": Vector2.ZERO, "at": -10.0})
+	var pos: Vector2 = v.actor.position if v.actor != null else Vector2.ZERO
+	if absf(wrapf(v.yaw - float(st["yaw"]), -PI, PI)) > 0.002 or pos.distance_squared_to(st["pos"]) > 0.0001:
+		st["at"] = now
+	st["yaw"] = v.yaw
+	st["pos"] = pos
+	_compass[v] = st
+	var ka := Ui.glide(["compass", v.get_instance_id()], 1.0 if now - float(st["at"]) < 1.5 else 0.0, 6.0)
+	if ka < 0.01:
+		return
 	var r: Rect2 = v.rect
 	var cx := r.get_center().x
 	var y := r.position.y + (100.0 if game.net.active else 74.0)
 	var half := COMPASS_HALF
 	var span := PI * 0.75          # what the strip shows either side of straight ahead
 	var cr := Rect2(cx - half - 8, y - 11, half * 2 + 16, 22)
-	Ui.hfade(ci, Rect2(cr.get_center().x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.42))
-	Ui.hfade(ci, Rect2(cr.position.x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.42), true)
+	Ui.hfade(ci, Rect2(cr.get_center().x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.42 * ka))
+	Ui.hfade(ci, Rect2(cr.position.x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.42 * ka), true)
 	# 2D map: x east, y south; yaw 0 = east
 	for d in [[-PI / 2, "N"], [0.0, "E"], [PI / 2, "S"], [PI, "W"], [-PI / 4, "NE"], [PI / 4, "SE"], [3 * PI / 4, "SW"], [-3 * PI / 4, "NW"]]:
 		var rel := wrapf(float(d[0]) - v.yaw, -PI, PI)
 		if absf(rel) > span:
 			continue
 		var x := cx + rel / span * half
-		var a := 1.0 - absf(rel) / span
+		var a := (1.0 - absf(rel) / span) * ka
 		var main: bool = String(d[1]).length() == 1
 		Gfx.text_c(ci, Gfx.heading() if main else Gfx.font(), Vector2(x, y + 4), d[1], 12 if main else 9,
 			Color(Gfx.GOLD if d[1] == "N" else Color.WHITE, a * (0.9 if main else 0.5)))
@@ -569,14 +584,14 @@ func _draw_compass(v: PlayerView) -> void:
 		if absf(rel) > span or i % 3 == 0:
 			continue
 		var x := cx + rel / span * half
-		ci.draw_line(Vector2(x, y - 7), Vector2(x, y - 3), Color(1, 1, 1, 0.25 * (1.0 - absf(rel) / span)), 1.0)
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(cx - 4, y - 12), Vector2(cx + 4, y - 12), Vector2(cx, y - 7)]), Color(1, 1, 1, 0.9))
+		ci.draw_line(Vector2(x, y - 7), Vector2(x, y - 3), Color(1, 1, 1, 0.25 * ka * (1.0 - absf(rel) / span)), 1.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(cx - 4, y - 12), Vector2(cx + 4, y - 12), Vector2(cx, y - 7)]), Color(1, 1, 1, 0.9 * ka))
 	var obj: Dictionary = game.objective(v)
 	if obj.has("p2") and v.actor != null:
 		var to: Vector2 = Vector2(obj["p2"]) - v.actor.position
 		var rel := wrapf(to.angle() - v.yaw, -PI, PI)
 		var x := cx + clampf(rel / span, -1.0, 1.0) * half
-		var col: Color = obj["col"]
+		var col: Color = Color(obj["col"], obj["col"].a * ka)
 		var p := Vector2(x, y + 15)
 		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), col)
 
@@ -1197,12 +1212,16 @@ func _draw_briefing(t: float) -> void:
 	y += 52
 	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.TEXT_DIM, e), 9)
 	y += 18
-	var crew_top := r.end.y - 218.0
+	# the how-echoes-work line only on the first heist (or when the crew changed): later briefings stay lean
+	var crew_changed: bool = game.players.size() != game.level.crew_size
+	var teach: bool = crew_changed or game.level_index == 0
+	var crew_top := r.end.y - (218.0 if teach else 168.0)
 	# the whole intel always fits: the text steps down a size rather than lose its last line
 	var avail := crew_top - 6.0 - y
 	# one paragraph per intel line, S2 apart (a wrapped line never reads as the next item)
 	var ifs := 13
-	var paras := String(lv["hint"]).split("\n", false)
+	var hint := String(lv["hint"]).trim_prefix("Intel: ")     # (already under an INTEL heading)
+	var paras := (hint.left(1).to_upper() + hint.substr(1)).split("\n", false)
 	var iw := r.size.x - 56
 	while ifs > 9 and _paras_h(paras, iw, ifs) > avail:
 		ifs -= 1
@@ -1244,7 +1263,8 @@ func _draw_briefing(t: float) -> void:
 	if game.players.size() != game.level.crew_size:
 		expl = "The crew changed since this heist started (planned for %d). Press %s to restart it for %d players." % [
 			game.level.crew_size, GameSettings.inst().menu_glyph("R"), game.players.size()]
-	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 12, 3, Color(Gfx.TEXT_DIM, e))
+	if teach:
+		ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 12, 3, Color(Gfx.TEXT_DIM, e))
 	# echo-tech editing (Echo Trim / Delay Line): its own row, so a gamepad player finds the
 	# L-stick click (it used to be only a small chip on the loadout card)
 	var gh = game.prog.gear_hud if game.prog != null else null
@@ -1430,21 +1450,14 @@ func _draw_title(t: float) -> void:
 		var ca := Ui.ease_out((since - 0.25 - i * 0.05) / 0.35)
 		var r := Rect2(L + i * (cw + gap), cy + (1.0 - ca) * 16.0, cw, 96)
 		_job_card(r, job, sel)
-	# ---- footer: keys left, controls right
+	# ---- footer: keys left
 	var fy := 622.0
-	var gs := GameSettings.inst()
 	var kx := L
 	for k in [["W / S", "menu"], ["A / D", "job"], ["ENTER", "go"]]:
 		kx += Ui.key_hint(ci, Vector2(kx, fy), k[0], k[1], 12, a) + 20
 	if game.title_msg != "":
 		Ui.badge(ci, Vector2(W / 2.0 + 120, fy - 4), game.title_msg.to_upper(), Gfx.DANGER, 10, 12.0)
-	else:
-		var s := "%s Move  ·  %s Look  ·  %s Sprint  ·  %s Use  ·  %s Throw  ·  %s Ping%s" % [
-			gs.move_hint(), gs.look_hint(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping"),
-			"" if gs.using_pad else "  ·  Gamepad supported"]
-		var sw := Gfx.text_w(Gfx.font(), s, 11)
-		if W - L - sw > kx + 20:
-			ci.draw_string(Gfx.font(), Vector2(W - L - sw, fy), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.7 * a))
+	# (the controls are taught in the first loop: the title stays clean)
 	ci.draw_set_transform(Vector2.ZERO)
 
 

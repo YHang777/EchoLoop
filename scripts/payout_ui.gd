@@ -177,7 +177,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		var got: bool = d[b[1]]
 		var amt: int = int(q["bonus"].get(b[0], 0))
 		_row(y, x0, x1, b[0], ("+" + Progression.money(amt)) if got else "—", Gfx.GOOD if got else Gfx.TEXT_DIM, i,
-			"+%d%%  ·  %s" % [b[3], b[2]])
+			"+%d%%" % b[3])     # (what each bonus asks for is on the briefing's mastery card)
 	# game modes (modes.gd): modifiers, mastery, daily / weekly first clear, on one line
 	var ex: Dictionary = d.get("extra", {}) if d.get("extra", {}) is Dictionary else {}
 	if not ex.is_empty():
@@ -186,7 +186,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		var tot := 0
 		for bk in ex:
 			tot += int(q["bonus"].get(bk, 0))
-		_row(y, x0, x1, "Job bonuses", "+" + Progression.money(tot), Gfx.GOLD, i, "  ·  ".join(PackedStringArray(ex.keys())).to_lower())
+		_row(y, x0, x1, "Job bonuses", "+" + Progression.money(tot), Gfx.GOLD, i, "  ·  ".join(PackedStringArray(ex.keys())))
 	y += 14
 	_rule(y, x0, x1, i)
 	y += 22
@@ -319,7 +319,8 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 	draw_string(Gfx.display(), Vector2(hx + 44, y + 7), dtxt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 		Gfx.TEXT_DIM if delta == 0 else (Gfx.GOOD if delta < 0 else Gfx.DANGER))
 	Ui.heat_pips(self, Vector2(hx, y + 22), ha, 17.0, 8.0, 3.0, hb)
-	draw_string(Gfx.font(), Vector2(hx, y + 50), Progression.HEAT_RULES[ha], HORIZONTAL_ALIGNMENT_LEFT, x1 - hx, 10, Gfx.TEXT_DIM)
+	if delta != 0:     # what Heat does now, only when it moved
+		draw_string(Gfx.font(), Vector2(hx, y + 50), Progression.HEAT_RULES[ha], HORIZONTAL_ALIGNMENT_LEFT, x1 - hx, 10, Gfx.TEXT_DIM)
 	if p["result"] == "won":
 		var lost: Dictionary = p["lost"]
 		var kx := hx

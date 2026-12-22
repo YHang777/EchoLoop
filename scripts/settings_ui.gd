@@ -11,7 +11,7 @@ const W := 1152.0
 const H := 648.0
 const LIST := Rect2(32, 136, 712, 448)
 const SIDE := Rect2(760, 136, 360, 448)
-const ROW_H := 34.0
+const ROW_H := 38.0           # ~63 px at 1080p: rows breathe; the focused row's detail is on the right
 const SEC_H := 34.0
 const CTRL_X := 384.0          # widget column (list-local x)
 const CTRL_W := 304.0
@@ -572,8 +572,8 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 	var k := Ui.glide(["set_row", tab, i], 1.0 if on else 0.0, 22.0)
 	Ui.row_select(ci, rr, k)
 	var lc := (Color(Gfx.TEXT, 0.8).lerp(Gfx.TEXT, k)) if not dis else Color(Gfx.TEXT_DIM, 0.6)
-	ci.draw_string(Gfx.font(), Vector2(24 + 3 * k, y + 21), r["label"], HORIZONTAL_ALIGNMENT_LEFT, CTRL_X - 40, 14, lc)
-	var box := Rect2(CTRL_X, y + 4, CTRL_W, ROW_H - 10)
+	ci.draw_string(Gfx.font(), Vector2(24 + 3 * k, y + 23), r["label"], HORIZONTAL_ALIGNMENT_LEFT, CTRL_X - 40, 14, lc)
+	var box := Rect2(CTRL_X, y + 6, CTRL_W, ROW_H - 14)
 	match r["type"]:
 		"choice", "list":
 			_draw_choice(ci, box, id, i, on, dis)
@@ -589,7 +589,7 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 				Ui.glow(ci, box, 6, Color(Gfx.GOLD, 0.2), 8.0)
 			Gfx.text_c(ci, Gfx.caps(), box.get_center(), "RESET ALL BINDINGS", 10, Gfx.TEXT if on else Gfx.TEXT_DIM)
 	if dis:
-		_lock(ci, Vector2(CTRL_X - 16, y + 17), 6, Color(Gfx.TEXT_DIM, 0.6))
+		_lock(ci, Vector2(CTRL_X - 16, y + 19), 6, Color(Gfx.TEXT_DIM, 0.6))
 
 
 func _lock(ci: CanvasItem, c: Vector2, s: float, colr: Color) -> void:
@@ -801,6 +801,8 @@ func _side_preset(x: float, y: float, w: float) -> float:
 				"toggle": s = "On" if v else "Off"
 				"slider": s = "%dm" % int(v)
 				_: s = String(r["opts"][int(v)])
+			# short forms so every cell fits its 50 px column (the full name is on the row itself)
+			s = {"Probes + screen space": "+ SSR", "Screen-space bounce": "SSIL", "Bounce + SDFGI": "SDFGI", "Medium": "Med"}.get(s, s)
 			Gfx.text_c(self, Gfx.font(), Vector2(lx + p * cw + cw / 2.0, y - 4), s, 10, Gfx.TEXT if p == cur else Color(Gfx.TEXT_DIM, 0.8))
 		y += 22
 	return y + 10
