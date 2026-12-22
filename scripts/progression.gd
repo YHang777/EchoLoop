@@ -1492,6 +1492,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game.state_name() == "PLAYING" and game.lockpick == null and not game.keypad_open:
 		for i in Gear.SLOTS:
 			if event.is_action_pressed("p1_gadget%d" % (i + 1)):
+				var me = game.local_view().actor
+				if game.sfx and me != null and game.level.gear != null and game.level.gear.left(me, i) <= 0:
+					game.sfx.play("gadget_empty")       # nothing left in this slot: a dry click
 				game._pending_bits = (game._pending_bits & ~Gear.G_MASK) | Gear.slot_bits(i)
 				get_viewport().set_input_as_handled()
 				return

@@ -70,6 +70,8 @@ func handle(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		for h in _hits:
 			if (h[0] as Rect2).has_point(ui._to_local(event.position)):
+				if h[1] != row or (h[2] >= 0 and h[2] != col[h[1]]):
+					ui.prog.game._play_ui("ui_hover")
 				_focus(h[1], h[2])
 		return true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

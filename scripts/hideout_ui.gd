@@ -164,6 +164,8 @@ func handle(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		for h in _hits:
 			if (h[0] as Rect2).has_point(_to_local(event.position)):
+				if sel[tab] != h[1]:
+					prog.game._play_ui("ui_hover")
 				sel[tab] = h[1]
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -261,6 +263,7 @@ func _to_local(p: Vector2) -> Vector2:
 func _set_tab(t: int) -> void:
 	tab = t
 	_t0 = Gfx.now() - 0.15
+	prog.game._play_ui("ui_swipe", 0.0, 1.0)
 	prog.game._play_ui("ui_tab")
 
 

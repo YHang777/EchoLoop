@@ -250,6 +250,7 @@ func _moved() -> void:
 func _select(i: int, c := -1) -> void:
 	if i != sel[tab]:
 		sel[tab] = i
+		_sound("ui_hover", 0.0, 1.0)
 	if c >= 0:
 		col = c
 
@@ -258,7 +259,7 @@ func _set_tab(t: int) -> void:
 	tab = t
 	_t0 = Gfx.now() - 0.1
 	_snap_scroll()
-	_sound("lever", -10.0, 1.3)
+	_sound("ui_swipe", 0.0, 1.0)
 
 
 func _horizontal(c: Dictionary, dir: int) -> void:
@@ -278,11 +279,18 @@ func _change(id: String, dir: int) -> void:
 	var why: String = settings.disabled_reason(id)
 	if why != "":
 		toast(why + ".", true)
+		_sound("ui_buzz", 0.0, 1.0)          # locked: a soft buzz
 		return
 	var before = settings.get_v(id)
 	settings.step(id, dir)
 	if settings.get_v(id) != before:
-		_sound("lever", -12.0, 1.5 if dir > 0 else 1.25)
+		match String(settings.row(id).get("type", "")):
+			"toggle":
+				_sound("ui_on" if settings.get_b(id) else "ui_off", 0.0, 1.0)
+			"slider":
+				_slider_tick(id)
+			_:
+				_sound("lever", -12.0, 1.5 if dir > 0 else 1.25)
 
 
 func _activate(c: Dictionary) -> void:
@@ -359,6 +367,14 @@ func _drag_to(id: String, x: float) -> void:
 	v = snappedf(v, r["step"])
 	if absf(v - settings.get_f(id)) > 0.0001:
 		settings.set_value(id, v, false)
+		_slider_tick(id)
+
+
+## A slider's tick, pitched by where it sits (low = low, full = bright).
+func _slider_tick(id: String) -> void:
+	var r: Dictionary = settings.row(id)
+	var k: float = (settings.get_f(id) - float(r["min"])) / maxf(0.001, float(r["max"]) - float(r["min"]))
+	_sound("ui_slider", 0.0, 0.75 + 0.75 * k)
 
 
 func _listen_input(event: InputEvent) -> void:

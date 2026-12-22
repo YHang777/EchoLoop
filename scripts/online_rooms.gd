@@ -267,6 +267,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		for h in _hits:
 			if h[0].has_point(_local(event.position)):
+				if sel != h[1]:
+					game._play_ui("ui_hover")
 				sel = h[1]
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

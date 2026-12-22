@@ -40,7 +40,10 @@ Every .ogg is streamed (Godot decodes Vorbis on the fly), so memory is the compr
 loops (cues, stems, beds, hums) are flagged `loop=true` in their `.import`.
 
 Rebuild everything: `python tools/audio/build.py` (or `music`, `sfx`, `--only name,...`);
-the listening montage: `python tools/audio/demo.py` -> `shots/audio_demo.ogg`.
+the listening montage: `python tools/audio/demo.py` -> `shots/audio_demo.ogg`; the interactive
+montage: `python tools/audio/interactive_demo.py` -> `shots/audio_interactive_demo.ogg`.
+The interactive layer's sounds live in `tools/audio/interactive.py` (extra stems, three
+stingers, 32 one-shots, the hold tone and four room beds); `build.py` renders them with the rest.
 
 ## The score
 
@@ -95,16 +98,20 @@ Repeated sounds have 3-6 variations plus per-event pitch and volume randomisatio
 
 ```
 Master  [Compressor -10 dB 2.5:1, HardLimiter -1 dB]
- |- Music      score + stingers (ducked under stingers, -3 dB under the near siren)
+ |- Music      [LowPass, swept]  score + stingers (ducked under stingers, -3 dB under the near siren)
  |- SFX
- |   |- UI       menus, pings, local crew voice
- |   |- World    [Reverb per theme]  everything in the building
+ |   |- UI       menus, pings, local crew voice, hold tone, lockpick clicks
+ |   |- World    [Reverb per theme x openness, LowPass swept]  everything in the building
+ |   |   |- Occ1   [LowPass 1.9 kHz]  behind one wall
+ |   |   |- Occ2   [LowPass 750 Hz]   behind two or more
  |   |- Voice    [Reverb, lighter]   crew and guard voices
- |- Ambience   room beds
+ |   |- Ghost    [HighPass 280, LowPass 5.2k, slap taps 190 / 380 ms, long Reverb]  the echoes
+ |- Ambience   [LowPass, swept]  theme beds + room beds
 ```
 
-* Settings > Audio: Master, Music, Sound effects, Ambience (new), Interface, Voices, Output
-  device, Mute when in background (settings_test covers the buses and sliders).
+* Settings > Audio: Master, Music, Sound effects, Ambience, Interface, Voices; Music: Dynamic
+  music, Echo ghost sounds (both on by default); Output device, Mute when in background
+  (settings_test covers the buses and sliders; audio_test the two toggles).
 * Rooms: `AudioBuses.ROOMS`: a tall stone gallery (museum), marble lobby (bank), damped carpet
   (casino), tin warehouse (docks), a tight duct while you crawl a vent (with the vent bed and
   metal footsteps).
@@ -119,3 +126,101 @@ Master  [Compressor -10 dB 2.5:1, HardLimiter -1 dB]
 * Deterministic sim: the director runs in `_process`, reads `game.state`, `level.guards`,
   `level.police_ticks`, `game.ghosts`, `level.lasers / cams`; it writes nothing back. Random
   variation uses its own RNG.
+
+## Interactive audio
+
+Everything below reads the game and the sim and writes nothing back (audio_test plays H1 / H2
+with and without the director, its interactive part running every tick, and compares every
+tick's world_hash). The one sim-side change is two sound *names*: a shove now emits `shove`
+(was `throw`) and a thrown item landing emits `land` / `land_heavy` (was `drop`); sound lists
+are not hashed.
+
+### Signals (10 Hz, `Sfx._signals_tick`)
+
+| Signal | From | Drives |
+|---|---|---|
+| `sus` | highest guard / camera suspicion meter | tension stem creeps in (up to 0.7) before anyone is alerted |
+| `alerted` | guards suspicious / investigating / tracking | tension section (held 5 s) |
+| `near` | nearest guard within 9 tiles and at most one wall away: 0 at 7 tiles, 1 at 3 | stalk stem up, the band ducks to 40 % (sneaking = the drums) |
+| `carry` | the local player holds a valuable | groove stem; heavy items (bag, gold) also make footsteps heavier (pitch -7 %, +2 dB, a low thud) |
+| `escape` | carrying a valuable with the exit within 10 tiles (or the police on the way) | lift stem |
+| `left` | loop ticks left | last 10 s: tension at least 0.6 and a clock (tick / tock) on every beat, louder and brighter in the last 3 s |
+| `police` | police countdown 0..1 | chase section, chase stem 0.8 -> 1.0 as they close in; siren far -> near |
+
+### The score
+
+* Six synchronised stems per heist (`AudioStreamSynchronized`): calm, tension, chase, plus
+  **stalk** (percussion only: a heartbeat kick, brushes / hats / congas, a rim), **groove**
+  (the bass gets busy, snaps on 2 and 4, hats), **lift** (high strings, celesta climbs, brass
+  swells every two bars). Same song, key and length as the main stems; levelled against calm.
+* Horizontal: calm / tension / chase change on the next **bar line**; a chase can't wait, so it
+  goes on the next **beat** under the spotted sting. Vertical: a stem rises only on a beat (over
+  one beat) and falls at once (over two bars for the main stems, one for the extras). The beat
+  grid is the player's position plus `AudioServer.get_time_since_last_mix()` less the output
+  latency (headless: a free clock from the cue start). Every section change is logged in
+  `Sfx.transitions` (and printed with `--audio-log`).
+* Stingers: **near miss** (a reversed cymbal into a suspended vibes chord, ducks 4 dB) when a
+  guard's or camera's suspicion rose past 0.2 and faded back to zero without a catch; **vault**
+  (strings swell, the door gives, brass and celesta bloom; ducks 7 dB) once a loop, when the
+  vault door opens, its wheel turns home or the money bag is lifted; **triumph** (the echo motif
+  turned major over a brass shout) replaces the win sting when the police came that loop.
+* Filters (Music / World / Ambience low-pass, swept in the log domain over ~0.5 s, disabled at
+  20 kHz so they cost nothing): crawling in a vent (music 2 kHz), the tablet up (music 1.5 kHz,
+  beds 2.5 kHz), the pause or settings menu over a heist (650-900 Hz and the score -7 dB).
+* The rewind: the score's pitch glides 1.0 -> 0.42 over 1.1 s while it fades (a tape slowing),
+  under the rewind sting.
+
+### Echoes as ghosts
+
+A sound at a spot where an echo stands (within 1.25 tiles) and no live player is nearer is
+the echo's: it plays on the **Ghost** bus 3 dB down (echo footsteps 4 dB up from their old
+level), and half the time a **ghost swell** (a reversed reverb tail) rises into it. So you
+hear your past selves' doors, keypads, grabs and steps around you. *Echo ghost sounds* off:
+echo footsteps are silent and their other sounds play as before.
+
+### Interaction feedback
+
+| Action | Sound |
+|---|---|
+| Hold-to-use (tape hack, card lift, the vault wheel) | `loop_hold`: pitch 0.75 -> 1.55 and +5 dB as it fills; `hold_done` (two chimes up a fifth) or `hold_cancel` (a soft fall) |
+| Lockpick | `pick_tick` tension clicks every 240 -> 50 ms and brighter as the needle nears the sweet spot. Cracking blind without the Contact Mic they tick evenly, so audio never gives the hidden spot away |
+| Keypad | each digit its DTMF tone, a step brighter per digit typed; the sim's beep, code ok / bad |
+| Devices | every step already sounds from devices.gd (belt, cryptex rings, scale creak / tip, relays, fuses, tapes, radios, mirrors, chute) and is now muffled by walls and ghosted for echoes |
+| Gadgets | `gadget_ready` at the start of a loop with charges; `gadget_charge` + ready when a charge is spent and more remain; `gadget_empty` on the last one, and a dry click on pressing an empty slot |
+| Pings | `ping` + the crew "hey"; the wheel opens with `wheel_open` and ticks (pitched per choice) as the pick moves |
+| Throw | `windup` then `whoosh` from the local hands; the landing by surface and weight (`land_soft` carpet, `land_hard` stone / wood, `land_metal` docks, `land_heavy` for the bag and gold) |
+| Shove / stumble | `shove` (a body bump and a huff) where it lands, then `stumble`; a stumble when you are shoved |
+| Crew emotes | spotted: `crew_gasp` under the alarm; cuffed: eep; freed: `crew_phew`; the money bag lifted: `crew_high5` (a mitten clap and a squeak); "I'm done": `crew_ready`. Teammates' voices are placed where they stand (24-tile range) with their seat pitch |
+| Interface | `ui_hover` on mouse hover in settings, hideout, modes and online rooms; `ui_slider` ticks pitched by the slider value (keys and drag); `ui_on` / `ui_off` toggles; `ui_swipe` tab changes; `ui_buzz` on locked rows (the menus' "rattle" alias); the receipt's counter rolls with `ui_count` ticks (rising) and lands on `ui_count_end` |
+
+### The environment
+
+* **Occlusion**: `AudioWorld.walls(a, b)` counts sight-blocking cells (walls, shut doors) on a
+  Bresenham grid line, a thick wall counting once, capped at 3. Cached per cell pair (cleared
+  past 8192 entries); re-checked at 10 Hz for the voices that are playing. 1 wall: Occ1
+  (1.9 kHz) and -4 dB; 2+: Occ2 (750 Hz) and -8 dB or more. Guard boots, voices and devices
+  behind walls are muffled and swell as they come round the corner.
+* **Rooms**: `AudioWorld.openness(cell)` (floor share of the 9 x 9 cells around you) scales the
+  reverb size and wet (x0.75 .. x1.2), so an alarm rings in the vault hall and stays tight in a
+  back office. `room(cell)`: within 6 tiles of the safe and in sight of it = vault (a steel hum,
+  electronics ticking); near a security terminal = office (HVAC, a tube buzz, keyboard
+  clatter); an open hall = gallery hush (museum) or the gaming floor (casino: crowd, slots and
+  chips, swelling -9 -> +1 dB with openness). A second bed crossfades over the theme bed.
+* **Siren**: both siren loops are placed toward the nearest exit, so the police come from outside.
+* Lasers hum and cameras whirr (louder mid-sweep) as before; doors creak (35 %).
+
+### Cost and voice limits
+
+The director's frame (`Sfx.perf_us`, a GPU run of H2 with bots): about 110 us a frame with
+everything on, against about 93 us for the previous (non-interactive) director: the interactive
+layer costs ~15-20 us a frame (0.1 % of a 60 fps frame). No raycasts, no
+per-frame grid work: signals and occlusion at 10 Hz, rooms per listener cell (cached), filters
+only enabled while swept. The pool is still 24 positional + 8 flat voices with per-event caps
+and cooldowns (ghost swells: 2, cooldown 0.4 s), so 4 players and 12 echoes cannot pile up.
+
+Live check (GPU, WASAPI, 60 s of H2 with bots, police called at 23 s): the chase entered
+6 ms after a beat line, the stalk stem 4-7 ms after its beat, every last-10-s clock tick 0-6 ms
+after its beat (the clock is the player position + time since the last mix - output latency).
+Run it: `godot --path . -s res://tests/playtest/audio_live.gd -- --no-save --audio-log`
+(bots play H2 for a minute; prints each section change and stem entry against the beat grid,
+and the director's CPU time).

@@ -12,6 +12,14 @@ extends Node
 ##    chase) that the guards' and police state layer in on the beat; stingers duck the music.
 ##  - Ambience per theme (tight vent air in crawl spaces), the police siren closing in, laser
 ##    hum, camera servos, guard and echo footsteps.
+##  - Interactive (docs/AUDIO.md "Interactive audio"): the heist score has six stems; signals
+##    from the game (suspicion, alerted guards, the nearest guard, loot in hand, time left, the
+##    police) set their gains; sections change on bar lines, stems enter on the beat; a clock
+##    ticks on the beat in the last 10 s; near-miss, vault and triumph stingers; a tape dip on
+##    the rewind; low-pass sweeps (vents, tablet, pause). Echoes' sounds play as faint ghosts.
+##    Hold tones, lockpick tension clicks, throw whooshes, crew emotes, a stumble when shoved.
+##    Sounds behind walls are muffled (AudioWorld: grid line of sight, cached, 10 Hz), the room
+##    reverb follows the space, the siren comes from the exits, room beds (vault, office, hall).
 
 const RATE := 22050      # the story intro is still synthesised at runtime (see the bottom)
 const DIR := "res://assets/audio/"
@@ -141,7 +149,46 @@ const EVENTS := {
 	"crew_cheer": ["crew_cheer", "Voice", -5.0, 7, 1, 1.0, 0.03, 1.0, 0],
 	"crew_oops": ["crew_oops", "Voice", -5.0, 7, 1, 1.0, 0.03, 1.0, 0],
 	"crew_huff": ["crew_huff", "Voice", -10.0, 3, 1, 0.5, 0.04, 1.0, 0],
+	# interactive layer (tools/audio/interactive.py)
+	"near_miss": ["music/sting_near_miss", "Sting", -9.0, 7, 1, 6.0, 0.0, 0.0, 0],
+	"vault": ["music/sting_vault", "Sting", -6.0, 8, 1, 3.0, 0.0, 0.0, 0],
+	"triumph": ["music/sting_triumph", "Sting", -5.0, 9, 1, 1.0, 0.0, 0.0, 0],
+	"clock_tick": ["clock_tick", "Music", -10.0, 6, 2, 0.1, 0.0, 0.0, 0],
+	"clock_tock": ["clock_tock", "Music", -10.0, 6, 2, 0.1, 0.0, 0.0, 0],
+	"hold_done": ["hold_done", "UI", -7.0, 5, 1, 0.2, 0.0, 0.5, 0],
+	"hold_cancel": ["hold_cancel", "UI", -10.0, 4, 1, 0.2, 0.03, 1.0, 0],
+	"pick_tick": ["pick_tick", "UI", -13.0, 3, 2, 0.03, 0.02, 1.0, 0],
+	"gadget_charge": ["gadget_charge", "UI", -12.0, 4, 1, 0.2, 0.02, 0.5, 0],
+	"gadget_ready": ["gadget_ready", "UI", -10.0, 5, 1, 0.3, 0.0, 0.5, 0],
+	"gadget_empty": ["gadget_empty", "UI", -8.0, 5, 1, 0.2, 0.03, 1.0, 0],
+	"wheel_open": ["wheel_open", "UI", -10.0, 4, 1, 0.15, 0.0, 0.5, 0],
+	"wheel_tick": ["wheel_tick", "UI", -12.0, 3, 2, 0.04, 0.0, 0.5, 0],
+	"windup": ["windup", "UI", -12.0, 4, 1, 0.1, 0.05, 1.0, 0],
+	"whoosh": ["whoosh", "UI", -9.0, 5, 2, 0.08, 0.06, 1.0, 0],
+	"land_soft": ["land_soft", "World", -6.0, 5, 2, 0.08, 0.06, 1.0, 16],
+	"land_hard": ["land_hard", "World", -6.0, 5, 2, 0.08, 0.06, 1.0, 18],
+	"land_metal": ["land_metal", "World", -7.0, 5, 2, 0.08, 0.05, 1.0, 18],
+	"land_heavy": ["land_heavy", "World", -4.0, 6, 2, 0.1, 0.04, 1.0, 18],
+	"shove": ["shove", "World", -5.0, 6, 2, 0.15, 0.05, 1.0, 14],
+	"stumble": ["stumble", "World", -8.0, 4, 2, 0.3, 0.05, 1.0, 12],
+	"step_heavy": ["step_heavy", "World", -15.0, 1, 2, 0.1, 0.06, 1.5, 0],
+	"ghost_swell": ["ghost_swell", "Ghost", -14.0, 1, 2, 0.4, 0.04, 2.0, 16],
+	"crew_gasp": ["crew_gasp", "Voice", -6.0, 6, 1, 0.6, 0.04, 1.0, 0],
+	"crew_phew": ["crew_phew", "Voice", -7.0, 6, 2, 0.6, 0.04, 1.0, 0],
+	"crew_ready": ["crew_ready", "Voice", -8.0, 5, 2, 0.3, 0.04, 1.0, 0],
+	"crew_high5": ["crew_high5", "Voice", -6.0, 6, 1, 1.0, 0.03, 1.0, 0],
+	"ui_hover": ["ui_hover", "UI", -16.0, 1, 2, 0.035, 0.03, 1.0, 0],
+	"ui_slider": ["ui_slider", "UI", -13.0, 2, 2, 0.03, 0.0, 0.5, 0],
+	"ui_on": ["ui_on", "UI", -8.0, 3, 1, 0.05, 0.0, 0.5, 0],
+	"ui_off": ["ui_off", "UI", -8.0, 3, 1, 0.05, 0.0, 0.5, 0],
+	"ui_swipe": ["ui_swipe", "UI", -10.0, 3, 1, 0.05, 0.03, 1.0, 0],
+	"ui_buzz": ["ui_buzz", "UI", -10.0, 4, 1, 0.12, 0.03, 0.5, 0],
+	"ui_count": ["ui_count", "UI", -15.0, 1, 2, 0.045, 0.0, 0.5, 0],
+	"ui_count_end": ["ui_count_end", "UI", -8.0, 5, 1, 0.5, 0.0, 0.5, 0],
 }
+
+## How far each stinger pulls the score down (dB); the rest duck 10 dB.
+const STING_DUCK := {"near_miss": 4.0, "vault": 7.0}
 
 ## Extra sounds an event brings along: [event, chance, delay s]
 const LAYERS := {
@@ -153,11 +200,15 @@ const LAYERS := {
 	"climb": [["crew_huff", 0.5, 0.1]],
 	"alarm": [["spotted", 1.0, 0.0]],
 	"code_bad": [["crew_hmm", 0.4, 0.3]],
+	"door": [["creak", 0.35, 0.06]],
+	"shove": [["stumble", 1.0, 0.1]],
+	"triumph": [["crew_cheer", 1.0, 0.9]],
+	"land_heavy": [["land_hard", 0.6, 0.0]],
 }
 
 ## The menus' generic names (game._play_ui) mapped onto the interface set.
 const UI_ALIAS := {"lever": "ui_move", "button": "ui_select", "drop": "ui_error", "unlock": "ui_confirm",
-	"rattle": "ui_locked"}
+	"rattle": "ui_buzz"}
 
 const SURFACE := {"museum": "step_wood", "bank": "step_marble", "casino": "step_carpet", "docks": "step_concrete"}
 const LOOPS := ["music/title", "music/lounge", "music/briefing", "amb/", "sfx/loop_"]
@@ -213,8 +264,8 @@ var _state_at := 0.0
 # beds and loops
 var _amb: Array = []      # two players: {"p", "name", "to"}
 var _amb_name := ""
-var _siren_far: AudioStreamPlayer
-var _siren_near: AudioStreamPlayer
+var _siren_far: AudioStreamPlayer2D
+var _siren_near: AudioStreamPlayer2D
 var _laser: AudioStreamPlayer2D
 var _servo: AudioStreamPlayer2D
 var _laser_pos := Vector2.ZERO
@@ -222,9 +273,67 @@ var _servo_pos := Vector2.ZERO
 var _theme := ""
 var _gpos := {}           # guard / echo index -> [last position, distance walked since a step]
 
+# interactive (see the header): signals, stems, filters, the world grid
+const STEMS := ["calm", "tension", "chase", "stalk", "groove", "lift"]
+const BPM := {"museum": 96.0, "bank": 104.0, "casino": 112.0, "docks": 100.0}
+var dynamic := true       # Settings > Audio > Dynamic music
+var ghosts_on := true     # Settings > Audio > Echo ghost sounds
+var sig := {"sus": 0.0, "alerted": 0, "near": 0.0, "carry": 0.0, "escape": 0.0, "left": 99.0, "police": 0.0,
+	"section": 0}
+var transitions: Array = []   # [time, playback s, distance to the nearest bar line s, from, to] (tests, logs)
+var log_transitions := false
+var fired := {}
+var _cue_t := 0.0
+var _full := false        # the parent is the real game (views, prog, ghosts): checked once
+var _live: Array = []     # positional voices started and maybe still playing (re-placed each frame)
+var _lat_t := -99.0
+var _latency := 0.0
+var _bpm_v := 104.0
+var _crew_t := 0.0
+var _headless := DisplayServer.get_name() == "headless"              # event -> times started (tests)  # --audio-log: print every section change against the beat grid
+var world: AudioWorld
+var _world_lv = null
+var _sig_t := 0.0
+var _occ_t := 0.0
+var _last_bar := -1
+var _beat_n := 0
+var _cuts := {"Music": 20000.0, "World": 20000.0, "Ambience": 20000.0}
+var _filter_db := 0.0
+var _lcell := Vector2i(-999, -999)
+var _room_amb: Array = []     # two players: {"p", "name", "db", "to"}
+var _room_name := ""
+var _room_want := ""
+var _room_db := 0.0
+var _lvent := false
+var _scan_t := 0.0
+var _laser_d := 1e9
+var _servo_d := 1e9
+var _cam_period := 240.0
+var _vw := 1152.0
+var _exit_pos := Vector2.ZERO
+var _hold: AudioStreamPlayer
+var _hold_k := -1.0
+var _pick_next := 0.0
+var _wheel_was := false
+var _wheel_pick := -2
+var _throw_at := -10.0
+var _push_was := 0.0
+var _cuffed_was := {}
+var _done_was := {}
+var _held_was := {}
+var _charges_was := {}
+var _sus_was := {}
+var _sus_peak := {}
+var _vault_done := false
+var _vault_door = null
+var _hot := false          # the police came this loop (the escape gets the triumphant win)
+var _heavy := false        # the local player carries something heavy (footsteps)
+var _sweet := 0.0          # lockpick: closeness to the sweet spot (0..1)
+
 
 func _ready() -> void:
 	game = get_parent() if get_parent() != null and "level" in get_parent() else null
+	_full = game != null and "views" in game and "prog" in game and "ghosts" in game and "loop_ticks" in game
 	_rng.seed = 7
 	_listener = AudioListener2D.new()
 	add_child(_listener)
@@ -255,8 +364,8 @@ func _ready() -> void:
 	_sting = AudioStreamPlayer.new()
 	_sting.bus = "Music"
 	add_child(_sting)
-	_siren_far = _loop_player("sfx/loop_siren_far", "World")
-	_siren_near = _loop_player("sfx/loop_siren_near", "World")
+	_siren_far = _loop_player2d("sfx/loop_siren_far", "World")
+	_siren_near = _loop_player2d("sfx/loop_siren_near", "World")
 	_laser = AudioStreamPlayer2D.new()
 	_laser.bus = "World"
 	_laser.max_distance = 1e7
@@ -269,6 +378,30 @@ func _ready() -> void:
 	_servo.stream = _load("sfx/loop_servo")[0] if not _load("sfx/loop_servo").is_empty() else null
 	_servo.volume_db = -80.0
 	add_child(_servo)
+	for i in 2:
+		var a := AudioStreamPlayer.new()
+		a.bus = "Ambience"
+		a.volume_db = -80.0
+		add_child(a)
+		_room_amb.append({"p": a, "name": "", "db": -80.0, "to": -80.0})
+	_hold = AudioStreamPlayer.new()
+	_hold.bus = "UI"
+	_hold.volume_db = -80.0
+	var hs := _load("sfx/loop_hold")
+	_hold.stream = hs[0] if not hs.is_empty() else null
+	add_child(_hold)
+	log_transitions = "--audio-log" in OS.get_cmdline_user_args() or "--audio-log" in OS.get_cmdline_args()
+
+
+func _loop_player2d(file: String, bus: String) -> AudioStreamPlayer2D:
+	var p := AudioStreamPlayer2D.new()
+	p.bus = bus
+	p.max_distance = 1e7
+	p.volume_db = -80.0
+	var s := _load(file)
+	p.stream = s[0] if not s.is_empty() else null
+	add_child(p)
+	return p
 
 
 func _loop_player(file: String, bus: String) -> AudioStreamPlayer:
@@ -344,6 +477,26 @@ func play_at(name: String, pos: Vector2, vol_db := 0.0, pitch := 1.0) -> void:
 func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 	if name == "step":
 		name = "step_metal" if _in_vent else SURFACE.get(_theme, "step_wood")
+		if _heavy:          # the loot's weight: a deeper, heavier step with a thud under it
+			pitch *= 0.93
+			vol_db += 2.0
+			_fire("step_heavy", null, 0.0, 1.0)
+	elif name == "land":
+		name = {"casino": "land_soft", "docks": "land_metal"}.get(_theme, "land_hard")
+	elif name == "win" and _hot:
+		name = "triumph"    # the escape with the police on your tail
+	elif name == "alarm":
+		_delayed.append([_t + 0.2, "crew_gasp", null, 1.0])     # the crew gasps under the bell
+	var bus_over := ""
+	if pos != null and game != null and _ghostable(name) and (name == "step_echo" or _from_ghost(pos)):
+		if not ghosts_on:
+			if name == "step_echo":
+				return
+		else:
+			bus_over = "Ghost"     # an echo did it: a faint ghost from the timeline
+			vol_db -= 3.0 if name != "step_echo" else -4.0
+			if name != "step_echo" and _rng.randf() < 0.5:
+				_fire("ghost_swell", pos, 0.0, 1.0)
 	if not EVENTS.has(name):
 		_play_synth(name, vol_db, pitch)      # the intro's synthesised sounds
 		return
@@ -351,19 +504,22 @@ func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 	if _t - float(_last.get(name, -99.0)) < float(e[5]):
 		return
 	var range_t: float = e[8]
+	if pos != null and range_t <= 0.0 and name.begins_with("crew_"):
+		range_t = 24.0      # a teammate's voice: placed where they stand
 	if pos != null and range_t > 0.0 and _lhas and (pos as Vector2).distance_to(_lpos) / 32.0 > range_t:
 		return     # out of earshot
 	var ss := streams_of(name)
 	if ss.is_empty():
 		return
 	_last[name] = _t
+	fired[name] = int(fired.get(name, 0)) + 1
 	var db: float = e[2] + vol_db + _rng.randf_range(-e[7], e[7])
 	var pit: float = pitch * (1.0 + _rng.randf_range(-e[6], e[6]))
 	var st: AudioStream = ss[_rng.randi() % ss.size()]
 	if e[1] == "Sting":
-		_play_sting(st, db)
+		_play_sting(st, db, float(STING_DUCK.get(name, 10.0)))
 	elif pos != null and range_t > 0.0:
-		_voice(name, e, st, db, pit, pos)
+		_voice(name, e, st, db, pit, pos, range_t, bus_over)
 	else:
 		_voice_flat(name, e, st, db, pit)
 	for l in LAYERS.get(name, []):
@@ -398,23 +554,28 @@ func _steal(list: Array, ev: String, pr: int, cap: int):
 	return best
 
 
-func _voice(ev: String, e: Array, st: AudioStream, db: float, pitch: float, pos: Vector2) -> void:
+func _voice(ev: String, e: Array, st: AudioStream, db: float, pitch: float, pos: Vector2, range_t := -1.0,
+		bus := "") -> void:
 	var v = _steal(_pool, ev, e[3], e[4])
 	if v == null:
 		return
 	var p: AudioStreamPlayer2D = v["p"]
 	p.stop()
 	p.stream = st
-	p.bus = e[1]
+	v["bus"] = bus if bus != "" else String(e[1])
+	v["occ"] = _occlusion(pos) if v["bus"] in ["World", "Voice"] else 0
+	p.bus = _occ_bus(v)
 	p.pitch_scale = clampf(pitch, 0.25, 4.0)
 	v["ev"] = ev
 	v["pr"] = e[3]
 	v["t"] = _t
 	v["pos"] = pos
 	v["db"] = db
-	v["range"] = e[8]
+	v["range"] = range_t if range_t > 0.0 else float(e[8])
 	_place(v)
 	p.play()
+	if not _live.has(v):
+		_live.append(v)
 
 
 func _voice_flat(ev: String, e: Array, st: AudioStream, db: float, pitch: float) -> void:
@@ -442,18 +603,17 @@ func _place(v: Dictionary) -> void:
 	var pan := 0.0
 	if d > 1.0 and _lhas:
 		pan = clampf(rel.dot(_lright) / maxf(d, 40.0), -1.0, 1.0) * 0.8
-	var w := get_viewport().get_visible_rect().size.x if is_inside_tree() else 1152.0
-	p.global_position = _listener.global_position + Vector2(pan * w * 0.5, 0.0)
+	p.global_position = _listener.global_position + Vector2(pan * _vw * 0.5, 0.0)
 	var g := float(_rolloff(d / 32.0, float(v.get("range", 16.0)))) if _lhas else 0.0
-	p.volume_db = float(v["db"]) + g + 3.0     # +3: the 2D pan law puts a centred voice at -6 dB a side
+	p.volume_db = float(v["db"]) + g + 3.0 - 4.0 * float(v.get("occ", 0))     # +3: the 2D pan law; -4 dB a wall
 
 
-func _play_sting(st: AudioStream, db: float) -> void:
+func _play_sting(st: AudioStream, db: float, depth := 10.0) -> void:
 	_sting.stop()
 	_sting.stream = st
 	_sting.volume_db = db
 	_sting.play()
-	_duck(10.0, st.get_length() * 0.8 if st.get_length() > 0.0 else 2.0)
+	_duck(depth, st.get_length() * 0.8 if st.get_length() > 0.0 else 2.0)
 
 
 ## Pulls the score down by `depth` dB for `sec` seconds (stingers, alarms).
@@ -501,17 +661,42 @@ func toggle_mute() -> void:
 
 # ---------------------------------------------------------------- every frame
 
+var perf_us := 0          # time spent in _process (tests / --audio-log)
+var perf_n := 0
+var _perf_print := 0.0
+
+
 func _process(delta: float) -> void:
+	var t_us := Time.get_ticks_usec()
+	_director_frame(delta)
+	perf_us += Time.get_ticks_usec() - t_us
+	perf_n += 1
+	if log_transitions and _t - _perf_print >= 10.0:
+		_perf_print = _t
+		print("[audio] director: %.1f us / frame over %d frames, %d voices playing" % [float(perf_us) / maxf(1.0, perf_n),
+			perf_n, _pool.filter(func(v): return v["p"].playing).size()])
+		perf_us = 0
+		perf_n = 0
+
+
+func _director_frame(delta: float) -> void:
 	_t += delta
-	var due := _delayed.filter(func(d): return d[0] <= _t)
-	if not due.is_empty():
-		_delayed = _delayed.filter(func(d): return d[0] > _t)
-		for d in due:
-			_fire(d[1], d[2], 0.0, d[3])
+	if not _delayed.is_empty():
+		var due := _delayed.filter(func(d): return d[0] <= _t)
+		if not due.is_empty():
+			_delayed = _delayed.filter(func(d): return d[0] > _t)
+			for d in due:
+				_fire(d[1], d[2], 0.0, d[3])
+	if is_inside_tree() and Engine.get_process_frames() % 30 == 0:
+		_vw = get_viewport().get_visible_rect().size.x
 	_update_listener()
-	for v in _pool:
-		if v["p"].playing and v["pos"] != null:
-			_place(v)
+	if not _live.is_empty():
+		var keep: Array = []
+		for v in _live:
+			if v["p"].playing:
+				_place(v)
+				keep.append(v)
+		_live = keep
 	if game == null or muted:
 		return
 	var st: int = game.state
@@ -519,15 +704,27 @@ func _process(delta: float) -> void:
 		_on_state(_prev_state, st)
 		_prev_state = st
 		_state_at = _t
+	if game.level != null and game.level != _world_lv:
+		_world_lv = game.level
+		world = AudioWorld.new(game.level)
+		_lcell = Vector2i(-999, -999)
+		_vault_door = null
+	_signals_tick(st)
 	_update_music(delta, st)
 	_update_beds(delta, st)
+	_update_filters(delta, st)
+	_update_occlusion()
 	if st == S_PLAYING:
 		_update_steps()
+		_update_interact(delta)
+	elif _hold.playing:
+		_hold.stop()
+		_hold_k = -1.0
 
 
 func _update_listener() -> void:
 	_lhas = false
-	if game == null or not ("views" in game):
+	if game == null or not _full:
 		return
 	for v in game.views:
 		if v.active and v.actor != null and is_instance_valid(v.actor):
@@ -548,6 +745,20 @@ func _on_state(from: int, to: int) -> void:
 	if to in [S_FAILED, S_OUT] and from == S_PLAYING:
 		_delayed.append([_t + (1.2 if to == S_FAILED else 0.2), "fail", null, 1.0])     # after the spotted sting
 	_gpos.clear()
+	if to == S_PLAYING or to == S_BRIEFING:      # a new loop: nothing heard yet
+		_hot = false
+		_vault_done = false
+		_cuffed_was.clear()
+		_done_was.clear()
+		_held_was.clear()
+		_charges_was.clear()
+		_sus_was.clear()
+		_sus_peak.clear()
+		_section_reset()
+		sig = {"sus": 0.0, "alerted": 0, "near": 0.0, "carry": 0.0, "escape": 0.0, "left": 99.0, "police": 0.0, "section": 0}
+		_tension_until = 0.0
+	if to == S_PLAYING and from == S_BRIEFING and _gadgets_left() > 0:
+		_delayed.append([_t + 0.9, "gadget_ready", null, 1.0])
 
 
 # ---------------------------------------------------------------- score
@@ -555,7 +766,7 @@ func _on_state(from: int, to: int) -> void:
 func _want_cue(st: int) -> String:
 	if not _music_on or game.intro != null:
 		return ""
-	var prog = game.prog if "prog" in game else null
+	var prog = game.prog if _full else null
 	if prog != null and prog.hideout != null and prog.hideout.visible:
 		return "lounge"
 	match st:
@@ -575,12 +786,17 @@ func _cue_stream(cue: String) -> AudioStream:
 	if cue.begins_with("heist_"):
 		var th := cue.substr(6)
 		var sync := AudioStreamSynchronized.new()
-		sync.stream_count = 3
-		for i in 3:
-			var s := _load("music/%s_%s" % [th, ["calm", "tension", "chase"][i]])
+		var got: Array = []
+		for i in STEMS.size():
+			var s := _load("music/%s_%s" % [th, STEMS[i]])
 			if s.is_empty():
-				return null
-			sync.set_sync_stream(i, s[0])
+				if i < 3:
+					return null
+				break
+			got.append(s[0])
+		sync.stream_count = got.size()
+		for i in got.size():
+			sync.set_sync_stream(i, got[i])
 			sync.set_sync_stream_volume(i, 0.0 if i == 0 else -80.0)
 		return sync
 	var s := _load("music/" + cue)
@@ -598,7 +814,7 @@ func _update_music(delta: float, st: int) -> void:
 		for s in _slots:
 			if s["cue"] != "":
 				s["to"] = -80.0
-				s["rate"] = 60.0 if st == S_REWIND else 40.0     # dB per second
+				s["rate"] = 45.0 if st == S_REWIND else 40.0     # dB per second
 		if want != "":
 			var free = _slots[0] if _slots[0]["to"] <= -80.0 and (_slots[0]["cue"] == "" or _slots[0]["db"] < _slots[1]["db"]) else _slots[1]
 			var stream := _cue_stream(want)
@@ -609,20 +825,29 @@ func _update_music(delta: float, st: int) -> void:
 				free["to"] = CUE_DB.get(want, -5.0)
 				free["rate"] = 30.0
 				free["cue"] = want
+				free["p"].pitch_scale = 1.0
 				free["p"].play()
-				_layers = [1.0, 0.0, 0.0]
-				_layer_to = [1.0, 0.0, 0.0]
-				_intensity = 0
-				_pending = -1
+				_cue_t = _t
+				_bpm_v = float(BPM.get(want.substr(6), 104.0)) if want.begins_with("heist_") else 104.0
+				_section_reset()
 	# ducking
 	var duck_to := -_duck_depth if _t < _duck_until else 0.0
 	if _siren_near.playing:
 		duck_to = minf(duck_to, -3.0)
 	_duck_db = move_toward(_duck_db, duck_to, delta * (40.0 if duck_to < _duck_db else 6.0))
+	# the rewind: the tape slows under the music (pitch dips as it fades)
+	var dip := 1.0
+	if st == S_REWIND:
+		var k := clampf((_t - _state_at) / 1.1, 0.0, 1.0)
+		dip = lerpf(1.0, 0.42, k * k)
 	for s in _slots:
 		s["db"] = move_toward(s["db"], s["to"], delta * s["rate"])
 		var p: AudioStreamPlayer = s["p"]
-		p.volume_db = s["db"] + _duck_db
+		var vol: float = s["db"] + _duck_db + _filter_db
+		if p.volume_db != vol:
+			p.volume_db = vol
+		if p.playing and (st == S_REWIND or p.pitch_scale != 1.0) and s["to"] <= -80.0:
+			p.pitch_scale = dip
 		if s["to"] <= -80.0 and s["db"] <= -79.0 and p.playing:
 			p.stop()
 			s["cue"] = ""
@@ -630,29 +855,118 @@ func _update_music(delta: float, st: int) -> void:
 			_update_layers(delta, p)
 
 
+var _set_layers := [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0]
+
+
+func _section_reset() -> void:
+	_set_layers = [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0]
+	_layers = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	_layer_to = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	_intensity = 0
+	_pending = -1
+	_last_bar = -1
+	_last_beat = -1
+
+
+## Where the music is, in seconds into the cue: the mixer's position plus the time since its last
+## mix, less the output latency (Godot's recipe for syncing to audio). Headless (the dummy driver
+## barely advances) a free-running clock from the cue's start stands in.
+func _music_pos(p: AudioStreamPlayer) -> float:
+	if _headless:
+		var ln := p.stream.get_length() if p.stream != null else 0.0
+		return fmod(_t - _cue_t, ln) if ln > 0.0 else _t - _cue_t
+	if _t - _lat_t > 2.0:
+		_lat_t = _t
+		_latency = AudioServer.get_output_latency()
+	return maxf(0.0, p.get_playback_position() + AudioServer.get_time_since_last_mix() - _latency)
+
+
+
+
+## (--audio-log) true once when an extra stem starts to rise on this beat.
+func want_stem_up(i: int, _b: int) -> bool:
+	var up: bool = float(_layer_to[i]) < 0.05 and _stem_target(i) > 0.05
+	return up
+
+
+func _stem_target(i: int) -> float:
+	if not dynamic:
+		return 0.0
+	match i:
+		3: return float(sig["near"]) if _intensity < 2 else 0.0
+		4: return float(sig["carry"])
+		5: return float(sig["escape"])
+	return 0.0
+
+
+func _bpm() -> float:
+	return _bpm_v
+
+
+## Horizontal moves (calm / tension / chase) wait for the next bar line (a chase can't wait: it
+## goes on the next beat, under the spotted sting); the stems enter on the beat and follow the
+## signals continuously. The last 10 s tick on the beat.
 func _update_layers(delta: float, p: AudioStreamPlayer) -> void:
-	var want := _heat()
+	var want: int = sig["section"] if dynamic else _heat()
 	if want != _intensity and want != _pending:
 		_pending = want
 		_pending_at = _t
-	var bpm := 104.0
-	if _cue.begins_with("heist_"):
-		bpm = {"museum": 96.0, "bank": 104.0, "casino": 112.0, "docks": 100.0}.get(_cue.substr(6), 104.0)
-	var beat := 60.0 / bpm
-	var b := int(p.get_playback_position() / beat)
-	# on the beat (or at once, if the playback position isn't moving)
-	if _pending >= 0 and (b != _last_beat or _t - _pending_at > beat * 1.5):
+	var beat := 60.0 / _bpm()
+	var pos := _music_pos(p)
+	var b := int(pos / beat)
+	var br := int(pos / (beat * 4.0))
+	var on_beat := b != _last_beat
+	var on_bar := br != _last_bar
+	if _pending >= 0 and (on_bar or (_pending == 2 and on_beat) or _t - _pending_at > beat * 6.0):
+		var bar_s := beat * 4.0
+		var off := fmod(pos, bar_s)
+		transitions.append([_t, pos, minf(off, bar_s - off), _intensity, _pending, fmod(pos, beat)])
+		if transitions.size() > 64:
+			transitions.pop_front()
+		if log_transitions:
+			print("[audio] section %d -> %d at %.3f s (music %.3f s, beat %d, bar %d, %.0f ms after the beat)" % [
+				_intensity, _pending, _t, pos, b, br, fmod(pos, beat) * 1000.0])
 		_intensity = _pending
 		_pending = -1
-		_layer_to = [[1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.8, 1.0, 1.0]][_intensity]
-	_last_beat = b
+	_last_bar = br
+	if on_beat:
+		if log_transitions:
+			for i in range(3, 6):
+				if want_stem_up(i, b):
+					print("[audio] stem %s enters on beat %d (music %.3f s, %.0f ms after the beat)" % [STEMS[i], b, pos,
+						fmod(pos, beat) * 1000.0])
+		_last_beat = b
+		_beat_n += 1
+		if dynamic and game.state == S_PLAYING and float(sig["left"]) <= 10.0 and float(sig["left"]) > 0.0:
+			var urgent := float(sig["left"]) <= 3.0
+			play("clock_tick" if b % 2 == 0 else "clock_tock", 4.0 if urgent else 0.0, 1.0 if not urgent else 1.06)
+			if log_transitions:
+				print("[audio] clock at music %.3f s (beat %d, %.0f ms after the beat)" % [pos, b, fmod(pos, beat) * 1000.0])
+	var base: Array = [[1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.8, 1.0, 1.0]][_intensity]
+	var want_l := [base[0], base[1], base[2], 0.0, 0.0, 0.0]
+	if dynamic:
+		var near: float = sig["near"] if _intensity < 2 else 0.0
+		want_l[0] = base[0] * (1.0 - 0.6 * near)                      # sneaking: the band drops to the drums
+		want_l[1] = maxf(base[1], float(sig["sus"]) * 0.7)
+		if float(sig["left"]) <= 10.0:
+			want_l[1] = maxf(want_l[1], 0.6)
+		want_l[2] = base[2] * (0.8 + 0.2 * float(sig["police"]))
+		want_l[3] = near
+		want_l[4] = float(sig["carry"]) * (0.75 if _intensity == 2 else 1.0)
+		want_l[5] = float(sig["escape"])
+	for i in 6:
+		if on_beat or want_l[i] < _layer_to[i]:
+			_layer_to[i] = want_l[i]
 	var s := p.stream as AudioStreamSynchronized
 	if s == null:
 		return
-	for i in 3:
+	for i in mini(6, s.stream_count):
+		if _layers[i] == _layer_to[i] and _set_layers[i] == _layers[i]:
+			continue
 		var up: bool = _layer_to[i] > _layers[i]
-		var rate := 1.0 / (beat * (1.0 if up else 8.0))           # in over a beat, out over two bars
+		var rate := 1.0 / (beat * (1.0 if up else (8.0 if i < 3 else 4.0)))   # in over a beat, out over 2 bars (stems 1)
 		_layers[i] = move_toward(_layers[i], _layer_to[i], delta * rate)
+		_set_layers[i] = _layers[i]
 		s.set_sync_stream_volume(i, linear_to_db(maxf(_layers[i], 0.0001)))
 
 
@@ -672,16 +986,351 @@ func _heat() -> int:
 	return 1 if _t < _tension_until else 0
 
 
+## The game signals the score follows, read at 10 Hz (presentation only).
+func _signals_tick(st: int) -> void:
+	if _t - _sig_t < 0.1:
+		return
+	_sig_t = _t
+	var gs = GameSettings._inst
+	if gs != null and is_instance_valid(gs) and not gs.values.is_empty() and gs.values.has("dyn_music"):
+		dynamic = gs.get_b("dyn_music")
+		ghosts_on = gs.get_b("echo_ghosts")
+	var lv = game.level
+	if lv == null or st != S_PLAYING:
+		return
+	var a = _local_actor()
+	var sus := 0.0
+	var alerted := 0
+	var near_d := 99.0
+	for gi in lv.guards.size():
+		var g: Dictionary = lv.guards[gi]
+		var gs_v := float(g.get("sus", 0.0))
+		sus = maxf(sus, gs_v)
+		var stt := int(g["state"])
+		if stt in [1, 2, 6]:
+			alerted += 1
+		if _lhas:
+			var d: float = (g["pos"] as Vector2).distance_to(_lpos) / 32.0
+			if d < near_d and d < 9.0 and (world == null or world.walls(Level.cell_of(g["pos"]), Level.cell_of(_lpos)) <= 1):
+				near_d = d
+		_near_miss_track("g%d" % gi, gs_v, stt in [1, 2, 6] or not _lhas or (g["pos"] as Vector2).distance_to(_lpos) > 12.0 * 32.0)
+	for ci in lv.cams.size():
+		var cs := float(lv.cams[ci].get("sus", 0.0))
+		sus = maxf(sus, cs)
+		_near_miss_track("c%d" % ci, cs, not _lhas or (lv.cams[ci]["pos"] as Vector2).distance_to(_lpos) > 12.0 * 32.0)
+	if alerted > 0 or sus > 0.5:
+		_tension_until = _t + 5.0
+	for l in game.lives:
+		if l.cuffed:
+			_tension_until = _t + 5.0
+	var police := 0.0
+	if lv.police_ticks >= 0:
+		police = clampf(1.0 - float(lv.police_ticks) / maxf(1.0, lv.police_seconds() * 60.0), 0.0, 1.0)
+		_hot = true
+	var carry := 0.0
+	var escape := 0.0
+	_heavy = false
+	if a != null and a.held != null:
+		var kind := String(a.held.get("kind", ""))
+		var info: Dictionary = Level.ITEMS.get(kind, {})
+		_heavy = float(info.get("weight", 1.0)) < 0.8
+		if bool(info.get("valuable", false)):
+			carry = 1.0
+			var ex := 99.0
+			for c in lv.exit_cells:
+				ex = minf(ex, Level.center(c).distance_to(a.position) / 32.0)
+			if lv.police_ticks >= 0 or ex < 10.0:
+				escape = 1.0 if ex < 10.0 else 0.7
+	sig["sus"] = sus
+	sig["alerted"] = alerted
+	sig["near"] = clampf((7.0 - near_d) / 4.0, 0.0, 1.0)
+	sig["carry"] = carry
+	sig["escape"] = escape
+	sig["left"] = float(game.loop_ticks - game.tick) / 60.0 if _full else 99.0
+	sig["police"] = police
+	sig["section"] = 2 if (lv.police_ticks >= 0 or lv.alarm) else (1 if _t < _tension_until else 0)
+	_vault_watch(lv)
+
+
+## A guard (or camera) half-saw you and it faded away: a held-breath sting.
+func _near_miss_track(key: String, v: float, skip: bool) -> void:
+	var was := float(_sus_was.get(key, 0.0))
+	if v > 0.0:
+		_sus_peak[key] = maxf(float(_sus_peak.get(key, 0.0)), v)
+	elif was > 0.0 and was <= 0.15 and float(_sus_peak.get(key, 0.0)) >= 0.2 and not skip \
+			and int(sig["section"]) < 2:
+		play("near_miss")
+		_sus_peak[key] = 0.0
+	if v <= 0.0 and was <= 0.0:
+		_sus_peak[key] = 0.0
+	_sus_was[key] = v
+
+
+## The vault gives: its door opens, its wheel turns home, or the money bag is lifted.
+func _vault_watch(lv) -> void:
+	if _vault_done:
+		return
+	if _vault_door == null:
+		_vault_door = {}
+		var gen: Dictionary = lv.def.get("gen", {})
+		if gen.has("vault_door"):
+			for dr in lv.doors:
+				if dr["cell"] == gen["vault_door"]:
+					_vault_door = dr
+	var hit := false
+	if not (_vault_door as Dictionary).is_empty() and bool(_vault_door.get("open", false)):
+		hit = true
+	for wh in lv.wheels:
+		hit = hit or bool(wh["done"])
+	for it in lv.items:
+		if it["kind"] == "loot" and it["carrier"] != null:
+			hit = true
+	if hit:
+		_vault_done = true
+		if int(sig["section"]) < 2:
+			play("vault")
+
+
+func _local_actor():
+	if game == null or not _full:
+		return null
+	for v in game.views:
+		if v.active and v.actor != null and is_instance_valid(v.actor):
+			return v.actor
+	return null
+
+
+func _local_view():
+	for v in game.views:
+		if v.active and v.actor != null and is_instance_valid(v.actor):
+			return v
+	return null
+
+
+## Sounds the crew makes (not the guards, the alarm or a gadget's target) can be an echo's.
+func _ghostable(name: String) -> bool:
+	if name in ["ghost_swell", "step_guard", "alarm", "siren", "snore", "goo", "chirp", "power_on", "power_off"]:
+		return false
+	return not EVENTS.has(name) or EVENTS[name][1] != "Voice" or name.begins_with("crew_")
+
+
+## A sound from where an echo stands (and no live player): the echoes' timeline.
+func _from_ghost(pos: Vector2) -> bool:
+	if game == null or not _full or game.ghosts.is_empty():
+		return false
+	var dg := 1e12
+	for a in game.ghosts:
+		dg = minf(dg, a.position.distance_squared_to(pos))
+	if dg > 40.0 * 40.0:
+		return false
+	for a in game.lives:
+		if a.position.distance_squared_to(pos) <= dg + 1.0:
+			return false
+	return true
+
+
+# ---------------------------------------------------------------- occlusion, filters
+
+func _occlusion(pos: Vector2) -> int:
+	if world == null or not _lhas:
+		return 0
+	return world.walls(Level.cell_of(pos), Level.cell_of(_lpos))
+
+
+func _occ_bus(v: Dictionary) -> String:
+	var occ := int(v.get("occ", 0))
+	if occ <= 0 or not (v["bus"] in ["World", "Voice"]):
+		return v["bus"]
+	return "Occ2" if occ >= 2 else "Occ1"
+
+
+## 10 Hz: walls between each playing positional voice and the listener (cached grid lines).
+func _update_occlusion() -> void:
+	if _t - _occ_t < 0.1:
+		return
+	_occ_t = _t
+	for v in _pool:
+		if v["p"].playing and v["pos"] != null and v.has("bus") and v["bus"] in ["World", "Voice"]:
+			var o := _occlusion(v["pos"])
+			if o != int(v.get("occ", 0)):
+				v["occ"] = o
+				v["p"].bus = _occ_bus(v)
+
+
+## Low-pass sweeps: crawling in a vent, the tablet up, the pause menu over a heist.
+func _update_filters(delta: float, st: int) -> void:
+	var heist := game.level != null and st in [S_BRIEFING, S_PLAYING, S_REWIND, S_FAILED, S_WON, S_OUT]
+	var menu: bool = game.pause_open or game.settings_open
+	if not menu and not (st == S_PLAYING and (game.tablet_up or _in_vent)) and _filter_db == 0.0 \
+			and _cuts["Music"] >= 20000.0 and _cuts["World"] >= 20000.0 and _cuts["Ambience"] >= 20000.0:
+		return       # wide open: nothing to sweep
+	var want := {"Music": 20000.0, "World": 20000.0, "Ambience": 20000.0}
+	var db_to := 0.0
+	if heist and menu:
+		want = {"Music": 650.0, "World": 900.0, "Ambience": 900.0}
+		db_to = -7.0
+	elif st == S_PLAYING and game.tablet_up:
+		want["Music"] = 1500.0
+		want["Ambience"] = 2500.0
+	elif st == S_PLAYING and _in_vent:
+		want["Music"] = 2000.0
+	for b in want:
+		var cur := log(float(_cuts[b]))
+		var to := log(float(want[b]))
+		cur = move_toward(cur, to, delta * 5.0)        # about half a second for the full sweep
+		_cuts[b] = exp(cur) if absf(cur - log(20000.0)) > 0.001 else 20000.0
+		AudioBuses.set_cutoff(b, float(_cuts[b]) if float(_cuts[b]) < 19000.0 else 20000.0)
+	_filter_db = move_toward(_filter_db, db_to, delta * 20.0)
+
+
+# ---------------------------------------------------------------- interaction feedback
+
+func _gadgets_left() -> int:
+	var a = _local_actor()
+	if a == null or game.level == null or game.level.gear == null:
+		return 0
+	var n := 0
+	for k in 3:
+		n += maxi(0, game.level.gear.left(a, k))
+	return n
+
+
+## Every frame while playing: the local player's hands and the crew around them.
+func _update_interact(delta: float) -> void:
+	var lv = game.level
+	var a = _local_actor()
+	if lv == null or a == null:
+		return
+	# hold-to-use: a tone that rises with the hold, resolves when done, lets go when cancelled
+	var k := -1.0
+	if lv.dev != null and a.use_held:
+		k = lv.dev.hold_progress(a)
+	if k < 0.0 and a.use_held:
+		for wh in lv.wheels:
+			if int(wh["holders"]) > 0 and not bool(wh["done"]) and a.position.distance_to(Level.center(wh["cell"])) < 48.0:
+				k = float(wh["progress"]) / maxf(1.0, float(wh["total"]))
+	if k >= 0.0 and _hold.stream != null:
+		if not _hold.playing:
+			_hold.play()
+			_hold.volume_db = -30.0
+		_hold.pitch_scale = 0.75 + 0.8 * k
+		_hold.volume_db = move_toward(_hold.volume_db, -15.0 + 5.0 * k, delta * 60.0)
+	elif _hold_k >= 0.0:
+		_hold.stop()
+		play("hold_done" if _hold_k >= 0.85 else "hold_cancel")
+	_hold_k = k
+	# lockpick: tension clicks, quicker near the sweet spot (unless cracking blind with no mic)
+	var lp = game.lockpick
+	if lp != null and not lp.done:
+		var prox := clampf(1.0 - absf(lp.needle - lp.zone) / 0.5, 0.0, 1.0)
+		var hear: bool = (not lp.blind) or lp.mic
+		_sweet = prox if hear else 0.3
+		if _t >= _pick_next:
+			play("pick_tick", -2.0 + 4.0 * _sweet, 0.9 + 0.35 * _sweet)
+			_pick_next = _t + lerpf(0.24, 0.05, _sweet * _sweet)
+	# ping wheel: opens with a swish, ticks as the pick moves
+	if game.ping_wheel and not _wheel_was:
+		play("wheel_open")
+		_wheel_pick = -2
+	if game.ping_wheel:
+		var pk: int = game.ping_choice()
+		if pk != _wheel_pick and _wheel_pick != -2:
+			play("wheel_tick", 0.0, [0.9, 1.0, 1.12, 1.25][clampi(pk + 1, 0, 3)])
+		_wheel_pick = pk
+	_wheel_was = game.ping_wheel
+	# throw: wind-up and release from the local hands (the landing comes from the sim)
+	var v = _local_view()
+	if v != null and v.throw_at > _throw_at + 0.05:
+		if _throw_at > -9.0 or Gfx.now() - v.throw_at < 0.3:
+			play("windup")
+			_delayed.append([_t + 0.09, "whoosh", null, 1.0])
+		_throw_at = v.throw_at
+	# shoved: a stumble on the local player
+	var push := (a.push as Vector2).length()
+	if push > 3.0 and _push_was <= 3.0:
+		play("stumble", 0.0, 1.0)
+	_push_was = push
+	# the crew (20 Hz): freed from cuffs, "ready" (I'm done), the money bag lifted (high five)
+	if _t - _crew_t < 0.05:
+		return
+	_crew_t = _t
+	for i in game.lives.size():
+		var l = game.lives[i]
+		var seat := String(l.player)
+		var pitch: float = SEAT_PITCH.get(seat, 1.0)
+		var pos = null if l == a else l.position
+		if bool(_cuffed_was.get(i, false)) and not l.cuffed:
+			_fire_crew("crew_phew", pos, pitch)
+		_cuffed_was[i] = l.cuffed
+		var dn: bool = game.done[i] if i < game.done.size() else false
+		if dn and not bool(_done_was.get(i, false)):
+			_fire_crew("crew_ready", pos, pitch)
+		_done_was[i] = dn
+		var hk := String(l.held["kind"]) if l.held != null else ""
+		if hk == "loot" and String(_held_was.get(i, "")) != "loot":
+			_fire_crew("crew_high5", pos, pitch)
+		_held_was[i] = hk
+	# gadgets: a charge spent (another armed) or the last one gone
+	if lv.gear != null:
+		for s in 3:
+			var n: int = lv.gear.left(a, s)
+			var was := int(_charges_was.get(s, n))
+			if n < was:
+				if n > 0:
+					play("gadget_charge")
+					_delayed.append([_t + 0.6, "gadget_ready", null, 1.0])
+				else:
+					_delayed.append([_t + 0.35, "gadget_empty", null, 1.0])
+			_charges_was[s] = n
+
+
+func _fire_crew(ev: String, pos, pitch: float) -> void:
+	if pos == null:
+		play(ev, 0.0, pitch)
+	else:
+		play_at(ev, pos, 0.0, pitch)
+
+
 # ---------------------------------------------------------------- beds, sirens, hums
 
 func _update_beds(delta: float, st: int) -> void:
 	var heist := game.level != null and st in [S_BRIEFING, S_PLAYING, S_REWIND, S_FAILED, S_WON, S_OUT]
 	var want := ""
-	var prog = game.prog if "prog" in game else null
+	var prog = game.prog if _full else null
 	if prog != null and prog.hideout != null and prog.hideout.visible:
 		want = "amb/amb_hideout"
 	elif heist and game.intro == null:
 		want = "amb/amb_vent" if _in_vent and st == S_PLAYING else "amb/amb_" + (_theme if _theme in THEMES else "bank")
+	# the room around the listener (cached per cell): reverb size, room bed, the way out
+	if heist and _lhas and world != null and st == S_PLAYING:
+		var c := Level.cell_of(_lpos)
+		if c != _lcell or _in_vent != _lvent:
+			_lcell = c
+			_lvent = _in_vent
+			var best := 1e9
+			for e in game.level.exit_cells:
+				var d: float = Level.center(e).distance_squared_to(_lpos)
+				if d < best:
+					best = d
+					_exit_pos = Level.center(e)
+			var open := world.openness(c)
+			_room_want = ""
+			_room_db = 0.0
+			if not _in_vent:
+				AudioBuses.set_room(_theme, open)
+				match world.room(c):
+					"vault":
+						_room_want = "amb/amb_room_vault"
+					"office":
+						_room_want = "amb/amb_room_office"
+					"hall":
+						_room_want = {"museum": "amb/amb_room_hush", "casino": "amb/amb_room_crowd"}.get(_theme, "")
+				if _room_want.ends_with("crowd"):
+					_room_db = lerpf(-9.0, 1.0, open)     # the gaming floor swells as you walk onto it
+	elif st != S_PLAYING:
+		_room_want = ""
+		_lcell = Vector2i(-999, -999)
+	_update_room_bed(delta, _room_want, _room_db)
 	if want != _amb_name:
 		_amb_name = want
 		AudioBuses.set_room("vent" if want.ends_with("vent") else (_theme if heist else "menu"))
@@ -714,35 +1363,64 @@ func _update_beds(delta: float, st: int) -> void:
 		near_db = -80.0 if k < 0.6 else lerpf(-30.0, -6.0, (k - 0.6) / 0.4)
 	elif st == S_FAILED and lv != null and lv.police_ticks == 0 and _t - _state_at < 4.0:
 		near_db = -6.0
-	_set_loop(_siren_far, far_db, delta)
-	_set_loop(_siren_near, near_db, delta)
+	if lv != null and not _lhas and _exit_pos == Vector2.ZERO and not lv.exit_cells.is_empty():
+		_exit_pos = Level.center(lv.exit_cells[0])
+	_set_loop2d(_siren_far, _exit_pos, far_db, delta)       # from outside, through the way out
+	_set_loop2d(_siren_near, _exit_pos, near_db, delta)
 	# laser hum and camera servos: the nearest of each, positional
 	var laser_db := -80.0
 	var servo_db := -80.0
 	if lv != null and st == S_PLAYING and _lhas:
-		var best := 5.0 * 32.0
-		for lz in lv.lasers:
-			if lz["active"]:
-				var c: Vector2 = Level.center(lz["cell"])
-				var d := c.distance_to(_lpos)
-				if d < best:
-					best = d
-					_laser_pos = c
-		if best < 5.0 * 32.0:
-			laser_db = -12.0 + _rolloff(best / 32.0, 5.0)
-		best = 7.0 * 32.0
-		var cam_period := 240.0
-		for cm in lv.cams:
-			var d: float = (cm["pos"] as Vector2).distance_to(_lpos)
-			if d < best:
-				best = d
-				_servo_pos = cm["pos"]
-				cam_period = float(cm.get("period", 240.0))
-		if best < 7.0 * 32.0:
-			var sweep := absf(sin(TAU * float(game.tick) / maxf(cam_period, 1.0)))     # slows at the ends
-			servo_db = -16.0 + _rolloff(best / 32.0, 7.0) + linear_to_db(maxf(0.25 + 0.75 * sweep, 0.01))
+		if _t - _scan_t >= 0.1:       # the nearest laser and camera: 10 Hz
+			_scan_t = _t
+			_laser_d = 1e9
+			for lz in lv.lasers:
+				if lz["active"]:
+					var c: Vector2 = Level.center(lz["cell"])
+					var d := c.distance_to(_lpos)
+					if d < _laser_d:
+						_laser_d = d
+						_laser_pos = c
+			_servo_d = 1e9
+			for cm in lv.cams:
+				var d: float = (cm["pos"] as Vector2).distance_to(_lpos)
+				if d < _servo_d:
+					_servo_d = d
+					_servo_pos = cm["pos"]
+					_cam_period = float(cm.get("period", 240.0))
+		if _laser_d < 5.0 * 32.0:
+			laser_db = -12.0 + _rolloff(_laser_d / 32.0, 5.0)
+		if _servo_d < 7.0 * 32.0:
+			var sweep := absf(sin(TAU * float(game.tick) / maxf(_cam_period, 1.0)))     # slows at the ends
+			servo_db = -16.0 + _rolloff(_servo_d / 32.0, 7.0) + linear_to_db(maxf(0.25 + 0.75 * sweep, 0.01))
 	_set_loop2d(_laser, _laser_pos, laser_db, delta)
 	_set_loop2d(_servo, _servo_pos, servo_db, delta)
+
+
+## A second bed for the room you stand in (vault hum, office air, gallery hush, casino crowd).
+func _update_room_bed(delta: float, want: String, db: float) -> void:
+	if want != _room_name:
+		_room_name = want
+		for a in _room_amb:
+			if a["name"] != "":
+				a["to"] = -80.0
+		if want != "":
+			var free = _room_amb[0] if _room_amb[0]["to"] <= -80.0 else _room_amb[1]
+			var s := _load(want)
+			if not s.is_empty():
+				if free["name"] != want:
+					free["p"].stream = s[0]
+					free["p"].play()
+					free["db"] = -40.0
+				free["name"] = want
+	for a in _room_amb:
+		if a["name"] == want and want != "":
+			a["to"] = db - 2.0
+		a["db"] = move_toward(a["db"], a["to"], delta * 15.0)
+		a["p"].volume_db = a["db"]
+		if a["to"] <= -80.0 and a["db"] <= -79.0 and a["p"].playing:
+			a["p"].stop()
+			a["name"] = ""
 
 
 func _set_loop(p: AudioStreamPlayer, db: float, delta: float) -> void:
@@ -757,12 +1435,11 @@ func _set_loop(p: AudioStreamPlayer, db: float, delta: float) -> void:
 
 
 func _set_loop2d(p: AudioStreamPlayer2D, pos: Vector2, db: float, delta: float) -> void:
-	if p.stream == null:
+	if p.stream == null or (db <= -79.0 and not p.playing):
 		return
 	var rel := pos - _lpos
 	var pan := clampf(rel.dot(_lright) / maxf(rel.length(), 40.0), -1.0, 1.0) * 0.8
-	var w := get_viewport().get_visible_rect().size.x
-	p.global_position = _listener.global_position + Vector2(pan * w * 0.5, 0.0)
+	p.global_position = _listener.global_position + Vector2(pan * _vw * 0.5, 0.0)
 	p.volume_db = move_toward(p.volume_db, db, delta * 30.0)
 	if db > -79.0 and not p.playing:
 		p.volume_db = -50.0
