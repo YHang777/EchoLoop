@@ -5,7 +5,7 @@ extends RefCounted
 ## dozen draw calls, frustum culling still works per chunk, and the small-detail meshes
 ## (paper, keyboards, cables) stop drawing beyond DETAIL_RANGE.
 
-const CHUNK := 14.0
+const CHUNK := 28.0
 const DETAIL_RANGE := 26.0
 
 var _groups := {}     # [mesh id, chunk, detail] -> {mesh, xf: Array, detail}
@@ -34,10 +34,31 @@ func size() -> int:
 	return n
 
 
+## A mesh with only a few instances in the whole level gains nothing from per-chunk culling:
+## its chunks are merged into one MultiMesh (one draw instead of one per chunk).
+const MERGE_BELOW := 24
+
+
 func build(parent: Node3D, shadows := true) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Props"
 	parent.add_child(root)
+	var total := {}
+	for key in _groups:
+		var mk := [key[0], key[2]]
+		total[mk] = int(total.get(mk, 0)) + (_groups[key]["xf"] as Array).size()
+	var merged := {}
+	for key in _groups.keys():
+		var mk := [key[0], key[2]]
+		if int(total[mk]) >= MERGE_BELOW:
+			continue
+		var g: Dictionary = _groups[key]
+		if not merged.has(mk):
+			merged[mk] = {"mesh": g["mesh"], "xf": [], "detail": g["detail"]}
+		merged[mk]["xf"].append_array(g["xf"])
+		_groups.erase(key)
+	for mk in merged:
+		_groups[mk] = merged[mk]
 	for g in _groups.values():
 		var xs: Array = g["xf"]
 		var mm := MultiMesh.new()

@@ -76,7 +76,7 @@ func close() -> void:
 			and hash([prog.local_code(_crew_seats().size()), prog.local_kits(_crew_seats().size())]) != _code_at_open:
 		prog._sync_intel(g.level_index)
 		prog.sync_gear(_crew_seats().size())
-		g.net.request("level", g.level_arg(g.level_index))
+		g.with_level_arg(g.level_index, func(a: int) -> void: g.net.request("level", a))
 
 
 func _process(_d: float) -> void:

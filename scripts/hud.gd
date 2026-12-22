@@ -226,7 +226,7 @@ func _draw_fast(t: float) -> void:
 	if st != "TITLE" and st != "LOBBY":
 		_draw_pause(t)
 	_draw_confirm(t)
-	if game.dealing != "":
+	if game.dealing != "" and game.curtain == null:
 		# the host is proving a fresh job (the solver plays it on a worker thread)
 		var r := Rect2(W / 2.0 - 240, H / 2.0 - 40, 480, 80)
 		Ui.panel(ci, r, 1, 1.0, Gfx.GOLD)

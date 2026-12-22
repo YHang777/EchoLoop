@@ -891,7 +891,7 @@ func _on_seats_changed() -> void:
 		if not g.test_mode and g.state_name() == "BRIEFING" and g.recordings.is_empty() and not hideout.visible \
 				and local_code(g.net.occupied().size()) != synced_code:
 			sync_gear(g.net.occupied().size())
-			g.net.request("level", g.level_arg(g.level_index))
+			g.with_level_arg(g.level_index, func(a: int) -> void: g.net.request("level", a))
 
 
 # ---------------------------------------------------------------- crew perks (Crew Board)

@@ -34,11 +34,10 @@ var level_index := 0              # job id: 0-3 hand-made heists, LevelGen.JOB0 
 var deal_solves := true           # host: prove every dealt job with the solver bot (tests may skip it)
 var curtain: LoadCurtain = null   # see scripts/load_curtain.gd
 var dealing := ""                 # shown while the host proves a fresh job (worker thread)
-var _deal_task := -1
+var predeal := Predeal.new()      # host: proves dealt jobs on worker threads, ahead of time (scripts/predeal.gd)
+var _deal_wait := {}              # the proof the host is waiting on (a Predeal task), {} if none
 var _deal_job := 0
-var _deal_out := 0
 var _deal_then: Callable
-var _deal_cache_key: Array = []   # a mode's forced deal: cached once proven
 var level: Level
 var overlay: Node2D
 var actor_layer: Node2D
@@ -185,6 +184,7 @@ func _ready() -> void:
 	prog.save_path = SAVE_PATH
 	prog.load_from(_save)
 	modes.game = self
+	predeal.game = self
 	modes.load_from(_save)
 	add_child(prog)
 	online = OnlineHelp.new()     # direct IP: UPnP, invite card, paste, the online guide (scripts/online_help.gd)
@@ -270,6 +270,7 @@ func _make_view(i: int) -> PlayerView:
 	v.vp.msaa_3d = Viewport.MSAA_4X
 	v.vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	v.vp.use_occlusion_culling = true      # walls hide what is behind them (Heist3D._build_occluder)
 	add_child(v.vp)
 	v.cam = Camera3D.new()
 	v.cam.fov = fov
@@ -406,8 +407,10 @@ func host_level_arg(arg: int, deal := true) -> int:
 
 
 ## Host / solo: calls then(arg) with a "level" argument for this job. Proving a fresh dealt
-## job (the solver plays it, a few seconds) runs on a worker thread while the HUD shows
-## `dealing`; everything else (restarts, hand-made heists, tests) answers at once.
+## job (the solver plays it, up to ~15 s on Legend) never runs on the main thread: a job the
+## Predeal pre-proved answers at once, otherwise the proof runs on a worker thread behind the
+## load curtain (`dealing`, Esc cancels: the proof finishes in the background for next time).
+## Everything else (restarts, hand-made heists, tests) answers at once.
 ## fresh: deal a new job even if this difficulty's job is loaded (after a win).
 func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 	if modes.forced_job() >= 0:
@@ -416,27 +419,58 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 	if not LevelGen.is_dealt(job) or (same and not fresh) or test_mode or not deal_solves:
 		then.call(deal_arg(job) if fresh and LevelGen.is_dealt(job) else level_arg(job))
 		return
-	if _deal_task >= 0:
-		return       # (one deal at a time)
+	if not _deal_wait.is_empty():
+		return       # (one wait at a time)
 	var t := LevelGen.tier_of(job)
-	var sd := modes.forced_seed(job)
-	var forced := sd >= 0
-	if forced and modes.cached_deal(t, sd, _crew_now()) >= 0:
-		then.call((job & 255) | (modes.cached_deal(t, sd, _crew_now()) << 8))
-		return
-	if not forced:
-		sd = randi() & LevelGen.SEED_MASK
-	var lm := -1 if forced else LevelGen.landmark_for(t, sd)
-	if lm >= 0 and prog.training_done(self):
-		then.call((lm & 255) | ((randi() % 32768) << 8))
-		return
 	var crew := _crew_now()
 	var mods: int = modes.mods()
-	dealing = "THE FENCE IS CASING A %s JOB..." % LevelGen.tier_info(t)["name"]
+	var sd := modes.forced_seed(job)
+	var forced := sd >= 0
+	var tk := {}
+	if forced:
+		if modes.cached_deal(t, sd, crew) >= 0:
+			then.call((job & 255) | (modes.cached_deal(t, sd, crew) << 8))
+			return
+		tk = predeal.running(t, crew, mods, sd)
+		if tk.is_empty():
+			tk = predeal.start(t, crew, sd, mods, true)
+	else:
+		var pre := predeal.take(t, crew, mods)
+		if not pre.is_empty():
+			sd = int(pre["sd"])
+		else:
+			tk = predeal.running(t, crew, mods)
+			if not tk.is_empty():
+				sd = int(tk["sd"])
+			else:
+				sd = randi() & LevelGen.SEED_MASK
+		var lm := LevelGen.landmark_for(t, sd)
+		if lm >= 0 and prog.training_done(self):
+			then.call((lm & 255) | ((randi() % 32768) << 8))
+			return
+		if not pre.is_empty() and int(pre["full"]) >= 0:
+			then.call((job & 255) | (int(pre["full"]) << 8))      # pre-dealt: instant
+			return
+		if tk.is_empty():
+			tk = predeal.start(t, crew, sd, mods, false)
+	dealing = "Casing the building for a %s job" % String(LevelGen.tier_info(t)["name"]).capitalize()
+	_deal_wait = tk
 	_deal_job = job
 	_deal_then = then
-	_deal_task = WorkerThreadPool.add_task(func() -> void: _deal_out = LevelGen.deal(t, crew, sd, true, 8, mods))
-	_deal_cache_key = [t, sd, crew] if forced else []
+	if curtain != null:
+		curtain.wait(dealing)
+
+
+## Esc while the host waits on a proof: stop waiting; the proof finishes in the background and
+## is kept for the next time this job is asked for.
+func cancel_deal() -> void:
+	if _deal_wait.is_empty():
+		return
+	_deal_wait = {}
+	_deal_then = Callable()
+	dealing = ""
+	if curtain != null:
+		curtain.unwait()
 
 
 ## Host: a client's "level" request, checked (host_level_arg) and dealt by the host.
@@ -453,14 +487,20 @@ func host_level(arg: int, then: Callable) -> void:
 
 
 func _poll_deal() -> void:
-	if _deal_task < 0 or not WorkerThreadPool.is_task_completed(_deal_task):
-		return
-	WorkerThreadPool.wait_for_task_completion(_deal_task)
-	_deal_task = -1
-	dealing = ""
-	if not _deal_cache_key.is_empty():
-		modes.cache_deal(_deal_cache_key[0], _deal_cache_key[1], _deal_cache_key[2], _deal_out)
-	_deal_then.call((_deal_job & 255) | (_deal_out << 8))
+	for tk in predeal.poll():
+		if not _deal_wait.is_empty() and tk["id"] == _deal_wait["id"]:
+			_deal_wait = {}
+			dealing = ""
+			if tk["forced"]:
+				modes.cache_deal(tk["t"], tk["sd"], tk["crew"], tk["full"])
+			var then := _deal_then
+			_deal_then = Callable()
+			then.call((_deal_job & 255) | (int(tk["full"]) << 8))
+			if curtain != null:
+				curtain.unwait()       # (a level build covers it first; else it fades off)
+		else:
+			predeal.store(tk)
+	predeal.tick()
 
 
 func _crew_now() -> int:
@@ -1337,6 +1377,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		v.yaw = wrapf(v.yaw + event.relative.x * k, -PI, PI)
 		v.pitch = _clamp_pitch(v.pitch - event.relative.y * k * (-1.0 if invert_y else 1.0))
 		return
+	if dealing != "" and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+		cancel_deal()          # stop waiting on the fence (the proof finishes in the background)
+		get_viewport().set_input_as_handled()
+		return
 	if not confirm.is_empty():
 		_confirm_input(event)
 		return
@@ -1761,7 +1805,9 @@ func _refresh_minimap(delta: float) -> void:
 		return      # (due on a sim tick's frame: the next frame)
 	# staggered: the map's moving parts and the crew markers are re-recorded on
 	# alternate half-periods, so no single frame pays for the whole tablet
-	_minimap_t = 0.5 / MINIMAP_HZ
+	# the briefing has no sim ticking under it: only the items' bob and the plan marks move,
+	# so the map refreshes at a third of the rate (each refresh was a ~3 ms frame on Legend)
+	_minimap_t = 0.5 / (MINIMAP_HZ / 3.0 if state == State.BRIEFING else MINIMAP_HZ)
 	_minimap_phase = not _minimap_phase
 	if _minimap_phase:
 		level.queue_redraw()

@@ -384,16 +384,31 @@ static func tune(t: int, seed: int, crew: int, report := {}, mods := 0) -> int:
 ## checks only; tests, quick previews). last_deal_proven tells whether the answer was proven.
 const DEAL_CAP := 64
 static var last_deal_proven := true
+static var prof = null      # (tests/playtest/deal_timing.gd: a Dictionary to fill; main thread only)
 static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0) -> int:
 	var s := seed & SEED_MASK
 	var first := s
 	for i in maxi(max_seeds, DEAL_CAP):
+		var u0 := Time.get_ticks_usec()
 		var d := generate(t, s, crew)
-		if d.has("gen") and ExtractCheck.issues(d, crew, mods).is_empty():
+		var u1 := Time.get_ticks_usec()
+		var ok: bool = d.has("gen") and ExtractCheck.issues(d, crew, mods).is_empty()
+		var u2 := Time.get_ticks_usec()
+		if prof != null:
+			prof["seeds"] = int(prof.get("seeds", 0)) + 1
+			prof["gen_ms"] = int(prof.get("gen_ms", 0)) + (u1 - u0) / 1000
+			prof["check_ms"] = int(prof.get("check_ms", 0)) + (u2 - u1) / 1000
+			if not ok:
+				prof["static_fail"] = int(prof.get("static_fail", 0)) + 1
+		if ok:
 			if not solve:
 				last_deal_proven = true
 				return s
 			var full := tune(t, s, crew, {}, mods)
+			if prof != null:
+				prof["solve_ms"] = int(prof.get("solve_ms", 0)) + (Time.get_ticks_usec() - u2) / 1000
+				if full < 0:
+					prof["solve_fail"] = int(prof.get("solve_fail", 0)) + 1
 			if full >= 0:
 				last_deal_proven = true
 				return full

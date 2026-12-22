@@ -1,5 +1,6 @@
 extends SceneTree
-## How long LevelGen.deal() blocks, per tier, crew and modifier set (it runs on the main thread).
+## How long one LevelGen.deal() call takes, per tier, crew and modifier set (the game runs it on a
+## worker thread or ahead of time: scripts/predeal.gd; tests/deal_thread_test.gd checks the main thread).
 ## Run: godot_console --headless --path . -s res://tests/playtest/deal_timing.gd -- --no-save
 
 func _init() -> void:

@@ -145,6 +145,26 @@ void fragment() {
 	BACKLIGHT = c * 0.18 * fuzz;
 	EMISSION = c * (lift + fres * rim_glow * (1.0 - fuzz * 0.5));
 }
+// Lambert wrap + a normalised Blinn-Phong lobe + a soft rim, like the built-in shading, but
+// every light's intensity passes a soft knee first: a white hat right under a ceiling lamp
+// (0.9 m away, ~5x the floor pool) reads as a lit hat instead of a blown-out blob.
+uniform float light_knee = 2.2;
+void light() {
+	vec3 li = LIGHT_COLOR * ATTENUATION;
+	float m = max(li.r, max(li.g, li.b));
+	if (m > light_knee) {
+		float e = m - light_knee;
+		li *= (light_knee + e / (1.0 + e / light_knee)) / m;
+	}
+	float ndl = dot(NORMAL, LIGHT);
+	float wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
+	DIFFUSE_LIGHT += li * wrap / PI;
+	vec3 h = normalize(VIEW + LIGHT);
+	float gloss = exp2(10.0 * (1.0 - ROUGHNESS) + 1.0);
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0) * clamp(ndl + 0.5, 0.0, 1.0);
+	DIFFUSE_LIGHT += li * rim * (0.25 + fuzz * 0.5) * 0.35 / PI;
+	SPECULAR_LIGHT += li * spec * 0.5 * pow(clamp(dot(NORMAL, h), 0.0, 1.0), gloss) * (gloss + 8.0) / (8.0 * PI) * clamp(ndl, 0.0, 1.0);
+}
 """
 
 ## Ghost hologram shell: additive fresnel glow, fine scan lines and a rising band.
@@ -297,6 +317,9 @@ static func on_top(m: ShaderMaterial) -> ShaderMaterial:
 	var t := m.duplicate() as ShaderMaterial
 	t.shader = _top_shader
 	t.render_priority = 10
+	# first-person mittens ride a few cm under the lens, often right below a ceiling lamp (and
+	# their own fill light): a lower knee keeps them white instead of a glowing blob
+	t.set_shader_parameter("light_knee", 0.9)
 	_mats[key] = t
 	return t
 
