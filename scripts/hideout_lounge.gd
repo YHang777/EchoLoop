@@ -8,7 +8,7 @@ extends Node
 
 const W := 1152.0
 const TOP := 132.0
-const BOTTOM := 598.0
+const BOTTOM := 586.0           # content ends here: S2 of air, then the footer (Ui.footer)
 const WCOLS := 4
 const PREVIEW := Rect2(32, 140, 404, 452)
 const VIEW := Rect2(32, 170, 404, 330)   # the 3D figure, inside PREVIEW above the worn strip
@@ -364,7 +364,7 @@ func draw_crew(es: Array) -> void:
 	var spent: int = prog.perk_spent()
 	ui.draw_string(Gfx.font(), Vector2(sx, strip.position.y + 24), "PERK POINTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	ui.draw_string(Gfx.heading(), Vector2(sx, strip.position.y + 52), "%d / %d" % [pts - spent, pts], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Gfx.GOLD)
-	ui.draw_string(Gfx.font(), Vector2(sx + 74, strip.position.y + 50), "free", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+	ui.draw_string(Gfx.font(), Vector2(sx + 74, strip.position.y + 50), "Free", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
 	for i in mini(pts, 12):
 		ui.draw_rect(Rect2(sx + 120 + i * 14, strip.position.y + 40, 10, 10), Gfx.GOLD if i < spent else Color(Gfx.GOLD, 0.2))
 	ui.draw_string(Gfx.font(), Vector2(sx + 320, strip.position.y + 28), "One point per Crew Rank (you're rank %d). Perks are yours: they come with you into any crew." % prog.rank(),
@@ -377,12 +377,12 @@ func draw_crew(es: Array) -> void:
 	var on_r: bool = ui.sel[ui.tab] == ri
 	Gfx.rrect(ui, rb, Color(Gfx.GOLD, 0.16) if on_r else Color(1, 1, 1, 0.04), 5, Color(Gfx.GOLD, 0.9) if on_r else Color(1, 1, 1, 0.1), 1)
 	Gfx.text_c(ui, Gfx.bold(), rb.get_center() + Vector2(0, -4), "RESPEC", 12, Gfx.TEXT if spent > 0 else Gfx.TEXT_DIM)
-	Gfx.text_c(ui, Gfx.font(), rb.get_center() + Vector2(0, 11), "free", 10, Gfx.TEXT_DIM)
+	Gfx.text_c(ui, Gfx.font(), rb.get_center() + Vector2(0, 11), "Free", 10, Gfx.TEXT_DIM)
 	# the perk cards, 2 x 2
-	var gap := 14.0
+	var gap := Ui.S4
 	var cw := (W - 64 - gap) / 2.0
-	var ch := 168.0
-	var gy := strip.end.y + 14
+	var gy := strip.end.y + Ui.S4
+	var ch := minf(168.0, (BOTTOM - 26.0 - gy - gap) / 2.0)     # the note line keeps its own row under them
 	for i in es.size() - 1:
 		var id: String = es[i]["id"]
 		var it := Progression.item(id)
@@ -423,7 +423,7 @@ func draw_crew(es: Array) -> void:
 	var note := "Perks are part of the heist's loadout: every PC in the crew simulates them, exactly the same."
 	if prog.loadout_locked():
 		note = "Locked mid-heist: change perks between heists."
-	ui.draw_string(Gfx.font(), Vector2(32, BOTTOM - 2), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.75))
+	ui.draw_string(Gfx.font(), Vector2(32, BOTTOM - 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.75))
 
 
 # ---------------------------------------------------------------- WARDROBE
@@ -503,7 +503,7 @@ func draw_wardrobe(es: Array) -> void:
 	ui.draw_string(Gfx.font(), Vector2(W - 32 - Gfx.text_w(Gfx.font(), oc, 10), TOP + 30), oc, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 		Gfx.TEXT_DIM)
 	# the grid of looks
-	var gap := 10.0
+	var gap := 14.0     # ~24 px at 1080p
 	var cw := (rw - gap * (WCOLS - 1)) / WCOLS
 	var ch := 92.0
 	var gy := TOP + 52
@@ -520,7 +520,7 @@ func draw_wardrobe(es: Array) -> void:
 		_swatch(r.position + Vector2(30, 34), 17, it, pcol)
 		var name: String = it["name"]
 		var fs := 12
-		while fs > 9 and Gfx.text_w(Gfx.bold(), name, fs) > cw - 62:
+		while fs > 9 and Gfx.text_w(Gfx.bold(), name, fs) > cw - 68:     # S3 clear of the right edge
 			fs -= 1
 		ui.draw_string(Gfx.bold(), r.position + Vector2(56, 30), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.TEXT)
 		ui.draw_string(Gfx.font(), r.position + Vector2(56, 46), String(it["kind"]).replace("mitt", "mittens").replace("phones", "audio")

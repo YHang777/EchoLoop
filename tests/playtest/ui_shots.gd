@@ -47,7 +47,7 @@ func _wallet(prog) -> void:
 	prog.heat = 2
 	prog.owned = {"tension_wrench": true, "carry_harness": true, "echo_trim": true}
 	prog.stock = {"smoke_charge": 3, "door_wedge": 2, "extra_loop_cell": 1}
-	prog.loadout["seats"][0] = {"tools": ["tension_wrench", "carry_harness"], "smoke": 1, "wedge": 1}
+	prog.loadout["seats"][0] = {"tools": ["tension_wrench", "carry_harness"], "kit": [["smoke_charge", 1], ["door_wedge", 1], ["", 0]]}
 	prog.clears = {"0": 2, "1": 1}
 	prog.history = [
 		{"result": "won", "level": "2. Over the Gap", "net": 1418, "heat": 2},

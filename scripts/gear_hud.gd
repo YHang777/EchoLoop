@@ -47,8 +47,9 @@ func _draw() -> void:
 				if editing:
 					_draw_editor()
 		"PLAYING":
-			_draw_gadgets()
-			_draw_scanner()
+			if g.get("tablet_up") != true:     # hidden under the planning tablet, like the feed
+				_draw_gadgets()
+				_draw_scanner()
 		"FAILED":
 			if g.spotted_by == "police" and g.spotted_actor == null and Gfx.now() - g.fx_card_at > 0.3:
 				if prog.bust_sticks(g):
@@ -276,8 +277,8 @@ func _draw_gadgets() -> void:
 	if gear == null or me == null:
 		return
 	var s := Gear.seat_of(me.player)
-	var x := 16.0
-	var y := H - 124.0
+	var x := 20.0
+	var y := H - 142.0     # S4 above the carried-item chip (H - 88), never touching it
 	for k in Gear.SLOTS:
 		var id := gear.slot_id(s, k)
 		if id == "":
@@ -304,7 +305,7 @@ func _draw_gadgets() -> void:
 		if on_t > 0.0:
 			var full: float = float(Gadgets.v(Gadgets.SKATE_T if id == "speed_skates" else Gadgets.BOX_T, gear.has_mk2(id))) / 60.0
 			Ui.meter(self, Rect2(r.position.x + 6, r.end.y - 5, r.size.x - 12, 3), clampf(on_t / full, 0, 1), Gfx.GOLD)
-		x += 158
+		x += 150 + Ui.S3
 
 
 func _draw_scanner() -> void:

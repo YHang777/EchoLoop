@@ -501,10 +501,17 @@ static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Arr
 		px += key_hint(ci, Vector2(px, y), k[0], k[1], size, alpha) + gap
 
 
-## The menus' footer: a thin rule and the key hints, centred.
+## The menus' footer: a thin rule and the key hints, centred. The keycaps sit in the middle
+## of what's left under the rule, so they keep the same air above and below (never touching
+## a panel's bottom edge): give a panel footer at least 44 px.
 static func footer(ci: CanvasItem, r: Rect2, keys: Array, alpha := 1.0) -> void:
 	rule(ci, Vector2(r.position.x + r.size.x * 0.1, r.position.y), r.size.x * 0.8, Color(1, 1, 1, 0.07 * alpha))
-	hint_row(ci, r.position.x, r.position.y + r.size.y / 2.0 + 5.0, r.size.x, keys, 12, 26.0, alpha)
+	hint_row(ci, r.position.x, hint_baseline(r.position.y + r.size.y / 2.0), r.size.x, keys, 12, S5, alpha)
+
+
+## The baseline that vertically centres a key hint (keycap + caption) on `cy`.
+static func hint_baseline(cy: float, size := 12) -> float:
+	return cy + 0.42 * size - 3.5
 
 
 # ================================================================ tabs
@@ -516,7 +523,7 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 	var hits: Array = []
 	var f := Gfx.heading()
 	var fs := 15
-	x += key_hint(ci, Vector2(x, y), "TAB_PREV", "", 11, 0.8) + 14.0
+	x += key_hint(ci, Vector2(x, y), "TAB_PREV", "", 11, 0.8) + S5     # the tab's hover pill starts S3 after the cap
 	var sx := 0.0
 	var sw := 0.0
 	for i in labels.size():
@@ -537,7 +544,7 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 			sx = x - 6
 			sw = w + 12
 		x += w + 32.0 + (10.0 if lk else 0.0)
-	key_hint(ci, Vector2(x - 12, y), "TAB_NEXT", "", 11, 0.8)
+	key_hint(ci, Vector2(x - 20 + S3, y), "TAB_NEXT", "", 11, 0.8)     # S3 clear of the last pill
 	# the underline glides to the selected tab
 	var ux := glide([key, "ux"], sx, 18.0)
 	var uw := glide([key, "uw"], sw, 18.0)

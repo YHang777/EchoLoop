@@ -9,8 +9,8 @@ extends Control
 
 const W := 1152.0
 const H := 648.0
-const LIST := Rect2(32, 136, 712, 452)
-const SIDE := Rect2(760, 136, 360, 452)
+const LIST := Rect2(32, 136, 712, 448)
+const SIDE := Rect2(760, 136, 360, 448)
 const ROW_H := 34.0
 const SEC_H := 34.0
 const CTRL_X := 384.0          # widget column (list-local x)
@@ -536,6 +536,12 @@ func _draw_list() -> void:
 				_draw_section(ci, y, e[2])
 			"row":
 				_draw_row(ci, y, e[2], i, e[2] == cur, a)
+	# a row cut by the list's edge fades into the panel (no stray widget peeking out)
+	var more := _content_h() - LIST.size.y
+	if more > 0.0 and scroll < more - 1.0:
+		Ui.vfade(ci, Rect2(6, LIST.size.y - 32, LIST.size.x - 22, 30), Color(Ui.INK_1.darkened(0.12), 0.97), true)
+	if more > 0.0 and scroll > 1.0:
+		Ui.vfade(ci, Rect2(6, 2, LIST.size.x - 22, 18), Color(Ui.INK_1.lightened(0.07), 0.9))
 
 
 func _draw_section(ci: CanvasItem, y: float, text: String) -> void:
@@ -567,7 +573,7 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 	Ui.row_select(ci, rr, k)
 	var lc := (Color(Gfx.TEXT, 0.8).lerp(Gfx.TEXT, k)) if not dis else Color(Gfx.TEXT_DIM, 0.6)
 	ci.draw_string(Gfx.font(), Vector2(24 + 3 * k, y + 21), r["label"], HORIZONTAL_ALIGNMENT_LEFT, CTRL_X - 40, 14, lc)
-	var box := Rect2(CTRL_X, y + 5, CTRL_W, ROW_H - 12)
+	var box := Rect2(CTRL_X, y + 4, CTRL_W, ROW_H - 10)
 	match r["type"]:
 		"choice", "list":
 			_draw_choice(ci, box, id, i, on, dis)
@@ -604,7 +610,7 @@ func _draw_choice(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool, dis:
 	var fs := 13
 	while fs > 9 and Gfx.text_w(Gfx.bold(), txt, fs) > box.size.x - 70:
 		fs -= 1
-	Gfx.text_c(ci, Gfx.bold(), box.get_center() + Vector2(0, -2 if n <= 8 and not dis else 0), txt, fs, tc)
+	Gfx.text_c(ci, Gfx.bold(), box.get_center() + Vector2(0, -3 if n <= 8 and not dis else 0), txt, fs, tc)
 	if not dis:
 		var ac := Color(Gfx.GOLD, 0.95) if on else Color(Gfx.TEXT_DIM, 0.55)
 		var wrap := id not in ["resolution", "fps_limit", "monitor"]
@@ -618,7 +624,7 @@ func _draw_choice(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool, dis:
 			var total := n * pw + (n - 1) * gap
 			for p in n:
 				var px := box.get_center().x - total / 2.0 + p * (pw + gap)
-				Ui.rrect(ci, Rect2(px, box.end.y - 5, pw, 2), Gfx.GOLD if p == idx else Color(1, 1, 1, 0.14), 1)
+				Ui.rrect(ci, Rect2(px, box.end.y - 4, pw, 2), Gfx.GOLD if p == idx else Color(1, 1, 1, 0.14), 1)
 
 
 func _draw_slider(ci: CanvasItem, box: Rect2, r: Dictionary, i: int, on: bool, dis: bool) -> void:
@@ -897,7 +903,7 @@ func _draw_footer() -> void:
 	if listening:
 		keys = [["ESC", "cancel"], ["BACKSPACE", "Clear slot"]]
 		var t := "Press a key or mouse button" if col < 2 else "Press a gamepad button or trigger"
-		Ui.badge(self, Vector2(W / 2.0, 598), t.to_upper(), Gfx.GOLD, 10, 14.0)
+		Ui.badge(self, Vector2(LIST.get_center().x, LIST.end.y - 24), t.to_upper(), Gfx.GOLD, 10, 14.0)
 	elif pad:
 		keys = [["LB / RB", "tabs"], ["D-PAD", ""], ["A", "use"], ["X", "clear"], ["Y", "Reset tab"], ["B", "back"]]
 	else:
@@ -907,7 +913,7 @@ func _draw_footer() -> void:
 		if c.get("type") == "bind":
 			keys.append(["BACKSPACE", "clear"])
 		keys.append_array([["R", "Reset tab"], ["ESC", "back"]])
-	Ui.footer(self, Rect2(0, 604, W, 44), keys)
+	Ui.footer(self, Rect2(0, 592, W, 52), keys)
 	if _toast != "":
 		Ui.toast(self, Vector2(LIST.get_center().x, LIST.end.y - 30), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD,
 			Gfx.now() - _toast_t, 2.8)
