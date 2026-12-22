@@ -480,3 +480,21 @@ Ambient 0.42 -> 0.72, exposure 1.15 -> 1.3, ceiling albedo x1.5, depth fog fades
 haze instead of black, grade contrast 1.06-1.08 -> 1.02-1.04, casino walls / floor / ceiling lifted.
 Alarm / police still drop the lamps and add the red / blue beacons. Review shots:
 `gfx_shots.gd only=themes` (one dealt job per building theme).
+
+## Graphics pass 2: scanned surfaces, cheaper lighting (High, H4, `gpu_cost.gd`, 1080p)
+
+3D-viewport GPU time over the six fly-path spots: **4.34 ms before -> 3.67 ms after** (other
+Godot instances were sharing the GPU; single runs vary +-0.3 ms, a contended run hit 6.1 ms).
+
+| piece | before | after | change |
+|---|---|---|---|
+| ceiling lamps (46 spots) | 0.69 | 0.25 | range 7 -> 5.2 m (the pool edge), wider cone, stronger |
+| omni lights | 0.26 | 0.06 | the 60 m alarm / police omni became an ambient-colour wash; 16 -> 10 decor lights |
+| volumetric fog (High) | 0.25 | 0.15 | 64^3 -> 48^3 froxels at High (Ultra keeps 128^3) |
+| glow | 0.72 | 0.75 | level 5 dropped (level 4 at 0.3), threshold 0.95 -> 1.15 (emissives only) |
+| surface shaders | 0.31 | 0.32 | now CC0 PBR scans (docs/ASSETS.md) instead of fbm noise: same cost, far richer |
+| window projector lights | 0.15 | ~0 | range 8.5 -> 6.5 m |
+
+`gpu_cost.gd` now skips features the preset has off (its toggles used to leave SSAO switched
+on for every later measurement) and takes `reps=N`. Still the largest High items: glow
+(~0.75 ms), MSAA 4x (~0.3 ms; 2x would save ~0.13), the post layer (~0.15 ms).

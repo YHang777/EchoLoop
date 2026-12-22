@@ -1062,7 +1062,7 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 func _draw_lobby(t: float) -> void:
 	Ui.scrim(ci, Rect2(0, 0, W, H), 1.0)
 	Ui.light(ci, Vector2(W / 2.0, H / 2.0 - 140), Vector2(520, 220), Color(Gfx.GOLD, 0.06))
-	var r := Rect2(W / 2.0 - 300, H / 2.0 - 180, 600, 356)
+	var r := Rect2(W / 2.0 - 300 - OnlineHelp.lobby_shift(game), H / 2.0 - 180, 600, 356)     # host: the invite card sits beside it
 	var a := Ui.ease_out((Gfx.now() - _modal_t0("lobby", true)) / Ui.MED)
 	r.position.y += (1.0 - a) * 12.0
 	Ui.panel(ci, r, 1, a, Gfx.GOLD)
@@ -1110,7 +1110,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 	Ui.eyebrow(ci, r.position + Vector2(36, 42), "ONLINE  ·  %d / %d SEATS" % [net.occupied().size(), Net.MAX_SEATS],
 		Color(Gfx.GOLD, 0.85))
 	Ui.display(ci, r.position + Vector2(35, 76), "CREW LOBBY", 32, Gfx.TEXT)
-	var sub: String = "Host IP  " + game.host_ip_text() if net.is_host \
+	var sub: String = "" if net.is_host \
 		else "Seat %s  ·  Waiting for the host to pick a job" % Gfx.SEATS[net.local_idx]
 	ci.draw_string(Gfx.font(), Vector2(r.end.x - 36 - Gfx.text_w(Gfx.font(), sub, 12), r.position.y + 74), sub,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)

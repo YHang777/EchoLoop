@@ -383,7 +383,7 @@ func _on_connected() -> void:
 
 func _on_connection_failed() -> void:
 	leave()
-	failed.emit("Couldn't reach the host. Check the IP address, and that the host's firewall allows port %d." % PORT)
+	failed.emit("Couldn't reach the host. Check the address, that the host is in their crew lobby, and that their firewall allows UDP port %d. Press F1 for help." % PORT)
 
 
 func _on_server_gone() -> void:

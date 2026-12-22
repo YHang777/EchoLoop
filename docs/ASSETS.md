@@ -1,0 +1,91 @@
+# Third-party assets
+
+Everything here is **CC0 1.0** (public domain dedication): free for commercial use, no
+attribution required (credited anyway). Only image data was copied into the repo (1K JPG
+albedo / OpenGL normal / roughness maps); nothing else from the downloads ships.
+
+## Architecture surfaces (`assets/textures/`, used by `scripts/heist3d.gd` via `Look.TEX_SETS`)
+
+The surface shaders sample these in world space and tint them with each building theme's
+palette (bank / museum / casino / docks), so they read as one coherent set.
+
+| Set id | Asset | Source / URL | Author(s) | Licence | Used for |
+|---|---|---|---|---|---|
+| marble | Marble 021 | https://ambientcg.com/view?id=Marble021 | ambientCG | CC0 | bank / casino marble checker (light + dark tiles from one slab) |
+| parquet | Herringbone Parquet | https://polyhaven.com/a/herringbone_parquet | Jenelle van Heerden, Sergej Majboroda | CC0 | museum floors |
+| planks | Dark Wooden Planks | https://polyhaven.com/a/dark_wooden_planks | Amal Kumar | CC0 | docks plank floors |
+| concrete | Concrete Floor Worn 001 | https://polyhaven.com/a/concrete_floor_worn_001 | Dimitrios Savva, Rico Cilliers | CC0 | docks open floors |
+| carpet | Dirty Carpet | https://polyhaven.com/a/dirty_carpet | Rohit Seervi | CC0 | carpet pile (bank / museum / casino) |
+| damask | Floral Jacquard | https://polyhaven.com/a/floral_jacquard | colormass, Rico Cilliers | CC0 | damask wallpaper |
+| wood | Dark Wood | https://polyhaven.com/a/dark_wood | Dario Barresi, Dimitrios Savva, Rico Cilliers | CC0 | wainscot panelling |
+| block | Concrete Block Wall | https://polyhaven.com/a/concrete_block_wall | Charlotte Baglioni | CC0 | docks lower walls |
+| corrugated | Corrugated Iron 02 | https://polyhaven.com/a/corrugated_iron_02 | Jenelle van Heerden, Sergej Majboroda | CC0 | docks upper walls and deck ceiling |
+| plaster | Plastered Wall 04 | https://polyhaven.com/a/plastered_wall_04 | Rob Tuytel | CC0 | plaster coffered ceilings |
+| plate | Metal Plate | https://polyhaven.com/a/metal_plate | Rob Tuytel | CC0 | strongroom (vault) tread-plate floor |
+
+Licences: https://polyhaven.com/license , https://docs.ambientcg.com/license/ (both CC0).
+Imported as VRAM-compressed with mipmaps (normal maps as BC5); about 23 MB on disk.
+
+## Props and items (`assets/models/`, `assets/textures/props/`)
+
+### How they are used
+
+* Models live in `assets/models/<source>/<name>/` exactly as downloaded (1k glTF + `.bin` +
+  JPG maps); nothing is run from them. `scripts/props/prop_models.gd` loads, flattens,
+  simplifies (meshoptimizer via `ImporterMesh.generate_lods`, per-use triangle budget),
+  normalises (centred, on the floor, sized in metres) and re-tints them to the palette;
+  `PropMesh.model()` merges them into the procedural props so they batch like the rest.
+* Prop surface maps live in `assets/textures/props/`, derived from the scans below. They were reduced to
+  512 px: a greyscale "detail" map (colour removed, mean ~0.8, so the prop's vertex colour
+  stays the colour) and the GL normal map. `PropMesh.SCANS` maps them onto the shared
+  material slots (wood, rough_wood, fabric, leather, marble, brushed, metal, concrete, paint), triplanar.
+
+### Poly Haven (polyhaven.com) — CC0 1.0
+
+Licence: https://polyhaven.com/license (CC0, no attribution required). 1k glTF downloads.
+
+| Asset | Author(s) | Files | Used for |
+|---|---|---|---|
+| [Marble Bust 01](https://polyhaven.com/a/marble_bust_01) | Rico Cilliers | `assets/models/polyhaven/marble_bust_01/` | museum vitrine + plinth exhibit |
+| [Antique Ceramic Vase 01](https://polyhaven.com/a/antique_ceramic_vase_01) | James Ray Cock | `.../antique_ceramic_vase_01/` | museum vitrine, curio cabinet |
+| [Brass Vase 03](https://polyhaven.com/a/brass_vase_03) | Rico Cilliers | `.../brass_vase_03/` | curio cabinet |
+| [Carved Wooden Elephant](https://polyhaven.com/a/carved_wooden_elephant) | Greg Zaal | `.../carved_wooden_elephant/` | plinth exhibit, curio cabinet |
+| [Bronze Whale Statue](https://polyhaven.com/a/bronze_whale_statue) | Tina | `.../bronze_whale_statue/` | plinth exhibit |
+| [Fancy Picture Frame 01](https://polyhaven.com/a/fancy_picture_frame_01) | Rob Tuytel, Rico Cilliers | `.../fancy_picture_frame_01/` | museum paintings |
+| [Wall Clock](https://polyhaven.com/a/wall_clock) | PierreB3D | `.../wall_clock/` | wall clock |
+| [Fire Alarm](https://polyhaven.com/a/fire_alarm) | Slinc | `.../fire_alarm/` | call point by the extinguishers |
+| [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) | Fran Calvente | `.../WetFloorSign_01/` | by the water coolers |
+| [Potted Plant 04](https://polyhaven.com/a/potted_plant_04) | James Ray Cock | `.../potted_plant_04/` | desk plants |
+| [Sofa 01](https://polyhaven.com/a/Sofa_01) | Kirill Sannikov | `.../Sofa_01/` | museum gallery settee |
+| [Barrel 01](https://polyhaven.com/a/Barrel_01) | Jorge Camacho | `.../Barrel_01/` | docks drums |
+| [Barrel 02](https://polyhaven.com/a/Barrel_02) | Jorge Camacho | `.../Barrel_02/` | docks plastic barrels |
+| [Barrel 03](https://polyhaven.com/a/barrel_03) | Serhii Khromov | `.../barrel_03/` | docks drums |
+| [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) | James Ray Cock | `.../wooden_crate_01/` | crate stacks |
+| [Wooden Crate 02](https://polyhaven.com/a/wooden_crate_02) | James Ray Cock, Jurita Burger | `.../wooden_crate_02/` | crate stacks |
+| [Plastic Crate 02](https://polyhaven.com/a/plastic_crate_02) | Fabi_G | `.../plastic_crate_02/` | crate stacks |
+| [Cement Bag](https://polyhaven.com/a/cement_bag) | PierreB3D | `.../cement_bag/` | pallet loads |
+| [Propane Tank](https://polyhaven.com/a/propane_tank) | Slinc | `.../propane_tank/` | gas cylinder racks |
+
+### ambientCG (ambientcg.com) — CC0 1.0
+
+Licence: https://docs.ambientcg.com/license/ (CC0, no attribution required). 1K-JPG
+downloads; only the Color and NormalGL maps were used, converted as described above.
+
+| Material | Files | Slot |
+|---|---|---|
+| [Wood 094](https://ambientcg.com/view?id=Wood094) | `assets/textures/props/wood_detail.jpg`, `wood_normal.jpg` | `wood` |
+| [Wood 097](https://ambientcg.com/view?id=Wood097) | `.../rough_wood_detail.jpg`, `rough_wood_normal.jpg` | `rough_wood` |
+| [Fabric 030](https://ambientcg.com/view?id=Fabric030) | `.../fabric_detail.jpg`, `fabric_normal.jpg` | `fabric` |
+| [Leather 037](https://ambientcg.com/view?id=Leather037) | `.../leather_detail.jpg`, `leather_normal.jpg` | `leather` |
+| [Marble 012](https://ambientcg.com/view?id=Marble012) | `.../marble_detail.jpg`, `marble_normal.jpg` | `marble` |
+| [Metal 009](https://ambientcg.com/view?id=Metal009) | `.../brushed_detail.jpg`, `brushed_normal.jpg` | `brushed` |
+| [Metal 051 A](https://ambientcg.com/view?id=Metal051A) | `.../metal_detail.jpg`, `metal_normal.jpg` | `metal` |
+
+Two more slots reuse architecture scans listed above (Poly Haven, CC0): `concrete` from
+Concrete Floor Worn 001 (`assets/textures/props/concrete_*.jpg`) and `paint` from Plastered
+Wall 04 (`assets/textures/props/paint_*.jpg`), so props and rooms share the same surfaces.
+
+## Adding more
+
+Use only Poly Haven, ambientCG, Kenney or Quaternius (all CC0). Prefer Poly Haven for props
+so the scanned look stays one family; keep 1k maps; add a row here in the same commit.
