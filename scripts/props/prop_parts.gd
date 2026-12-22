@@ -307,9 +307,9 @@ static func _loot_bag(m: PropMesh, d: PropMesh) -> void:
 
 static func _gold_bar(m: PropMesh, d: PropMesh) -> void:
 	m.col = Color(1.0, 0.76, 0.28)
-	m.extrude("gold", PackedVector2Array([Vector2(-0.21, -0.07), Vector2(0.21, -0.07), Vector2(0.17, 0.07), Vector2(-0.17, 0.07)]), 0.2)
+	m.extrude("loot_gold", PackedVector2Array([Vector2(-0.21, -0.07), Vector2(0.21, -0.07), Vector2(0.17, 0.07), Vector2(-0.17, 0.07)]), 0.2)
 	m.col = Color(0.95, 0.7, 0.25)
-	m.box("gold", Vector3(0.18, 0.006, 0.08), Vector3(0, 0.072, 0), 0.002)
+	m.box("loot_gold", Vector3(0.18, 0.006, 0.08), Vector3(0, 0.072, 0), 0.002)
 
 
 static func _gem(m: PropMesh, d: PropMesh) -> void:

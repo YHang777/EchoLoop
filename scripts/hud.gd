@@ -777,9 +777,9 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 ## The first-loop controls bar: follows the bindings (Settings > Controls) and the device in use.
 func control_keys() -> Array:
 	var gs := GameSettings.inst()
-	return [[gs.move_hint(), "move"], [gs.hint("p1_sprint"), "sprint"], [gs.hint("p1_use"), "Use (hold)"],
-		[gs.hint("p1_throw"), ""], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_tablet"), "tablet"],
-		[gs.hint("p1_done"), "I'm done"], [gs.hint("p1_camera"), "camera"]]
+	return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use (hold)"],
+		[gs.hint("p1_throw"), "Throw / shove"], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_tablet"), "Tablet"],
+		[gs.hint("p1_done"), "I'm done"], [gs.hint("p1_camera"), "Camera"]]
 
 
 ## The first-loop controls bar above the timeline (empty once it has faded out).
@@ -800,7 +800,7 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0)
 	var col: Color = Gfx.GOLD if wt > 0.7 else Color(1.0, 0.62, 0.3)
 	var label := Level.item_name(kind).to_upper()
-	var sub := "%s throw" % GameSettings.inst().hint("p1_throw")
+	var sub := "%s Throw" % GameSettings.inst().hint("p1_throw")
 	if wt < 0.99:
 		sub = "%d%% slower  ·  %s" % [roundi((1.0 - wt) * 100.0), sub]
 	var w := maxf(Gfx.text_w(Gfx.heading(), label, 14), Gfx.text_w(Gfx.font(), sub, 10)) + 44.0
@@ -963,7 +963,7 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 	else:
 		var gs := GameSettings.inst()
 		var pick := gs.hint("p1_use") if gs.using_pad else gs.hint("p1_use") + " / click"
-		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 214), "%s in the sweet spot   ·   a miss drops a pin   ·   %s give up" % [
+		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 214), "%s In the sweet spot   ·   A miss drops a pin   ·   %s Give up" % [
 			pick, gs.menu_glyph("ESC")], 12, Gfx.TEXT_DIM)
 
 
@@ -1394,7 +1394,7 @@ func _draw_title(t: float) -> void:
 	if game.title_msg != "":
 		Ui.badge(ci, Vector2(W / 2.0 + 120, fy - 4), game.title_msg.to_upper(), Gfx.DANGER, 10, 12.0)
 	else:
-		var s := "%s move  ·  %s look  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping%s" % [
+		var s := "%s Move  ·  %s Look  ·  %s Sprint  ·  %s Use  ·  %s Throw  ·  %s Ping%s" % [
 			gs.move_hint(), gs.look_hint(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping"),
 			"" if gs.using_pad else "  ·  Gamepad supported"]
 		var sw := Gfx.text_w(Gfx.font(), s, 11)

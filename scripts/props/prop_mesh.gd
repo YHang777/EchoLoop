@@ -25,7 +25,8 @@ const RECIPES := {
 	"gloss": [0.22, 0.0, "clear"],   # lacquer, glazed ceramic, enamel, car paint
 	"metal": [0.32, 0.85, ""],       # steel, chrome-ish hardware
 	"brushed": [0.48, 0.75, ""],     # brushed steel / aluminium panels
-	"gold": [0.22, 1.0, ""],         # brass, gilt, gold bars
+	"gold": [0.22, 1.0, ""],         # brass, gilt trims
+	"loot_gold": [0.3, 0.7, "loot"], # gold-bar loot: faint warm glow so it reads as gold in dim rooms
 	"wood": [0.5, 0.0, "grain"],     # varnished timber
 	"rough_wood": [0.85, 0.0, "grain"],   # crates, pallets
 	"fabric": [0.95, 0.0, "weave"],  # upholstery, felt, carpet runners
@@ -79,6 +80,10 @@ static func mat(slot: String) -> Material:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.metallic_specular = 0.9
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"loot":
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.7, 0.22)
+			m.emission_energy_multiplier = 0.35
 		"frost":
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED

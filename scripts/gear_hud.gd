@@ -138,7 +138,7 @@ func _draw_loadout_card() -> void:
 		ItemIcons.draw(self, "extra_loop_cell", Vector2(r.end.x - 110, y - 4), 16, Gfx.GOLD)
 		draw_string(Gfx.bold(), Vector2(r.end.x - 98, y + 1), "+1 LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.GOLD)
 	var ky := r.end.y - 14
-	var kx := Gfx.key_hint(self, Vector2(x, ky), "H", "hideout", 11)
+	var kx := Gfx.key_hint(self, Vector2(x, ky), "H", "Hideout", 11)
 	if can_edit():
 		var what: String = "Trim echo" if eid == "echo_trim" else "Delay echo"
 		if GameSettings.inst().using_pad:
