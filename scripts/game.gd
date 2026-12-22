@@ -75,6 +75,8 @@ var lobby_msg := ""
 var title_msg := ""
 var lockpick: Lockpick
 var _pending_bits := 0         # CRACK / END to send with the next input
+const FP_GADGET_K := 0.42      # a gadget in your first-person mitten (models are ~0.2 m, the view's mittens ~0.08 m)
+var gadget_aim := {}           # visual only: {slot, t0} while a thrown / aimed gadget's key is held (Progression)
 var deferred_cmds: Array = []
 var caught_log: Array = []     # tags cuffed this loop (tests + end-of-loop recap)  # online commands waiting for this PC to finish the loop
 var recordings: Array = []     # {player, loop, frames, path, marks}
@@ -2095,6 +2097,9 @@ func _update_fp_arms(v: PlayerView) -> void:
 	var picking := lockpick != null and v == local_view()
 	var kind: String = v.actor.held["kind"] if v.actor.held != null else ""
 	var gripping: bool = v.actor.use_held and kind == "" and not picking
+	# a gadget in the right mitten (aiming, or just used: gadgets3d.fp_item)
+	var gad: Dictionary = prog.gadgets_fx.fp_item(v) if kind == "" and not picking and prog != null \
+		and prog.get("gadgets_fx") != null else {}
 	var walk := clampf(v.bob_amp, 0.0, 1.0)
 	var s := absf(sin(v.bob))                     # 0 at a footfall .. 1 at the top of a hop
 	var land := pow(1.0 - s, 6.0) * walk          # squash right at touchdown
@@ -2133,6 +2138,11 @@ func _update_fp_arms(v: PlayerView) -> void:
 			pos = Vector3(wide * side, -0.175, -0.43)      # both mittens hold it in front, low
 			rot = Vector3(-0.1, 0.9 * side, 0.1 * side)
 			sq = Vector3(1.05, 0.95, 1.0)
+		elif not gad.is_empty() and right:
+			# presenting the gadget, winding back a little as an aimed throw charges
+			var ak: float = gad["aim"]
+			pos = Vector3(0.17, -0.15, -0.4) + Vector3(0.015, 0.035, 0.05) * ak
+			rot = Vector3(-0.3 + 0.35 * ak, 0.35, -0.12)
 		elif gripping:
 			# hold E (wheel spoke, dual key, leg-up): both mittens clamp forward, straining
 			pos = Vector3(0.11 * side, -0.13, -0.46)
@@ -2196,10 +2206,33 @@ func _update_held_view(v: PlayerView) -> void:
 			kind = v.actor.held["kind"]
 		elif thr_t >= 0.0 and thr_t < 0.3:
 			kind = v.throw_kind                 # keep it in the mittens through the wind-up
+	var gad: Dictionary = {}
+	if kind == "" and state == State.PLAYING and v.actor and not third_person and prog != null and prog.get("gadgets_fx") != null:
+		gad = prog.gadgets_fx.fp_item(v)
+		if not gad.is_empty():
+			kind = "g:%s:%s" % [gad["id"], "dim" if gad["dim"] else ""]
 	if kind != v.held_kind:
 		for c in v.held.get_children():
 			c.free()
-		if kind != "":
+		if kind.begins_with("g:"):
+			# the gadget model, plus a soft halo that brightens as an aimed throw charges
+			var gm := GadgetModels.node(gad["id"])
+			if gad["dim"]:
+				gm.material_overlay = GadgetModels.dim_mat()
+			v.held.add_child(gm)
+			var halo := MeshInstance3D.new()   # sparkles orbiting the gadget while an aimed throw charges
+			halo.name = "halo"
+			halo.mesh = GadgetModels.burst_mesh(GadgetModels.density(14))
+			halo.material_override = GadgetModels.fx_mat("burst")
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var hc := GadgetModels.accent(gad["id"])
+			for kv in [["tint", hc], ["core", hc.lerp(Color.WHITE, 0.7)], ["mode", 1.0], ["speed", 0.14], ["size", 0.012],
+					["looped", 1.0], ["spread", 1.0], ["energy", 2.5]]:
+				halo.set_instance_shader_parameter(kv[0], kv[1])
+			halo.position = Vector3(0, 0.07, 0)
+			v.held.add_child(halo)
+			Heist3D.set_layers(v.held, L_ARMS[v.player])
+		elif kind != "":
 			var n := heist._make_item(kind)
 			n.scale = Vector3.ONE * {"gold": 0.26, "loot": 0.25}.get(kind, 0.45)
 			for l in n.find_children("*", "Light3D", true, false):
@@ -2207,6 +2240,21 @@ func _update_held_view(v: PlayerView) -> void:
 			v.held.add_child(n)
 			Heist3D.set_layers(n, L_ARMS[v.player])
 		v.held_kind = kind
+	if kind.begins_with("g:"):
+		# ride in the right mitten
+		var r: Node3D = v.arms.get_node("R") if v.arms.has_node("R") else null
+		var base := r.position if r else Vector3(0.17, -0.15, -0.4)
+		v.held.position = base + Vector3(-0.03, 0.02, -0.03)
+		v.held.rotation = Vector3(0.25, 0.6 + sin(Gfx.now() * 1.3) * 0.05, 0.1)
+		v.held.scale = gad["pop"] * FP_GADGET_K
+		var halo: MeshInstance3D = v.held.get_node_or_null("halo")
+		if halo:
+			var ak: float = gad["aim"]
+			halo.set_instance_shader_parameter("tint", Color(GadgetModels.accent(gad["id"]), 0.3 + 0.7 * ak))
+			halo.set_instance_shader_parameter("age", Gfx.now() * (0.8 + 1.2 * ak))
+			halo.visible = ak > 0.0
+		return
+	v.held.scale = Vector3.ONE
 	if kind != "":
 		var s := absf(sin(v.bob))
 		var walk := clampf(v.bob_amp, 0.0, 1.0)

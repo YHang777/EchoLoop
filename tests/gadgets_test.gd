@@ -47,6 +47,7 @@ func _run_all() -> void:
 	_jammer_chief()
 	_goo()
 	_determinism()
+	_look()
 	print("== guard archetypes")
 	_sleepy()
 	_hound()
@@ -113,6 +114,33 @@ func _catalog() -> void:
 			bad = "%s / its Mk II is missing from the shop" % id
 	_ok("catalog: %d gadgets, each with a card (desc, counter), a price and a Mk II upgrade" % (Gadgets.IDS.size() - 1),
 		Gadgets.IDS.size() - 1 >= 12 and bad == "", bad)
+
+
+## Presentation: every gadget has a model within the triangle budget, an accent colour and
+## an icon; the aim-preview / mitten-pop hooks never touch the world hash.
+func _look() -> void:
+	var bad := ""
+	var worst := 0
+	for id in Gadgets.IDS.slice(1):
+		var t := GadgetModels.tris(id)
+		worst = maxi(worst, t)
+		if GadgetModels.mesh(id) == null or t <= 0 or t > GadgetModels.TRI_BUDGET:
+			bad = "%s: %d triangles" % [id, t]
+		if not GadgetModels.ACCENT.has(id):
+			bad = "%s has no accent colour" % id
+	for id in GadgetModels.AIMED:
+		if not Gadgets.is_gadget(id):
+			bad = "aimed gadget %s is not on the roster" % id
+	_ok("look: 15 gadget models (worst %d tris <= %d), accents, aimed set" % [worst, GadgetModels.TRI_BUDGET], bad == "", bad)
+	# uses feed the visual queue (on_use) and an aim state; the world hash must not care
+	_kit_room([["decoy_egg", 2], ["emp_puck", 1]])
+	var h0: int = game.world_hash()
+	game.gadget_aim = {"slot": 0, "t0": 0.0}
+	game.prog.gadgets_fx.on_use(game.lives[0], "decoy_egg", "decoy")
+	game.prog.gadgets_fx.burst(Vector3.ZERO, Color.WHITE)
+	var h1: int = game.world_hash()
+	game.gadget_aim = {}
+	_ok("look: aiming, mitten pops and bursts leave the world hash alone", h0 == h1)
 
 
 func _decoy() -> void:

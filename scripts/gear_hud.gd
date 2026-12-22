@@ -282,8 +282,14 @@ func _secs(ticks: int) -> String:
 
 # ---------------------------------------------------------------- playing
 
-## The kit slots along the bottom left: key, icon, name, charges left; gold when there is
-## something right here to use it on; a draining bar while skates / a box are on.
+## The kit slots along the bottom left: a tile per slot with the gadget's icon, its key as a
+## badge, charge pips, an accent sweep while its effect runs (or a charge ring while you aim
+## it), a ready pulse when there is something right here to use it on (plus the hint), a
+## flash when it is used, a shake when an empty one is pressed; empty slots go grey.
+var _seen_n := {}            # slot -> charges last frame (a drop = just used: flash)
+var _used_at := {}           # slot -> Gfx.now() of that use
+
+
 func _draw_gadgets() -> void:
 	var g = _g()
 	var gear: Gear = g.level.gear
@@ -291,34 +297,90 @@ func _draw_gadgets() -> void:
 	if gear == null or me == null:
 		return
 	var s := Gear.seat_of(me.player)
+	var now := Gfx.now()
 	var x := 20.0
-	var y := H - 142.0     # S4 above the carried-item chip (H - 88), never touching it
+	var y := H - 146.0     # S4 above the carried-item chip (H - 88), never touching it
+	var aim: Dictionary = g.gadget_aim
+	var dud: Dictionary = prog.gadgets_fx.last_dud if prog.gadgets_fx != null else {}
 	for k in Gear.SLOTS:
 		var id := gear.slot_id(s, k)
 		if id == "":
 			continue
 		var left := gear.left(me, k)
+		if left < int(_seen_n.get(k, left)):
+			_used_at[k] = now
+		_seen_n[k] = left
 		var ready: bool = left > 0 and not me.cuffed
 		var hint: String = Gadgets.hint(gear, g.level, me, id) if ready else ""
 		var hot := hint != ""
-		var on_t := Gadgets.active_left(gear, g.level, me, id)
-		# compact: key, icon, charges. The gadget's hint only when it would do something here.
-		var hw := Gfx.text_w(Gfx.bold(), hint, 10) + 12.0 if hot else 0.0
-		var r := Rect2(x, y, 96 + hw, 38)
-		Ui.rrect(self, r, Color(Ui.INK_1, 0.78), Ui.R_MD, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.08), 1)
+		var acc := GadgetModels.accent(id)
+		var full := gear.slot_n(s, k)
+		var hw := Gfx.text_w(Gfx.bold(), hint, 11) + 14.0 if hot else 0.0
+		var shake := 0.0
+		if not dud.is_empty() and dud["id"] == id and now - float(dud["at"]) < 0.35:
+			shake = sin((now - float(dud["at"])) * 60.0) * 4.0 * (1.0 - (now - float(dud["at"])) / 0.35)
+		var r := Rect2(x + shake, y, 58 + hw, 50)
+		Ui.rrect(self, r, Color(Ui.INK_1, 0.8), Ui.R_MD, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.08), 1)
 		if hot:
-			Ui.glow(self, r, Ui.R_MD, Color(Gfx.GOLD, 0.25 + 0.15 * sin(_t * 6.0)), 8)
-		Ui.keycap(self, r.position + Vector2(8, 24), GameSettings.inst().hint("p1_gadget%d" % (k + 1)), 11, 1.0 if ready else 0.4)
+			Ui.glow(self, r, Ui.R_MD, Color(Gfx.GOLD, 0.22 + 0.16 * sin(_t * 6.0)), 8)
+		# icon tile
+		var c := r.position + Vector2(29, 22)
+		var tile := Rect2(c - Vector2(19, 18), Vector2(38, 36))
+		Ui.rrect(self, tile, Color(acc.darkened(0.75), 0.9) if ready else Color(0.1, 0.1, 0.12, 0.85), Ui.R_SM + 2,
+			Color(acc, 0.35) if ready else Color(1, 1, 1, 0.05), 1)
+		var pop := 1.0
+		var ut: float = now - float(_used_at.get(k, -10.0))
+		if ut < 0.35:
+			pop = 1.0 + 0.25 * sin(ut / 0.35 * PI)
 		var ic := Gfx.GOLD if gear.has_mk2(id) else Gfx.TEXT
-		ItemIcons.draw(self, id, r.position + Vector2(50, 19), 22, ic if ready else Color(Gfx.TEXT_DIM, 0.5))
-		draw_string(Gfx.heading(), r.position + Vector2(68, 25), "×%d" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
-			Gfx.TEXT if ready else Color(Gfx.TEXT_DIM, 0.6))
+		ItemIcons.draw(self, id, c, 26 * pop, ic if ready else Color(0.55, 0.56, 0.6, 0.45))
+		# the effect running (sweep), or aiming (charge ring)
+		var sweep := _active_frac(gear, g.level, me, id)
+		var ring_r := 23.0
+		if int(aim.get("slot", -1)) == k:
+			var ch := clampf((now - float(aim["t0"])) / 0.35, 0.0, 1.0)
+			draw_arc(c, ring_r, -PI / 2, -PI / 2 + TAU * ch, 32, acc, 3.0, true)
+			if ch >= 1.0:
+				draw_arc(c, ring_r + 2.0 + 2.0 * sin(_t * 10.0), 0, TAU, 32, Color(acc, 0.4), 1.5, true)
+		elif sweep > 0.0:
+			draw_arc(c, ring_r, 0, TAU, 32, Color(acc, 0.15), 3.0, true)
+			draw_arc(c, ring_r, -PI / 2, -PI / 2 + TAU * sweep, 32, acc, 3.0, true)
+		if ut < 0.45:
+			var q := ut / 0.45
+			draw_arc(c, ring_r + q * 14.0, 0, TAU, 32, Color(acc, (1.0 - q) * 0.9), 2.5 * (1.0 - q) + 0.5, true)
+		# charge pips
+		var pw := 7.0
+		var px := c.x - (full * pw + (full - 1) * 3.0) / 2.0
+		for i in full:
+			var pr := Rect2(px + i * (pw + 3.0), r.end.y - 7.0, pw, 3.0)
+			if i < left:
+				draw_rect(pr, acc if ready else Color(acc, 0.4))
+			else:
+				draw_rect(pr, Color(1, 1, 1, 0.14))
+		# key badge, top-left of the tile
+		Ui.keycap(self, r.position + Vector2(-4, 6), GameSettings.inst().hint("p1_gadget%d" % (k + 1)), 10, 1.0 if ready else 0.5)
 		if hot:
-			draw_string(Gfx.bold(), r.position + Vector2(94, 24), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOLD)
-		if on_t > 0.0:
-			var full: float = float(Gadgets.v(Gadgets.SKATE_T if id == "speed_skates" else Gadgets.BOX_T, gear.has_mk2(id))) / 60.0
-			Ui.meter(self, Rect2(r.position.x + 6, r.end.y - 5, r.size.x - 12, 3), clampf(on_t / full, 0, 1), Gfx.GOLD)
+			draw_string(Gfx.bold(), r.position + Vector2(58, 29), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.GOLD)
 		x += r.size.x + Ui.S3
+
+
+## 0..1 left of this player's running effect of a gadget (skates, box, EMP, jammer, veil,
+## decoy, anchor, goo), 0 when none is running. Read-only.
+func _active_frac(gear: Gear, lv: Level, me: Actor, id: String) -> float:
+	match id:
+		"speed_skates", "cardboard_box":
+			var t := Gadgets.active_left(gear, lv, me, id)
+			var full: float = float(Gadgets.v(Gadgets.SKATE_T if id == "speed_skates" else Gadgets.BOX_T, gear.has_mk2(id))) / 60.0
+			return clampf(t / full, 0.0, 1.0) if t > 0.0 else 0.0
+	var best := 0.0
+	for e in gear.fx:
+		if GadgetModels.FX_ID.get(String(e["k"]), "") != id or String(e.get("by", "")) != me.tag:
+			continue
+		var span := float(int(e["until"]) - int(e["t0"]))
+		if span <= 0.0 or span > 60.0 * 600.0:
+			continue
+		best = maxf(best, clampf(float(int(e["until"]) - lv.tick) / span, 0.0, 1.0))
+	return best
 
 
 func _draw_scanner() -> void:

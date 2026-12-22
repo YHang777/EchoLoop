@@ -1117,12 +1117,34 @@ static func uses_by_id(gear: Gear, recs: Array) -> Dictionary:
 	return out
 
 
+## Does the local player's slot i aim before it goes (held key)? Not when it has no charge left.
+func _aims(i: int) -> bool:
+	var v = game.local_view()
+	var gear: Gear = game.level.gear if game.level else null
+	if v == null or v.actor == null or gear == null:
+		return false
+	var id := gear.slot_id(Gear.seat_of(v.actor.player), i)
+	return id in GadgetModels.AIMED and gear.left(v.actor, i) > 0
+
+
+func _send_gadget(i: int) -> void:
+	game._pending_bits = (game._pending_bits & ~Gear.G_MASK) | Gear.slot_bits(i)
+	var v = game.local_view()
+	var gear: Gear = game.level.gear if game.level else null
+	if v != null and v.actor != null and gear != null and gear.slot_id(Gear.seat_of(v.actor.player), i) != "" \
+			and gear.left(v.actor, i) <= 0:
+		game._play("ui_error", -6.0)          # empty slot: a dud click (the HUD chip shakes)
+		gadgets_fx.dud(v.actor, gear.slot_id(Gear.seat_of(v.actor.player), i))
+
+
 ## game._apply(): gadget bits. A live player's failed gadget bit is removed from the recording.
 func use_gadgets(g, a: Actor, f: int, did: String) -> String:
 	var gear: Gear = g.level.gear
 	if gear == null:
 		return did
 	var r := gear.use(g.level, a, f)
+	if r["did"] != "" and gadgets_fx != null:
+		gadgets_fx.on_use(a, gear.slot_id(Gear.seat_of(a.player), Gear.slot_of(f) - 1), r["did"])   # visual only
 	if r["fail"] != 0 and not a.is_ghost:
 		var i: int = g.lives.find(a)
 		if i >= 0:
@@ -1488,11 +1510,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if game.settings_open or game.typing_ip or game.pause_open or not game.confirm.is_empty():
 		return
-	# gadgets: rebindable actions (Settings > Controls), sent as input bits
+	# gadgets: rebindable actions (Settings > Controls), sent as input bits. Thrown / aimed
+	# gadgets (GadgetModels.AIMED) aim while the key is held (arc, landing ring: gadgets3d.gd)
+	# and go on release; the rest go on press. Only when the bit is sent matters to the sim.
 	if game.state_name() == "PLAYING" and game.lockpick == null and not game.keypad_open:
 		for i in Gear.SLOTS:
-			if event.is_action_pressed("p1_gadget%d" % (i + 1)):
-				game._pending_bits = (game._pending_bits & ~Gear.G_MASK) | Gear.slot_bits(i)
+			var act := "p1_gadget%d" % (i + 1)
+			if event.is_action_pressed(act) and not event.is_echo():
+				if _aims(i):
+					game.gadget_aim = {"slot": i, "t0": Gfx.now()}
+				else:
+					_send_gadget(i)
+				get_viewport().set_input_as_handled()
+				return
+			if event.is_action_released(act) and int(game.gadget_aim.get("slot", -1)) == i:
+				game.gadget_aim = {}
+				_send_gadget(i)
 				get_viewport().set_input_as_handled()
 				return
 	var k := -1
