@@ -2769,6 +2769,14 @@ func _static_ok(d: Dictionary) -> bool:
 	if ok and not _check_sight(lv):
 		ok = false
 		fail = "sight"
+	if ok:
+		# extraction (ExtractCheck): every valuable can be carried out, exits clear, hands, clocks.
+		# (A room could lose its last doorway to later wall work and seal a bonus bar inside.)
+		var ex: Array = ExtractCheck.check_level(lv)["issues"]
+		if not ex.is_empty():
+			ok = false
+			fail = "extract"
+			fail_kind = str(ex[0])
 	lv.free()
 	return ok
 

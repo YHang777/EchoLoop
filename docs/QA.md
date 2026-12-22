@@ -9,6 +9,7 @@ This file lists what was tested, every bug found (repro, root cause, fix) and wh
 |---|---|---|
 | `tests/fuzz_collision.gd -- --no-save` | The collision and glitch fuzzer (below). Exits 1 on any failure. | about 1.5 min |
 | `tests/exploit_test.gd -- --no-save` and `tests/net_exploit.ps1` | The exploit suites (loot dupes, sequence breaks, save tampering, network abuse). See [SECURITY.md](SECURITY.md). | about 30 s + 70 s |
+| `tests/extract_test.gd -- --no-save` (`--long`) | Extraction: every heist can be escaped with the loot, and a soft-lock fuzz (see "Extraction" below). | about 10 min (1 h) |
 | `tests/fuzz_collision.gd -- --no-save --long` | A soak run: every layout at every crew size with 3 seeds and long loops. | about 20 min |
 | `tests/playtest/qa_shots.gd -- --no-save` (GPU) | Captures the HUD, tablet, pause menu and briefing at 1280x720, 1920x1080, 2560x1440, 3840x2160 and 3440x1440. Also checks the third-person camera in corners, against walls, in the crawl duct and in a doorway, and first person pressed into walls. Then it drives the real physics loop at `max_fps` 15, 500 and unlimited, resizes the window, minimises it and alt-tabs. | about 1 min |
 
@@ -264,3 +265,77 @@ Fixed since (open-items pass):
      checkouts) read each other's logs ("Couldn't host on port 24690"). `net_exploit.ps1` now
      picks a free port per run (`--port=N`) and logs to `echoloop_net_exploit_<port>`.
   Reproduced under 12 CPU burners (2 of 3 runs failed), then 3 of 3 passed under the same load.
+
+## Extraction: every heist can be escaped with the loot
+
+`tests/extract_test.gd -- --no-save` (about 10 min; `--long` about an hour, `--no-dyn` skips the
+solver and the reference plans for a 3 min run). It proves the crew can always carry the loot out
+through an exit, at every crew size, difficulty and modifier, and hunts for soft-locks.
+
+**Static checks** (`scripts/extract_check.gd`, also run by the generator and by `LevelGen.deal()`):
+
+- From every spawn of the crew, the vault and an exit are reachable with the devices solved
+  (doors, locks and lasers count as open; vents take a body from their front to the far side).
+- Every valuable (the bag, gold, diamonds) and an exit lie in one region a carrier can cross:
+  bulky loot never goes through a vent, but it can be thrown over up to 5 chasm cells.
+- Every exit is plain floor with no prop, device, crate or mounted part on it. Decor sits on wall
+  cells only (it is render-only).
+- Co-op devices have enough hands: wheel spokes and bodies (crew x loop budget, echoes count),
+  two bodies for dual keys and twin scanners, and for dealt jobs the solver's body plan fits the
+  loop budget (One Take: the budget is par).
+- The loop and the police clock leave a positive margin over the shortest possible run (sprint
+  to the bag, carry it out at the bag's weight, Greedy included).
+
+Coverage: the 4 hand-made heists x every layout variant x crews 1-4 x {no modifier + each of the
+8 modifiers} (1,296 cases); 6 generated jobs per tier x crew x the same 9 modifier sets (864;
+`--long` 40 per tier); 4 Daily and Weekly days and 2 Spree runs x 4 stages x Heat 0-3 x crews
+1-4 (384).
+
+**Dynamic checks**: `deal()` proves a job for each tier x crew (and, at crew 2, with each modifier
+the sim reads: One Take, Glass Cannon, Double Patrols, Greedy, Ghost; `--long`: every crew). The
+dealt job with its tuned clocks is solved again under the same modifiers and must be WON. The
+modifiers the sim never reads (Lights Out, No Talking, Speedrun) must give the identical run. The
+hand-made heists' `ref_plans` run through the real game (slack.gd's `_measure`).
+
+| Default run | Won | Loop time left at the escape | Police time left |
+|---|---|---|---|
+| Casing | 12/12 | 9.0 s (6.0-10.2) | 11.2 s |
+| Pro | 12/12 | 6.2 s (4.5-8.8) | 7.7 s |
+| Mastermind | 9/9 | 5.1 s (3.1-7.0) | 5.8 s |
+| Legend | 9/9 | 5.2 s (2.9-5.9) | 4.2 s |
+| Daily / Weekly | 2/2 | | |
+| Heists 1-4, ref plans, crews 1-4, plain / One Take / Lights Out | 48/48 | 6.8-10.2 s | 3.6-9.8 s |
+
+**Soft-lock fuzz**: seeded chaos sessions on the real Level sim for every hand-made heist and
+generated jobs of every tier, crews 1-4. Bots wander, mash E, grab, drop, hand over and throw,
+press devices in random orders, type random codes, try to crack, get cuffed; on half the
+sessions the bag starts loose somewhere in the building, and on odd sessions loop 1 is replayed
+as echoes in loop 2. Every 5 s and at the end: every resting valuable is outside walls and props
+and can still be carried to an exit, no body is inside something solid or trapped away from
+every exit, a bag carrier can still move, and a loop reset restores the exact fresh world
+(doors, latches, keycards, relays, items).
+
+Found and fixed:
+
+1. **A bonus bar or diamond sealed in a room with no doorway** (Legend 9115 crew 4, Mastermind
+   440374 crew 1, about 1 in 100 layouts). Later wall work could close a side room's last
+   doorway after a room guard's valuable was placed in it. The generator's static checks
+   (`LevelGen._static_ok`) now run `ExtractCheck` too and reject such an attempt (the next attempt
+   builds a clean layout). The sim and the dealt seeds of every other layout are unchanged
+   (sim_hash_test: 0 failures, golden not regenerated).
+2. **One Take could be unwinnable**: the loop budget is par, but on about 1 in 15 generated
+   layouts the crew needs more loops than par. `deal()` now takes the job's modifiers: the static
+   checks and the solver bot run under them, and a layout that fails is skipped.
+3. **`deal()` could answer an unproven seed** when 8 seeds in a row failed. It now keeps looking
+   up to 64 seeds and sets `LevelGen.last_deal_proven` (the test checks it on every deal).
+
+Checked, no soft-lock: echoes never block a doorway (bodies don't collide); dropped or thrown
+items never rest inside walls or props (`_settle_props`); a bag over the chasm comes back to its
+start; a loop reset restores every device; the bag can't go through a vent, but no layout needs
+it to.
+
+Still open: a keycard that runs out can't be lifted again in the same loop (the next loop
+resets it), and a dead-man plate tripped stays tripped until the loop ends. Both cost only the
+rest of that loop. Spree Heat's own sim effects (faster cameras, police 2 s sooner, an extra
+guard) are not part of what `deal()` proves, only the modifiers are. The fuzz checks
+reachability from each state. It doesn't resume the solver bot mid-loop.
