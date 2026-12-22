@@ -2251,9 +2251,10 @@ func _dashed(a: Vector2, b: Vector2, col: Color, t: float) -> void:
 		return
 	var dir := (b - a) / len
 	var d := fmod(t * 40.0, 10.0)
-	while d < len:
-		draw_line(a + dir * d, a + dir * minf(d + 5.0, len), col, 2.0)
-		d += 10.0
+	if d < len:
+		# one engine call instead of a draw_line per 10 px (a Legend map's wires were
+		# hundreds of commands on every tablet refresh); same 5 px dash, 5 px gap from d
+		draw_dashed_line(a + dir * d, b, col, 2.0, 5.0, false)
 
 
 func _draw_exits(t: float) -> void:

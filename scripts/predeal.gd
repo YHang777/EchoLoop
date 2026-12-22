@@ -6,9 +6,9 @@ extends RefCounted
 ## takes ~0.5 s on Casing and up to ~15 s on Legend with every modifier. None of it runs on the
 ## main thread: each proof is a WorkerThreadPool task (the solver only builds off-tree Level /
 ## Actor nodes and pure dictionaries; LevelGen's caches sit behind its mutex). While the crew is
-## in the hideout, the briefing or a result screen, the host also deals the next job of every
-## unlocked difficulty (and the current mode's forced job) in the background, so taking a
-## contract is usually instant.
+## on the title, in the lobby, the hideout or a result screen, the host also deals the next job
+## of every unlocked difficulty (and the current mode's forced job) in the background, one at
+## a time, so taking a contract is usually instant.
 ##
 ## Same answer as a synchronous deal: deal() is a pure function of (tier, crew, seed, mods); a
 ## pre-deal only picks the random seed earlier (tests/deal_thread_test.gd checks it). Online only
@@ -74,12 +74,18 @@ func store(tk: Dictionary) -> void:
 	ready[tk["key"]] = {"sd": tk["sd"], "full": tk["full"]}
 
 
-## Every frame (host / solo, outside a running loop): starts the next background proof.
+## Every frame (host / solo): starts the next background proof when the crew is on a menu.
 func tick() -> void:
 	var g = game
-	if g.test_mode or not g.deal_solves or (g.net.active and not g.net.is_host) or g.intro != null:
+	if g.test_mode or g.bot_driven or not g.deal_solves or (g.net.active and not g.net.is_host) or g.intro != null:
+		return      # (bots and benches: no background CPU load under the measurements)
+	if tasks.size() >= MAX_BACKGROUND:
 		return
-	if g.state == g.State.PLAYING or tasks.size() >= MAX_BACKGROUND:
+	# only where a fresh job is asked for next and nothing is being played or planned: the
+	# title, the lobby, the hideout (the Job Board) and the result screens
+	var st: int = g.state
+	var hideout_open: bool = g.prog.hideout != null and g.prog.hideout.visible
+	if not (st in [g.State.TITLE, g.State.LOBBY, g.State.WON, g.State.FAILED, g.State.OUT_OF_TURNS] or hideout_open):
 		return
 	var crew: int = g._crew_now()
 	var fj: int = g.modes.forced_job()

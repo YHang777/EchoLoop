@@ -1,7 +1,10 @@
 extends "res://tests/playtest/bench.gd"
 ## Interleaved A/B ablation of the live first-person loop on a dealt job (crew 4, max echoes):
 ## each feature off vs on in alternating short segments (clock / thermal drift cancels out).
-## Run: godot --path . --resolution 1920x1080 --script res://tests/playtest/perf_ab.gd -- --no-save [gen=3] [alarm] [reps=3]
+## Run: godot --path . --resolution 1920x1080 --script res://tests/playtest/perf_ab.gd -- --no-save [gen=3] [alarm] [tablet] [reps=3] [only=feature,feature]
+
+var freeze_map := false
+
 
 func seg(secs: float, each: Callable) -> Dictionary:
 	var vp_rid: RID = game.local_view().vp.get_viewport_rid()
@@ -41,6 +44,8 @@ func _main() -> void:
 	var tier := 3
 	var alarm := false
 	var reps := 3
+	var tablet := false
+	var only := PackedStringArray()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("gen="):
 			tier = int(a.substr(4))
@@ -48,6 +53,10 @@ func _main() -> void:
 			alarm = true
 		if a.begins_with("reps="):
 			reps = int(a.substr(5))
+		if a == "tablet":
+			tablet = true
+		if a.begins_with("only="):
+			only = a.substr(5).split(",")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	setup_heist(LevelGen.JOB0 + tier, rng)
@@ -58,11 +67,16 @@ func _main() -> void:
 	if alarm:
 		game.level.police_ticks = 9000
 		game.level.alarm = true
+	if tablet:
+		game.tablet_up = true
 	await _wait(120)
 	var h = game.heist
 	var vp: SubViewport = game.local_view().vp
 	var env: Environment = h._env_node.environment
-	var lk := func(i): look(sin(i / 70.0) * 2.0, -0.08 + 0.1 * sin(i / 50.0))
+	var lk := func(i):
+		look(sin(i / 70.0) * 2.0, -0.08 + 0.1 * sin(i / 50.0))
+		if freeze_map:
+			game._minimap_t = 1e9
 	var props: Array = []
 	for n in h.find_children("Props", "Node3D", true, false):
 		props.append(n)
@@ -72,6 +86,8 @@ func _main() -> void:
 		guard_spots.append(g["spot"])
 	var atlas := vp.positional_shadow_atlas_size
 	var feats := {
+		"minimap refresh": [func(): freeze_map = true, func(): freeze_map = false; game._minimap_t = 0.0],
+		"3D view": [func(): vp.render_target_update_mode = SubViewport.UPDATE_DISABLED, func(): vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS],
 		"pos shadows": [func(): vp.positional_shadow_atlas_size = 0, func(): vp.positional_shadow_atlas_size = atlas],
 		"guard spot shadows": [func(): for s in guard_spots: s.shadow_enabled = false, func(): for s in guard_spots: s.shadow_enabled = true],
 		"vol fog": [func(): env.volumetric_fog_enabled = false, func(): env.volumetric_fog_enabled = true],
@@ -87,6 +103,8 @@ func _main() -> void:
 		feats["refl probes"] = [func(): h._probes.visible = false, func(): h._probes.visible = true]
 	say("== A/B %s  %s  (%d bodies)" % [game.level.def["name"], "ALARM" if alarm else "calm", game.ghosts.size() + game.lives.size()])
 	for k in feats:
+		if not only.is_empty() and not (k in only):
+			continue
 		var on := {"mean": 0.0, "p50": 0.0, "p99": 0.0, "gpu": 0.0, "rcpu": 0.0, "scr": 0.0}
 		var off := on.duplicate()
 		for r in reps:
