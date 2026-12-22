@@ -9,6 +9,7 @@ var prog                       # Progression
 var _t0 := 0.0
 var _end := 0.0                # where the last frame's content ended (the panel fits its content)
 var _stamped := false
+var _rank_sounded := false
 
 
 func _ready() -> void:
@@ -22,6 +23,7 @@ func show_receipt() -> void:
 	_t0 = Gfx.now()
 	_end = 0.0
 	_stamped = false
+	_rank_sounded = false
 	visible = true
 
 
@@ -90,7 +92,7 @@ func _draw() -> void:
 	if not _stamped and since > 0.42:
 		_stamped = true
 		if prog.game != null:
-			prog.game._play_ui("drop", -4.0, 0.7 if not won else 1.1)     # the stamp lands
+			prog.game._play_ui("ui_stamp", 0.0, 0.85 if not won else 1.0)     # the stamp lands
 	if won:
 		_end = _draw_won(p, r, x0, x1, cx, since) - r.position.y
 	else:
@@ -299,6 +301,9 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 	Ui.eyebrow(self, Vector2(x0, y + 4), "REP", Gfx.TEXT_DIM)
 	Ui.display(self, Vector2(x0 + 34, y + 7), "+%d" % Ui.count(gain, Gfx.now() - _t0 - 1.0, 0.6, 0.0), 20, Color(Gfx.TEXT, k))
 	var up: bool = rk > int(p["rank_before"])
+	if up and not _rank_sounded and k > 0.5 and prog.game != null:
+		_rank_sounded = true
+		prog.game._play_ui("rank_up")
 	draw_string(Gfx.bold(), Vector2(x0, y + 30), ("RANK UP!  CREW RANK %d" % rk) if up else "CREW RANK %d" % rk, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		12, Gfx.GOLD if up else Gfx.TEXT)
 	var bar := Rect2(x0, y + 40, 220, 5)

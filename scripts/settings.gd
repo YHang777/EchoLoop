@@ -17,7 +17,7 @@ signal changed(key: String)
 const PATH := "user://settings.cfg"
 const LEGACY_SAVE := "user://echo_loop_save.cfg"
 const TABS := ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY"]
-const BUSES := ["Music", "SFX", "UI", "Voice"]
+const BUSES := ["Music", "SFX", "Ambience", "UI", "World", "Voice"]
 const REVERT_SECONDS := 15.0
 const DISPLAY_KEYS := ["display_mode", "monitor", "resolution"]
 const PRESET_KEYS := ["shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles", "reflections", "gi"]
@@ -215,13 +215,15 @@ func _build_schema() -> void:
 	_row("vol_master", A, "VOLUME", "Master volume", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "Everything."})
 	_row("vol_music", A, "VOLUME", "Music", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
-		"desc": "The menu theme and the intro score."})
+		"desc": "The score: menu and hideout themes, the heist music that builds when you are spotted, and the stingers."})
 	_row("vol_sfx", A, "VOLUME", "Sound effects", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "Footsteps, doors, alarms, sirens and the rest of the heist."})
+	_row("vol_ambience", A, "VOLUME", "Ambience", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "The room you are in: gallery air, bank air-con, casino murmur, water at the docks."})
 	_row("vol_ui", A, "VOLUME", "Interface", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "Menu clicks in the hideout and here."})
 	_row("vol_voice", A, "VOLUME", "Voices", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
-		"desc": "Guard chatter, radio calls and their \"huh?\"."})
+		"desc": "Crew squeaks, guard chatter, radio calls and their \"huh?\"."})
 	_row("output_device", A, "DEVICE", "Output device", "list", "Default",
 		{"desc": "Where sound plays. Default follows the Windows default device."})
 	_row("mute_unfocused", A, "DEVICE", "Mute when in background", "toggle", true,
@@ -581,7 +583,7 @@ func apply_key(id: String) -> void:
 			_apply_envs()
 		"brightness":
 			_apply_envs()
-		"vol_master", "vol_music", "vol_sfx", "vol_ui", "vol_voice", "mute_unfocused":
+		"vol_master", "vol_music", "vol_sfx", "vol_ui", "vol_voice", "vol_ambience", "mute_unfocused":
 			_apply_audio()
 		"output_device":
 			var d := String(get_v("output_device"))
@@ -800,16 +802,12 @@ func _flush_pending() -> void:
 # ---------------------------------------------------------------- audio
 
 func _ensure_buses() -> void:
-	for b in BUSES:
-		if AudioServer.get_bus_index(b) < 0:
-			AudioServer.add_bus()
-			var i := AudioServer.bus_count - 1
-			AudioServer.set_bus_name(i, b)
-			AudioServer.set_bus_send(i, "Master")
+	AudioBuses.setup()     # Master > Music, SFX (> UI, World, Voice), Ambience (scripts/audio_buses.gd)
 
 
 func _apply_audio() -> void:
-	var map := {"Master": "vol_master", "Music": "vol_music", "SFX": "vol_sfx", "UI": "vol_ui", "Voice": "vol_voice"}
+	var map := {"Master": "vol_master", "Music": "vol_music", "SFX": "vol_sfx", "UI": "vol_ui", "Voice": "vol_voice",
+		"Ambience": "vol_ambience"}
 	for b in map:
 		var i := AudioServer.get_bus_index(b)
 		if i < 0:

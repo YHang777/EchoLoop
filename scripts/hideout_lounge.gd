@@ -62,6 +62,7 @@ func activate(e: Dictionary) -> void:
 				ui.toast(why + "." if why != "Bought" else "Already bought for this contract.", true)
 				return
 			prog.buy_intel(ui.intel_level, e["id"])
+			ui.prog.game._play_ui("purchase")
 			ui.toast("Bought %s for %s  (%s)" % [Progression.item(e["id"])["name"], _contract_name(ui.intel_level),
 				Progression.money(-int(Progression.item(e["id"])["price"]))])
 		"perk":
@@ -98,6 +99,7 @@ func activate(e: Dictionary) -> void:
 				ui.toast("%s: %s more needed." % [why, Progression.money(int(it["price"]) - prog.personal)], true)
 				return
 			prog.buy_cosmetic(id)
+			ui.prog.game._play_ui("purchase")
 			ui.toast("Bought %s  (%s Personal Cut)" % [it["name"], Progression.money(-int(it["price"]))])
 
 
