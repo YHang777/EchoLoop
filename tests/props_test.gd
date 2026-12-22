@@ -20,6 +20,8 @@ func _initialize() -> void:
 		for kind in ["column", "plinth", "cubicle", "slots", "counter", "rack", "containers"]:
 			for n in [1, 2, 4]:
 				fails += _check("%s/%s/%d" % [th, kind, n], PropLib.furniture(kind, th, n), 60000)
+		for v in 4:
+			fails += _check("%s/plinth/v%d" % [th, v], PropLib.furniture("plinth", th, 1, v), 60000)
 		fails += _check("lamp/" + th, PropLib.ceiling_lamp(th, Color(1, 0.9, 0.8)), 4000)
 	fails += _check("vent", PropLib.ceiling_vent(), 4000)
 	for k in PropParts.KINDS:

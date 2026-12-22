@@ -1594,7 +1594,7 @@ func _build_furniture(pieces: Array) -> void:
 		var yaw := 0.0 if (p["horiz"] or n == 1) else PI / 2.0
 		if n == 1 and _hash(r.position.x, r.position.y, 3) % 2 == 0:
 			yaw = PI / 2.0
-		_batch.add_prop(PropLib.furniture(kind, th, n), Transform3D(Basis(Vector3.UP, yaw), mid))
+		_batch.add_prop(PropLib.furniture(kind, th, n, _hash(r.position.x, r.position.y, 11) / 3), Transform3D(Basis(Vector3.UP, yaw), mid))
 
 
 ## The generator's decor runs (same kind, in a straight line) as detailed PropLib pieces.
@@ -1632,13 +1632,13 @@ func _build_decor_furniture() -> void:
 		if fk in ["column", "plinth"] and n > 1:
 			# one per cell
 			for c in run:
-				batch.add_prop(PropLib.furniture(fk, theme_for, 1), Transform3D(Basis(Vector3.UP, PI / 2.0 * (_hash(c.x, c.y, 7) % 2)), c3(c)))
+				batch.add_prop(PropLib.furniture(fk, theme_for, 1, _hash(c.x, c.y, 11) / 3), Transform3D(Basis(Vector3.UP, PI / 2.0 * (_hash(c.x, c.y, 7) % 2)), c3(c)))
 			continue
 		var mid := (c3(mn) + c3(mx)) / 2.0
 		var yaw := 0.0 if horiz else PI / 2.0
 		if n == 1:
 			yaw = PI / 2.0 * (_hash(c0.x, c0.y, 7) % 2)
-		batch.add_prop(PropLib.furniture(fk, theme_for, n), Transform3D(Basis(Vector3.UP, yaw), mid))
+		batch.add_prop(PropLib.furniture(fk, theme_for, n, _hash(c0.x, c0.y, 11) / 3), Transform3D(Basis(Vector3.UP, yaw), mid))
 	batch.build(self)
 
 

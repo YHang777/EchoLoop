@@ -306,14 +306,18 @@ static func _loot_bag(m: PropMesh, d: PropMesh) -> void:
 
 
 static func _gold_bar(m: PropMesh, d: PropMesh) -> void:
+	# a cast ingot: tapered on all four sides, a raised stamp with the assay lines
 	m.col = Color(1.0, 0.76, 0.28)
-	m.extrude("loot_gold", PackedVector2Array([Vector2(-0.21, -0.07), Vector2(0.21, -0.07), Vector2(0.17, 0.07), Vector2(-0.17, 0.07)]), 0.2)
-	m.col = Color(0.95, 0.7, 0.25)
-	m.box("loot_gold", Vector3(0.18, 0.006, 0.08), Vector3(0, 0.072, 0), 0.002)
+	m.frustum("loot_gold", Vector2(0.44, 0.21), Vector2(0.34, 0.13), 0.13, Vector3(0, -0.07, 0))
+	m.col = Color(0.93, 0.68, 0.24)
+	m.frustum("loot_gold", Vector2(0.2, 0.075), Vector2(0.19, 0.065), 0.008, Vector3(0, 0.06, 0))
+	d.col = Color(0.62, 0.42, 0.12)
+	for k in 3:
+		d.box("loot_gold", Vector3(0.13 - k * 0.03, 0.003, 0.008), Vector3(0, 0.069, -0.02 + k * 0.02))
 
 
 static func _gem(m: PropMesh, d: PropMesh) -> void:
 	# a brilliant cut: crown, girdle, pavilion as faceted lathes (glow material)
 	m.col = Color.WHITE
-	m.lathe("glow:9fe6ff:2.2", [Vector2(0.0, -0.22), Vector2(0.17, 0.0), Vector2(0.17, 0.02), Vector2(0.1, 0.1), Vector2(0.0, 0.1)],
-		Vector3.ZERO, 8, 10.0)
+	m.lathe("glow:9fe6ff:2.2", [Vector2(0.0, -0.22), Vector2(0.09, -0.12), Vector2(0.17, 0.0), Vector2(0.17, 0.02), Vector2(0.135, 0.07),
+		Vector2(0.09, 0.1), Vector2(0.0, 0.1)], Vector3.ZERO, 12, 10.0)

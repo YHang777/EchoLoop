@@ -82,7 +82,35 @@ func _shot(name: String, pos: Vector3, look: Vector3) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var all := not ("wall" in args or "furn" in args or "parts" in args)
+	var all := not ("wall" in args or "furn" in args or "parts" in args or "models" in args)
+	if "scans" in args:       # the props that use scanned models (PropModels), close up
+		_clear()
+		for v in 4:
+			_put(PropLib.furniture("plinth", "museum", 1, v), Transform3D(Basis(), Vector3(-3.3 + v * 2.2, 0, 1.5)))
+		await _shot("scans_plinth", Vector3(0, 2.4, 7.5), Vector3(0, 1.1, 1.5))
+		_clear()
+		var row := [["pedestal", 0], ["pedestal", 1], ["pedestal", 2], ["cabinet", 0], ["bench", 1], ["water", 0], ["clock", 0], ["extinguisher", 0]]
+		for i in row.size():
+			_put(PropLib.get_prop(row[i][0], row[i][1]), Transform3D(Basis(), Vector3(-5.6 + i * 1.6, 0, 0)))
+		await _shot("scans_a", Vector3(0, 1.5, 6.0), Vector3(0, 1.0, 0))
+		_clear()
+		row = [["barrel", 0], ["barrel", 1], ["barrel", 2], ["crate", 0], ["crate", 1], ["crate", 2], ["pallet", 1], ["cylinders", 0]]
+		for i in row.size():
+			_put(PropLib.get_prop(row[i][0], row[i][1]), Transform3D(Basis(), Vector3(-5.6 + i * 1.6, 0, 0)))
+		await _shot("scans_b", Vector3(0, 1.7, 8.2), Vector3(0, 0.6, 0))
+		quit()
+		return
+	if "models" in args:      # every scanned model (PropModels) 1 m high, raw then as used
+		var names: Array = []
+		for dn in DirAccess.get_directories_at("res://assets/models/polyhaven"):
+			names.append(dn)
+		for page in range(0, names.size(), 8):
+			_clear()
+			for i in mini(8, names.size() - page):
+				var m := PropMesh.new()
+				m.model(names[page + i], Vector3.ZERO, Vector3.ZERO, 0.9, "max")
+				_put({"main": m.commit()}, Transform3D(Basis(), Vector3(-5.25 + i * 1.5, 0, 1.0)))
+			await _shot("models%d" % (page / 8), Vector3(0, 1.6, 8.5), Vector3(0, 0.5, 0))
 	if all or "wall" in args:
 		var kinds: Array = load("res://tests/props_test.gd").WALL
 		for page in range(0, kinds.size(), 6):
