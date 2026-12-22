@@ -278,7 +278,7 @@ func _draw_gadgets() -> void:
 		return
 	var s := Gear.seat_of(me.player)
 	var x := 20.0
-	var y := H - 136.0     # S4 above the carried-item chip (H - 82), never touching it
+	var y := H - 142.0     # S4 above the carried-item chip (H - 88), never touching it
 	for k in Gear.SLOTS:
 		var id := gear.slot_id(s, k)
 		if id == "":

@@ -503,7 +503,7 @@ func draw_wardrobe(es: Array) -> void:
 	ui.draw_string(Gfx.font(), Vector2(W - 32 - Gfx.text_w(Gfx.font(), oc, 10), TOP + 30), oc, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 		Gfx.TEXT_DIM)
 	# the grid of looks
-	var gap := 10.0
+	var gap := 14.0     # ~24 px at 1080p
 	var cw := (rw - gap * (WCOLS - 1)) / WCOLS
 	var ch := 92.0
 	var gy := TOP + 52

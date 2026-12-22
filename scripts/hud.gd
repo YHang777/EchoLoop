@@ -353,7 +353,7 @@ func _draw_vote(t: float) -> void:
 	txt += "  ·  ENTER " + ("Not done" if mine else "I'm done")
 	# bottom-right corner above the timeline (the centre is where your mittens hold things)
 	var pw := Gfx.text_w(Gfx.bold(), txt, 11) + 16.0
-	var at := Vector2(W - 20.0 - pw / 2.0, H - 59.0)
+	var at := Vector2(W - 20.0 - pw / 2.0, H - 64.0)
 	var bar := _controls_bar(Rect2(0, 0, W, H))
 	if bar.size.x > 0.0 and at.x - pw / 2.0 < bar.end.x + 6.0:
 		at.y = bar.position.y - 16.0
@@ -439,7 +439,7 @@ func _draw_feed(t: float) -> void:
 		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w, 120), r.size.y)), Color(e["color"], 0.12 * a))
 		ci.draw_circle(r.position + Vector2(12, 12), 3.0, Color(e["color"], a))
 		ci.draw_string(f, r.position + Vector2(22, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, a))
-		y += 30
+		y += 32     # S2 between feed chips
 
 
 ## Hold-Tab planning tablet: the crew's scouted map (fog of war kept across loops),
@@ -804,7 +804,7 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	if wt < 0.99:
 		sub = "%d%% slower  ·  %s" % [roundi((1.0 - wt) * 100.0), sub]
 	var w := maxf(Gfx.text_w(Gfx.heading(), label, 14), Gfx.text_w(Gfx.font(), sub, 10)) + 44.0
-	var chip := Rect2(r.position.x + 20, minf(r.end.y - 8.0, H - 40.0) - 42.0, w, 42)
+	var chip := Rect2(r.position.x + 20, minf(r.end.y - 8.0, H - 46.0) - 42.0, w, 42)     # S4 clear of the timeline
 	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
 		chip.position.y = avoid.position.y - 6.0 - chip.size.y
 	Ui.shadow(ci, chip, 8, 12.0, 0.4, Vector2(0, 4))

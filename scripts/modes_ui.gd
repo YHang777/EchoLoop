@@ -293,12 +293,12 @@ func _draw_contract(dr: Rect2) -> void:
 	ui._panel(dr, "CONTRACT MODIFIERS", "Stack them on any contract for a bigger payout  ·  The crew sees them on the briefing")
 	var gx := dr.position.x + 18
 	var gy := dr.position.y + 44
-	var tw := (dr.size.x - 36 - 340 - 3 * Ui.S3) / 4.0
+	var tw := (dr.size.x - 36 - 340 - 3 * 14.0) / 4.0
 	for i in Modes.MUTATORS.size():
 		var m: Dictionary = Modes.MUTATORS[i]
 		var rr := 1 + i / 4
 		var cc := i % 4
-		var r := Rect2(gx + cc * (tw + Ui.S3), gy + (rr - 1) * 68, tw, 56)
+		var r := Rect2(gx + cc * (tw + 14.0), gy + (rr - 1) * 70, tw, 56)
 		_hits.append([r, rr, cc])
 		_mod_tile(r, m, row == rr and col[rr] == cc, md.std_mods & int(m["bit"]) != 0)
 	# focused modifier + total
@@ -318,7 +318,7 @@ func _draw_contract(dr: Rect2) -> void:
 	var tot := Modes.mod_bonus(md.std_mods)
 	Ui.eyebrow(ui, Vector2(side.position.x, side.end.y - 30), "PAYOUT BONUS")
 	Ui.display(ui, Vector2(side.position.x + 110, side.end.y - 22), "+%d%%" % tot, 26, Gfx.GOLD if tot > 0 else Gfx.TEXT_DIM)
-	var br := Rect2(gx, gy + 68 + 56 + Ui.S4, 260, 34)
+	var br := Rect2(gx, gy + 70 + 56 + Ui.S4, 260, 34)
 	_hits.append([br, 3, 0])
 	var lr: Rect2 = ui.card(br, row == 3, Gfx.GOLD, "jobs_contracts")
 	Gfx.text_c(ui, Gfx.bold(), lr.get_center(), "PICK A DIFFICULTY  >", 12, Gfx.TEXT)

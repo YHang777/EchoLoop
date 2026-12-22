@@ -563,7 +563,7 @@ func _draw_contracts(es: Array) -> void:
 			_training_card(r, job, on)
 	# Heat panel
 	var hr := Rect2(32, TOP + 264, 640, BOTTOM - TOP - 264)     # S4 under the cards
-	_panel(hr, "HEAT", "How much attention the crew draws  ·  Applies to every contract")
+	_panel(hr, "HEAT", "Applies to every contract")
 	var hx := hr.position.x + 18
 	var hy := hr.position.y + 66
 	draw_string(Gfx.heading(), Vector2(hx, hy + 6), str(prog.heat), HORIZONTAL_ALIGNMENT_LEFT, -1, 44,
@@ -627,9 +627,7 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 	for row in [["THREATS", String(T["threats"])], ["CREW", "Best with %s, %s" % [T["crew_hint"], T["blurb"]]]]:
 		Ui.eyebrow(self, Vector2(x, y), row[0], Color(Gfx.TEXT_DIM, 0.8), 9)
 		draw_string(Gfx.font(), Vector2(x, y + 16), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 40, 12, Gfx.TEXT)
-		y += 30
-	draw_string(Gfx.font(), Vector2(x, y), "Sealed: revealed at the briefing.", HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 10,
-		Color(Gfx.TEXT_DIM, 0.8))
+		y += 36     # (the dossier stays sealed until the briefing: no extra line to say so)
 	y = r.end.y - 52
 	Ui.rule(self, Vector2(x, y - 2), cw - 40, Color(1, 1, 1, 0.1))
 	var hm: float = 1.0 + 0.1 * prog.heat
@@ -718,21 +716,22 @@ func _draw_bringing(p: Vector2, width: float, bottom := INF) -> void:
 # ---------------------------------------------------------------- ARMORY
 
 func _draw_armory(es: Array) -> void:
-	var lr := Rect2(32, TOP + 8, 560, BOTTOM - TOP - 8)
+	var lr := Rect2(32, TOP + 8, 600, BOTTOM - TOP - 8)
 	_panel(lr, "SUPPLY", "Buy into the crew's stock, then pack it into someone's kit")
 	var nbuy := 0
 	for e in es:
 		if e["kind"] == "buy":
 			nbuy += 1
-	var gap := Ui.S3
-	var cw := (lr.size.x - 24 - gap * (ARM_COLS - 1)) / ARM_COLS
+	var gap := Ui.S3                 # 20 px at 1080p
+	var pad := Ui.S4
+	var cw := (lr.size.x - 2 * pad - gap * (ARM_COLS - 1)) / ARM_COLS
 	var rows := ceili(float(nbuy) / ARM_COLS)
-	var chh := minf(98.0, (lr.size.y - 50 - gap * (rows - 1)) / rows)
+	var chh := minf(98.0, (lr.size.y - 44 - pad - gap * (rows - 1)) / rows)
 	for i in nbuy:
 		var id: String = es[i]["id"]
 		var it := Progression.item(id)
 		var on: bool = sel[tab] == i
-		var r := Rect2(lr.position.x + 12 + (i % ARM_COLS) * (cw + gap), lr.position.y + 40 + (i / ARM_COLS) * (chh + gap), cw, chh)
+		var r := Rect2(lr.position.x + pad + (i % ARM_COLS) * (cw + gap), lr.position.y + 44 + (i / ARM_COLS) * (chh + gap), cw, chh)
 		_hits.append([r, i])
 		var why: String = prog.lock_reason(id)
 		var dim := why != ""
@@ -742,7 +741,7 @@ func _draw_armory(es: Array) -> void:
 		Ui.rrect(self, Rect2(ic - Vector2(17, 17), Vector2(34, 34)), Color(Gfx.GOLD, 0.03 if dim else 0.1), 17)
 		ItemIcons.draw(self, id, ic, 24, Color(Gfx.GOLD if mk2 else Gfx.TEXT, 0.3 if dim else 1.0))
 		var fs := 12                  # long names shrink to fit the card rather than clip
-		while fs > 9 and Gfx.text_w(Gfx.bold(), it["name"], fs) > cr.size.x - 58:     # S3 clear of the right edge
+		while fs > 9 and Gfx.text_w(Gfx.bold(), it["name"], fs) > cr.size.x - 56:     # S2+ clear of the right edge
 			fs -= 1
 		draw_string(Gfx.bold(), cr.position + Vector2(46, 22), it["name"], HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 50, fs,
 			Color(Gfx.TEXT, 0.45 if dim else 1.0))
@@ -763,7 +762,7 @@ func _draw_armory(es: Array) -> void:
 			var sw := Gfx.text_w(Gfx.heading(), st[0], 13)
 			draw_string(Gfx.heading(), cr.position + Vector2(cr.size.x - 12 - sw, cr.size.y - 11), st[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, st[1])
 	# loadout column
-	var rr := Rect2(608, TOP + 8, W - 32 - 608, BOTTOM - TOP - 8)
+	var rr := Rect2(648, TOP + 8, W - 32 - 648, BOTTOM - TOP - 8)
 	_panel(rr, "LOADOUT", "Locked mid-heist" if prog.loadout_locked() else "Per player, before the heist")
 	var x := rr.position.x + 18
 	var y := rr.position.y + 40
@@ -948,7 +947,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.7))
 	# the grid (the Workshop: tools and gadget Mk II upgrades, compact cards)
 	var cols := WS_COLS if cat == "tool" else 5
-	var gap := Ui.S3 if cat != "tool" else 10.0
+	var gap := Ui.S4 if cat != "tool" else 14.0     # ~24 px at 1080p between cards
 	var gx := 32.0
 	var gy := TOP + 80
 	var cw := (W - 64 - gap * (cols - 1)) / cols
