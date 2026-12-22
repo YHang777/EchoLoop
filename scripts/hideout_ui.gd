@@ -492,24 +492,24 @@ func _enter_label() -> String:
 		return "select"
 	var e: Dictionary = es[clampi(sel[tab], 0, es.size() - 1)]
 	match e["kind"]:
-		"contract": return "take the job"
+		"contract": return "Take the job"
 		"buy":
 			if tab == T_LAB and prog.owned.has(e["id"]):
-				return "slot / unslot"
+				return ""
 			return "buy"
-		"intel": return "buy intel"
-		"icontract": return "next contract"
-		"perk": return "switch on / off"
-		"respec": return "respec (free)"
+		"intel": return "Buy intel"
+		"icontract": return "Next contract"
+		"perk": return ""
+		"respec": return "Respec (free)"
 		"wcat": return "browse"
 		"look":
 			if prog.is_equipped(e["id"]):
 				return "worn"
-			return "wear" if prog.owns_cosmetic(e["id"]) else "buy and wear"
+			return "Wear" if prog.owns_cosmetic(e["id"]) else "Buy and wear"
 		"tier": return "upgrade"
 		"slot0", "slot1", "slot2": return "+1 charge"
-		"sell": return "sell one"
-		"cleaner": return "pay the Cleaner"
+		"sell": return "Sell one"
+		"cleaner": return "Pay the Cleaner"
 	return "change"
 
 
@@ -563,7 +563,7 @@ func _draw_contracts(es: Array) -> void:
 			_training_card(r, job, on)
 	# Heat panel
 	var hr := Rect2(32, TOP + 262, 640, BOTTOM - TOP - 262)
-	_panel(hr, "HEAT", "how much attention the crew draws  ·  applies to every contract")
+	_panel(hr, "HEAT", "How much attention the crew draws  ·  Applies to every contract")
 	var hx := hr.position.x + 18
 	var hy := hr.position.y + 66
 	draw_string(Gfx.heading(), Vector2(hx, hy + 6), str(prog.heat), HORIZONTAL_ALIGNMENT_LEFT, -1, 44,
@@ -586,7 +586,7 @@ func _draw_contracts(es: Array) -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8))
 	# Bringing panel
 	var br := Rect2(688, TOP + 262, W - 32 - 688, BOTTOM - TOP - 262)
-	_panel(br, "BRINGING", "set in the Armory")
+	_panel(br, "BRINGING", "Set in the Armory")
 	_draw_bringing(br.position + Vector2(18, 56), br.size.x - 36)
 
 
@@ -618,13 +618,13 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 	var best: int = prog.game.best_stars(job)
 	Ui.stars(self, Vector2(x + 6, y + 4), best, 6.0, 16.0)
 	var clears := int(prog.clears.get(str(job), 0))
-	draw_string(Gfx.font(), Vector2(x + 56, y + 8), ("pulled off ×%d" % clears) if clears > 0 else "never pulled off",
+	draw_string(Gfx.font(), Vector2(x + 56, y + 8), ("Pulled off ×%d" % clears) if clears > 0 else "Never pulled off",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
 	var ni: int = prog.intel_for(job).size()
 	if ni > 0:
 		Ui.badge(self, Vector2(r.end.x - 50, y + 4), "INTEL ×%d" % ni, Gfx.GOOD, 9)
 	y += 28
-	for row in [["THREATS", String(T["threats"])], ["CREW", "best with %s, %s" % [T["crew_hint"], T["blurb"]]]]:
+	for row in [["THREATS", String(T["threats"])], ["CREW", "Best with %s, %s" % [T["crew_hint"], T["blurb"]]]]:
 		Ui.eyebrow(self, Vector2(x, y), row[0], Color(Gfx.TEXT_DIM, 0.8), 9)
 		draw_string(Gfx.font(), Vector2(x, y + 16), row[1], HORIZONTAL_ALIGNMENT_LEFT, cw - 36, 12, Gfx.TEXT)
 		y += 34
@@ -689,7 +689,7 @@ func _draw_bringing(p: Vector2, width: float) -> void:
 				x += 54
 				any = true
 		if not any:
-			draw_string(Gfx.font(), Vector2(x, y + 1), "empty kit", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.7))
+			draw_string(Gfx.font(), Vector2(x, y + 1), "Empty kit", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.7))
 		y += 36
 		if y > p.y + 110:
 			break
@@ -717,7 +717,7 @@ func _draw_bringing(p: Vector2, width: float) -> void:
 
 func _draw_armory(es: Array) -> void:
 	var lr := Rect2(32, TOP + 8, 560, BOTTOM - TOP - 8)
-	_panel(lr, "SUPPLY", "buy into the crew's stock, then pack it into someone's kit")
+	_panel(lr, "SUPPLY", "Buy into the crew's stock, then pack it into someone's kit")
 	var nbuy := 0
 	for e in es:
 		if e["kind"] == "buy":
@@ -762,7 +762,7 @@ func _draw_armory(es: Array) -> void:
 			draw_string(Gfx.heading(), cr.position + Vector2(cr.size.x - 12 - sw, cr.size.y - 11), st[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, st[1])
 	# loadout column
 	var rr := Rect2(608, TOP + 8, W - 32 - 608, BOTTOM - TOP - 8)
-	_panel(rr, "LOADOUT", "locked mid-heist" if prog.loadout_locked() else "per player, before the heist")
+	_panel(rr, "LOADOUT", "Locked mid-heist" if prog.loadout_locked() else "Per player, before the heist")
 	var x := rr.position.x + 18
 	var y := rr.position.y + 40
 	var lo: Dictionary = prog.loadout["seats"][seat]
@@ -787,7 +787,7 @@ func _draw_armory(es: Array) -> void:
 			draw_string(Gfx.font(), Vector2(x, y + 9), "KIT  %d / %d" % [used, cap], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
 			for k in cap:
 				Ui.rrect(self, Rect2(x + 70 + k * 14, y + 3, 10, 6), Gfx.GOLD if k < used else Color(1, 1, 1, 0.12), 2)
-			draw_string(Gfx.font(), Vector2(rr.end.x - 160, y + 9), "keys %s %s %s in the heist" % [GameSettings.inst().hint("p1_gadget1"),
+			draw_string(Gfx.font(), Vector2(rr.end.x - 160, y + 9), "Keys %s %s %s in the heist" % [GameSettings.inst().hint("p1_gadget1"),
 				GameSettings.inst().hint("p1_gadget2"), GameSettings.inst().hint("p1_gadget3")], HORIZONTAL_ALIGNMENT_LEFT, 150, 9, Color(Gfx.TEXT_DIM, 0.7))
 			y += 16
 		if kind == "echo":
@@ -834,7 +834,7 @@ func _draw_armory(es: Array) -> void:
 			"cell":
 				var has: bool = prog.loadout["cell"]
 				_icon_tile(Vector2(vx + 14, cy), "extra_loop_cell", 28, Gfx.GOLD if has else Color(Gfx.TEXT_DIM, 0.5), Color(1, 1, 1, 0.05))
-				draw_string(Gfx.bold() if has else Gfx.font(), Vector2(vx + 38, cy + 5), "Extra Loop Cell: %s" % ("bring it" if has else "leave it"),
+				draw_string(Gfx.bold() if has else Gfx.font(), Vector2(vx + 38, cy + 5), "Extra Loop Cell: %s" % ("Bring it" if has else "Leave it"),
 					HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT if has else Gfx.TEXT_DIM)
 				var tog := Rect2(row.end.x - 54, cy - 8, 32, 16)
 				Gfx.rrect(self, tog, Color(Gfx.GOLD, 0.8) if has else Color(1, 1, 1, 0.12), 8)
@@ -1029,7 +1029,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 
 func _draw_fence(es: Array) -> void:
 	var lr := Rect2(32, TOP + 8, 548, BOTTOM - TOP - 8)
-	_panel(lr, "SELL", "the fence pays %d%% of the price" % roundi(Progression.SELL_BACK * 100))
+	_panel(lr, "SELL", "The fence pays %d%% of the price" % roundi(Progression.SELL_BACK * 100))
 	var y := lr.position.y + 44
 	var nsell := es.size() - 1
 	if nsell == 0:
@@ -1055,7 +1055,7 @@ func _draw_fence(es: Array) -> void:
 	# the Cleaner
 	var ci := es.size() - 1
 	var cr := Rect2(596, TOP + 8, W - 32 - 596, 196)
-	_panel(cr, "THE CLEANER", "makes the crew's trail go cold")
+	_panel(cr, "THE CLEANER", "Makes the crew's trail go cold")
 	var on: bool = sel[tab] == ci
 	var br := Rect2(cr.position.x + 8, cr.position.y + 40, cr.size.x - 16, cr.size.y - 48)
 	_hits.append([br, ci])
@@ -1080,7 +1080,7 @@ func _draw_fence(es: Array) -> void:
 		draw_string(Gfx.heading(), Vector2(px - Gfx.text_w(Gfx.heading(), t, 18), br.position.y + 52), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOOD)
 	# terms + history
 	var hr := Rect2(596, TOP + 216, W - 32 - 596, BOTTOM - TOP - 216)
-	_panel(hr, "RECENT JOBS", "the fence takes %d%% of every gross" % roundi(Progression.FENCE_CUT * 100))
+	_panel(hr, "RECENT JOBS", "The fence takes %d%% of every gross" % roundi(Progression.FENCE_CUT * 100))
 	var hy := hr.position.y + 52
 	if prog.history.is_empty():
 		draw_string(Gfx.font(), Vector2(hr.position.x + 18, hy + 4), "No jobs yet. Pick a contract.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12,

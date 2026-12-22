@@ -35,10 +35,10 @@ const THEMES := {
 		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "cabinet", "bench", "painting", "pedestal", "extinguisher"],
 	},
 	"casino": {     # dealt jobs (scripts/levelgen.gd): a casino's counting rooms and vault
-		"floor": [Color(0.2, 0.17, 0.19), Color(0.1, 0.085, 0.1)], "floor_mode": 0,
-		"carpet": [Color(0.36, 0.04, 0.08), Color(0.92, 0.68, 0.25)], "carpet_mode": 3,
-		"wain": Color(0.14, 0.07, 0.08), "paper": [Color(0.4, 0.08, 0.11), Color(0.33, 0.06, 0.09)],
-		"trim": Color(1.0, 0.78, 0.32), "top": Color(0.3, 0.27, 0.27), "ceiling": Color(0.3, 0.24, 0.26),
+		"floor": [Color(0.34, 0.29, 0.31), Color(0.17, 0.14, 0.16)], "floor_mode": 0,
+		"carpet": [Color(0.5, 0.07, 0.11), Color(0.92, 0.68, 0.25)], "carpet_mode": 3,
+		"wain": Color(0.24, 0.12, 0.11), "paper": [Color(0.56, 0.14, 0.17), Color(0.47, 0.11, 0.14)],
+		"trim": Color(1.0, 0.78, 0.32), "top": Color(0.36, 0.32, 0.32), "ceiling": Color(0.5, 0.42, 0.44),
 		"light": Color(1.0, 0.8, 0.58), "ambient": Color(0.6, 0.45, 0.62), "wall_mode": 0, "ceil_mode": 0,
 		"props": ["plant", "sign", "slot", "painting", "bench", "slot", "plant", "vending", "painting", "slot", "clock"],
 	},
@@ -58,6 +58,11 @@ uniform vec3 col_a : source_color = vec3(0.9);
 uniform vec3 col_b : source_color = vec3(0.7);
 uniform int mode = 0;
 uniform float grime = 1.0;
+// contact shadow at the foot of walls and furniture: one texel per map cell (1 = wall),
+// bilinear-filtered, so it ramps from the wall face out to the middle of the next cell
+uniform sampler2D occ_map : filter_linear, repeat_disable, hint_default_black;
+uniform vec2 occ_size = vec2(1.0);
+uniform float occ_k = 0.0;
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 #NOISE
@@ -65,6 +70,9 @@ float groove(float d, float w, float aa) { return 1.0 - smoothstep(w, w + aa, d)
 void fragment() {
 	vec2 p = wpos.xz;
 	float aa = max(fwidth(p.x), fwidth(p.y)) * 1.5;
+	// level of detail: fine detail (veins, fibres, grain) fades out where a pixel covers
+	// more than a few cm, and is not computed at all once it is gone
+	float near = 1.0 - smoothstep(0.025, 0.05, aa);
 	vec3 c; float rough; float h = 0.0; float spec = 0.5;
 	if (mode == 0) {
 		vec2 g = floor(p); vec2 f = fract(p);
@@ -72,12 +80,14 @@ void fragment() {
 		vec3 base = mix(col_a, col_b, k);
 		vec2 q = p * 0.9 + vec2(hash(g), hash(g + 3.1)) * 13.0;
 		float wn = noise(q * 1.3);
-		vec2 wq = q + vec2(wn, noise(q * 1.3 + 5.2)) * 0.8;
-		float vein = 1.0 - smoothstep(0.0, 0.012 + aa * 2.0, abs(fbm(wq * 0.9) - 0.5));
-		float vein2 = 1.0 - smoothstep(0.0, 0.008 + aa * 2.0, abs(noise(wq * 2.1 + 9.0) - 0.5));
+		vec2 wq = q + vec2(wn, wn * 0.7 + 0.15) * 0.8;
 		float cloud = wn * 0.6 + noise(wq * 0.6 + 2.0) * 0.4;
 		c = base * (0.88 + 0.18 * cloud);
-		c = mix(c, base * mix(0.55, 1.3, k), clamp(vein * 0.55 + vein2 * 0.3, 0.0, 1.0));
+		if (near > 0.0) {
+			float vein = 1.0 - smoothstep(0.0, 0.012 + aa * 2.0, abs(fbm(wq * 0.9) - 0.5));
+			float vein2 = 1.0 - smoothstep(0.0, 0.008 + aa * 2.0, abs(noise(wq * 2.1 + 9.0) - 0.5));
+			c = mix(c, base * mix(0.55, 1.3, k), clamp(vein * 0.55 + vein2 * 0.3, 0.0, 1.0) * near);
+		}
 		vec2 e = abs(f - 0.5);
 		float sd = 0.5 - max(e.x, e.y);
 		float seam = groove(sd, 0.005, aa);
@@ -119,10 +129,11 @@ void fragment() {
 		float seam = max(groove(s1, 0.0015, aa) * 0.6, groove(s2, 0.0025, aa));
 		h = -seam * 0.0015;
 		c *= 1.0 - seam * 0.45;
-		rough = 0.2 + 0.15 * grain + 0.12 * fbm(p * 0.8);
+		rough = 0.2 + 0.15 * grain + 0.12 * noise(p * 0.8);
 	} else {
 		float far = clamp(aa * 40.0, 0.0, 1.0);
-		float fib = mix(noise(p * 90.0) * 0.5 + noise(p * 33.0) * 0.5, 0.5, far);
+		float fib = 0.5;
+		if (far < 1.0) { fib = mix(noise(p * 90.0) * 0.5 + noise(p * 33.0) * 0.5, 0.5, far); }
 		c = col_a * (0.8 + 0.32 * fib);
 		vec2 d = abs(fract(p * 0.5 + 0.25) - 0.5);
 		float line = abs(d.x + d.y - 0.5);
@@ -138,6 +149,8 @@ void fragment() {
 	float gr = noise(p * 0.21 + 3.7) * 0.7 + noise(p * 0.5 + 1.3) * 0.3;
 	c *= mix(1.0, 0.8 + 0.2 * smoothstep(0.25, 0.75, gr), grime);
 	rough = clamp(rough + (1.0 - gr) * 0.12 * grime, 0.04, 1.0);
+	float occ = texture(occ_map, p / (2.0 * occ_size)).r;
+	c *= 1.0 - occ_k * smoothstep(0.0, 0.6, occ);
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = spec;
@@ -176,7 +189,8 @@ void fragment() {
 			float pu = fract(u) - 0.5;
 			float d = min(0.5 - abs(pu), 0.36 - abs(y - 0.53));
 			float field = smoothstep(0.075, 0.095, d);
-			float grain = noise(vec2(u * 60.0, y * 2.0)) * 0.55 + noise(vec2(u * 200.0, y * 6.0)) * 0.25 + fbm(vec2(u * 4.0, y * 0.5)) * 0.2;
+			float grain = noise(vec2(u * 60.0, y * 2.0)) * 0.55 + noise(vec2(u * 4.0, y * 0.5)) * 0.2 + 0.12;
+			if (aa < 0.03) { grain += (noise(vec2(u * 200.0, y * 6.0)) - 0.5) * 0.25; }
 			c = wain * (0.72 + 0.4 * grain);
 			c *= mix(0.78, 1.0, field) * (1.0 - groove(abs(d - 0.07), 0.004, aa) * 0.35);
 			h = field * 0.004 + smoothstep(0.0, 0.07, d) * 0.002;
@@ -200,11 +214,11 @@ void fragment() {
 			q.x += mod(floor(q.y), 2.0) * 0.5;
 			vec2 f = 0.5 - abs(fract(q) - 0.5);
 			float mort = max(groove(f.x * 0.4, 0.005, aa), groove(f.y * 0.2, 0.005, aa));
-			c = wain * (0.82 + 0.22 * fbm(vec2(u, y) * 6.0)) * (1.0 - mort * 0.4);
-			h = -mort * 0.003 + fbm(vec2(u, y) * 30.0) * 0.0004;
+			c = wain * (0.82 + 0.22 * noise(vec2(u, y) * 6.0)) * (1.0 - mort * 0.4);
+			h = -mort * 0.003;
 			rough = 0.8;
 		} else {
-			float stain = fbm(vec2(u * 0.7, y * 0.3) + 3.0);
+			float stain = noise(vec2(u * 0.7, y * 0.3) + 3.0) * 0.7 + noise(vec2(u * 1.9, y * 0.8)) * 0.3;
 			float streak = noise(vec2(u * 7.0, 0.5)) * smoothstep(0.95, wall_h, y);
 			c = mix(paper, paper2, step(0.5, fract(u * 0.5)));
 			c *= (0.78 + 0.26 * stain) * (1.0 - streak * 0.25);
@@ -242,7 +256,7 @@ void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 #NOISE
 void fragment() {
 	vec2 p = wpos.xz;
-	vec3 c = col * 0.4;
+	vec3 c = col * 0.6;
 	float h = 0.0; float rough = 0.9;
 	if (mode == 0) {
 		vec2 e = abs(fract(p * 0.5) - 0.5);
@@ -344,11 +358,13 @@ void fragment() {
 	ALBEDO = c;
 }
 """
-const PLAY_AMBIENT := 0.42
+const PLAY_AMBIENT := 0.72    # lifts the shadows: rooms read clearly, the lamps still pool
 const FOG_PLAY := 0.014       # volumetric fog density while playing
-const DEPTH_FOG := 0.01       # cheap depth fog (every preset)
+const DEPTH_FOG := 0.008      # cheap depth fog (every preset)
 const MAX_WINDOWS := 6
-const LAMP_ENERGY := 8.0
+const LAMP_ENERGY := 9.0
+const EXPOSURE := 1.3
+const OCC_K := 0.42           # floor contact shadow at wall / furniture feet (stands in for SSAO below Ultra)
 
 
 static func p3(p: Vector2, y := 0.0) -> Vector3:
@@ -531,6 +547,8 @@ func build(lv: Level) -> void:
 	_fog_was_on = true
 	_warm = null
 	_lamps.clear(); _beacons.clear(); _windows.clear(); _window_faces.clear()
+	_shadowed.clear()
+	_overhead = false
 	_probes = null
 	_look_state = -1
 	_alarm_t = -1.0
@@ -636,7 +654,7 @@ func _build_environment() -> void:
 	env.ambient_light_color = theme.get("ambient", Color(0.55, 0.6, 0.72))
 	env.ambient_light_energy = PLAY_AMBIENT
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = EXPOSURE
 	# bloom: soft and wide on emissives (lamps, screens, lasers), nothing below ~1.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
@@ -676,7 +694,7 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_density = DEPTH_FOG
-	env.fog_light_color = Color(0.035, 0.04, 0.055)
+	env.fog_light_color = Color(0.06, 0.068, 0.088)   # far halls fade into blue-grey haze, not black
 	env.fog_light_energy = 1.0
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
@@ -699,13 +717,28 @@ func _build_environment() -> void:
 	_alarm_light = _light(self, center3() + Vector3(0, 2.2, 0), Gfx.DANGER, 0.0, 60.0)
 
 
+var _overhead := false
+var _shadowed: Array = []     # lights that cast shadows in play (switched off in the overview)
+
+
 func set_overhead(on: bool) -> void:
 	if _env_node == null:
 		return
 	var env := _env_node.environment
 	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else FOG_PLAY, 0.1)
 	env.fog_density = lerpf(env.fog_density, 0.0 if on else DEPTH_FOG, 0.1)
-	env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.85 if on else PLAY_AMBIENT, 0.1)
+	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.0 if on else PLAY_AMBIENT, 0.1)
+	# the briefing overview sees the whole map from high up: shadow maps (5 lamps + every
+	# flashlight re-rendering every prop in range) cost the most there and read the least
+	if on != _overhead and DisplayServer.get_name() != "headless":
+		_overhead = on
+		if _shadowed.is_empty():
+			for l in find_children("*", "Light3D", true, false):
+				if l.shadow_enabled and not l is DirectionalLight3D:
+					_shadowed.append(l)
+		for l in _shadowed:
+			if is_instance_valid(l):
+				l.shadow_enabled = not on
 
 
 func _build_geometry() -> void:
@@ -735,13 +768,27 @@ func _build_geometry() -> void:
 	var furniture := _find_furniture()
 	wall_cells = wall_cells.filter(func(c): return not _furn.has(c))
 
+	# contact-shadow map for the floors (FLOOR_SHADER occ_map): one texel per cell, 1 = wall
+	var occ := Image.create(level.w, level.h, false, Image.FORMAT_L8)
+	for y in level.h:
+		for x in level.w:
+			if level.grid[y][x] == Level.WALL:
+				occ.set_pixel(x, y, Color.WHITE)
+	var occ_tex := ImageTexture.create_from_image(occ)
 	var fm := _shader_mat(FLOOR_SHADER)
+	for m in [fm]:
+		m.set_shader_parameter("occ_map", occ_tex)
+		m.set_shader_parameter("occ_size", Vector2(level.w, level.h))
+		m.set_shader_parameter("occ_k", OCC_K)
 	fm.set_shader_parameter("col_a", theme["floor"][0])
 	fm.set_shader_parameter("col_b", theme["floor"][1])
 	fm.set_shader_parameter("mode", theme["floor_mode"])
 	fm.set_shader_parameter("grime", 1.0)
 	_multimesh(_box(Vector3(2, 0.1, 2)), fm, floor_cells, -0.05)
 	var cm := _shader_mat(FLOOR_SHADER)
+	cm.set_shader_parameter("occ_map", occ_tex)
+	cm.set_shader_parameter("occ_size", Vector2(level.w, level.h))
+	cm.set_shader_parameter("occ_k", OCC_K)
 	cm.set_shader_parameter("col_a", theme["carpet"][0])
 	cm.set_shader_parameter("col_b", theme["carpet"][1])
 	cm.set_shader_parameter("mode", theme["carpet_mode"])
@@ -797,7 +844,7 @@ func _build_geometry() -> void:
 		l.rotation.x = -PI / 2
 		l.light_color = theme["light"]
 		l.light_energy = LAMP_ENERGY
-		l.spot_range = 8.0
+		l.spot_range = 7.0      # (8 m cost ~0.25 ms of light culling on the big maps)
 		l.spot_angle = 80.0
 		l.spot_attenuation = 1.1
 		l.spot_angle_attenuation = 1.1
@@ -1221,6 +1268,10 @@ func _horizontal(c: Vector2i) -> bool:
 # Props hug the walls and stick out at most 0.4 m. A player's body never gets
 # that close to a wall, so decorations never block movement.
 
+const DECOR_RATE := 760       # of 1000: wall faces (every other cell) a level dresses without generator decor
+const DECOR_LIGHTS := 16      # small prop lights (vending glow, vitrine spots) per level
+
+
 func _build_decor() -> void:
 	var props: Array = theme["props"]
 	var signs: Array = level.def.get("signs", [])
@@ -1228,6 +1279,8 @@ func _build_decor() -> void:
 	var museum := theme_id == "museum"
 	var sign_i := 0
 	var sconces := 0
+	var lights := 0
+	var wall := PropBatch.new()
 	var loot_cell := Vector2i(-99, -99)
 	for it in level.items:
 		if it["kind"] == "loot":
@@ -1243,9 +1296,11 @@ func _build_decor() -> void:
 				if level.tile_at(n) != Level.FLOOR or _special.has(n) or _window_faces.has(Vector3i(x, y, di)):
 					continue
 				var h := _hash(x, y, di)
-				if (x + y) % 2 != 0 or h > 760:
-					continue
-				var kind: String = props[h % props.size()]
+				var kind: String = _wall_dec.get(Vector3i(x, y, di), "")
+				if kind == "":
+					if (x + y) % 2 != 0 or h > DECOR_RATE:
+						continue
+					kind = props[h % props.size()]
 				if Vector2(n).distance_to(Vector2(loot_cell)) < 2.6:
 					kind = "gold"
 				elif kind == "sign" and signs.is_empty():
@@ -1258,8 +1313,8 @@ func _build_decor() -> void:
 				match kind:
 					"bench": v = {"bank": 0, "museum": 1, "casino": 2}.get(theme_id, 0)
 					"plant": v = 2 if theme_id == "casino" else v % 2
-					"exhibit": _batch.add_prop(PropLib.get_prop("museum_painting", v), t)
-				_batch.add_prop(PropLib.get_prop("sign_plate" if kind == "sign" else kind, v), t)
+					"exhibit": wall.add_prop(PropLib.get_prop("museum_painting", v), t)
+				wall.add_prop(PropLib.get_prop("sign_plate" if kind == "sign" else kind, v), t)
 				match kind:
 					"sign":
 						var node := Node3D.new()
@@ -1272,18 +1327,24 @@ func _build_decor() -> void:
 						l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 						sign_i += 1
 					"vending":
-						_light(self, t * Vector3(0, 1.2, 0.8), Color(0.7, 0.9, 1.0), 0.8, 3.0)
+						if lights < DECOR_LIGHTS:
+							lights += 1
+							_light(self, t * Vector3(0, 1.2, 0.8), Color(0.7, 0.9, 1.0), 0.8, 3.0)
 					"gold":
 						_light(self, t * Vector3(0, 0.6, 0.5), Color(1.0, 0.8, 0.3), 0.8, 2.5)
 					"pedestal":
-						if (h / 7) % 3 == 2:
+						if (h / 7) % 3 == 2 and lights < DECOR_LIGHTS:
+							lights += 1
 							_light(self, t * Vector3(0, 1.4, 0.35), Color(0.6, 0.9, 1.0), 0.7, 2.0)
 				if sconces < 10 and h % 5 == 0 and kind != "gold":
-					_batch.add_prop(PropLib.get_prop("sconce"), t)
+					wall.add_prop(PropLib.get_prop("sconce"), t)
 					var l := _light(self, t * Vector3(0.95, 2.0, 0.4), theme["light"], 1.2, 3.5)
 					l.light_specular = 0.4
 					sconces += 1
 	_batch.build(self)
+	# wall props hug the walls: their shadows add little, but every shadowed lamp and
+	# moving flashlight would re-draw them (draw calls, render-thread CPU)
+	wall.build(self, false)
 
 
 # ---------------------------------------------------------------- generated furniture (decor)
@@ -1352,11 +1413,19 @@ const PROP_PARTS := {
 }
 
 var _props := {}           # cell -> [kind, face] (level.def["decor"])
+var _wall_dec := {}        # Vector3i(wall x, y, face index) -> wall prop kind ("w:" decor: dealt-job set dressing)
 
 
 func _load_props() -> void:
 	_props.clear()
+	_wall_dec.clear()
+	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 	for e in level.def.get("decor", []):
+		if String(e[2]).begins_with("w:"):
+			var di := dirs.find(Vector2i(int(e[3]), int(e[4])))
+			if di >= 0:
+				_wall_dec[Vector3i(int(e[0]), int(e[1]), di)] = String(e[2]).substr(2)
+			continue
 		if PROP_PARTS.has(String(e[2])):
 			_props[Vector2i(int(e[0]), int(e[1]))] = [String(e[2]), Vector2i(int(e[3]), int(e[4]))]
 
@@ -1573,7 +1642,7 @@ func _build_decor_furniture() -> void:
 	batch.build(self)
 
 
-## Air vents and sprinkler heads between the ceiling lamps.
+## Air vents between the ceiling lamps.
 func _build_ceiling_details(lamp_cells: Array, cells: Array) -> void:
 	var lamps := {}
 	for c in lamp_cells:

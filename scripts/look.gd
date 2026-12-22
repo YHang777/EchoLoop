@@ -8,10 +8,10 @@ enum { CALM, POLICE, ALARM }
 
 ## Grade per building theme: shadow tint, highlight tint, saturation, contrast.
 const GRADES := {
-	"bank": {"sh": Color(-0.012, 0.008, 0.022), "hi": Color(0.03, 0.012, -0.03), "sat": 0.9, "con": 1.06},
-	"docks": {"sh": Color(-0.02, 0.0, 0.035), "hi": Color(0.04, 0.012, -0.04), "sat": 0.84, "con": 1.08},
-	"museum": {"sh": Color(0.018, -0.008, 0.004), "hi": Color(0.03, 0.016, -0.022), "sat": 0.92, "con": 1.06},
-	"casino": {"sh": Color(0.02, -0.012, 0.03), "hi": Color(0.04, 0.02, -0.03), "sat": 1.0, "con": 1.08},
+	"bank": {"sh": Color(-0.012, 0.008, 0.022), "hi": Color(0.03, 0.012, -0.03), "sat": 0.9, "con": 1.02},
+	"docks": {"sh": Color(-0.02, 0.0, 0.035), "hi": Color(0.04, 0.012, -0.04), "sat": 0.9, "con": 1.04},
+	"museum": {"sh": Color(0.018, -0.008, 0.004), "hi": Color(0.03, 0.016, -0.022), "sat": 0.92, "con": 1.02},
+	"casino": {"sh": Color(0.02, -0.012, 0.03), "hi": Color(0.04, 0.02, -0.03), "sat": 1.0, "con": 1.04},
 }
 const LUT_N := 17
 

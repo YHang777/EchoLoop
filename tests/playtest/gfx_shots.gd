@@ -87,6 +87,28 @@ func _shots() -> void:
 			_place(game.lives[0], Level.center(vd - Vector2i(3, 0)))
 			_look(0.0, -0.12)
 			await _g("lg%d_vault" % t)
+	# one dealt job per building theme (only=themes): the first seed that builds each
+	if _want("themes"):
+		for th in ["bank", "museum", "casino", "docks"]:
+			for sd in range(400, 520):
+				if String(LevelGen.generate(1, sd, 2).get("theme", "")) != th:
+					continue
+				game.set_players(2)
+				game.run_cmd("level", (LevelGen.JOB0 + 1) | (sd << 8))
+				game.start_turn()
+				game.freeze_ticks = 0
+				for i in 20:
+					game.sim_tick(_idle())
+				_look(0.0, -0.08)
+				await _g("theme_%s_fp" % th)
+				game.third_person = true
+				_look(PI * 0.5, -0.2)
+				await _g("theme_%s_tp" % th)
+				game.third_person = false
+				game.level.alarm = true
+				await _g("theme_%s_alarm" % th)
+				game.level.alarm = false
+				break
 	quit()
 
 

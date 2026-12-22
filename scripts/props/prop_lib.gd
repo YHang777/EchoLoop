@@ -1253,7 +1253,7 @@ static func _ceiling_lamp(m: PropMesh, d: PropMesh, theme: String, light: Color)
 			d.box("metal", Vector3(0.012, 0.04, 0.52), Vector3(0, -0.05, 0))
 
 
-## Ceiling details between the lamps: an air vent grille and a sprinkler head.
+## Ceiling details between the lamps: an air vent grille.
 static func ceiling_vent() -> Dictionary:
 	return _make("ceil_vent", func(m, d):
 		m.col = OFFWHITE
@@ -1265,12 +1265,8 @@ static func ceiling_vent() -> Dictionary:
 			d.box("paint", Vector3(0.5 - k * 0.12, 0.03, 0.02), Vector3(0, -0.03, 0.235 - k * 0.06))
 			d.box("paint", Vector3(0.5 - k * 0.12, 0.03, 0.02), Vector3(0, -0.03, -0.235 + k * 0.06))
 			d.box("paint", Vector3(0.02, 0.03, 0.5 - k * 0.12), Vector3(0.235 - k * 0.06, -0.03, 0))
-			d.box("paint", Vector3(0.02, 0.03, 0.5 - k * 0.12), Vector3(-0.235 + k * 0.06, -0.03, 0))
-		d.col = CHROME
-		d.cyl("metal", 0.03, 0.02, Vector3(0.7, -0.01, 0.4), 10)
-		d.cyl("metal", 0.008, 0.06, Vector3(0.7, -0.05, 0.4), 6)
-		d.col = Color(0.85, 0.15, 0.1)
-		d.sphere("gloss", 0.012, Vector3(0.7, -0.07, 0.4), 6, 4))
+			d.box("paint", Vector3(0.02, 0.03, 0.5 - k * 0.12), Vector3(-0.235 + k * 0.06, -0.03, 0)))
+	# (the sprinkler head that sat next to it read as a stray "T" from below: removed)
 
 
 ## A box mesh with chamfered edges (cached by size), for housings drawn with a material

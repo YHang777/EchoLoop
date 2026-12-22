@@ -168,7 +168,7 @@ func _draw_slow(t: float) -> void:
 			ModesHud.draw_won(ci, game, t, _card_rect(t, 260))
 		"OUT_OF_TURNS":
 			_draw_card(t, "OUT OF LOOPS", Gfx.DANGER, "The heist took too many loops.\nUndo a loop and try a tighter plan.",
-				[["BACKSPACE", "undo last loop"], ["R", "restart heist"], ["ESC", "menu"]])
+				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "menu"]])
 
 
 func _draw_fast(t: float) -> void:
@@ -206,7 +206,7 @@ func _draw_fast(t: float) -> void:
 		ci.draw_string(Gfx.heading(), r.position + Vector2(72, 37), game.dealing.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 90,
 			15, Gfx.GOLD)
 		var dots := ".".repeat(1 + int(t * 3.0) % 3)
-		ci.draw_string(Gfx.font(), r.position + Vector2(72, 56), "checking the plans hold up" + dots, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		ci.draw_string(Gfx.font(), r.position + Vector2(72, 56), "Checking the plans hold up" + dots, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Gfx.TEXT_DIM)
 
 
@@ -221,7 +221,7 @@ func _draw_pause(t: float) -> void:
 	var a := _modal_panel("pause", r, Gfx.GOLD)
 	Ui.eyebrow(ci, r.position + Vector2(28, 34), _level_title().to_upper(), Color(Gfx.GOLD, 0.85 * a))
 	Ui.display(ci, r.position + Vector2(27, 66), "PAUSED", 32, Color(Gfx.TEXT, a))
-	var sub := "the loop keeps running online" if game.net.active and game.state_name() == "PLAYING" else ""
+	var sub := "The loop keeps running online" if game.net.active and game.state_name() == "PLAYING" else ""
 	if sub != "":
 		Ui.badge(ci, Vector2(r.end.x - 28 - Ui.eyebrow_w(sub.to_upper()) / 2.0 - 8, r.position.y + 56), sub.to_upper(), Gfx.GOLD, 9)
 	for i in items.size():
@@ -350,7 +350,7 @@ func _draw_vote(t: float) -> void:
 	var me: int = game.players.find(Gfx.SEATS[game.net.local_idx])
 	var mine: bool = me >= 0 and me < game.done.size() and game.done[me]
 	var txt := "DONE %d/%d" % [game.votes_done(), voters.size()]
-	txt += "  ·  ENTER " + ("not done" if mine else "I'm done")
+	txt += "  ·  ENTER " + ("Not done" if mine else "I'm done")
 	# bottom-right corner above the timeline (the centre is where your mittens hold things)
 	var pw := Gfx.text_w(Gfx.bold(), txt, 11) + 16.0
 	var at := Vector2(W - 16.0 - pw / 2.0, H - 59.0)
@@ -470,7 +470,7 @@ func _draw_tablet(t: float) -> void:
 	var hy := frame.position.y + 26
 	Ui.eyebrow(ci, Vector2(frame.position.x + 18, hy), "TABLET", Color(Gfx.GOLD, ta))
 	ci.draw_string(Gfx.font(), Vector2(frame.position.x + 24 + Ui.eyebrow_w("TABLET"), hy),
-		"%s   ·   scouted map (kept between loops)" % _level_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.55 * ta))
+		"%s   ·   Scouted map (kept between loops)" % _level_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.55 * ta))
 	var objs: Dictionary = game.objective(game.local_view())
 	if not objs.is_empty():
 		var s := "NEXT: %s" % objs["label"]
@@ -492,19 +492,19 @@ func _draw_tablet(t: float) -> void:
 	# legend
 	var y := frame.end.y - 14
 	var x := frame.position.x + 18
-	for e in [["?", Color(0.3, 0.32, 0.4), "unscouted"], ["o", Gfx.GOLD, "your echoes' marks"], ["!", Gfx.DANGER, "ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]:
+	for e in [["?", Color(0.3, 0.32, 0.4), "Unscouted"], ["o", Gfx.GOLD, "Your echoes' marks"], ["!", Gfx.DANGER, "Ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]:
 		ci.draw_circle(Vector2(x + 4, y - 4), 4, Color(e[1], ta))
 		ci.draw_string(Gfx.font(), Vector2(x + 13, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6 * ta))
 		x += Gfx.text_w(Gfx.font(), e[2], 10) + 30
 	if game.fog != null and game.fog.intel != 0:     # bought intel (progression): what this tablet adds
 		var names: Array = []
-		for pair in [[Fog.I_BLUEPRINT, "layout"], [Fog.I_GUARDS, "guard routes"], [Fog.I_CAMS, "cameras"], [Fog.I_TIP, "tip"]]:
+		for pair in [[Fog.I_BLUEPRINT, "layout"], [Fog.I_GUARDS, "Guard routes"], [Fog.I_CAMS, "cameras"], [Fog.I_TIP, "tip"]]:
 			if game.fog.intel & pair[0]:
 				names.append(pair[1])
 		var s := "INTEL  ·  " + "  ·  ".join(names).to_upper()
 		var pw := Gfx.text_w(Gfx.caps(), s, 9) + 18
 		Ui.badge(ci, Vector2(x + pw / 2.0, y - 4), s, Gfx.GOLD, 9, 9.0, ta)
-	var hint := "release %s to put it away" % GameSettings.inst().hint("p1_tablet")
+	var hint := "Release %s to put it away" % GameSettings.inst().hint("p1_tablet")
 	ci.draw_string(Gfx.font(), Vector2(frame.end.x - 16 - Gfx.text_w(Gfx.font(), hint, 10), y), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 		Color(Gfx.TEXT, 0.45 * ta))
 
@@ -701,7 +701,7 @@ func _draw_ping_wheel(_t: float) -> void:
 		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 16), w[3], 12, Color.WHITE if on else Color(Gfx.TEXT, 0.8))
 	if game.ping_aim.length() > 4.0:
 		ci.draw_line(c, c + game.ping_aim.limit_length(100), Color(1, 1, 1, 0.6), 2.0)
-	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 130), "let go to ping  ·  centre cancels", 11, Color(Gfx.TEXT, 0.7))
+	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 130), "Let go to ping  ·  Centre cancels", 11, Color(Gfx.TEXT, 0.7))
 
 
 ## Keypad overlay: what you've typed (as dots) on a little 3x4 pad. Digits go to the sim as
@@ -777,8 +777,8 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 ## The first-loop controls bar: follows the bindings (Settings > Controls) and the device in use.
 func control_keys() -> Array:
 	var gs := GameSettings.inst()
-	return [[gs.move_hint(), "move"], [gs.hint("p1_sprint"), "sprint"], [gs.hint("p1_use"), "use (hold)"],
-		[gs.hint("p1_throw"), "throw / shove"], [gs.hint("p1_ping"), "ping (hold: wheel)"], [gs.hint("p1_tablet"), "tablet"],
+	return [[gs.move_hint(), "move"], [gs.hint("p1_sprint"), "sprint"], [gs.hint("p1_use"), "Use (hold)"],
+		[gs.hint("p1_throw"), ""], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_tablet"), "tablet"],
 		[gs.hint("p1_done"), "I'm done"], [gs.hint("p1_camera"), "camera"]]
 
 
@@ -1019,7 +1019,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		Color(Gfx.GOLD, 0.85))
 	Ui.display(ci, r.position + Vector2(35, 76), "CREW LOBBY", 32, Gfx.TEXT)
 	var sub: String = "Host IP  " + game.host_ip_text() if net.is_host \
-		else "Seat %s  ·  waiting for the host to pick a job" % Gfx.SEATS[net.local_idx]
+		else "Seat %s  ·  Waiting for the host to pick a job" % Gfx.SEATS[net.local_idx]
 	ci.draw_string(Gfx.font(), Vector2(r.end.x - 36 - Gfx.text_w(Gfx.font(), sub, 12), r.position.y + 74), sub,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
@@ -1035,7 +1035,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		Gfx.player_shape(ci, p, row.position + Vector2(22, 17), 7, Gfx.PLAYER[p] if taken else Color(Gfx.PLAYER[p], 0.3))
 		ci.draw_string(Gfx.heading(), row.position + Vector2(40, 23), p, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.PLAYER[p])
 		if not taken:
-			ci.draw_string(Gfx.font(), row.position + Vector2(64, 22), "open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+			ci.draw_string(Gfx.font(), row.position + Vector2(64, 22), "Open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 				Color(Gfx.TEXT_DIM, 0.7))
 			continue
 		var nm: String = net.seat_name[s] + ("  (you)" if me else "")
@@ -1049,7 +1049,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		var rd: bool = net.seat_ready[s]
 		Ui.badge(ci, Vector2(row.end.x - 54, row.get_center().y), "READY" if rd else "NOT READY", Gfx.GOOD if rd else Gfx.TEXT_DIM, 9)
 	var hy := r.position.y + 272
-	if net.is_host:
+	var picks: bool = game.get("lobby_mode") == Modes.STANDARD     # daily / weekly / spree set the job themselves
+	if net.is_host and picks:
 		var txt := _choice_text(game.choice_job(title_sel))
 		var tw := Gfx.text_w(Gfx.heading(), txt, 14)
 		var cx := r.get_center().x
@@ -1059,8 +1060,12 @@ func _draw_lobby_seats(r: Rect2) -> void:
 	if game.lobby_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
 	ModesHud.draw_lobby_mode(ci, game, Vector2(r.get_center().x, r.end.y + 30))
-	var keys: Array = [["W / S", "mode"], ["A / D", "difficulty"], ["H", "job board"], ["ENTER", "start"], ["ESC", "close"]] if net.is_host \
+	var keys: Array = [["W / S", "mode"], ["A / D", "difficulty"], ["H", "Job board"], ["ENTER", "start"], ["ESC", "close"]] if net.is_host \
 		else [["ENTER", "ready"], ["ESC", "leave"]]
+	if net.is_host and not picks:
+		keys.remove_at(1)
+		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy - 4), "The %s sets the job and its difficulty." %
+			String(Modes.MODE_INFO[game.lobby_mode]["name"]).to_lower(), 12, Gfx.TEXT_DIM)
 	Ui.footer(ci, Rect2(r.position.x, r.end.y - 40, r.size.x, 40), keys)
 
 
@@ -1094,7 +1099,7 @@ func _draw_rewind(t: float) -> void:
 	var c := Vector2(W / 2.0, H / 2.0)
 	Ui.light(ci, c, Vector2(300, 90), Color(0, 0.02, 0.06, 0.4))
 	Ui.display_c(ci, c, "REWIND", 56, Color.WHITE)
-	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 42), "your runs become echoes that join the crew", 13, Color(1, 1, 1, 0.75))
+	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 42), "Your runs become echoes that join the crew", 13, Color(1, 1, 1, 0.75))
 	Ui.meter(ci, Rect2(c.x - 140, c.y + 62, 280, 3), k, Color.WHITE, Color(1, 1, 1, 0.15), true)
 
 
@@ -1163,8 +1168,14 @@ func _draw_briefing(t: float) -> void:
 	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.TEXT_DIM, e), 9)
 	y += 18
 	var crew_top := r.end.y - 218.0
-	var lines := maxi(int((crew_top - 12.0 - y) / 17.0), 1)
-	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), lv["hint"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 13, lines,
+	# the whole intel always fits: the text steps down a size rather than lose its last line
+	var avail := crew_top - 6.0 - y
+	var ifs := 13
+	var hint := String(lv["hint"])
+	while ifs > 9 and Gfx.font().get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, ifs).y > avail:
+		ifs -= 1
+	var lines := maxi(int(avail / Gfx.font().get_height(ifs)), 1)
+	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, ifs, lines,
 		Color(Gfx.TEXT_DIM.lightened(0.12), e))
 	y = crew_top
 	Ui.rule(ci, Vector2(x, y), r.size.x - 56, Color(1, 1, 1, 0.1 * e))
@@ -1202,7 +1213,7 @@ func _draw_briefing(t: float) -> void:
 	var gh = game.prog.gear_hud if game.prog != null else null
 	if gh != null and gh.can_edit():
 		var trim: bool = game.level.gear.echo_id() == "echo_trim"
-		var cap := ("click to edit echoes (%s)" if GameSettings.inst().using_pad else "edit echoes (%s)") % ("Echo Trim" if trim else "Delay Line")
+		var cap := ("Click to edit echoes (%s)" if GameSettings.inst().using_pad else "Edit echoes (%s)") % ("Echo Trim" if trim else "Delay Line")
 		Ui.rrect(ci, Rect2(x - 4, r.end.y - 122, r.size.x - 48, 30), Color(Gfx.GHOST_TINT, 0.10 * e), 8)
 		Ui.key_hint(ci, Vector2(x + 6, r.end.y - 102), "T", cap, 12, e)
 	# actions: the primary one as a button, the rest as hints
@@ -1217,7 +1228,7 @@ func _draw_briefing(t: float) -> void:
 	Ui.keycap(ci, Vector2(bx, btn.get_center().y + 5), GameSettings.inst().menu_glyph("ENTER"), 12, e)
 	ci.draw_string(Gfx.heading(), Vector2(bx + kw + 10, btn.get_center().y + 6), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 		Color(Ui.ACCENT_INK, e))
-	var keys: Array = [["[ ]", "change heist"], ["O", "settings"]]
+	var keys: Array = [["[ ]", "Change heist"], ["O", "settings"]]
 	if game.loop_no > 1:     # nothing to undo before the first loop
 		keys.push_front(["BACKSPACE", "undo"])
 	Ui.hint_row(ci, r.position.x, r.end.y - 20, r.size.x, keys, 11, 18.0, e)
@@ -1246,10 +1257,10 @@ func _draw_failed(t: float) -> void:
 ## The retry card's keys: undo only when there is a previous loop to undo.
 func _retry_keys() -> Array:
 	if game.spotted_actor == null and game.modes.bust_is_final():
-		return [["ENTER", "the spree is over"], ["ESC", "menu"]]
+		return [["ENTER", "The spree is over"], ["ESC", "menu"]]
 	if game.loop_no > 1:
-		return [["ENTER", "retry loop"], ["BACKSPACE", "undo previous loop"], ["ESC", "menu"]]
-	return [["ENTER", "retry loop"], ["ESC", "menu"]]
+		return [["ENTER", "Retry loop"], ["BACKSPACE", "Undo previous loop"], ["ESC", "menu"]]
+	return [["ENTER", "Retry loop"], ["ESC", "menu"]]
 
 
 func _draw_won(t: float) -> void:
@@ -1273,8 +1284,8 @@ func _draw_won(t: float) -> void:
 			Gfx.star(ci, p, 10.0 * appear, Gfx.GOLD)
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 182),
 		"Escaped in loop %d  ·  par %d" % [game.loop_no, game.par()], 13, Color(Gfx.TEXT_DIM.lightened(0.15), a))
-	var keys: Array = [["R", "replay heist"], ["ESC", "menu"]]
-	keys.push_front(["ENTER", "job board" if game.modes.mode() != Modes.STANDARD else ("next job" if LevelGen.is_dealt(game.next_job()) else "next heist")])
+	var keys: Array = [["R", "Replay heist"], ["ESC", "menu"]]
+	keys.push_front(["ENTER", "Job board" if game.modes.mode() != Modes.STANDARD else ("Next job" if LevelGen.is_dealt(game.next_job()) else "Next heist")])
 	Ui.footer(ci, Rect2(r.position.x, r.end.y - 44, r.size.x, 44), keys, a)
 
 
@@ -1317,7 +1328,7 @@ func _job_card(r: Rect2, job: int, sel: bool) -> void:
 			cw - 40, 11, Color(Gfx.TEXT_DIM, 0.9))
 		return
 	Ui.stars(ci, Vector2(x + 5, r.position.y + 75), game.best_stars(job), 5.5, 14.0)
-	var sub: String = ("×%.1f  ·  crew %s" % [T["mult"], T["crew_hint"]]) if dealt else "hand-built"
+	var sub: String = ("×%.1f  ·  Crew %s" % [T["mult"], T["crew_hint"]]) if dealt else "Hand-built"
 	ci.draw_string(Gfx.font(), Vector2(x + 48, r.position.y + 79), sub, HORIZONTAL_ALIGNMENT_LEFT, cw - 64, 11,
 		Color(Gfx.TEXT_DIM, 0.95))
 
@@ -1385,7 +1396,7 @@ func _draw_title(t: float) -> void:
 	else:
 		var s := "%s move  ·  %s look  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping%s" % [
 			gs.move_hint(), gs.look_hint(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping"),
-			"" if gs.using_pad else "  ·  gamepad supported"]
+			"" if gs.using_pad else "  ·  Gamepad supported"]
 		var sw := Gfx.text_w(Gfx.font(), s, 11)
 		if W - L - sw > kx + 20:
 			ci.draw_string(Gfx.font(), Vector2(W - L - sw, fy), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.7 * a))
