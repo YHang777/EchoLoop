@@ -913,7 +913,7 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	var sub := "%s Throw" % GameSettings.inst().hint("p1_throw")
 	if wt < 0.99:
 		sub = "%d%% slower  ·  %s" % [roundi((1.0 - wt) * 100.0), sub]
-	var w := maxf(Gfx.text_w(Gfx.heading(), label, 14), Gfx.text_w(Gfx.font(), sub, 10)) + 44.0
+	var w := maxf(Gfx.text_w(Gfx.heading(), label, 14), Gfx.text_w(Gfx.font(), sub, 12)) + 48.0
 	var chip := Rect2(r.position.x + 20, minf(r.end.y - 8.0, H - 46.0) - 42.0, w, 42)     # S4 clear of the timeline
 	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
 		chip.position.y = avoid.position.y - 6.0 - chip.size.y
