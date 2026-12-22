@@ -349,12 +349,13 @@ static func landmark_for(t: int, seed: int) -> int:
 ## clocks from the solved run: loop = the bot's escape time (which already includes the
 ## tier's safe-crack wait) + a pad, police = the bot's alarm-to-escape time + the tier's
 ## police slack. Returns the full seed (layout | tuned clocks), or -1 if the job fails.
-static func tune(t: int, seed: int, crew: int, report := {}) -> int:
+## mods: contract modifiers (Modes.M_*) the job will be played under: the bot plays with them.
+static func tune(t: int, seed: int, crew: int, report := {}, mods := 0) -> int:
 	var s := seed & SEED_MASK
 	var d := generate(t, s, crew)
 	if not d.has("gen"):
 		return -1
-	var rep := LevelSolver.solve(d, crew)
+	var rep := LevelSolver.solve(d, crew, {"mods": mods} if mods != 0 else {})
 	report.merge(rep, true)
 	if not rep.get("ok", false):
 		return -1
@@ -375,19 +376,31 @@ static func tune(t: int, seed: int, crew: int, report := {}) -> int:
 	return s | ((loop_q | (pol_q << 5)) << SEED_BITS)
 
 
-## The host deals a job: the first layout seed from `seed` on whose level the solver wins
-## (tune), within `max_seeds`. Returns the full seed to send, which every PC feeds to
-## generate(). solve = false skips the solver (static checks only; tests, quick previews).
-static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8) -> int:
+## The host deals a job: the first layout seed from `seed` whose level passes the static
+## extraction checks (ExtractCheck: loot and exit connected, exits clear, enough hands, clocks)
+## and on which the solver wins (tune) under the job's modifiers. It keeps looking past
+## `max_seeds` (up to DEAL_CAP seeds) rather than deal a job nobody proved. Returns the full
+## seed to send, which every PC feeds to generate(). solve = false skips the solver (static
+## checks only; tests, quick previews). last_deal_proven tells whether the answer was proven.
+const DEAL_CAP := 64
+static var last_deal_proven := true
+static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0) -> int:
 	var s := seed & SEED_MASK
-	for i in max_seeds:
-		if not solve:
-			return s
-		var full := tune(t, s, crew)
-		if full >= 0:
-			return full
+	var first := s
+	for i in maxi(max_seeds, DEAL_CAP):
+		var d := generate(t, s, crew)
+		if d.has("gen") and ExtractCheck.issues(d, crew, mods).is_empty():
+			if not solve:
+				last_deal_proven = true
+				return s
+			var full := tune(t, s, crew, {}, mods)
+			if full >= 0:
+				last_deal_proven = true
+				return full
 		s = (s + 7919) & SEED_MASK
-	return s
+	last_deal_proven = false
+	push_error("levelgen: no provable job from seed %d (tier %d, crew %d, mods %d)" % [first, t, crew, mods])
+	return first
 
 
 # ---------------------------------------------------------------- generator state
@@ -2756,6 +2769,14 @@ func _static_ok(d: Dictionary) -> bool:
 	if ok and not _check_sight(lv):
 		ok = false
 		fail = "sight"
+	if ok:
+		# extraction (ExtractCheck): every valuable can be carried out, exits clear, hands, clocks.
+		# (A room could lose its last doorway to later wall work and seal a bonus bar inside.)
+		var ex: Array = ExtractCheck.check_level(lv)["issues"]
+		if not ex.is_empty():
+			ok = false
+			fail = "extract"
+			fail_kind = str(ex[0])
 	lv.free()
 	return ok
 
