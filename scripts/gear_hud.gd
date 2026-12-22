@@ -71,8 +71,6 @@ func _draw_title_chip() -> void:
 	var key := gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "H"
 	var kw := Ui.keycap(self, r.position + Vector2(16, 25), key, 12)
 	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 25), "HIDEOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
-	draw_string(Gfx.font(), r.position + Vector2(kw + 100, 24), "Contracts · armory · wardrobe", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
-		Color(Gfx.TEXT_DIM, 0.75))
 	Ui.rule(self, r.position + Vector2(14, 34), r.size.x - 28, Color(1, 1, 1, 0.08))
 	Ui.eyebrow(self, r.position + Vector2(16, 47), "FUND", Gfx.TEXT_DIM, 9)
 	Ui.display(self, r.position + Vector2(52, 49), Progression.money(prog.crew_fund), 16, Gfx.GOLD)
@@ -283,29 +281,28 @@ func _draw_gadgets() -> void:
 		var id := gear.slot_id(s, k)
 		if id == "":
 			continue
-		var d := Gadgets.def(id)
 		var left := gear.left(me, k)
 		var ready: bool = left > 0 and not me.cuffed
 		var hint: String = Gadgets.hint(gear, g.level, me, id) if ready else ""
 		var hot := hint != ""
 		var on_t := Gadgets.active_left(gear, g.level, me, id)
-		var r := Rect2(x, y, 150, 38)
-		Ui.rrect(self, r, Color(Ui.INK_1, 0.82), Ui.R_MD, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.1), 1)
+		# compact: key, icon, charges. The gadget's hint only when it would do something here.
+		var hw := Gfx.text_w(Gfx.bold(), hint, 10) + 12.0 if hot else 0.0
+		var r := Rect2(x, y, 96 + hw, 38)
+		Ui.rrect(self, r, Color(Ui.INK_1, 0.78), Ui.R_MD, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.08), 1)
 		if hot:
 			Ui.glow(self, r, Ui.R_MD, Color(Gfx.GOLD, 0.25 + 0.15 * sin(_t * 6.0)), 8)
 		Ui.keycap(self, r.position + Vector2(8, 24), GameSettings.inst().hint("p1_gadget%d" % (k + 1)), 11, 1.0 if ready else 0.4)
 		var ic := Gfx.GOLD if gear.has_mk2(id) else Gfx.TEXT
-		ItemIcons.draw(self, id, r.position + Vector2(52, 19), 22, ic if ready else Color(Gfx.TEXT_DIM, 0.5))
-		draw_string(Gfx.bold(), r.position + Vector2(70, 16), String(d.get("short", id)), HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
-			Gfx.GOLD if hot else (Gfx.TEXT if ready else Gfx.TEXT_DIM))
-		draw_string(Gfx.heading(), r.position + Vector2(70, 31), "×%d" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		ItemIcons.draw(self, id, r.position + Vector2(50, 19), 22, ic if ready else Color(Gfx.TEXT_DIM, 0.5))
+		draw_string(Gfx.heading(), r.position + Vector2(68, 25), "×%d" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Gfx.TEXT if ready else Color(Gfx.TEXT_DIM, 0.6))
 		if hot:
-			draw_string(Gfx.bold(), r.position + Vector2(100, 31), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GOLD)
+			draw_string(Gfx.bold(), r.position + Vector2(94, 24), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GOLD)
 		if on_t > 0.0:
 			var full: float = float(Gadgets.v(Gadgets.SKATE_T if id == "speed_skates" else Gadgets.BOX_T, gear.has_mk2(id))) / 60.0
 			Ui.meter(self, Rect2(r.position.x + 6, r.end.y - 5, r.size.x - 12, 3), clampf(on_t / full, 0, 1), Gfx.GOLD)
-		x += 150 + Ui.S3
+		x += r.size.x + Ui.S3
 
 
 func _draw_scanner() -> void:
