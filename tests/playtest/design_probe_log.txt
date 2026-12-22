@@ -1,0 +1,90 @@
+== Variety: 50 dealt layouts per tier, crew 2 (static generate, no solve)
+  CASING: rooms 7.5, area 817 tiles, plate posts 2.0, guards 0.2, cams 0.9
+    gate kinds: plate_door 100%
+    plate-type gates (plate / laser plate / dead-man) share: 100%
+    vaults: plate_vault 100%
+    extras: camera 86%, patrol_guard 16%
+    themes: docks 30%, bank 26%, casino 24%, museum 20%
+    guard types: sleepy 88%, guard 13%
+    distinct device sequences: 3 / 50; distinct device SETS: 3 / 50
+    most common set (70%): camera,plate_door,plate_vault
+  PRO: rooms 13.6, area 1438 tiles, plate posts 1.3, guards 1.2, cams 0.8
+    gate kinds: keypad_door 50%, plate_door 17%, relay_door 15%, laser_plate 13%, keycard_reader 5%
+    plate-type gates (plate / laser plate / dead-man) share: 30%
+    vaults: wheel_vault 52%, dualkey_vault 26%, cryptex_vault 14%, plate_vault 8%
+    extras: camera 84%, patrol_guard 58%, room_guard 56%, crate 52%, laser_alcove 36%, key_room 32%, secret_exit 28%, camera_switch 28%, scale_floor 24%, mail_chute 22%, tape_loop 22%
+    themes: bank 30%, docks 26%, museum 24%, casino 20%
+    guard types: guard 52%, sleepy 19%, chief 16%, drone 13%
+    distinct device sequences: 50 / 50; distinct device SETS: 50 / 50
+    most common set (2%): camera,keypad_door,laser_plate,patrol_guard,secret_exit,wheel_vault
+  MASTERMIND: rooms 21.5, area 2037 tiles, plate posts 2.2, guards 2.4, cams 1.5
+    gate kinds: keypad_door 24%, laser_plate 13%, plate_door 13%, relay_door 12%, deadman_door 11%, vent_lever 9%, keycard_reader 7%, mirror_relay 5%, twin_scanner 5%, breaker_laser 1%
+    plate-type gates (plate / laser plate / dead-man) share: 37%
+    vaults: dualkey_vault 48%, wheel_vault 28%, cryptex_vault 24%
+    extras: camera 150%, patrol_guard 100%, room_guard 96%, laser_alcove 92%, key_room 56%, crate 50%, mail_chute 38%, secret_exit 36%, scale_floor 22%, camera_switch 20%, talk_guard 20%, tape_loop 6%
+    themes: museum 30%, casino 26%, bank 24%, docks 20%
+    guard types: guard 47%, drone 22%, chief 18%, hound 10%, watcher 3%
+    distinct device sequences: 50 / 50; distinct device SETS: 49 / 50
+    most common set (4%): camera,keypad_door,laser_alcove,patrol_guard,relay_door,room_guard,wheel_vault
+  LEGEND: rooms 29.1, area 2813 tiles, plate posts 1.9, guards 3.2, cams 2.5
+    gate kinds: keypad_door 47%, laser_plate 15%, relay_door 12%, deadman_door 8%, plate_door 7%, mirror_relay 6%, vent_lever 4%, keycard_reader 4%, twin_scanner 1%
+    plate-type gates (plate / laser plate / dead-man) share: 29%
+    vaults: cryptex_vault 40%, wheel_vault 34%, dualkey_vault 26%
+    extras: camera 248%, patrol_guard 172%, laser_alcove 140%, room_guard 132%, secret_exit 72%, crate 62%, key_room 60%, scale_floor 30%, mail_chute 26%, camera_switch 22%, tape_loop 16%, talk_guard 2%
+    themes: casino 30%, museum 26%, docks 24%, bank 20%
+    guard types: guard 55%, chief 17%, drone 12%, hound 10%, watcher 6%
+    distinct device sequences: 50 / 50; distinct device SETS: 49 / 50
+    most common set (4%): camera,crate,cryptex_vault,key_room,keypad_door,laser_alcove,laser_plate,patrol_guard,room_guard,secret_exit
+== Variety: 50 dealt layouts per tier, crew 4 (static generate, no solve)
+  CASING: rooms 7.3, area 825 tiles, plate posts 4.0, guards 0.0, cams 0.9
+    gate kinds: plate_door 100%
+    plate-type gates (plate / laser plate / dead-man) share: 100%
+    vaults: plate_vault 100%
+    extras: camera 92%, patrol_guard 2%
+    themes: docks 30%, bank 26%, casino 24%, museum 20%
+    guard types: sleepy 100%
+    distinct device sequences: 3 / 50; distinct device SETS: 3 / 50
+    most common set (90%): camera,plate_door,plate_vault
+  PRO: rooms 14.1, area 1463 tiles, plate posts 2.8, guards 1.2, cams 0.8
+    gate kinds: keypad_door 29%, laser_plate 25%, plate_door 24%, relay_door 12%, keycard_reader 6%, twin_scanner 4%
+    plate-type gates (plate / laser plate / dead-man) share: 49%
+    vaults: wheel_vault 42%, dualkey_vault 28%, cryptex_vault 26%, plate_vault 4%
+    extras: camera 84%, patrol_guard 56%, room_guard 50%, mail_chute 48%, crate 46%, tape_loop 36%, camera_switch 30%, key_room 30%, laser_alcove 28%, scale_floor 20%, secret_exit 14%
+    themes: bank 30%, docks 26%, museum 24%, casino 20%
+    guard types: guard 63%, sleepy 22%, chief 12%, drone 3%
+    distinct device sequences: 50 / 50; distinct device SETS: 49 / 50
+    most common set (4%): camera,crate,keypad_door,laser_alcove,mail_chute,plate_door,room_guard,wheel_vault
+  MASTERMIND: rooms 22.3, area 2109 tiles, plate posts 6.1, guards 2.6, cams 1.8
+    gate kinds: laser_plate 28%, plate_door 19%, deadman_door 9%, mirror_relay 8%, relay_door 8%, vent_lever 8%, keypad_door 7%, twin_scanner 7%, keycard_reader 5%, breaker_laser 1%
+    plate-type gates (plate / laser plate / dead-man) share: 56%
+    vaults: wheel_vault 56%, cryptex_vault 22%, dualkey_vault 22%
+    extras: camera 184%, room_guard 100%, laser_alcove 90%, patrol_guard 82%, crate 64%, talk_guard 64%, key_room 54%, secret_exit 42%, camera_switch 28%, scale_floor 24%, tape_loop 18%, mail_chute 18%, radio_lure 2%
+    themes: museum 30%, casino 26%, bank 24%, docks 20%
+    guard types: guard 58%, chief 16%, drone 12%, hound 12%, watcher 2%
+    distinct device sequences: 50 / 50; distinct device SETS: 50 / 50
+    most common set (2%): camera,crate,keycard_reader,laser_alcove,laser_plate,mirror_relay,patrol_guard,room_guard,scale_floor,secret_exit,tape_loop,wheel_vault
+  LEGEND: rooms 29.2, area 2786 tiles, plate posts 5.1, guards 3.8, cams 2.2
+    gate kinds: laser_plate 19%, mirror_relay 16%, deadman_door 12%, relay_door 10%, keypad_door 10%, vent_lever 9%, plate_door 9%, twin_scanner 8%, keycard_reader 8%, breaker_laser 1%
+    plate-type gates (plate / laser plate / dead-man) share: 39%
+    vaults: wheel_vault 54%, cryptex_vault 28%, dualkey_vault 18%
+    extras: camera 224%, patrol_guard 166%, laser_alcove 140%, room_guard 136%, secret_exit 80%, key_room 62%, crate 56%, talk_guard 48%, scale_floor 30%, camera_switch 28%, mail_chute 26%, tape_loop 10%
+    themes: casino 30%, museum 26%, docks 24%, bank 20%
+    guard types: guard 52%, drone 18%, chief 16%, hound 8%, watcher 6%
+    distinct device sequences: 50 / 50; distinct device SETS: 49 / 50
+    most common set (4%): camera,crate,deadman_door,key_room,keycard_reader,laser_alcove,mirror_relay,patrol_guard,room_guard,secret_exit,twin_scanner,wheel_vault
+== Gadget bypass of dealt laser gates (1 player, guards and cameras removed, no echo)
+  grapple_line: past a live laser gate solo in 12 / 12 dealt jobs 
+  emp_puck: past a live laser gate solo in 12 / 12 dealt jobs 
+== Solver: 6 dealt jobs per tier x crew (tuned clocks, what echoes do)
+  CASING     crew 1: proved 6/6  loops 3.0  loop 58s  escape@50.5s (idle tail 7.8s)  police 31.1s (alarm@30.7s)  slack 11.2s (min 11.1)  crack budget 22.8s (min 21.1)  echo tasks: stand 100% / timed press 0% / sync 0%  solve 1.4s
+  CASING     crew 2: proved 6/6  loops 2.0  loop 58s  escape@49.6s (idle tail 7.9s)  police 30.7s (alarm@30.2s)  slack 11.2s (min 11.0)  crack budget 22.9s (min 21.4)  echo tasks: stand 100% / timed press 0% / sync 0%  solve 1.2s
+  CASING     crew 4: proved 6/6  loops 2.0  loop 55s  escape@47.4s (idle tail 7.6s)  police 29.4s (alarm@29.2s)  slack 11.2s (min 11.0)  crack budget 22.6s (min 21.6)  echo tasks: stand 100% / timed press 0% / sync 0%  solve 1.6s
+  PRO        crew 1: proved 6/6  loops 3.3  loop 73s  escape@66.5s (idle tail 6.8s)  police 36.0s (alarm@38.3s)  slack 7.8s (min 7.6)  crack budget 17.8s (min 15.4)  echo tasks: stand 50% / timed press 43% / sync 7%  solve 5.7s
+  PRO        crew 2: proved 6/6  loops 2.0  loop 78s  escape@70.5s (idle tail 7.0s)  police 38.1s (alarm@40.1s)  slack 7.7s (min 7.5)  crack budget 18.0s (min 16.1)  echo tasks: stand 64% / timed press 29% / sync 7%  solve 4.9s
+  PRO        crew 4: proved 6/6  loops 2.0  loop 75s  escape@66.9s (idle tail 8.1s)  police 35.2s (alarm@39.5s)  slack 7.7s (min 7.5)  crack budget 19.1s (min 18.3)  echo tasks: stand 67% / timed press 33% / sync 0%  solve 3.7s
+  MASTERMIND crew 1: proved 6/6  loops 4.2  loop 83s  escape@76.9s (idle tail 5.6s)  police 37.6s (alarm@45.1s)  slack 5.7s (min 5.5)  crack budget 14.6s (min 12.3)  echo tasks: stand 82% / timed press 12% / sync 6%  solve 4.8s
+  MASTERMIND crew 2: proved 5/6  loops 3.0  loop 86s  escape@79.8s (idle tail 6.2s)  police 39.7s (alarm@45.8s)  slack 5.7s (min 5.6)  crack budget 15.2s (min 13.9)  echo tasks: stand 73% / timed press 18% / sync 9%  solve 5.6s
+  MASTERMIND crew 4: proved 6/6  loops 3.0  loop 92s  escape@85.7s (idle tail 5.9s)  police 41.5s (alarm@49.9s)  slack 5.7s (min 5.5)  crack budget 14.9s (min 12.5)  echo tasks: stand 85% / timed press 13% / sync 2%  solve 8.1s
+  LEGEND     crew 1: proved 6/6  loops 5.2  loop 92s  escape@88.0s (idle tail 3.7s)  police 43.6s (alarm@48.5s)  slack 4.2s (min 4.0)  crack budget 11.2s (min 10.3)  echo tasks: stand 42% / timed press 58% / sync 0%  solve 8.3s
+  LEGEND     crew 2: proved 4/6  loops 3.3  loop 104s  escape@99.7s (idle tail 4.0s)  police 46.5s (alarm@57.4s)  slack 4.2s (min 4.1)  crack budget 11.6s (min 9.8)  echo tasks: stand 50% / timed press 39% / sync 11%  solve 7.7s
+  LEGEND     crew 4: proved 5/6  loops 3.0  loop 104s  escape@99.0s (idle tail 5.0s)  police 46.6s (alarm@56.7s)  slack 4.3s (min 4.0)  crack budget 12.5s (min 11.9)  echo tasks: stand 75% / timed press 25% / sync 0%  solve 9.5s
