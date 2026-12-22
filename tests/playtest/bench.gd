@@ -113,6 +113,8 @@ func measure(name: String, secs: float, each := Callable()) -> void:
 	var nodes0 := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var t0 := last
 	var i := 0
+	var tn0 := _tick_n
+	var tu0 := _tick_us
 	while (Time.get_ticks_usec() - t0) < secs * 1e6:
 		if each.is_valid():
 			each.call(i)
@@ -130,7 +132,10 @@ func measure(name: String, secs: float, each := Callable()) -> void:
 			"draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			"phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			"rcpu": RenderingServer.viewport_get_measured_render_time_cpu(vp_rid),
-			"scr": maxf(0.0, (_cam.t_end - _fs.t0) / 1000.0)}
+			"scr": maxf(0.0, (_cam.t_end - _fs.t0) / 1000.0),
+			"tk": _tick_n - tn0, "sim": (_tick_us - tu0) / 1000.0}
+		tn0 = _tick_n
+		tu0 = _tick_us
 		comp0 = comp
 		nodes0 = nodes
 		last = now
@@ -142,6 +147,31 @@ func measure(name: String, secs: float, each := Callable()) -> void:
 	var s := stats(frames)
 	say("  %-30s %s  gpu %.2f | process %.2f physics %.2f render-cpu %.2f ms | draws %.0f" % [name, fmt(s), s["gpu"],
 		s["cpu"], s["phys"], s["rcpu"], s["draws"]])
+	say("  %-30s %s" % ["", tick_split(frames)])
+
+
+## Frames that ran a sim tick vs frames that didn't: how many, mean frame time, the
+## frame's script time (_process work) and the sim time on that frame.
+func tick_split(frames: Array) -> String:
+	var out := ""
+	for want in [true, false]:
+		var n := 0
+		var dt := 0.0
+		var scr := 0.0
+		var sim := 0.0
+		var dts: Array = []
+		for f in frames:
+			if (int(f.get("tk", 0)) > 0) == want:
+				n += 1
+				dt += f["dt"]
+				scr += f.get("scr", 0.0)
+				sim += f.get("sim", 0.0)
+				dts.append(f["dt"])
+		dts.sort()
+		var p99: float = dts[clampi(int(dts.size() * 0.99), 0, dts.size() - 1)] if not dts.is_empty() else 0.0
+		out += "%s %d frames: dt %.2f (p99 %.2f) script %.2f sim %.2f ms   " % ["tick" if want else "no-tick", n,
+			dt / maxi(n, 1), p99, scr / maxi(n, 1), sim / maxi(n, 1)]
+	return out
 
 
 func stats(frames: Array) -> Dictionary:
@@ -453,6 +483,10 @@ func _main() -> void:
 		say("  %6.2f ms  gpu %5.2f  cpu %5.2f  pipelines+%d  nodes%+d  [%s @%.2fs %s] %s" % [f["dt"], f["gpu"], f["cpu"], f["comp"],
 			f["nodes"], f["phase"], f["t"], f["st"], f["ev"]])
 	say("  game.sim_tick: %.3f ms avg over %d ticks (60 Hz, on the main thread)" % [_tick_us / 1000.0 / maxi(_tick_n, 1), _tick_n])
+	var pk: Array = Level.PROF.keys()
+	pk.sort()
+	for k in pk:
+		say("    sim %-18s %.3f ms/tick" % [k, Level.PROF[k] / 1000.0 / maxi(_tick_n, 1)])
 	var comp_total := 0
 	for f in _all:
 		comp_total += int(f["comp"])

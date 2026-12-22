@@ -77,7 +77,7 @@ func _sgo() -> void:
 		var bad := 0
 		var shown := {}
 		for i in maxi(want.size(), _glines.size()):
-			var a: String = want[i] if i < want.size() else "<missing>"
+			var a: String = want[i].strip_edges() if i < want.size() else "<missing>"
 			var b: String = _glines[i] if i < _glines.size() else "<missing>"
 			if a != b:
 				bad += 1

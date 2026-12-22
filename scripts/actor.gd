@@ -226,12 +226,12 @@ const UNSTICK_DIRS := [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, 
 
 
 func _unstick() -> void:
-	if level == null or not level.blocks_actor(rect_at(position)):
+	if level == null or not level.blocks_box(position):
 		return
 	for r in range(1, Level.TILE + 1):
 		for d in UNSTICK_DIRS:
 			var np: Vector2 = position + d * float(r)
-			if not level.blocks_actor(rect_at(np)):
+			if not level.blocks_box(np):
 				unstuck_count += 1
 				print("UNSTUCK %s at %s -> %s (tick %d)" % [tag, position, np, level.tick])
 				position = np
@@ -248,10 +248,17 @@ func _move_axis(d: Vector2, nudge := true) -> bool:
 		return true
 	var step := d / dist
 	var moved := 0.0
+	if level.sweep_clear(position, d):
+		# nothing in the way of the whole move: the same 1 px steps, without a check per step
+		while moved < dist:
+			var s := minf(1.0, dist - moved)
+			position = position + step * s
+			moved += s
+		return true
 	while moved < dist:
 		var s := minf(1.0, dist - moved)
 		var np := position + step * s
-		if level.blocks_actor(rect_at(np)):
+		if level.blocks_box(np):
 			if not nudge or not _nudge(step):
 				return false
 		else:
@@ -264,11 +271,13 @@ func _move_axis(d: Vector2, nudge := true) -> bool:
 ## slide 1 px towards it (nearest gap first, then the lower sign: deterministic).
 func _nudge(step: Vector2) -> bool:
 	var perp := Vector2(absf(step.y), absf(step.x))
+	if level.nudge_hopeless(position, step, perp):
+		return false      # (flat against a wall: no candidate below could be free)
 	for o in range(1, NUDGE + 1):
 		for sg in [-1.0, 1.0]:
-			if not level.blocks_actor(rect_at(position + perp * (o * sg) + step)):
+			if not level.blocks_box(position + perp * (o * sg) + step):
 				var np: Vector2 = position + perp * sg
-				if level.blocks_actor(rect_at(np)):
+				if level.blocks_box(np):
 					continue
 				position = np
 				return true
