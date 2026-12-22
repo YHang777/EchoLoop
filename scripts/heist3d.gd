@@ -547,6 +547,8 @@ func build(lv: Level) -> void:
 	_fog_was_on = true
 	_warm = null
 	_lamps.clear(); _beacons.clear(); _windows.clear(); _window_faces.clear()
+	_shadowed.clear()
+	_overhead = false
 	_probes = null
 	_look_state = -1
 	_alarm_t = -1.0
@@ -715,6 +717,10 @@ func _build_environment() -> void:
 	_alarm_light = _light(self, center3() + Vector3(0, 2.2, 0), Gfx.DANGER, 0.0, 60.0)
 
 
+var _overhead := false
+var _shadowed: Array = []     # lights that cast shadows in play (switched off in the overview)
+
+
 func set_overhead(on: bool) -> void:
 	if _env_node == null:
 		return
@@ -722,6 +728,17 @@ func set_overhead(on: bool) -> void:
 	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else FOG_PLAY, 0.1)
 	env.fog_density = lerpf(env.fog_density, 0.0 if on else DEPTH_FOG, 0.1)
 	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.0 if on else PLAY_AMBIENT, 0.1)
+	# the briefing overview sees the whole map from high up: shadow maps (5 lamps + every
+	# flashlight re-rendering every prop in range) cost the most there and read the least
+	if on != _overhead and DisplayServer.get_name() != "headless":
+		_overhead = on
+		if _shadowed.is_empty():
+			for l in find_children("*", "Light3D", true, false):
+				if l.shadow_enabled and not l is DirectionalLight3D:
+					_shadowed.append(l)
+		for l in _shadowed:
+			if is_instance_valid(l):
+				l.shadow_enabled = not on
 
 
 func _build_geometry() -> void:
@@ -1251,7 +1268,7 @@ func _horizontal(c: Vector2i) -> bool:
 # Props hug the walls and stick out at most 0.4 m. A player's body never gets
 # that close to a wall, so decorations never block movement.
 
-const DECOR_RATE := 860       # of 1000: wall faces (every other cell) a hand-placed level dresses
+const DECOR_RATE := 760       # of 1000: wall faces (every other cell) a level dresses without generator decor
 const DECOR_LIGHTS := 16      # small prop lights (vending glow, vitrine spots) per level
 
 

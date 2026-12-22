@@ -5,7 +5,7 @@ extends RefCounted
 ## dozen draw calls, frustum culling still works per chunk, and the small-detail meshes
 ## (paper, keyboards, cables) stop drawing beyond DETAIL_RANGE.
 
-const CHUNK := 20.0
+const CHUNK := 14.0
 const DETAIL_RANGE := 26.0
 
 var _groups := {}     # [mesh id, chunk, detail] -> {mesh, xf: Array, detail}
