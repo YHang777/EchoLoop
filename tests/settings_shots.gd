@@ -10,6 +10,7 @@ var _last := {}
 
 func _hud(on: bool) -> void:
 	game.hud._slow.visible = on
+	game.hud._slow2.visible = on
 	game.hud._fast.visible = on
 	game.prog._layer.visible = on
 

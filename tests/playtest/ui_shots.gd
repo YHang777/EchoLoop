@@ -88,6 +88,9 @@ func _screens() -> void:
 		prog.hideout.open(t)
 		prog.hideout.sel[t] = 0
 		await _u("04_hideout_%d" % t, 30)
+	prog.hideout.open(0)
+	prog.hideout.sel[0] = 2
+	await _u("04_hideout_0b", 30)
 	prog.hideout.open(2)
 	prog.hideout.toast("Bought Smoke Charge  (-$60)")
 	await _u("04_hideout_toast", 8)

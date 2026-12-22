@@ -171,7 +171,7 @@ func draw_intel(es: Array) -> void:
 	var prog = ui.prog
 	var lvl: int = ui.intel_level
 	var lr := Rect2(32, TOP + 8, 540, BOTTOM - TOP - 8)
-	ui._panel(lr, "INTEL", "Bought per contract from the Crew Fund  ·  Used up when the contract pays out or busts")
+	ui._panel(lr, "INTEL", "Per contract, used up when it pays out or busts")
 	# contract picker
 	var on0: bool = ui.sel[ui.tab] == 0
 	var pr := Rect2(lr.position.x + 8, lr.position.y + 40, lr.size.x - 16, 62)
@@ -204,10 +204,12 @@ func draw_intel(es: Array) -> void:
 		var ic := row.position + Vector2(34, 35)
 		Gfx.rrect(ui, Rect2(ic - Vector2(22, 22), Vector2(44, 44)), Color(Gfx.GOLD, 0.16) if bought else Color(1, 1, 1, 0.05), 22)
 		ItemIcons.draw(ui, id, ic, 26, Gfx.GOLD if bought else Color(Gfx.TEXT, 0.4 if locked else 0.95))
-		ui.draw_string(Gfx.bold(), row.position + Vector2(68, 27), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+		# the description only for the focused row: the rest read as a clean list
+		ui.draw_string(Gfx.bold(), row.position + Vector2(68, 27 if on else 40), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
 			Color(Gfx.TEXT, 0.5 if locked else 1.0))
-		ui.draw_multiline_string(Gfx.font(), row.position + Vector2(68, 45), it["desc"], HORIZONTAL_ALIGNMENT_LEFT, row.size.x - 190, 11,
-			2, Color(Gfx.TEXT_DIM, 0.7 if locked else 1.0))
+		if on:
+			ui.draw_multiline_string(Gfx.font(), row.position + Vector2(68, 45), it["desc"], HORIZONTAL_ALIGNMENT_LEFT, row.size.x - 190, 11,
+				2, Color(Gfx.TEXT_DIM, 0.7 if locked else 1.0))
 		var st := ""
 		var col := Gfx.TEXT
 		var f: Font = Gfx.heading()
@@ -223,17 +225,17 @@ func draw_intel(es: Array) -> void:
 		else:
 			st = Progression.money(int(it["price"]))
 			col = Gfx.TEXT if why == "" else Color(Gfx.DANGER, 0.85)
-		ui.draw_string(f, Vector2(row.end.x - 16 - Gfx.text_w(f, st, fs), row.position.y + 31), st, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		var sy := row.position.y + (31.0 if on else 41.0)     # level with the name
+		ui.draw_string(f, Vector2(row.end.x - 16 - Gfx.text_w(f, st, fs), sy), st, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 		if bought:
-			_check(Vector2(row.end.x - 16 - Gfx.text_w(f, st, fs) - 14, row.position.y + 26), Gfx.GOOD)
+			_check(Vector2(row.end.x - 16 - Gfx.text_w(f, st, fs) - 14, sy - 5), Gfx.GOOD)
 		y += 74
 	ui.draw_string(Gfx.font(), Vector2(lr.position.x + 18, lr.end.y - 16),
-		"Every crew tablet (hold %s) shows it. Intel never changes the heist itself." % GameSettings.inst().hint("p1_tablet"),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		"Shows on every crew tablet (hold %s)." % GameSettings.inst().hint("p1_tablet"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 		Color(Gfx.TEXT_DIM, 0.8))
 	# what the tablet will show
 	var rr := Rect2(588, TOP + 8, W - 32 - 588, BOTTOM - TOP - 8)
-	ui._panel(rr, "ON THE TABLET", "What your crew sees at the start of the job")
+	ui._panel(rr, "ON THE TABLET", "At the start of the job")
 	var mask: int = prog.intel_mask(lvl)
 	var preview := 0
 	var e: Dictionary = es[ui.sel[ui.tab]]
@@ -367,10 +369,8 @@ func draw_crew(es: Array) -> void:
 	ui.draw_string(Gfx.font(), Vector2(sx + 74, strip.position.y + 50), "Free", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
 	for i in mini(pts, 12):
 		ui.draw_rect(Rect2(sx + 120 + i * 14, strip.position.y + 40, 10, 10), Gfx.GOLD if i < spent else Color(Gfx.GOLD, 0.2))
-	ui.draw_string(Gfx.font(), Vector2(sx + 320, strip.position.y + 28), "One point per Crew Rank (you're rank %d). Perks are yours: they come with you into any crew." % prog.rank(),
-		HORIZONTAL_ALIGNMENT_LEFT, 560, 12, Gfx.TEXT_DIM)
-	ui.draw_string(Gfx.font(), Vector2(sx + 320, strip.position.y + 47), "Switch them on and off for free between heists.",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.7))
+	ui.draw_string(Gfx.font(), Vector2(sx + 320, strip.position.y + 37), "One point per Crew Rank. Switch freely between heists.",
+		HORIZONTAL_ALIGNMENT_LEFT, 560, 13, Gfx.TEXT_DIM)
 	var ri := es.size() - 1
 	var rb := Rect2(strip.end.x - 150, strip.position.y + 13, 136, 40)
 	ui._hits.append([rb, ri])
@@ -420,10 +420,9 @@ func draw_crew(es: Array) -> void:
 				var lt := why.to_upper()
 				ui.draw_string(Gfx.font(), Vector2(sc.x - 26 - Gfx.text_w(Gfx.font(), lt, 10), sc.y + 4), lt, HORIZONTAL_ALIGNMENT_LEFT, -1,
 					10, Color(Gfx.DANGER, 0.8))
-	var note := "Perks are part of the heist's loadout: every PC in the crew simulates them, exactly the same."
 	if prog.loadout_locked():
-		note = "Locked mid-heist: change perks between heists."
-	ui.draw_string(Gfx.font(), Vector2(32, BOTTOM - 4), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.75))
+		ui.draw_string(Gfx.font(), Vector2(32, BOTTOM - 4), "Locked mid-heist: change perks between heists.", HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			Color(Gfx.TEXT_DIM, 0.75))
 
 
 # ---------------------------------------------------------------- WARDROBE
@@ -519,12 +518,10 @@ func draw_wardrobe(es: Array) -> void:
 		r = ui.card(r, on, Gfx.GOLD, ["look", idx], false, worn)
 		_swatch(r.position + Vector2(30, 34), 17, it, pcol)
 		var name: String = it["name"]
-		var fs := 12
-		while fs > 9 and Gfx.text_w(Gfx.bold(), name, fs) > cw - 68:     # S3 clear of the right edge
+		var fs := 13                  # name only (the tab already says what kind of look it is)
+		while fs > 10 and Gfx.text_w(Gfx.bold(), name, fs) > cw - 68:     # S3 clear of the right edge
 			fs -= 1
-		ui.draw_string(Gfx.bold(), r.position + Vector2(56, 30), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.TEXT)
-		ui.draw_string(Gfx.font(), r.position + Vector2(56, 46), String(it["kind"]).replace("mitt", "mittens").replace("phones", "audio")
-			.to_upper() if slot in ["hat", "mask"] else Cosmetics.SLOT_NAMES[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT_DIM, 0.7))
+		ui.draw_string(Gfx.bold(), r.position + Vector2(56, 39), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.TEXT)
 		var st := ""
 		var col := Gfx.TEXT
 		if worn:
@@ -572,7 +569,7 @@ func draw_wardrobe(es: Array) -> void:
 	else:
 		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), Cosmetics.SLOT_NAMES[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
 		ui.draw_string(Gfx.font(), dr.position + Vector2(18, 50),
-			"%s picks a category, %s goes to the looks. Picking a look tries it on. Looks are visual only: your crew sees them online." % [
+			"%s picks a category, %s goes to the looks. Your crew sees them online." % [
 				GameSettings.inst().menu_glyph("A / D"), "D-PAD ↓" if GameSettings.inst().using_pad else "S"],
 			HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 36, 12, Gfx.TEXT_DIM)
 

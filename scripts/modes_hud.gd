@@ -53,14 +53,22 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	var e := Ui.ease_out((since - 0.08) / 0.3)
 	var ml := Modes.mod_list(mods)
 	var bl: Array = Modes.BOONS.filter(func(b): return boons & int(b["bit"]))
+	var m := md.mode()
+	# a plain contract with nothing on it: only the mastery challenges (no empty mode header)
+	var plain: bool = m == Modes.STANDARD and ml.is_empty() and bl.is_empty() and not (bits & Modes.M_SPEED)
 	var h := 136.0 + ml.size() * 50.0 + (bl.size() * 18.0 + 22.0 if not bl.is_empty() else 0.0) + 74.0
+	if plain:
+		h = 98.0
 	var W: float = Hud.W
 	var r := Rect2(W - 24 - 330 + (1.0 - e) * 30.0, 84, 330, h)
-	var m := md.mode()
 	var acc: Color = Modes.MODE_INFO[m]["col"]
 	Ui.panel(ci, r, 1, e, acc)
-	var x := r.position.x + 22
+	var x := r.position.x + 24
 	var y := r.position.y + 30
+	if plain:
+		y -= 30
+		_draw_mastery(ci, g, md, x, y, r, e)
+		return
 	Ui.eyebrow(ci, Vector2(x, y), String(Modes.MODE_INFO[m]["tag"]).to_upper(), Color(acc, 0.9 * e))
 	var title := String(Modes.MODE_INFO[m]["name"])
 	if m == Modes.DAILY:
@@ -92,6 +100,14 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	# mastery
 	y += 12
 	Ui.rule(ci, Vector2(x, y), r.size.x - 44, Color(1, 1, 1, 0.08 * e))
+	_draw_mastery(ci, g, md, x, y, r, e)
+	if m in [Modes.DAILY, Modes.WEEKLY]:
+		var best := md.best_for(m)
+		ci.draw_string(Gfx.font(), Vector2(x, r.end.y - 12), ("Your best: %d" % int(best["score"])) if not best.is_empty() else "First clear pays a bonus.",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(acc, e))
+
+
+static func _draw_mastery(ci: CanvasItem, g, md, x: float, y: float, r: Rect2, e: float) -> void:
 	y += 18
 	Ui.eyebrow(ci, Vector2(x, y), "MASTERY  ·  THIS JOB", Color(Gfx.TEXT_DIM, e))
 	var have := int(md.mastery.get(str(g.level_index), 0))
@@ -105,12 +121,8 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 			ci.draw_arc(Vector2(x + 5, y - 4), 4.5, 0, TAU, 12, Color(Gfx.TEXT_DIM, 0.6 * e), 1.2)
 		ci.draw_string(Gfx.bold(), Vector2(x + 16, y), String(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Color(Gfx.GOOD if done else Gfx.TEXT, e))
-		ci.draw_string(Gfx.font(), Vector2(x + 110, y), String(c["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 132, 10,
+		ci.draw_string(Gfx.font(), Vector2(x + 110, y), String(c["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 134, 10,
 			Color(Gfx.TEXT_DIM, e))
-	if m in [Modes.DAILY, Modes.WEEKLY]:
-		var best := md.best_for(m)
-		ci.draw_string(Gfx.font(), Vector2(x, r.end.y - 12), ("Your best: %d" % int(best["score"])) if not best.is_empty() else "First clear pays a bonus.",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(acc, e))
 
 
 ## Over the win card: the run summary (time, loops, loot, stealth, score) and mastery.

@@ -187,6 +187,123 @@ target could not be confirmed under this load: on a quiet machine, re-run
 `bench.gd gen=0,1,2,3` and `crew=1..4` to confirm it. What is left per frame is mostly the GPU (3D viewport) and
 `game.sim_tick` (the sim, not touched here: determinism).
 
+## Game logic: the sim tick and frame pacing
+
+Goal: 1% lows >= 120 fps at High, 1080p, crew of 4 + 12 echoes. The 60 Hz sim tick lands on
+every 2nd-3rd frame at 150-180 fps, so its cost (and whatever else lands on that frame) sets
+the tail.
+
+### Where the tick went (headless `perf_sim.gd`, Legend, crew 4 + 12 echoes, before)
+
+`tests/playtest/perf_sim.gd` replays one recorded live loop through `game.sim_tick` and times
+each tick (`Level.PROF` takes optional per-section timings). Legend, 1.47 ms per tick:
+
+| piece | ms / tick |
+|---|---|
+| `Level._detect` (guards + cameras x 16 bodies: gadget checks and 4 px line-of-sight marches for everyone, lasers x bodies) | 0.52 |
+| moving the 12 echoes + 4 live bodies (`Actor.apply_move`: 1 px collision sub-steps, 14-candidate corner nudges per blocked step) | 0.39 + 0.14 |
+| `Level._update_world` (guards 0.10, devices 0.08, items 0.07, settling props 0.05, plates...) | 0.34 |
+| fog reveal (every 6th tick), events, sounds | 0.03 |
+
+In the game (windowed) the same tick measured 1.2 ms avg, 1.5-2.9 ms at the tail. On the
+frame with the tick, the vision cones were rebuilt, every body animated, and the HUD's slow
+layer (20 Hz, 1-4 ms to record) also landed there now and then: those stacked frames made the
+1% lows.
+
+### What changed
+
+The sim (bit-identical, proven below):
+- **Per-cell blocking flags** (`Level._bk`, a PackedByteArray built at the end of
+  `load_level`: wall / not floor / solid / door / lock). `blocks_actor`, `blocks_item`,
+  `blocks_sight` and `_closed` read them instead of the nested grid plus three Dictionaries;
+  door and lock open state is still read live.
+- **Line of sight** (`_clear_line`): the same 4 px samples, but a sample in the cell that was
+  just checked is skipped (same answer).
+- **Detection**: a body beyond a watcher's reach (range, + `ahead` for drones, + 2 px) is
+  skipped before the gadget / vision checks, which could only say no; the sprint-hearing
+  check likewise; lasers are only tested against bodies in the neighbouring cells.
+- **Movement**: `Level.sweep_clear` checks the whole move's box once; when it is free the same
+  1 px steps run without a check each (and the node position is written once).
+  `Level.nudge_hopeless`: flat against a wall, no corner-slide candidate can be free, so the
+  14 candidate checks are skipped. `Level.blocks_box` = `blocks_actor(rect_at(p))` without the
+  Rect2.
+- Devices: the mirror-beam loop key is a Vector4i, not a formatted string.
+
+Frame pacing (render only; nothing is deferred below 100 fps, where every frame ticks):
+- `Gfx.busy_frame()`: this frame ran a sim tick. On it, body / guard animation waits a frame
+  (it catches up on the time; the stagger counts calm frames), vision cones rebuild on the next
+  frame, the HUD fast layer and the gadget HUD skip it (never twice in a row) and the tablet
+  waits a frame.
+- Cone rebuilds are capped at 3 already-visible cones per frame (the rest keep the previous
+  tick's shape a frame or two; a cone that comes into view is always built).
+- The HUD slow layer is recorded in two halves (`_slow`, `_slow2`) on different frames, neither
+  on a tick frame.
+
+### Before / after
+
+Sim tick, headless (`perf_sim.gd reps=2`, crew 4 + 12 echoes, same inputs; base and this branch
+run back to back twice while other agents shared the machine: the better run of each):
+
+| scene | avg ms before -> after | p99 ms before -> after |
+|---|---|---|
+| H1 Hold the Doors | 0.42 -> 0.33 | 0.70 -> 0.64 |
+| H2 Over the Gap | 0.62 -> 0.33 | 1.42 -> 0.62 |
+| H3 Eyes Everywhere | 0.50 -> 0.39 | 1.11 -> 0.83 |
+| H4 The Harbour Exchange | 0.57 -> 0.42 | 1.04 -> 0.80 |
+| Casing (Lumen Gallery) | 0.44 -> 0.35 | 0.76 -> 0.69 |
+| Pro (Moonlit Jack Card Club) | 0.47 -> 0.38 | 0.93 -> 0.71 |
+| Mastermind (Gull Point Freight Yard) | 1.29 -> 0.63 | 2.36 -> 1.02 |
+| Legend (Ironvale Reserve) | 1.48 -> 0.74 | 2.65 -> 1.24 |
+
+In the game (`bench.gd`, `game.sim_tick` avg over ~6500 ticks): hand-made heists 0.68 -> 0.60 ms,
+dealt jobs 1.22 -> 0.80 ms.
+
+Bench, High, 1080p, crew 4 + 12 echoes (`bench_eb_before_h/g.txt` from the base commit,
+`bench_eb_after_h/g.txt` from this branch, run one after the other):
+
+| scene | avg FPS | 1% low | 0.1% low | p99 frame |
+|---|---|---|---|---|
+| H1 | 159.4 -> 151.2 | 100.8 -> 106.0 | 53.7 -> 93.0 | 8.52 -> 9.05 ms |
+| H2 | 153.6 -> 146.4 | 102.6 -> 99.9 | 78.5 -> 87.6 | 8.90 -> 9.21 ms |
+| H3 | 138.2 -> 132.7 | 97.7 -> 97.3 | 66.7 -> 85.9 | 9.20 -> 9.69 ms |
+| H4 | 134.5 -> 129.4 | 80.5 -> 91.5 | 40.0 -> 82.2 | 9.81 -> 10.26 ms |
+| Hideout (code unchanged: the control) | 181.2 -> 171.1 | 120.1 -> 105.2 | | |
+| Casing | 152.9 -> 154.0 | 101.9 -> 100.7 | 89.7 -> 82.4 | 8.96 -> 8.91 ms |
+| Pro | 127.9 -> 128.9 | 83.6 -> 84.0 | 70.2 -> 72.2 | 11.01 -> 10.94 ms |
+| Mastermind | 118.6 -> 120.6 | 74.9 -> 79.0 | 56.0 -> 63.7 | 11.97 -> 11.35 ms |
+| Legend | 113.9 -> 117.8 | 70.8 -> 66.6 * | 60.7 -> 31.1 * | 13.24 -> 12.23 ms |
+
+\* two external 31 / 80 ms stalls in the after run (GPU 5.8 ms, script 1.4 ms on those frames).
+The hideout, which this work does not touch, dropped 6% between the runs: the machine was
+slower for the second (heat, and other agents' Godot instances started during the runs), so
+read the FPS columns with that in mind. The 0.1% lows show the stacked-frame spikes going.
+Legend's live first-person segment in a separate pair of quick runs: 1% low 77 -> 104.
+
+**The 120 fps target is not reached, and game logic can't reach it on this GPU.** In live play
+the 3D viewport alone takes 6-7.8 ms of GPU time at High (Legend third person 7.8 ms), and the
+median frame is 6.5-8.4 ms. Any frame at the GPU's tail is already past 8.33 ms. What is left
+on the CPU per frame is ~1.2-1.8 ms of script (`Heist3D.update` ~1.25 ms: characters 0.45,
+items 0.16, guards 0.15, co-op props 0.15, devices 0.15, cones 0.1; HUD 0.1-0.3) plus the
+engine's render submission (1-3 ms), and on a tick frame the ~0.6-0.8 ms tick. Getting to
+120 fps 1% lows needs a GPU budget cut at High (e.g. SSAO / glow / MSAA, see the GPU feature
+costs above) or a lower preset.
+
+### Equivalence proof
+
+`tests/sim_hash_test.gd` plays 28 scenarios through the real game: every hand-made heist's
+reference plans for crews 1-4, and a dealt job of every tier for crews 1, 2 and 4 with
+wandering echoes over all loops. Each tick it hashes `world_hash()` (what peers compare
+online) together with the exact float state of every body, guard, item, crate and camera; a
+rolling digest is checked every second against `tests/sim_hash_golden.txt`, recorded on the
+code before these changes (commit 2b4f741, on top of 38a1350). After the changes: identical
+at all 3347 checkpoints. Also unchanged: `run_tests.gd`, the fuzzers, `slack.gd` (its log is
+identical), and `net4.ps1` (plain, -Gen, -Gen -Drop, -Late) and `net_exploit.ps1` pass.
+
+```
+godot_console --headless --path . -s res://tests/sim_hash_test.gd -- --no-save        # check (~3 min)
+godot_console --headless --path . -s res://tests/sim_hash_test.gd -- --no-save write  # re-record: only for an intended sim change
+```
+
 ## Frame pacing
 
 - Default: **vsync on**, no cap (the display paces; 180 Hz here). Sim at 60 ticks/s, every
@@ -363,3 +480,21 @@ Ambient 0.42 -> 0.72, exposure 1.15 -> 1.3, ceiling albedo x1.5, depth fog fades
 haze instead of black, grade contrast 1.06-1.08 -> 1.02-1.04, casino walls / floor / ceiling lifted.
 Alarm / police still drop the lamps and add the red / blue beacons. Review shots:
 `gfx_shots.gd only=themes` (one dealt job per building theme).
+
+## Graphics pass 2: scanned surfaces, cheaper lighting (High, H4, `gpu_cost.gd`, 1080p)
+
+3D-viewport GPU time over the six fly-path spots: **4.34 ms before -> 3.67 ms after** (other
+Godot instances were sharing the GPU; single runs vary +-0.3 ms, a contended run hit 6.1 ms).
+
+| piece | before | after | change |
+|---|---|---|---|
+| ceiling lamps (46 spots) | 0.69 | 0.25 | range 7 -> 5.2 m (the pool edge), wider cone, stronger |
+| omni lights | 0.26 | 0.06 | the 60 m alarm / police omni became an ambient-colour wash; 16 -> 10 decor lights |
+| volumetric fog (High) | 0.25 | 0.15 | 64^3 -> 48^3 froxels at High (Ultra keeps 128^3) |
+| glow | 0.72 | 0.75 | level 5 dropped (level 4 at 0.3), threshold 0.95 -> 1.15 (emissives only) |
+| surface shaders | 0.31 | 0.32 | now CC0 PBR scans (docs/ASSETS.md) instead of fbm noise: same cost, far richer |
+| window projector lights | 0.15 | ~0 | range 8.5 -> 6.5 m |
+
+`gpu_cost.gd` now skips features the preset has off (its toggles used to leave SSAO switched
+on for every later measurement) and takes `reps=N`. Still the largest High items: glow
+(~0.75 ms), MSAA 4x (~0.3 ms; 2x would save ~0.13), the post layer (~0.15 ms).
