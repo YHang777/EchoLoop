@@ -171,7 +171,7 @@ func draw_intel(es: Array) -> void:
 	var prog = ui.prog
 	var lvl: int = ui.intel_level
 	var lr := Rect2(32, TOP + 8, 540, BOTTOM - TOP - 8)
-	ui._panel(lr, "INTEL", "bought per contract from the Crew Fund  ·  used up when the contract pays out or busts")
+	ui._panel(lr, "INTEL", "Bought per contract from the Crew Fund  ·  used up when the contract pays out or busts")
 	# contract picker
 	var on0: bool = ui.sel[ui.tab] == 0
 	var pr := Rect2(lr.position.x + 8, lr.position.y + 40, lr.size.x - 16, 62)
@@ -233,7 +233,7 @@ func draw_intel(es: Array) -> void:
 		Color(Gfx.TEXT_DIM, 0.8))
 	# what the tablet will show
 	var rr := Rect2(588, TOP + 8, W - 32 - 588, BOTTOM - TOP - 8)
-	ui._panel(rr, "ON THE TABLET", "what your crew sees at the start of the job")
+	ui._panel(rr, "ON THE TABLET", "What your crew sees at the start of the job")
 	var mask: int = prog.intel_mask(lvl)
 	var preview := 0
 	var e: Dictionary = es[ui.sel[ui.tab]]
@@ -452,7 +452,7 @@ func draw_wardrobe(es: Array) -> void:
 		Gfx.ellipse(ui, gc, Vector2(160, 150) * (1.0 - i * 0.13), Color(Gfx.GOLD, 0.016))
 	ui.draw_texture_rect(_vp.get_texture(), VIEW, false)
 	ui.draw_string(Gfx.font(), PREVIEW.position + Vector2(18, 26), "THE LOUNGE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-	ui.draw_string(Gfx.font(), PREVIEW.position + Vector2(98, 26), "your echoes wear it too", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+	ui.draw_string(Gfx.font(), PREVIEW.position + Vector2(98, 26), "Your echoes wear it too", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 		Color(Gfx.TEXT_DIM, 0.6))
 	Gfx.pill(ui, Vector2(PREVIEW.end.x - 58, PREVIEW.position.y + 22), "PLAYER " + me, 10, Color(pcol, 0.18), pcol, 8)
 	var tried := _try_on()
@@ -567,8 +567,8 @@ func draw_wardrobe(es: Array) -> void:
 			acol = Color(Gfx.DANGER, 0.85)
 		ui.draw_string(Gfx.bold(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.bold(), act, 12), dr.position.y + 30), act,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, acol)
-		ui.draw_string(Gfx.font(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.font(), "paid from your Personal Cut", 10), dr.position.y + 50),
-			"paid from your Personal Cut", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT_DIM, 0.7))
+		ui.draw_string(Gfx.font(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.font(), "Paid from your Personal Cut", 10), dr.position.y + 50),
+			"Paid from your Personal Cut", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT_DIM, 0.7))
 	else:
 		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), Cosmetics.SLOT_NAMES[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
 		ui.draw_string(Gfx.font(), dr.position + Vector2(18, 50),

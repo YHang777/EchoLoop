@@ -2605,11 +2605,75 @@ func _emit() -> Dictionary:
 ## sim only reads the map, where every one of these cells is a wall).
 func _decor_list() -> Array:
 	var out: Array = []
-	for c in decor:
+	var all := decor.duplicate()
+	all.merge(_wall_dressing())
+	for c in all:
 		if at(c) != "#":
 			continue
-		var f: Vector2i = decor[c][1]
-		out.append([c.x, c.y, String(decor[c][0]), f.x, f.y])
+		var f: Vector2i = all[c][1]
+		out.append([c.x, c.y, String(all[c][0]), f.x, f.y])
+	return out
+
+
+## Wall-hugging set dressing per room purpose ("w:<kind>" decor: a Heist3D / PropLib wall
+## prop on that wall face, sticking out less than a body's radius). Render only.
+const WALL_DRESS := {
+	"tellers": ["filing", "plant", "painting", "bench", "water", "atm", "clock", "filing"],
+	"counting": ["filing", "cabinet", "atm", "lockers", "filing", "clock"],
+	"office": ["filing", "cabinet", "plant", "painting", "water", "filing", "clock"],
+	"security": ["lockers", "filing", "clock", "lockers", "extinguisher", "filing"],
+	"records": ["filing", "filing", "cabinet", "lockers", "filing"],
+	"archive": ["filing", "cabinet", "filing", "lockers", "cabinet"],
+	"lounge": ["bench", "plant", "painting", "vending", "water", "plant", "painting"],
+	"gallery": ["painting", "pedestal", "painting", "exhibit", "bench", "painting", "pedestal"],
+	"display": ["pedestal", "painting", "pedestal", "painting", "exhibit"],
+	"gaming": ["slot", "slot", "painting", "plant", "slot", "vending", "slot"],
+	"warehouse": ["crate", "barrel", "pallet", "cylinders", "toolboard", "crate", "lockers", "pallet"],
+	"store": ["crate", "barrel", "pallet", "filing", "crate"],
+	"cold": ["crate", "barrel", "pallet", "crate"],
+	"workshop": ["toolboard", "cylinders", "lockers", "crate", "toolboard", "barrel"],
+	"monitors": ["filing", "lockers", "clock", "filing"],
+	"control": ["filing", "lockers", "clock", "filing"],
+	"dock": ["crate", "barrel", "pallet", "cylinders", "crate"],
+}
+const WALL_DRESS_STYLE := {
+	"bank": ["plant", "painting", "bench", "filing", "clock", "water", "painting", "radiator"],
+	"museum": ["painting", "pedestal", "bench", "painting", "plant", "cabinet", "painting"],
+	"casino": ["slot", "painting", "plant", "bench", "slot", "painting", "vending"],
+	"docks": ["crate", "barrel", "pallet", "lockers", "toolboard", "extinguisher", "crate"],
+}
+const WALL_DRESS_RATE := 74       # % of free wall faces dressed
+
+
+## Every free inner wall face of every area (not a doorway, device, window or generated
+## furniture) gets a prop most of the time. Coordinate-hashed, not drawn from the generator's
+## random stream: the map, the solver and every other output stay exactly as they were.
+func _wall_dressing() -> Dictionary:
+	var out := {}
+	for a in areas:
+		if a["type"] == "passage":
+			continue
+		var kinds: Array = WALL_DRESS.get(String(a.get("purpose", "")), WALL_DRESS_STYLE.get(style, WALL_DRESS_STYLE["bank"]))
+		var x0 := int(a["x0"])
+		var x1 := int(a["x1"])
+		var y0 := int(a["y0"])
+		var y1 := int(a["y1"])
+		var faces: Array = []
+		for x in range(x0, x1 + 1):
+			faces.append([Vector2i(x, y0 - 1), Vector2i(0, 1)])
+			faces.append([Vector2i(x, y1 + 1), Vector2i(0, -1)])
+		for y in range(y0, y1 + 1):
+			faces.append([Vector2i(x0 - 1, y), Vector2i(1, 0)])
+			faces.append([Vector2i(x1 + 1, y), Vector2i(-1, 0)])
+		for fc in faces:
+			var w: Vector2i = fc[0]
+			var f: Vector2i = fc[1]
+			if at(w) != "#" or decor.has(w) or wallish.has(w) or out.has(w) or not is_floor(w + f):
+				continue
+			var h := Level.h3(w.x * 4096 + w.y, "dress", seed & 0xffff) % 1000
+			if h >= WALL_DRESS_RATE * 10:
+				continue
+			out[w] = ["w:" + String(kinds[h % kinds.size()]), f]
 	return out
 
 

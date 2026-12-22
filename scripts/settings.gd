@@ -25,7 +25,7 @@ const PRESET_KEYS := ["shadows", "shadow_distance", "ssao", "glow", "vol_fog", "
 const PRESETS := {
 	"shadows": [1, 2, 2, 4],        # High = the shipped look (2048 atlas); Ultra spends more
 	"shadow_distance": [20.0, 35.0, 60.0, 100.0],
-	"ssao": [0, 0, 1, 3],
+	"ssao": [0, 0, 0, 3],          # SSAO needs the normal buffer + MSAA resolves: ~1.5 ms at 1080p, Ultra only
 	"glow": [false, true, true, true],
 	"vol_fog": [0, 0, 1, 2],
 	"particles": [0, 1, 2, 2],
@@ -187,11 +187,11 @@ func _build_schema() -> void:
 		"desc": "MSAA smooths geometry edges. FXAA / SMAA are cheap post filters. TAA is smoothest in motion but slightly soft."})
 	_row("preset", G, "QUALITY", "Quality preset", "choice", 2, {"opts": ["Low", "Medium", "High", "Ultra", "Custom"],
 		"desc": "Sets every option below at once. Changing any of them switches to Custom."})
-	_row("shadows", G, "QUALITY", "Shadow quality", "choice", 3, {"opts": ["Off", "Low", "Medium", "High", "Ultra"],
+	_row("shadows", G, "QUALITY", "Shadow quality", "choice", 2, {"opts": ["Off", "Low", "Medium", "High", "Ultra"],
 		"desc": "Shadow map resolution and softness for ceiling lamps and guard flashlights."})
 	_row("shadow_distance", G, "QUALITY", "Shadow distance", "slider", 60.0, {"min": 10.0, "max": 100.0, "step": 5.0, "fmt": "%d m",
 		"desc": "Lamps farther away than this stop casting shadows."})
-	_row("ssao", G, "QUALITY", "Ambient occlusion", "choice", 2, {"opts": ["Off", "Low", "Medium", "High", "Ultra"],
+	_row("ssao", G, "QUALITY", "Ambient occlusion", "choice", 0, {"opts": ["Off", "Low", "Medium", "High", "Ultra"],
 		"desc": "Screen-space ambient occlusion: soft contact shadows in corners and under props."})
 	_row("glow", G, "QUALITY", "Glow / bloom", "toggle", true, {"desc": "Light bleeding from lamps, lasers, screens and loot."})
 	_row("vol_fog", G, "QUALITY", "Volumetric fog", "choice", 1, {"opts": ["Off", "Low", "High"],
@@ -508,6 +508,11 @@ func load_file() -> bool:
 				values[id] = clampf(float(values[id]), r["min"], r["max"]) if is_finite(float(values[id])) else float(r["default"])
 			elif r["type"] == "choice" and not options(id)[1].has(values[id]):
 				values[id] = r["default"]
+	# a named preset means its current values: re-tuned presets reach existing configs
+	var pr := int(values.get("preset", 4))
+	if pr >= 0 and pr < 4:
+		for k in PRESET_KEYS:
+			values[k] = PRESETS[k][pr]
 	for a in DEFAULT_BINDS:
 		if c.has_section_key("input", a):
 			var arr = c.get_value("input", a)
@@ -652,6 +657,8 @@ func _apply_render_globals() -> void:
 	if sh > 0:
 		RenderingServer.positional_soft_shadow_filter_set_quality(SHADOW_FILTER[sh])
 		RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[sh])
+	# bicubic glow upscaling costs ~0.3 ms at 1080p: only with the High / Ultra shadow tiers
+	RenderingServer.environment_glow_set_use_bicubic_upscale(sh >= 3)
 	var q := get_i("ssao")
 	if q > 0:
 		RenderingServer.environment_set_ssao_quality(SSAO_Q[q], q <= 2, 0.5, 2, 50.0, 300.0)

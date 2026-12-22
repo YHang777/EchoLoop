@@ -18,6 +18,10 @@ func _wait(frames: int) -> void:
 func _snap(name: String) -> void:
 	game.fx_turn_start = -10.0
 	await _wait(40)
+	# the load curtain (scripts/load_curtain.gd) fades in wall-clock time: wait it out
+	var t0 := Time.get_ticks_msec()
+	while game.curtain != null and game.curtain.is_up() and Time.get_ticks_msec() - t0 < 3000:
+		await process_frame
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
 	root.get_texture().get_image().save_png("res://shots/%s.png" % name)

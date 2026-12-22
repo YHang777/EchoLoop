@@ -463,7 +463,17 @@ static func keycap(ci: CanvasItem, left: Vector2, key: String, size := 12, alpha
 
 
 ## Keycap + caption from a left point. Returns the width used.
+## Sentence case for captions and descriptions: the first letter capitalised, the rest kept.
+static func cap(s: String) -> String:
+	for i in s.length():
+		var ch := s[i]
+		if ch.to_upper() != ch.to_lower():
+			return s.substr(0, i) + ch.to_upper() + s.substr(i + 1)
+	return s
+
+
 static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0) -> float:
+	caption = cap(caption)
 	key = GameSettings.inst().menu_glyph(key)     # keyboard menu keys -> gamepad buttons
 	var kw := keycap(ci, left, key, size, alpha)
 	if caption == "":
@@ -474,6 +484,7 @@ static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String
 
 
 static func key_hint_w(key: String, caption: String, size := 13) -> float:
+	caption = cap(caption)
 	key = GameSettings.inst().menu_glyph(key)
 	var kw := size + 9.0 if GameSettings.inst().using_pad and PAD_FACE.has(key) \
 		else maxf(Gfx.text_w(Gfx.bold(), key, size - 1) + 12.0, size + 9.0)

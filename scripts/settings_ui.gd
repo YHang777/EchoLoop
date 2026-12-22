@@ -164,7 +164,7 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	get_viewport().set_input_as_handled()
-	settings._input(event)        # keeps "last device used" current (glyphs)
+	settings._input(event)        # keeps "Last device used" current (glyphs)
 	if event is InputEventMouse:
 		event = make_input_local(event)
 	if settings.revert_until >= 0.0:
@@ -895,18 +895,18 @@ func _draw_footer() -> void:
 	var keys: Array
 	var pad: bool = settings.using_pad
 	if listening:
-		keys = [["ESC", "cancel"], ["BACKSPACE", "clear slot"]]
+		keys = [["ESC", "cancel"], ["BACKSPACE", "Clear slot"]]
 		var t := "Press a key or mouse button" if col < 2 else "Press a gamepad button or trigger"
 		Ui.badge(self, Vector2(W / 2.0, 598), t.to_upper(), Gfx.GOLD, 10, 14.0)
 	elif pad:
-		keys = [["LB / RB", "tabs"], ["D-PAD", "select / change"], ["A", "use"], ["X", "clear"], ["Y", "reset tab"], ["B", "back"]]
+		keys = [["LB / RB", "tabs"], ["D-PAD", ""], ["A", "use"], ["X", "clear"], ["Y", "Reset tab"], ["B", "back"]]
 	else:
 		var c := _cur()
 		var enter: String = {"bind": "rebind", "toggle": "toggle", "button": "reset"}.get(c.get("type", ""), "next")
 		keys = [["Q / E", "tabs"], ["W / S", "select"], ["A / D", "change" if c.get("type") != "bind" else "slot"], ["ENTER", enter]]
 		if c.get("type") == "bind":
 			keys.append(["BACKSPACE", "clear"])
-		keys.append_array([["R", "reset tab"], ["ESC", "back"]])
+		keys.append_array([["R", "Reset tab"], ["ESC", "back"]])
 	Ui.footer(self, Rect2(0, 604, W, 44), keys)
 	if _toast != "":
 		Ui.toast(self, Vector2(LIST.get_center().x, LIST.end.y - 30), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD,

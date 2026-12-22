@@ -70,7 +70,7 @@ func _draw_title_chip() -> void:
 	var key := gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "H"
 	var kw := Ui.keycap(self, r.position + Vector2(16, 25), key, 12)
 	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 25), "HIDEOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
-	draw_string(Gfx.font(), r.position + Vector2(kw + 100, 24), "contracts · armory · wardrobe", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+	draw_string(Gfx.font(), r.position + Vector2(kw + 100, 24), "Contracts · armory · wardrobe", HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 		Color(Gfx.TEXT_DIM, 0.75))
 	Ui.rule(self, r.position + Vector2(14, 34), r.size.x - 28, Color(1, 1, 1, 0.08))
 	Ui.eyebrow(self, r.position + Vector2(16, 47), "FUND", Gfx.TEXT_DIM, 9)
@@ -126,7 +126,7 @@ func _draw_loadout_card() -> void:
 				cx += 42
 				any = true
 		if not any:
-			draw_string(Gfx.font(), Vector2(cx, y), "no kit", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.7))
+			draw_string(Gfx.font(), Vector2(cx, y), "No kit", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.7))
 	y = r.end.y - 44
 	var eid := gear.echo_id()
 	if eid != "":
@@ -140,7 +140,7 @@ func _draw_loadout_card() -> void:
 	var ky := r.end.y - 14
 	var kx := Gfx.key_hint(self, Vector2(x, ky), "H", "hideout", 11)
 	if can_edit():
-		var what: String = "trim echo" if eid == "echo_trim" else "delay echo"
+		var what: String = "Trim echo" if eid == "echo_trim" else "Delay echo"
 		if GameSettings.inst().using_pad:
 			what = "click: " + what          # L-stick click: say it's a press, not a stick move
 		Ui.key_hint(self, Vector2(x + kx + 6, ky), "T", what, 11)
@@ -256,7 +256,7 @@ func _draw_editor() -> void:
 	var ky := r.end.y - 20
 	var kx := r.position.x + 22
 	kx += Ui.key_hint(self, Vector2(kx, ky), "W / S", "echo", 12) + 12
-	kx += Ui.key_hint(self, Vector2(kx, ky), "A / D", "move cut" if trim else "delay", 12) + 12
+	kx += Ui.key_hint(self, Vector2(kx, ky), "A / D", "Move cut" if trim else "delay", 12) + 12
 	kx += Ui.key_hint(self, Vector2(kx, ky), "ENTER", "apply", 12) + 12
 	Ui.key_hint(self, Vector2(kx, ky), "ESC", "close", 12)
 

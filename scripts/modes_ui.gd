@@ -121,13 +121,13 @@ func enter_label() -> String:
 	var e := current()
 	match e["kind"]:
 		"mode": return "open"
-		"mod": return "add / remove"
-		"contracts": return "pick a difficulty"
+		"mod": return ""
+		"contracts": return "Pick a difficulty"
 		"play": return "play"
-		"new_spree": return "start a spree"
-		"offer": return "choose this job"
+		"new_spree": return "Start a spree"
+		"offer": return "Choose this job"
 		"boon": return "buy"
-		"cash_out": return "cash out"
+		"cash_out": return "Cash out"
 	return "select"
 
 
@@ -186,7 +186,7 @@ func activate(e: Dictionary) -> void:
 				return
 			g.ask_confirm("CASH OUT THE SPREE?", "You keep %s of the bag (%s) and the spree ends." % [
 				"half", Progression.money(roundi(int(md.spree.get("bag", 0)) * Modes.SPREE_CASH_OUT) if int(md.spree.get("stage", 0)) > 0 else 0)],
-				"cash out", func() -> void:
+				"Cash out", func() -> void:
 					var paid := md.cash_out()
 					ui.toast("Cashed out: +%s to the Crew Fund." % Progression.money(paid)))
 
@@ -290,7 +290,7 @@ static func draw_mod_icon(ci: CanvasItem, c: Vector2, m: Dictionary, r: float, a
 
 func _draw_contract(dr: Rect2) -> void:
 	var md := _modes()
-	ui._panel(dr, "CONTRACT MODIFIERS", "stack them on any contract for a bigger payout  ·  the crew sees them on the briefing")
+	ui._panel(dr, "CONTRACT MODIFIERS", "Stack them on any contract for a bigger payout  ·  the crew sees them on the briefing")
 	var gx := dr.position.x + 18
 	var gy := dr.position.y + 44
 	var tw := (dr.size.x - 36 - 340) / 4.0 - 8.0
@@ -359,7 +359,7 @@ func _draw_daily(dr: Rect2, m: int) -> void:
 	Gfx.text_c(ui, Gfx.heading(), lr.get_center(), "PLAY  >", 15, Gfx.TEXT)
 	# the board
 	var right := Rect2(left.end.x + 16, dr.position.y, dr.size.x - lw - 16, dr.size.y)
-	ui._panel(right, "YOUR BEST RUNS", "this PC  ·  score = loops, time, loot and stealth")
+	ui._panel(right, "YOUR BEST RUNS", "This PC  ·  score = loops, time, loot and stealth")
 	var runs := md.board_for(m)
 	var hx := right.position.x + 18
 	var hy := right.position.y + 52
@@ -391,7 +391,7 @@ func _draw_spree(dr: Rect2) -> void:
 	var md := _modes()
 	var acc: Color = Modes.MODE_INFO[Modes.SPREE]["col"]
 	if not md.spree_active():
-		ui._panel(dr, "CRIME SPREE", "a run of four jobs")
+		ui._panel(dr, "CRIME SPREE", "A run of four jobs")
 		var x := dr.position.x + 18
 		var y := dr.position.y + 58
 		var lines := ["Four sealed jobs in a row, each harder than the last, ending in THE BIG SCORE.",
@@ -405,8 +405,8 @@ func _draw_spree(dr: Rect2) -> void:
 		var last: String = md.spree.get("result", "")
 		if last != "":
 			var paid := int(md.spree.get("paid", 0))
-			ui.draw_string(Gfx.bold(), Vector2(x, y + 10), "Last spree: %s%s" % [{"won": "pulled off the Big Score", "busted": "busted",
-				"cashed": "cashed out"}.get(last, last), ("  ·  paid %s" % Progression.money(paid)) if paid > 0 else ""],
+			ui.draw_string(Gfx.bold(), Vector2(x, y + 10), "Last spree: %s%s" % [{"won": "Pulled off the Big Score", "busted": "Busted",
+				"cashed": "Cashed out"}.get(last, last), ("  ·  paid %s" % Progression.money(paid)) if paid > 0 else ""],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOOD if last == "won" else Gfx.TEXT_DIM)
 		var pr := Rect2(dr.end.x - 236, dr.end.y - 54, 218, 38)
 		_hits.append([pr, 1, 0])
@@ -464,7 +464,7 @@ func _draw_spree(dr: Rect2) -> void:
 		var iy := lr.position.y + 96
 		var ix := px
 		if Modes.mod_list(int(o["mods"])).is_empty():
-			ui.draw_string(Gfx.font(), Vector2(px, iy + 4), "no modifiers", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8))
+			ui.draw_string(Gfx.font(), Vector2(px, iy + 4), "No modifiers", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8))
 		for mm in Modes.mod_list(int(o["mods"])):
 			draw_mod_icon(ui, Vector2(ix + 10, iy), mm, 9.0)
 			ui.draw_string(Gfx.bold(), Vector2(ix + 24, iy + 4), String(mm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT)
@@ -472,7 +472,7 @@ func _draw_spree(dr: Rect2) -> void:
 		ui.draw_string(Gfx.heading(), Vector2(px, lr.end.y - 14), "×%.1f payout" % float(o["mult"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOLD)
 	# boons + hires
 	var br := Rect2(dr.end.x - 320, oy, 320, dr.end.y - oy)
-	ui._panel(br, "THE FIXER", "paid from the bag")
+	ui._panel(br, "THE FIXER", "Paid from the bag")
 	for i in Modes.BOONS.size():
 		var b: Dictionary = Modes.BOONS[i]
 		var rr := Rect2(br.position.x + 10, br.position.y + 38 + i * 30, br.size.x - 20, 27)

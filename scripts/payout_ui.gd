@@ -99,7 +99,7 @@ func _draw() -> void:
 	if looks > 0:
 		nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]
 	Gfx.text_c(self, Gfx.font(), Vector2(cx, ky - 22), nudge, 11, Color(Gfx.GHOST_TINT, 0.85 * a))
-	var keys: Array = [["ENTER", "to the hideout"], ["ESC", "close"]]
+	var keys: Array = [["ENTER", "To the hideout"], ["ESC", "close"]]
 	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, 22.0, a)
 
 
@@ -151,7 +151,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	if int(d["haul"]) > 0:
 		y += 21
 		i += 1
-		_row(y, x0, x1, "Bonus valuables", Progression.money(d["haul"]), Gfx.TEXT, i, "carried out")
+		_row(y, x0, x1, "Bonus valuables", Progression.money(d["haul"]), Gfx.TEXT, i, "Carried out")
 	if int(d["coins"]) > 0:
 		y += 21
 		i += 1
@@ -166,8 +166,8 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	y += 24
 	i += 1
 	_section(y, x0, "BONUSES", i)
-	for b in [["Ghost Job", "ghost_job", "nobody seen, nobody cuffed", 25], ["Clean Plan", "clean", "won at par", 15],
-			["No Cuffs", "no_cuffs", "nobody cuffed", 10]]:
+	for b in [["Ghost Job", "ghost_job", "Nobody seen, nobody cuffed", 25], ["Clean Plan", "clean", "Won at par", 15],
+			["No Cuffs", "no_cuffs", "Nobody cuffed", 10]]:
 		y += 21
 		i += 1
 		var got: bool = d[b[1]]
@@ -222,7 +222,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		var stars: int = int(p.get("stars", 0))
 		for s in 3:
 			Gfx.star(self, Vector2(cx - 92 + s * 20, y - 4), 7.0, Color(Gfx.GOLD if s < stars else Color(1, 1, 1, 0.15), ks))
-		draw_string(Gfx.font(), Vector2(cx - 30, y + 1), "escaped in loop %d  ·  par %d" % [p["loops"], p["par"]],
+		draw_string(Gfx.font(), Vector2(cx - 30, y + 1), "Escaped in loop %d  ·  par %d" % [p["loops"], p["par"]],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, ks))
 	return y
 
@@ -261,7 +261,7 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 	if not any:
 		y += 24
 		i += 1
-		_row(y, x0, x1, "Nothing", "$0", Gfx.TEXT_DIM, i, "no gadgets were brought" if busted else "no gadgets used")
+		_row(y, x0, x1, "Nothing", "$0", Gfx.TEXT_DIM, i, "No gadgets were brought" if busted else "No gadgets used")
 	y += 16
 	_rule(y, x0, x1, i)
 	y += 30
@@ -311,7 +311,7 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 	var ha: int = p["heat_after"]
 	Ui.eyebrow(self, Vector2(hx, y + 4), "HEAT", Gfx.TEXT_DIM)
 	var delta := ha - hb
-	var dtxt := "no change" if delta == 0 else ("%+d" % delta)
+	var dtxt := "No change" if delta == 0 else ("%+d" % delta)
 	draw_string(Gfx.display(), Vector2(hx + 44, y + 7), dtxt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 		Gfx.TEXT_DIM if delta == 0 else (Gfx.GOOD if delta < 0 else Gfx.DANGER))
 	Ui.heat_pips(self, Vector2(hx, y + 22), ha, 17.0, 8.0, 3.0, hb)

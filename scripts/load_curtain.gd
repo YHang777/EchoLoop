@@ -7,7 +7,7 @@ extends CanvasLayer
 ## instances: ~100-150 ms on a Legend map, even with the level hidden). Instead of a frozen
 ## frame of the menu / briefing followed by a stutter, the curtain is put on screen *before*
 ## the build (`RenderingServer.force_draw`), stays up, opaque, while the first frames of the
-## new level settle, then fades out over the briefing overview.
+## new level settle, then fades out over the briefing overview and hides itself entirely.
 
 const HOLD_FRAMES := 4      # frames after the build kept fully covered (the deferred work + first draws)
 const HOLD_MIN := 0.12      # s
@@ -19,10 +19,12 @@ var _frames := 0
 var _t := 0.0
 var _up := false
 var _drawn_at := 0
+var _last_us := 0
 
 
 func _ready() -> void:
 	layer = 90
+	process_mode = Node.PROCESS_MODE_ALWAYS     # fades out even while the tree is paused
 	_rect = ColorRect.new()
 	_rect.color = Color(0.02, 0.022, 0.03)
 	_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -49,25 +51,43 @@ func cover() -> void:
 		return
 	_frames = HOLD_FRAMES
 	_t = 0.0
-	if not _up:
-		_up = true
-		_rect.visible = true
-		_rect.modulate.a = 1.0
-		RenderingServer.force_draw(true)
+	_up = true
+	_rect.visible = true
+	_label.visible = true
+	_rect.modulate.a = 1.0
+	RenderingServer.force_draw(true)
 
 
-func _process(delta: float) -> void:
+## True while the curtain covers (or is still fading off) the screen.
+func is_up() -> bool:
+	return _up
+
+
+func _process(_delta: float) -> void:
 	if not _up:
 		if _rect.visible and Engine.get_process_frames() > _drawn_at:
-			_rect.visible = false      # (drawn once: its commands stay recorded while hidden)
+			_hide()      # (drawn once: its commands stay recorded while hidden)
 		return
+	var now := Time.get_ticks_usec()
 	if _frames > 0:
 		_frames -= 1
+		_last_us = now
 		return
-	_t += delta
+	# wall-clock time (each step capped), not the frame delta: a long build frame or a
+	# time-scaled tree must not leave a half-faded curtain and its label over the level
+	_t += clampf((now - _last_us) / 1e6, 0.0, 0.05)
+	_last_us = now
 	if _t < HOLD_MIN:
 		return
 	var k := clampf((_t - HOLD_MIN) / FADE, 0.0, 1.0)
 	_rect.modulate.a = 1.0 - k * k * (3.0 - 2.0 * k)
+	_label.visible = k < 0.6       # the text goes first: never a faint caption over the scene
 	if k >= 1.0:
 		_up = false
+		_hide()
+
+
+func _hide() -> void:
+	_rect.modulate.a = 0.0
+	_rect.visible = false
+	_label.visible = false

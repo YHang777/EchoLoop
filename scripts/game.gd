@@ -1411,13 +1411,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				if k in [KEY_W, KEY_UP, KEY_S, KEY_DOWN]:
 					lobby_mode = posmod(lobby_mode + (1 if k in [KEY_S, KEY_DOWN] else -1), Modes.MODE_COUNT)
 					modes.announce(lobby_mode)       # the crew sees the mode in their lobby at once
-				elif k in [KEY_A, KEY_LEFT]:
+				elif k in [KEY_A, KEY_LEFT] and lobby_mode == Modes.STANDARD:   # daily / weekly / spree set the job
 					hud.title_sel = posmod(hud.title_sel - 1, job_choices().size())
-				elif k in [KEY_D, KEY_RIGHT]:
+				elif k in [KEY_D, KEY_RIGHT] and lobby_mode == Modes.STANDARD:
 					hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
 				elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 					var job := choice_job(hud.title_sel)
-					if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
+					if lobby_mode == Modes.STANDARD and LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
 						lobby_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 					elif lobby_mode != Modes.STANDARD:
 						var why := modes.start(lobby_mode)     # daily / weekly / spree, chosen with W / S
