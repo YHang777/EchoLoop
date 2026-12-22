@@ -70,20 +70,29 @@ func _draw() -> void:
 # ---------------------------------------------------------------- title
 
 func _draw_title_chip() -> void:
-	var r := Rect2(W - 318, 22, 296, 62)
+	var r := Rect2(W - 330, 22, 308, 74)
 	Ui.panel(self, r, 1, 0.92, Color(0, 0, 0, 0), Ui.R_LG)
-	Ui.eyebrow(self, r.position + Vector2(196, 47), "HEAT", Gfx.TEXT_DIM, 9)
 	# on the title the gamepad opens the hideout with X (Progression._unhandled_input)
 	var gs := GameSettings.inst()
 	var key := gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "H"
-	var kw := Ui.keycap(self, r.position + Vector2(16, 25), key, 12)
-	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 25), "HIDEOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
-	Ui.rule(self, r.position + Vector2(14, 34), r.size.x - 28, Color(1, 1, 1, 0.08))
-	Ui.eyebrow(self, r.position + Vector2(16, 47), "FUND", Gfx.TEXT_DIM, 9)
-	Ui.display(self, r.position + Vector2(52, 49), Progression.money(prog.crew_fund), 16, Gfx.GOLD)
-	Ui.eyebrow(self, r.position + Vector2(126, 47), "RANK", Gfx.TEXT_DIM, 9)
-	Ui.display(self, r.position + Vector2(164, 49), str(prog.rank()), 16, Gfx.TEXT)
-	Ui.heat_pips(self, r.position + Vector2(234, 41), prog.heat, 9.0, 6.0, 2.0)
+	var kw := Ui.keycap(self, r.position + Vector2(16, 27), key, 12)
+	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 27), "HIDEOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
+	Ui.rule(self, r.position + Vector2(14, 38), r.size.x - 28, Color(1, 1, 1, 0.08))
+	# label -> value pairs, 8 px apart, 20 px between pairs
+	var x := r.position.x + 16
+	var y := r.position.y + 60
+	Ui.eyebrow(self, Vector2(x, y - 1), "FUND", Gfx.TEXT_DIM)
+	x += Ui.eyebrow_w("FUND") + 8
+	var fund := Progression.money(prog.crew_fund)
+	Ui.display(self, Vector2(x, y + 1), fund, 17, Gfx.GOLD)
+	x += Gfx.text_w(Gfx.display(), fund, 17) + 20
+	Ui.eyebrow(self, Vector2(x, y - 1), "RANK", Gfx.TEXT_DIM)
+	x += Ui.eyebrow_w("RANK") + 8
+	Ui.display(self, Vector2(x, y + 1), str(prog.rank()), 17, Gfx.TEXT)
+	x += Gfx.text_w(Gfx.display(), str(prog.rank()), 17) + 20
+	Ui.eyebrow(self, Vector2(x, y - 1), "HEAT", Gfx.TEXT_DIM)
+	x += Ui.eyebrow_w("HEAT") + 8
+	Ui.heat_pips(self, Vector2(x, y - 8), prog.heat, 9.0, 6.0, 2.0)
 
 
 func _heat_bars(p: Vector2, lv: int, w: float, h: float) -> void:
@@ -116,8 +125,8 @@ func _draw_loadout_card() -> void:
 		var p: String = g.players[i]
 		var s := Gear.seat_of(p)
 		y += 22
-		Gfx.player_shape(self, p, Vector2(x + 5, y - 4), 5, Gfx.PLAYER[p])
-		var cx := x + 20
+		Ui.crew_chip(self, Vector2(x + 8, y - 4), p, 16.0)
+		var cx := x + 24
 		var any := false
 		for b in Gear.TOOL_IDS:
 			if int(gear.tools[s]) & b:
@@ -236,8 +245,8 @@ func _draw_editor() -> void:
 		var c: Color = Gfx.PLAYER[rec["player"]]
 		if sel:
 			Ui.row_select(self, Rect2(r.position.x + 8, y - 4, r.size.x - 16, 26), 1.0, Gfx.GHOST_TINT)
-		Gfx.player_shape(self, rec["player"], Vector2(x + 8, y + 9), 5, c.lerp(Gfx.GHOST_TINT, 0.4), 1.5)
-		draw_string(Gfx.bold(), Vector2(x + 20, y + 14), g.ghost_tag(rec), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT if sel else Gfx.TEXT_DIM)
+		Ui.crew_chip(self, Vector2(x + 9, y + 9), rec["player"], 18.0, "echo")
+		draw_string(Gfx.bold(), Vector2(x + 26, y + 14), g.ghost_tag(rec), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT if sel else Gfx.TEXT_DIM)
 		var len_f: float = minf(rec["frames"].size(), loop)
 		var bar := Rect2(bar_x, y + 4, bar_w, 10)
 		draw_rect(bar, Color(0, 0, 0, 0.4))
@@ -254,11 +263,11 @@ func _draw_editor() -> void:
 				draw_rect(Rect2(cx, bar.position.y, maxf(ex - cx, 0.0), 10), Color(0.05, 0.05, 0.06, 0.85))
 				draw_rect(Rect2(cx, bar.position.y + 4, maxf(ex - cx, 0.0), 2), Color(Gfx.DANGER, 0.5))
 				draw_rect(Rect2(cx - 1, bar.position.y - 5, 2, 20), Gfx.DANGER)
-				draw_string(Gfx.bold(), Vector2(cx + 5, bar.position.y - 3), "cut %s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.DANGER)
+				draw_string(Gfx.bold(), Vector2(cx + 5, bar.position.y - 3), "Cut %s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.DANGER)
 			elif edit_ticks > 0:
 				var sx: float = bar.position.x + bar_w * d0 / loop
 				draw_rect(Rect2(sx, bar.position.y - 3, bar_w * edit_ticks / loop, 16), Color(Gfx.GHOST_TINT, 0.35))
-				draw_string(Gfx.bold(), Vector2(sx + 4, bar.position.y - 5), "+%s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GHOST_TINT)
+				draw_string(Gfx.bold(), Vector2(sx + 4, bar.position.y - 5), "+%s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GHOST_TINT)
 	var ky := r.end.y - 20
 	var kx := r.position.x + 22
 	kx += Ui.key_hint(self, Vector2(kx, ky), "W / S", "echo", 12) + 12
@@ -305,7 +314,7 @@ func _draw_gadgets() -> void:
 		draw_string(Gfx.heading(), r.position + Vector2(68, 25), "×%d" % left, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Gfx.TEXT if ready else Color(Gfx.TEXT_DIM, 0.6))
 		if hot:
-			draw_string(Gfx.bold(), r.position + Vector2(94, 24), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.GOLD)
+			draw_string(Gfx.bold(), r.position + Vector2(94, 24), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOLD)
 		if on_t > 0.0:
 			var full: float = float(Gadgets.v(Gadgets.SKATE_T if id == "speed_skates" else Gadgets.BOX_T, gear.has_mk2(id))) / 60.0
 			Ui.meter(self, Rect2(r.position.x + 6, r.end.y - 5, r.size.x - 12, 3), clampf(on_t / full, 0, 1), Gfx.GOLD)

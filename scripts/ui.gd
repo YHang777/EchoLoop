@@ -29,8 +29,8 @@ const T_H1 := 32
 const T_H2 := 22
 const T_H3 := 16
 const T_BODY := 13
-const T_SMALL := 11
-const T_EYEBROW := 10
+const T_SMALL := 12
+const T_EYEBROW := 11
 
 # ---------------------------------------------------------------- spacing + radii
 const S1 := 4.0
@@ -556,6 +556,197 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 	glow(ci, ur, 1.5, Color(ACCENT, 0.5), 8.0)
 	rrect(ci, ur, ACCENT, 1.5)
 	return hits
+
+
+# ================================================================ crew chips
+# One language for "who" everywhere (top bar, briefing, lobby, tablet, receipts, loadouts):
+# a rounded chip in the player's colour with their seat letter on it. Letters + colours,
+# never shapes alone (colour-blind safe). Echoes are the same chip, outlined and hollow.
+
+## A crew chip centred on `c`, `s` px tall. style: "live" (filled), "echo" (outlined, the
+## letter in the colour), "gone" (dimmed), "open" (an empty seat). Returns its rect.
+static func crew_chip(ci: CanvasItem, c: Vector2, player: String, s := 18.0, style := "live", alpha := 1.0) -> Rect2:
+	var col: Color = Gfx.PLAYER.get(player, Gfx.TEXT)
+	var r := Rect2(c - Vector2(s, s) / 2.0, Vector2(s, s))
+	var rad := s * 0.3
+	var fs := int(round(s * 0.62))
+	match style:
+		"echo":
+			var ec := col.lerp(Gfx.GHOST_TINT, 0.35)
+			rrect(ci, r, Color(ec, 0.14 * alpha), rad, Color(ec, 0.85 * alpha), 1.5)
+			Gfx.text_c(ci, Gfx.bold(), c + Vector2(0, -0.5), player, fs, Color(ec, alpha))
+		"gone":
+			rrect(ci, r, Color(col, 0.22 * alpha), rad, Color(col, 0.5 * alpha), 1)
+			Gfx.text_c(ci, Gfx.bold(), c + Vector2(0, -0.5), player, fs, Color(Gfx.TEXT, 0.55 * alpha))
+		"open":
+			rrect(ci, r, Color(1, 1, 1, 0.03 * alpha), rad, Color(col, 0.35 * alpha), 1)
+			Gfx.text_c(ci, Gfx.bold(), c + Vector2(0, -0.5), player, fs, Color(col, 0.55 * alpha))
+		_:
+			rrect(ci, r, Color(col, alpha), rad)
+			Gfx.text_c(ci, Gfx.bold(), c + Vector2(0, -0.5), player, fs, Color(0.05, 0.06, 0.09, alpha))
+	return r
+
+
+## A small "echo" glyph: a hollow ring with a fading trail (one replaying run).
+static func echo_glyph(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	ci.draw_arc(c, s * 0.42, 0, TAU, 20, col, maxf(1.4, s * 0.12), true)
+	for i in 2:
+		ci.draw_arc(c + Vector2(-s * (0.28 + i * 0.22), 0), s * 0.42, PI * 0.65, PI * 1.35, 10, Color(col, 0.45 - i * 0.2),
+			maxf(1.2, s * 0.1), true)
+
+
+## A labelled count chip: "glyph  Label  N" in a rounded pill. Returns its rect.
+static func count_chip(ci: CanvasItem, left: Vector2, h: float, label: String, n: int, col: Color, alpha := 1.0) -> Rect2:
+	var fs := 12
+	var tw := Gfx.text_w(Gfx.bold(), label, fs)
+	var ns := str(n)
+	var nw := Gfx.text_w(Gfx.bold(), ns, fs + 1)
+	var r := Rect2(left, Vector2(10 + 14 + 8 + tw + 8 + nw + 10, h))
+	rrect(ci, r, Color(col, 0.12 * alpha), h / 2.0, Color(col, 0.45 * alpha), 1)
+	echo_glyph(ci, Vector2(r.position.x + 17, r.get_center().y), 14, Color(col, alpha))
+	ci.draw_string(Gfx.bold(), Vector2(r.position.x + 32, r.get_center().y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+		Color(col, alpha))
+	ci.draw_string(Gfx.bold(), Vector2(r.end.x - 10 - nw, r.get_center().y + (fs + 1) * 0.36), ns, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		fs + 1, Color(Gfx.TEXT, alpha))
+	return r
+
+
+## A word chip with a small leading glyph (threats, devices): "[glyph] Lasers". Returns its rect.
+static func tag_chip(ci: CanvasItem, left: Vector2, glyph_id: String, label: String, col: Color, alpha := 1.0, h := 26.0) -> Rect2:
+	var fs := 12
+	var tw := Gfx.text_w(Gfx.font(), label, fs)
+	var gw := 18.0 if glyph_id != "" else 0.0
+	var r := Rect2(left, Vector2(10 + gw + tw + 12, h))
+	rrect(ci, r, Color(1, 1, 1, 0.045 * alpha), R_MD, Color(1, 1, 1, 0.08 * alpha), 1)
+	if glyph_id != "":
+		glyph(ci, glyph_id, Vector2(r.position.x + 18, r.get_center().y), 13.0, Color(col, alpha))
+	ci.draw_string(Gfx.font(), Vector2(r.position.x + 10 + gw + 4, r.get_center().y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, fs, Color(Gfx.TEXT, 0.92 * alpha))
+	return r
+
+
+static func tag_chip_w(glyph_id: String, label: String) -> float:
+	return 10 + (18.0 if glyph_id != "" else 0.0) + Gfx.text_w(Gfx.font(), label, 12) + 12
+
+
+## Tiny line glyphs for heist threats and devices, on an `s`-px box centred on `c`.
+static func glyph(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -> void:
+	var u := s / 2.0
+	var w := maxf(1.4, s * 0.11)
+	match id:
+		"guard":     # a head and shoulders
+			ci.draw_circle(c + Vector2(0, -u * 0.38), u * 0.36, col)
+			ci.draw_arc(c + Vector2(0, u * 0.75), u * 0.72, PI * 1.05, PI * 1.95, 12, col, w * 1.6, true)
+		"camera":    # a body and a lens on a mount
+			rrect(ci, Rect2(c + Vector2(-u * 0.8, -u * 0.55), Vector2(u * 1.25, u * 0.8)), col, 2)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(u * 0.45, -u * 0.35), c + Vector2(u * 0.95, -u * 0.6),
+				c + Vector2(u * 0.95, u * 0.1), c + Vector2(u * 0.45, -u * 0.05)]), col)
+			ci.draw_line(c + Vector2(-u * 0.2, u * 0.25), c + Vector2(-u * 0.2, u * 0.85), col, w, true)
+		"laser":     # a zig-zag beam between two posts
+			ci.draw_line(c + Vector2(-u, -u * 0.8), c + Vector2(-u, u * 0.8), col, w, true)
+			ci.draw_line(c + Vector2(u, -u * 0.8), c + Vector2(u, u * 0.8), col, w, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-u, -u * 0.4), c + Vector2(u, 0), c + Vector2(-u, u * 0.4)]), col, w, true)
+		"plate":     # a pressure plate seen from the side
+			rrect(ci, Rect2(c + Vector2(-u * 0.9, u * 0.1), Vector2(u * 1.8, u * 0.45)), col, 2)
+			ci.draw_line(c + Vector2(0, -u * 0.9), c + Vector2(0, -u * 0.15), col, w, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-u * 0.3, -u * 0.45), c + Vector2(0, -u * 0.15), c + Vector2(u * 0.3, -u * 0.45)]), col, w, true)
+		"keypad":    # a 3 x 3 grid of keys
+			for i in 9:
+				ci.draw_rect(Rect2(c + Vector2((i % 3 - 1) * u * 0.62 - u * 0.2, (i / 3 - 1) * u * 0.62 - u * 0.2), Vector2(u * 0.4, u * 0.4)), col)
+		"beam":      # a ray bent by a mirror
+			ci.draw_line(c + Vector2(-u, u * 0.6), c + Vector2(0, u * 0.6), col, w, true)
+			ci.draw_line(c + Vector2(0, u * 0.6), c + Vector2(0, -u * 0.8), col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.45, u * 1.0), c + Vector2(u * 0.45, u * 0.2), col, w * 1.4, true)
+		"palm":      # an open hand
+			rrect(ci, Rect2(c + Vector2(-u * 0.55, -u * 0.1), Vector2(u * 1.1, u * 0.95)), col, 3)
+			for i in 4:
+				ci.draw_line(c + Vector2(-u * 0.45 + i * u * 0.3, -u * 0.1), c + Vector2(-u * 0.45 + i * u * 0.3, -u * 0.85), col, w * 1.2, true)
+		"wheel":     # a vault wheel
+			ci.draw_arc(c, u * 0.8, 0, TAU, 20, col, w, true)
+			for i in 3:
+				var d := Vector2.from_angle(i * PI / 3.0) * u * 0.8
+				ci.draw_line(c - d, c + d, col, w, true)
+		"vent":      # slats
+			rrect(ci, Rect2(c - Vector2(u * 0.85, u * 0.7), Vector2(u * 1.7, u * 1.4)), Color(0, 0, 0, 0), 2, col, 1.4)
+			for i in 3:
+				ci.draw_line(c + Vector2(-u * 0.55, -u * 0.35 + i * u * 0.35), c + Vector2(u * 0.55, -u * 0.35 + i * u * 0.35), col, w, true)
+		"key":
+			ci.draw_arc(c + Vector2(-u * 0.45, 0), u * 0.4, 0, TAU, 14, col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.05, 0), c + Vector2(u * 0.95, 0), col, w, true)
+			ci.draw_line(c + Vector2(u * 0.65, 0), c + Vector2(u * 0.65, u * 0.4), col, w, true)
+		"crate":
+			rrect(ci, Rect2(c - Vector2(u * 0.8, u * 0.7), Vector2(u * 1.6, u * 1.4)), Color(0, 0, 0, 0), 2, col, 1.4)
+			ci.draw_line(c + Vector2(-u * 0.8, -u * 0.7), c + Vector2(u * 0.8, u * 0.7), col, w, true)
+		"talk":      # a speech bubble
+			rrect(ci, Rect2(c - Vector2(u * 0.9, u * 0.75), Vector2(u * 1.8, u * 1.15)), col, 3)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.4, u * 0.35), c + Vector2(-u * 0.6, u * 0.95),
+				c + Vector2(0, u * 0.35)]), col)
+		"relay":     # a switch
+			ci.draw_circle(c + Vector2(-u * 0.6, u * 0.4), u * 0.22, col)
+			ci.draw_circle(c + Vector2(u * 0.6, u * 0.4), u * 0.22, col)
+			ci.draw_line(c + Vector2(-u * 0.6, u * 0.4), c + Vector2(u * 0.5, -u * 0.4), col, w, true)
+		"tape":      # two reels
+			ci.draw_arc(c + Vector2(-u * 0.45, 0), u * 0.35, 0, TAU, 12, col, w, true)
+			ci.draw_arc(c + Vector2(u * 0.45, 0), u * 0.35, 0, TAU, 12, col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.45, u * 0.35), c + Vector2(u * 0.45, u * 0.35), col, w, true)
+		"lock":
+			lock(ci, c, u * 0.9, col)
+		"gold":      # a bar
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.9, u * 0.5), c + Vector2(-u * 0.5, -u * 0.35),
+				c + Vector2(u * 0.5, -u * 0.35), c + Vector2(u * 0.9, u * 0.5)]), col)
+		_:
+			ci.draw_circle(c, u * 0.35, col)
+
+
+# ================================================================ heist thumbnails
+
+static var _thumbs := {}
+
+
+## A blueprint thumbnail of a hand-made heist's map (walls, floor, the exit, the loot and the
+## crew's spawns), built once per map and cached. Pixel-exact: each cell is a 4 x 4 block.
+static func map_thumb(def: Dictionary) -> Texture2D:
+	var key := String(def.get("name", ""))
+	if _thumbs.has(key):
+		return _thumbs[key]
+	var rows: Array = def.get("map", [])
+	if rows.is_empty():
+		return null
+	var mw := 0
+	for row in rows:
+		mw = maxi(mw, String(row).length())
+	var img := Image.create(mw, rows.size(), false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var legend: Dictionary = def.get("legend", {})
+	for y in rows.size():
+		var row := String(rows[y])
+		for x in row.length():
+			var ch := row[x]
+			var col := Color(0.1, 0.16, 0.25, 0.95)        # floor
+			match ch:
+				"#": col = Color(0.62, 0.8, 1.0, 0.95)
+				"~": col = Color(0.03, 0.05, 0.08, 0.9)
+				"X": col = Gfx.GOOD
+				"$", "G", "J": col = Gfx.GOLD
+				"1": col = Gfx.PLAYER["A"]
+				"2": col = Gfx.PLAYER["B"]
+				"3": col = Gfx.PLAYER["C"]
+				"4": col = Gfx.PLAYER["D"]
+				".", "c", " ": pass
+				_:
+					var e: Dictionary = legend.get(ch, {})
+					var ty := String(e.get("type", ""))
+					if ty == "door" or ch == "L":
+						col = Color(0.4, 0.55, 0.75, 0.95)
+					elif ty == "laser":
+						col = Gfx.DANGER
+					elif ty != "":
+						col = Color(0.75, 0.9, 1.0, 0.75)
+			img.set_pixel(x, y, col)
+	img.resize(mw * 4, rows.size() * 4, Image.INTERPOLATE_NEAREST)
+	var tex := ImageTexture.create_from_image(img)
+	_thumbs[key] = tex
+	return tex
 
 
 # ================================================================ glyphs
