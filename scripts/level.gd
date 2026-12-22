@@ -1233,7 +1233,7 @@ func shove(a: Actor) -> String:
 	var had = best.held
 	_drop(best)
 	events.append("%s shoved %s!%s" % [a.tag, best.tag, (" %s dropped the %s" % [best.tag, item_name(had["kind"])]) if had != null else ""])
-	sounds.append(["throw", a.position])
+	sounds.append(["shove", best.position])
 	return "shove"
 
 
@@ -1866,7 +1866,7 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 		it["fly"] = 0.0
 		if tile_at(cell_of(it["pos"])) != CHASM:
 			noises.append(it["pos"])   # it clatters down: smart guards come to look
-			sounds.append(["drop", it["pos"]])
+			sounds.append(["land_heavy" if float(ITEMS.get(it["kind"], {}).get("weight", 1.0)) < 0.8 else "land", it["pos"]])
 		if tile_at(cell_of(it["pos"])) == CHASM:
 			if not hit_wall:
 				it["fly"] = v.length()   # still over the gap: keep gliding

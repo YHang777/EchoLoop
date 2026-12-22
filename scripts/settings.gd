@@ -224,6 +224,10 @@ func _build_schema() -> void:
 		"desc": "Menu clicks in the hideout and here."})
 	_row("vol_voice", A, "VOLUME", "Voices", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "Crew squeaks, guard chatter, radio calls and their \"huh?\"."})
+	_row("dyn_music", A, "MUSIC", "Dynamic music", "toggle", true,
+		{"desc": "The heist score follows the action: drums when a guard is near, a groove while you carry loot, a clock in the last ten seconds. Off: three plain layers (calm, tension, chase)."})
+	_row("echo_ghosts", A, "MUSIC", "Echo ghost sounds", "toggle", true,
+		{"desc": "Your echoes' footsteps, doors and grabs play as faint ghostly sounds, so you can hear the timeline around you."})
 	_row("output_device", A, "DEVICE", "Output device", "list", "Default",
 		{"desc": "Where sound plays. Default follows the Windows default device."})
 	_row("mute_unfocused", A, "DEVICE", "Mute when in background", "toggle", true,

@@ -10,6 +10,8 @@ var _t0 := 0.0
 var _end := 0.0                # where the last frame's content ended (the panel fits its content)
 var _stamped := false
 var _rank_sounded := false
+var _roll_n := -1              # the payout counter: last value a tick was played for (presentation)
+var _rolled := false
 
 
 func _ready() -> void:
@@ -24,6 +26,8 @@ func show_receipt() -> void:
 	_end = 0.0
 	_stamped = false
 	_rank_sounded = false
+	_roll_n = -1
+	_rolled = false
 	visible = true
 
 
@@ -146,6 +150,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	k = 1.0 - pow(1.0 - k, 3.0)
 	Ui.light(self, Vector2(cx, r.position.y + 76), Vector2(240, 60), Color(Gfx.GOLD, 0.12))
 	Ui.display_c(self, Vector2(cx, r.position.y + 76), Progression.money(roundi(q["net"] * k)), 58, Gfx.GOLD)
+	_roll_sound(k, since)
 	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 112), "NET, AFTER THE FENCE", 11, Gfx.TEXT_DIM)
 	Ui.stamp(self, Vector2(r.end.x - 86, r.position.y + 78), "PAID", Gfx.GOOD, since - 1.2, 24, 0.18)
 	var y := r.position.y + 140
@@ -286,6 +291,20 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 		draw_circle(Vector2(x0 + 4, y - 4), 2.0, Color(Gfx.TEXT_DIM, k))
 		draw_string(Gfx.font(), Vector2(x0 + 14, y), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, k))
 	return y
+
+
+## The counter rolls with a tick for every step it climbs (rising, quicker), then lands on a ding.
+func _roll_sound(k: float, since: float) -> void:
+	if prog.game == null or since < 0.2:
+		return
+	if k < 1.0:
+		var n := int(k * 24.0)
+		if n != _roll_n:
+			_roll_n = n
+			prog.game._play_ui("ui_count", 0.0, 0.9 + 0.5 * k)
+	elif not _rolled:
+		_rolled = true
+		prog.game._play_ui("ui_count_end", 0.0, 1.0)
 
 
 ## Rep + rank bar, Heat change, kit spent. Shared by every result.

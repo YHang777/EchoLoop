@@ -50,8 +50,16 @@ def job_music(name):
             dsp.write_ogg(os.path.join(OUT, "music", "%s_%s.ogg" % (th, layer)), x, TMP)
         info[name] = {"bpm": s.bpm, "bars": s.bars, "len": len(stems[0]) / dsp.SR, "lufs_full": dsp.lufs(sum(stems)),
                       "lufs_calm": dsp.lufs(stems[0])}
+    elif name.startswith("heistx_"):
+        import interactive
+        th = name[7:]
+        stems, s = interactive.heist_extras(th)
+        for layer, x in zip(("stalk", "groove", "lift"), stems):
+            dsp.write_ogg(os.path.join(OUT, "music", "%s_%s.ogg" % (th, layer)), x, TMP)
+        info[name] = {"lufs_stalk": dsp.lufs(stems[0]), "lufs_groove": dsp.lufs(stems[1]), "lufs_lift": dsp.lufs(stems[2])}
     else:
-        x = cues.sting(name)
+        import interactive
+        x = interactive.sting(name) if name in interactive.STINGS else cues.sting(name)
         dsp.write_ogg(os.path.join(OUT, "music", "sting_" + name + ".ogg"), x, TMP)
         info["sting_" + name] = {"len": len(x) / dsp.SR, "lufs": dsp.lufs(x)}
     return info
@@ -59,7 +67,8 @@ def job_music(name):
 
 def job_sfx(name):
     import sfx
-    fn, nv = sfx.BANK[name]
+    import interactive
+    fn, nv = sfx.BANK[name] if name in sfx.BANK else ((lambda v, n=name: interactive.render(n, v)), interactive.FX[name])
     files = []
     for v in range(nv):
         x = fn(v)
@@ -72,7 +81,8 @@ def job_sfx(name):
 
 def job_loop(name):
     import sfx
-    x = sfx.LOOPS[name]()
+    import interactive
+    x = (sfx.LOOPS.get(name) or interactive.LOOPS[name])()
     k = int(0.5 * dsp.SR)
     x = _xfade_loop(x, len(x) - k, k)
     x = dsp.normalise(x, LOOP_TARGET, ceiling=-3.0)
@@ -87,13 +97,16 @@ def main():
     if "--only" in sys.argv:
         only = set(sys.argv[sys.argv.index("--only") + 1].split(","))
     import cues
+    import interactive
     import sfx
     jobs = []
     if what in ("music", "all"):
-        for n in ["title", "lounge", "briefing"] + ["heist_" + t for t in cues.HEISTS] + cues.STINGS:
+        for n in ["title", "lounge", "briefing"] + ["heist_" + t for t in cues.HEISTS] + cues.STINGS + \
+                ["heistx_" + t for t in cues.HEISTS] + interactive.STINGS:
             jobs.append((job_music, n))
     if what in ("sfx", "all"):
-        jobs += [(job_sfx, n) for n in sfx.BANK] + [(job_loop, n) for n in sfx.LOOPS]
+        jobs += [(job_sfx, n) for n in sfx.BANK] + [(job_loop, n) for n in sfx.LOOPS] + \
+            [(job_sfx, n) for n in interactive.FX] + [(job_loop, n) for n in interactive.LOOPS]
     if only:
         jobs = [j for j in jobs if j[1] in only]
     report = {}

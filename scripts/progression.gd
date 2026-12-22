@@ -1133,7 +1133,7 @@ func _send_gadget(i: int) -> void:
 	var gear: Gear = game.level.gear if game.level else null
 	if v != null and v.actor != null and gear != null and gear.slot_id(Gear.seat_of(v.actor.player), i) != "" \
 			and gear.left(v.actor, i) <= 0:
-		game._play("ui_error", -6.0)          # empty slot: a dud click (the HUD chip shakes)
+		game._play("gadget_empty", -6.0)      # empty slot: a dud click (the HUD chip shakes)
 		gadgets_fx.dud(v.actor, gear.slot_id(Gear.seat_of(v.actor.player), i))
 
 

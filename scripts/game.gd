@@ -1058,7 +1058,7 @@ func _keypad_key(k: int) -> void:
 	if d >= 0:
 		_digit_queue.append(d)
 		keypad_typed += str(d)
-		_play("key_%d" % d)
+		_play("key_%d" % d, 0.0, 1.0 + 0.03 * keypad_typed.length())     # each digit a step brighter
 		var kp := _keypad_near()
 		if not kp.is_empty() and keypad_typed.length() >= int(kp["len"]):
 			keypad_typed = ""
