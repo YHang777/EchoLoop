@@ -367,7 +367,7 @@ func deal_arg(job: int) -> int:
 		return (lm & 255) | ((randi() % 32768) << 8)
 	var full := modes.cached_deal(t, sd, _crew_now()) if forced and deal_solves else -1
 	if full < 0:
-		full = LevelGen.deal(t, _crew_now(), sd, deal_solves)
+		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods())
 		if forced and deal_solves:
 			modes.cache_deal(t, sd, _crew_now(), full)
 	return (job & 255) | (full << 8)
@@ -413,10 +413,11 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 		then.call((lm & 255) | ((randi() % 32768) << 8))
 		return
 	var crew := _crew_now()
+	var mods: int = modes.mods()
 	dealing = "THE FENCE IS CASING A %s JOB..." % LevelGen.tier_info(t)["name"]
 	_deal_job = job
 	_deal_then = then
-	_deal_task = WorkerThreadPool.add_task(func() -> void: _deal_out = LevelGen.deal(t, crew, sd, true))
+	_deal_task = WorkerThreadPool.add_task(func() -> void: _deal_out = LevelGen.deal(t, crew, sd, true, 8, mods))
 	_deal_cache_key = [t, sd, crew] if forced else []
 
 

@@ -42,9 +42,11 @@ var _kp_claim := {}
 var prof := {}
 var _cache := {}
 var _probe_keys: Array = []
+var mods := 0                  # contract modifiers (Modes.M_*) the run is played under (0: none)
 
 
-## Solves a level for a crew. opts: {"crack": seconds (default: the tier's), "max_ticks"}.
+## Solves a level for a crew. opts: {"crack": seconds (default: the tier's), "max_ticks",
+## "mods": contract modifier bits (Modes.M_*): the sim gets a Gear with them, like game.gd)}.
 static func solve(d: Dictionary, n: int, opts := {}) -> Dictionary:
 	var s := LevelSolver.new()
 	return s._solve(d, n, opts)
@@ -61,6 +63,7 @@ func _solve(d: Dictionary, n: int, opts: Dictionary) -> Dictionary:
 	var gen: Dictionary = d.get("gen", {})
 	crack_wait = float(opts.get("crack", gen.get("crack", 8.0)))
 	verbose = bool(opts.get("verbose", false))
+	mods = int(opts.get("mods", 0)) & Modes.MOD_MASK
 	var tasks := _tasks()
 	var plan := _assign(tasks)
 	var rep := {}
@@ -398,6 +401,9 @@ func _run(plan: Dictionary) -> Dictionary:
 	lv = Level.new()
 	lv.crew_size = crew
 	lv.level_seed = int(def.get("gen", {}).get("seed", 0))
+	if mods != 0:
+		lv.gear = Gear.new()          # modifiers the sim reads (Double Patrols, Glass Cannon, Greedy, Ghost)
+		lv.gear.mode_bits = mods
 	lv.load_level(def)
 	_cam_cells = {}
 	_risk = {}
@@ -426,6 +432,8 @@ func _run(plan: Dictionary) -> Dictionary:
 						_probe_keys.append(gname + ":rob")
 	var rep := {"ok": false, "reason": "", "loops": loops.size(), "max_loops": mini(int(def["max_loops"]), 1 + 12 / crew),
 		"loop_ticks": loop_ticks, "plan_ticks": []}
+	if mods & Modes.M_TIGHT:
+		rep["max_loops"] = mini(int(rep["max_loops"]), int(def.get("par_solo" if crew == 1 else "par", rep["max_loops"])))   # One Take (game.max_loops)
 	if loops.size() > int(rep["max_loops"]):
 		rep["reason"] = "needs %d loops, budget %d" % [loops.size(), rep["max_loops"]]
 		_free()
@@ -550,6 +558,7 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 			if not _finished(sts[i], a):
 				all_done = false
 		var tu := Time.get_ticks_usec()
+		var police0 := lv.police_ticks
 		var seen := lv.step(ghosts + lives)
 		prof["step"] = int(prof.get("step", 0)) + Time.get_ticks_usec() - tu
 		if verbose and tick % 60 == 0:
@@ -572,7 +581,7 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 				out["tick"] = tick
 				_record(plans.size())
 				return out
-		if not seen.is_empty():
+		if not seen.is_empty() or _mode_bust(police0):
 			out["state"] = "BUSTED"
 			out["tick"] = tick
 			return out
@@ -629,6 +638,17 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 			where.append("%s step %d %s" % [SEATS[i], sts[i]["step"], _step_str(sts[i])])
 		out["why"] = ", ".join(where)
 	return out
+
+
+## Glass Cannon / Ghost (game._mode_alarms): a cuff, or under Ghost any alarm but lifting the
+## loot, is a bust.
+func _mode_bust(police0: int) -> bool:
+	var gear: Gear = lv.gear
+	if gear == null or lv.police_ticks == 0:
+		return false
+	if gear.bust_now:
+		return true
+	return gear.has_mod(Modes.M_GHOST) and police0 < 0 and lv.police_ticks > 0 and not lv.theft_alarm
 
 
 ## Keep this loop's inputs as recordings (filled with the steady frame to the loop's end:
