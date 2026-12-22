@@ -12,7 +12,7 @@ const KEY_SHADOWS := 5     # only this many ceiling lights cast shadows (plus th
 const THEMES := {
 	"bank": {
 		"floor": [Color(0.84, 0.81, 0.74), Color(0.07, 0.1, 0.09)], "floor_mode": 0,
-		"carpet": [Color(0.1, 0.27, 0.21), Color(0.8, 0.62, 0.28)], "carpet_mode": 3,
+		"carpet": [Color(0.15, 0.36, 0.28), Color(0.86, 0.68, 0.32)], "carpet_mode": 3,
 		"tex": {"floor": ["marble", 0.45, 1.0, 0.9, 0.0], "carpet": ["carpet", 1.4, 0.55, 0.0, 0.92],
 			"lo": ["wood", Vector2(0.6, 0.6)], "up": ["damask", Vector2(1.6, 1.05)], "ceil": ["plaster", 0.35]},
 		"wain": Color(0.3, 0.17, 0.09), "paper": [Color(0.34, 0.45, 0.39), Color(0.29, 0.39, 0.33)],
@@ -25,9 +25,10 @@ const THEMES := {
 		"carpet": [Color(0.46, 0.45, 0.43), Color(0.38, 0.38, 0.39)], "carpet_mode": 4,
 		"tex": {"floor": ["planks", 0.55, 1.0, 1.0, 0.0], "carpet": ["concrete", 0.3, 1.0, 0.85, 0.05],
 			"lo": ["block", Vector2(0.55, 0.55)], "up": ["corrugated", Vector2(0.5, 0.5)], "ceil": ["corrugated", 0.5]},
-		"wain": Color(0.27, 0.33, 0.31), "paper": [Color(0.44, 0.46, 0.47), Color(0.4, 0.42, 0.43)],
-		"trim": Color(0.9, 0.68, 0.12), "top": Color(0.4, 0.38, 0.36), "ceiling": Color(0.4, 0.4, 0.43),
-		"light": Color(1.0, 0.76, 0.48), "ambient": Color(0.5, 0.53, 0.58), "wall_mode": 1, "ceil_mode": 1,
+		# oxide-red painted corrugated steel over an ochre-painted block dado, lit by sodium lamps
+		"wain": Color(0.5, 0.38, 0.22), "paper": [Color(0.55, 0.27, 0.17), Color(0.47, 0.24, 0.16)],
+		"trim": Color(0.9, 0.68, 0.12), "top": Color(0.42, 0.37, 0.32), "ceiling": Color(0.42, 0.39, 0.36),
+		"light": Color(1.0, 0.7, 0.4), "ambient": Color(0.58, 0.52, 0.46), "wall_mode": 1, "ceil_mode": 1, "bounce": 0.1,
 		"props": ["crate", "barrel", "pallet", "sign", "lockers", "cylinders", "toolboard", "crate", "vending", "extinguisher", "barrel", "pallet"],
 	},
 	"museum": {
@@ -181,6 +182,8 @@ uniform sampler2D up_arm : hint_default_white, filter_linear_mipmap, repeat_enab
 uniform vec4 up_rough_ch = vec4(0.0, 1.0, 0.0, 0.0);
 uniform float up_ao_k = 1.0;
 uniform vec2 up_scale = vec2(0.5);
+uniform vec3 bounce_col : source_color = vec3(1.0);
+uniform float bounce = 0.0;
 varying vec3 wpos;
 varying vec3 wnorm;
 void vertex() {
@@ -232,7 +235,7 @@ void fragment() {
 			float streak = noise(vec2(u * 7.0, 0.5)) * smoothstep(0.95, wall_h, y);
 			c = mix(paper, paper2, stain) * detail(t, avg, 1.0) * mix(1.0, am.r, up_ao_k) * (1.0 - streak * 0.25);
 			rough = dot(am, up_rough_ch) * 0.8 + 0.1;
-			metal = 0.35;
+			metal = 0.12;      // painted steel: the paint is what you see
 		}
 	}
 	float rail = 1.0 - smoothstep(0.0, 0.045, abs(y - 0.97));
@@ -245,6 +248,9 @@ void fragment() {
 	c *= mix(0.6, 1.0, smoothstep(0.0, 0.4, y)) * mix(0.65, 1.0, smoothstep(wall_h, wall_h - 0.55, y));
 	c = mix(c, top_col, 1.0 - side);
 	ALBEDO = c;
+	// fake bounce: the lamp pools light the floor, the floor lights the walls (strongest low
+	// down). Rooms read as enclosed spaces instead of black voids past the pools.
+	EMISSION = c * bounce_col * bounce * side * mix(1.0, 0.45, smoothstep(0.3, wall_h, y));
 	ROUGHNESS = mix(rough, 0.3, step(0.02, shine));
 	METALLIC = max(metal, step(0.02, shine) * 0.75);
 	if (side > 0.5 && shine < 0.02) {
@@ -385,11 +391,12 @@ void fragment() {
 	ALBEDO = c;
 }
 """
+const WALL_BOUNCE := 0.07     # walls' fake bounce light (WALL_SHADER), theme "bounce" overrides
 const PLAY_AMBIENT := 0.66    # lifts the shadows: rooms read clearly, the lamps still pool
 const FOG_PLAY := 0.014       # volumetric fog density while playing
 const DEPTH_FOG := 0.008      # cheap depth fog (every preset)
 const MAX_WINDOWS := 6
-const LAMP_ENERGY := 11.5
+const LAMP_ENERGY := 7.2     # with spot_attenuation 0.5: the floor pool as bright as before (11.5 at 1.0), a body right under it ~40 % less blown out
 const EXPOSURE := 1.3
 const OCC_K := 0.42           # floor contact shadow at wall / furniture feet (stands in for SSAO below Ultra)
 
@@ -536,7 +543,7 @@ func _hint(parent: Node3D, pos: Vector3, col: Color, text_fn: Callable) -> Label
 	return l
 
 
-const MAX_LAMPS := 56
+const MAX_LAMPS := 72
 
 
 func _light(parent: Node3D, pos: Vector3, col: Color, energy: float, rng: float) -> OmniLight3D:
@@ -688,7 +695,7 @@ func _build_environment() -> void:
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.02
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.glow_hdr_threshold = 1.15
+	env.glow_hdr_threshold = 1.7      # a white hat right under a lamp must not bloom (emissives are 2+)
 	env.glow_hdr_scale = 2.0
 	env.set("glow_levels/3", 1.0)
 	env.set("glow_levels/4", 0.3)
@@ -853,6 +860,8 @@ func _build_geometry() -> void:
 	wm.set_shader_parameter("top_col", theme["top"])
 	wm.set_shader_parameter("wall_h", WALL_H)
 	wm.set_shader_parameter("mode", theme.get("wall_mode", 0))
+	wm.set_shader_parameter("bounce", float(theme.get("bounce", WALL_BOUNCE)))
+	wm.set_shader_parameter("bounce_col", theme["light"])
 	Look.bind(wm, theme["tex"]["lo"][0], "lo_")
 	wm.set_shader_parameter("lo_scale", theme["tex"]["lo"][1])
 	Look.bind(wm, theme["tex"]["up"][0], "up_")
@@ -902,7 +911,7 @@ func _build_geometry() -> void:
 		l.light_energy = LAMP_ENERGY
 		l.spot_range = 5.2      # lamp 2.2 m up, 40 deg half-cone: 5.2 m reaches the pool edge (7 m cost ~0.2 ms more)
 		l.spot_angle = 86.0
-		l.spot_attenuation = 1.0
+		l.spot_attenuation = 0.5     # flatter falloff: a hat 0.9 m under the lamp stays readable
 		l.spot_angle_attenuation = 1.1
 		l.light_specular = 0.5
 		l.light_volumetric_fog_energy = 0.7
@@ -992,9 +1001,30 @@ func _build_exits() -> void:
 				_add(_box(size), edge, self, c3(c, 0.02) + Vector3(d.x, 0, d.y) * 0.9)
 		mid /= group.size()
 		_light(self, mid + Vector3(0, 1.4, 0), Gfx.GOOD, 2.2, 5.5)
-		var sign := _label("EXIT", 64, Color(0.6, 1.0, 0.7), self, mid + Vector3(0, 1.9, 0))
-		sign.fixed_size = false
-		sign.pixel_size = 0.0055
+		# a lit EXIT box hung from the ceiling on two rods over the middle of the strip, lettered
+		# on both faces, depth-tested like any fixture (no billboard text through the walls)
+		var lo := Vector2i(1 << 20, 1 << 20)
+		var hi := -lo
+		for c in group:
+			lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+			hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+		var sign := Node3D.new()
+		sign.position = mid + Vector3(0, WALL_H - 0.42, 0)
+		if hi.y - lo.y > hi.x - lo.x:
+			sign.rotation.y = PI * 0.5         # a strip along z: the faces look along x
+		add_child(sign)
+		_add(_box(Vector3(0.78, 0.26, 0.07)), Cute.pbr(Color(0.06, 0.08, 0.07), 0.5, 0.3), sign, Vector3.ZERO)
+		var face := _glow(Color(0.08, 0.7, 0.28), 1.8)
+		for side in [-1.0, 1.0]:
+			_add(_box(Vector3(0.7, 0.19, 0.005)), face, sign, Vector3(0, 0, 0.036 * side))
+			var t := _label("EXIT", 96, Color(0.92, 1.0, 0.94), sign, Vector3(0, -0.005, 0.04 * side), false)
+			t.pixel_size = 0.0016
+			t.outline_size = 0
+			t.rotation.y = 0.0 if side > 0.0 else PI
+			t.shaded = false
+			t.double_sided = false
+		for rx in [-0.3, 0.3]:
+			_add(_box(Vector3(0.015, 0.3, 0.015)), Cute.pbr(Color(0.2, 0.2, 0.22), 0.4, 0.8), sign, Vector3(rx, 0.28, 0))
 		var ec: Vector2i = group[group.size() / 2]
 		_fogables.append([sign, func(): return ec])
 
@@ -1442,6 +1472,15 @@ func _horizontal(c: Vector2i) -> bool:
 # that close to a wall, so decorations never block movement.
 
 const DECOR_RATE := 760       # of 1000: wall faces (every other cell) a level dresses without generator decor
+const FILL_RATE := 520        # of 1000: the faces in between that get a small clutter prop (render only)
+const FILL_PROPS := {
+	"bank": ["extinguisher", "radiator", "plant", "water", "radiator", "filing"],
+	"museum": ["radiator", "plant", "extinguisher", "bench", "radiator"],
+	"casino": ["plant", "slot", "extinguisher", "slot", "radiator"],
+	"docks": ["barrel", "crate", "cylinders", "pallet", "extinguisher", "barrel", "toolboard"],
+}
+const FILL_SCONCES := 28      # extra lit-looking sconces (emissive only: no light, no cost per pixel)
+var _keep_clear := {}         # floor cells clutter stays off: exits, devices, items, spawns
 const DECOR_LIGHTS := 10      # small prop lights (vending glow, vitrine spots) per level
 
 
@@ -1458,6 +1497,12 @@ func _build_decor() -> void:
 	for it in level.items:
 		if it["kind"] == "loot":
 			loot_cell = Level.cell_of(it["start"])
+	_keep_clear = _special.duplicate()
+	for it in level.items:
+		_keep_clear[Level.cell_of(it["start"])] = true
+	for sp in level.spawns.values():
+		_keep_clear[Level.cell_of(sp)] = true
+	var glow_sconces := 0
 	var dirs := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 	for y in level.h:
 		for x in level.w:
@@ -1471,9 +1516,18 @@ func _build_decor() -> void:
 				var h := _hash(x, y, di)
 				var kind: String = _wall_dec.get(Vector3i(x, y, di), "")
 				if kind == "":
-					if (x + y) % 2 != 0 or h > DECOR_RATE:
+					if (x + y) % 2 != 0:
+						# the in-between faces: small wall-hugging clutter (extinguishers, bins,
+						# barrels, radiators...) so the long walls of the big rooms don't read bare
+						var h2 := _hash(x, y, di + 11)
+						if h2 > FILL_RATE or _keep_clear.has(n) or not FILL_PROPS.has(theme_id):
+							continue
+						var fill: Array = FILL_PROPS[theme_id]
+						kind = fill[h2 % fill.size()]
+					elif h > DECOR_RATE:
 						continue
-					kind = props[h % props.size()]
+					else:
+						kind = props[h % props.size()]
 				if Vector2(n).distance_to(Vector2(loot_cell)) < 2.6:
 					kind = "gold"
 				elif kind == "sign" and signs.is_empty():
@@ -1514,6 +1568,9 @@ func _build_decor() -> void:
 					var l := _light(self, t * Vector3(0.95, 2.0, 0.4), theme["light"], 1.2, 3.5)
 					l.light_specular = 0.4
 					sconces += 1
+				elif glow_sconces < FILL_SCONCES and h % 4 == 1 and kind != "gold":
+					wall.add_prop(PropLib.get_prop("sconce"), t)
+					glow_sconces += 1
 	_batch.build(self)
 	# wall props hug the walls: their shadows add little, but every shadowed lamp and
 	# moving flashlight would re-draw them (draw calls, render-thread CPU)

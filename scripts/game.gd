@@ -1800,7 +1800,9 @@ func _refresh_minimap(delta: float) -> void:
 		return      # (due on a sim tick's frame: the next frame)
 	# staggered: the map's moving parts and the crew markers are re-recorded on
 	# alternate half-periods, so no single frame pays for the whole tablet
-	_minimap_t = 0.5 / MINIMAP_HZ
+	# the briefing has no sim ticking under it: only the items' bob and the plan marks move,
+	# so the map refreshes at a third of the rate (each refresh was a ~3 ms frame on Legend)
+	_minimap_t = 0.5 / (MINIMAP_HZ / 3.0 if state == State.BRIEFING else MINIMAP_HZ)
 	_minimap_phase = not _minimap_phase
 	if _minimap_phase:
 		level.queue_redraw()
