@@ -26,6 +26,7 @@ const RECIPES := {
 	"metal": [0.32, 0.85, ""],       # steel, chrome-ish hardware
 	"brushed": [0.48, 0.75, ""],     # brushed steel / aluminium panels
 	"gold": [0.22, 1.0, ""],         # brass, gilt trims
+	"gilt": [0.4, 0.25, "clear"],   # gilded columns / large brass surfaces: part metal so the colour shows in dim rooms
 	"loot_gold": [0.3, 0.7, "loot"], # gold-bar loot: faint warm glow so it reads as gold in dim rooms
 	"wood": [0.5, 0.0, "grain"],     # varnished timber
 	"rough_wood": [0.85, 0.0, "grain"],   # crates, pallets

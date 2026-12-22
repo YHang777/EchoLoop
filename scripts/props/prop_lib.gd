@@ -853,13 +853,13 @@ static func _f_column(m: PropMesh, d: PropMesh, theme: String) -> void:
 			m.cyl("fabric", 0.58, 0.5, Vector3(0, 0.62, 0), 28, Vector3.ZERO, 0.52, Color(-1, 0, 0), 0.08)
 			m.col = BRASS
 			m.cyl("gold", 0.99, 0.03, Vector3(0, 0.255, 0), 32)
-			m.col = Color(0.75, 0.6, 0.35)
-			m.cyl("gold", 0.38, top - 0.8, Vector3(0, 0.8 + (top - 0.8) / 2, 0), 24)
+			m.col = Color(0.98, 0.8, 0.45)
+			m.cyl("gilt", 0.38, top - 0.8, Vector3(0, 0.8 + (top - 0.8) / 2, 0), 24)
 			m.col = Color(0.9, 0.75, 0.4)
 			for y in [1.0, 1.6, 2.15]:
-				m.torus("gold", 0.39, 0.025, Vector3(0, y, 0), 28, 6)
+				m.torus("gilt", 0.39, 0.025, Vector3(0, y, 0), 28, 6)
 			m.col = Color.WHITE
-			m.lathe("glow:ffcf80:2.4", [Vector2(0.385, 1.25), Vector2(0.385, 1.33)], Vector3.ZERO, 24, 30.0, Vector3.ZERO, false)
+			m.lathe("glow:ffcf80:3.5", [Vector2(0.39, 1.22), Vector2(0.39, 1.36)], Vector3.ZERO, 24, 30.0, Vector3.ZERO, false)
 			d.col = Color(0.3, 0.04, 0.07)
 			for k in 16:
 				var a := TAU * k / 16.0
