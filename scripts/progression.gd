@@ -1468,7 +1468,7 @@ func _process(_delta: float) -> void:
 	if lp != null and lp.ticked:
 		lp.ticked = false
 		if lp.blind:
-			game._play("button", -6.0, 2.4)
+			game._play("pick_hit", -2.0, 1.5)
 
 
 func _unhandled_input(event: InputEvent) -> void:

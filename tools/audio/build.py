@@ -1,0 +1,120 @@
+"""Renders every sound of Echo Loop into assets/audio and writes scripts/audio_manifest.gd.
+
+    python tools/audio/build.py [music|sfx|all] [--only name,name]
+
+Needs numpy, scipy and ffmpeg (libvorbis). Output is deterministic (fixed seeds).
+Music: -16 LUFS integrated, stingers -14 LUFS, both with a -1 dBFS ceiling, Ogg Vorbis q6.
+"""
+import json
+import os
+import sys
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+OUT = os.path.join(ROOT, "assets", "audio")
+TMP = tempfile.mkdtemp(prefix="echoloop_audio_")
+
+import dsp  # noqa: E402
+
+SFX_TARGET = -20.0       # loudest 400 ms of a one-shot; the mix table in sfx.gd sets the real level
+LOOP_TARGET = -24.0      # ambience beds and hums sit far under the music
+
+
+def _xfade_loop(x, n, k):
+    """x has n + k samples; returns n samples that loop without a seam."""
+    k = min(k, n // 4)
+    body = x[k:n + k].copy()
+    w = np.sin(np.linspace(0, np.pi / 2, k)) ** 2
+    if body.ndim == 2:
+        w = w[:, None]
+    body[-k:] = body[-k:] * np.sqrt(1 - w) + x[:k] * np.sqrt(w)
+    return body
+
+
+def job_music(name):
+    import cues
+    info = {}
+    if name in ("title", "lounge", "briefing"):
+        x, s = getattr(cues, name)()
+        dsp.write_ogg(os.path.join(OUT, "music", name + ".ogg"), x, TMP)
+        info[name] = {"bpm": s.bpm, "bars": s.bars, "len": len(x) / dsp.SR, "lufs": dsp.lufs(x)}
+    elif name.startswith("heist_"):
+        th = name[6:]
+        stems, s = cues.heist(th)
+        for layer, x in zip(("calm", "tension", "chase"), stems):
+            dsp.write_ogg(os.path.join(OUT, "music", "%s_%s.ogg" % (th, layer)), x, TMP)
+        info[name] = {"bpm": s.bpm, "bars": s.bars, "len": len(stems[0]) / dsp.SR, "lufs_full": dsp.lufs(sum(stems)),
+                      "lufs_calm": dsp.lufs(stems[0])}
+    else:
+        x = cues.sting(name)
+        dsp.write_ogg(os.path.join(OUT, "music", "sting_" + name + ".ogg"), x, TMP)
+        info["sting_" + name] = {"len": len(x) / dsp.SR, "lufs": dsp.lufs(x)}
+    return info
+
+
+def job_sfx(name):
+    import sfx
+    fn, nv = sfx.BANK[name]
+    files = []
+    for v in range(nv):
+        x = fn(v)
+        x = dsp.normalise(x, SFX_TARGET, short=True, ceiling=-1.0)
+        p = os.path.join(OUT, "sfx", "%s_%d.ogg" % (name, v + 1) if nv > 1 else name + ".ogg")
+        dsp.write_ogg(p, x, TMP, q=5)
+        files.append(os.path.relpath(p, ROOT).replace("\\", "/"))
+    return {name: files}
+
+
+def job_loop(name):
+    import sfx
+    x = sfx.LOOPS[name]()
+    k = int(0.5 * dsp.SR)
+    x = _xfade_loop(x, len(x) - k, k)
+    x = dsp.normalise(x, LOOP_TARGET, ceiling=-3.0)
+    p = os.path.join(OUT, "amb" if name.startswith("amb_") else "sfx", name + ".ogg")
+    dsp.write_ogg(p, x, TMP, q=5)
+    return {name: [os.path.relpath(p, ROOT).replace("\\", "/")]}
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) > 1 else "all"
+    only = None
+    if "--only" in sys.argv:
+        only = set(sys.argv[sys.argv.index("--only") + 1].split(","))
+    import cues
+    import sfx
+    jobs = []
+    if what in ("music", "all"):
+        for n in ["title", "lounge", "briefing"] + ["heist_" + t for t in cues.HEISTS] + cues.STINGS:
+            jobs.append((job_music, n))
+    if what in ("sfx", "all"):
+        jobs += [(job_sfx, n) for n in sfx.BANK] + [(job_loop, n) for n in sfx.LOOPS]
+    if only:
+        jobs = [j for j in jobs if j[1] in only]
+    report = {}
+    with ProcessPoolExecutor(max_workers=max(2, (os.cpu_count() or 4) - 1)) as ex:
+        futs = [(n, ex.submit(f, n)) for f, n in jobs]
+        bad = []
+        for n, fu in futs:
+            try:
+                report.update(fu.result())
+            except Exception as e:  # report every broken sound, not just the first
+                bad.append(n)
+                print("FAILED", n, repr(e))
+        if bad:
+            print("failed:", bad)
+    rp = os.path.join(OUT, "build_report.json")
+    old = json.load(open(rp)) if os.path.exists(rp) else {}
+    old.update(report)
+    json.dump(old, open(rp, "w"), indent=1, sort_keys=True)
+    print(json.dumps({k: v for k, v in report.items() if isinstance(v, dict)}, indent=1))
+    print("rendered", len(report), "entries")
+
+
+if __name__ == "__main__":
+    main()
