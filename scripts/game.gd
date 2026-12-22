@@ -100,6 +100,7 @@ var _minimap_phase := false
 var _dash_cache := {}          # echo tag|path size -> the tablet's dashed path (render only)
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
 var modes := Modes.new()       # game modes: daily / weekly / crime spree / modifiers (scripts/modes.gd)
+var online: OnlineHelp        # direct IP (LAN / advanced) helpers and the online guide
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
 var _intro_quit := false
 var fog := Fog.new()           # tablet fog of war: remembered for the attempt (visual only)
@@ -179,6 +180,9 @@ func _ready() -> void:
 	modes.game = self
 	modes.load_from(_save)
 	add_child(prog)
+	online = OnlineHelp.new()     # direct IP: UPnP, invite card, paste, the online guide (scripts/online_help.gd)
+	online.game = self
+	add_child(online)
 	load_level(0)
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
@@ -597,7 +601,12 @@ func host_ip_text() -> String:
 
 
 func _join() -> void:
-	var err := net.join(join_ip.strip_edges())
+	var addr := OnlineHelp.parse_address(join_ip)     # ip, ip:port, [v6]:port, a hostname or a pasted invite
+	if not addr["ok"]:
+		lobby_msg = addr["err"]
+		return
+	join_ip = addr["text"]
+	var err := net.join(addr["host"], addr["port"])
 	if err != "":
 		lobby_msg = err
 		return

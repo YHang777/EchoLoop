@@ -259,6 +259,8 @@ func _build_schema() -> void:
 		"desc": "Recolours crew colours, guard vision cones and danger / safe signals. Only on your screen."})
 	_row("reduce_flashing", P, "ACCESSIBILITY", "Reduce flashing", "toggle", false,
 		{"desc": "Alarm lights and police lights pulse slowly instead of strobing, and the spotted flash is softer."})
+	_row("upnp", P, "ONLINE", "Open port automatically (UPnP)", "toggle", true,
+		{"desc": "When you host by direct IP, ask your own router to open UDP port 24680, and close it again when you stop. Nothing is sent anywhere else."})
 
 
 func row(id: String) -> Dictionary:

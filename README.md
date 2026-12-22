@@ -186,10 +186,19 @@ On a first run the four hand-made training heists come first. Then **SOLO**, **H
 
 ## 🌐 Playing online
 
-- **Host:** pick **HOST ONLINE** on the title screen. The crew lobby shows your IP and port.
-- **Join:** up to 3 friends pick **JOIN ONLINE** and type the host's IP.
-- Same Wi-Fi works straight away. Over the internet the host must forward **port 24680**
-  (the Steam version will use Steam networking instead).
+- **Host:** pick **HOST ONLINE** on the title screen. The **Invite your crew** card beside the
+  lobby shows your **Same Wi-Fi** address (press **C** to copy an invite) and, when your router
+  allows it, your **Internet** address (**I** to copy, **P** to hide it while streaming).
+- **Join:** up to 3 friends pick **JOIN ONLINE**, paste the invite (**Ctrl+V**) or type the
+  address (`192.168.1.20`, `203.0.113.7:24680` or a whole invite all work), and press **Enter**.
+- **Same Wi-Fi** works straight away. **Direct IP over the internet is the advanced option:**
+  when you host, Echo Loop asks your router to open UDP port **24680** by itself (UPnP; turn it
+  off in Settings > Gameplay > Online). If the lobby says *Needs port forwarding*, forward UDP
+  24680 by hand or use a virtual LAN (Tailscale, ZeroTier, Radmin VPN).
+- Press **F1** (gamepad **Y**) on the host or join screen for the illustrated **How to play
+  online** guide. The full player guide is in [docs/ONLINE.md](docs/ONLINE.md).
+- Your public address only comes from your own router and is only shown on your own screen:
+  Echo Loop never sends it to any server.
 - The **crew lobby** shows the 4 seats, names, ping and who is ready (joiners press **Enter**).
   The host picks the heist with **A/D** and starts with **Enter** once everyone is ready.
 - **The crew:** **A** blue circle (host), **B** orange triangle, **C** mint square, **D** magenta
