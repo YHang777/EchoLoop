@@ -1,7 +1,7 @@
 extends "res://tests/playtest/bench.gd"
 ## The slowest 1% of live first-person frames on a dealt job, with what each one held
 ## (GPU time of the 3D view, render CPU, script, sim ticks, frame-to-frame spacing).
-## Run: godot --path . --resolution 1920x1080 --script res://tests/playtest/perf_spikes.gd -- --no-save [gen=3] [alarm] [tp]
+## Run: godot --path . --resolution 1920x1080 --script res://tests/playtest/perf_spikes.gd -- --no-save [gen=3] [alarm] [tp] [brief] [census]
 var census_done := false
 
 
@@ -48,9 +48,10 @@ func _main() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	setup_heist(LevelGen.JOB0 + tier, rng)
-	prerecord(wander_plans(rng, game.players.size()), 60.0)
-	game.freeze_ticks = 0
-	_drive = true
+	if not ("brief" in args):
+		prerecord(wander_plans(rng, game.players.size()), 60.0)
+		game.freeze_ticks = 0
+		_drive = true
 	game.third_person = "tp" in args
 	if "alarm" in args:
 		game.level.police_ticks = 9000
@@ -58,6 +59,10 @@ func _main() -> void:
 	await _wait(120)
 	var vp_rid: RID = game.local_view().vp.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	var root_rid: RID = get_root().get_viewport_rid()
+	var mm_rid: RID = game.minimap_vp.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(root_rid, true)
+	RenderingServer.viewport_set_measure_render_time(mm_rid, true)
 	await RenderingServer.frame_post_draw
 	var fr: Array = []
 	var last := Time.get_ticks_usec()
@@ -66,12 +71,16 @@ func _main() -> void:
 	var i := 0
 	census_done = "census" not in args
 	while Time.get_ticks_usec() - t0 < 8e6:
-		look(sin(i / 70.0) * 2.0, -0.08 + 0.1 * sin(i / 50.0))
+		if not ("brief" in args):
+			look(sin(i / 70.0) * 2.0, -0.08 + 0.1 * sin(i / 50.0))
 		i += 1
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
 		fr.append({"dt": (now - last) / 1000.0, "gpu": RenderingServer.viewport_get_measured_render_time_gpu(vp_rid),
-			"rcpu": RenderingServer.viewport_get_measured_render_time_cpu(vp_rid), "scr": (_cam.t_end - _fs.t0) / 1000.0,
+			"rcpu": RenderingServer.viewport_get_measured_render_time_cpu(vp_rid),
+			"root": RenderingServer.viewport_get_measured_render_time_cpu(root_rid) + RenderingServer.viewport_get_measured_render_time_gpu(root_rid) * 0.0,
+			"rootg": RenderingServer.viewport_get_measured_render_time_gpu(root_rid),
+			"mm": RenderingServer.viewport_get_measured_render_time_cpu(mm_rid) + RenderingServer.viewport_get_measured_render_time_gpu(mm_rid), "scr": (_cam.t_end - _fs.t0) / 1000.0,
 			"tk": _tick_n - tn, "i": i, "draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)})
 		tn = _tick_n
 		last = now
@@ -89,5 +98,5 @@ func _main() -> void:
 		gsum += f["gpu"]
 	print("  mean gpu %.2f" % (gsum / n))
 	for f in s.slice(0, maxi(n / 100, 8)):
-		print("  dt %6.2f  gpu %5.2f  rcpu %5.2f  scr %5.2f  ticks %d  draws %d  frame %d" % [f["dt"], f["gpu"], f["rcpu"], f["scr"], f["tk"], f["draws"], f["i"]])
+		print("  dt %6.2f  gpu %5.2f  rcpu %5.2f  scr %5.2f  root cpu %5.2f gpu %5.2f  minimap %5.2f  ticks %d  draws %d  frame %d" % [f["dt"], f["gpu"], f["rcpu"], f["scr"], f["root"], f["rootg"], f["mm"], f["tk"], f["draws"], f["i"]])
 	quit()
