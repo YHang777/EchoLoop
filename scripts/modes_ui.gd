@@ -7,7 +7,7 @@ extends Node
 
 const W := 1152.0
 const TOP := 132.0
-const BOTTOM := 598.0
+const BOTTOM := 586.0           # content ends here: S2 of air, then the footer (Ui.footer)
 
 var ui                               # hideout_ui.gd (Control)
 var row := 0                         # 0 = the mode cards, 1+ = the detail rows
@@ -293,12 +293,12 @@ func _draw_contract(dr: Rect2) -> void:
 	ui._panel(dr, "CONTRACT MODIFIERS", "Stack them on any contract for a bigger payout  ·  The crew sees them on the briefing")
 	var gx := dr.position.x + 18
 	var gy := dr.position.y + 44
-	var tw := (dr.size.x - 36 - 340) / 4.0 - 8.0
+	var tw := (dr.size.x - 36 - 340 - 3 * Ui.S3) / 4.0
 	for i in Modes.MUTATORS.size():
 		var m: Dictionary = Modes.MUTATORS[i]
 		var rr := 1 + i / 4
 		var cc := i % 4
-		var r := Rect2(gx + cc * (tw + 10), gy + (rr - 1) * 66, tw, 56)
+		var r := Rect2(gx + cc * (tw + Ui.S3), gy + (rr - 1) * 68, tw, 56)
 		_hits.append([r, rr, cc])
 		_mod_tile(r, m, row == rr and col[rr] == cc, md.std_mods & int(m["bit"]) != 0)
 	# focused modifier + total
@@ -318,7 +318,7 @@ func _draw_contract(dr: Rect2) -> void:
 	var tot := Modes.mod_bonus(md.std_mods)
 	Ui.eyebrow(ui, Vector2(side.position.x, side.end.y - 30), "PAYOUT BONUS")
 	Ui.display(ui, Vector2(side.position.x + 110, side.end.y - 22), "+%d%%" % tot, 26, Gfx.GOLD if tot > 0 else Gfx.TEXT_DIM)
-	var br := Rect2(gx, gy + 2 * 66 + 4, 260, 34)
+	var br := Rect2(gx, gy + 68 + 56 + Ui.S4, 260, 34)
 	_hits.append([br, 3, 0])
 	var lr: Rect2 = ui.card(br, row == 3, Gfx.GOLD, "jobs_contracts")
 	Gfx.text_c(ui, Gfx.bold(), lr.get_center(), "PICK A DIFFICULTY  >", 12, Gfx.TEXT)
@@ -443,13 +443,13 @@ func _draw_spree(dr: Rect2) -> void:
 			x -= w + 60
 	# sealed contracts
 	var os := md.offers()
-	var oy := head.end.y + 10
+	var oy := head.end.y + Ui.S3
 	var n := os.size()
-	var ow := (dr.size.x - 330 - 10 * (n - 1)) / n
+	var ow := (dr.size.x - 330 - Ui.S3 * (n - 1)) / n
 	var pick := int(md.spree.get("pick", -1))
 	for i in n:
 		var o: Dictionary = os[i]
-		var r := Rect2(dr.position.x + i * (ow + 10), oy, ow, 150)
+		var r := Rect2(dr.position.x + i * (ow + Ui.S3), oy, ow, 150)
 		_hits.append([r, 1, i])
 		var tc := LevelGen.tier_color(int(o["tier"]))
 		var lr: Rect2 = ui.card(r, row == 1 and col[1] == i, tc, ["jobs_offer", i], false, pick == i)
@@ -492,18 +492,18 @@ func _draw_spree(dr: Rect2) -> void:
 		ui.draw_multiline_string(Gfx.font(), Vector2(br.position.x + 18, ty - 14), String(Modes.boon(int(e["bit"]))["desc"]),
 			HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 36, 11, 2, Gfx.TEXT_DIM)
 	# play / cash out
-	var py := oy + 160
+	var py := oy + 150 + Ui.S4
 	var play := Rect2(dr.position.x, py, 220, 40)
 	_hits.append([play, 3, 0])
 	var lp: Rect2 = ui.card(play, row == 3 and col[3] == 0, acc, "jobs_spree_play", pick < 0)
 	Gfx.text_c(ui, Gfx.heading(), lp.get_center(), "PLAY THE JOB  >" if pick >= 0 else "CHOOSE A JOB FIRST", 14,
 		Gfx.TEXT if pick >= 0 else Gfx.TEXT_DIM)
-	var co := Rect2(dr.position.x + 232, py, 180, 40)
+	var co := Rect2(dr.position.x + 220 + Ui.S3, py, 180, 40)
 	_hits.append([co, 3, 1])
 	var lc: Rect2 = ui.card(co, row == 3 and col[3] == 1, Gfx.GOLD, "jobs_cashout")
 	Gfx.text_c(ui, Gfx.bold(), lc.get_center(), "CASH OUT (½ BAG)", 12, Gfx.TEXT)
 	var log: Array = md.spree.get("log", [])
-	var lx := dr.position.x + 430
+	var lx := dr.position.x + 220 + Ui.S3 + 180 + Ui.S5     # S5 right of CASH OUT
 	for i in log.size():
 		var le: Dictionary = log[i]
 		ui.draw_string(Gfx.font(), Vector2(lx, py + 14 + i * 16), "%d. %s  %s" % [i + 1, String(le["name"]).get_slice(". ", 1) if "." in String(le["name"]) else le["name"],

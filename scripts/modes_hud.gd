@@ -124,7 +124,7 @@ static func draw_won(ci: CanvasItem, g, t: float, card: Rect2) -> void:
 		return
 	var m := int(run["mode"])
 	var acc: Color = Modes.MODE_INFO[m]["col"]
-	var r := Rect2(card.position.x, card.position.y - 132 - (1.0 - a) * 10.0, card.size.x, 116)
+	var r := Rect2(card.position.x, card.position.y - 148 - (1.0 - a) * 10.0, card.size.x, 116)
 	Ui.panel(ci, r, 1, a, acc)
 	var x := r.position.x + 22
 	Ui.eyebrow(ci, Vector2(x, r.position.y + 26), "RUN SUMMARY  ·  %s" % Modes.MODE_INFO[m]["name"], Color(acc, 0.9 * a))

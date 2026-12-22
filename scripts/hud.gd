@@ -155,8 +155,8 @@ func _draw_slow(t: float) -> void:
 	_draw_timeline(t)
 	if st != "BRIEFING" and game.get("tablet_up") != true:
 		_draw_feed(t)     # (hidden under the planning tablet)
-	if st == "PLAYING":
-		_draw_vote(t)
+	if st == "PLAYING" and game.get("tablet_up") != true:
+		_draw_vote(t)     # (the tablet covers the play area: no pill poking out from under it)
 	match st:
 		"BRIEFING":
 			_draw_briefing(t)
@@ -217,7 +217,7 @@ func _draw_pause(t: float) -> void:
 		_modal_t0("pause", false)
 		return
 	var items: Array = game.pause_items()
-	var r := Rect2(W / 2.0 - 190, H / 2.0 - 64 - items.size() * 21, 380, 132 + items.size() * 42)
+	var r := Rect2(W / 2.0 - 190, H / 2.0 - 72 - items.size() * 21, 380, 144 + items.size() * 42)
 	var a := _modal_panel("pause", r, Gfx.GOLD)
 	Ui.eyebrow(ci, r.position + Vector2(28, 34), _level_title().to_upper(), Color(Gfx.GOLD, 0.85 * a))
 	Ui.display(ci, r.position + Vector2(27, 66), "PAUSED", 32, Color(Gfx.TEXT, a))
@@ -237,7 +237,7 @@ func _draw_pause(t: float) -> void:
 		if it[3] != "":
 			ci.draw_string(Gfx.font(), Vector2(row.end.x - 14 - Gfx.text_w(Gfx.font(), it[3], 11), row.get_center().y + 4), it[3],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8 * a))
-	Ui.footer(ci, Rect2(r.position.x, r.end.y - 40, r.size.x, 40), [["W / S", "select"], ["ENTER", "choose"], ["ESC", "resume"]], a)
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), [["W / S", "select"], ["ENTER", "choose"], ["ESC", "resume"]], a)
 	ci.draw_set_transform(Vector2.ZERO)
 
 
@@ -247,13 +247,13 @@ func _draw_confirm(t: float) -> void:
 		_modal_t0("confirm", false)
 		return
 	var body: String = cf["body"]
-	var r := Rect2(W / 2.0 - 230, H / 2.0 - 96, 460, 192)
+	var r := Rect2(W / 2.0 - 230, H / 2.0 - 100, 460, 200)
 	var a := _modal_panel("confirm", r, Gfx.DANGER)
 	Ui.eyebrow(ci, r.position + Vector2(30, 36), "ARE YOU SURE?", Color(Gfx.DANGER, 0.9 * a))
 	Ui.display(ci, r.position + Vector2(29, 68), String(cf["title"]).to_upper(), 26, Color(Gfx.TEXT, a))
 	ci.draw_multiline_string(Gfx.font(), r.position + Vector2(30, 96), body, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 60, 13,
 		-1, Color(Gfx.TEXT_DIM.lightened(0.1), a))
-	Ui.footer(ci, Rect2(r.position.x, r.end.y - 42, r.size.x, 42), [["ENTER", cf["yes"]], ["ESC", "cancel"]], a)
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), [["ENTER", cf["yes"]], ["ESC", "cancel"]], a)
 	ci.draw_set_transform(Vector2.ZERO)
 
 
@@ -353,7 +353,7 @@ func _draw_vote(t: float) -> void:
 	txt += "  ·  ENTER " + ("Not done" if mine else "I'm done")
 	# bottom-right corner above the timeline (the centre is where your mittens hold things)
 	var pw := Gfx.text_w(Gfx.bold(), txt, 11) + 16.0
-	var at := Vector2(W - 16.0 - pw / 2.0, H - 59.0)
+	var at := Vector2(W - 20.0 - pw / 2.0, H - 59.0)
 	var bar := _controls_bar(Rect2(0, 0, W, H))
 	if bar.size.x > 0.0 and at.x - pw / 2.0 < bar.end.x + 6.0:
 		at.y = bar.position.y - 16.0
@@ -434,12 +434,12 @@ func _draw_feed(t: float) -> void:
 		var dx := (1.0 - Ui.ease_out(age / Ui.MED)) * -18.0
 		var s: String = e["text"]
 		var w := Gfx.text_w(f, s, 12) + 34
-		var r := Rect2(16 + dx, y, w, 24)
+		var r := Rect2(20 + dx, y, w, 24)
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.78 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
 		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w, 120), r.size.y)), Color(e["color"], 0.12 * a))
 		ci.draw_circle(r.position + Vector2(12, 12), 3.0, Color(e["color"], a))
 		ci.draw_string(f, r.position + Vector2(22, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, a))
-		y += 28
+		y += 30
 
 
 ## Hold-Tab planning tablet: the crew's scouted map (fog of war kept across loops),
@@ -770,7 +770,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		var x := bar.position.x + 10
 		for k in control_keys():
 			x += Gfx.key_hint(ci, Vector2(x, r.end.y - 56), k[0], k[1], 11, show)
-	if a.held != null:
+	if a.held != null and game.get("tablet_up") != true:     # (hidden under the tablet, like the gadgets)
 		_draw_carry_chip(v, a, bar)
 
 
@@ -804,7 +804,7 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	if wt < 0.99:
 		sub = "%d%% slower  ·  %s" % [roundi((1.0 - wt) * 100.0), sub]
 	var w := maxf(Gfx.text_w(Gfx.heading(), label, 14), Gfx.text_w(Gfx.font(), sub, 10)) + 44.0
-	var chip := Rect2(r.position.x + 16, minf(r.end.y - 8.0, H - 40.0) - 42.0, w, 42)
+	var chip := Rect2(r.position.x + 20, minf(r.end.y - 8.0, H - 40.0) - 42.0, w, 42)
 	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
 		chip.position.y = avoid.position.y - 6.0 - chip.size.y
 	Ui.shadow(ci, chip, 8, 12.0, 0.4, Vector2(0, 4))
@@ -970,7 +970,7 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 func _draw_lobby(t: float) -> void:
 	Ui.scrim(ci, Rect2(0, 0, W, H), 1.0)
 	Ui.light(ci, Vector2(W / 2.0, H / 2.0 - 140), Vector2(520, 220), Color(Gfx.GOLD, 0.06))
-	var r := Rect2(W / 2.0 - 300, H / 2.0 - 170, 600, 330)
+	var r := Rect2(W / 2.0 - 300, H / 2.0 - 180, 600, 356)
 	var a := Ui.ease_out((Gfx.now() - _modal_t0("lobby", true)) / Ui.MED)
 	r.position.y += (1.0 - a) * 12.0
 	Ui.panel(ci, r, 1, a, Gfx.GOLD)
@@ -994,7 +994,7 @@ func _draw_lobby(t: float) -> void:
 		var keys: Array = [["ENTER", "connect"], ["ESC", "back"]]
 		if GameSettings.inst().using_pad:
 			keys = [["D-PAD ↑↓", "digit"], ["D-PAD →", "add"], ["BACKSPACE", "delete"], ["ENTER", "connect"], ["ESC", "back"]]
-		Ui.footer(ci, Rect2(r.position.x, r.end.y - 46, r.size.x, 46), keys, a)
+		Ui.footer(ci, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), keys, a)
 		return
 	if not game.net.active:
 		Ui.eyebrow(ci, r.position + Vector2(36, 42), "ONLINE", Color(Gfx.GOLD, 0.85 * a))
@@ -1007,7 +1007,7 @@ func _draw_lobby(t: float) -> void:
 				Color(Gfx.GOLD if i == 0 else Gfx.GHOST_TINT, (1.0 - i * 0.3) * a))
 		ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 36, r.position.y + 124), game.lobby_msg + dots,
 			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 72, 15, -1, Color(Gfx.TEXT, a))
-		Ui.footer(ci, Rect2(r.position.x, r.end.y - 46, r.size.x, 46), [["ESC", "cancel"]], a)
+		Ui.footer(ci, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), [["ESC", "cancel"]], a)
 		return
 	_draw_lobby_seats(r)
 
@@ -1024,7 +1024,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
 		var p: String = Gfx.SEATS[s]
-		var row := Rect2(r.position.x + 28, r.position.y + 96 + s * 40, r.size.x - 56, 34)
+		var row := Rect2(r.position.x + 28, r.position.y + 104 + s * 42, r.size.x - 56, 34)     # S5 under the title, S2 apart
 		var taken: bool = net.seat_peer[s] != 0
 		var me: bool = s == net.local_idx
 		Ui.rrect(ci, row, Color(1, 1, 1, 0.05 if taken else 0.018), 8, Color(1, 1, 1, 0.05) if not me else Color(0, 0, 0, 0), 1)
@@ -1048,7 +1048,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(pc, 0.85))
 		var rd: bool = net.seat_ready[s]
 		Ui.badge(ci, Vector2(row.end.x - 54, row.get_center().y), "READY" if rd else "NOT READY", Gfx.GOOD if rd else Gfx.TEXT_DIM, 9)
-	var hy := r.position.y + 272
+	var hy := r.position.y + 290
 	var picks: bool = game.get("lobby_mode") == Modes.STANDARD     # daily / weekly / spree set the job themselves
 	if net.is_host and picks:
 		var txt := _choice_text(game.choice_job(title_sel))
@@ -1058,7 +1058,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		ci.draw_string(Gfx.heading(), Vector2(cx - tw / 2.0, hy), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOLD)
 		Ui.chevron(ci, Vector2(cx + tw / 2.0 + 20, hy - 5), 1.0, Gfx.GOLD)
 	if game.lobby_msg != "":
-		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy + 20), game.lobby_msg, 12, Gfx.DANGER)
+		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy + 17), game.lobby_msg, 12, Gfx.DANGER)
 	ModesHud.draw_lobby_mode(ci, game, Vector2(r.get_center().x, r.end.y + 30))
 	var keys: Array = [["W / S", "mode"], ["A / D", "difficulty"], ["H", "Job board"], ["ENTER", "start"], ["ESC", "close"]] if net.is_host \
 		else [["ENTER", "ready"], ["ESC", "leave"]]
@@ -1066,7 +1066,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		keys.remove_at(1)
 		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy - 4), "The %s sets the job and its difficulty." %
 			String(Modes.MODE_INFO[game.lobby_mode]["name"]).to_lower(), 12, Gfx.TEXT_DIM)
-	Ui.footer(ci, Rect2(r.position.x, r.end.y - 40, r.size.x, 40), keys)
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), keys)
 
 
 # ---------------------------------------------------------------- banners & cards
@@ -1122,12 +1122,12 @@ func _draw_keys(left: Vector2, keys: Array, width: float) -> void:
 
 
 func _draw_card(t: float, title: String, accent: Color, body: String, keys: Array) -> void:
-	var r := _card_rect(t, 214)
+	var r := _card_rect(t, 220)
 	var a := _card_frame(t, r, accent)
 	Ui.stamp(ci, Vector2(r.get_center().x, r.position.y + 6), title, accent, t - game.fx_card_at - 0.12, 40, -0.06)
 	ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 44, r.position.y + 82), body, HORIZONTAL_ALIGNMENT_CENTER,
 		r.size.x - 88, 14, -1, Color(Gfx.TEXT, a))
-	Ui.footer(ci, Rect2(r.position.x, r.end.y - 44, r.size.x, 44), keys, a)
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 50, r.size.x, 50), keys, a)
 
 
 func _draw_briefing(t: float) -> void:
@@ -1170,13 +1170,20 @@ func _draw_briefing(t: float) -> void:
 	var crew_top := r.end.y - 218.0
 	# the whole intel always fits: the text steps down a size rather than lose its last line
 	var avail := crew_top - 6.0 - y
+	# one paragraph per intel line, S2 apart (a wrapped line never reads as the next item)
 	var ifs := 13
-	var hint := String(lv["hint"])
-	while ifs > 9 and Gfx.font().get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, ifs).y > avail:
+	var paras := String(lv["hint"]).split("\n", false)
+	var iw := r.size.x - 56
+	while ifs > 9 and _paras_h(paras, iw, ifs) > avail:
 		ifs -= 1
-	var lines := maxi(int(avail / Gfx.font().get_height(ifs)), 1)
-	ci.draw_multiline_string(Gfx.font(), Vector2(x, y), hint, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, ifs, lines,
-		Color(Gfx.TEXT_DIM.lightened(0.12), e))
+	var ic := Color(Gfx.TEXT_DIM.lightened(0.12), e)
+	for para in paras:
+		var ph := Gfx.font().get_multiline_string_size(para, HORIZONTAL_ALIGNMENT_LEFT, iw, ifs).y
+		var lines := mini(int((crew_top - 6.0 - y) / Gfx.font().get_height(ifs)), int(ph / Gfx.font().get_height(ifs) + 0.5))
+		if lines < 1:
+			break
+		ci.draw_multiline_string(Gfx.font(), Vector2(x, y), para, HORIZONTAL_ALIGNMENT_LEFT, iw, ifs, lines, ic)
+		y += ph + Ui.S2
 	y = crew_top
 	Ui.rule(ci, Vector2(x, y), r.size.x - 56, Color(1, 1, 1, 0.1 * e))
 	y += 26
@@ -1234,6 +1241,14 @@ func _draw_briefing(t: float) -> void:
 	Ui.hint_row(ci, r.position.x, r.end.y - 20, r.size.x, keys, 11, 18.0, e)
 
 
+## The height of the briefing's intel paragraphs at font size `fs`, S2 between them.
+func _paras_h(paras: PackedStringArray, w: float, fs: int) -> float:
+	var h := 0.0
+	for para in paras:
+		h += Gfx.font().get_multiline_string_size(para, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y + Ui.S2
+	return h - Ui.S2
+
+
 func _draw_failed(t: float) -> void:
 	if t - game.fx_spotted_at < 0.55:
 		return
@@ -1264,7 +1279,7 @@ func _retry_keys() -> Array:
 
 
 func _draw_won(t: float) -> void:
-	var r := _card_rect(t, 260)
+	var r := _card_rect(t, 266)
 	var a := _card_frame(t, r, Gfx.GOLD)
 	var cx := r.get_center().x
 	var since: float = t - game.fx_card_at
@@ -1286,7 +1301,7 @@ func _draw_won(t: float) -> void:
 		"Escaped in loop %d  ·  par %d" % [game.loop_no, game.par()], 13, Color(Gfx.TEXT_DIM.lightened(0.15), a))
 	var keys: Array = [["R", "Replay heist"], ["ESC", "menu"]]
 	keys.push_front(["ENTER", "Job board" if game.modes.mode() != Modes.STANDARD else ("Next job" if LevelGen.is_dealt(game.next_job()) else "Next heist")])
-	Ui.footer(ci, Rect2(r.position.x, r.end.y - 44, r.size.x, 44), keys, a)
+	Ui.footer(ci, Rect2(r.position.x, r.end.y - 50, r.size.x, 50), keys, a)
 
 
 # ---------------------------------------------------------------- title & settings

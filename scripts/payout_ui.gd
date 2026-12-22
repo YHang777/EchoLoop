@@ -62,6 +62,10 @@ func _reveal(i: int) -> float:
 	return clampf((Gfx.now() - _t0 - 0.25 - i * 0.06) * 6.0, 0.0, 1.0)
 
 
+## Under the content: S5, the rule, Rep / Heat (~84), the Personal Cut nudge, the keys.
+const FOOT := 182.0
+
+
 func _draw() -> void:
 	var p: Dictionary = prog.last_payout
 	if p.is_empty():
@@ -72,7 +76,7 @@ func _draw() -> void:
 	var won: bool = p["result"] == "won"
 	var accent: Color = Gfx.GOLD if won else (Gfx.DANGER if p["result"] == "busted" else Gfx.TEXT_DIM)
 	# the panel fits its content (measured last frame): no dead space on a short receipt
-	var hgt := clampf((_end + 150.0) if _end > 0.0 else (560.0 if won else 420.0), 340.0, 600.0)
+	var hgt := clampf((_end + FOOT) if _end > 0.0 else (580.0 if won else 440.0), 360.0, 604.0)
 	var r := Rect2(W / 2.0 - 290, (H - hgt) / 2.0 + (1.0 - a) * 16.0, 580, hgt)
 	Ui.rrect(self, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque under the panel: the HUD never shows through
 	Ui.panel(self, r, 1, a, accent)
@@ -92,15 +96,15 @@ func _draw() -> void:
 	else:
 		_end = _draw_lost(p, r, x0, x1, cx) - r.position.y
 	_draw_footer(p, r, x0, x1)
-	var ky := r.end.y - 18
+	var ky := Ui.hint_baseline(r.end.y - 26)     # the keys centred S5 + 2 above the bottom edge
 	# what the Personal Cut can buy now (the wardrobe is one ENTER away)
 	var looks: int = prog.affordable_looks()
 	var nudge := "Personal Cut %s" % Progression.money(prog.personal)
 	if looks > 0:
 		nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]
-	Gfx.text_c(self, Gfx.font(), Vector2(cx, ky - 22), nudge, 11, Color(Gfx.GHOST_TINT, 0.85 * a))
+	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.end.y - 60), nudge, 11, Color(Gfx.GHOST_TINT, 0.85 * a))
 	var keys: Array = [["ENTER", "To the hideout"], ["ESC", "close"]]
-	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, 22.0, a)
+	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
 
 
 func _row(y: float, x0: float, x1: float, label: String, amount: String, col: Color, i: int, sub := "", bold := false) -> void:
@@ -149,26 +153,26 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	i += 1
 	_row(y, x0, x1, "Money bag", Progression.money(d["loot"]), Gfx.TEXT, i)
 	if int(d["haul"]) > 0:
-		y += 21
+		y += 20
 		i += 1
 		_row(y, x0, x1, "Bonus valuables", Progression.money(d["haul"]), Gfx.TEXT, i, "Carried out")
 	if int(d["coins"]) > 0:
-		y += 21
+		y += 20
 		i += 1
 		_row(y, x0, x1, "Coins", Progression.money(int(d["coins"]) * 10), Gfx.TEXT, i, "%d × $10" % d["coins"])
-	y += 21
+	y += 20
 	i += 1
 	var heat: int = d["heat"]
 	_row(y, x0, x1, "Gross", Progression.money(q["gross"]), Gfx.TEXT, i,
 		"take %s  ×%.2f contract%s" % [Progression.money(q["take"]), d["contract"], ("  ×%.1f heat" % (1.0 + 0.1 * heat)) if heat > 0 else ""], true)
 	y += 14
 	_rule(y, x0, x1, i)
-	y += 24
+	y += 22
 	i += 1
 	_section(y, x0, "BONUSES", i)
 	for b in [["Ghost Job", "ghost_job", "Nobody seen, nobody cuffed", 25], ["Clean Plan", "clean", "Won at par", 15],
 			["No Cuffs", "no_cuffs", "Nobody cuffed", 10]]:
-		y += 21
+		y += 20
 		i += 1
 		var got: bool = d[b[1]]
 		var amt: int = int(q["bonus"].get(b[0], 0))
@@ -177,7 +181,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	# game modes (modes.gd): modifiers, mastery, daily / weekly first clear, on one line
 	var ex: Dictionary = d.get("extra", {}) if d.get("extra", {}) is Dictionary else {}
 	if not ex.is_empty():
-		y += 21
+		y += 20
 		i += 1
 		var tot := 0
 		for bk in ex:
@@ -185,14 +189,14 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		_row(y, x0, x1, "Job bonuses", "+" + Progression.money(tot), Gfx.GOLD, i, "  ·  ".join(PackedStringArray(ex.keys())).to_lower())
 	y += 14
 	_rule(y, x0, x1, i)
-	y += 24
+	y += 22
 	i += 1
 	_section(y, x0, "EXPENSES", i)
-	y += 21
+	y += 20
 	i += 1
 	_row(y, x0, x1, "Fence cut", "-" + Progression.money(q["fence"]), Gfx.DANGER, i, "25% of gross")
 	if int(q["bail"]) > 0:
-		y += 21
+		y += 20
 		i += 1
 		_row(y, x0, x1, "Bail", "-" + Progression.money(q["bail"]), Gfx.DANGER, i, "%d still cuffed × $150" % d["cuffed"])
 	# the split
@@ -215,7 +219,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		draw_string(Gfx.font(), Vector2(x1 - aw - 8 - Gfx.text_w(Gfx.font(), cut, 10), y + 26), cut, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 			Gfx.TEXT_DIM)
 	# stars + loops
-	y += 62
+	y += 52
 	i += 1
 	var ks := _reveal(i)
 	if ks > 0.0:
@@ -285,7 +289,7 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 
 ## Rep + rank bar, Heat change, kit spent. Shared by every result.
 func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
-	var y := r.end.y - 112
+	var y := r.end.y - 144
 	Ui.rule(self, Vector2(r.position.x + 20, y - 18), r.size.x - 40, Color(1, 1, 1, 0.1))
 	var k := _reveal(16)
 	var gain: int = p["rep"]
