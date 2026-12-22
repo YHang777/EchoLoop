@@ -1026,6 +1026,7 @@ func _lockpick_press() -> void:
 func sim_tick(inputs: Array) -> void:
 	if state != State.PLAYING:
 		return
+	Gfx.sim_frame = Engine.get_process_frames()     # frame pacing (visual only, see Gfx.busy_frame)
 	var police0 := level.police_ticks
 	level._actors = ghosts + lives
 	for g in ghosts:
@@ -1719,8 +1720,8 @@ func _refresh_minimap(delta: float) -> void:
 	if state in [State.TITLE, State.LOBBY] or (state == State.PLAYING and not tablet_up):
 		return
 	_minimap_t -= delta
-	if _minimap_t > 0.0:
-		return
+	if _minimap_t > 0.0 or Gfx.busy_frame():
+		return      # (due on a sim tick's frame: the next frame)
 	# staggered: the map's moving parts and the crew markers are re-recorded on
 	# alternate half-periods, so no single frame pays for the whole tablet
 	_minimap_t = 0.5 / MINIMAP_HZ

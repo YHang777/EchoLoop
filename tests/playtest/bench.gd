@@ -107,7 +107,7 @@ func measure(name: String, secs: float, each := Callable()) -> void:
 	var frames: Array = []
 	var vp_rid: RID = game.local_view().vp.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
-	await process_frame
+	await RenderingServer.frame_post_draw
 	var last := Time.get_ticks_usec()
 	var comp0 := _pcomp()
 	var nodes0 := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
@@ -120,7 +120,7 @@ func measure(name: String, secs: float, each := Callable()) -> void:
 			each.call(i)
 		i += 1
 		_events.clear()
-		await process_frame
+		await RenderingServer.frame_post_draw   # (frame = physics + process + draw of one main-loop iteration)
 		var now := Time.get_ticks_usec()
 		var comp := _pcomp()
 		var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
@@ -478,10 +478,10 @@ func _main() -> void:
 	say("== Worst frames (cause = what happened that frame)")
 	var worst := _all.duplicate()
 	worst.sort_custom(func(a, b): return a["dt"] > b["dt"])
-	for k in mini(12, worst.size()):
+	for k in mini(30, worst.size()):
 		var f: Dictionary = worst[k]
-		say("  %6.2f ms  gpu %5.2f  cpu %5.2f  pipelines+%d  nodes%+d  [%s @%.2fs %s] %s" % [f["dt"], f["gpu"], f["cpu"], f["comp"],
-			f["nodes"], f["phase"], f["t"], f["st"], f["ev"]])
+		say("  %6.2f ms  gpu %5.2f  rcpu %5.2f  script %5.2f  sim %5.2f (%d ticks)  pipelines+%d  nodes%+d  [%s @%.2fs %s] %s" % [f["dt"], f["gpu"],
+			f.get("rcpu", 0.0), f.get("scr", 0.0), f.get("sim", 0.0), f.get("tk", 0), f["comp"], f["nodes"], f["phase"], f["t"], f["st"], f["ev"]])
 	say("  game.sim_tick: %.3f ms avg over %d ticks (60 Hz, on the main thread)" % [_tick_us / 1000.0 / maxi(_tick_n, 1), _tick_n])
 	var pk: Array = Level.PROF.keys()
 	pk.sort()
