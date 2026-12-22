@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c47bboh63al3h"
-path.s3tc="res://.godot/imported/brushed_detail.jpg-c95cbe21645083bc6827768755e55286.s3tc.ctex"
+uid="uid://ceqra44320c2v"
+path.s3tc="res://.godot/imported/rough_wood_detail.jpg-8be8b1268a263a5a9e073da5c1d7463d.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/brushed_detail.jpg"
-dest_files=["res://.godot/imported/brushed_detail.jpg-c95cbe21645083bc6827768755e55286.s3tc.ctex"]
+source_file="res://assets/textures/props/rough_wood_detail.jpg"
+dest_files=["res://.godot/imported/rough_wood_detail.jpg-8be8b1268a263a5a9e073da5c1d7463d.s3tc.ctex"]
 
 [params]
 

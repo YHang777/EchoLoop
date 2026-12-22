@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crthmm6wy7364"
-path.s3tc="res://.godot/imported/marble_normal.jpg-b54b6341b0833f3befd5c8f0023479f9.s3tc.ctex"
+uid="uid://daw0bv557nyi7"
+path.s3tc="res://.godot/imported/fabric_normal.jpg-2837f55276ce00eb34acca9308a6ac31.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/marble_normal.jpg"
-dest_files=["res://.godot/imported/marble_normal.jpg-b54b6341b0833f3befd5c8f0023479f9.s3tc.ctex"]
+source_file="res://assets/textures/props/fabric_normal.jpg"
+dest_files=["res://.godot/imported/fabric_normal.jpg-2837f55276ce00eb34acca9308a6ac31.s3tc.ctex"]
 
 [params]
 

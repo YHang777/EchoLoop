@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qqixa6mukpor"
-path.s3tc="res://.godot/imported/wood_detail.jpg-d50810ecb2f095a981ac47a0165cfcd9.s3tc.ctex"
+uid="uid://ds4avb5q171ot"
+path.s3tc="res://.godot/imported/concrete_detail.jpg-9a0a858b90f60d0f4fe29aab5e20b503.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/wood_detail.jpg"
-dest_files=["res://.godot/imported/wood_detail.jpg-d50810ecb2f095a981ac47a0165cfcd9.s3tc.ctex"]
+source_file="res://assets/textures/props/concrete_detail.jpg"
+dest_files=["res://.godot/imported/concrete_detail.jpg-9a0a858b90f60d0f4fe29aab5e20b503.s3tc.ctex"]
 
 [params]
 

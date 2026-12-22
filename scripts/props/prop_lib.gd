@@ -366,7 +366,7 @@ static func _water(m: PropMesh, d: PropMesh) -> void:
 	m.lathe("glass", [Vector2(0.03, 0.97), Vector2(0.03, 1.02), Vector2(0.14, 1.08), Vector2(0.145, 1.2), Vector2(0.14, 1.32),
 		Vector2(0.145, 1.42), Vector2(0.13, 1.47)], Vector3.ZERO + Vector3(0, 0, z), 18, 40.0)
 	# a wet-floor sign (scan) by the cooler
-	m.model("WetFloorSign_01", Vector3(0.48, 0, 0.24), Vector3(0, 0.5, 0), 0.6)
+	d.model("WetFloorSign_01", Vector3(0.48, 0, 0.24), Vector3(0, 0.5, 0), 0.6)
 	# cup dispenser on the side
 	d.col = Color(0.85, 0.85, 0.87)
 	d.cyl("paint", 0.04, 0.3, Vector3(0.21, 0.7, z), 10)
@@ -875,8 +875,24 @@ static func _f_column(m: PropMesh, d: PropMesh, theme: String) -> void:
 	var top := 2.3
 	match theme:
 		"docks":
-			m.col = Color(0.62, 0.62, 0.6)
-			m.box("concrete", Vector3(0.9, top, 0.9), Vector3(0, top / 2, 0), 0.03)
+			# a steel box column (painted dock-blue plate, angle-iron corners, bolted bands)
+			m.col = Color(0.24, 0.29, 0.34)
+			m.box("paint", Vector3(0.86, top, 0.86), Vector3(0, top / 2, 0), 0.01)
+			m.col = Color(0.42, 0.44, 0.46)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					m.box("brushed", Vector3(0.09, top, 0.09), Vector3(sx * 0.42, top / 2, sz * 0.42), 0.006)
+			for y in [1.05, 1.75]:
+				m.col = Color(0.3, 0.35, 0.4)
+				m.box("paint", Vector3(0.92, 0.07, 0.92), Vector3(0, y, 0), 0.008)
+				d.col = DARK_STEEL
+				for k in 4:
+					var a := k * PI / 2.0
+					for q in [-0.25, 0.0, 0.25]:
+						d.cyl("metal", 0.016, 0.02, Vector3(sin(a) * 0.465 + cos(a) * q, y, cos(a) * 0.465 - sin(a) * q), 6,
+							Vector3(PI / 2, a, 0))
+			m.col = Color(0.36, 0.36, 0.35)
+			m.box("concrete", Vector3(0.98, 0.12, 0.98), Vector3(0, 0.06, 0), 0.02)
 			m.col = Color(0.9, 0.72, 0.12)
 			m.box("paint", Vector3(0.94, 0.5, 0.94), Vector3(0, 0.25, 0), 0.02)
 			d.col = INK

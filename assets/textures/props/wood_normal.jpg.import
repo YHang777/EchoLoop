@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bbe76sjdhr8rq"
-path.s3tc="res://.godot/imported/leather_normal.jpg-c84694a57716ebd574caab69727410c3.s3tc.ctex"
+uid="uid://bgmevpvp7vn17"
+path.s3tc="res://.godot/imported/wood_normal.jpg-851acc553a7cf452e62320f0ee2ea329.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/leather_normal.jpg"
-dest_files=["res://.godot/imported/leather_normal.jpg-c84694a57716ebd574caab69727410c3.s3tc.ctex"]
+source_file="res://assets/textures/props/wood_normal.jpg"
+dest_files=["res://.godot/imported/wood_normal.jpg-851acc553a7cf452e62320f0ee2ea329.s3tc.ctex"]
 
 [params]
 

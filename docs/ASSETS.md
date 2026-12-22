@@ -26,7 +26,7 @@ palette (bank / museum / casino / docks), so they read as one coherent set.
 Licences: https://polyhaven.com/license , https://docs.ambientcg.com/license/ (both CC0).
 Imported as VRAM-compressed with mipmaps (normal maps as BC5); about 23 MB on disk.
 
-## Props and items (`assets/models/`, `assets/textures/ambientcg/*_detail|normal.jpg`)
+## Props and items (`assets/models/`, `assets/textures/props/`)
 
 ### How they are used
 
@@ -35,10 +35,10 @@ Imported as VRAM-compressed with mipmaps (normal maps as BC5); about 23 MB on di
   simplifies (meshoptimizer via `ImporterMesh.generate_lods`, per-use triangle budget),
   normalises (centred, on the floor, sized in metres) and re-tints them to the palette;
   `PropMesh.model()` merges them into the procedural props so they batch like the rest.
-* Surface scans live in `assets/textures/<source>/`. The ambientCG ones were reduced to
+* Prop surface maps live in `assets/textures/props/`, derived from the scans below. They were reduced to
   512 px: a greyscale "detail" map (colour removed, mean ~0.8, so the prop's vertex colour
   stays the colour) and the GL normal map. `PropMesh.SCANS` maps them onto the shared
-  material slots (wood, rough_wood, fabric, leather, marble, brushed, metal), triplanar.
+  material slots (wood, rough_wood, fabric, leather, marble, brushed, metal, concrete, paint), triplanar.
 
 ### Poly Haven (polyhaven.com) — CC0 1.0
 
@@ -73,13 +73,17 @@ downloads; only the Color and NormalGL maps were used, converted as described ab
 
 | Material | Files | Slot |
 |---|---|---|
-| [Wood 094](https://ambientcg.com/view?id=Wood094) | `assets/textures/ambientcg/wood_detail.jpg`, `wood_normal.jpg` | `wood` |
+| [Wood 094](https://ambientcg.com/view?id=Wood094) | `assets/textures/props/wood_detail.jpg`, `wood_normal.jpg` | `wood` |
 | [Wood 097](https://ambientcg.com/view?id=Wood097) | `.../rough_wood_detail.jpg`, `rough_wood_normal.jpg` | `rough_wood` |
 | [Fabric 030](https://ambientcg.com/view?id=Fabric030) | `.../fabric_detail.jpg`, `fabric_normal.jpg` | `fabric` |
 | [Leather 037](https://ambientcg.com/view?id=Leather037) | `.../leather_detail.jpg`, `leather_normal.jpg` | `leather` |
 | [Marble 012](https://ambientcg.com/view?id=Marble012) | `.../marble_detail.jpg`, `marble_normal.jpg` | `marble` |
 | [Metal 009](https://ambientcg.com/view?id=Metal009) | `.../brushed_detail.jpg`, `brushed_normal.jpg` | `brushed` |
 | [Metal 051 A](https://ambientcg.com/view?id=Metal051A) | `.../metal_detail.jpg`, `metal_normal.jpg` | `metal` |
+
+Two more slots reuse architecture scans listed above (Poly Haven, CC0): `concrete` from
+Concrete Floor Worn 001 (`assets/textures/props/concrete_*.jpg`) and `paint` from Plastered
+Wall 04 (`assets/textures/props/paint_*.jpg`), so props and rooms share the same surfaces.
 
 ## Adding more
 

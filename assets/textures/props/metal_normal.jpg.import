@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c45vvx5q4hksh"
-path.s3tc="res://.godot/imported/brushed_normal.jpg-a346495e6e134035f79b5bad40e7c3d3.s3tc.ctex"
+uid="uid://drsxbl0ynpda4"
+path.s3tc="res://.godot/imported/metal_normal.jpg-5a6348945e35ba641661ab8f0c07e65a.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/brushed_normal.jpg"
-dest_files=["res://.godot/imported/brushed_normal.jpg-a346495e6e134035f79b5bad40e7c3d3.s3tc.ctex"]
+source_file="res://assets/textures/props/metal_normal.jpg"
+dest_files=["res://.godot/imported/metal_normal.jpg-5a6348945e35ba641661ab8f0c07e65a.s3tc.ctex"]
 
 [params]
 

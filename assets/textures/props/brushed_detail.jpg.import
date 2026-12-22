@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cxsiwxgnbcy1o"
-path.s3tc="res://.godot/imported/wood_normal.jpg-3c8f238ada3248c7d6c5164f2e857593.s3tc.ctex"
+uid="uid://23osjapkr2pr"
+path.s3tc="res://.godot/imported/brushed_detail.jpg-e5d9e5868408c98c72397e333169f826.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/wood_normal.jpg"
-dest_files=["res://.godot/imported/wood_normal.jpg-3c8f238ada3248c7d6c5164f2e857593.s3tc.ctex"]
+source_file="res://assets/textures/props/brushed_detail.jpg"
+dest_files=["res://.godot/imported/brushed_detail.jpg-e5d9e5868408c98c72397e333169f826.s3tc.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

@@ -39,7 +39,7 @@ const RECIPES := {
 	"leaf": [0.6, 0.0, ""],
 }
 
-## Scanned surface detail (CC0, ambientCG: docs/ASSETS.md) for the slots that have it:
+## Scanned surface detail (CC0, ambientCG / Poly Haven: docs/ASSETS.md; derived maps in assets/textures/props/) for the slots that have it:
 ## slot -> [texture name in assets/textures/ambientcg/, triplanar repeats per metre, normal depth].
 ## A greyscale detail map (multiplied into the vertex colour) plus its normal map, so a
 ## procedural crate reads as the same timber as a scanned one.
@@ -51,8 +51,10 @@ const SCANS := {
 	"marble": ["marble", 0.9, 0.3],
 	"brushed": ["brushed", 1.5, 0.25],
 	"metal": ["metal", 1.5, 0.25],
+	"concrete": ["concrete", 0.8, 0.6],   # same worn slab as the docks floors (Look.TEX_SETS)
+	"paint": ["paint", 0.9, 0.25],        # a faint plaster tooth, so painted panels never read as flat placeholders
 }
-const SCAN_DIR := "res://assets/textures/ambientcg/%s_%s.jpg"
+const SCAN_DIR := "res://assets/textures/props/%s_%s.jpg"
 
 var _slots := {}       # slot -> [PackedVector3Array verts, PackedVector3Array normals, PackedColorArray colours]
 var _mdl := {}         # model material -> {"mat", "v", "n", "t", "uv", "i"} (PropModels parts, textured)

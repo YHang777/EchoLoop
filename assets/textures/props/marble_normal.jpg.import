@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c85a0538aqydv"
-path.s3tc="res://.godot/imported/leather_detail.jpg-bbbdc1e9eda514fa0cff9ea0692c26e1.s3tc.ctex"
+uid="uid://cl27o5ex5mnof"
+path.s3tc="res://.godot/imported/marble_normal.jpg-fd9f6d7058be33ac65f7b1e0c1d00091.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/leather_detail.jpg"
-dest_files=["res://.godot/imported/leather_detail.jpg-bbbdc1e9eda514fa0cff9ea0692c26e1.s3tc.ctex"]
+source_file="res://assets/textures/props/marble_normal.jpg"
+dest_files=["res://.godot/imported/marble_normal.jpg-fd9f6d7058be33ac65f7b1e0c1d00091.s3tc.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://e7qwxj32lumi"
-path.s3tc="res://.godot/imported/rough_wood_normal.jpg-fc198f575f0f3067d20eb1d455799623.s3tc.ctex"
+uid="uid://kknxand8shib"
+path.s3tc="res://.godot/imported/marble_detail.jpg-032d0bb1dc85fee10a0c0dc168f5c87e.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/rough_wood_normal.jpg"
-dest_files=["res://.godot/imported/rough_wood_normal.jpg-fc198f575f0f3067d20eb1d455799623.s3tc.ctex"]
+source_file="res://assets/textures/props/marble_detail.jpg"
+dest_files=["res://.godot/imported/marble_detail.jpg-032d0bb1dc85fee10a0c0dc168f5c87e.s3tc.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

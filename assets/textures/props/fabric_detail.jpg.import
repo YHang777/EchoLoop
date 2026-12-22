@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bn2cd173ovg47"
-path.s3tc="res://.godot/imported/fabric_detail.jpg-dbc786297c129088c3789c4c4cd51650.s3tc.ctex"
+uid="uid://b8ae04iuq7b6v"
+path.s3tc="res://.godot/imported/fabric_detail.jpg-27f22c818a2c78fca9696a02d6b574a5.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/fabric_detail.jpg"
-dest_files=["res://.godot/imported/fabric_detail.jpg-dbc786297c129088c3789c4c4cd51650.s3tc.ctex"]
+source_file="res://assets/textures/props/fabric_detail.jpg"
+dest_files=["res://.godot/imported/fabric_detail.jpg-27f22c818a2c78fca9696a02d6b574a5.s3tc.ctex"]
 
 [params]
 

@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://baejwrt2ndp3t"
-path.s3tc="res://.godot/imported/metal_normal.jpg-1c4e82348fd67e356e22881165ed6f20.s3tc.ctex"
+uid="uid://dsk0oh0oq8f7u"
+path.s3tc="res://.godot/imported/rough_wood_normal.jpg-374e9810a4df34c6359f4bd45466d201.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ambientcg/metal_normal.jpg"
-dest_files=["res://.godot/imported/metal_normal.jpg-1c4e82348fd67e356e22881165ed6f20.s3tc.ctex"]
+source_file="res://assets/textures/props/rough_wood_normal.jpg"
+dest_files=["res://.godot/imported/rough_wood_normal.jpg-374e9810a4df34c6359f4bd45466d201.s3tc.ctex"]
 
 [params]
 
