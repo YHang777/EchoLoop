@@ -39,7 +39,25 @@ const RECIPES := {
 	"leaf": [0.6, 0.0, ""],
 }
 
+## Scanned surface detail (CC0, ambientCG / Poly Haven: docs/ASSETS.md; derived maps in assets/textures/props/) for the slots that have it:
+## slot -> [texture name in assets/textures/ambientcg/, triplanar repeats per metre, normal depth].
+## A greyscale detail map (multiplied into the vertex colour) plus its normal map, so a
+## procedural crate reads as the same timber as a scanned one.
+const SCANS := {
+	"wood": ["wood", 1.1, 0.5],
+	"rough_wood": ["rough_wood", 1.3, 0.9],
+	"fabric": ["fabric", 3.0, 0.8],
+	"leather": ["leather", 2.5, 0.7],
+	"marble": ["marble", 0.9, 0.3],
+	"brushed": ["brushed", 1.5, 0.25],
+	"metal": ["metal", 1.5, 0.25],
+	"concrete": ["concrete", 0.8, 0.6],   # same worn slab as the docks floors (Look.TEX_SETS)
+	"paint": ["paint", 0.9, 0.25],        # a faint plaster tooth, so painted panels never read as flat placeholders
+}
+const SCAN_DIR := "res://assets/textures/props/%s_%s.jpg"
+
 var _slots := {}       # slot -> [PackedVector3Array verts, PackedVector3Array normals, PackedColorArray colours]
+var _mdl := {}         # model material -> {"mat", "v", "n", "t", "uv", "i"} (PropModels parts, textured)
 var xf := Transform3D.IDENTITY
 var col := Color.WHITE
 var _stack: Array = []
@@ -66,6 +84,8 @@ static func mat(slot: String) -> Material:
 	var r: Array = RECIPES.get(slot, RECIPES["paint"])
 	m.roughness = r[0]
 	m.metallic = r[1]
+	if SCANS.has(slot) and _scan(m, SCANS[slot]):
+		r = [r[0], r[1], "clear" if r[2] == "clear" else ""]
 	match r[2]:
 		"clear":
 			m.clearcoat_enabled = true
@@ -90,6 +110,24 @@ static func mat(slot: String) -> Material:
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	MATS[slot] = m
 	return m
+
+
+static func _scan(m: StandardMaterial3D, sc: Array) -> bool:
+	var dp := SCAN_DIR % [sc[0], "detail"]
+	var np := SCAN_DIR % [sc[0], "normal"]
+	if not ResourceLoader.exists(dp):
+		return false
+	m.albedo_texture = load(dp)
+	if ResourceLoader.exists(np):
+		m.normal_enabled = true
+		m.normal_texture = load(np)
+		m.normal_scale = sc[2]
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = false
+	m.uv1_triplanar_sharpness = 4.0
+	m.uv1_scale = Vector3.ONE * float(sc[1])
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return true
 
 
 ## Subtle procedural surface detail (wood grain, fabric weave, stone veins): a small
@@ -171,6 +209,21 @@ func tri(slot: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vect
 		v.append_array([xf * c, xf * b, xf * a])
 		n.append_array([(nb_ * nc).normalized(), (nb_ * nb).normalized(), (nb_ * na).normalized()])
 	k.append_array([cc, cc, cc])
+
+
+## A truncated pyramid (ingot, plinth, hopper): bottom rectangle `bot` (x, z), top `top`,
+## height h, base centred at pos. Flat-shaded, closed.
+func frustum(slot: String, bot: Vector2, top: Vector2, h: float, pos := Vector3.ZERO, cl := Color(-1, 0, 0)) -> void:
+	var b := bot * 0.5
+	var t := top * 0.5
+	var B := [pos + Vector3(-b.x, 0, -b.y), pos + Vector3(b.x, 0, -b.y), pos + Vector3(b.x, 0, b.y), pos + Vector3(-b.x, 0, b.y)]
+	var T := [pos + Vector3(-t.x, h, -t.y), pos + Vector3(t.x, h, -t.y), pos + Vector3(t.x, h, t.y), pos + Vector3(-t.x, h, t.y)]
+	quad(slot, T[0], T[3], T[2], T[1], cl)
+	quad(slot, B[0], B[1], B[2], B[3], cl)
+	quad(slot, B[3], B[2], T[2], T[3], cl)
+	quad(slot, B[1], B[0], T[0], T[1], cl)
+	quad(slot, B[2], B[1], T[1], T[2], cl)
+	quad(slot, B[0], B[3], T[3], T[0], cl)
 
 
 ## Flat quad a b c d (counter-clockwise from the front).
@@ -421,14 +474,75 @@ func panel(slot: String, w: float, h: float, pos := Vector3.ZERO, rot := Vector3
 # ---------------------------------------------------------------- output
 
 func is_empty() -> bool:
-	return _slots.is_empty()
+	return _slots.is_empty() and _mdl.is_empty()
 
 
 func tri_count() -> int:
 	var n := 0
 	for s in _slots.values():
 		n += (s[0] as Array).size() / 3
+	for g in _mdl.values():
+		n += (g["i"] as PackedInt32Array).size() / 3
 	return n
+
+
+# ---------------------------------------------------------------- models
+
+## A scanned model (PropModels, assets/models/) placed under the transform stack: centred
+## at `pos`, standing on it, `size` metres high (or wide / deep / largest: fit "w" "d" "max"),
+## its albedo tinted to the palette. Same model + tint in one prop = one surface.
+func model(name: String, pos := Vector3.ZERO, rot := Vector3.ZERO, size := 1.0, how := "h", tint := Color.WHITE,
+		rough := -1.0, budget := PropModels.BUDGET) -> void:
+	var src := PropModels.source(name, budget)
+	if src.is_empty():
+		return
+	var t := xf * Transform3D(Basis.from_euler(rot), pos) * PropModels.fit(src, size, how)
+	var nb := t.basis.inverse().transposed()
+	var flip := t.basis.determinant() < 0.0
+	for s in src["surfs"]:
+		var arr: Array = s[0]
+		var mat := PropModels.material(s[1], tint, rough)
+		var key := mat.get_instance_id()
+		if not _mdl.has(key):
+			_mdl[key] = {"mat": mat, "v": PackedVector3Array(), "n": PackedVector3Array(), "t": PackedFloat32Array(),
+				"uv": PackedVector2Array(), "i": PackedInt32Array()}
+		var g: Dictionary = _mdl[key]
+		var base: int = (g["v"] as PackedVector3Array).size()
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var uv = arr[Mesh.ARRAY_TEX_UV]
+		var tg = arr[Mesh.ARRAY_TANGENT]
+		var gv: PackedVector3Array = g["v"]
+		var gn: PackedVector3Array = g["n"]
+		var gt: PackedFloat32Array = g["t"]
+		var guv: PackedVector2Array = g["uv"]
+		var gi: PackedInt32Array = g["i"]
+		for k in v.size():
+			gv.append(t * v[k])
+			gn.append((nb * n[k]).normalized())
+			if uv is PackedVector2Array and k < (uv as PackedVector2Array).size():
+				guv.append(uv[k])
+			else:
+				guv.append(Vector2.ZERO)
+			if tg is PackedFloat32Array and (tg as PackedFloat32Array).size() >= (k + 1) * 4:
+				var a := (t.basis * Vector3(tg[k * 4], tg[k * 4 + 1], tg[k * 4 + 2])).normalized()
+				gt.append_array([a.x, a.y, a.z, -tg[k * 4 + 3] if flip else tg[k * 4 + 3]])
+			else:
+				gt.append_array([1.0, 0.0, 0.0, 1.0])
+		var idx = arr[Mesh.ARRAY_INDEX]
+		if not (idx is PackedInt32Array) or (idx as PackedInt32Array).is_empty():
+			idx = PackedInt32Array(range(v.size()))
+		var ii: PackedInt32Array = idx
+		for k in range(0, ii.size(), 3):
+			if flip:
+				gi.append_array([base + ii[k], base + ii[k + 2], base + ii[k + 1]])
+			else:
+				gi.append_array([base + ii[k], base + ii[k + 1], base + ii[k + 2]])
+		g["v"] = gv
+		g["n"] = gn
+		g["t"] = gt
+		g["uv"] = guv
+		g["i"] = gi
 
 
 func commit() -> ArrayMesh:
@@ -447,4 +561,15 @@ func commit() -> ArrayMesh:
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		m.surface_set_material(m.get_surface_count() - 1, mat(slot))
 		m.surface_set_name(m.get_surface_count() - 1, slot)
+	for g in _mdl.values():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = g["v"]
+		arrays[Mesh.ARRAY_NORMAL] = g["n"]
+		arrays[Mesh.ARRAY_TANGENT] = g["t"]
+		arrays[Mesh.ARRAY_TEX_UV] = g["uv"]
+		arrays[Mesh.ARRAY_INDEX] = g["i"]
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		m.surface_set_material(m.get_surface_count() - 1, g["mat"])
+		m.surface_set_name(m.get_surface_count() - 1, "model")
 	return m

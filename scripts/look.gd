@@ -8,10 +8,10 @@ enum { CALM, POLICE, ALARM }
 
 ## Grade per building theme: shadow tint, highlight tint, saturation, contrast.
 const GRADES := {
-	"bank": {"sh": Color(-0.012, 0.008, 0.022), "hi": Color(0.03, 0.012, -0.03), "sat": 0.9, "con": 1.02},
-	"docks": {"sh": Color(-0.02, 0.0, 0.035), "hi": Color(0.04, 0.012, -0.04), "sat": 0.9, "con": 1.04},
-	"museum": {"sh": Color(0.018, -0.008, 0.004), "hi": Color(0.03, 0.016, -0.022), "sat": 0.92, "con": 1.02},
-	"casino": {"sh": Color(0.02, -0.012, 0.03), "hi": Color(0.04, 0.02, -0.03), "sat": 1.0, "con": 1.04},
+	"bank": {"sh": Color(-0.02, 0.01, 0.02), "hi": Color(0.035, 0.015, -0.03), "sat": 0.92, "con": 1.06},
+	"docks": {"sh": Color(-0.025, 0.0, 0.03), "hi": Color(0.05, 0.02, -0.045), "sat": 0.9, "con": 1.07},
+	"museum": {"sh": Color(0.02, 0.0, -0.01), "hi": Color(0.04, 0.02, -0.03), "sat": 0.94, "con": 1.05},
+	"casino": {"sh": Color(0.03, -0.015, 0.03), "hi": Color(0.05, 0.025, -0.035), "sat": 1.04, "con": 1.07},
 }
 const LUT_N := 17
 
@@ -29,14 +29,15 @@ static func lut(theme_id: String, state := CALM) -> Texture3D:
 	var sat: float = g["sat"]
 	var con: float = g["con"]
 	if state == ALARM:
-		sh = Color(0.07, -0.012, -0.01)
-		hi = Color(0.05, -0.01, -0.02)
-		sat *= 0.78
-		con += 0.06
+		sh = Color(0.09, -0.015, -0.012)
+		hi = Color(0.05, -0.012, -0.025)
+		sat *= 0.75
+		con += 0.09
 	elif state == POLICE:
-		sh = Color(-0.02, 0.0, 0.05)
-		sat *= 0.88
-		con += 0.03
+		sh = Color(-0.03, 0.0, 0.07)
+		hi = Color(0.03, -0.005, -0.01)
+		sat *= 0.86
+		con += 0.05
 	var imgs: Array[Image] = []
 	for zb in LUT_N:
 		var img := Image.create(LUT_N, LUT_N, false, Image.FORMAT_RGB8)
@@ -128,4 +129,60 @@ vec3 bump(vec3 N, vec3 pos, float h) {
 	vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
 	return normalize(abs(det) * N - grad);
 }
+// tangent-space normal from a normal-map sample (RG only: works for BC5 / RGTC imports too)
+vec3 unpack_n(vec4 s, float k) {
+	vec2 xy = (s.rg * 2.0 - 1.0) * k;
+	return vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
+}
+// a texture's detail relative to its own average (lowest mip): tints stay the theme's colour
+vec3 detail(vec3 t, vec3 avg, float k) { return mix(vec3(1.0), t / max(avg, vec3(0.02)), k); }
 """
+
+## Scanned PBR texture sets (CC0, docs/ASSETS.md): albedo, OpenGL normal map and a
+## roughness source (Poly Haven "arm": AO / roughness / metal; ambientCG: roughness in R).
+## The surface shaders sample them in world space and tint them with the building theme.
+const TEX_SETS := {
+	"marble": ["ambientcg/Marble021/Marble021_1K-JPG_Color.jpg", "ambientcg/Marble021/Marble021_1K-JPG_NormalGL.jpg",
+		"ambientcg/Marble021/Marble021_1K-JPG_Roughness.jpg", false],
+	"parquet": "polyhaven/herringbone_parquet/herringbone_parquet",
+	"planks": "polyhaven/dark_wooden_planks/dark_wooden_planks",
+	"concrete": "polyhaven/concrete_floor_worn_001/concrete_floor_worn_001",
+	"carpet": "polyhaven/dirty_carpet/dirty_carpet",
+	"damask": "polyhaven/floral_jacquard/floral_jacquard",
+	"wood": "polyhaven/dark_wood/dark_wood",
+	"block": "polyhaven/concrete_block_wall/concrete_block_wall",
+	"corrugated": "polyhaven/corrugated_iron_02/corrugated_iron_02",
+	"plaster": "polyhaven/plastered_wall_04/plastered_wall_04",
+	"plate": "polyhaven/metal_plate/metal_plate",
+}
+const TEX_ROOT := "res://assets/textures/"
+
+static var _tex := {}
+
+
+## {"alb", "nrm", "arm", "rough_ch" (Vector4 mask of the roughness channel), "ao" (has AO in R)}
+static func tex_set(id: String) -> Dictionary:
+	if _tex.has(id):
+		return _tex[id]
+	var spec = TEX_SETS.get(id)
+	var out := {}
+	if spec is String:
+		out = {"alb": load(TEX_ROOT + spec + "_diff_1k.jpg"), "nrm": load(TEX_ROOT + spec + "_nor_gl_1k.jpg"),
+			"arm": load(TEX_ROOT + spec + "_arm_1k.jpg"), "rough_ch": Vector4(0, 1, 0, 0), "ao": 1.0}
+	elif spec is Array:
+		out = {"alb": load(TEX_ROOT + spec[0]), "nrm": load(TEX_ROOT + spec[1]), "arm": load(TEX_ROOT + spec[2]),
+			"rough_ch": Vector4(1, 0, 0, 0), "ao": 0.0}
+	_tex[id] = out
+	return out
+
+
+## Binds a texture set to a surface material's samplers (prefix "" or "lo_" / "up_").
+static func bind(m: ShaderMaterial, id: String, prefix := "") -> void:
+	var t := tex_set(id)
+	if t.is_empty():
+		return
+	m.set_shader_parameter(prefix + "alb", t["alb"])
+	m.set_shader_parameter(prefix + "nrm", t["nrm"])
+	m.set_shader_parameter(prefix + "arm", t["arm"])
+	m.set_shader_parameter(prefix + "rough_ch", t["rough_ch"])
+	m.set_shader_parameter(prefix + "ao_k", t["ao"])

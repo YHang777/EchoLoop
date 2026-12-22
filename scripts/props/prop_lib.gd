@@ -31,6 +31,7 @@ const LEAF := Color(0.2, 0.36, 0.17)
 const LEAF2 := Color(0.3, 0.45, 0.2)
 const SOIL := Color(0.16, 0.11, 0.08)
 const PAPER := Color(0.95, 0.94, 0.9)
+const CRATE := Color(0.62, 0.43, 0.27)    # crate timber, matched to the scanned sea chests
 
 
 static func _make(key: String, fn: Callable) -> Dictionary:
@@ -215,6 +216,13 @@ static func _plant(m: PropMesh, d: PropMesh, v: int) -> void:
 ## Abstract / landscape canvases in a frame. Museum ones are big, in heavy gilt, with a
 ## brass picture light over them.
 static func _painting(m: PropMesh, d: PropMesh, v: int, museum: bool) -> void:
+	if museum and v % 4 == 3:
+		# an old master in a carved gilt frame (scan), with its picture light
+		var sz := PropModels.fitted("fancy_picture_frame_01", 1.45, "w")
+		if sz != Vector3.ZERO:
+			m.model("fancy_picture_frame_01", Vector3(0, 1.62 - sz.y / 2, sz.z / 2), Vector3.ZERO, 1.45, "w")
+			_museum_trim(d, 1.62, sz.x, sz.y)
+			return
 	var w := 1.0 + (v % 3) * 0.22 if not museum else 1.35 + (v % 2) * 0.35
 	var h := 0.78 if not museum else 1.0 + (v % 3) * 0.12
 	var y := 1.72 if not museum else 1.62
@@ -261,18 +269,23 @@ static func _painting(m: PropMesh, d: PropMesh, v: int, museum: bool) -> void:
 			m.col = Color(0.85, 0.7, 0.58)
 			m.sphere("matte", ch * 0.13, Vector3(0, y + ch * 0.05, z), 12, 6, Color(-1, 0, 0), Vector3(0.85, 1.0, 0.12))
 	if museum:
-		# brass picture light
-		d.col = BRASS
-		d.tube("gold", Vector3(0, y + h / 2 + 0.02, 0.0), Vector3(0, y + h / 2 + 0.1, 0.16), 0.01, 8)
-		d.cyl("gold", 0.035, w * 0.55, Vector3(0, y + h / 2 + 0.1, 0.18), 12, Vector3(0, 0, PI / 2))
-		d.col = Color.WHITE
-		d.box("glow:fff2d0:3.0", Vector3(w * 0.5, 0.008, 0.03), Vector3(0, y + h / 2 + 0.07, 0.18))
-		# a small caption card beside it
-		d.col = OFFWHITE
-		d.box("matte", Vector3(0.16, 0.1, 0.01), Vector3(w / 2 + 0.18, y - h * 0.25, 0.005), 0.002)
-		d.col = Color(0.3, 0.3, 0.3)
-		for k in 3:
-			d.panel("matte", 0.11 - k * 0.02, 0.008, Vector3(w / 2 + 0.17, y - h * 0.25 + 0.025 - k * 0.022, 0.0105))
+		_museum_trim(d, y, w, h)
+
+
+## A museum painting's brass picture light and caption card (painting centred at y, w x h).
+static func _museum_trim(d: PropMesh, y: float, w: float, h: float) -> void:
+	# brass picture light
+	d.col = BRASS
+	d.tube("gold", Vector3(0, y + h / 2 + 0.02, 0.0), Vector3(0, y + h / 2 + 0.1, 0.16), 0.01, 8)
+	d.cyl("gold", 0.035, w * 0.55, Vector3(0, y + h / 2 + 0.1, 0.18), 12, Vector3(0, 0, PI / 2))
+	d.col = Color.WHITE
+	d.box("glow:fff2d0:3.0", Vector3(w * 0.5, 0.008, 0.03), Vector3(0, y + h / 2 + 0.07, 0.18))
+	# a small caption card beside it
+	d.col = OFFWHITE
+	d.box("matte", Vector3(0.16, 0.1, 0.01), Vector3(w / 2 + 0.18, y - h * 0.25, 0.005), 0.002)
+	d.col = Color(0.3, 0.3, 0.3)
+	for k in 3:
+		d.panel("matte", 0.11 - k * 0.02, 0.008, Vector3(w / 2 + 0.17, y - h * 0.25 + 0.025 - k * 0.022, 0.0105))
 
 
 ## Plaque behind a wall sign's text (the Label3D is added by Heist3D): v 0 brass on a dark
@@ -305,7 +318,12 @@ static func _bench(m: PropMesh, d: PropMesh, v: int) -> void:
 			for x in [-0.62, 0.62]:
 				m.pipe("metal", [Vector3(x, 0.0, 0.06), Vector3(x, 0.39, 0.06), Vector3(x, 0.39, 0.4), Vector3(x, 0.0, 0.4), Vector3(x, 0.0, 0.06)], 0.016, 8)
 			m.box("metal", Vector3(1.24, 0.02, 0.03), Vector3(0, 0.395, 0.23))
-		1:  # gallery bench: oak slats on a black steel frame
+		1:  # gallery settee: an antique sofa (scan)
+			var sz := PropModels.fitted("Sofa_01", 1.3, "w")
+			if sz != Vector3.ZERO:
+				m.model("Sofa_01", Vector3(0, 0, sz.z / 2 + 0.01), Vector3.ZERO, 1.3, "w", Color(0.95, 0.9, 0.85))
+				return
+			# fallback: oak slats on a black steel frame
 			m.col = Color(0.08, 0.08, 0.09)
 			for x in [-0.6, 0.6]:
 				m.box("paint", Vector3(0.05, 0.4, 0.05), Vector3(x, 0.2, 0.1), 0.008)
@@ -347,6 +365,8 @@ static func _water(m: PropMesh, d: PropMesh) -> void:
 	m.col = Color(0.45, 0.7, 0.95, 0.45)
 	m.lathe("glass", [Vector2(0.03, 0.97), Vector2(0.03, 1.02), Vector2(0.14, 1.08), Vector2(0.145, 1.2), Vector2(0.14, 1.32),
 		Vector2(0.145, 1.42), Vector2(0.13, 1.47)], Vector3.ZERO + Vector3(0, 0, z), 18, 40.0)
+	# a wet-floor sign (scan) by the cooler
+	d.model("WetFloorSign_01", Vector3(0.48, 0, 0.24), Vector3(0, 0.5, 0), 0.6)
 	# cup dispenser on the side
 	d.col = Color(0.85, 0.85, 0.87)
 	d.cyl("paint", 0.04, 0.3, Vector3(0.21, 0.7, z), 10)
@@ -384,14 +404,26 @@ static func _crate(m: PropMesh, d: PropMesh, s: Vector3, pos: Vector3, c: Color,
 	m.pop()
 
 
+## Wooden shipping crates (scans) stacked against the wall; v 2 adds plastic crates on a pallet.
+## Shipping crates and sea chests (scans) stacked against the wall; v 2 adds plastic
+## crates on a pallet. The planked crates are procedural, in the same scanned timber.
 static func _crate_stack(m: PropMesh, d: PropMesh, v: int) -> void:
-	_crate(m, d, Vector3(0.72, 0.62, 0.42), Vector3(-0.2, 0, 0.22), PINE)
-	if v == 0:
-		_crate(m, d, Vector3(0.5, 0.42, 0.4), Vector3(-0.15, 0.62, 0.21), PINE.darkened(0.1), 0.06)
-	if v != 2:
-		_crate(m, d, Vector3(0.44, 0.4, 0.4), Vector3(0.45, 0, 0.22), OAK, -0.08)
-	else:
-		_pallet(m, d, Vector3(0.55, 0, 0.22), 0.8, 0.42)
+	var big := PropModels.fitted("wooden_crate_02", 0.8, "d")      # long side along X once turned
+	match v:
+		0:
+			_crate(m, d, Vector3(0.72, 0.62, 0.42), Vector3(-0.2, 0, 0.22), CRATE)
+			m.model("wooden_crate_01", Vector3(-0.2, 0.62, 0.22), Vector3(0, 0.06, 0), 0.6, "w")
+			m.model("wooden_crate_02", Vector3(0.5, 0, 0.22), Vector3(0, PI / 2 - 0.05, 0), 0.62, "d")
+		1:
+			m.model("wooden_crate_02", Vector3(-0.15, 0, 0.22), Vector3(0, PI / 2, 0), 0.8, "d")
+			m.model("wooden_crate_02", Vector3(-0.12, big.y, 0.22), Vector3(0, PI / 2 + 0.07, 0), 0.76, "d")
+			_crate(m, d, Vector3(0.44, 0.4, 0.4), Vector3(0.52, 0, 0.22), CRATE.darkened(0.12), -0.08)
+		_:
+			_crate(m, d, Vector3(0.72, 0.62, 0.42), Vector3(-0.25, 0, 0.22), CRATE)
+			_pallet(m, d, Vector3(0.6, 0, 0.22), 0.7, 0.42)
+			var pc := PropModels.fitted("plastic_crate_02", 0.6, "w")
+			m.model("plastic_crate_02", Vector3(0.6, 0.14, 0.22), Vector3(0, 0.05, 0), 0.6, "w", Color(0.85, 0.85, 0.85))
+			m.model("plastic_crate_02", Vector3(0.6, 0.14 + pc.y, 0.22), Vector3(0, -0.06, 0), 0.6, "w", Color(0.85, 0.85, 0.85))
 
 
 static func _pallet(m: PropMesh, d: PropMesh, pos: Vector3, w: float, dp: float) -> void:
@@ -420,12 +452,13 @@ static func _drum(m: PropMesh, d: PropMesh, pos: Vector3, c: Color, r := 0.2, h 
 	d.lathe("matte", [Vector2(r + 0.002, h * 0.42), Vector2(r + 0.002, h * 0.58)], pos, 20, 30.0, Vector3(0, 2.0, 0), false, Color(-1, 0, 0), 0.9)
 
 
+## Oil drums / plastic barrels (scans), two side by side; v 1 has a third on top.
 static func _barrels(m: PropMesh, d: PropMesh, v: int) -> void:
-	var cols := [Color(0.62, 0.14, 0.12), Color(0.14, 0.32, 0.55), Color(0.85, 0.6, 0.12)]
-	_drum(m, d, Vector3(-0.24, 0, 0.22), cols[v])
-	_drum(m, d, Vector3(0.22, 0, 0.22), cols[(v + 1) % 3])
+	var kinds := ["Barrel_01", "barrel_03", "Barrel_02"]
+	m.model(kinds[v], Vector3(-0.23, 0, 0.22), Vector3(0, 0.4 + v, 0), 0.64)
+	m.model(kinds[(v + 1) % 3], Vector3(0.22, 0, 0.22), Vector3(0, 2.1 + v, 0), 0.64)
 	if v == 1:
-		_drum(m, d, Vector3(0.0, 0.62, 0.22), cols[(v + 2) % 3])
+		m.model(kinds[(v + 2) % 3], Vector3(0.0, 0.64, 0.22), Vector3(0, 1.0, 0), 0.6)
 
 
 static func _lockers(m: PropMesh, d: PropMesh) -> void:
@@ -506,17 +539,12 @@ static func _vitrine(m: PropMesh, d: PropMesh, v: int) -> void:
 	m.col = BRASS
 	m.box("gold", Vector3(0.44, 0.03, 0.44), Vector3(0, 0.965, z), 0.006)
 	match v:
-		0:
-			m.col = Color(0.15, 0.3, 0.55)
-			m.lathe("gloss", [Vector2(0.05, 0.98), Vector2(0.09, 1.0), Vector2(0.12, 1.1), Vector2(0.08, 1.24), Vector2(0.045, 1.3),
-				Vector2(0.065, 1.36), Vector2(0.06, 1.37)], Vector3(0, 0, z), 18, 50.0)
-			d.col = Color(0.9, 0.75, 0.35)
-			d.lathe("gold", [Vector2(0.121, 1.09), Vector2(0.121, 1.12)], Vector3(0, 0, z), 18, 30.0, Vector3.ZERO, false)
-		1:
-			m.col = Color(0.88, 0.86, 0.82)
-			m.cyl("marble", 0.07, 0.08, Vector3(0, 1.02, z), 12, Vector3.ZERO, 0.05)
-			m.sphere("marble", 0.12, Vector3(0, 1.12, z), 12, 6, Color(-1, 0, 0), Vector3(1.4, 0.55, 0.9))
-			m.sphere("marble", 0.085, Vector3(0, 1.28, z + 0.01), 12, 8, Color(-1, 0, 0), Vector3(0.9, 1.15, 1.0))
+		0:  # a blue-and-white porcelain vase (scan)
+			m.model("antique_ceramic_vase_01", Vector3(0, 0.98, z), Vector3(0, 0.6, 0), 0.38)
+		1:  # a marble bust (scan) on a small dark socle
+			m.col = Color(0.12, 0.11, 0.1)
+			m.box("gloss", Vector3(0.16, 0.04, 0.16), Vector3(0, 1.0, z), 0.006)
+			m.model("marble_bust_01", Vector3(0, 1.02, z), Vector3.ZERO, 0.42, "h", Color(0.95, 0.93, 0.9), -1.0, 3000)
 		_:
 			m.col = Color(0.5, 0.06, 0.1)
 			m.box("fabric", Vector3(0.22, 0.05, 0.22), Vector3(0, 1.005, z), 0.02)
@@ -553,8 +581,9 @@ static func _stanchions(m: PropMesh, d: PropMesh) -> void:
 static func _gold_bar(m: PropMesh, pos: Vector3, rot := 0.0, scl := 1.0) -> void:
 	m.push_at(pos, Vector3(0, rot, 0), Vector3.ONE * scl)
 	m.col = Color(1.0, 0.76, 0.28)
-	m.extrude("gold", PackedVector2Array([Vector2(-0.12, 0), Vector2(0.12, 0), Vector2(0.1, 0.055), Vector2(-0.1, 0.055)]), 0.1,
-		Vector3.ZERO, Vector3.ZERO)
+	m.frustum("loot_gold", Vector2(0.24, 0.1), Vector2(0.19, 0.065), 0.055)
+	m.col = Color(0.93, 0.68, 0.24)
+	m.box("loot_gold", Vector3(0.1, 0.004, 0.035), Vector3(0, 0.056, 0))
 	m.pop()
 
 
@@ -647,6 +676,9 @@ static func _extinguisher(m: PropMesh, d: PropMesh) -> void:
 	m.box("metal", Vector3(0.06, 0.08, 0.05), Vector3(0, 0.75, 0.03), 0.01)
 	d.col = OFFWHITE
 	d.lathe("matte", [Vector2(0.0865, 0.6), Vector2(0.0865, 0.75)], Vector3(0, 0, 0.12), 16, 30.0, Vector3(0, 1.0, 0), false, Color(-1, 0, 0), 1.6)
+	# a manual call point (scan) beside it
+	var fa := PropModels.fitted("fire_alarm", 0.24, "h")
+	d.model("fire_alarm", Vector3(0.34, 1.2, fa.z / 2), Vector3.ZERO, 0.24)
 	# the red FIRE sign above
 	d.col = Color(0.8, 0.12, 0.1)
 	d.box("gloss", Vector3(0.2, 0.2, 0.01), Vector3(0, 1.3, 0.005), 0.004)
@@ -656,6 +688,10 @@ static func _extinguisher(m: PropMesh, d: PropMesh) -> void:
 
 static func _clock(m: PropMesh, d: PropMesh) -> void:
 	var y := 1.95
+	var sz := PropModels.fitted("wall_clock", 0.38, "w")
+	if sz != Vector3.ZERO:
+		m.model("wall_clock", Vector3(0, y - sz.y / 2, sz.z / 2), Vector3.ZERO, 0.38, "w")
+		return
 	m.col = Color(0.1, 0.1, 0.1)
 	m.torus("paint", 0.17, 0.025, Vector3(0, y, 0.04), 28, 8, Vector3(PI / 2, 0, 0))
 	m.col = OFFWHITE
@@ -705,6 +741,12 @@ static func _slot_machine(m: PropMesh, d: PropMesh, v: int, wall: bool) -> void:
 
 static func _pallet_stack(m: PropMesh, d: PropMesh, v: int) -> void:
 	_pallet(m, d, Vector3(0, 0, 0.22), 1.0, 0.42)
+	if v == 1:   # sacks of cement (scan), laid flat in a cross-stacked pile
+		for r in 3:
+			for k in 2:
+				m.model("cement_bag", Vector3(-0.245 + k * 0.49, 0.14 + r * PropModels.fitted("cement_bag", 0.47, "d").y, 0.22),
+					Vector3(0, PI / 2 + 0.05 * ((r + k) % 3 - 1), 0), 0.47, "d", Color(0.9, 0.9, 0.9))
+		return
 	# shrink-wrapped cartons
 	var cc := Color(0.7, 0.55, 0.36)
 	for r in (3 if v == 0 else 2):
@@ -726,6 +768,7 @@ static func _gas_cylinders(m: PropMesh, d: PropMesh) -> void:
 		d.col = BRASS
 		d.cyl("gold", 0.025, 0.1, Vector3(x, 1.35, 0.16), 8)
 		d.box("gold", Vector3(0.08, 0.02, 0.02), Vector3(x, 1.38, 0.16))
+	m.model("propane_tank", Vector3(0.66, 0, 0.2), Vector3(0, 2.4, 0), 0.5)
 	m.col = Color(0.85, 0.7, 0.15)
 	m.box("paint", Vector3(1.0, 0.05, 0.03), Vector3(0, 0.9, 0.3), 0.01)
 	for x in [-0.48, 0.48]:
@@ -797,9 +840,9 @@ static func _curio(m: PropMesh, d: PropMesh) -> void:
 			d.col = cs[(r + k) % 4]
 			var x := -0.28 + k * 0.28
 			match (r * 3 + k) % 3:
-				0: d.lathe("gloss", [Vector2(0.04, 0), Vector2(0.08, 0.1), Vector2(0.04, 0.22), Vector2(0.05, 0.26)], Vector3(x, y + 0.01, 0.22), 12, 50.0)
-				1: d.sphere("gloss", 0.08, Vector3(x, y + 0.09, 0.22), 10, 6, Color(-1, 0, 0), Vector3(1, 1, 1))
-				_: d.box("gold", Vector3(0.14, 0.2, 0.03), Vector3(x, y + 0.11, 0.18), 0.01, Vector3(-0.15, 0, 0))
+				0: d.model("brass_vase_03", Vector3(x, y + 0.01, 0.22), Vector3(0, k, 0), 0.26, "h", Color.WHITE, -1.0, 700)
+				1: d.model("carved_wooden_elephant", Vector3(x, y + 0.01, 0.22), Vector3(0, 0.5 - r * 0.4, 0), 0.2, "w", Color.WHITE, -1.0, 700)
+				_: d.model("antique_ceramic_vase_01", Vector3(x, y + 0.01, 0.22), Vector3(0, r, 0), 0.24, "h", Color.WHITE, -1.0, 700)
 	m.col = BRASS
 	m.box("gold", Vector3(0.015, 1.5, 0.02), Vector3(0, 1.08, 0.425))
 	m.col = Color(0.85, 0.95, 1.0, 0.14)
@@ -810,11 +853,14 @@ static func _curio(m: PropMesh, d: PropMesh) -> void:
 
 ## kind: "column", "plinth", "cubicle", "slots", "counter", "rack", "containers"; n = cells
 ## long (along local +X), centred on the origin; local Z is the short (2 m) side.
-static func furniture(kind: String, theme: String, n := 1) -> Dictionary:
+static func furniture(kind: String, theme: String, n := 1, v := 0) -> Dictionary:
 	var key := "f_%s_%s_%d" % [kind, theme, n]
+	if kind == "plinth":
+		v = v % 4
+		key += "_%d" % v
 	match kind:
 		"column": return _make(key, func(m, d): _f_column(m, d, theme))
-		"plinth": return _make(key, func(m, d): _f_plinth(m, d, n))
+		"plinth": return _make(key, func(m, d): _f_plinth(m, d, n, v))
 		"cubicle": return _make(key, func(m, d): _f_cubicle(m, d, theme, n))
 		"slots": return _make(key, func(m, d): _f_slots(m, d, n))
 		"counter": return _make(key, func(m, d): _f_counter(m, d, theme, n))
@@ -829,18 +875,35 @@ static func _f_column(m: PropMesh, d: PropMesh, theme: String) -> void:
 	var top := 2.3
 	match theme:
 		"docks":
-			m.col = Color(0.62, 0.62, 0.6)
-			m.box("concrete", Vector3(0.9, top, 0.9), Vector3(0, top / 2, 0), 0.03)
+			# a steel box column (painted dock-blue plate, angle-iron corners, bolted bands)
+			m.col = Color(0.24, 0.29, 0.34)
+			m.box("paint", Vector3(0.86, top, 0.86), Vector3(0, top / 2, 0), 0.01)
+			m.col = Color(0.42, 0.44, 0.46)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					m.box("brushed", Vector3(0.09, top, 0.09), Vector3(sx * 0.42, top / 2, sz * 0.42), 0.006)
+			for y in [1.05, 1.75]:
+				m.col = Color(0.3, 0.35, 0.4)
+				m.box("paint", Vector3(0.92, 0.07, 0.92), Vector3(0, y, 0), 0.008)
+				d.col = DARK_STEEL
+				for k in 4:
+					var a := k * PI / 2.0
+					for q in [-0.25, 0.0, 0.25]:
+						d.cyl("metal", 0.016, 0.02, Vector3(sin(a) * 0.465 + cos(a) * q, y, cos(a) * 0.465 - sin(a) * q), 6,
+							Vector3(PI / 2, a, 0))
+			m.col = Color(0.36, 0.36, 0.35)
+			m.box("concrete", Vector3(0.98, 0.12, 0.98), Vector3(0, 0.06, 0), 0.02)
 			m.col = Color(0.9, 0.72, 0.12)
 			m.box("paint", Vector3(0.94, 0.5, 0.94), Vector3(0, 0.25, 0), 0.02)
 			d.col = INK
 			for k in 4:
 				d.box("paint", Vector3(0.95, 0.06, 0.95), Vector3(0, 0.08 + k * 0.12, 0))
-			_crate(m, d, Vector3(0.95, 0.8, 0.9), Vector3(-0.45, 0, 0.5), PINE, 0.0)
-			_crate(m, d, Vector3(0.9, 0.7, 0.95), Vector3(0.5, 0, -0.45), PINE.darkened(0.1), 0.0)
+			_crate(m, d, Vector3(0.95, 0.8, 0.9), Vector3(-0.45, 0, 0.5), CRATE, 0.0)
+			_crate(m, d, Vector3(0.9, 0.7, 0.95), Vector3(0.5, 0, -0.45), CRATE.darkened(0.1), 0.0)
 			_pallet(m, d, Vector3(0.5, 0, 0.5), 0.95, 0.95)
 			_pallet(m, d, Vector3(-0.5, 0, -0.5), 0.95, 0.95)
-			_crate(m, d, Vector3(0.7, 0.5, 0.7), Vector3(-0.5, 0.15, -0.5), OAK, 0.1)
+			m.model("Barrel_01", Vector3(-0.7, 0.15, -0.7), Vector3(0, 0.8, 0), 0.8)
+			m.model("wooden_crate_01", Vector3(0.62, 0.15, 0.5), Vector3(0, PI / 2 + 0.05, 0), 0.7, "w")
 			m.col = Color(0.9, 0.72, 0.12)
 			for p in [Vector3(0.88, 0, 0.88), Vector3(-0.88, 0, 0.88), Vector3(0.88, 0, -0.88), Vector3(-0.88, 0, -0.88)]:
 				m.cyl("gloss", 0.07, 0.9, p + Vector3(0, 0.45, 0), 12, Vector3.ZERO, -1.0, Color(-1, 0, 0), 0.02)
@@ -894,7 +957,7 @@ static func _f_column(m: PropMesh, d: PropMesh, theme: String) -> void:
 
 
 ## Museum plinth with a glass display case and an exhibit (n = 1 cell).
-static func _f_plinth(m: PropMesh, d: PropMesh, n: int) -> void:
+static func _f_plinth(m: PropMesh, d: PropMesh, n: int, v := 0) -> void:
 	m.col = Color(0.94, 0.93, 0.9)
 	m.box("paint", Vector3(1.9, 0.9, 1.9), Vector3(0, 0.45, 0), 0.02)
 	m.col = Color(0.15, 0.15, 0.15)
@@ -903,15 +966,25 @@ static func _f_plinth(m: PropMesh, d: PropMesh, n: int) -> void:
 	m.box("gold", Vector3(1.92, 0.03, 1.92), Vector3(0, 0.905, 0), 0.008)
 	m.col = Color(0.12, 0.12, 0.13)
 	m.box("paint", Vector3(1.5, 0.06, 1.5), Vector3(0, 0.95, 0), 0.01)
-	# the exhibit: a big amphora on a stand, or a statue
-	m.col = Color(0.65, 0.35, 0.18)
-	m.lathe("gloss", [Vector2(0.08, 0.98), Vector2(0.18, 1.05), Vector2(0.3, 1.3), Vector2(0.28, 1.5), Vector2(0.14, 1.72), Vector2(0.1, 1.8),
-		Vector2(0.15, 1.86), Vector2(0.14, 1.88)], Vector3.ZERO, 24, 45.0)
-	m.col = Color(0.1, 0.08, 0.07)
-	m.lathe("gloss", [Vector2(0.302, 1.36), Vector2(0.295, 1.45)], Vector3.ZERO, 24, 30.0, Vector3.ZERO, false)
-	m.col = Color(0.65, 0.35, 0.18)
-	for s in [-1.0, 1.0]:
-		m.pipe("gloss", [Vector3(0.13 * s, 1.78, 0), Vector3(0.26 * s, 1.76, 0), Vector3(0.24 * s, 1.58, 0)], 0.018, 8)
+	# the exhibit (v): an amphora, a bronze whale, a marble bust or a carved elephant
+	match v:
+		0:
+			m.col = Color(0.65, 0.35, 0.18)
+			m.lathe("gloss", [Vector2(0.08, 0.98), Vector2(0.18, 1.05), Vector2(0.3, 1.3), Vector2(0.28, 1.5), Vector2(0.14, 1.72), Vector2(0.1, 1.8),
+				Vector2(0.15, 1.86), Vector2(0.14, 1.88)], Vector3.ZERO, 24, 45.0)
+			m.col = Color(0.1, 0.08, 0.07)
+			m.lathe("gloss", [Vector2(0.302, 1.36), Vector2(0.295, 1.45)], Vector3.ZERO, 24, 30.0, Vector3.ZERO, false)
+			m.col = Color(0.65, 0.35, 0.18)
+			for s in [-1.0, 1.0]:
+				m.pipe("gloss", [Vector3(0.13 * s, 1.78, 0), Vector3(0.26 * s, 1.76, 0), Vector3(0.24 * s, 1.58, 0)], 0.018, 8)
+		1:
+			m.model("bronze_whale_statue", Vector3(0, 0.98, 0), Vector3(0, 0.5, 0), 0.95, "max", Color(1.1, 1.0, 0.85), -1.0, 4000)
+		2:
+			m.col = Color(0.1, 0.1, 0.1)
+			m.box("gloss", Vector3(0.36, 0.08, 0.36), Vector3(0, 1.02, 0), 0.01)
+			m.model("marble_bust_01", Vector3(0, 1.06, 0), Vector3.ZERO, 0.85, "h", Color(0.95, 0.93, 0.9), -1.0, 6000)
+		_:
+			m.model("carved_wooden_elephant", Vector3(0, 0.98, 0), Vector3(0, 0.7, 0), 0.75, "h", Color.WHITE, -1.0, 3000)
 	# case: brass frame + glass, a label rail
 	m.col = BRASS
 	for sx in [-1.0, 1.0]:
@@ -988,10 +1061,7 @@ static func _f_cubicle(m: PropMesh, d: PropMesh, theme: String, n: int) -> void:
 			if k % 2 == 0:
 				_desk_lamp(d, Vector3(x + 0.7, 0.58, 0.2), -0.5)
 			else:
-				d.col = Color(0.85, 0.3, 0.2)
-				d.lathe("matte", [Vector2(0.05, 0), Vector2(0.06, 0.1)], Vector3(x + 0.7, 0.58, 0.2), 10, 30.0)
-				d.col = LEAF
-				d.sphere("leaf", 0.08, Vector3(x + 0.7, 0.73, 0.2), 8, 5)
+				d.model("potted_plant_04", Vector3(x + 0.7, 0.58, 0.2), Vector3(0, k * 1.3, 0), 0.24, "h", Color.WHITE, -1.0, 900)
 			# pinned notes on the partition
 			d.col = Color(1.0, 0.9, 0.35)
 			d.box("matte", Vector3(0.08, 0.08, 0.004), Vector3(x - 0.55, 1.1, 0.037), 0.0, Vector3(0, 0, 0.1))
