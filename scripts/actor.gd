@@ -250,10 +250,13 @@ func _move_axis(d: Vector2, nudge := true) -> bool:
 	var moved := 0.0
 	if level.sweep_clear(position, d):
 		# nothing in the way of the whole move: the same 1 px steps, without a check per step
+		# (and one write of the node's position, not one per step)
+		var pos := position
 		while moved < dist:
 			var s := minf(1.0, dist - moved)
-			position = position + step * s
+			pos = pos + step * s
 			moved += s
+		position = pos
 		return true
 	while moved < dist:
 		var s := minf(1.0, dist - moved)
