@@ -317,6 +317,9 @@ static func on_top(m: ShaderMaterial) -> ShaderMaterial:
 	var t := m.duplicate() as ShaderMaterial
 	t.shader = _top_shader
 	t.render_priority = 10
+	# first-person mittens ride a few cm under the lens, often right below a ceiling lamp (and
+	# their own fill light): a lower knee keeps them white instead of a glowing blob
+	t.set_shader_parameter("light_knee", 0.9)
 	_mats[key] = t
 	return t
 
