@@ -563,7 +563,7 @@ func _draw_contracts(es: Array) -> void:
 			_training_card(r, job, on)
 	# Heat panel
 	var hr := Rect2(32, TOP + 262, 640, BOTTOM - TOP - 262)
-	_panel(hr, "HEAT", "How much attention the crew draws  ·  applies to every contract")
+	_panel(hr, "HEAT", "How much attention the crew draws  ·  Applies to every contract")
 	var hx := hr.position.x + 18
 	var hy := hr.position.y + 66
 	draw_string(Gfx.heading(), Vector2(hx, hy + 6), str(prog.heat), HORIZONTAL_ALIGNMENT_LEFT, -1, 44,

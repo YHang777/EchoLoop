@@ -290,7 +290,7 @@ static func draw_mod_icon(ci: CanvasItem, c: Vector2, m: Dictionary, r: float, a
 
 func _draw_contract(dr: Rect2) -> void:
 	var md := _modes()
-	ui._panel(dr, "CONTRACT MODIFIERS", "Stack them on any contract for a bigger payout  ·  the crew sees them on the briefing")
+	ui._panel(dr, "CONTRACT MODIFIERS", "Stack them on any contract for a bigger payout  ·  The crew sees them on the briefing")
 	var gx := dr.position.x + 18
 	var gy := dr.position.y + 44
 	var tw := (dr.size.x - 36 - 340) / 4.0 - 8.0
@@ -406,7 +406,7 @@ func _draw_spree(dr: Rect2) -> void:
 		if last != "":
 			var paid := int(md.spree.get("paid", 0))
 			ui.draw_string(Gfx.bold(), Vector2(x, y + 10), "Last spree: %s%s" % [{"won": "Pulled off the Big Score", "busted": "Busted",
-				"cashed": "Cashed out"}.get(last, last), ("  ·  paid %s" % Progression.money(paid)) if paid > 0 else ""],
+				"cashed": "Cashed out"}.get(last, last), ("  ·  Paid %s" % Progression.money(paid)) if paid > 0 else ""],
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOOD if last == "won" else Gfx.TEXT_DIM)
 		var pr := Rect2(dr.end.x - 236, dr.end.y - 54, 218, 38)
 		_hits.append([pr, 1, 0])

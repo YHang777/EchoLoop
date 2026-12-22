@@ -171,7 +171,7 @@ func draw_intel(es: Array) -> void:
 	var prog = ui.prog
 	var lvl: int = ui.intel_level
 	var lr := Rect2(32, TOP + 8, 540, BOTTOM - TOP - 8)
-	ui._panel(lr, "INTEL", "Bought per contract from the Crew Fund  ·  used up when the contract pays out or busts")
+	ui._panel(lr, "INTEL", "Bought per contract from the Crew Fund  ·  Used up when the contract pays out or busts")
 	# contract picker
 	var on0: bool = ui.sel[ui.tab] == 0
 	var pr := Rect2(lr.position.x + 8, lr.position.y + 40, lr.size.x - 16, 62)

@@ -470,7 +470,7 @@ func _draw_tablet(t: float) -> void:
 	var hy := frame.position.y + 26
 	Ui.eyebrow(ci, Vector2(frame.position.x + 18, hy), "TABLET", Color(Gfx.GOLD, ta))
 	ci.draw_string(Gfx.font(), Vector2(frame.position.x + 24 + Ui.eyebrow_w("TABLET"), hy),
-		"%s   ·   scouted map (kept between loops)" % _level_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.55 * ta))
+		"%s   ·   Scouted map (kept between loops)" % _level_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.55 * ta))
 	var objs: Dictionary = game.objective(game.local_view())
 	if not objs.is_empty():
 		var s := "NEXT: %s" % objs["label"]
@@ -701,7 +701,7 @@ func _draw_ping_wheel(_t: float) -> void:
 		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 16), w[3], 12, Color.WHITE if on else Color(Gfx.TEXT, 0.8))
 	if game.ping_aim.length() > 4.0:
 		ci.draw_line(c, c + game.ping_aim.limit_length(100), Color(1, 1, 1, 0.6), 2.0)
-	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 130), "Let go to ping  ·  centre cancels", 11, Color(Gfx.TEXT, 0.7))
+	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 130), "Let go to ping  ·  Centre cancels", 11, Color(Gfx.TEXT, 0.7))
 
 
 ## Keypad overlay: what you've typed (as dots) on a little 3x4 pad. Digits go to the sim as
@@ -1019,7 +1019,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		Color(Gfx.GOLD, 0.85))
 	Ui.display(ci, r.position + Vector2(35, 76), "CREW LOBBY", 32, Gfx.TEXT)
 	var sub: String = "Host IP  " + game.host_ip_text() if net.is_host \
-		else "Seat %s  ·  waiting for the host to pick a job" % Gfx.SEATS[net.local_idx]
+		else "Seat %s  ·  Waiting for the host to pick a job" % Gfx.SEATS[net.local_idx]
 	ci.draw_string(Gfx.font(), Vector2(r.end.x - 36 - Gfx.text_w(Gfx.font(), sub, 12), r.position.y + 74), sub,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
@@ -1396,7 +1396,7 @@ func _draw_title(t: float) -> void:
 	else:
 		var s := "%s move  ·  %s look  ·  %s sprint  ·  %s use  ·  %s throw  ·  %s ping%s" % [
 			gs.move_hint(), gs.look_hint(), gs.hint("p1_sprint"), gs.hint("p1_use"), gs.hint("p1_throw"), gs.hint("p1_ping"),
-			"" if gs.using_pad else "  ·  gamepad supported"]
+			"" if gs.using_pad else "  ·  Gamepad supported"]
 		var sw := Gfx.text_w(Gfx.font(), s, 11)
 		if W - L - sw > kx + 20:
 			ci.draw_string(Gfx.font(), Vector2(W - L - sw, fy), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.7 * a))

@@ -312,3 +312,54 @@ look; mapping HIGH to atlas 2048 / `SOFT_LOW` / SSAO LOW keeps HIGH identical to
 - **GPU cost** at 1080p (`tests/playtest/gfx_ablate.gd`, alternating on/off, H4 / dealt
   Mastermind job): procedural surfaces ~0.4 ms, post layer ~0.2 ms, windows ~0.1-0.2 ms,
   probes ~0, PCSS soft lamp shadows ~0. Review shots: `tests/playtest/gfx_shots.gd`.
+
+## Look + density pass (High, 1080p, crew of 4 + 12 echoes)
+
+Measured on a quiet machine (no other Godot instance), base = `38a1350`'s scripts checked out in
+the same worktree and benched back to back (`bench_final_base_h` / `bench_final_after_h`;
+dealt jobs `bench_base_gen` / `bench_final_after_gen`, seed 777). GPU = 3D viewport, live first person.
+
+| scene | avg FPS before -> after | 1% low before -> after | GPU live FP before -> after |
+|---|---|---|---|
+| H1 Hold the Doors | 156.9 -> 204.8 | 105.9 -> 129.2 | 6.07 -> 4.35 ms |
+| H2 Over the Gap | 152.3 -> 197.6 | 94.3 -> 116.0 | 5.83 -> 4.26 ms |
+| H3 Eyes Everywhere | 136.5 -> 170.9 | 87.7 -> 89.7 | 5.87 -> 4.25 ms |
+| H4 The Harbour Exchange | 133.4 -> 160.2 | 93.9 -> 97.6 | 5.77 -> 4.29 ms |
+| Casing (dealt) | 158.5 -> 203.8 | 102.5 -> 121.4 | 5.87 -> 4.40 ms |
+| Pro (dealt) | 132.8 -> 152.3 | 90.9 -> 82.0 | 5.78 -> 4.37 ms |
+| Mastermind (dealt) | 123.2 -> 141.4 | 80.7 -> 83.2 | 6.48 -> 5.01 ms |
+| Legend (dealt) | 115.4 -> 134.6 | 63.0 -> 76.9 | 5.97 -> 4.08 ms |
+
+The dealt jobs now carry ~70% more set dressing (wall props) than before and are still faster.
+Single runs still vary by ~10-15% in the lows (an interleaved H4-only A/B, `bench_ab_*`, agrees on the
+direction: GPU 5.8 -> 4.3 ms, lows 102 -> 126).
+
+What changed (render only; sim, solver and determinism untouched):
+
+- **SSAO moved to Ultra** (High preset `ssao` 1 -> 0). With MSAA it costs ~1.5 ms at 1080p (normal
+  buffer + resolves); a quality-tier switch (Very Low) saved nothing. Its contact shading is replaced
+  by a **floor contact-shadow map**: one texel per map cell (1 = wall / furniture), bilinear-filtered
+  in the floor shader, darkening the floor at every wall and furniture foot (1 texture fetch).
+- **Defaults = the High preset**: the schema defaults were shadows 3 / SSAO 2 (4096 atlas, SSAO
+  Medium) while the menu said "High"; a fresh install and every bench ran that. A config that names a
+  preset now gets that preset's current values on load, so re-tuned presets reach existing players.
+- **Bicubic glow upscale** only with the High+ shadow tier (Ultra): ~0.3 ms.
+- **Procedural shader LOD**: marble veins, carpet fibres and wood fine grain are skipped (not just
+  faded) once a pixel covers more than ~3-5 cm; a few fbm calls became single noise octaves.
+- **Ceiling lamps**: spot range 8 -> 7 m (light-culling cost), energy 8 -> 9.
+- **Wall props cast no shadows** (own batch): every shadowed lamp and moving flashlight re-drew them.
+- **Briefing overview**: no shadow maps while looking down at the whole map.
+
+Not reached: the >= 120 fps 1% low on every tier. What is left on the slow frames is CPU, not GPU
+(GPU is 4-5 ms everywhere): `perf_gen.gd gen=3` shows lows of ~92 live, ~110 with the sim paused and
+~175 with the sim paused and `game._process` off. The 60 Hz `game.sim_tick` (1.2-1.4 ms, up to
+2-3 ms) lands on every 3rd frame at 180 fps; `heist.update` is ~1 ms/frame. "physics" in the bench
+is that sim tick (the per-second max): there are no Godot physics bodies in a heist. Next levers:
+the sim (deterministic, needs care) and spreading `heist.update` / HUD work.
+
+### Brightness (render only)
+
+Ambient 0.42 -> 0.72, exposure 1.15 -> 1.3, ceiling albedo x1.5, depth fog fades to blue-grey
+haze instead of black, grade contrast 1.06-1.08 -> 1.02-1.04, casino walls / floor / ceiling lifted.
+Alarm / police still drop the lamps and add the red / blue beacons. Review shots:
+`gfx_shots.gd only=themes` (one dealt job per building theme).
