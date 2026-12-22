@@ -650,11 +650,7 @@ func _build_warmup() -> void:
 	_add(Cute.torus(0.045, 0.075), Cute.pbr(Color(0.75, 0.77, 0.8), 0.25, 1.0), _warm, Vector3(0.3, 0, 0))
 	_add(Cute.torus(0.36, 0.42), _glow(col, 2.5), _warm, Vector3(-0.3, 0, 0))
 	_add(Cute.cyl(0.0, 0.4, 0.22), _glow(col, 3.0), _warm, Vector3(0, 0.3, 0))
-	var fx = game.prog.get("gear_fx") if game != null and game.get("prog") != null else null
-	if fx != null and fx.get("_mat") != null:
-		var q := QuadMesh.new()
-		q.size = Vector2(0.4, 0.4)
-		_add(q, fx.get("_mat"), _warm, Vector3(0, -0.3, 0))
+	GadgetModels.warm(_warm)          # every gadget model and effect material (burst, ring, holo, arc, cable, smoke)
 	for m in _warm.find_children("*", "GeometryInstance3D", true, false):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_warm.scale = Vector3.ONE * 0.02

@@ -1,11 +1,15 @@
 # Gadgets and guard archetypes
 
 Code: `scripts/gadgets.gd` (roster, sim effects), `scripts/gear.gd` (kit slots, charges,
-input bits), `scripts/gadgets3d.gd` (3D/minimap FX), `scripts/gadget_icons.gd`,
-`scripts/gadget_sfx.gd`, `scripts/guards/guard_types.gd` (archetype sim + prediction),
-`scripts/guards/guard_models.gd` (figures, animation, barks).
+input bits), `scripts/gadget_models.gd` (3D models + shared FX materials),
+`scripts/gadgets3d.gd` (3D/minimap FX, mitten pops, aim preview), `scripts/gear_fx.gd`
+(smoke, wedges), `scripts/gadget_icons.gd`, `scripts/gear_hud.gd` (kit chips), sounds in
+`scripts/sfx.gd` (docs/AUDIO.md), `scripts/guards/guard_types.gd` (archetype sim +
+prediction), `scripts/guards/guard_models.gd` (figures, animation, barks).
 Tests: `tests/gadgets_test.gd`, the gadget section of `tests/exploit_test.gd`.
-Screens: `tests/shots_gadgets.gd` (GPU) -> `shots/gad_*.png`.
+Screens: `tests/shots_gadgets.gd` (GPU) -> `shots/gad_*.png`; the look review
+`tests/shots_gadget_look.gd` -> `shots/gadget_after_*.png` (deployed / held first and third
+person / mid-effect / icons, museum bank casino docks). Bench: `tests/bench_gadgets.gd`.
 
 ## Kit
 
@@ -40,6 +44,43 @@ Screens: `tests/shots_gadgets.gd` (GPU) -> `shots/gad_*.png`.
 | Magnet Glove | pulls a light item to you | no gold | gold too |
 | Signal Jammer | radios hiss: no chief calls, no radio | short reach | longer, wider |
 | Sticky Goo | first guard into it is stuck 5 s | single use per splat | 8 s |
+
+## Look and effects (presentation only)
+
+Nothing below writes sim state: `world_hash` is unchanged (gadgets_test / sim_hash_test).
+
+- **Design language** (`GadgetModels`): rounded toy housings in charcoal-slate gloss plastic,
+  a crew-gold trim on each (rings, bezels, screws), rubber grips, and one per-gadget
+  `ACCENT` colour for the glow parts, its effects, its icon detail and its HUD sweep. Built
+  from PropMesh slots (gloss, gold, matte, brushed, glass, glow), one cached ArrayMesh per
+  gadget, 230-2350 triangles (budget 3k).
+- **Hold to aim**: the thrown / aimed gadgets (`GadgetModels.AIMED`: smoke, decoy, EMP, dart,
+  grapple, sticky cam, magnet) aim while their key is held and go on release; the rest go on
+  press. Only the tick the slot bit is sent changes. The preview uses the very functions the
+  use calls (`Gadgets._land`, `_dart_target`, `_grapple_to`, `_magnet_target`) and its
+  constants (`SMOKE_R`, `DECOY_R`, `EMP_R`, `CAM_R`...): marching dots along the throw arc
+  (`gadgets3d.arc_point`, which the deployed model also flies), a dashed ring of the exact
+  effect radius, a target ring (red when there is nothing to grapple / pull).
+- **Mittens**: on every use (live or echo; `Progression.use_gadgets -> gadgets3d.on_use`) the
+  gadget pops into the user's mitten with a squash-and-stretch and a sparkle, then holsters;
+  first person (game.gd `_update_held_view`) shows it in the right mitten, winding back with
+  orbiting sparkles while an aimed throw charges. An empty slot: a dim model, a fizzle and a
+  dud click; the HUD chip shakes.
+- **Effects** (shared materials, per-instance looks via instance uniforms): `burst` (GPU
+  billboard sparks / sparkles / motes / pull-in), `ring` (floor rings, shockwaves, sound
+  rings, range circles; thin ones on an annulus band), `holo` (scanline / fresnel domes and
+  beams; one side only), `arc` (electric arcs, field lines, dart streaks), `cable` (the
+  sagging, humming grapple rope), `smoke` (billowing lit-edge puffs, soft against the floor).
+  Activation bursts, in-use loops and an expiry fizzle per gadget (see the header of
+  gadgets3d.gd).
+- **HUD** (`gear_hud.gd`): an icon tile per slot with charge pips, the key as a badge, an
+  accent sweep while its effect runs, a charge ring while aiming, a flash on use, the gold
+  ready pulse + hint when it would do something here, grey when empty.
+- **Performance**: every model and FX material is drawn once behind the briefing card
+  (`GadgetModels.warm`, Heist3D's shader warm-up), particle meshes come in a few prebuilt
+  sizes; Particle density Low / Medium draws 35% / 65% of the particles. Worst case (16 users
+  at once, `tests/bench_gadgets.gd`, GTX 1660 Ti Max-Q): +0.42-0.45 ms GPU on average at High,
+  +0.28 ms at Low; the first frame with all of them is as slow as rebuilding them (no compile).
 
 Prices, ranks and Workshop levels live in `Gadgets.DEFS`; the shop builds its catalog from it
 (gadget + `<id>_mk2` upgrade each).
