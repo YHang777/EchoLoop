@@ -25,7 +25,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if Gfx.busy_frame() and not _skipped:
+		_skipped = true         # frame pacing: a sim tick's frame (Gfx.busy_frame); never twice in a row
+		return
+	_skipped = false
 	queue_redraw()
+
+
+var _skipped := false
 
 
 func _g():

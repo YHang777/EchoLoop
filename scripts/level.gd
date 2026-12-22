@@ -4,6 +4,8 @@ extends Node2D
 ## with no randomness, so a replayed ghost behaves the same as when it was recorded.
 
 const TILE := 32
+## Optional per-section sim timings (usec totals) for tests/playtest/perf_sim.gd; empty in the game.
+static var PROF := {}
 
 enum { FLOOR, WALL, CHASM }
 
@@ -93,6 +95,17 @@ const SUS_DECAY := 1.0 / 50.0
 const NOISE_RANGE := 1.5 * 32.0   # 3 m: guards hear anyone sprinting this close (with no wall between)
 var _door_at := {}
 var _lock_at := {}
+## Per-cell blocking flags (index y * w + x), built once the map is final (end of
+## load_level): the hot collision / line-of-sight checks read these instead of the nested
+## grid and three Dictionaries. Doors' and locks' open state is still read live. The grid,
+## _solid, _door_at and _lock_at never change after load_level (call _build_blocks if a
+## tool ever does). Empty = not built: the checks fall back to the Dictionaries.
+var _bk := PackedByteArray()
+const BK_NOTFLOOR := 1        # wall or chasm (people can't stand here)
+const BK_WALL := 2
+const BK_SOLID := 4
+const BK_DOOR := 8
+const BK_LOCK := 16
 var gear: Gear = null         # progression hook: the crew's loadout in the sim (null = no gear)
 var dev: Devices              # mirrors, palm scanners, keycards, tape loops, breakers, relays, radios (docs/DEVICES.md)
 
@@ -204,7 +217,31 @@ func load_level(d: Dictionary) -> void:
 	dev.finish()              # seeded fuse patterns, the guards' keycards
 	if gear:
 		gear.apply_heat(self)   # progression hook: Heat modifiers
+	_build_blocks()
 	reset()
+
+
+func _build_blocks() -> void:
+	var bk := PackedByteArray()
+	bk.resize(w * h)
+	for y in h:
+		var row: Array = grid[y]
+		for x in w:
+			var c := Vector2i(x, y)
+			var t: int = row[x]
+			var b := 0
+			if t != FLOOR:
+				b |= BK_NOTFLOOR
+			if t == WALL:
+				b |= BK_WALL
+			if _solid.has(c):
+				b |= BK_SOLID
+			if _door_at.has(c):
+				b |= BK_DOOR
+			if _lock_at.has(c):
+				b |= BK_LOCK
+			bk[y * w + x] = b
+	_bk = bk
 
 
 ## Maps without '2'/'3'/'4' get those spawns on a free floor tile ('.') next to
@@ -528,6 +565,15 @@ func tile_at(c: Vector2i) -> int:
 
 
 func _closed(c: Vector2i) -> bool:
+	if not _bk.is_empty() and c.x >= 0 and c.y >= 0 and c.x < w and c.y < h:
+		var b := _bk[c.y * w + c.x]
+		if b & BK_SOLID:
+			return true
+		if b & BK_DOOR and not _door_at[c]["open"]:
+			return true
+		if b & BK_LOCK and not _lock_at[c]["open"]:
+			return true
+		return false
 	if _solid.has(c):
 		return true
 	if _door_at.has(c) and not _door_at[c]["open"]:
@@ -538,11 +584,132 @@ func _closed(c: Vector2i) -> bool:
 
 
 func blocks_item(c: Vector2i) -> bool:
+	if not _bk.is_empty():
+		if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
+			return true
+		var b := _bk[c.y * w + c.x]
+		if b & (BK_WALL | BK_SOLID):
+			return true
+		if b & BK_DOOR and not _door_at[c]["open"]:
+			return true
+		return b & BK_LOCK != 0 and not _lock_at[c]["open"]
 	return tile_at(c) == WALL or _closed(c)
 
 
 func blocks_sight(c: Vector2i) -> bool:
+	if not _bk.is_empty():
+		return _sight_bk(c)
 	return tile_at(c) == WALL or (_closed(c) and not _solid.has(c)) or _crate_cells.has(c)
+
+
+## blocks_sight on the flag grid (built): a wall, a shut door or lock that isn't a solid
+## prop, or a crate over the cell.
+func _sight_bk(c: Vector2i) -> bool:
+	if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
+		return true
+	var b := _bk[c.y * w + c.x]
+	if b & BK_WALL:
+		return true
+	if not (b & BK_SOLID):
+		if b & BK_DOOR and not _door_at[c]["open"]:
+			return true
+		if b & BK_LOCK and not _lock_at[c]["open"]:
+			return true
+	return not _crate_cells.is_empty() and _crate_cells.has(c)
+
+
+## Actor._move_axis: true if a body's box can sweep from p to p + d without touching
+## anything, so every 1 px step of that move is free too. The cells checked cover every
+## step's box: on an axis the move doesn't change, exactly the cells blocks_actor checks
+## for the box at p (a body sliding along a wall still counts as free); along the move,
+## those plus the cells up to 0.05 px past the far end (float rounding of the steps).
+func sweep_clear(p: Vector2, d: Vector2) -> bool:
+	if _bk.is_empty():
+		return false
+	var r := Rect2(p - Vector2(Actor.HALF, Actor.HALF), Vector2(Actor.HALF * 2, Actor.HALF * 2))
+	var x0 := floori(r.position.x / TILE)
+	var x1 := floori((r.end.x - 0.01) / TILE)
+	var y0 := floori(r.position.y / TILE)
+	var y1 := floori((r.end.y - 0.01) / TILE)
+	var q := p + d
+	if d.x != 0.0:
+		x0 = mini(x0, floori((minf(p.x, q.x) - Actor.HALF - 0.05) / TILE))
+		x1 = maxi(x1, floori((maxf(p.x, q.x) + Actor.HALF + 0.05) / TILE))
+	if d.y != 0.0:
+		y0 = mini(y0, floori((minf(p.y, q.y) - Actor.HALF - 0.05) / TILE))
+		y1 = maxi(y1, floori((maxf(p.y, q.y) + Actor.HALF + 0.05) / TILE))
+	if x0 < 0 or y0 < 0 or x1 >= w or y1 >= h:
+		return false
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var b := _bk[y * w + x]
+			if b & (BK_NOTFLOOR | BK_SOLID):
+				return false
+			if b & BK_DOOR and not _door_at[Vector2i(x, y)]["open"]:
+				return false
+			if b & BK_LOCK and not _lock_at[Vector2i(x, y)]["open"]:
+				return false
+	return true
+
+
+## Actor._nudge: true if no sideways slide can free a body stuck moving along `step` (an
+## axis): every candidate box (offset 1..NUDGE px along `perp`, then one step on) is
+## blocked. Exact and conservative: each column of cells along `perp` that any candidate
+## box could touch has a blocking cell in the rows they all cover, so every candidate
+## touches one. False = don't know (check the candidates one by one).
+func nudge_hopeless(p: Vector2, step: Vector2, perp: Vector2) -> bool:
+	if _bk.is_empty() or (perp.x != 0.0 and perp.y != 0.0):
+		return false
+	var lo := (p + step) - Vector2(Actor.HALF, Actor.HALF)     # the candidates' extent along the move
+	var hi := lo + Vector2(Actor.HALF * 2, Actor.HALF * 2)
+	var reach := Actor.NUDGE + Actor.HALF + 0.1
+	var along_x := perp.x == 0.0
+	var m0 := floori((lo.x if along_x else lo.y) / TILE)
+	var m1 := floori(((hi.x if along_x else hi.y) - 0.01) / TILE)
+	var pc: float = p.y if along_x else p.x
+	var k0 := floori((pc - reach) / TILE)
+	var k1 := floori((pc + reach) / TILE)
+	for k in range(k0, k1 + 1):
+		var col := false
+		for m in range(m0, m1 + 1):
+			var x := m if along_x else k
+			var y := k if along_x else m
+			if x < 0 or y < 0 or x >= w or y >= h:
+				col = true
+				break
+			var b := _bk[y * w + x]
+			if b & (BK_NOTFLOOR | BK_SOLID) or (b & BK_DOOR and not _door_at[Vector2i(x, y)]["open"]) \
+					or (b & BK_LOCK and not _lock_at[Vector2i(x, y)]["open"]):
+				col = true
+				break
+		if not col:
+			return false
+	return true
+
+
+## blocks_actor(Actor.rect_at(p)): a body's box centred on p, the same float math, without
+## building the Rect2.
+func blocks_box(p: Vector2) -> bool:
+	var lo := p - Vector2(Actor.HALF, Actor.HALF)
+	if _bk.is_empty():
+		return blocks_actor(Rect2(lo, Vector2(Actor.HALF * 2, Actor.HALF * 2)))
+	var hi := lo + Vector2(Actor.HALF * 2, Actor.HALF * 2)
+	var x0 := floori(lo.x / TILE)
+	var x1 := floori((hi.x - 0.01) / TILE)
+	var y0 := floori(lo.y / TILE)
+	var y1 := floori((hi.y - 0.01) / TILE)
+	if x0 < 0 or y0 < 0 or x1 >= w or y1 >= h:
+		return true
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var b := _bk[y * w + x]
+			if b & (BK_NOTFLOOR | BK_SOLID):
+				return true
+			if b & BK_DOOR and not _door_at[Vector2i(x, y)]["open"]:
+				return true
+			if b & BK_LOCK and not _lock_at[Vector2i(x, y)]["open"]:
+				return true
+	return false
 
 
 func blocks_actor(r: Rect2) -> bool:
@@ -550,6 +717,19 @@ func blocks_actor(r: Rect2) -> bool:
 	var x1 := floori((r.end.x - 0.01) / TILE)
 	var y0 := floori(r.position.y / TILE)
 	var y1 := floori((r.end.y - 0.01) / TILE)
+	if not _bk.is_empty():
+		if x0 < 0 or y0 < 0 or x1 >= w or y1 >= h:
+			return true          # (off the map is wall)
+		for y in range(y0, y1 + 1):
+			for x in range(x0, x1 + 1):
+				var b := _bk[y * w + x]
+				if b & (BK_NOTFLOOR | BK_SOLID):
+					return true
+				if b & BK_DOOR and not _door_at[Vector2i(x, y)]["open"]:
+					return true
+				if b & BK_LOCK and not _lock_at[Vector2i(x, y)]["open"]:
+					return true
+		return false
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			var c := Vector2i(x, y)
@@ -1155,6 +1335,8 @@ func _update_world(actors: Array) -> void:
 ## Nothing rests inside a wall or a shut door: an item or crate left in a doorway that just
 ## closed (or knocked into a wall) slides out to the nearest open neighbouring tile. Pure
 ## function of positions and the grid, with a fixed neighbour order: deterministic.
+
+
 func _settle_props() -> void:
 	for it in items:
 		if not it["gone"] and it["carrier"] == null and blocks_item(cell_of(it["pos"])) and not dev.belts.has(cell_of(it["pos"])):
@@ -1698,10 +1880,16 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 ## watched fills it ("?"), and when it's full you're caught ("!").
 func _detect(actors: Array) -> Dictionary:
 	actors = actors.filter(func(a): return a.climb == 0 and not crawl.has(a.cell()))
-	for a in actors:
-		for lz in lasers:
-			if lz["active"] and a.overlaps_cell(lz["cell"]):
-				return {"actor": a, "by": "a laser"}
+	if not lasers.is_empty():
+		for a in actors:
+			var ac: Vector2i = a.cell()
+			for lz in lasers:
+				var lc: Vector2i = lz["cell"]
+				# a body's box (0.7 m) only reaches the cells next to its own
+				if absi(lc.x - ac.x) > 1 or absi(lc.y - ac.y) > 1:
+					continue
+				if lz["active"] and a.overlaps_cell(lc):
+					return {"actor": a, "by": "a laser"}
 	var watchers: Array = []
 	for g in guards:
 		watchers.append([g, g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], GuardTypes.label(g),
@@ -1715,7 +1903,14 @@ func _detect(actors: Array) -> Dictionary:
 		var nose: bool = guard and GuardTypes.type_of(d) == "hound"
 		var talker = _actors[d["talk_by"]] if guard and d["state"] == G_TALK and d["talk_by"] < _actors.size() else null
 		if w[6]:
+			# nobody beyond the eyes' reach can be seen (a drone looks `ahead` of itself): skip
+			# those without the (pure) checks below, which could only answer no
+			var eye: Vector2 = w[1]
+			var reach: float = float(w[4]) + (absf(float(d["ahead"])) if guard and GuardTypes.type_of(d) == "drone" else 0.0)
+			var reach2 := (reach + 2.0) * (reach + 2.0)
 			for a in actors:
+				if a.position.distance_squared_to(eye) > reach2:
+					continue
 				if a == talker or (gear and gear.hidden(self, a, nose)):   # progression hook: box, veil
 					continue
 				if (GuardTypes.sees(self, d, w[1], w[2], a.position) if guard else _sees(w[1], w[2], w[3], w[4], a.position)):
@@ -1724,6 +1919,8 @@ func _detect(actors: Array) -> Dictionary:
 			if seen == null and guard and d["state"] != G_TALK and GuardTypes.can_hear(self, d):
 				# running footsteps carry (a chatting guard doesn't notice): a guard turns on anyone sprinting nearby
 				for a in actors:
+					if not a.sprinting or a.position.distance_squared_to(eye) > (NOISE_RANGE + 2.0) * (NOISE_RANGE + 2.0):
+						continue     # (gear.noise_range only ever shortens the range)
 					if a != talker and a.sprinting and a.position.distance_to(w[1]) < (gear.noise_range(a, NOISE_RANGE) if gear else NOISE_RANGE) and _clear_line(w[1], a.position):   # progression hook: Soft Step
 						seen = a
 						break
@@ -1768,8 +1965,20 @@ func _sees(eye: Vector2, facing: float, fov: float, rng: float, p: Vector2) -> b
 
 func _clear_line(a: Vector2, b: Vector2) -> bool:
 	var steps := int(a.distance_to(b) / 4.0)
+	if _bk.is_empty():
+		for i in range(1, steps):
+			if blocks_sight(cell_of(a.lerp(b, float(i) / steps))):
+				return false
+		return true
+	# the same 4 px samples; a sample in the cell just checked is skipped (same answer)
+	var last := Vector2i(-1000000, -1000000)
 	for i in range(1, steps):
-		if blocks_sight(cell_of(a.lerp(b, float(i) / steps))):
+		var p := a.lerp(b, float(i) / steps)
+		var c := Vector2i(floori(p.x / TILE), floori(p.y / TILE))
+		if c == last:
+			continue
+		last = c
+		if _sight_bk(c):
 			return false
 	return true
 

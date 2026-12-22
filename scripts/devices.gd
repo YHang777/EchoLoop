@@ -708,7 +708,7 @@ func _trace_beams(actors: Array) -> void:
 			var m = _mirror_at(c)
 			if m != null:
 				cells.append(c)
-				var key := "%d,%d,%d,%d" % [c.x, c.y, d.x, d.y]
+				var key := Vector4i(c.x, c.y, d.x, d.y)
 				if seen.has(key):
 					stop = "loop"
 					break

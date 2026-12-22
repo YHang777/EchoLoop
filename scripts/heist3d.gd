@@ -2085,6 +2085,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 	_t += delta
 	_ceiling_root.visible = ceiling_visible
 	var frac := Engine.get_physics_interpolation_fraction()
+	_busy = Gfx.busy_frame() and not _was_busy     # (never two frames in a row)
+	_was_busy = _busy
+	if not _busy:
+		_calm_n += 1
 
 	for d in _doors:
 		var open := false
@@ -2376,13 +2380,15 @@ func _gather_frustums() -> void:
 ## is animated every 2nd / 3rd frame (still >= 60 Hz at 180 fps; it catches up on the time
 ## it skipped, so the motion is the same). Staggered by `salt` so they don't all land on one frame.
 func _anim_due(pos: Vector3, salt: int) -> bool:
+	if _busy:
+		return false     # a sim tick's frame (Gfx.busy_frame): everyone catches up on the next one
 	if _cam_pos.is_empty():
 		return true
 	var d := 1e9
 	for cp: Vector3 in _cam_pos:
 		d = minf(d, cp.distance_squared_to(pos))
 	var every := 1 if d < 14.0 * 14.0 else (2 if d < 26.0 * 26.0 else 3)
-	return every == 1 or (Engine.get_process_frames() + salt) % every == 0
+	return every == 1 or (_calm_n + salt) % every == 0
 
 
 ## True when a sphere (world position, radius in m) may be seen by any active camera.
@@ -2523,7 +2529,15 @@ func _update_tags(tagged: Array, in_view: bool) -> void:
 		lead["tag_on"] = k > 0.02
 
 
+const FAN_PER_FRAME := 3
+var _busy := false            # this frame ran a sim tick (Gfx.busy_frame): optional work waits a frame
+var _was_busy := false
+var _calm_n := 0              # frames that weren't busy: the animation stagger counts these
+
+
 func _update_fans() -> void:
+	if _busy and _fan_tick >= 0:
+		return       # the cones rebuild for the new tick on the next frame (5 ms later at 180 Hz)
 	# Each cone is rebuilt at most once per sim tick, and only while a camera can see it
 	# (the big dealt maps have up to ~10 cones, mostly off-screen in first person: they
 	# used to cost 1.5-2.5 ms on every sim tick). Off-screen cones are left out of the
@@ -2540,6 +2554,7 @@ func _update_fans() -> void:
 		if level.cams[ci]["on"]:
 			keys.append(-1 - ci)
 	var shown: Array = []
+	var built := 0
 	for k: int in keys:
 		var cone := _cone_params(k)
 		var eye: Vector2 = cone[0]
@@ -2548,7 +2563,13 @@ func _update_fans() -> void:
 		shown.append(k)
 		var e: Array = _fan_cache.get(k, [])
 		if e.is_empty() or e[0] != _fan_tick or e[1] != _fan_epoch:
+			# frame pacing: at most FAN_PER_FRAME cones that are already on screen are
+			# rebuilt per frame (the rest show the previous tick's shape for a frame or two);
+			# one that just came into view is always built
+			if not e.is_empty() and built >= FAN_PER_FRAME and Engine.get_frames_per_second() >= 100.0:
+				continue
 			_fan_cache[k] = [_fan_tick, _fan_epoch, _cone_verts(cone)]
+			built += 1
 			changed = true
 	if not changed and shown == _fan_shown:
 		return

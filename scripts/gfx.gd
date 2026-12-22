@@ -9,6 +9,17 @@ const PANEL_EDGE := Color(1, 1, 1, 0.09)
 const TEXT := Color(0.93, 0.94, 0.95)
 const TEXT_DIM := Color(0.62, 0.65, 0.7)
 const GOLD := Color(0.96, 0.74, 0.32)      # accent: amber
+## Frame pacing (render only): the process frame that ran the last sim tick. At high frame
+## rates the 60 Hz tick lands on every 2nd-3rd frame; optional visual work (HUD redraws,
+## body animation, vision-cone rebuilds, the tablet) skips that frame and runs on the next,
+## so the tick's frame isn't also the busiest one. Never below 100 fps (every frame ticks).
+static var sim_frame := -1
+
+
+static func busy_frame() -> bool:
+	return sim_frame == Engine.get_process_frames() and Engine.get_frames_per_second() >= 100.0
+
+
 # Team / danger / good colours are variables: the colour-blind palette (settings.gd)
 # swaps them on this PC only. Render-only: the simulation never reads them.
 static var DANGER := Color(0.94, 0.3, 0.3)

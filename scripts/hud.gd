@@ -21,6 +21,8 @@ var ci: CanvasItem = self    # the layer currently being drawn
 var _slow: Control
 var _fast: Control
 var _slow_t := 0.0
+var _slow2: Control           # the second half of the slow layer (timeline, feed, cards), recorded a frame later
+var _slow2_due := false
 var _view_sig := ""
 var _title_since := -1.0
 var _last_title_draw := -10.0
@@ -63,7 +65,7 @@ func _ready() -> void:
 	_blur.material = sm
 	_blur.visible = false
 	add_child(_blur)
-	for i in 2:
+	for i in 3:
 		var c := Control.new()
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -71,6 +73,9 @@ func _ready() -> void:
 		if i == 0:
 			_slow = c
 			c.draw.connect(func(): _layer(c, _draw_slow))
+		elif i == 1:
+			_slow2 = c
+			c.draw.connect(func(): _layer(c, _draw_slow2))
 		else:
 			_fast = c
 			c.draw.connect(func(): _layer(c, _draw_fast))
@@ -101,14 +106,32 @@ func _process(delta: float) -> void:
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
 	var k: float = GameSettings.inst().hud_scale() if st == "PLAYING" and game.get("pause_open") != true else 1.0
 	if _slow.scale.x != k or _slow.pivot_offset != Vector2(W, H) / 2.0:
-		for c: Control in [_slow, _fast]:
+		for c: Control in [_slow, _slow2, _fast]:
 			c.pivot_offset = Vector2(W, H) / 2.0
 			c.scale = Vector2(k, k)
+	# frame pacing: the slow layer is recorded in two halves on different frames, neither on
+	# a sim tick's frame (Gfx.busy_frame), so no one frame pays for all of it (1-4 ms)
 	_slow_t -= delta
-	if _slow_t <= 0.0 or animating:
+	var calm := not Gfx.busy_frame()
+	if animating:
+		_slow.queue_redraw()
+		_slow2.queue_redraw()
+		_slow2_due = false
+	elif _slow2_due and calm:
+		_slow2_due = false
+		_slow2.queue_redraw()
+	elif _slow_t <= 0.0 and calm:
 		_slow_t = 1.0 / SLOW_HZ
 		_slow.queue_redraw()
-	_fast.queue_redraw()
+		_slow2_due = true
+	if not Gfx.busy_frame() or _fast_skipped:
+		_fast.queue_redraw()
+		_fast_skipped = false
+	else:
+		_fast_skipped = true    # frame pacing: a sim tick's frame (Gfx.busy_frame); never twice in a row
+
+
+var _fast_skipped := false
 
 
 ## Blur behind modals: glides in / out over ~200 ms, off entirely when no modal is up.
@@ -152,6 +175,13 @@ func _draw_slow(t: float) -> void:
 				_draw_view_overlay_slow(v, t)
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
+
+
+## The slow layer's second half (drawn over the first): timeline, feed, vote, state cards.
+func _draw_slow2(t: float) -> void:
+	var st: String = game.state_name()
+	if st == "TITLE" or st == "LOBBY":
+		return
 	_draw_timeline(t)
 	if st != "BRIEFING" and game.get("tablet_up") != true:
 		_draw_feed(t)     # (hidden under the planning tablet)
