@@ -64,9 +64,14 @@ static func bold() -> Font:
 	return _bold
 
 
+## Body text. Its line box is opened up (+3 px) so wrapped text reads at ~1.45x the size.
 static func font() -> Font:
 	if _regular == null:
-		_regular = _sys(["Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 400)
+		var v := FontVariation.new()
+		v.base_font = _sys(["Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 400)
+		v.spacing_top = 1
+		v.spacing_bottom = 2
+		_regular = v
 	return _regular
 
 
@@ -93,7 +98,7 @@ static func caps() -> Font:
 	if _caps == null:
 		var v := FontVariation.new()
 		v.base_font = bold()
-		v.spacing_glyph = 1
+		v.spacing_glyph = 2     # tracked: small capitals need air between letters
 		_caps = v
 	return _caps
 

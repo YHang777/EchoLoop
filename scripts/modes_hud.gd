@@ -23,7 +23,7 @@ static func draw_top(ci: CanvasItem, g, t: float) -> void:
 	var m: int = g.modes.mode()
 	var info: Dictionary = Modes.MODE_INFO[m]
 	var x := 22.0
-	var y := 62.0
+	var y := 80.0
 	var label := String(info["name"])
 	if m == Modes.SPREE:
 		label += "  ·  JOB %d / %d" % [Modes.stage_of(g.modes.code) + 1, Modes.SPREE_LEN]
@@ -56,11 +56,11 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	var m := md.mode()
 	# a plain contract with nothing on it: only the mastery challenges (no empty mode header)
 	var plain: bool = m == Modes.STANDARD and ml.is_empty() and bl.is_empty() and not (bits & Modes.M_SPEED)
-	var h := 136.0 + ml.size() * 50.0 + (bl.size() * 18.0 + 22.0 if not bl.is_empty() else 0.0) + 74.0
+	var h := 136.0 + ml.size() * 54.0 + (bl.size() * 20.0 + 22.0 if not bl.is_empty() else 0.0) + 86.0
 	if plain:
-		h = 98.0
+		h = 116.0
 	var W: float = Hud.W
-	var r := Rect2(W - 24 - 330 + (1.0 - e) * 30.0, 84, 330, h)
+	var r := Rect2(W - 24 - 360 + (1.0 - e) * 30.0, 72, 360, h)
 	var acc: Color = Modes.MODE_INFO[m]["col"]
 	Ui.panel(ci, r, 1, e, acc)
 	var x := r.position.x + 24
@@ -86,16 +86,16 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 		for mm in ml:
 			BoardUi.draw_mod_icon(ci, Vector2(x + 10, y + 10), mm, 10.0)
 			ci.draw_string(Gfx.bold(), Vector2(x + 28, y + 8), String(mm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, e))
-			ci.draw_multiline_string(Gfx.font(), Vector2(x + 28, y + 23), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 10,
+			ci.draw_multiline_string(Gfx.font(), Vector2(x + 28, y + 23), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 11,
 				2, Color(Gfx.TEXT_DIM, e))
-			y += 50
+			y += 54
 	if not bl.is_empty():
 		Ui.eyebrow(ci, Vector2(x, y + 6), "ON YOUR SIDE", Color(Gfx.GOOD, 0.85 * e))
 		y += 10
 		for b in bl:
-			y += 18
+			y += 20
 			ci.draw_string(Gfx.font(), Vector2(x, y), "%s: %s" % [String(b["name"]).replace("Hire: ", ""), b["desc"]],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.TEXT, e))
+				HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, 12, Color(Gfx.TEXT, e))
 		y += 4
 	# mastery
 	y += 12
@@ -103,8 +103,9 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	_draw_mastery(ci, g, md, x, y, r, e)
 	if m in [Modes.DAILY, Modes.WEEKLY]:
 		var best := md.best_for(m)
-		ci.draw_string(Gfx.font(), Vector2(x, r.end.y - 12), ("Your best: %d" % int(best["score"])) if not best.is_empty() else "First clear pays a bonus.",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(acc, e))
+		var bs := ("Your best: %d" % int(best["score"])) if not best.is_empty() else "First clear pays a bonus"
+		ci.draw_string(Gfx.bold(), Vector2(r.end.x - 24 - Gfx.text_w(Gfx.bold(), bs, 12), r.position.y + 30), bs,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(acc, e))
 
 
 static func _draw_mastery(ci: CanvasItem, g, md, x: float, y: float, r: Rect2, e: float) -> void:
@@ -112,16 +113,17 @@ static func _draw_mastery(ci: CanvasItem, g, md, x: float, y: float, r: Rect2, e
 	Ui.eyebrow(ci, Vector2(x, y), "MASTERY  ·  THIS JOB", Color(Gfx.TEXT_DIM, e))
 	var have := int(md.mastery.get(str(g.level_index), 0))
 	y += 8
+	y += 2
 	for c in Modes.CHALLENGES:
-		y += 17
+		y += 20
 		var done := have & int(c["bit"]) != 0
 		if done:
 			Ui.check(ci, Vector2(x + 5, y - 4), 4.0, Gfx.GOOD, 1.8)
 		else:
 			ci.draw_arc(Vector2(x + 5, y - 4), 4.5, 0, TAU, 12, Color(Gfx.TEXT_DIM, 0.6 * e), 1.2)
-		ci.draw_string(Gfx.bold(), Vector2(x + 16, y), String(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		ci.draw_string(Gfx.bold(), Vector2(x + 16, y), String(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Color(Gfx.GOOD if done else Gfx.TEXT, e))
-		ci.draw_string(Gfx.font(), Vector2(x + 110, y), String(c["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 134, 10,
+		ci.draw_string(Gfx.font(), Vector2(x + 118, y), String(c["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 142, 11,
 			Color(Gfx.TEXT_DIM, e))
 
 

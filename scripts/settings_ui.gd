@@ -478,7 +478,7 @@ func _draw_header() -> void:
 	draw_line(close_r.get_center() + Vector2(-5, -5), close_r.get_center() + Vector2(5, 5), Gfx.TEXT_DIM, 1.6, true)
 	draw_line(close_r.get_center() + Vector2(5, -5), close_r.get_center() + Vector2(-5, 5), Gfx.TEXT_DIM, 1.6, true)
 	x -= 52
-	var w1 := maxf(Gfx.text_w(Gfx.display(), fps, 26), 40)
+	var w1 := maxf(Gfx.text_w(Gfx.display(), "000 FPS", 26), Ui.eyebrow_w("FRAME RATE"))
 	Ui.eyebrow(self, Vector2(x - w1, 34), "FRAME RATE")
 	Ui.display(self, Vector2(x - w1, 62), fps, 26, Gfx.GOLD)
 	x -= w1 + 20
@@ -486,10 +486,10 @@ func _draw_header() -> void:
 	x -= 20
 	var gpu := String(RenderingServer.get_video_adapter_name()).replace(" with Max-Q Design", "").replace("(R)", "").replace("(TM)", "")
 	var api := _api_name()
-	var rw := minf(maxf(Gfx.text_w(Gfx.heading(), api, 17), Gfx.text_w(Gfx.font(), gpu, 11)), 280)
+	var rw := minf(maxf(maxf(Gfx.text_w(Gfx.heading(), api, 17), Gfx.text_w(Gfx.font(), gpu, 12)), Ui.eyebrow_w("RENDERER")), 280)
 	Ui.eyebrow(self, Vector2(x - rw, 34), "RENDERER")
 	draw_string(Gfx.heading(), Vector2(x - rw, 56), api, HORIZONTAL_ALIGNMENT_LEFT, 280, 17, Gfx.TEXT)
-	draw_string(Gfx.font(), Vector2(x - rw, 72), gpu, HORIZONTAL_ALIGNMENT_LEFT, 280, 11, Gfx.TEXT_DIM)
+	draw_string(Gfx.font(), Vector2(x - rw, 76), gpu, HORIZONTAL_ALIGNMENT_LEFT, 280, 12, Gfx.TEXT_DIM)
 
 
 func _api_name() -> String:
@@ -552,9 +552,9 @@ func _draw_section(ci: CanvasItem, y: float, text: String) -> void:
 		for c in 3:
 			var cx := CTRL_X + c * (CHIP_W + CHIP_GAP) + CHIP_W / 2.0
 			var s: String = ["KEY", "ALTERNATE", "GAMEPAD"][c]
-			var w := Ui.eyebrow_w(s, 9) + 12
+			var w := Ui.eyebrow_w(s) + 12
 			ci.draw_rect(Rect2(cx - w / 2.0, y + 14, w, 12), Ui.INK_1)
-			Gfx.text_c(ci, Gfx.caps(), Vector2(cx, y + 20), s, 9, Gfx.TEXT_DIM)
+			Gfx.text_c(ci, Gfx.caps(), Vector2(cx, y + 20), s, 11, Gfx.TEXT_DIM)
 
 
 func _hit(r: Rect2, kind: String, data) -> void:
@@ -587,7 +587,7 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 			Ui.rrect(ci, box, Color(1, 1, 1, 0.07 if on else 0.03), 6, Color(Gfx.GOLD, 0.7) if on else Color(1, 1, 1, 0.12), 1)
 			if on:
 				Ui.glow(ci, box, 6, Color(Gfx.GOLD, 0.2), 8.0)
-			Gfx.text_c(ci, Gfx.caps(), box.get_center(), "RESET ALL BINDINGS", 10, Gfx.TEXT if on else Gfx.TEXT_DIM)
+			Gfx.text_c(ci, Gfx.caps(), box.get_center(), "RESET ALL BINDINGS", 11, Gfx.TEXT if on else Gfx.TEXT_DIM)
 	if dis:
 		_lock(ci, Vector2(CTRL_X - 16, y + 19), 6, Color(Gfx.TEXT_DIM, 0.6))
 
@@ -610,7 +610,7 @@ func _draw_choice(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool, dis:
 	var fs := 13
 	while fs > 9 and Gfx.text_w(Gfx.bold(), txt, fs) > box.size.x - 70:
 		fs -= 1
-	Gfx.text_c(ci, Gfx.bold(), box.get_center() + Vector2(0, -3 if n <= 8 and not dis else 0), txt, fs, tc)
+	Gfx.text_c(ci, Gfx.bold(), box.get_center(), txt, fs, tc)
 	if not dis:
 		var ac := Color(Gfx.GOLD, 0.95) if on else Color(Gfx.TEXT_DIM, 0.55)
 		var wrap := id not in ["resolution", "fps_limit", "monitor"]
@@ -618,13 +618,6 @@ func _draw_choice(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool, dis:
 		_chevron(ci, Vector2(box.end.x - 16, box.get_center().y), 1.0, ac if (wrap or idx < n - 1) else Color(ac, 0.2))
 		_hit(Rect2(box.position, Vector2(box.size.x / 2.0, box.size.y)), "arrow", {"i": i, "id": id, "dir": -1})
 		_hit(Rect2(box.position + Vector2(box.size.x / 2.0, 0), Vector2(box.size.x / 2.0, box.size.y)), "arrow", {"i": i, "id": id, "dir": 1})
-		if n > 1 and n <= 8:
-			var pw := 12.0
-			var gap := 4.0
-			var total := n * pw + (n - 1) * gap
-			for p in n:
-				var px := box.get_center().x - total / 2.0 + p * (pw + gap)
-				Ui.rrect(ci, Rect2(px, box.end.y - 4, pw, 2), Gfx.GOLD if p == idx else Color(1, 1, 1, 0.14), 1)
 
 
 func _draw_slider(ci: CanvasItem, box: Rect2, r: Dictionary, i: int, on: bool, dis: bool) -> void:
@@ -694,13 +687,13 @@ func _draw_binds(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool) -> vo
 			edge = Gfx.DANGER
 		Gfx.rrect(ci, r, bg, 4, edge, 1)
 		if live:
-			Gfx.text_c(ci, Gfx.bold(), r.get_center(), "PRESS..." if c < 2 else "BUTTON...", 10, Gfx.GOLD)
+			Gfx.text_c(ci, Gfx.bold(), r.get_center(), "PRESS..." if c < 2 else "BUTTON...", 12, Gfx.GOLD)
 			continue
 		if lab == "":
 			var ph := "—"
 			if c == 2 and id in ["p1_up", "p1_down", "p1_left", "p1_right"]:
 				ph = "L-STICK"
-			Gfx.text_c(ci, Gfx.font(), r.get_center(), ph, 10, Color(Gfx.TEXT_DIM, 0.45))
+			Gfx.text_c(ci, Gfx.font(), r.get_center(), ph, 12, Color(Gfx.TEXT_DIM, 0.45))
 			continue
 		var fs := 12
 		while fs > 8 and Gfx.text_w(Gfx.bold(), lab, fs) > CHIP_W - 12:
@@ -770,7 +763,7 @@ func _draw_side(_a: float) -> void:
 	if c["id"] in settings.DISPLAY_KEYS:
 		note = "Display changes ask you to confirm (15 s)."
 	draw_rect(Rect2(x, SIDE.end.y - 46, w, 1), Color(1, 1, 1, 0.06))
-	draw_string(Gfx.font(), Vector2(x, SIDE.end.y - 22), note, HORIZONTAL_ALIGNMENT_LEFT, w, 11, Color(Gfx.TEXT_DIM, 0.85))
+	draw_string(Gfx.font(), Vector2(x, SIDE.end.y - 22), note, HORIZONTAL_ALIGNMENT_LEFT, w, 12, Color(Gfx.TEXT_DIM, 0.85))
 
 
 func _kv(x: float, y: float, w: float, k: String, v: String, vc := Gfx.TEXT) -> float:
@@ -788,12 +781,12 @@ func _side_preset(x: float, y: float, w: float) -> float:
 		var cx := lx + p * cw + cw / 2.0
 		if p == cur:
 			Gfx.rrect(self, Rect2(cx - cw / 2.0 + 2, y - 14, cw - 4, 22 + 22 * settings.PRESET_KEYS.size()), Color(Gfx.GOLD, 0.1), 4)
-		Gfx.text_c(self, Gfx.bold(), Vector2(cx, y - 3), ["LOW", "MED", "HIGH", "ULTRA"][p], 10, Gfx.GOLD if p == cur else Gfx.TEXT_DIM)
+		Gfx.text_c(self, Gfx.bold(), Vector2(cx, y - 3), ["LOW", "MED", "HIGH", "ULTRA"][p], 12, Gfx.GOLD if p == cur else Gfx.TEXT_DIM)
 	y += 22
 	for k in settings.PRESET_KEYS:
 		var r: Dictionary = settings.row(k)
 		var mine: bool = k == _cur()["id"]
-		draw_string(Gfx.font(), Vector2(x, y), r["label"], HORIZONTAL_ALIGNMENT_LEFT, lx - x - 4, 11, Gfx.TEXT if mine else Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), Vector2(x, y), r["label"], HORIZONTAL_ALIGNMENT_LEFT, lx - x - 4, 12, Gfx.TEXT if mine else Gfx.TEXT_DIM)
 		for p in 4:
 			var v = settings.PRESETS[k][p]
 			var s := ""
@@ -803,7 +796,7 @@ func _side_preset(x: float, y: float, w: float) -> float:
 				_: s = String(r["opts"][int(v)])
 			# short forms so every cell fits its 50 px column (the full name is on the row itself)
 			s = {"Probes + screen space": "+ SSR", "Screen-space bounce": "SSIL", "Bounce + SDFGI": "SDFGI", "Medium": "Med"}.get(s, s)
-			Gfx.text_c(self, Gfx.font(), Vector2(lx + p * cw + cw / 2.0, y - 4), s, 10, Gfx.TEXT if p == cur else Color(Gfx.TEXT_DIM, 0.8))
+			Gfx.text_c(self, Gfx.font(), Vector2(lx + p * cw + cw / 2.0, y - 4), s, 12, Gfx.TEXT if p == cur else Color(Gfx.TEXT_DIM, 0.8))
 		y += 22
 	return y + 10
 
@@ -849,10 +842,10 @@ func _side_palette(x: float, y: float, w: float) -> float:
 		var p: String = Gfx.SEATS[i]
 		var r := Rect2(x + i * (sw + 6), y, sw, 34)
 		Gfx.rrect(self, r, Color(Gfx.PLAYER[p], 0.18), 4, Color(Gfx.PLAYER[p], 0.7), 1)
-		Gfx.player_shape(self, p, r.position + Vector2(16, 17), 6, Gfx.PLAYER[p])
-		draw_string(Gfx.bold(), r.position + Vector2(30, 22), "CREW " + p, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT)
+		Ui.crew_chip(self, r.position + Vector2(18, 17), p, 20.0)
+		draw_string(Gfx.bold(), r.position + Vector2(34, 22), "Crew " + p, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 	y += 50
-	draw_string(Gfx.font(), Vector2(x, y), "Vision cone  calm → alert", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+	draw_string(Gfx.font(), Vector2(x, y), "Vision cone  calm → alert", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	y += 10
 	for i in 24:
 		draw_rect(Rect2(x + i * w / 24.0, y, w / 24.0 + 1, 10), Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, i / 23.0))
@@ -876,9 +869,9 @@ func _side_binds(x: float, y: float, w: float, c: Dictionary) -> float:
 			y += 22
 	if c["type"] == "bind":
 		y += 6
-		draw_string(Gfx.font(), Vector2(x, y), "The HUD's key hints follow these bindings.", HORIZONTAL_ALIGNMENT_LEFT, w, 11, Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), Vector2(x, y), "The HUD's key hints follow these bindings.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, Gfx.TEXT_DIM)
 		y += 18
-		draw_string(Gfx.font(), Vector2(x, y), "ESC and the gamepad's MENU button are fixed.", HORIZONTAL_ALIGNMENT_LEFT, w, 11, Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), Vector2(x, y), "ESC and the gamepad's MENU button are fixed.", HORIZONTAL_ALIGNMENT_LEFT, w, 12, Gfx.TEXT_DIM)
 		y += 18
 	return y
 
@@ -890,7 +883,7 @@ func _side_buses(x: float, y: float, w: float) -> float:
 			continue
 		var l := maxf(AudioServer.get_bus_peak_volume_left_db(i, 0), AudioServer.get_bus_peak_volume_right_db(i, 0))
 		var k := clampf((l + 60.0) / 60.0, 0.0, 1.0)
-		draw_string(Gfx.font(), Vector2(x, y), b, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), Vector2(x, y), b, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 		Gfx.rrect(self, Rect2(x + 60, y - 8, w - 60, 6), Color(1, 1, 1, 0.07), 3)
 		Gfx.rrect(self, Rect2(x + 60, y - 8, (w - 60) * k, 6), Gfx.GOOD.lerp(Gfx.GOLD, k), 3)
 		y += 20

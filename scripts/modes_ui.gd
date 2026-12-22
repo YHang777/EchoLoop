@@ -208,10 +208,10 @@ func draw() -> void:
 	var gap := 14.0
 	var cw := (W - 64 - gap * (n - 1)) / n
 	for m in n:
-		var r := Rect2(32 + m * (cw + gap), TOP + 6, cw, 150)
+		var r := Rect2(32 + m * (cw + gap), TOP + 6, cw, 172)
 		_hits.append([r, 0, m])
 		_mode_card(r, m, row == 0 and col[0] == m, focus_mode == m)
-	var dr := Rect2(32, TOP + 170, W - 64, BOTTOM - TOP - 172)
+	var dr := Rect2(32, TOP + 194, W - 64, BOTTOM - TOP - 196)
 	match focus_mode:
 		Modes.STANDARD: _draw_contract(dr)
 		Modes.DAILY, Modes.WEEKLY: _draw_daily(dr, focus_mode)
@@ -252,13 +252,13 @@ func _mode_card(r: Rect2, m: int, on: bool, open: bool) -> void:
 			else:
 				line = "Four jobs to the Big Score"
 				sub = ("Sprees finished: %d" % int(md.counters.get("sprees", 0)))
-	var lfs := 11
-	while lfs > 8 and Gfx.text_w(Gfx.bold(), line, lfs) > lr.size.x - 36:
+	var lfs := 12
+	while lfs > 10 and Gfx.text_w(Gfx.bold(), line, lfs) > lr.size.x - 36:
 		lfs -= 1
 	ui.draw_string(Gfx.bold(), Vector2(x, y + 62), line, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Gfx.TEXT)
-	ui.draw_multiline_string(Gfx.font(), Vector2(x, y + 82), String(info["blurb"]), HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 11, 3,
+	ui.draw_multiline_string(Gfx.font(), Vector2(x, y + 86), String(info["blurb"]), HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 12, 2,
 		Color(Gfx.TEXT_DIM, 0.95))
-	ui.draw_string(Gfx.font(), Vector2(x, lr.end.y - 12), sub, HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 10, Color(acc, 0.85))
+	ui.draw_string(Gfx.bold(), Vector2(x, lr.end.y - 16), sub, HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 12, Color(acc, 0.9))
 
 
 ## A modifier tile: icon disc, name, bonus, on/off.
@@ -272,7 +272,7 @@ func _mod_tile(r: Rect2, m: Dictionary, on_sel: bool, active: bool, locked := fa
 		fs -= 1
 	ui.draw_string(Gfx.heading(), lr.position + Vector2(48, 25), String(m["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
 		Gfx.TEXT if active else Color(Gfx.TEXT, 0.7))
-	ui.draw_string(Gfx.font(), lr.position + Vector2(48, 42), "+%d%% payout" % m["bonus"], HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+	ui.draw_string(Gfx.font(), lr.position + Vector2(48, 42), "+%d%% payout" % m["bonus"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Color(Gfx.GOLD, 0.9 if active else 0.5))
 	if active:
 		Ui.check(ui, Vector2(lr.end.x - 20, lr.position.y + 20), 6, Gfx.GOOD, 2.0)
@@ -425,7 +425,7 @@ func _draw_spree(dr: Rect2) -> void:
 		if done:
 			Ui.check(ui, c, 4, Ui.INK_0, 2.0)
 		else:
-			Gfx.text_c(ui, Gfx.bold(), c, str(i + 1), 10, Gfx.TEXT)
+			Gfx.text_c(ui, Gfx.bold(), c, str(i + 1), 12, Gfx.TEXT)
 	ui.draw_string(Gfx.heading(), Vector2(sx + 176, head.position.y + 23), ("JOB %d OF %d" % [st + 1, Modes.SPREE_LEN]) if st < Modes.SPREE_LEN - 1 else "THE BIG SCORE",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
 	var x := head.end.x - 18.0
@@ -467,7 +467,7 @@ func _draw_spree(dr: Rect2) -> void:
 			ui.draw_string(Gfx.font(), Vector2(px, iy + 4), "No modifiers", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, 0.8))
 		for mm in Modes.mod_list(int(o["mods"])):
 			draw_mod_icon(ui, Vector2(ix + 10, iy), mm, 9.0)
-			ui.draw_string(Gfx.bold(), Vector2(ix + 24, iy + 4), String(mm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT)
+			ui.draw_string(Gfx.bold(), Vector2(ix + 24, iy + 4), String(mm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 			ix += 34 + Gfx.text_w(Gfx.bold(), String(mm["name"]), 10)
 		ui.draw_string(Gfx.heading(), Vector2(px, lr.end.y - 14), "×%.1f payout" % float(o["mult"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOLD)
 	# boons + hires

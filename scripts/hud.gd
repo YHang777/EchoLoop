@@ -237,7 +237,7 @@ func _draw_fast(t: float) -> void:
 		ci.draw_string(Gfx.heading(), r.position + Vector2(72, 37), game.dealing.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 90,
 			15, Gfx.GOLD)
 		var dots := ".".repeat(1 + int(t * 3.0) % 3)
-		ci.draw_string(Gfx.font(), r.position + Vector2(72, 56), "Checking the plans hold up" + dots, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		ci.draw_string(Gfx.font(), r.position + Vector2(72, 56), "Checking the plans hold up" + dots, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Gfx.TEXT_DIM)
 
 
@@ -254,7 +254,7 @@ func _draw_pause(t: float) -> void:
 	Ui.display(ci, r.position + Vector2(27, 66), "PAUSED", 32, Color(Gfx.TEXT, a))
 	var sub := "The loop keeps running online" if game.net.active and game.state_name() == "PLAYING" else ""
 	if sub != "":
-		Ui.badge(ci, Vector2(r.end.x - 28 - Ui.eyebrow_w(sub.to_upper()) / 2.0 - 8, r.position.y + 56), sub.to_upper(), Gfx.GOLD, 9)
+		Ui.badge(ci, Vector2(r.end.x - 28 - Ui.eyebrow_w(sub.to_upper()) / 2.0 - 8, r.position.y + 56), sub.to_upper(), Gfx.GOLD, 10)
 	for i in items.size():
 		var it: Array = items[i]
 		var y: float = r.position.y + 90 + i * 42
@@ -296,80 +296,129 @@ func _level_title() -> String:
 
 
 func _draw_top_bar(t: float) -> void:
-	# no hard band: a soft dark fade from the top edge. Title left, loops + crew centre,
-	# haul + the loop clock right (with its own progress line).
-	Ui.vfade(ci, Rect2(0, 0, W, 70), Color(0, 0, 0, 0.48))
-	Ui.eyebrow(ci, Vector2(22, 20), game.job_label(game.level_index).to_upper(), Color(Gfx.GOLD, 0.85))
-	Ui.display(ci, Vector2(21, 41), _level_title().to_upper(), 19, Color(Gfx.TEXT, 0.92), true)
+	# A light fade from the top edge, the job's name on the left, then two plates of labelled
+	# groups: LOOP (2 / 6, a bar with the par marked) | CREW (lettered chips) | ECHOES (a count),
+	# and HAUL | POLICE (once called) | TIME LEFT. Every value has a word over it: no cryptic pips.
+	Ui.vfade(ci, Rect2(0, 0, W, 84), Color(0, 0, 0, 0.34))
+	var title := _level_title().to_upper()
+	var title_end := 22.0 + maxf(Gfx.text_w(Gfx.display(), title, 20), Ui.eyebrow_w(game.job_label(game.level_index).to_upper(), 11))
+	if game.state_name() == "BRIEFING":
+		title_end = 420.0         # (the briefing card says it all, under where the title sits)
+	else:
+		Ui.eyebrow(ci, Vector2(22, 26), game.job_label(game.level_index).to_upper(), Color(Gfx.GOLD, 0.9), 11)
+		Ui.display(ci, Vector2(21, 50), title, 20, Color(Gfx.TEXT, 0.95), true)
+	var top := 10.0
+	var ph := 50.0
+	var ey := top + 18.0          # eyebrow baseline
+	var vy := top + 41.0          # value baseline
+	var pad := 18.0
 
-	# ---- centre: loop pips + crew
-	var max_loops: int = game.max_loops()
-	var par: int = game.par()
-	var pw := 16.0
-	var gap := 4.0
-	var strip_w := Ui.eyebrow_w("LOOP") + 10 + max_loops * (pw + gap) + 46
-	var crew_w: float = 40.0 + game.lives.size() * 18.0 + game.ghosts.size() * 14.0
-	var x0: float = (W - (strip_w + 28 + crew_w)) / 2.0
-	Ui.eyebrow(ci, Vector2(x0, 25), "LOOP", Gfx.TEXT_DIM)
-	var x: float = x0 + Ui.eyebrow_w("LOOP") + 10
-	for i in max_loops:
-		var r := Rect2(x + i * (pw + gap), 17, pw, 6)
-		var n := i + 1
-		if n < game.loop_no:
-			Ui.rrect(ci, r, Color(Gfx.GHOST_TINT, 0.7), 3)
-		elif n == game.loop_no:
-			Ui.glow(ci, r, 3, Color(Gfx.GOLD, 0.55), 8.0)
-			Ui.rrect(ci, r, Gfx.GOLD, 3)
-		else:
-			Ui.rrect(ci, r, Color(1, 1, 1, 0.12), 3)
-		if n == par:
-			ci.draw_rect(Rect2(r.end.x + gap / 2.0 - 0.5, 12, 1, 16), Color(Gfx.GOLD, 0.55))
-	x += max_loops * (pw + gap) + 4
-	ci.draw_string(Gfx.caps(), Vector2(x, 25), "PAR %d" % par, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Gfx.GOLD, 0.75))
-	var cx: float = x0 + strip_w + 28
-	ci.draw_rect(Rect2(cx - 14, 13, 1, 16), Color(1, 1, 1, 0.12))
-	Ui.eyebrow(ci, Vector2(cx, 25), "CREW", Gfx.TEXT_DIM)
-	cx += Ui.eyebrow_w("CREW") + 14
-	cx = _draw_crew_row(Vector2(cx, 20))
-	for g in game.ghosts:
-		Gfx.player_shape(ci, g.player, Vector2(cx, 20), 4.5, Color(g.color.lerp(Gfx.GHOST_TINT, 0.4), 0.9), 1.5)
-		cx += 14
-
-	# ---- right: haul, clock
+	# ---- right plate: haul | police | time left
 	var remaining: int = maxi(game.loop_ticks - game.tick, 0)
 	var urgent: bool = remaining < 300 and game.state_name() == "PLAYING"
 	var clock: String = game.fmt_time(remaining + 59)
-	var tcol: Color = Gfx.DANGER if urgent else Gfx.TEXT
-	var tw := Gfx.text_w(Gfx.display(), clock, 34)
-	var tx := W - 22 - tw
-	if urgent:
-		Ui.light(ci, Vector2(tx + tw / 2.0, 26), Vector2(70, 30), Color(Gfx.DANGER, 0.18 + 0.1 * sin(t * 8.0)))
-	Ui.display(ci, Vector2(tx, 38), clock, 34, tcol, true)
-	var frac := 1.0 - float(game.tick) / maxf(game.loop_ticks, 1)
-	Ui.meter(ci, Rect2(tx, 46, tw, 3), frac, Gfx.DANGER if urgent else Color(Gfx.GOLD, 0.9), Color(1, 1, 1, 0.1))
-	var hx := tx - 30
+	var police: int = game.level.police_ticks
 	var hv := "$%d" % haul()
-	var hw := Gfx.text_w(Gfx.display(), hv, 22)
-	Ui.eyebrow(ci, Vector2(hx - hw, 18), "HAUL", Gfx.TEXT_DIM)
-	Ui.display(ci, Vector2(hx - hw, 40), hv, 22, Gfx.GOLD, true)
+	var hw := maxf(Gfx.text_w(Gfx.display(), hv, 22), Ui.eyebrow_w("HAUL", 11))
+	var pw := maxf(Gfx.text_w(Gfx.display(), game.fmt_time(police + 59), 22), Ui.eyebrow_w("POLICE", 11) + 14) if police > 0 else 0.0
+	var tw := maxf(Gfx.text_w(Gfx.display(), clock, 26), Ui.eyebrow_w("TIME LEFT", 11))
+	var rw := pad + hw + pad * 2 + tw + pad + ((pw + pad * 2) if police > 0 else 0.0)
+	var rp := Rect2(W - 16 - rw, top, rw, ph)
+	_bar_plate(rp, Gfx.DANGER if urgent or police > 0 else Color(0, 0, 0, 0))
+	var x := rp.position.x + pad
+	Ui.eyebrow(ci, Vector2(x, ey), "HAUL", Gfx.TEXT_DIM, 11)
+	Ui.display(ci, Vector2(x, vy), hv, 22, Gfx.GOLD, true)
+	x += hw + pad
+	_bar_sep(x, top)
+	x += pad
+	if police > 0:
+		var red := fmod(t, 0.8) < 0.4 or Gfx.calm_fx     # reduce flashing: steady red
+		var pc := Color(0.95, 0.25, 0.25) if red else Color(0.35, 0.5, 1.0)
+		Ui.glow(ci, Rect2(Vector2(x + 1, ey - 7), Vector2(6, 6)), 3, Color(pc, 0.7), 6.0)
+		ci.draw_circle(Vector2(x + 4, ey - 4), 4.0, pc)
+		Ui.eyebrow(ci, Vector2(x + 14, ey), "POLICE", Color(pc.lightened(0.25), 1.0), 11)
+		Ui.display(ci, Vector2(x, vy), game.fmt_time(police + 59), 22, Gfx.TEXT, true)
+		x += pw + pad
+		_bar_sep(x, top)
+		x += pad
+	var tcol: Color = Gfx.DANGER if urgent else Gfx.TEXT
+	if urgent:
+		Ui.light(ci, Vector2(x + tw / 2.0, top + ph / 2.0), Vector2(70, 30), Color(Gfx.DANGER, 0.18 + 0.1 * sin(t * 8.0)))
+	Ui.eyebrow(ci, Vector2(x, ey), "TIME LEFT", Color(Gfx.DANGER, 0.9) if urgent else Gfx.TEXT_DIM, 11)
+	Ui.display(ci, Vector2(x, vy + 1), clock, 26, tcol, true)
+	var frac := 1.0 - float(game.tick) / maxf(game.loop_ticks, 1)
+	Ui.meter(ci, Rect2(rp.position.x + 10, rp.end.y - 4, rp.size.x - 20, 2), frac, Gfx.DANGER if urgent else Color(Gfx.GOLD, 0.8),
+		Color(1, 1, 1, 0.06))
+
+	# ---- centre plate: loop | crew | echoes
+	var max_loops: int = game.max_loops()
+	var par: int = game.par()
+	var lw := 168.0
+	var chip := 22.0
+	var cgap := 6.0
+	var crew_w := maxf(game.lives.size() * (chip + cgap) - cgap, Ui.eyebrow_w("CREW", 11))
+	var n_echo: int = game.ghosts.size()
+	var echo_w := maxf(Ui.eyebrow_w("ECHOES", 11), 18.0 + 8.0 + Gfx.text_w(Gfx.display(), "×%d" % n_echo, 22))
+	var cw := pad + lw + pad * 2 + crew_w + pad + ((pad * 2 + echo_w) if n_echo > 0 else 0.0)
+	var cx0 := clampf((W - cw) / 2.0, title_end + 24.0, rp.position.x - 16.0 - cw)
+	var cp := Rect2(cx0, top, cw, ph)
+	_bar_plate(cp, Color(0, 0, 0, 0))
+	x = cp.position.x + pad
+	Ui.eyebrow(ci, Vector2(x, ey), "LOOP", Gfx.TEXT_DIM, 11)
+	var big := str(game.loop_no)
+	Ui.display(ci, Vector2(x, vy), big, 22, Gfx.TEXT, true)
+	var bw := Gfx.text_w(Gfx.display(), big, 22)
+	var of := "/ %d" % max_loops
+	Ui.display(ci, Vector2(x + bw + 5, vy), of, 16, Color(Gfx.TEXT_DIM, 0.9))
+	var vw := bw + 5 + Gfx.text_w(Gfx.display(), of, 16)
+	# the loops as one bar: gold up to par, amber-red past it; the par marked and labelled
+	var bar := Rect2(x + vw + 14, vy - 8, lw - vw - 14, 6)
+	_loop_bar(bar)
+	var px: float = bar.position.x + bar.size.x * par / maxf(max_loops, 1)
+	var ps := "PAR %d" % par
+	var plx := clampf(px - Ui.eyebrow_w(ps, 11) / 2.0, x + Ui.eyebrow_w("LOOP", 11) + 12, bar.end.x - Ui.eyebrow_w(ps, 11))
+	Ui.eyebrow(ci, Vector2(plx, ey), ps, Color(Gfx.GOLD, 0.95), 11)
+	x += lw + pad
+	_bar_sep(x, top)
+	x += pad
+	Ui.eyebrow(ci, Vector2(x, ey), "CREW", Gfx.TEXT_DIM, 11)
+	_draw_crew_row(Vector2(x + chip / 2.0, vy - 7), chip, cgap)
+	x += crew_w + pad
+	if n_echo > 0:
+		_bar_sep(x, top)
+		x += pad
+		Ui.eyebrow(ci, Vector2(x, ey), "ECHOES", Color(Gfx.GHOST_TINT, 0.85), 11)
+		Ui.echo_glyph(ci, Vector2(x + 9, vy - 7), 16, Gfx.GHOST_TINT)
+		Ui.display(ci, Vector2(x + 26, vy), "×%d" % n_echo, 22, Gfx.TEXT, true)
 
 
-## Live crew chips (up to 4): shape + colour, a tick when done, red when cuffed,
-## hollow when disconnected. Returns the x after the row.
-func _draw_crew_row(p: Vector2) -> float:
+## A top-bar plate: a soft dark glass panel (tinted when `tint` is set).
+func _bar_plate(r: Rect2, tint: Color) -> void:
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.62), Ui.R_LG, Color(1, 1, 1, 0.07), 1)
+	if tint.a > 0.0:
+		Ui.rrect(ci, r, Color(tint, 0.08), Ui.R_LG, Color(tint, 0.45), 1)
+
+
+func _bar_sep(x: float, top: float) -> void:
+	ci.draw_rect(Rect2(x, top + 12, 1, 26), Color(1, 1, 1, 0.1))
+
+
+## Live crew chips (up to 4), centred on p.y: the seat letter on the player's colour, a green
+## tick when done, a red ring when cuffed, dimmed when disconnected. Returns the x after the row.
+func _draw_crew_row(p: Vector2, s := 22.0, gap := 6.0) -> float:
 	var playing: bool = game.state_name() == "PLAYING"
 	for i in game.lives.size():
 		var a: Actor = game.lives[i]
 		var is_gone: bool = i < game.gone.size() and game.gone[i]
-		if is_gone:
-			Gfx.player_shape(ci, a.player, p, 5.5, Color(a.color, 0.5), 1.5)
-		else:
-			Gfx.player_shape(ci, a.player, p, 5.5, a.color)
+		var r := Ui.crew_chip(ci, p, a.player, s, "gone" if is_gone else "live")
 		if a.cuffed:
-			ci.draw_arc(p, 8.0, 0, TAU, 16, Gfx.DANGER, 1.5)
+			Ui.rrect(ci, r.grow(2.5), Color(0, 0, 0, 0), s * 0.36, Gfx.DANGER, 2)
 		if playing and i < game.done.size() and game.done[i]:
-			ci.draw_polyline(PackedVector2Array([p + Vector2(-3, 10), p + Vector2(-1, 12), p + Vector2(3, 8)]), Gfx.GOOD, 1.5)
-		p.x += 18
+			var bc := r.end - Vector2(1, 1)
+			ci.draw_circle(bc, 5.5, Color(0.04, 0.05, 0.07))
+			ci.draw_circle(bc, 4.5, Gfx.GOOD)
+			Ui.check(ci, bc, 2.2, Color(0.04, 0.05, 0.07), 1.4)
+		p.x += s + gap
 	return p.x
 
 
@@ -380,15 +429,21 @@ func _draw_vote(t: float) -> void:
 	var voters: Array = game.voters()
 	var me: int = game.players.find(Gfx.SEATS[game.net.local_idx])
 	var mine: bool = me >= 0 and me < game.done.size() and game.done[me]
-	var txt := "DONE %d/%d" % [game.votes_done(), voters.size()]
-	txt += "  ·  ENTER " + ("Not done" if mine else "I'm done")
+	var txt := "%d of %d done" % [game.votes_done(), voters.size()]
+	var key := GameSettings.inst().menu_glyph("ENTER")
+	var cap := "Not done" if mine else "I'm done"
+	var tw := Gfx.text_w(Gfx.bold(), txt, 12)
+	var pw := 16.0 + tw + 18.0 + Ui.key_hint_w(key, cap, 12) + 16.0
 	# bottom-right corner above the timeline (the centre is where your mittens hold things)
-	var pw := Gfx.text_w(Gfx.bold(), txt, 11) + 16.0
-	var at := Vector2(W - 20.0 - pw / 2.0, H - 64.0)
+	var pr := Rect2(W - 20.0 - pw, H - 82.0, pw, 34.0)
 	var bar := _controls_bar(Rect2(0, 0, W, H))
-	if bar.size.x > 0.0 and at.x - pw / 2.0 < bar.end.x + 6.0:
-		at.y = bar.position.y - 16.0
-	Gfx.pill(ci, at, txt, 11, Color(0.03, 0.03, 0.04, 0.78), Gfx.GOOD if mine else Gfx.TEXT, 8)
+	if bar.size.x > 0.0 and pr.position.x < bar.end.x + 6.0:
+		pr.position.y = bar.position.y - 42.0
+	Ui.rrect(ci, pr, Color(Ui.INK_1, 0.82), 17, Color(Gfx.GOOD, 0.5) if mine else Color(1, 1, 1, 0.1), 1)
+	var by := Ui.hint_baseline(pr.get_center().y)
+	ci.draw_string(Gfx.bold(), Vector2(pr.position.x + 16, by), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOOD if mine else Gfx.TEXT)
+	ci.draw_rect(Rect2(pr.position.x + 16 + tw + 9, pr.position.y + 9, 1, 16), Color(1, 1, 1, 0.14))
+	Ui.key_hint(ci, Vector2(pr.position.x + 16 + tw + 18, by), key, cap, 12)
 	if game.net.active and Time.get_ticks_msec() - game.net.last_bundle_ms > 1000:
 		var who: Array = game.net.waiting_for()
 		var msg := "Waiting for %s..." % ", ".join(who) if not who.is_empty() else "Waiting for the host..."
@@ -422,7 +477,7 @@ func _draw_timeline(t: float) -> void:
 	var r := Rect2(W / 2.0 - 480, H - 30, 960, 20)
 	var bar := Rect2(r.position.x + 72, r.position.y + 4, r.size.x - 72, 10)
 	Ui.vfade(ci, Rect2(0, H - 64, W, 64), Color(0, 0, 0, 0.4), true)
-	Ui.eyebrow(ci, r.position + Vector2(0, 13), "TIMELINE", Color(Gfx.TEXT_DIM, 0.9), 9)
+	Ui.eyebrow(ci, r.position + Vector2(0, 13), "TIMELINE", Color(Gfx.TEXT_DIM, 0.9))
 	Ui.rrect(ci, bar.grow(2), Color(0, 0, 0, 0.42), 5, Color(1, 1, 1, 0.06), 1)
 	var loop: float = maxf(game.loop_ticks, 1)
 	for s in range(0, int(loop / 60.0) + 1, 5):
@@ -455,7 +510,7 @@ func _draw_timeline(t: float) -> void:
 # ---------------------------------------------------------------- feed & minimap
 
 func _draw_feed(t: float) -> void:
-	var y := 64.0
+	var y := 104.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
 	var f := Gfx.font()
 	var live: Array = []          # at most the 3 newest, each gone after 4 s
 	for e in game.feed:
@@ -527,8 +582,8 @@ func _draw_tablet(t: float) -> void:
 	var x := frame.position.x + 18
 	for e in [["?", Color(0.3, 0.32, 0.4), "Unscouted"], ["o", Gfx.GOLD, "Your echoes' marks"], ["!", Gfx.DANGER, "Ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]:
 		ci.draw_circle(Vector2(x + 4, y - 4), 4, Color(e[1], ta))
-		ci.draw_string(Gfx.font(), Vector2(x + 13, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT, 0.6 * ta))
-		x += Gfx.text_w(Gfx.font(), e[2], 10) + 30
+		ci.draw_string(Gfx.font(), Vector2(x + 13, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, 0.7 * ta))
+		x += Gfx.text_w(Gfx.font(), e[2], 12) + 30
 	if game.fog != null and game.fog.intel != 0:     # bought intel (progression): what this tablet adds
 		var names: Array = []
 		for pair in [[Fog.I_BLUEPRINT, "layout"], [Fog.I_GUARDS, "Guard routes"], [Fog.I_CAMS, "cameras"], [Fog.I_TIP, "tip"]]:
@@ -536,9 +591,9 @@ func _draw_tablet(t: float) -> void:
 				names.append(pair[1])
 		var s := "INTEL  ·  " + "  ·  ".join(names).to_upper()
 		var pw := Gfx.text_w(Gfx.caps(), s, 9) + 18
-		Ui.badge(ci, Vector2(x + pw / 2.0, y - 4), s, Gfx.GOLD, 9, 9.0, ta)
+		Ui.badge(ci, Vector2(x + pw / 2.0, y - 4), s, Gfx.GOLD, 10, 9.0, ta)
 	var hint := "Release %s to put it away" % GameSettings.inst().hint("p1_tablet")
-	ci.draw_string(Gfx.font(), Vector2(frame.end.x - 16 - Gfx.text_w(Gfx.font(), hint, 10), y), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
+	ci.draw_string(Gfx.font(), Vector2(frame.end.x - 16 - Gfx.text_w(Gfx.font(), hint, 12), y), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Color(Gfx.TEXT, 0.45 * ta))
 
 
@@ -753,7 +808,7 @@ func _draw_ping_wheel(_t: float) -> void:
 ## input bits; the code itself is on the monitor / sticky note, never on this screen.
 func _draw_keypad(t: float) -> void:
 	var kp: Dictionary = game._keypad_near()
-	var r := Rect2(W / 2.0 - 116, H / 2.0 - 156, 232, 312)
+	var r := Rect2(W / 2.0 - 116, H / 2.0 - 176, 232, 330)
 	Ui.shadow(ci, r, 18, 30.0, 0.6, Vector2(0, 12))
 	Ui.grad_rrect(ci, r, Color(0.2, 0.21, 0.25), Color(0.11, 0.115, 0.135), 18)
 	ci.draw_style_box(Ui.box(Color(0, 0, 0, 0), 18, Color(1, 1, 1, 0.12), 1.0), r)
@@ -774,19 +829,29 @@ func _draw_keypad(t: float) -> void:
 			else:
 				ci.draw_line(p + Vector2(-8, 8), p + Vector2(8, 8), Color(col, 0.5), 2.0)
 	var strikes := int(kp.get("strikes", 0))
-	for i in int(kp.get("max_strikes", 2)):
-		ci.draw_circle(Vector2(r.end.x - 26 - i * 14, r.position.y + 80), 4, Gfx.DANGER if i < strikes else Color(0.3, 0.3, 0.32))
+	var ms := int(kp.get("max_strikes", 2))
+	Ui.eyebrow(ci, Vector2(r.position.x + 22, r.position.y + 90), "WRONG CODES", Color(Gfx.TEXT_DIM, 0.9))
+	for i in ms:
+		var dc := Vector2(r.end.x - 28 - (ms - 1 - i) * 18, r.position.y + 86)
+		ci.draw_circle(dc, 5, Gfx.DANGER if i < strikes else Color(0.3, 0.3, 0.32))
 	var labels := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", ""]
 	for i in 12:
 		if labels[i] == "":
 			continue
-		var b := Rect2(r.position + Vector2(32 + (i % 3) * 58, 98 + (i / 3) * 46), Vector2(50, 38))
+		var b := Rect2(r.position + Vector2(32 + (i % 3) * 58, 112 + (i / 3) * 50), Vector2(50, 40))
 		var last: bool = typed.length() > 0 and labels[i] == typed[typed.length() - 1]
 		Ui.rrect(ci, Rect2(b.position + Vector2(0, 3), b.size), Color(0, 0, 0, 0.45), 8)
 		Ui.grad_rrect(ci, b, Color(0.95, 0.95, 0.97) if not last else Color(1, 0.93, 0.75), Color(0.78, 0.79, 0.83) if not last
 			else Gfx.GOLD, 8)
 		Ui.display_c(ci, b.get_center(), labels[i], 22, Color(0.1, 0.1, 0.12))
-	Ui.hint_row(ci, r.position.x - 60, r.end.y + 28, r.size.x + 120, [["0-9", "type"], ["BACKSPACE", "clear"], ["ESC", "close"]], 11)
+	# the keys on a plate of their own under the pad (never floating over the 3D view)
+	var keys := [["0-9", "Type"], ["BACKSPACE", "Clear"], ["ESC", "Close"]]
+	var kw := -20.0
+	for kk in keys:
+		kw += Ui.key_hint_w(kk[0], kk[1], 12) + 20.0
+	var hr := Rect2(r.get_center().x - kw / 2.0 - 16, r.end.y + 12, kw + 32, 38)
+	Ui.rrect(ci, hr, Color(Ui.INK_1, 0.9), hr.size.y / 2.0, Color(1, 1, 1, 0.08), 1)
+	Ui.hint_row(ci, hr.position.x, Ui.hint_baseline(hr.get_center().y), hr.size.x, keys, 12, 20.0)
 
 
 # ---------------------------------------------------------------- per-player overlay
@@ -859,7 +924,7 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	Ui.glow(ci, Rect2(chip.position + Vector2(16, 17), Vector2(8, 8)), 4, Color(col, 0.5), 6.0)
 	ci.draw_circle(chip.position + Vector2(20, 21), 4.0, col)
 	ci.draw_string(Gfx.heading(), chip.position + Vector2(32, 20), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
-	ci.draw_string(Gfx.font(), chip.position + Vector2(32, 34), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+	ci.draw_string(Gfx.font(), chip.position + Vector2(32, 34), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 
 
 ## Parts that move with the camera or pulse (redrawn every frame).
@@ -867,8 +932,7 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	var c := v.rect.get_center()
 	var a: Actor = v.actor
 	_draw_objective(v, t)
-	_draw_compass(v)
-	_draw_police_eta(v, t)
+	_draw_compass(v)     # (the police ETA lives in the top bar)
 	# someone is watching you: a thin ring fills around the crosshair
 	var watch := 0.0
 	for d in game.level.guards + game.level.cams:
@@ -940,24 +1004,7 @@ func _draw_police(t: float) -> void:
 		var a := 0.08 * (1.0 - i / 4.0)
 		ci.draw_rect(Rect2(0, 42 + i * 6, W, 6), Color(col, a))
 		ci.draw_rect(Rect2(0, H - 6 - i * 6, W, 6), Color(col, a))
-	# the arrival time sits beside each player's compass (see _draw_police_eta)
-
-
-## Police ETA as a chip docked to the right end of the compass bar (never over it).
-func _draw_police_eta(v: PlayerView, t: float) -> void:
-	var left: int = game.level.police_ticks
-	if left <= 0:
-		return
-	var red := fmod(t, 0.8) < 0.4 or Gfx.calm_fx
-	var col := Color(0.95, 0.25, 0.25) if red else Color(0.3, 0.45, 1.0)
-	var y := v.rect.position.y + (100.0 if game.net.active else 74.0)
-	var r := Rect2(v.rect.get_center().x + COMPASS_HALF + 16, y - 14, 118, 28)
-	Ui.glow(ci, r, 14, Color(col, 0.3), 10.0)
-	Ui.rrect(ci, r, Color(0.03, 0.03, 0.045, 0.86), 14, Color(col, 0.75), 1)
-	Ui.glow(ci, Rect2(r.position + Vector2(12, 12), Vector2(4, 4)), 2, Color(col, 0.8), 6.0)
-	ci.draw_circle(r.position + Vector2(14, 14), 4.0, col)
-	ci.draw_string(Gfx.caps(), r.position + Vector2(25, 18), "POLICE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
-	Ui.display(ci, r.position + Vector2(72, 21), game.fmt_time(left + 59), 19, Gfx.TEXT)
+	# the arrival time is in the top bar (POLICE)
 
 
 func _draw_lockpick(t: float, lp: Lockpick) -> void:
@@ -1077,22 +1124,25 @@ func _draw_lobby_seats(r: Rect2) -> void:
 			Ui.focus_ring(ci, row, 8, 0.8, Gfx.PLAYER[p])
 		if taken:
 			Ui.hfade(ci, Rect2(row.position, Vector2(140, row.size.y)), Color(Gfx.PLAYER[p], 0.1))
-		Gfx.player_shape(ci, p, row.position + Vector2(22, 17), 7, Gfx.PLAYER[p] if taken else Color(Gfx.PLAYER[p], 0.3))
-		ci.draw_string(Gfx.heading(), row.position + Vector2(40, 23), p, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.PLAYER[p])
+		var cy := row.get_center().y
+		Ui.crew_chip(ci, Vector2(row.position.x + 26, cy), p, 22.0, "live" if taken else "open")
 		if not taken:
-			ci.draw_string(Gfx.font(), row.position + Vector2(64, 22), "Open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+			ci.draw_string(Gfx.font(), Vector2(row.position.x + 50, cy + 5), "Open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 				Color(Gfx.TEXT_DIM, 0.7))
 			continue
 		var nm: String = net.seat_name[s] + ("  (you)" if me else "")
-		ci.draw_string(Gfx.bold(), row.position + Vector2(64, 22), nm, HORIZONTAL_ALIGNMENT_LEFT, 240, 13, Gfx.TEXT)
+		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 50, cy + 5), nm, HORIZONTAL_ALIGNMENT_LEFT, 240, 14, Gfx.TEXT)
 		if s == 0:
-			Ui.badge(ci, Vector2(row.position.x + 72 + Gfx.text_w(Gfx.bold(), nm, 13) + 26, row.get_center().y), "HOST", Gfx.GOLD, 9, 7.0)
+			var hb := Ui.eyebrow_w("HOST", 10) + 16.0
+			Ui.badge(ci, Vector2(row.position.x + 50 + Gfx.text_w(Gfx.bold(), nm, 14) + 12 + hb / 2.0, cy), "HOST", Gfx.GOLD, 10)
+		var rd: bool = net.seat_ready[s]
+		var rs := "READY" if rd else "NOT READY"
+		var rb := Ui.badge(ci, Vector2(row.end.x - 16 - (Ui.eyebrow_w(rs, 10) + 16.0) / 2.0, cy), rs, Gfx.GOOD if rd else Gfx.TEXT_DIM, 10)
 		if s > 0:
 			var pc: Color = Gfx.GOOD if net.seat_ping[s] < 60 else (Gfx.GOLD if net.seat_ping[s] < 120 else Gfx.DANGER)
-			ci.draw_string(Gfx.font(), row.position + Vector2(row.size.x - 170, 22), "%d ms" % net.seat_ping[s],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(pc, 0.85))
-		var rd: bool = net.seat_ready[s]
-		Ui.badge(ci, Vector2(row.end.x - 54, row.get_center().y), "READY" if rd else "NOT READY", Gfx.GOOD if rd else Gfx.TEXT_DIM, 9)
+			var ms := "%d ms" % net.seat_ping[s]
+			ci.draw_string(Gfx.font(), Vector2(rb.position.x - 20 - Gfx.text_w(Gfx.font(), ms, 12), cy + 5), ms,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(pc, 0.9))
 	var hy := r.position.y + 290
 	var picks: bool = game.get("lobby_mode") == Modes.STANDARD     # daily / weekly / spree set the job themselves
 	if net.is_host and picks:
@@ -1179,7 +1229,7 @@ func _draw_briefing(t: float) -> void:
 	var lv: Dictionary = game.level.def
 	var since: float = t - game.fx_card_at
 	var e := Ui.ease_out(since / 0.3)
-	var r := Rect2(24 - (1.0 - e) * 30.0, 64, 390, 540)
+	var r := Rect2(24 - (1.0 - e) * 30.0, 20, 390, 584)
 	Ui.panel(ci, r, 1, e, Gfx.GOLD)
 	var x := r.position.x + 28
 	var y := r.position.y + 38
@@ -1195,22 +1245,18 @@ func _draw_briefing(t: float) -> void:
 		fs -= 1
 	Ui.display(ci, Vector2(x - 1, y), title, fs, Color(Gfx.TEXT, e))
 	y += 16
-	# loop pips: where this loop sits in the heist
-	var ml: int = game.max_loops()
-	for i in ml:
-		var pr := Rect2(x + i * 22, y, 18, 4)
-		var col := Color(Gfx.GHOST_TINT, 0.7) if i + 1 < game.loop_no else (Gfx.GOLD if i + 1 == game.loop_no else Color(1, 1, 1, 0.12))
-		Ui.rrect(ci, pr, Color(col, col.a * e), 2)
-	ci.draw_string(Gfx.caps(), Vector2(x + ml * 22 + 6, y + 6), "LOOP %d OF %d" % [game.loop_no, ml], HORIZONTAL_ALIGNMENT_LEFT, -1, 9,
-		Color(Gfx.TEXT_DIM, e))
-	y += 22
+	# where this loop sits in the heist: the same bar as the top bar, the par marked
+	_loop_bar(Rect2(x, y + 4, 150, 6), e)
+	ci.draw_string(Gfx.caps(), Vector2(x + 164, y + 11), "LOOP %d OF %d  ·  PAR %d" % [game.loop_no, game.max_loops(), game.par()],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, e))
+	y += 30
 	var goal := Rect2(x - 10, y, r.size.x - 36, 30)
 	Ui.rrect(ci, goal, Color(Gfx.GOOD, 0.09 * e), 8, Color(Gfx.GOOD, 0.25 * e), 1)
 	Ui.check(ci, goal.position + Vector2(16, 15), 4.0, Color(Gfx.GOOD, e))
 	ci.draw_string(Gfx.bold(), goal.position + Vector2(30, 20), String(lv["goal"]), HORIZONTAL_ALIGNMENT_LEFT, goal.size.x - 40, 12,
 		Color(Gfx.GOOD, e))
 	y += 52
-	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.TEXT_DIM, e), 9)
+	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.TEXT_DIM, e))
 	y += 18
 	# the how-echoes-work line only on the first heist (or when the crew changed): later briefings stay lean
 	var crew_changed: bool = game.players.size() != game.level.crew_size
@@ -1236,26 +1282,23 @@ func _draw_briefing(t: float) -> void:
 	y = crew_top
 	Ui.rule(ci, Vector2(x, y), r.size.x - 56, Color(1, 1, 1, 0.1 * e))
 	y += 26
-	Ui.eyebrow(ci, Vector2(x, y), "THIS LOOP'S CREW", Color(Gfx.TEXT_DIM, e), 9)
+	Ui.eyebrow(ci, Vector2(x, y), "THIS LOOP'S CREW", Color(Gfx.TEXT_DIM, e))
 	y += 24
 	var cx := x
 	for a in game.lives:
 		var you: bool = game.net.active and a.player == Gfx.SEATS[game.net.local_idx]
-		var name: String = ("YOU (%s)" % a.player) if you else (a.player if game.is_solo() else "PLAYER " + a.player)
-		if game.lives.size() > 2:
-			name = ("YOU" if you else a.player)
-		Gfx.player_shape(ci, a.player, Vector2(cx + 5, y - 4), 5, Color(a.color, e))
-		ci.draw_string(Gfx.heading(), Vector2(cx + 15, y + 1), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, e))
-		cx += Gfx.text_w(Gfx.heading(), name, 13) + 30
-	for g in game.ghosts:
-		var gc: Color = g.color.lerp(Gfx.GHOST_TINT, 0.4)
-		if cx > r.end.x - 60:
+		var name: String = "You" if you else ("Player " + a.player if game.lives.size() <= 2 else "Player")
+		if game.is_solo():
+			name = "You"
+		Ui.crew_chip(ci, Vector2(cx + 11, y - 5), a.player, 22.0, "live", e)
+		ci.draw_string(Gfx.bold(), Vector2(cx + 30, y), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, e))
+		cx += 30 + Gfx.text_w(Gfx.bold(), name, 13) + 20
+	if not game.ghosts.is_empty():
+		if cx > r.end.x - 150:
 			cx = x
-			y += 20
-		Gfx.player_shape(ci, g.player, Vector2(cx + 5, y - 4), 4.5, Color(gc, e), 1.5)
-		ci.draw_string(Gfx.heading(), Vector2(cx + 15, y + 1), g.tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(gc, e))
-		cx += Gfx.text_w(Gfx.heading(), g.tag, 13) + 30
-	y += 26
+			y += 32
+		Ui.count_chip(ci, Vector2(cx, y - 17), 24.0, "Echoes", game.ghosts.size(), Gfx.GHOST_TINT, e)
+	y += 30
 	var expl := "Everyone plays at the same time. When the loop ends, the level rewinds and each of you leaves an echo that repeats your moves exactly." \
 		if game.ghosts.is_empty() else "Echoes replay their last run exactly (routes on the map). They can't react, so plan around them."
 	if game.is_solo() and game.ghosts.is_empty():
@@ -1292,6 +1335,18 @@ func _draw_briefing(t: float) -> void:
 
 
 ## The height of the briefing's intel paragraphs at font size `fs`, S2 between them.
+## The heist's loops as one bar: gold up to this loop (amber-red past par), the par a white tick.
+func _loop_bar(bar: Rect2, a := 1.0) -> void:
+	var ml: int = game.max_loops()
+	Ui.rrect(ci, bar, Color(1, 1, 1, 0.1 * a), bar.size.y / 2.0)
+	var px: float = bar.position.x + bar.size.x * game.par() / maxf(ml, 1)
+	var fill := bar.size.x * clampf(float(game.loop_no) / maxf(ml, 1), 0.0, 1.0)
+	Ui.rrect(ci, Rect2(bar.position, Vector2(minf(fill, px - bar.position.x), bar.size.y)), Color(Gfx.GOLD, a), bar.size.y / 2.0)
+	if fill > px - bar.position.x:
+		Ui.rrect(ci, Rect2(px, bar.position.y, fill - (px - bar.position.x), bar.size.y), Color(0.95, 0.5, 0.28, a), bar.size.y / 2.0)
+	ci.draw_rect(Rect2(px - 1, bar.position.y - 4, 2, bar.size.y + 8), Color(Gfx.TEXT, 0.9 * a))
+
+
 func _paras_h(paras: PackedStringArray, w: float, fs: int) -> float:
 	var h := 0.0
 	for para in paras:
@@ -1394,7 +1449,7 @@ func _job_card(r: Rect2, job: int, sel: bool) -> void:
 		return
 	Ui.stars(ci, Vector2(x + 5, r.position.y + 75), game.best_stars(job), 5.5, 14.0)
 	var sub: String = ("×%.1f  ·  Crew %s" % [T["mult"], T["crew_hint"]]) if dealt else "Hand-built"
-	ci.draw_string(Gfx.font(), Vector2(x + 48, r.position.y + 79), sub, HORIZONTAL_ALIGNMENT_LEFT, cw - 64, 11,
+	ci.draw_string(Gfx.font(), Vector2(x + 48, r.position.y + 79), sub, HORIZONTAL_ALIGNMENT_LEFT, cw - 64, 12,
 		Color(Gfx.TEXT_DIM, 0.95))
 
 

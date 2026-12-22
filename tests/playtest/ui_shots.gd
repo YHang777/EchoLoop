@@ -84,7 +84,7 @@ func _screens() -> void:
 	game.typing_ip = false
 	game.state = game.State.TITLE
 	# ---- hideout tabs
-	for t in 8:
+	for t in 9:     # every tab, the jobs board too
 		prog.hideout.open(t)
 		prog.hideout.sel[t] = 0
 		await _u("04_hideout_%d" % t, 30)
@@ -119,6 +119,13 @@ func _screens() -> void:
 	game.ask_confirm("Leave the heist?", "Your crew's loops so far are lost.", "LEAVE", func(): pass)
 	await _u("10_confirm")
 	game.confirm = {}
+	# stand at the heist's keypad (the overlay closes itself when nobody is beside one)
+	if not game.level.keypads.is_empty():
+		var kc: Vector2i = game.level.keypads[0]["cell"]
+		for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			if not game.level._wallish(kc + d):
+				game.lives[0].position = Level.center(kc + d)
+				break
 	game.keypad_open = true
 	game.keypad_typed = "47"
 	await _u("11_keypad")
