@@ -453,7 +453,7 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 			return
 		if tk.is_empty():
 			tk = predeal.start(t, crew, sd, mods, false)
-	dealing = "Casing the building for a %s job" % LevelGen.tier_info(t)["name"]
+	dealing = "Casing the building for a %s job" % String(LevelGen.tier_info(t)["name"]).capitalize()
 	_deal_wait = tk
 	_deal_job = job
 	_deal_then = then

@@ -61,7 +61,7 @@ func _ready() -> void:
 	_rect.add_child(_sub)
 	_spin = Control.new()
 	_spin.set_anchors_preset(Control.PRESET_CENTER)
-	_spin.position.y -= 46
+	_spin.position.y -= 52
 	_spin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_spin.draw.connect(_draw_spin)
 	_spin.visible = false
@@ -158,5 +158,5 @@ func _hide() -> void:
 ## Three echoes chasing round a ring: the fence's bot is still playing the job.
 func _draw_spin() -> void:
 	for i in 3:
-		var ang := _wait_t * 4.0 - i * 0.5
-		_spin.draw_circle(Vector2.from_angle(ang) * 13.0, 4.5 - i * 1.1, Color(Gfx.GOLD if i == 0 else Gfx.GHOST_TINT, 1.0 - i * 0.3))
+		var ang := _wait_t * 4.0 - i * 0.7
+		_spin.draw_circle(Vector2.from_angle(ang) * 16.0, 5.5 - i * 1.2, Color(Gfx.GOLD if i == 0 else Gfx.GHOST_TINT, 1.0 - i * 0.3))
