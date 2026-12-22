@@ -1,0 +1,58 @@
+== Echo Loop bench [loop_q1]  2026-12-23T05:13:00
+   window (1920, 1080)  vsync off  adapter NVIDIA GeForce GTX 1660 Ti with Max-Q Design (1.4.357)  driver vulkan forward_plus  ["NVIDIA", "32.0.16.2114"]
+   cpu Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz x12  screen 180 Hz  quality preset 1
+== LEGEND JOB: The Ironvale Reserve  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  128.8 fps | 1%   71.4 | 0.1%   67.8 | p50  7.07 p95 10.66 p99 12.99 max  14.76 ms | script 1.78 p99 2.67 ms (n=386)  gpu 2.75 | process 25.83 physics 0.11 render-cpu 2.01 ms | draws 1212
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 386 frames: dt 7.77 (p99 12.99) script 1.78 sim 0.00 ms   
+  flythrough                     avg  205.1 fps | 1%   78.5 | 0.1%   61.9 | p50  4.72 p95  5.75 p99  8.13 max  16.87 ms | script 1.60 p99 2.27 ms (n=1845)  gpu 4.06 | process 12.19 physics 0.21 render-cpu 1.11 ms | draws 402
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 1845 frames: dt 4.88 (p99 8.13) script 1.60 sim 0.00 ms   
+  live FP (16 bodies)            avg  183.1 fps | 1%  103.1 | 0.1%   71.0 | p50  5.31 p95  6.89 p99  8.00 max  15.12 ms | script 1.71 p99 2.69 ms (n=1373)  gpu 3.85 | process 9.72 physics 1.62 render-cpu 1.19 ms | draws 387
+                                 tick 451 frames: dt 5.73 (p99 9.06) script 1.53 sim 0.99 ms   no-tick 922 frames: dt 5.33 (p99 7.94) script 1.80 sim 0.00 ms   
+  live TP                        avg  189.5 fps | 1%  113.9 | 0.1%   96.3 | p50  5.12 p95  6.69 p99  7.72 max  10.67 ms | script 1.80 p99 2.63 ms (n=1421)  gpu 4.11 | process 9.09 physics 1.82 render-cpu 1.07 ms | draws 334
+                                 tick 450 frames: dt 5.40 (p99 7.53) script 1.59 sim 0.91 ms   no-tick 971 frames: dt 5.22 (p99 7.75) script 1.89 sim 0.00 ms   
+  tablet up                      avg  159.6 fps | 1%   96.4 | 0.1%   73.1 | p50  5.97 p95  8.71 p99  9.16 max  13.67 ms | script 1.72 p99 2.37 ms (n=478)  gpu 3.82 | process 10.75 physics 2.78 render-cpu 1.60 ms | draws 666
+                                 tick 180 frames: dt 5.81 (p99 7.09) script 1.39 sim 0.92 ms   no-tick 298 frames: dt 6.54 (p99 9.39) script 1.93 sim 0.00 ms   
+  smoke (first)                  avg  165.6 fps | 1%  106.8 | 0.1%  102.8 | p50  5.93 p95  6.85 p99  8.30 max   9.72 ms | script 1.76 p99 2.46 ms (n=496)  gpu 4.05 | process 10.50 physics 1.24 render-cpu 1.68 ms | draws 711
+                                 tick 180 frames: dt 6.03 (p99 7.59) script 1.44 sim 0.92 ms   no-tick 316 frames: dt 6.05 (p99 9.56) script 1.94 sim 0.00 ms   
+  police lights                  avg  167.9 fps | 1%  114.9 | 0.1%  101.6 | p50  5.86 p95  6.73 p99  7.58 max   9.84 ms | script 1.76 p99 2.77 ms (n=503)  gpu 4.06 | process 9.36 physics 1.28 render-cpu 1.66 ms | draws 716
+                                 tick 180 frames: dt 5.96 (p99 7.12) script 1.42 sim 0.92 ms   no-tick 323 frames: dt 5.96 (p99 8.15) script 1.95 sim 0.00 ms   
+  alarm                          avg  164.1 fps | 1%  110.7 | 0.1%  106.0 | p50  5.95 p95  6.89 p99  8.73 max   9.44 ms | script 1.72 p99 2.69 ms (n=492)  gpu 4.11 | process 9.20 physics 1.35 render-cpu 1.70 ms | draws 728
+                                 tick 180 frames: dt 6.02 (p99 8.71) script 1.38 sim 0.78 ms   no-tick 312 frames: dt 6.13 (p99 8.73) script 1.92 sim 0.00 ms   
+
+== Summary [loop_q1]
+  LEGEND JOB The Ironvale Reserve (crew 4) avg  179.4 fps | 1%   86.5 | 0.1%   65.3 | p50  5.51 p95  7.29 p99  9.56 max  16.87 ms | script 1.71 p99 2.59 ms (n=6994)
+  ALL                            avg  179.4 fps | 1%   86.5 | 0.1%   65.3 | p50  5.51 p95  7.29 p99  9.56 max  16.87 ms | script 1.71 p99 2.59 ms (n=6994)
+
+== Worst frames (cause = what happened that frame)
+   16.87 ms  gpu 13.53  rcpu  1.01  script  2.75  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.14s PLAYING] 
+   15.43 ms  gpu 12.98  rcpu  1.07  script  2.87  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.12s PLAYING] 
+   15.12 ms  gpu  4.72  rcpu  1.76  script  9.98  sim  0.96 (1 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.19s PLAYING] 
+   14.99 ms  gpu 13.00  rcpu  1.11  script  1.95  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.06s PLAYING] 
+   14.95 ms  gpu 13.03  rcpu  0.86  script  2.27  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.05s PLAYING] 
+   14.91 ms  gpu 10.63  rcpu  1.12  script  1.89  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.03s PLAYING] 
+   14.87 ms  gpu 12.70  rcpu  1.02  script  1.69  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.11s PLAYING] 
+   14.79 ms  gpu 14.49  rcpu  1.06  script  2.55  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.15s PLAYING] 
+   14.76 ms  gpu  2.74  rcpu  1.96  script  2.92  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.13s BRIEFING] 
+   14.70 ms  gpu 12.66  rcpu  1.05  script  1.62  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.09s PLAYING] 
+   14.53 ms  gpu 12.02  rcpu  1.18  script  1.76  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.20s PLAYING] 
+   14.47 ms  gpu 12.80  rcpu  0.90  script  1.93  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.08s PLAYING] 
+   14.41 ms  gpu  2.68  rcpu  1.69  script  1.74  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.22s BRIEFING] 
+   13.87 ms  gpu 11.78  rcpu  0.92  script  1.79  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.18s PLAYING] 
+   13.83 ms  gpu  2.73  rcpu  2.02  script  1.79  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.23s BRIEFING] 
+   13.69 ms  gpu 12.39  rcpu  1.03  script  2.05  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.17s PLAYING] 
+   13.67 ms  gpu  3.85  rcpu  1.60  script  9.17  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @1.73s PLAYING] 
+   13.03 ms  gpu  3.81  rcpu  1.18  script  8.85  sim  0.94 (1 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @5.39s PLAYING] 
+   12.99 ms  gpu  2.80  rcpu  2.10  script  1.78  sim  0.00 (0 ticks)  pipelines+3  nodes+0  [briefing overview @0.44s BRIEFING] 
+   12.65 ms  gpu  3.88  rcpu  1.50  script  1.92  sim  0.00 (0 ticks)  pipelines+7  nodes+0  [briefing overview @0.06s BRIEFING] 
+   12.23 ms  gpu  2.81  rcpu  2.11  script  1.81  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.67s BRIEFING] 
+   12.01 ms  gpu  6.10  rcpu  0.93  script  1.69  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [flythrough @0.02s PLAYING] 
+   11.96 ms  gpu  2.72  rcpu  1.86  script  2.74  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.15s BRIEFING] 
+   11.71 ms  gpu  2.72  rcpu  2.00  script  1.68  sim  0.00 (0 ticks)  pipelines+2  nodes+0  [briefing overview @1.12s BRIEFING] 
+   11.68 ms  gpu  2.76  rcpu  1.92  script  1.73  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.75s BRIEFING] 
+   11.62 ms  gpu  2.75  rcpu  1.84  script  1.78  sim  0.00 (0 ticks)  pipelines+1  nodes+0  [briefing overview @0.82s BRIEFING] 
+   11.51 ms  gpu  2.76  rcpu  1.79  script  1.85  sim  0.00 (0 ticks)  pipelines+4  nodes+0  [briefing overview @0.37s BRIEFING] 
+   11.48 ms  gpu  2.76  rcpu  1.75  script  1.80  sim  0.00 (0 ticks)  pipelines+1  nodes+0  [briefing overview @0.29s BRIEFING] 
+   11.42 ms  gpu  4.49  rcpu  1.64  script  1.77  sim  0.00 (0 ticks)  pipelines+3  nodes+0  [briefing overview @0.14s BRIEFING] 
+   11.31 ms  gpu  2.79  rcpu  1.87  script  2.00  sim  0.00 (0 ticks)  pipelines+2  nodes+0  [briefing overview @0.59s BRIEFING] 
+  game.sim_tick: 0.921 ms avg over 1624 ticks (60 Hz, on the main thread)
+  pipeline compilations during measured frames: 57

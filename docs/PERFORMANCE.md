@@ -481,6 +481,122 @@ haze instead of black, grade contrast 1.06-1.08 -> 1.02-1.04, casino walls / flo
 Alarm / police still drop the lamps and add the red / blue beacons. Review shots:
 `gfx_shots.gd only=themes` (one dealt job per building theme).
 
+## Loop pass 3: deals off the main thread, occlusion culling, warmer look (High, 1080p)
+
+### Deals never stall the UI (`scripts/predeal.gd`)
+
+`LevelGen.deal()` proves every dealt job (generator, static extraction checks, the solver bot
+playing it). One proof, synchronous, on this laptop (`tests/playtest/deal_profile.gd n=5`, crew 2;
+the solver is 90-97 % of it, unchanged: the proof is not weakened):
+
+| tier | median | worst |
+|---|---|---|
+| Casing | 0.52 s | 0.61 s |
+| Pro | 2.2 s | 3.3 s |
+| Mastermind | 3.8 s | 8.8 s |
+| Legend | 8.0 s | 10.9 s |
+
+The game never runs it on the main thread now. Two paths used to deal synchronously (a loadout
+change in the hideout and a crewmate's respec, both through `level_arg` when the crew size had
+changed); they go through `with_level_arg` like every other request. Every proof is a
+WorkerThreadPool task (`Predeal.start`); while the host waits, the load curtain dims in with
+"Casing the building for a Legend job" and an Esc hint (`LoadCurtain.wait`); Esc stops waiting
+and the proof finishes in the background into the ready cache. On the title, in the lobby, the
+hideout and the result screens, the host pre-deals the next job of every unlocked difficulty and
+the current mode's forced job, one at a time, so taking a contract is usually instant.
+
+- Main thread while a Legend job is proved (GPU, `deal_curtain_shots.gd`): worst frame **9.5 ms**
+  (before: the frame waited for the whole proof wherever the synchronous path was taken, 0.5-16 s).
+- `tests/deal_thread_test.gd`: six jobs (every tier, modifiers, crews 1-3) proved at once on
+  worker threads give the same full seeds as the synchronous deals; worst main-thread gap 8.8 ms.
+- Online only the host deals; clients receive the full seed (unchanged). `bot_driven` runs
+  (benches, shots) never pre-deal, so no background CPU load sits under a measurement.
+
+### Where the Legend frame went (quiet machine, `perf_spikes.gd` / `perf_ab.gd` / `perf_brief.gd`)
+
+The frame is CPU-bound (3D-viewport GPU 3-4 ms, frame 5-7 ms). The slowest 1 % of live
+first-person frames were the ones looking down a long sightline: **1300-1700 draws**, with
+~1900 instances in the frustum, most of them far behind walls (Godot does no occlusion culling
+unless it is given occluders). The briefing overview drew ~2070 calls, 699 of them prop
+MultiMesh chunks.
+
+| fix | effect |
+|---|---|
+| Occlusion culling: the wall blocks merged into rectangles, one `ArrayOccluder3D` (`Heist3D._build_occluder`), player viewports `use_occlusion_culling` | corridor views 1700 -> 900 draws; Legend live FP p99 10.25 -> 8.1 ms |
+| Prop chunks 14 -> 28 m, meshes with < 24 instances in the level merged into one MultiMesh | Legend overview 2107 -> ~1240 draws |
+| Briefing minimap refresh 12 -> 4 Hz (no sim under it) | `perf_brief.gd`: freezing it lifted the Legend overview 1 % from 72 to ~104; at 4 Hz the bench gains +5 |
+| Tablet wires: one `draw_dashed_line` per run instead of a `draw_line` per 10 px | tablet refresh frames cheaper |
+
+Not taken: the separate render thread (`--render-thread separate`) raised average fps 15-25 %
+but not the 1 % lows, and it changes threading for every driver; left at the default.
+
+### Look pass (render only)
+
+- Docks: the navy walls were the blue ambient on grey paper; now warm brick-red paper, a tan
+  wainscot, sodium-warm lamps and ambient, and a slightly warm grade.
+- Every theme: walls take a faint lamp-coloured bounce (`WALL_SHADER` emission, stronger on the
+  low wall, so rooms between pools are not black), lamps 56 -> 72 per level at lower energy with a
+  softer spot edge, wall decor at about one face in three (theme props: plants, benches, crates,
+  slot cabinets, plinths) plus extra emissive sconces, never next to the exit, a device or an item.
+- Casino: the 2 m billboard EXIT label is gone; every exit has a small hung, glowing green sign.
+- Bank: the carpet is lighter green with a gold border, so it reads between the lamps.
+- Crew: the satin shader has its own `light()` with a soft knee per light, so a crew member
+  under a lamp (and the first-person mittens) stays white instead of blooming; normally lit crew
+  look the same. Glow threshold 1.15 -> 1.7 (only true emissives bloom).
+
+### Bench before / after (High, 1920x1080, crew of 4 + 12 echoes, seeds 777)
+
+`before` = main at 13fce4b (`before_wt`), `after` = this branch; each the mean of two runs,
+interleaved on a quiet machine (`bench_loop_before.txt`, `bench_loop_before2.txt`,
+`bench_loop_after2.txt`; the first after run's file was not kept).
+
+| job | segment | 1% low before | 1% low after | avg fps before | avg fps after |
+|---|---|---|---|---|---|
+| Casing | briefing overview | 101 | 102 | 196 | 191 |
+| Casing | flythrough | 136 | 133 | 219 | 212 |
+| Casing | live FP | 126 | 129 | 217 | 218 |
+| Casing | live TP | 132 | 134 | 213 | 211 |
+| Casing | tablet up | 129 | 130 | 204 | 193 |
+| Casing | smoke | 144 | 139 | 233 | 226 |
+| Casing | police lights | 165 | 152 | 246 | 236 |
+| Casing | alarm | 165 | 155 | 233 | 225 |
+| Pro | briefing overview | 80 | 80 | 135 | 139 |
+| Pro | flythrough | 91 | 96 | 176 | 174 |
+| Pro | live FP | 95 | 100 | 163 | 167 |
+| Pro | live TP | 93 | 92 | 150 | 147 |
+| Pro | tablet up | 85 | 89 | 146 | 139 |
+| Pro | smoke | 100 | 100 | 155 | 153 |
+| Pro | police lights | 100 | 105 | 153 | 153 |
+| Pro | alarm | 102 | 98 | 148 | 150 |
+| Mastermind | briefing overview | 79 | 82 | 124 | 132 |
+| Mastermind | flythrough | 81 | 109 | 167 | 167 |
+| Mastermind | live FP | 88 | 90 | 148 | 151 |
+| Mastermind | live TP | 94 | 103 | 150 | 148 |
+| Mastermind | tablet up | 89 | 88 | 133 | 141 |
+| Mastermind | smoke | 99 | 100 | 138 | 145 |
+| Mastermind | police lights | 96 | 102 | 138 | 146 |
+| Mastermind | alarm | 96 | 99 | 137 | 142 |
+| Legend | briefing overview | 73 | 78 | 109 | 120 |
+| Legend | flythrough | 96 | 111 | 156 | 165 |
+| Legend | live FP | 81 | 88 | 139 | 145 |
+| Legend | live TP | 90 | 100 | 145 | 151 |
+| Legend | tablet up | 93 | 85 | 146 | 131 |
+| Legend | smoke | 83 | 93 | 119 | 134 |
+| Legend | police lights | 87 | 94 | 120 | 135 |
+| Legend | alarm | 85 | 88 | 117 | 132 |
+| All jobs | all segments | 86 | 92 | 165 | 167 |
+
+- before: worst frame 42.8 ms; worst after the first second of a segment 15.5 ms
+- after: worst frame 40.4 ms; worst after the first second of a segment 15.6 ms
+
+The worst frames left are the first 0.1 s of a segment (the flythrough's first frames are a 30-33 ms
+GPU frame on both builds; the live segments' first frames are 10 ms of script as the HUD
+re-records) and nothing over 16 ms after the first second. **The 100 fps 1 % target is met on Casing,
+almost on Pro (80-105), not yet on Mastermind / Legend (78-111)**: what is left is spread CPU
+(HUD script 1.5-3 ms, 16 bodies' animation, render CPU 2 ms), not single spikes. Low / Medium
+(Legend, `bench_loop_q0` / `q1`): live 1 % 103 / 103 fps, alarm 109 / 111, briefing 63 / 71 (the
+overview is the one segment whose cost does not shrink with the preset).
+
 ## Graphics pass 2: scanned surfaces, cheaper lighting (High, H4, `gpu_cost.gd`, 1080p)
 
 3D-viewport GPU time over the six fly-path spots: **4.34 ms before -> 3.67 ms after** (other

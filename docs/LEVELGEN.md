@@ -36,7 +36,8 @@ slack. Heat still applies on top of that (police 2 s sooner, faster cameras, one
   Heat, threats, recommended crew and "Sealed dossier: the job is revealed at the briefing".
   The next unplayed training heist is shown first until all four are cleared.
 - The host deals. `game.with_level_arg(job, then)` picks a seed, runs `LevelGen.deal()` on a
-  worker thread (the HUD shows "THE FENCE IS CASING A PRO JOB..."), then sends
+  worker thread (`scripts/predeal.gd`; the load curtain shows "Casing the building for a Pro
+  job", Esc stops waiting and the proof finishes in the background for next time), then sends
   `"level"` with `arg = job | (seed << 8)`. `seed` = 20 bits of layout seed + 12 bits of tuned
   clocks. Every PC rebuilds the identical level from `(tier, seed, crew)`.
 - **Security (docs/SECURITY.md):** a client's `"level"` request never chooses the seed.
@@ -116,8 +117,14 @@ replay exact inputs.
   the per-loop inputs (`levelgen_test` replays them through the real game).
 - `LevelGen.deal()` tries up to 8 seeds. In the batch test the first seed passes almost always.
 
-Typical solver time: Casing ~0.5 s, Pro 1-4 s, Mastermind 1.5-8 s, Legend 3-9 s (worker
-thread on the host).
+Typical solver time: Casing ~0.5 s, Pro 1-4 s, Mastermind 1.5-8 s, Legend 3-11 s (up to ~16 s
+with every modifier). None of it runs on the main thread: `Predeal` proves each job as a
+WorkerThreadPool task, and on the title, in the lobby, the hideout and the result screens it
+pre-deals the next job of every unlocked difficulty (and the mode's forced job), one at a time,
+so taking a contract is usually instant. A pre-deal only picks the random seed early; deal() is
+a pure function of (tier, crew, seed, mods), so the job is the one a synchronous deal gives
+(`tests/deal_thread_test.gd`: six jobs proved at once on workers equal the synchronous deals,
+the main thread never waits over 50 ms). Bots and benches (`bot_driven`) never pre-deal.
 
 ## Co-op unlock devices in dealt jobs (docs/DEVICES.md)
 
