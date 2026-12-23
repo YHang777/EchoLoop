@@ -838,8 +838,14 @@ func _training_card(r: Rect2, i: int, on: bool) -> void:
 	var cw := r.size.x
 	var x := r.position.x + 24
 	var y := r.position.y + 34
-	Ui.eyebrow(self, Vector2(x, y), "TRAINING  ·  %d OF %d" % [i + 1, prog.game.levels.size()], Color(Gfx.GOOD, 0.95))
-	Ui.badge(self, Vector2(r.end.x - 44, y - 4), "×%.1f" % Progression.contract_mult(i), Gfx.GOOD, 11)
+	var eb := "TRAINING  ·  %d OF %d" % [i + 1, prog.game.levels.size()]
+	var bs := "×%.1f" % Progression.contract_mult(i)
+	var sub := "Hand-built"
+	if x + Ui.eyebrow_w(eb) > r.end.x - 44 - Ui.badge_w(bs, 11) / 2.0 - 14.0:
+		eb = "TRAINING"      # (a narrow card: the count moves down a line, never under the badge)
+		sub = "Hand-built  ·  Heist %d of %d" % [i + 1, prog.game.levels.size()]
+	Ui.eyebrow(self, Vector2(x, y), eb, Color(Gfx.GOOD, 0.95))
+	Ui.badge(self, Vector2(r.end.x - 44, y - 4), bs, Gfx.GOOD, 11)
 	y += 44
 	var parts := String(lv["name"]).split(". ")
 	var title: String = (parts[1] if parts.size() > 1 else lv["name"])
@@ -848,7 +854,7 @@ func _training_card(r: Rect2, i: int, on: bool) -> void:
 		tsize -= 1
 	Ui.display(self, Vector2(x, y), title, tsize, Gfx.TEXT)
 	y += 34
-	draw_string(Gfx.font(), Vector2(x, y + 6), "Hand-built", HORIZONTAL_ALIGNMENT_LEFT, cw - 48, 13, Color(Gfx.TEXT_DIM, 0.95))
+	draw_string(Gfx.font(), Vector2(x, y + 6), sub, HORIZONTAL_ALIGNMENT_LEFT, cw - 48, 13, Color(Gfx.TEXT_DIM, 0.95))
 	y = r.end.y - 52
 	Ui.eyebrow(self, Vector2(x, y + 6), "TAKE", Gfx.TEXT_DIM)
 	var est := roundi(1000 * Progression.contract_mult(i) * (1.0 + 0.1 * prog.heat))

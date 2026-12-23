@@ -175,6 +175,17 @@ func _fx() -> void:
 		await _snap_fx("34_receipt_settled", 2.5)
 		prog.payout_ui.visible = false
 	game.state = game.State.TITLE
+	# ---- menus: settings (accessibility tab), the hideout's first tab, a hover hop on each
+	var gs := GameSettings.inst()
+	gs.open_menu(Callable(), 3)
+	await _snap_fx("35_settings_access", 1.0)
+	gs.ui.close()
+	prog.hideout.open(0)
+	prog.hideout.sel[0] = 0
+	await _snap_fx("36_hideout", 1.2)
+	prog.hideout.sel[0] = 1
+	await _snap_fx("37_hideout_hop", 0.07)
+	prog.hideout.close()
 
 
 func _shots() -> void:
