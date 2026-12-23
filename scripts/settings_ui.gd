@@ -36,6 +36,33 @@ var _list: Control
 var _top: Control              # above the list: the display revert prompt
 var _hits: Array = []          # [Rect2, kind, data] in UI coordinates
 var _drag := ""                # slider row id being dragged
+## Graphics options: what each costs in frame rate, 0 (free) .. 3 (heavy), in plain words.
+const FPS_COST := {
+	"display_mode": [0, "Free. Exclusive fullscreen can add a few fps on laptops."],
+	"monitor": [0, "Free."],
+	"resolution": [2, "More pixels cost fps on laptops. Render scale is the gentler lever."],
+	"vsync": [0, "Free. On or Adaptive keeps laptops cooler and quieter."],
+	"fps_limit": [0, "A lower cap saves battery and heat; the game runs the same."],
+	"render_scale": [3, "The biggest saver: on a laptop, lower this first (80% looks close to full)."],
+	"upscaler": [1, "FSR 1.0 is nearly free. FSR 2.2 costs fps on laptops."],
+	"aa": [2, "MSAA 4x / 8x costs fps on laptops. FXAA and SMAA are cheap."],
+	"preset": [2, "Low or Medium suits laptops and built-in graphics."],
+	"shadows": [3, "Costs fps on laptops. Low keeps the lamps' shadows for far less."],
+	"shadow_distance": [1, "A shorter distance saves a little in big rooms."],
+	"ssao": [2, "Costs fps on laptops. Off looks flatter but runs smoother."],
+	"glow": [1, "Cheap on graphics cards, a few fps on built-in graphics."],
+	"vol_fog": [3, "Costs fps on laptops. Low keeps the beams for less."],
+	"particles": [1, "Cheap. Low turns off the HUD sparkles too."],
+	"reflections": [2, "Screen-space reflections cost fps on laptops; probes are cheap."],
+	"gi": [3, "The most expensive option. Keep it Off on laptops."],
+	"fov": [1, "A wider view draws a little more of the room."],
+	"head_bob": [0, "Free."],
+	"camera_shake": [0, "Free."],
+	"film_grain": [0, "Nearly free."],
+	"brightness": [0, "Free."],
+	"fps_counter": [0, "Nearly free."],
+}
+
 var _bumped := {}              # row id -> [Gfx.now() of its last change, the direction]: the control's pop
 
 
@@ -109,6 +136,9 @@ func _layout() -> Array:
 	var out: Array = []
 	var y := 0.0
 	var last := ""
+	if tab == 0 and Ui.lite:      # the browser on built-in graphics: how to get the fast GPU, first
+		out.append([y, "notice", null])
+		y += NOTICE_H
 	for r in _rows():
 		if r["section"] != last:
 			last = r["section"]
@@ -524,7 +554,7 @@ func _api_name() -> String:
 
 
 func _draw_tabs() -> void:
-	var hits := Ui.tabs(self, 32.0, 108.0, settings.TABS, tab, "settings_tabs", [], 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)))
+	var hits := Ui.tabs(self, 32.0, 108.0, settings.TABS, tab, "settings_tabs", [], 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true)
 	for i in hits.size():
 		_hits.append([hits[i], "tab", i])
 
@@ -557,6 +587,8 @@ func _draw_list() -> void:
 		match e[1]:
 			"sec":
 				_draw_section(ci, y, e[2])
+			"notice":
+				_draw_gpu_notice(ci, y)
 			"row":
 				_draw_row(ci, y, e[2], i, e[2] == cur, a)
 	# a row cut by the list's edge fades into the panel (no stray widget peeking out)
@@ -568,8 +600,14 @@ func _draw_list() -> void:
 
 
 func _draw_section(ci: CanvasItem, y: float, text: String) -> void:
-	Ui.eyebrow(ci, Vector2(20, y + 24), text, Color(Gfx.GOLD, 0.9))
-	var tw := Ui.eyebrow_w(text)
+	# a small icon in the HUD's line style leads each header (not in the lite UI: no extra draws)
+	var ic := Ui.icon_for(text) if not Ui.lite else ""
+	var ix := 0.0
+	if ic != "":
+		Ui.glyph(ci, ic, Vector2(27, y + 20), 13.0, Color(Gfx.GOLD, 0.85))
+		ix = 20.0
+	Ui.eyebrow(ci, Vector2(20 + ix, y + 24), text, Color(Gfx.GOLD, 0.9))
+	var tw := Ui.eyebrow_w(text) + ix
 	var binds := text == "KEY BINDINGS"
 	var rule_end := (CTRL_X - 8.0) if binds else (LIST.size.x - 28.0)     # the rule stops before the column headers
 	Ui.hfade(ci, Rect2(20 + tw + 12, y + 20, rule_end - 20 - tw - 12, 1), Color(1, 1, 1, 0.1))
@@ -802,6 +840,8 @@ func _draw_side(_a: float) -> void:
 	draw_multiline_string(Gfx.font(), Vector2(x, y), desc, HORIZONTAL_ALIGNMENT_LEFT, w, 13, -1, Color(Gfx.TEXT, 0.78))
 	var lines := Gfx.font().get_multiline_string_size(desc, HORIZONTAL_ALIGNMENT_LEFT, w, 13).y
 	y += lines + 18
+	if tab == 0 and FPS_COST.has(c["id"]):
+		y = _side_cost(x, y, w, FPS_COST[c["id"]])
 	match c["id"]:
 		"preset", "shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles":
 			y = _side_preset(x, y, w)
@@ -823,6 +863,37 @@ func _draw_side(_a: float) -> void:
 		note = "Display changes ask you to confirm (15 s)."
 	draw_rect(Rect2(x, SIDE.end.y - 46, w, 1), Color(1, 1, 1, 0.06))
 	draw_string(Gfx.font(), Vector2(x, SIDE.end.y - 22), note, HORIZONTAL_ALIGNMENT_LEFT, w, 12, Color(Gfx.TEXT_DIM, 0.85))
+
+
+## The option's frame-rate cost: three pips (none lit = free) and a plain line.
+func _side_cost(x: float, y: float, w: float, cost: Array) -> float:
+	var lv: int = cost[0]
+	var col: Color = [Gfx.GOOD, Gfx.TEXT_DIM.lightened(0.2), Gfx.GOLD, Gfx.DANGER.lightened(0.2)][lv]
+	Ui.eyebrow(self, Vector2(x, y), "FPS COST", Color(Gfx.TEXT_DIM, 0.95), 10)
+	var px := x + Ui.eyebrow_w("FPS COST", 10) + 12.0
+	for i in 3:
+		Ui.rrect(self, Rect2(px + i * 16.0, y - 8, 12, 6), Color(col, 0.95) if i < lv else Color(1, 1, 1, 0.1), 3)
+	var word: String = ["Free", "Low", "Medium", "High"][lv]
+	draw_string(Gfx.bold(), Vector2(px + 56, y), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+	y += 18
+	var line: String = cost[1]
+	draw_multiline_string(Gfx.font(), Vector2(x, y), line, HORIZONTAL_ALIGNMENT_LEFT, w, 12, -1, Color(Gfx.TEXT_DIM.lightened(0.12), 1.0))
+	return y + Gfx.font().get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, w, 12).y + 14
+
+
+## The browser on built-in graphics (Ui.lite): how to move it onto the fast GPU, at the top
+## of Settings > Graphics. The same words as the web page's hint (packaging/web/shell.html).
+const NOTICE_H := 86.0
+
+
+func _draw_gpu_notice(ci: CanvasItem, y: float) -> void:
+	var r := Rect2(14, y + 10, LIST.size.x - 34, NOTICE_H - 14)
+	Ui.rrect(ci, r, Color(Gfx.GOLD, 0.08), Ui.R_MD, Color(Gfx.GOLD, 0.4), 1)
+	ci.draw_string(Gfx.bold(), Vector2(r.position.x + 14, r.position.y + 22), "Running on built-in graphics.",
+		HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 13, Gfx.GOLD)
+	ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 14, r.position.y + 41),
+		"For smoother play on a laptop with a graphics card: Windows Settings → System → Display → Graphics → your browser → High performance, then restart the browser.",
+		HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 12, 2, Color(Gfx.TEXT, 0.85))
 
 
 func _kv(x: float, y: float, w: float, k: String, v: String, vc := Gfx.TEXT) -> float:
