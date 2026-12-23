@@ -32,6 +32,31 @@ const THEMES := {
 		"amb_k": 0.8, "moon": [Color(0.5, 0.68, 1.0), 0.42, -32.0], "fog": Color(0.05, 0.085, 0.12),
 		"haze": Color(0.74, 0.84, 1.0), "grade": "docks_toy",
 	},
+	# After-hours marble hall: bottle-green plaster bays and walnut panelling in the cool
+	# moonlit shade, warm brass globes pooling on cream marble, polished brass as the accent.
+	"bank": {
+		"floor": [Color(0.8, 0.75, 0.65), Color(0.72, 0.69, 0.61)], "floor_mode": 0,
+		"carpet": [Color(0.12, 0.32, 0.2), Color(0.1, 0.28, 0.17)], "carpet_mode": 3,
+		"tex": {"floor": ["marble", 0.45, 1.0, 0.9, 0.0], "carpet": ["carpet", 1.4, 0.55, 0.0, 0.92],
+			"lo": ["wood", Vector2(0.6, 0.6)], "up": ["damask", Vector2(1.6, 1.05)], "ceil": ["plaster", 0.35]},
+		"wain": Color(0.36, 0.22, 0.14), "paper": [Color(0.17, 0.33, 0.23), Color(0.14, 0.29, 0.2)],
+		"trim": Color(0.76, 0.72, 0.62), "top": Color(0.5, 0.48, 0.44), "ceiling": Color(0.3, 0.35, 0.34),
+		"light": Color(1.0, 0.76, 0.5), "ambient": Color(0.48, 0.55, 0.6), "wall_mode": 0, "ceil_mode": 0, "bounce": 0.08,
+		"props": ["plant", "painting", "sign", "bench", "filing", "atm", "water", "clock", "plant", "painting", "extinguisher", "radiator"],
+		"toy": {
+			"line": Color(0.86, 0.66, 0.3),          # brass inlay round every room
+			"skirt": Color(0.13, 0.08, 0.06),
+			"bumper": Color(0.92, 0.7, 0.36),        # brass: chair rail, pilaster feet, lamp fittings
+			"bumper_dark": Color(0.3, 0.18, 0.11),   # walnut pilasters
+			"cap": Color(0.52, 0.49, 0.44),
+			"inset": Color(0.08, 0.22, 0.17),        # bottle-green keystones in the marble
+			"beam": Color(0.42, 0.4, 0.35), "thread": Color(0.5, 0.42, 0.24),
+			"lamp": "globe", "lamp_y": 0.5, "rail": "brass", "post": "pilaster", "coffer": true,
+			"lo": 1, "up": 1, "floor": 1, "carpet": 2,
+		},
+		"amb_k": 0.72, "moon": [Color(0.6, 0.74, 1.0), 0.34, -32.0], "fog": Color(0.06, 0.08, 0.08),
+		"haze": Color(0.78, 0.86, 0.95), "grade": "bank_toy",
+	},
 }
 
 
@@ -54,6 +79,9 @@ uniform vec3 skirt_col : source_color;
 uniform vec3 top_col : source_color;
 uniform float wall_h = 2.3;
 uniform float dado_h = 0.9;
+uniform int lo_mode = 0;      // 0 pillowed blocks (docks), 1 raised wood panels (bank)
+uniform int up_mode = 0;      // 0 corrugated steel (docks), 1 panelled plaster with mouldings (bank)
+uniform vec3 trim_col : source_color = vec3(0.9, 0.85, 0.75);
 uniform vec3 bounce_col : source_color = vec3(1.0);
 uniform float bounce = 0.0;
 varying vec3 wpos;
@@ -69,7 +97,24 @@ void fragment() {
 	float y = wpos.y;
 	float aa = max(fwidth(u), fwidth(y));
 	vec3 c; float rough; float metal = 0.0; float h = 0.0;
-	if (y < dado_h) {
+	if (y < dado_h && lo_mode == 1) {
+		// raised wood panels 0.6 m wide between stiles: a broad 3 cm bevel up to a flat
+		// field, one tone per panel, a lighter top rail just under the chair rail
+		float pu = u / 0.6;
+		float fx = fract(pu);
+		float ex = min(fx, 1.0 - fx) * 0.6;
+		float fy0 = 0.22, fy1 = dado_h - 0.12;
+		float ey = min(y - fy0, fy1 - y);
+		float inset = min(ex - 0.07, ey);
+		float field = smoothstep(0.0, 0.03, inset);
+		float groove = 1.0 - smoothstep(0.0, 0.006 + aa, abs(inset));
+		float id = hash(vec2(floor(pu), 3.0));
+		c = lo_col * (0.95 + 0.08 * id);
+		c *= mix(1.0, 1.06, field) * (1.0 - 0.35 * groove);
+		c *= 0.96 + 0.06 * noise(vec2(u * 0.7, y * 9.0));      // a whisper of grain, very low contrast
+		h = field * 0.008 + step(0.0, inset) * 0.004;
+		rough = 0.42;
+	} else if (y < dado_h) {
 		// running-bond blocks 0.6 x 0.3 m, pillowed: a 4 cm rounded bevel into a dark joint
 		float row = floor(y / 0.3);
 		float bu = u / 0.6 + 0.5 * mod(row, 2.0);
@@ -81,6 +126,24 @@ void fragment() {
 		float id = hash(vec2(floor(bu), row));
 		c = lo_col * (0.95 + 0.07 * id) * mix(0.68, 1.0, pillow);
 		rough = 0.66;
+	} else if (up_mode == 1) {
+		// painted plaster in 1.2 m bays, each framed by a raised moulding 12 cm in, a crown
+		// band in the trim colour at the top; broad soft mottling, never a pattern
+		float pu = u / 1.2;
+		float fx = fract(pu);
+		float ex = min(fx, 1.0 - fx) * 1.2;
+		float y0 = dado_h + 0.16, y1 = wall_h - 0.34;
+		float ey = min(y - y0, y1 - y);
+		float d = min(ex - 0.12, ey);
+		float mould = 1.0 - smoothstep(0.012, 0.022 + aa, abs(d));
+		c = mix(up_col, up_col2, 0.5 + 0.5 * noise(vec2(u, y) * 0.45));
+		c *= mix(0.94, 1.0, smoothstep(-0.05, 0.05, d));
+		c = mix(c, c * 1.22, mould);
+		h = mould * 0.006;
+		float crown = smoothstep(wall_h - 0.2, wall_h - 0.19 + aa, y);
+		c = mix(c, trim_col, crown);
+		h += crown * 0.01;
+		rough = mix(0.62, 0.4, mould);
 	} else {
 		// corrugated sheet: a crisp trapezoid rib every 0.15 m (flat crests catch a long
 		// metallic highlight), 1.2 m panels in two paint tones, a seam between them
@@ -125,6 +188,8 @@ uniform vec3 col_a : source_color = vec3(0.5);
 uniform vec3 col_b : source_color = vec3(0.45);
 uniform vec3 line_col : source_color = vec3(1.0, 0.7, 0.1);
 uniform float line_k = 1.0;
+uniform int pattern = 0;      // 0 concrete slabs (docks), 1 marble tiles + inset keystones (bank), 2 plush carpet
+uniform vec3 inset_col : source_color = vec3(0.1, 0.25, 0.2);
 uniform sampler2D occ_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec2 occ_size = vec2(1.0);
 uniform float occ_k = 0.0;
@@ -145,6 +210,37 @@ void fragment() {
 	c *= 1.0 - joint * 0.45;
 	float rough = 0.58 + 0.12 * noise(p * 0.35);
 	float h = bevel * 0.004;
+	if (pattern == 1) {
+		// polished marble: 1 m tiles, two tones in a checker, one soft vein drift per tile
+		// (very low contrast), a small inset keystone where four tiles meet
+		vec2 t = floor(p);
+		vec2 tf = fract(p);
+		vec2 te = min(tf, 1.0 - tf);
+		float td = min(te.x, te.y);
+		float tj = 1.0 - smoothstep(0.004, 0.004 + aa * 1.5, td);
+		float chk = mod(t.x + t.y, 2.0);
+		c = mix(col_a, col_b, chk);
+		float vein = noise(p * vec2(0.8, 2.3) + noise(p * 0.6) * 2.0 + hash(t) * 9.0);
+		c *= 1.0 - 0.06 * smoothstep(0.55, 0.75, vein) + 0.03 * noise(p * 0.3);
+		vec2 kc = abs(tf - round(tf));
+		float key = 1.0 - smoothstep(0.075, 0.075 + aa * 1.5, max(kc.x, kc.y));
+		c = mix(c * (1.0 - tj * 0.3), inset_col, key);
+		rough = mix(0.2, 0.32, key) + 0.04 * noise(p * 0.5);
+		h = smoothstep(0.0, 0.02, td) * 0.003;
+	} else if (pattern == 2) {
+		// plush carpet: a 1 m diamond lattice, two close tones and a thin faded gold thread
+		// (low contrast: it reads as rich, not busy), soft pile mottling, matte
+		vec2 dq = vec2(p.x + p.y, p.x - p.y) * 0.505;
+		vec2 df = abs(fract(dq) - 0.5);
+		float dd = max(df.x, df.y);
+		float daa = fwidth(dq.x) * 1.2;
+		float thread = smoothstep(0.482 - daa, 0.49 + daa, dd);
+		float inner = 1.0 - smoothstep(0.16 - daa, 0.16 + daa, dd);
+		c = mix(col_a, col_b, inner) * (0.96 + 0.05 * noise(p * 6.0)) * (0.97 + 0.05 * noise(p * 0.4));
+		c = mix(c, inset_col, thread * 0.35);
+		rough = 0.95;
+		h = 0.0;
+	}
 	float occ = texture(occ_map, p / (2.0 * occ_size)).r;
 	float lw = fwidth(occ) * 0.75;
 	float line = (1.0 - smoothstep(0.022 - lw, 0.022 + lw, abs(occ - 0.3))) * line_k;
@@ -273,23 +369,36 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 			var bb := Vector2i(0, q.y)
 			if not solid.call(c + a) and not solid.call(c + bb):
 				posts.append(Transform3D(Basis(), ctr + Vector3(q.x, 0, q.y) * 1.0 + Vector3(0, Heist3D.WALL_H * 0.5, 0)))
-	# safety paint: a faint self-light keeps it yellow (not olive) in the cool moonlit shade
 	var rail_mat := StandardMaterial3D.new()
 	rail_mat.albedo_color = toy["bumper"]
-	rail_mat.roughness = 0.3
-	rail_mat.emission_enabled = true
-	rail_mat.emission = (toy["bumper"] as Color) * 0.16
+	if toy.get("rail", "safety") == "brass":
+		# polished brass chair rail: metal, a broad soft highlight
+		rail_mat.metallic = 0.9
+		rail_mat.roughness = 0.28
+	else:
+		# safety paint: a faint self-light keeps it yellow (not olive) in the cool moonlit shade
+		rail_mat.roughness = 0.3
+		rail_mat.emission_enabled = true
+		rail_mat.emission = (toy["bumper"] as Color) * 0.16
 	_mm(h, rail_mesh(2.06, 0.075, 0.06), rail_mat, rails, false)
-	var post_mat := h._shader_mat(BUMPER)
-	post_mat.set_shader_parameter("col_a", toy["bumper"])
-	post_mat.set_shader_parameter("col_b", toy["bumper_dark"])
-	var post := CylinderMesh.new()
-	post.top_radius = 0.1
-	post.bottom_radius = 0.1
-	post.height = Heist3D.WALL_H
-	post.radial_segments = 16
-	post.rings = 1
-	_mm(h, post, post_mat, posts, true)
+	if toy.get("post", "bumper") == "pilaster":
+		# a rounded wood pilaster on every convex corner with a brass foot
+		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper_dark"], 0.42), posts, true, Vector3(0.15, Heist3D.WALL_H * 0.5, 0.15))
+		var feet: Array = []
+		for x: Transform3D in posts:
+			feet.append(Transform3D(Basis(), Vector3(x.origin.x, 0.1, x.origin.z)))
+		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper"], 0.3, 0.9), feet, false, Vector3(0.18, 0.1, 0.18))
+	else:
+		var post_mat := h._shader_mat(BUMPER)
+		post_mat.set_shader_parameter("col_a", toy["bumper"])
+		post_mat.set_shader_parameter("col_b", toy["bumper_dark"])
+		var post := CylinderMesh.new()
+		post.top_radius = 0.1
+		post.bottom_radius = 0.1
+		post.height = Heist3D.WALL_H
+		post.radial_segments = 16
+		post.rings = 1
+		_mm(h, post, post_mat, posts, true)
 	# wall caps: a slab a hair proud of the wall with a soft rounded edge (the overview reads
 	# chunky, bevelled walls instead of knife-edged boxes)
 	_mm(h, squircle(1.0, 8.0, 16), Cute.pbr(toy["cap"], 0.55), caps, false, Vector3(1.04, 0.05, 1.04))
@@ -323,6 +432,13 @@ static func lamp_mesh(kind: String) -> Mesh:
 		c.radial_segments = 20
 		c.rings = 1
 		return c
+	if kind == "globe":
+		var sp := SphereMesh.new()
+		sp.radius = 0.2
+		sp.height = 0.36
+		sp.radial_segments = 20
+		sp.rings = 10
+		return sp
 	return null
 
 
@@ -331,21 +447,50 @@ static func lamp_mesh(kind: String) -> Mesh:
 ## MultiMeshes, no shadows; the beams run wall to wall (hidden inside the wall blocks).
 static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: Node3D) -> void:
 	var lv: Level = h.level
-	var shade := CylinderMesh.new()
-	shade.top_radius = 0.1
-	shade.bottom_radius = 0.4
-	shade.height = 0.2
-	shade.radial_segments = 20
-	shade.rings = 1
+	var toy: Dictionary = t["toy"]
 	var xs: Array = []
-	for c in lamp_cells:
-		xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.2)))
-	_mm(parent, shade, Cute.pbr(Color(0.14, 0.17, 0.2), 0.35, 0.6), xs, false)
+	if toy.get("lamp", "") == "globe":
+		# brass pendant: a ceiling rose and a short rod over each glowing globe
+		var rose := CylinderMesh.new()
+		rose.top_radius = 0.09
+		rose.bottom_radius = 0.13
+		rose.height = 0.05
+		rose.radial_segments = 16
+		rose.rings = 1
+		var rod := CylinderMesh.new()
+		rod.top_radius = 0.018
+		rod.bottom_radius = 0.018
+		rod.height = 0.3
+		rod.radial_segments = 8
+		rod.rings = 1
+		var rods: Array = []
+		for c in lamp_cells:
+			xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.03)))
+			rods.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.2)))
+		var brass := Cute.pbr(toy["bumper"], 0.3, 0.9)
+		_mm(parent, rose, brass, xs, false)
+		_mm(parent, rod, brass, rods, false)
+	else:
+		var shade := CylinderMesh.new()
+		shade.top_radius = 0.1
+		shade.bottom_radius = 0.4
+		shade.height = 0.2
+		shade.radial_segments = 20
+		shade.rings = 1
+		for c in lamp_cells:
+			xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.2)))
+		_mm(parent, shade, Cute.pbr(Color(0.14, 0.17, 0.2), 0.35, 0.6), xs, false)
 	var beams: Array = []
 	var top := Heist3D.WALL_H - 0.1
+	var bh := 0.22 if not toy.get("coffer", false) else 0.16
 	for z in range(4, lv.h * 2, 4):
-		beams.append(Transform3D(Basis().scaled(Vector3(lv.w * 2.0, 1, 1)), Vector3(lv.w, top, z)))
-	_mm(parent, Cute.box(Vector3(1.0, 0.22, 0.16)), Cute.pbr((t["top"] as Color).darkened(0.2), 0.5, 0.5), beams, false)
+		beams.append(Transform3D(Basis().scaled(Vector3(lv.w * 2.0, 1, 1)), Vector3(lv.w, top + 0.1 - bh * 0.5, z)))
+	if toy.get("coffer", false):
+		# coffered ceiling: beams both ways make 4 m bays
+		for x in range(4, lv.w * 2, 4):
+			beams.append(Transform3D(Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3(lv.h * 2.0, 1, 1)), Vector3(x, top + 0.1 - bh * 0.5, lv.h)))
+	var beam_col: Color = toy.get("beam", (t["top"] as Color).darkened(0.2))
+	_mm(parent, Cute.box(Vector3(1.0, bh, 0.16)), Cute.pbr(beam_col, 0.5, 0.0 if toy.get("coffer", false) else 0.5), beams, false)
 
 
 # ---------------------------------------------------------------- lighting recipe

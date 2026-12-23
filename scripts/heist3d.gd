@@ -844,6 +844,8 @@ func _build_geometry() -> void:
 		_bind_floor(fm, theme["tex"]["floor"])
 	else:
 		fm.set_shader_parameter("line_col", toy["line"])
+		fm.set_shader_parameter("pattern", int(toy.get("floor", 0)))
+		fm.set_shader_parameter("inset_col", toy.get("inset", Color(0.1, 0.25, 0.2)))
 	_multimesh(_box(Vector3(2, 0.1, 2)), fm, floor_cells, -0.05)
 	var cm := _shader_mat(ArtKit.FLOOR if not toy.is_empty() else FLOOR_SHADER)
 	cm.set_shader_parameter("occ_map", occ_tex)
@@ -857,6 +859,8 @@ func _build_geometry() -> void:
 		_bind_floor(cm, theme["tex"]["carpet"])
 	else:
 		cm.set_shader_parameter("line_k", 0.0)
+		cm.set_shader_parameter("pattern", int(toy.get("carpet", 0)))
+		cm.set_shader_parameter("inset_col", toy.get("thread", toy["line"]))
 	_multimesh(_box(Vector3(2, 0.1, 2)), cm, carpet_cells, -0.045)
 	if not vault.is_empty():
 		var vm := _shader_mat(FLOOR_SHADER)
@@ -893,6 +897,9 @@ func _build_geometry() -> void:
 		wm.set_shader_parameter("up_col", theme["paper"][0])
 		wm.set_shader_parameter("up_col2", theme["paper"][1])
 		wm.set_shader_parameter("skirt_col", toy["skirt"])
+		wm.set_shader_parameter("lo_mode", int(toy.get("lo", 0)))
+		wm.set_shader_parameter("up_mode", int(toy.get("up", 0)))
+		wm.set_shader_parameter("trim_col", theme["trim"])
 		wm.set_shader_parameter("top_col", theme["top"])
 		wm.set_shader_parameter("wall_h", WALL_H)
 		wm.set_shader_parameter("bounce", float(theme.get("bounce", WALL_BOUNCE)))
@@ -938,7 +945,7 @@ func _build_geometry() -> void:
 	panel.instance_count = lamp_cells.size()
 	for i in lamp_cells.size():
 		var c: Vector2i = lamp_cells[i]
-		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - (0.3 if toy.has("lamp") else 0.02))))
+		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - (float(toy.get("lamp_y", 0.3)) if toy.has("lamp") else 0.02))))
 		var l := SpotLight3D.new()
 		l.position = c3(c, WALL_H - 0.12)
 		l.rotation.x = -PI / 2

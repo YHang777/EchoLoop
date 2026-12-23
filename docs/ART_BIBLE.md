@@ -1,8 +1,8 @@
 # Echo Loop: art bible
 
-Status: **Phase 1 (direction proposal + vertical slice).** The new look is behind a switch
-(`art=new` / `--art=new` on the command line, `Art.force()` in tests) and covers the docks
-district, the crew, the guards and the loot glow. Nothing here touches the simulation: every
+Status: **Phase 2 rollout.** Approved: palette A, the Night Watchman guard. The new look is
+the default (crew, guards, loot glow, props, converted districts in `Art.DISTRICTS`); the
+previous look stays reachable with `art=old` until the rollout ends. Nothing here touches the simulation: every
 piece is built from the same Level grid, and colliders, the grid and sim_hash are unchanged.
 
 Code: `scripts/art.gd` (switch + global colour tokens), `scripts/art_kit.gd` (district kit,
@@ -55,7 +55,7 @@ Per district (60 / 30 / 10: dominant / secondary / accent):
 | District | Dominant (shade) | Secondary (light) | Accent | Status |
 |---|---|---|---|---|
 | **Docks** - moonlit harbour warehouse | deep teal painted steel, slate concrete | warm sodium pools, putty-grey block | safety yellow (bumpers, keep-clear lines) | **slice done** |
-| Bank - after-hours marble hall | bottle green, walnut | cream marble, warm brass light | brass | Phase 2 |
+| Bank - after-hours marble hall | bottle green, walnut | cream marble, warm brass light | brass | **done** |
 | Museum - closed gallery | oxblood, warm stone | soft gallery spots on cream walls | gilt frames, cool vitrine light | Phase 2 |
 | Casino - back of house | aubergine, black lacquer | warm tungsten | neon magenta / cyan signage | Phase 2 |
 | Hideout - The Print Shop loft | ink blue, paper white | warm desk lamps | crew colours on posters | Phase 2 |
@@ -92,13 +92,24 @@ soft AO bands at the wall foot and head.
 - Grade: `docks_toy` (teal shadows, warm highlights, contrast 1.1, saturation 1.02).
 - Compatibility: same recipe; the existing COMPAT ambient / exposure lift applies.
 
-**Docks, direction B for review (`artvar=warm`, `ArtKit.VARIANTS`):** the same kit, a
-"sodium night" palette: oxide-red corrugated steel over cream blocks, warm concrete, a
-dusky violet fill (0.85) instead of moonlight (rim 0.25), grade `docks_warm`. Warmer and
-cosier; the cool guard visor and threat colours pop more against it, but rooms read darker
-in the shade and the whole game leans towards one warm cast again. Pick A or B before Phase 2.
+**Decided (Phase 1 review):** palette A (moonlit teal / slate with warm pools) is the template
+for every district; the warm "sodium night" alternative was rejected and removed.
 
-Bank / museum / casino recipes: Phase 2 (same structure: warm key, cool fill, rim, grade).
+**Bank (`ArtKit.THEMES["bank"]`), "after-hours marble hall":**
+- Surfaces: walnut raised-panel wainscot (`lo` 1) under bottle-green plaster bays framed by
+  a raised moulding with a cream crown band (`up` 1); cream / pale-sage marble in 1 m tiles
+  with bottle-green keystones and a brass inlay line (`floor` 1); bottle-green carpet with a
+  low-contrast 1.4 m diamond lattice and a faded gold thread (`carpet` 2).
+- Kit: a polished brass chair rail, rounded walnut pilasters with brass feet on convex
+  corners, a coffered ceiling (beams both ways), brass pendant globes.
+- Key: globes `#FFC280`, the same lamp rig as docks. Fill: ambient `#7A8C99` x0.72.
+  Rim: moonlight `#99BDFF` 0.34. Fog `#0F1414`. Grade `bank_toy` (slight teal shadows,
+  warm highlights, contrast 1.08, saturation 1.04).
+- Iteration notes: the first pass read teal-monochrome (too much blue in the fill and the
+  grade, cold marble); the carpet lattice at full brass was the loudest thing in frame and
+  is now a 35 % faded thread.
+
+Museum / casino recipes: Phase 2 (same structure: warm key, cool fill, rim, grade).
 
 ## 6. Materials
 
@@ -206,8 +217,8 @@ treatment in Phase 2):
 ## 13. Review shots
 
 ```
-godot --path . --resolution 1920x1080 --script res://tests/playtest/art_shots.gd -- --no-save tag=before only=docks,h2
-godot --path . --resolution 1920x1080 --script res://tests/playtest/art_shots.gd -- --no-save tag=after art=new only=docks,h2
+godot --path . --resolution 1920x1080 --script res://tests/playtest/art_shots.gd -- --no-save tag=before art=old only=docks,h2
+godot --path . --resolution 1920x1080 --script res://tests/playtest/art_shots.gd -- --no-save tag=after only=docks,h2
 # web demo renderer: add --rendering-method gl_compatibility
 ```
 Views per job: `_overview` (briefing), `_fp`, `_tp`, `_room` (eye level, free camera),

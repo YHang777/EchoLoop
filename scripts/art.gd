@@ -27,7 +27,7 @@ static func force(on: bool) -> void:
 
 ## Districts already converted to the new look (ArtKit.THEMES); the rest keep the previous
 ## kit until their pass.
-const DISTRICTS := ["docks"]
+const DISTRICTS := ["docks", "bank"]
 
 
 static func district(theme_id: String) -> bool:
