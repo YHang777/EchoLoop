@@ -41,6 +41,7 @@ func _run() -> void:
 	_ok("junk is dropped, length capped", RoomCode.normalize("K7Q4MX99!!") == "K7Q4MX")
 	_ok("invite text names the code", game.online_ui.invite_text("K7Q4MX").contains("K7Q-4MX"))
 	# no credentials (--no-eos): rooms off, Direct IP on
+	RoomCode.force_off = true	# also on a PC that has eos_credentials.cfg
 	_ok("--no-eos: room codes off", not RoomCode.available())
 	_ok("an unavailable reason is given", RoomCode.unavailable_reason().begins_with("Online rooms unavailable"))
 	if DirAccess.dir_exists_absolute("res://addons/epic-online-services-godot/bin"):
