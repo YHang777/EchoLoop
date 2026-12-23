@@ -25,7 +25,7 @@ signal status(text: String)
 ## Until it is deployed the room options say online rooms aren't set up yet.
 const SIGNAL_URL := "wss://echoloop-signal.YOUR-SUBDOMAIN.workers.dev"
 const SIGNAL_PROTO := 1
-const CONNECT_TIMEOUT := 12.0     # s: reaching the signalling server
+const CONNECT_TIMEOUT := 20.0     # s: reaching the signalling server
 const PEER_TIMEOUT := 25.0        # s: joiner, the WebRTC link to the host must be up by then
 const KEEPALIVE := 20.0           # s: ping the signalling server (proxies drop idle sockets)
 const MAX_ICE := 8

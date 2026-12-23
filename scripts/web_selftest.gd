@@ -271,6 +271,8 @@ func _net_main() -> void:
 		_finish(false, "no connection (%d seats)" % game.net.seat_count())
 		return
 	_out("CONNECTED seat %s crew %s transport %s" % [Gfx.SEATS[game.net.local_idx], str(game.net.occupied()), game.net.transport])
+	# (test_mode stays on, as in tests/net_test.gd: the HUD draws but not the 3D world, so four
+	# software-rendered tabs on one CPU keep up; the lockstep and net.gd run exactly as for players)
 	if game.net.local_idx >= 2:
 		RenderingServer.render_loop_enabled = false     # seats C / D don't draw: four software-rendered tabs share one CPU
 	_state("playing")
