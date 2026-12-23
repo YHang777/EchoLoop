@@ -12,8 +12,11 @@ extends Control
 ## greyed out with the reason, and Direct IP works as before.
 ## In the browser (web demo) the rooms run over WebRTC instead (scripts/webrtc_transport.gd,
 ## docs/WEB_ONLINE.md): the same codes and pages, no Direct IP (a browser has no UDP).
+## On desktop, "Room code (browser friends)" (page BROWSER) opens the same WebRTC rooms, so a
+## desktop crew can play with friends in the browser demo (cross-play: the sim is bit-identical
+## on both, scripts/dmath.gd). Needs the webrtc-native GDExtension (addons/webrtc_native).
 
-enum Page { MENU, HOST, JOIN, DIRECT }
+enum Page { MENU, HOST, JOIN, DIRECT, BROWSER }
 
 const W := 1152.0
 const H := 648.0
@@ -23,6 +26,8 @@ const PANEL_H_JOIN := 352.0
 const PAD := 40.0
 const CARD_H := 76.0
 const CARD_GAP := 16.0
+const CARD_H_SM := 66.0          # the desktop menu's 4 cards
+const CARD_GAP_SM := 10.0
 
 var game
 var page := Page.MENU
@@ -36,6 +41,7 @@ var cursor := 0                  # JOIN: gamepad cursor
 var _eos: Node = null            # scripts/eos_transport.gd, made on first use
 var _rtc: Node = null            # scripts/webrtc_transport.gd (browser rooms), made on first use
 static var force_rtc := false    # tests: use the WebRTC rooms on desktop (needs webrtc-native)
+var rtc_rooms := false           # desktop: this host / join goes over WebRTC (browser friends)
 const WebRTCT := preload("res://scripts/webrtc_transport.gd")
 var _joining := false            # a room join is in flight / connecting (net failures come back here)
 var _t0 := 0.0
@@ -71,6 +77,8 @@ func close() -> void:
 
 func _go(p: int) -> void:
 	page = p
+	if p == Page.MENU:
+		rtc_rooms = false
 	sel = 2 if p == Page.MENU and not rooms_on() and not use_rtc() else 0     # focus what works
 	error = ""
 	status = ""
@@ -107,9 +115,14 @@ static func rooms_reason() -> String:
 	return WebRTCT.unavailable_reason() if use_rtc() else RoomCode.unavailable_reason()
 
 
-## The room transport in use: the WebRTC one in the browser, else EOS.
+## This page's rooms run over WebRTC: always in the browser, on desktop for browser friends.
+func _rtc_on() -> bool:
+	return use_rtc() or rtc_rooms
+
+
+## The room transport in use: the WebRTC one in the browser (or for browser friends), else EOS.
 func _room_node() -> Node:
-	if not use_rtc():
+	if not _rtc_on():
 		return _eos_node()
 	if _rtc == null:
 		_rtc = WebRTCT.new()
@@ -131,7 +144,13 @@ func _items() -> Array:
 				["Join with code", "Type the code a friend sent you" if on else why, on]]
 			if not use_rtc():
 				rows.append(["Direct IP", "Same network (LAN), or by IP address with port %d open" % Net.PORT, true])
+				rows.append(["Room code (browser friends)", "Play with friends in the free browser demo", true])
 			return rows
+		Page.BROWSER:
+			var b_on := WebRTCT.available()
+			var b_why := WebRTCT.unavailable_reason()
+			return [["Host a room", "Friends in the browser join with your code" if b_on else b_why, b_on],
+				["Join with code", "Type the code a browser friend sent you" if b_on else b_why, b_on]]
 		Page.HOST:
 			if room != "":
 				return [["Open the crew lobby", "Friends appear here as they join", true],
@@ -149,7 +168,10 @@ func _activate(i: int) -> void:
 	var items := _items()
 	if i < 0 or i >= items.size() or not items[i][2] or busy:
 		if i >= 0 and i < items.size() and not items[i][2]:
-			_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
+			if page == Page.BROWSER:
+				_flash(WebRTCT.unavailable_reason(), Gfx.GOLD)
+			else:
+				_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
 		return
 	game._play_ui("lever", -14.0, 1.6)
 	match page:
@@ -158,6 +180,13 @@ func _activate(i: int) -> void:
 				0: _host_room()
 				1: _go(Page.JOIN)
 				2: _go(Page.DIRECT)
+				3: _go(Page.BROWSER)
+		Page.BROWSER:
+			rtc_rooms = true
+			if i == 0:
+				_host_room()
+			else:
+				_go(Page.JOIN)
 		Page.HOST:
 			if room != "":
 				if i == 0:
@@ -192,7 +221,9 @@ func _back() -> void:
 			if room != "":
 				close()           # the room stays open: the crew lobby is behind this
 			else:
-				_go(Page.MENU)
+				_go(Page.BROWSER if rtc_rooms and not use_rtc() else Page.MENU)
+		Page.JOIN:
+			_go(Page.BROWSER if rtc_rooms and not use_rtc() else Page.MENU)
 		_:
 			_go(Page.MENU)
 
@@ -209,7 +240,7 @@ func _host_room() -> void:
 		error = r["err"]
 		status = ""
 		return
-	var e: String = game.net.host_with(r["peer"], "webrtc" if use_rtc() else "eos", tr.close_room)
+	var e: String = game.net.host_with(r["peer"], "webrtc" if _rtc_on() else "eos", tr.close_room)
 	if e != "":
 		tr.close_room()
 		error = e
@@ -237,7 +268,7 @@ func _join_room() -> void:
 		error = r["err"]
 		status = ""
 		return
-	var e: String = game.net.join_with(r["peer"], "webrtc" if use_rtc() else "eos", tr.close_room)
+	var e: String = game.net.join_with(r["peer"], "webrtc" if _rtc_on() else "eos", tr.close_room)
 	if e != "":
 		tr.close_room()
 		error = e
@@ -258,7 +289,7 @@ func take_failure(reason: String) -> bool:
 	game.state = game.State.TITLE
 	game.settings_open = true
 	open(func() -> void: game.settings_open = false, Page.JOIN)
-	error = _rtc.failed_reason if _rtc != null and use_rtc() and _rtc.failed_reason != "" else reason
+	error = _rtc.failed_reason if _rtc != null and _rtc_on() and _rtc.failed_reason != "" else reason
 	if _rtc != null:
 		_rtc.failed_reason = ""
 	return true
@@ -415,7 +446,7 @@ func _draw() -> void:
 	r.position.y += (1.0 - a) * 10.0
 	Ui.panel(self, r, 1, a, Gfx.GOLD)
 	var eyebrow := "Play online"
-	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP"][page]
+	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP", "Browser friends"][page]
 	if page == Page.MENU:
 		eyebrow = "Online"
 	elif page == Page.DIRECT:
@@ -433,6 +464,9 @@ func _draw() -> void:
 		Page.DIRECT:
 			y = _draw_text(r, y, "Same network (LAN) works straight away. Over the internet the host's UDP port %d must be open (Echo Loop asks the router automatically)." % Net.PORT, Gfx.TEXT_DIM, a)
 			_draw_items(r, y + Ui.S4, a)
+		Page.BROWSER:
+			y = _draw_text(r, y, "Room codes over WebRTC, the same as in the free browser demo. Your friends open the demo page and join with your code.", Gfx.TEXT_DIM, a)
+			_draw_items(r, y + Ui.S4, a)
 	_draw_footer(a)
 	if _toast != "":
 		Ui.toast(self, Vector2(W / 2.0, panel_rect().end.y + 19 + Ui.S3), _toast, _toast_col, Gfx.now() - _toast_t, 2.4)
@@ -441,6 +475,8 @@ func _draw() -> void:
 ## The page's panel, centred above the footer (the join page is shorter: no empty half).
 func panel_rect() -> Rect2:
 	var h := PANEL_H_JOIN if page == Page.JOIN or (page == Page.HOST and room == "") else PANEL_H
+	if _compact():
+		h += 4 * (CARD_H_SM + CARD_GAP_SM) - CARD_GAP_SM - (3 * (CARD_H + CARD_GAP) - CARD_GAP)
 	return Rect2((W - PANEL_W) / 2.0, 92.0 + (PANEL_H - h) / 2.0, PANEL_W, h)
 
 
@@ -463,11 +499,18 @@ func _draw_text(r: Rect2, y: float, s: String, col: Color, a: float, size := Ui.
 	return y + lines + Ui.S2
 
 
+## The desktop menu has 4 cards: a little shorter, so the panel still fits above the footer.
+func _compact() -> bool:
+	return page == Page.MENU and not use_rtc()
+
+
 func _draw_items(r: Rect2, y: float, a: float) -> void:
 	var items := _items()
+	var ch := CARD_H_SM if _compact() else CARD_H
+	var cg := CARD_GAP_SM if _compact() else CARD_GAP
 	for i in items.size():
 		var it: Array = items[i]
-		var cr := Rect2(r.position.x + PAD, y + i * (CARD_H + CARD_GAP), r.size.x - PAD * 2.0, CARD_H)
+		var cr := Rect2(r.position.x + PAD, y + i * (ch + cg), r.size.x - PAD * 2.0, ch)
 		if it[1] == "":
 			cr.size.y = 52.0
 			cr.position.y = y + i * (52.0 + CARD_GAP)
@@ -476,7 +519,7 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 		var lr := Ui.card(self, cr, k, Gfx.GOLD, a, Ui.R_LG, not it[2])
 		_hits.append([cr, i])
 		var tc := Color(Gfx.TEXT if it[2] else Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.55))
-		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0)
+		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0) - (4.0 if _compact() else 0.0)
 		draw_string(Gfx.bold(), Vector2(lr.position.x + Ui.S5, ty), it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, tc)
 		if it[1] != "":
 			draw_string(Gfx.font(), Vector2(lr.position.x + Ui.S5, ty + 24), it[1], HORIZONTAL_ALIGNMENT_LEFT,

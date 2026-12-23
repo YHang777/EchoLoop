@@ -121,5 +121,25 @@ so the scanned look stays one family; keep 1k maps; add a row here in the same c
 No third-party code was added. WebRTC is the Godot engine's own (built into the web export
 templates, MIT, same licence as the engine). The signalling server (`tools/signal/`) is written
 for this project and uses no packages; `npx wrangler` (Cloudflare's CLI, MIT / Apache-2.0) is
-only run by the owner to deploy it and is not part of the repo. The optional desktop
-webrtc-native GDExtension was not added (cross-play is off, see docs/WEB_ONLINE.md).
+only run by the owner to deploy it and is not part of the repo.
+
+### webrtc-native GDExtension (desktop WebRTC, `addons/webrtc_native/`)
+
+Desktop Godot has no built-in WebRTC; this official Godot extension adds it, so the desktop
+game can join the browser's room codes (cross-play, docs/WEB_ONLINE.md).
+
+| What | Files | Source / URL | Licence |
+|---|---|---|---|
+| godotengine/webrtc-native 1.2.2-stable (Godot Engine contributors) | `lib/libwebrtc_native.windows.template_{debug,release}.x86_64.dll` (4.05 MB + 4.06 MB), `webrtc_native.gdextension` (trimmed to Windows x86_64), `LICENSE.*` | https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable (`godot-extension-webrtc_native.zip`, SHA-256 `98e94469…f56e5`, matches the release's digest) | MIT |
+| bundled inside the DLLs: libdatachannel, libjuice | | (statically linked by the release) | MPL 2.0 (source: https://github.com/paullouisageneau/libdatachannel , https://github.com/paullouisageneau/libjuice ) |
+| usrsctp, libsrtp | | | BSD 3-clause |
+| Mbed TLS | | | Apache 2.0 (dual-licensed, Apache chosen) |
+| plog | | | MIT |
+
+All allow redistribution in a commercial game; the licence files travel with the DLLs (keep
+them in `addons/webrtc_native/` and ship them with the build). MPL 2.0 only asks that the
+unmodified libraries' source stays available (the links above). The two Windows DLLs total
+about 8 MB, so they are committed (unlike the EOS SDK). Other desktop platforms (Linux /
+Steam Deck, macOS): copy their files from the same release zip into `lib/` and add the lines
+back to `webrtc_native.gdextension` (the release has them all). `exclude_tags = ["web"]` keeps
+it out of the browser export (the browser has WebRTC built in).

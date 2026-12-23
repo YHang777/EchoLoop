@@ -53,7 +53,8 @@ func _run() -> void:
 	var ui = game.online_ui
 	_ok("Play online opens, as a menu over the title", ui.visible and game.settings_open)
 	var items: Array = ui._items()
-	_ok("3 choices, room ones disabled without credentials", items.size() == 3 and not items[0][2] and not items[1][2] and items[2][2])
+	_ok("4 choices, EOS room ones disabled without credentials", items.size() == 4 and not items[0][2] and not items[1][2] and items[2][2] and items[3][2])
+	_ok("the 4th is Room code (browser friends)", str(items[3][0]) == "Room code (browser friends)")
 	_ok("focus starts on what works (Direct IP)", ui.sel == 2)
 	ui._activate(0)
 	_ok("a disabled choice explains itself instead of acting", ui.page == ui.Page.MENU and ui._toast != "" and not game.net.active)
@@ -64,6 +65,27 @@ func _run() -> void:
 	await process_frame
 	_key(KEY_ESCAPE)
 	_ok("Esc goes back a page", ui.page == ui.Page.MENU and ui.visible)
+	# browser friends (cross-play): WebRTC rooms on desktop, via the webrtc-native GDExtension
+	ui.sel = 3
+	_key(KEY_ENTER)
+	_ok("Room code (browser friends) page", ui.page == ui.Page.BROWSER and ui._items().size() == 2)
+	_ok("desktop has WebRTC (webrtc-native GDExtension loaded)", _rtc_ok())
+	var b_items: Array = ui._items()
+	var b_on: bool = load("res://scripts/webrtc_transport.gd").available()
+	_ok("browser rooms on exactly when WebRTC + a room server are there", b_items[0][2] == b_on and b_items[1][2] == b_on,
+		str(b_items))
+	if not b_on:
+		ui._activate(0)
+		_ok("...a disabled one explains itself", ui.page == ui.Page.BROWSER and ui._toast != "" and not game.net.active)
+	ui.rtc_rooms = true
+	ui._go(ui.Page.JOIN)
+	_ok("joining from there goes over WebRTC", ui._rtc_on())
+	_key(KEY_ESCAPE)
+	_ok("Esc from its join box goes back to the browser page", ui.page == ui.Page.BROWSER)
+	_key(KEY_ESCAPE)
+	_ok("...and Esc again to the menu, EOS rooms again", ui.page == ui.Page.MENU and not ui._rtc_on())
+	ui.queue_redraw()
+	await process_frame
 	# the join box (drawn and typed into even without Epic; joining itself needs credentials)
 	ui._go(ui.Page.JOIN)
 	for ch in "k7q-4m":
@@ -94,3 +116,7 @@ func _run() -> void:
 	game.state = game.State.TITLE
 	print("online_rooms_test: %d failures" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+func _rtc_ok() -> bool:
+	return load("res://scripts/webrtc_transport.gd").rtc_available()
