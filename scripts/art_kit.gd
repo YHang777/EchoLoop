@@ -626,19 +626,24 @@ static func _mm(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool,
 	# the browser build: chunked like Heist3D._multimesh, so each piece's light list stays local
 	if OS.has_feature("web") and xfs.size() > 24:
 		var parts := {}
+		var cparts := {}     # the per-instance custom data, split the same way
 		var size := Heist3D.WEB_CHUNK * 2.0     # cells are 2 m
-		for x: Transform3D in xfs:
+		for i in xfs.size():
+			var x: Transform3D = xfs[i]
 			var k := Vector2i(floori(x.origin.x / size), floori(x.origin.z / size))
 			if not parts.has(k):
 				parts[k] = []
+				cparts[k] = []
 			parts[k].append(x)
+			if not custom.is_empty():
+				cparts[k].append(custom[i])
 		for k in parts:
-			_mm_one(h, mesh, mat, parts[k], shadows, scl)
+			_mm_one(h, mesh, mat, parts[k], shadows, scl, cparts[k])
 		return
-	_mm_one(h, mesh, mat, xfs, shadows, scl)
+	_mm_one(h, mesh, mat, xfs, shadows, scl, custom)
 
 
-static func _mm_one(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool, scl: Vector3) -> void:
+static func _mm_one(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool, scl: Vector3, custom: Array) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = not custom.is_empty()
