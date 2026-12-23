@@ -419,7 +419,7 @@ func save() -> void:
 		return
 	save_to(cfg)
 	if persist:
-		SaveIO.save_atomic(cfg, save_path)     # temp file + rename + integrity signature
+		SaveIO.save_atomic(cfg, save_path, true, SaveIO.SAVE_SECTIONS)     # temp file + rename + integrity signature
 
 
 # ---------------------------------------------------------------- shop rules

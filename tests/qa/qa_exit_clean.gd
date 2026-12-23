@@ -12,4 +12,13 @@ func _initialize() -> void:
 		g.predeal.ready = {}
 		g.with_level_arg(LevelGen.JOB0 + 3, func(_a: int) -> void: pass)
 		print("QA exit_clean: quitting with %d proof task(s) running" % g.predeal.tasks.size())
+		await process_frame
+		# m1: tearing the game down aborts the running proofs (LevelGen.abort_deals) instead of
+		# waiting up to ~15 s for the solver; exit code 1 if it takes over 1.5 s
+		var t0 := Time.get_ticks_msec()
+		g.free()
+		var ms := Time.get_ticks_msec() - t0
+		print("QA %s exit_with_proof %d ms" % ["OK" if ms < 1500 else "FAIL", ms])
+		quit(0 if ms < 1500 else 1)
+		return
 	quit()

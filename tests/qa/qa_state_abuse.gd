@@ -203,6 +203,63 @@ func _run() -> void:
 	await wait_deal()
 	await frames(2)
 	check("S8_won_spam", game.state in [game.State.BRIEFING, game.State.WON], "state=%s" % game.state_name())
+	# m5: after the grace a fresh press moves on; the queued presses don't skip the next briefing
+	await to_title()
+	game.load_level(0)
+	game.state = game.State.WON
+	await create_timer(0.5).timeout
+	key(KEY_ENTER)              # next job (a hand-made one deals at once) -> BRIEFING
+	for i in 12:
+		key(KEY_ENTER)
+		pad(JOY_BUTTON_A)
+	await wait_deal()
+	await frames(2)
+	check("m5_briefing_not_skipped", game.state == game.State.BRIEFING, "state=%s" % game.state_name())
+	# M8: a controller unplugged mid-loop pauses offline play
+	await to_title()
+	game.load_level(0)
+	game.start_turn()
+	game._on_joy_changed(0, false)
+	check("M8_pad_unplug_pauses", game.pause_open, "pause_open=%s" % game.pause_open)
+	game.pause_open = false
+	# M6: an out-of-sync client may restart the loop; a new loop clears the flag
+	game.net.active = true
+	game.net.desynced = true
+	var row: Array = game.pause_items().filter(func(r): return r[0] == "restart")
+	var banner: String = game.net.desync_banner()
+	game.net.begin_loop()
+	check("M6_desync_recovery", not row.is_empty() and row[0][2] and banner != "" and not game.net.desynced,
+		"restart row=%s banner='%s' desynced after begin_loop=%s" % [row, banner, game.net.desynced])
+	game.net.active = false
+	# m9: M mutes only when it isn't bound to an action; the keypad no longer closes on a hard E
+	var gs := GameSettings.inst()
+	gs.bind("p1_use", 0, "k:%d" % KEY_M)
+	var muted0: bool = game.sfx.muted if game.sfx != null and "muted" in game.sfx else false
+	key(KEY_M)
+	var muted1: bool = game.sfx.muted if game.sfx != null and "muted" in game.sfx else false
+	game.keypad_open = true
+	game._keypad_key(KEY_E)
+	check("m9_rebinding_respected", muted0 == muted1 and game.keypad_open, "mute flipped=%s keypad open after E=%s" % [muted0 != muted1, game.keypad_open])
+	game.keypad_open = false
+	gs.reset_binds()
+	# m11: tuned-timer bits never decode to a 0 s loop or police clock
+	var d1 := LevelGen.generate(3, 1 << 31, 4)
+	var d2 := LevelGen.generate(3, LevelGen.SEED_MASK + 1, 4)
+	check("m11_seed_clocks", int(d1["loop_seconds"]) >= 20 and float(d2["police_seconds"]) > 0.0,
+		"loop=%s police=%s" % [d1["loop_seconds"], d2["police_seconds"]])
+	# c1: days before 1970
+	check("c1_weekday_negative_day", Modes.weekday(-6) >= 0 and Modes.weekday(-6) == posmod(-3, 7) and Modes.week_of(-4) == -1,
+		"weekday(-6)=%d week_of(-4)=%d" % [Modes.weekday(-6), Modes.week_of(-4)])
+	# m10: proofs report whether they proved (no shared static flag)
+	var pd := Predeal.new()
+	pd.game = game
+	pd.start(0, 1, 4242, 0, false)
+	var got: Array = []
+	var t0 := Time.get_ticks_msec()
+	while got.is_empty() and Time.get_ticks_msec() - t0 < 30000:
+		await process_frame
+		got = pd.poll()
+	check("m10_proven_flag", not got.is_empty() and got[0].has("proven") and got[0]["proven"] == true, "got=%s" % [got])
 	# ---- S9: quit with a proof still running on a worker thread (exit must be clean)
 	await to_title()
 	start_deal(3, 7)

@@ -20,6 +20,7 @@ const TABS := ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY"]
 const BUSES := ["Music", "SFX", "Ambience", "UI", "World", "Voice"]
 const REVERT_SECONDS := 15.0
 const DISPLAY_KEYS := ["display_mode", "monitor", "resolution"]
+const MIN_WINDOW := Vector2i(640, 360)     # the HUD and menus need at least this much room
 const PRESET_KEYS := ["shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles", "reflections", "gi"]
 ## Quality presets (Low, Medium, High, Ultra) for every PRESET_KEYS option.
 const PRESETS := {
@@ -57,7 +58,8 @@ const DEFAULT_BINDS := {
 	"p1_sprint": ["k:%d" % KEY_SHIFT, "", "ja:%d:1" % JOY_AXIS_TRIGGER_LEFT],
 	"p1_use": ["k:%d" % KEY_E, "", "jb:%d" % JOY_BUTTON_A], "p1_throw": ["k:%d" % KEY_F, "", "jb:%d" % JOY_BUTTON_X],
 	"p1_ping": ["k:%d" % KEY_Q, "", "jb:%d" % JOY_BUTTON_Y], "p1_tablet": ["k:%d" % KEY_TAB, "", "jb:%d" % JOY_BUTTON_BACK],
-	"p1_done": ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER, "jb:%d" % JOY_BUTTON_RIGHT_SHOULDER],
+	# not Enter: Enter confirms every menu (and starts the loop), so it would end loops by accident
+	"p1_done": ["k:%d" % KEY_G, "", "jb:%d" % JOY_BUTTON_RIGHT_SHOULDER],
 	"p1_camera": ["k:%d" % KEY_V, "", "jb:%d" % JOY_BUTTON_RIGHT_STICK],
 	"p1_gadget1": ["k:%d" % KEY_1, "", "jb:%d" % JOY_BUTTON_DPAD_UP],
 	"p1_gadget2": ["k:%d" % KEY_2, "", "jb:%d" % JOY_BUTTON_DPAD_DOWN],
@@ -85,6 +87,7 @@ static var _inst: GameSettings
 
 var path := PATH
 var persist := true            # false with `-- --no-save` (tests, bots, shots): never read or write the file
+var load_msg := ""             # for the title: settings.cfg was damaged (restored from its backup / defaults)
 var values := {}
 var binds := {}                # action -> [3 serialized events]
 var schema: Array = []         # rows, see _build_schema()
@@ -468,13 +471,17 @@ func reset_all(apply := true) -> void:
 		binds[a] = DEFAULT_BINDS[a].duplicate()
 	if apply:
 		apply_bindings()
-		apply_all(false)
+		apply_all(true)        # (the display too: "reset" must undo a broken window size)
 
 
 ## Restores one tab's defaults.
 func reset_tab(tab: int) -> void:
 	for r in schema:
-		if r["tab"] != tab or r["id"] in DISPLAY_KEYS:
+		if r["tab"] != tab:
+			continue
+		if r["id"] in DISPLAY_KEYS:
+			# through set_value: applied at once, with the usual "keep these display settings?" countdown
+			set_value(r["id"], _default_resolution() if r["id"] == "resolution" else r["default"], false)
 			continue
 		if r["type"] in ["choice", "list", "slider", "toggle"]:
 			values[r["id"]] = r["default"]
@@ -497,14 +504,14 @@ func reset_binds() -> void:
 
 func load_file() -> bool:
 	var c := ConfigFile.new()
-	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".tmp"):
+	load_msg = ""
+	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path + ".bak"):
 		_migrate_legacy()
 		return false
-	if SaveIO.load_safe(c, path) != "":
-		return false      # garbage: backed up, defaults this run
+	# a damaged file is backed up, then its .tmp or last good .bak is loaded (SaveIO.load_safe)
+	load_msg = SaveIO.load_safe(c, path, persist, ["settings", "input"], "settings file")
 	if c.get_sections().is_empty():
-		_migrate_legacy()
-		return false
+		return false      # nothing readable: defaults this run (the damaged file was kept)
 	for r in schema:
 		var id: String = r["id"]
 		if values.has(id) and c.has_section_key("settings", id):
@@ -521,12 +528,46 @@ func load_file() -> bool:
 	if pr >= 0 and pr < 4:
 		for k in PRESET_KEYS:
 			values[k] = PRESETS[k][pr]
+	_validate_lists()
+	# key bindings: a damaged entry (wrong type, wrong size, junk codes) keeps that action's defaults
 	for a in DEFAULT_BINDS:
 		if c.has_section_key("input", a):
 			var arr = c.get_value("input", a)
-			if arr is Array and arr.size() == 3:
-				binds[a] = arr.map(func(x): return String(x))
+			if arr is Array and arr.size() == 3 and arr.all(func(x): return x is String and (x == "" or parse_event(x) != null)):
+				binds[a] = arr.duplicate()
+			else:
+				binds[a] = DEFAULT_BINDS[a].duplicate()
+	# "I'm done" used to default to Enter (the menus' confirm key): move an untouched old default
+	if binds.get("p1_done") == ["k:%d" % KEY_ENTER, "k:%d" % KEY_KP_ENTER, "jb:%d" % JOY_BUTTON_RIGHT_SHOULDER]:
+		var g_used := false
+		for a in binds:
+			if a != "p1_done" and binds[a].has("k:%d" % KEY_G):
+				g_used = true
+		if not g_used:
+			binds["p1_done"] = DEFAULT_BINDS["p1_done"].duplicate()
 	return true
+
+
+## The list settings from a file: a resolution that isn't one of ours (or doesn't fit the
+## screen), a monitor that doesn't exist or an unknown output device fall back.
+func _validate_lists() -> void:
+	var res := _parse_res(str(values.get("resolution", "")))
+	var scr := _screen_size_of(0)
+	var ok_res := res.x >= MIN_WINDOW.x and res.y >= MIN_WINDOW.y and res.x <= maxi(scr.x, 1920) and res.y <= maxi(scr.y, 1080) \
+		and (RESOLUTIONS.has(res) or "%dx%d" % [res.x, res.y] == _default_resolution())
+	if not ok_res:
+		values["resolution"] = _default_resolution()
+	var mon = values.get("monitor", 0)
+	values["monitor"] = clampi(int(mon), 0, maxi(_screen_count() - 1, 0)) if typeof(mon) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(mon)) else 0
+	var dev = values.get("output_device", "Default")
+	if not (dev is String) or (dev != "Default" and not Array(AudioServer.get_output_device_list()).has(dev)):
+		values["output_device"] = "Default"
+
+
+func _screen_size_of(i: int) -> Vector2i:
+	if DisplayServer.get_name() == "headless":
+		return Vector2i(1920, 1080)
+	return DisplayServer.screen_get_size(clampi(i, 0, maxi(_screen_count() - 1, 0)))
 
 
 func save_file() -> void:
@@ -648,11 +689,12 @@ func _apply_display() -> void:
 	if win.current_screen != scr:
 		win.current_screen = scr
 	if mode == Window.MODE_WINDOWED:
-		var res := _parse_res(String(get_v("resolution")))
+		var res := _parse_res(str(get_v("resolution")))
 		var ss := DisplayServer.screen_get_size(scr)
-		if res == Vector2i.ZERO:
-			res = Vector2i(1600, 900)
-		res = Vector2i(mini(res.x, ss.x), mini(res.y, ss.y))
+		if res.x < MIN_WINDOW.x or res.y < MIN_WINDOW.y:
+			res = _parse_res(_default_resolution())
+		res = Vector2i(clampi(res.x, MIN_WINDOW.x, maxi(ss.x, MIN_WINDOW.x)), clampi(res.y, MIN_WINDOW.y, maxi(ss.y, MIN_WINDOW.y)))
+		win.min_size = MIN_WINDOW
 		win.borderless = false
 		win.size = res
 		win.position = DisplayServer.screen_get_position(scr) + (ss - res) / 2
@@ -832,7 +874,10 @@ func _notification(what: int) -> void:
 
 # ---------------------------------------------------------------- input map
 
-static func parse_event(s: String) -> InputEvent:
+static func parse_event(code) -> InputEvent:
+	if not (code is String):
+		return null           # a damaged settings.cfg: never abort apply_bindings()
+	var s: String = code
 	var p := s.split(":")
 	if p.size() < 2:
 		return null
@@ -886,7 +931,8 @@ func apply_bindings() -> void:
 			InputMap.add_action(act, 0.5)
 		InputMap.action_erase_events(act)
 		InputMap.action_set_deadzone(act, 0.5)
-		for c in binds.get(act, []):
+		var list = binds.get(act, [])
+		for c in (list if list is Array else []):
 			var e := parse_event(c)
 			if e != null:
 				InputMap.action_add_event(act, e)

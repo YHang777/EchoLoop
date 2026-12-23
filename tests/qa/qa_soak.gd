@@ -92,4 +92,7 @@ func _run() -> void:
 		if a1 > a0 * 1.10 + 50:
 			grow.append(k)
 	print("QA %s soak growth: %s" % ["FAIL" if not grow.is_empty() else "OK", grow])
-	quit(0 if grow.is_empty() else 1)
+	if game != null and is_instance_valid(game) and game.has_method("quit_game"):
+		game.quit_game(0 if grow.is_empty() else 1)     # the game's own quit (audio let go first: m14)
+	else:
+		quit(0 if grow.is_empty() else 1)

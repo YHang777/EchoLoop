@@ -188,6 +188,9 @@ func _draw_slow2(t: float) -> void:
 		_draw_feed(t)     # (hidden under the planning tablet)
 	if st == "PLAYING" and game.get("tablet_up") != true:
 		_draw_vote(t)     # (the tablet covers the play area: no pill poking out from under it)
+	var desync_msg: String = game.net.desync_banner() if st == "PLAYING" else ""   # stays up until the loop restarts
+	if desync_msg != "":
+		Gfx.pill(ci, Vector2(W / 2.0, 172), desync_msg, 13, Color(0, 0, 0, 0.7), Gfx.DANGER, 9)
 	match st:
 		"BRIEFING":
 			_draw_briefing(t)
