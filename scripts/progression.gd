@@ -41,10 +41,12 @@ const HideoutUi := preload("res://scripts/hideout_ui.gd")
 const GearFx := preload("res://scripts/gear_fx.gd")
 const Gadgets3D := preload("res://scripts/gadgets3d.gd")
 const LOCKPICK_TOOLS := ["tension_wrench", "contact_mic", "steady_rig", "thermal_drill"]
+const SIM_INTEL := {"inside_man": Gear.C_INSIDE, "bent_cop": Gear.C_BENT, "hot_tip": Gear.C_TIP, "partial_combination": Gear.C_PARTIAL}
 const INTEL_BITS := {"blueprint": Fog.I_BLUEPRINT, "guard_schedule": Fog.I_GUARDS, "camera_feed": Fog.I_CAMS,
 	"insider_tip": Fog.I_TIP}
 
-## The whole catalog (docs/PROGRESSION.md section 3). "mvp" items work; the others are data.
+## The whole catalog (docs/PROGRESSION.md section 3). Every item works ("mvp": true); the
+## rank 10-30 unlocks (design pass 2) ride in the kit codes (Gear.X_* / Gear.C_*).
 ## req: "" (start), "rank:N", "ws:N" (Workshop tier), "lab:N" (Echo Lab tier), "later" (district / mastery).
 const BASE_CATALOG := [
 	# ---- 3.1 gadgets: built from Gadgets.DEFS (gadgets.gd) by _build_catalog(), with their Workshop Mk II upgrades
@@ -53,22 +55,22 @@ const BASE_CATALOG := [
 		"desc": "Lock-pick sweet spot 20% wider on every pin."},
 	{"id": "contact_mic", "name": "Contact Mic", "cat": "tool", "price": 900, "req": "ws:1", "mvp": true,
 		"desc": "Cracking blind, the pick ticks audibly in the sweet spot and the needle slows (x0.8 to x0.65)."},
-	{"id": "steady_rig", "name": "Steady Rig", "cat": "tool", "price": 1200, "req": "ws:2", "mvp": false,
+	{"id": "steady_rig", "name": "Steady Rig", "cat": "tool", "price": 1200, "req": "rank:14", "mvp": true,
 		"desc": "Your first missed press per safe doesn't drop a pin."},
 	{"id": "carry_harness", "name": "Carry Harness", "cat": "tool", "price": 800, "req": "", "mvp": true,
 		"desc": "Loot weight penalties cut by 40%: money bag 75% to 85% speed, gold 55% to 73%."},
-	{"id": "soft_soles", "name": "Soft Soles", "cat": "tool", "price": 700, "req": "ws:1", "mvp": false,
+	{"id": "soft_soles", "name": "Soft Soles", "cat": "tool", "price": 700, "req": "rank:10", "mvp": true,
 		"desc": "Guards and cameras fill suspicion 25% slower on you."},
-	{"id": "pitching_brace", "name": "Pitching Arm Brace", "cat": "tool", "price": 500, "req": "later", "mvp": false,
+	{"id": "pitching_brace", "name": "Pitching Arm Brace", "cat": "tool", "price": 500, "req": "rank:15", "mvp": true,
 		"desc": "Throw range +35%."},
-	{"id": "shoulder_pads", "name": "Shoulder Pads", "cat": "tool", "price": 400, "req": "", "mvp": false,
+	{"id": "shoulder_pads", "name": "Shoulder Pads", "cat": "tool", "price": 400, "req": "rank:11", "mvp": true,
 		"desc": "Shove cooldown -40%, shove impulse +30%."},
-	{"id": "spotter_earpiece", "name": "Spotter Earpiece", "cat": "tool", "price": 1000, "req": "ws:2", "mvp": false,
-		"desc": "The spotter's terminal range doubles."},
+	{"id": "spotter_earpiece", "name": "Spotter Earpiece", "cat": "tool", "price": 1000, "req": "rank:17", "mvp": true,
+		"desc": "As the spotter, you read the safe from twice as far from the terminal."},
 	{"id": "police_scanner", "name": "Police Scanner", "cat": "tool", "price": 1100, "req": "ws:2", "mvp": true,
 		"desc": "The police arrive 4 s later on every heist, and the HUD shows the exact ETA."},
-	{"id": "thermal_drill", "name": "Thermal Drill", "cat": "tool", "price": 2500, "req": "ws:3", "mvp": false,
-		"desc": "Opens a safe in 12 s with no lock-pick. Loud."},
+	{"id": "thermal_drill", "name": "Thermal Drill", "cat": "tool", "price": 2500, "req": "rank:26", "mvp": true,
+		"desc": "Hold E at a safe for 12 s and it opens with no lock-pick. Loud: guards hear it every second."},
 	# ---- 3.3 echo-tech (one crew echo slot)
 	{"id": "echo_trim", "name": "Echo Trim", "cat": "echo", "price": 1500, "req": "lab:1", "mvp": true,
 		"desc": "In the briefing, cut the tail of any echo's recording: it stops there and stands still for the rest of the loop."},
@@ -76,22 +78,14 @@ const BASE_CATALOG := [
 		"desc": "In the briefing, start any echo up to 3 s later. Fixes timing without replaying a loop."},
 	{"id": "extra_loop_cell", "name": "Extra Loop Cell", "cat": "consumable", "price": 300, "req": "", "mvp": true,
 		"desc": "+1 loop for this heist. Par doesn't change, so stars still need a clean plan. Only spent if you use the extra loop."},
-	{"id": "loop_stretcher", "name": "Loop Stretcher", "cat": "consumable", "price": 250, "req": "", "mvp": false,
+	{"id": "loop_stretcher", "name": "Loop Stretcher", "cat": "consumable", "price": 250, "req": "rank:18", "mvp": true,
 		"desc": "+5 s of loop time for this heist."},
 	{"id": "paradox_damper", "name": "Paradox Damper", "cat": "echo", "price": 2500, "req": "lab:1", "mvp": true,
 		"desc": "The first time an echo is cuffed each loop, the police aren't called. Your past mistakes stop ending your present."},
-	{"id": "phase_coat", "name": "Phase Coat", "cat": "echo", "price": 3000, "req": "lab:2", "mvp": false,
+	{"id": "phase_coat", "name": "Phase Coat", "cat": "echo", "price": 3000, "req": "rank:16", "mvp": true,
 		"desc": "Your echoes are invisible to cameras."},
-	{"id": "echo_swap", "name": "Echo Swap", "cat": "echo", "price": 4000, "req": "lab:2", "mvp": false,
-		"desc": "Once per loop, swap places with one of your echoes."},
-	{"id": "stasis_field", "name": "Stasis Field", "cat": "echo", "price": 3500, "req": "lab:2", "mvp": false,
-		"desc": "Once per loop, freeze nearby echoes for 3 s."},
-	{"id": "chrono_scrubber", "name": "Chrono Scrubber", "cat": "echo", "price": 2000, "req": "lab:1", "mvp": false,
-		"desc": "Scrub a timeline in the briefing and see every echo, guard and door at that second."},
-	{"id": "residual_copy", "name": "Residual Copy", "cat": "echo", "price": 5000, "req": "lab:3", "mvp": false,
-		"desc": "Holding a key when the loop ends leaves an echo copy at your spawn."},
-	{"id": "splice_point", "name": "Splice Point", "cat": "echo", "price": 6000, "req": "lab:3", "mvp": false,
-		"desc": "Take over one of your echoes from a chosen second."},
+	{"id": "residual_copy", "name": "Residual Copy", "cat": "echo", "price": 5000, "req": "rank:23", "mvp": true,
+		"desc": "End a loop holding a key or keycard and a copy waits at your spawn next loop."},
 	# ---- 3.4 intel (per contract; visual only: what this crew's tablets show)
 	{"id": "blueprint", "name": "Blueprint", "cat": "intel", "price": 200, "req": "", "mvp": true,
 		"desc": "The building's floor plan: the whole layout shows on the tablet from the start. Secrets, devices and loot stay unscouted."},
@@ -101,16 +95,14 @@ const BASE_CATALOG := [
 		"desc": "Every camera and its sweeping cone on the tablet, scouted or not."},
 	{"id": "insider_tip", "name": "Insider Tip", "cat": "intel", "price": 250, "req": "rank:3", "mvp": true,
 		"desc": "Someone who works there marks one secret's location on the tablet. You still have to find how it opens."},
-	{"id": "inside_man", "name": "Inside Man", "cat": "intel", "price": 400, "req": "rank:7", "mvp": false,
-		"desc": "One chosen door starts wedged open."},
-	{"id": "partial_combination", "name": "Partial Combination", "cat": "intel", "price": 350, "req": "rank:4", "mvp": false,
+	{"id": "inside_man", "name": "Inside Man", "cat": "intel", "price": 400, "req": "rank:22", "mvp": true,
+		"desc": "The door nearest the crew's spawn starts wedged open, every loop of this contract."},
+	{"id": "partial_combination", "name": "Partial Combination", "cat": "intel", "price": 350, "req": "rank:12", "mvp": true,
 		"desc": "The safe's first pin is already set."},
-	{"id": "bent_cop", "name": "Bent Cop", "cat": "intel", "price": 500, "req": "rank:9", "mvp": false,
+	{"id": "bent_cop", "name": "Bent Cop", "cat": "intel", "price": 500, "req": "rank:24", "mvp": true,
 		"desc": "Police +8 s for this contract."},
-	{"id": "hot_tip", "name": "Hot Tip", "cat": "intel", "price": 250, "req": "rank:5", "mvp": false,
-		"desc": "One extra bonus valuable on the map."},
-	{"id": "alternate_entry", "name": "Alternate Entry", "cat": "intel", "price": 300, "req": "later", "mvp": false,
-		"desc": "A second spawn point."},
+	{"id": "hot_tip", "name": "Hot Tip", "cat": "intel", "price": 250, "req": "rank:19", "mvp": true,
+		"desc": "One extra diamond waits next to the safe."},
 	# ---- 3.5 crew perks (points: one per Crew Rank; per player, free respec)
 	{"id": "quick_fingers", "name": "Quick Fingers", "cat": "perk", "price": 1, "req": "", "mvp": true,
 		"desc": "Your lock-pick sweet spot is 15% wider (stacks with the Tension Wrench Set)."},
@@ -120,25 +112,18 @@ const BASE_CATALOG := [
 		"desc": "Loot slows you 30% less: the gold bar 55% -> 68% speed (stacks with the Carry Harness)."},
 	{"id": "cool_head", "name": "Cool Head", "cat": "perk", "price": 2, "req": "rank:5", "mvp": true,
 		"desc": "Guards and cameras fill their suspicion 20% slower while watching you."},
-	{"id": "light_feet", "name": "Light Feet", "cat": "perk", "price": 1, "req": "rank:3", "mvp": false,
+	{"id": "light_feet", "name": "Light Feet", "cat": "perk", "price": 1, "req": "rank:13", "mvp": true,
 		"desc": "+5% move speed with empty hands."},
-	{"id": "quick_hands", "name": "Quick Hands", "cat": "perk", "price": 1, "req": "rank:3", "mvp": false,
+	{"id": "quick_hands", "name": "Quick Hands", "cat": "perk", "price": 1, "req": "rank:20", "mvp": true,
 		"desc": "Snatch and rescue range +50%."},
-	{"id": "ghost_whisperer", "name": "Ghost Whisperer", "cat": "perk", "price": 1, "req": "rank:4", "mvp": false,
-		"desc": "Echo action marks show a countdown in the world."},
-	{"id": "silver_tongue", "name": "Silver Tongue", "cat": "perk", "price": 2, "req": "rank:10", "mvp": false,
+	{"id": "ghost_whisperer", "name": "Ghost Whisperer", "cat": "perk", "price": 1, "req": "rank:21", "mvp": true,
+		"desc": "Your echoes run silent: guards never hear an echo of yours sprint."},
+	{"id": "silver_tongue", "name": "Silver Tongue", "cat": "perk", "price": 2, "req": "rank:27", "mvp": true,
 		"desc": "The fence takes 5% less."},
-	# ---- 3.6 cosmetics (Personal Cut). The wardrobe itself lives in cosmetics.gd; these stay data.
-	{"id": "tailored_suit", "name": "Tailored Suit", "cat": "cosmetic", "price": 1500, "req": "", "mvp": false,
-		"desc": "Charcoal, navy or oxblood. Your echoes wear it too."},
-	{"id": "matte_mask", "name": "Matte Mask", "cat": "cosmetic", "price": 800, "req": "", "mvp": false,
-		"desc": "Ceramic white, carbon or brushed gold."},
-	{"id": "echo_tint", "name": "Echo Tint", "cat": "cosmetic", "price": 600, "req": "lab:1", "mvp": false,
-		"desc": "Colour and trail of your echoes."},
-	{"id": "lounge_decor", "name": "Lounge Decor", "cat": "cosmetic", "price": 500, "req": "", "mvp": false,
-		"desc": "Vinyl player, leather sofa, neon crew sign."},
-	{"id": "trophy_case", "name": "Trophy Case", "cat": "cosmetic", "price": 2000, "req": "rank:5", "mvp": false,
-		"desc": "Every bonus valuable you've carried out, on display."},
+	# ---- 3.6 cosmetics: the wardrobe (cosmetics.gd). The old data-only entries (Tailored Suit,
+	# Matte Mask, Echo Tint, Lounge Decor, Trophy Case) were removed: the wardrobe covers them.
+	# Echo Swap, Stasis Field, Chrono Scrubber, Splice Point and Alternate Entry were removed too
+	# (docs/CHANGELOG_DESIGN.md): every item left in the catalog works.
 ]
 
 ## The whole catalog: BASE_CATALOG + every gadget (Gadgets.DEFS) and its Mk II upgrade.
@@ -197,6 +182,8 @@ var outfit := {}                  # slot -> cosmetic id (Cosmetics.SLOTS)
 var perks := {}                   # perk id -> true (this player's Crew Board)
 var intel := {}                   # "level index" -> [intel ids] bought for that contract (spent when it pays out / busts)
 var save_edited := false          # the save's integrity signature didn't match (noted, never punished)
+var coach_seen := {}              # coach card id -> true (Onboarding: shown once, the first time it appears)
+var records := {}                 # local leaderboards: key -> {"ticks", "loops", "haul", "runs", "crew"} (record_run)
 
 # ---- session
 var synced_code := 0              # the loadout every PC simulates with (set by the "loadout" command)
@@ -231,9 +218,11 @@ static func money(v: int) -> String:
 	return ("-$" if v < 0 else "$") + s + out
 
 
-## Total Rep needed to reach a Crew Rank: 100, 250, 450, 700, ...
+## Total Rep needed to reach a Crew Rank (design pass 2): 400, 1000, 1800, 2800, ... 10800 at
+## Rank 10, 92800 at Rank 30. Training (~900 rep) ends around Rank 2; a Mastermind job is
+## worth ~650 and a Legend job ~1300, so Rank 30 is a long-term goal.
 static func rep_for_rank(r: int) -> int:
-	return 25 * (r - 1) * (r + 2)
+	return 100 * (r - 1) * (r - 1) + 300 * (r - 1)
 
 
 static func rank_of(rp: int) -> int:
@@ -250,9 +239,57 @@ static func contract_mult(level_index: int) -> float:
 	return 1.0 + 0.15 * level_index
 
 
-## Is this difficulty open to the crew (Legend waits for Crew Rank 6)?
+## Is this difficulty open to the crew? Crew Rank, and (design pass 2) training: Mastermind
+## waits for training heist 3, Legend for all four.
 func tier_unlocked(t: int) -> bool:
-	return rank() >= int(LevelGen.tier_info(t)["rank"])
+	return tier_lock_reason(t) == ""
+
+
+## "" if this difficulty is open, else why not ("Clear training heist 3", "Crew Rank 6").
+func tier_lock_reason(t: int) -> String:
+	var info: Dictionary = LevelGen.tier_info(t)
+	var need_train := int(info.get("training", 0))
+	for i in need_train:
+		if int(clears.get(str(i), 0)) == 0:
+			return "Clear training heist %d" % need_train if need_train < 4 else "Finish training"
+	if rank() < int(info["rank"]):
+		return "Crew Rank %d" % int(info["rank"])
+	return ""
+
+
+## Districts open to the crew (bit per LevelGen.STYLE_ORDER entry) by Crew Rank.
+func district_mask() -> int:
+	var m := 0
+	for i in LevelGen.STYLE_ORDER.size():
+		if rank() >= int(LevelGen.DISTRICTS[LevelGen.STYLE_ORDER[i]]["rank"]):
+			m |= 1 << i
+	return m
+
+
+## Every unlock from Rank 2 to 30, in rank order: [{"rank", "kind", "id", "name"}] for the
+## hideout's "next unlocks" display (the UI draws it).
+static func unlock_track() -> Array:
+	var out: Array = []
+	for it in CATALOG:
+		var req: String = it.get("req", "")
+		if req.begins_with("rank:"):
+			out.append({"rank": int(req.get_slice(":", 1)), "kind": String(it["cat"]), "id": String(it["id"]), "name": String(it["name"])})
+	for k in LevelGen.DISTRICTS:
+		var r := int(LevelGen.DISTRICTS[k]["rank"])
+		if r > 1:
+			out.append({"rank": r, "kind": "district", "id": k, "name": String(LevelGen.DISTRICTS[k]["name"])})
+	for t in LevelGen.TIER_COUNT:
+		var r := int(LevelGen.tier_info(t)["rank"])
+		if r > 1:
+			out.append({"rank": r, "kind": "tier", "id": String(LevelGen.tier_info(t)["id"]), "name": String(LevelGen.tier_info(t)["name"]).capitalize()})
+	out.append({"rank": LAB_RANK, "kind": "room", "id": "echo_lab", "name": "Echo Lab"})
+	out.sort_custom(func(a, b): return int(a["rank"]) < int(b["rank"]) or (int(a["rank"]) == int(b["rank"]) and String(a["id"]) < String(b["id"])))
+	return out
+
+
+## What reaching rank r unlocked (for the receipt's "Unlocked:" line).
+static func unlocks_at(r: int) -> Array:
+	return unlock_track().filter(func(u): return int(u["rank"]) == r)
 
 
 ## The first-run path: the first hand-made heist not cleared yet (-1 once all are).
@@ -286,6 +323,8 @@ func reset_state() -> void:
 	outfit = Cosmetics.DEFAULT.duplicate()
 	perks = {}
 	intel = {}
+	coach_seen = {}
+	records = {}
 	synced_code = 0
 	attempt = {}
 	last_payout = {}
@@ -390,7 +429,23 @@ func load_from(c: ConfigFile) -> void:
 	if it is Dictionary:
 		for k in it:
 			if it[k] is Array:
-				intel[str(k)] = (it[k] as Array).filter(func(id): return id is String and INTEL_BITS.has(id))
+				intel[str(k)] = (it[k] as Array).filter(func(id): return id is String and (INTEL_BITS.has(id) or SIM_INTEL.has(id)))
+	var cs = c.get_value(SECTION, "coach_seen", {})
+	coach_seen = {}
+	if cs is Dictionary:
+		for k in cs:
+			if k is String and k.length() <= 32 and coach_seen.size() < 256:
+				coach_seen[k] = true
+	var rc = c.get_value(SECTION, "records", {})
+	records = {}
+	if rc is Dictionary:
+		for k in rc:
+			if k is String and k.length() <= 40 and rc[k] is Dictionary and records.size() < 128:
+				var e: Dictionary = rc[k]
+				records[k] = {"ticks": SaveIO.num(e.get("ticks", 0), 0, 0, 1 << 30), "loops": SaveIO.num(e.get("loops", 0), 0, 0, 99),
+					"haul": SaveIO.num(e.get("haul", 0), 0, 0, MAX_MONEY), "runs": SaveIO.num(e.get("runs", 0), 0, 0, MAX_CLEARS),
+					"crew": SaveIO.num(e.get("crew", 1), 1, 1, 4)}
+	LevelGen.district_mask = district_mask()
 	if is_inside_tree():
 		push_profile()
 
@@ -410,6 +465,8 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "outfit", outfit)
 	c.set_value(SECTION, "perks", perks)
 	c.set_value(SECTION, "intel", intel)
+	c.set_value(SECTION, "coach_seen", coach_seen)
+	c.set_value(SECTION, "records", records)
 	if game != null and game.get("modes") != null:
 		game.modes.save_to(c)            # game modes (modes.gd): boards, mastery, spree, modifiers
 
@@ -784,7 +841,107 @@ func local_kits(crew := 4) -> Array:
 		if i < crew:
 			for sl in loadout["seats"][i]["kit"]:
 				slots.append([Gadgets.gid(sl[0]), int(sl[1])])
-		out.append(Gear.encode_kit(i, slots, up))
+		out.append(Gear.encode_kit(i, slots, up, seat_x_bits(i) if i < crew else 0))
+	return out
+
+
+## Rank 10-30 bits a seat brings (Gear.X_* tools and perks; Gear.C_* crew bits: the boss's
+## stretcher toggle and this contract's sim intel).
+func seat_x_bits(seat: int) -> int:
+	var b := 0
+	var tl: Array = loadout["seats"][seat]["tools"]
+	for bit in Gear.X_IDS:
+		if tl.has(Gear.X_IDS[bit]):
+			b |= bit
+	var pb := seat_perk_bits(seat) if game != null else (perk_bits() if seat == 0 else 0)
+	for bit in Gear.XPERK_IDS:
+		if perk_x_has(pb, bit):
+			b |= bit
+	if seat == 0:
+		if bool(loadout.get("stretch", false)) and int(stock.get("loop_stretcher", 0)) > 0:
+			b |= Gear.C_STRETCH
+		var li: int = int(attempt.get("level", game.level_index if game != null else 0)) if not attempt.is_empty() else (game.level_index if game != null else 0)
+		for id in intel_for(li):
+			b |= int(SIM_INTEL.get(id, 0))
+	return b
+
+
+## Perk bits 16+ (perk_bits() << ...): the rank 10-30 perks travel in bits 4-6 of a seat's perks.
+static func perk_x_has(pb: int, xbit: int) -> bool:
+	match xbit:
+		Gear.X_LIGHT: return pb & 16 != 0
+		Gear.X_QUICK: return pb & 32 != 0
+		Gear.X_WHISPER: return pb & 64 != 0
+	return false
+
+
+## Gadget ids in this player's kit (coach cards for gadgets met for the first time).
+func my_gadgets() -> Array:
+	var out: Array = []
+	var seat := 0
+	if game != null and game.net.active:
+		seat = clampi(int(game.net.local_idx), 0, 3)
+	for sl in loadout["seats"][seat]["kit"]:
+		if String(sl[0]) != "" and not out.has(String(sl[0])):
+			out.append(String(sl[0]))
+	return out
+
+
+func mark_coach(cards: Array) -> void:
+	for c in cards:
+		coach_seen[String(c["id"])] = true
+	save()
+
+
+## Loop Stretcher: the boss brings one into the next heist (spent when it is played).
+func toggle_stretch() -> void:
+	loadout["stretch"] = not bool(loadout.get("stretch", false)) and int(stock.get("loop_stretcher", 0)) > 0
+	save()
+
+
+# ---------------------------------------------------------------- local leaderboards
+
+## Key of a finished run's board: hand-made heists by number, dealt jobs by tier, and the
+## daily / weekly by their day (modes.gd). Plus the crew size: "h1:c2", "t3:c4", "daily:812:c1".
+static func record_key(level_index: int, crew: int, mode_key := "") -> String:
+	var base := mode_key if mode_key != "" else (("t%d" % LevelGen.tier_of(level_index)) if LevelGen.is_dealt(level_index) else ("h%d" % (level_index + 1)))
+	return "%s:c%d" % [base, clampi(crew, 1, 4)]
+
+
+## Keeps the best time (ticks, lower), fewest loops and biggest haul for a board. Returns
+## the fields that are new bests ({"ticks": true, ...}).
+func record_run(key: String, ticks: int, loops: int, haul: int, crew: int) -> Dictionary:
+	var e: Dictionary = records.get(key, {})
+	var news := {}
+	if e.is_empty():
+		e = {"ticks": ticks, "loops": loops, "haul": haul, "runs": 0, "crew": crew}
+		news = {"ticks": true, "loops": true, "haul": true}
+	else:
+		if ticks < int(e["ticks"]):
+			e["ticks"] = ticks
+			news["ticks"] = true
+		if loops < int(e["loops"]):
+			e["loops"] = loops
+			news["loops"] = true
+		if haul > int(e["haul"]):
+			e["haul"] = haul
+			news["haul"] = true
+	e["runs"] = int(e["runs"]) + 1
+	records[key] = e
+	if records.size() > 128:
+		records.erase(records.keys()[0])
+	return news
+
+
+## Every local board, sorted by key: [{"key", "ticks", "loops", "haul", "runs", "crew"}].
+func leaderboard() -> Array:
+	var out: Array = []
+	var ks := records.keys()
+	ks.sort()
+	for k in ks:
+		var e: Dictionary = records[k].duplicate()
+		e["key"] = k
+		out.append(e)
 	return out
 
 
@@ -951,13 +1108,17 @@ func perk_bits() -> int:
 	for bit in Gear.PERK_IDS:
 		if perks.has(Gear.PERK_IDS[bit]):
 			b |= bit
+	# the rank 10-30 perks (bits 4-6; Gear.X_* in the kit code, see seat_x_bits)
+	for pair in [["light_feet", 16], ["quick_hands", 32], ["ghost_whisperer", 64]]:
+		if perks.has(pair[0]):
+			b |= int(pair[1])
 	return b
 
 
 ## Perks a seat brings: ours from the save, crewmates' from the seats info (online).
 func seat_perk_bits(seat: int) -> int:
 	if game != null and game.net.active:
-		return perk_bits() if seat == game.net.local_idx else int(game.net.seat_perks[seat]) & 15
+		return perk_bits() if seat == game.net.local_idx else int(game.net.seat_perks[seat]) & 127
 	return perk_bits() if seat == 0 else 0
 
 
@@ -1173,6 +1334,16 @@ func tune_lockpick(lp: Lockpick, player: String) -> void:
 	if gear.has_perk(player, Gear.P_FINGERS):
 		width *= Gear.FINGERS_WIDTH          # Quick Fingers (perk)
 	lp.tune(width, 0.65 if gear.has_tool(player, Gear.T_MIC) else 0.8, gear.has_tool(player, Gear.T_MIC))
+	lp.steady = _seat_tool(player, "steady_rig")   # Steady Rig (local: the lock-pick runs on the cracker's own PC)
+	if gear.crew_has(Gear.C_PARTIAL):
+		lp.start_at(1)                       # Partial Combination: the first pin is already set
+
+
+func _seat_tool(player: String, id: String) -> bool:
+	var s := Gear.seat_of(player)
+	if game != null and game.net.active:
+		s = clampi(int(game.net.local_idx), 0, 3)
+	return (loadout["seats"][s]["tools"] as Array).has(id) and owned.has(id)
 
 
 ## Net commands (run on every PC, in order).
@@ -1314,6 +1485,8 @@ func _settle_won(g) -> void:
 		"ghost_job": ghost_job, "clean": g.loop_no <= g.par(), "no_cuffs": cuffs == 0,
 		"cuffed": cuffed_end, "crew": g.players.size()}
 	d["extra"] = g.modes.payout_extra(g, loot + haul + int(g.level.coins_taken) * 10)
+	if perks.has("silver_tongue"):
+		d["fence"] = FENCE_CUT - 0.05          # Silver Tongue (perk): the fence takes 5% less
 	var p := compute_payout(d)
 	var first: bool = int(clears.get(str(g.level_index), 0)) == 0
 	var rep_gain: int = 20 + p["net"] / 10 + (100 if first else 0)
@@ -1328,16 +1501,30 @@ func _settle_won(g) -> void:
 	var cell_used: bool = gear != null and gear.cell and g.loop_no > base_max_loops(g)
 	var lost := uses_by_id(gear, recs) if gear else {}
 	lost["extra_loop_cell"] = 1 if cell_used else 0
+	lost["loop_stretcher"] = 1 if gear != null and gear.crew_has(Gear.C_STRETCH) else 0
 	_apply_result(p["fund"], p["cut_each"], rep_gain, heat_delta, lost)
 	_spend_intel(g.level_index)
+	var mk := ""
+	if g.modes.mode() in [Modes.DAILY, Modes.WEEKLY]:
+		mk = "%s:%d" % ["daily" if g.modes.mode() == Modes.DAILY else "weekly", g.modes.day_of(g.modes.code)]
+	var news := record_run(record_key(g.level_index, g.players.size(), mk), Modes.run_ticks(g), g.loop_no, haul + loot, g.players.size())
 	clears[str(g.level_index)] = int(clears.get(str(g.level_index), 0)) + 1
 	last_payout = {"result": "won", "level": String(lv["name"]), "level_index": g.level_index, "loops": g.loop_no,
 		"stars": g.last_stars,
 		"par": g.par(), "d": d, "p": p, "rep": rep_gain, "first": first, "rank_before": rank_of(rep - rep_gain),
 		"rep_before": rep - rep_gain, "heat_before": heat_before, "heat_after": clampi(heat_before + heat_delta, 0, 5),
-		"lost": lost, "crew": g.players.size(), "boss": is_boss()}
+		"lost": lost, "crew": g.players.size(), "boss": is_boss(), "records": news,
+		"unlocked": _unlocked_between(rank_of(rep - rep_gain), rank())}
 	g.modes.on_won(g, last_payout)     # game modes: mastery, boards, spree, earned looks
 	_finish(g)
+
+
+## Unlocks reached going from rank a to rank b (the receipt's "Unlocked:" line).
+static func _unlocked_between(a: int, b: int) -> Array:
+	var out: Array = []
+	for r in range(a + 1, b + 1):
+		out.append_array(unlocks_at(r))
+	return out
 
 
 func _settle_lost(g, gear: Gear, why: String, loops: int) -> void:
@@ -1419,6 +1606,7 @@ func bust_sticks(g) -> bool:
 func _apply_result(fund: int, cut_each: int, rep_gain: int, heat_delta: int, lost: Dictionary) -> void:
 	personal += cut_each
 	rep += rep_gain
+	LevelGen.district_mask = district_mask()
 	if is_boss():
 		crew_fund += fund
 		heat = clampi(heat + heat_delta, 0, 5)

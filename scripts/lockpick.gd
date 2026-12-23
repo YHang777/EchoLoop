@@ -63,6 +63,15 @@ func update(delta: float) -> void:
 	_was_in = inside
 
 
+var steady := false             # Steady Rig: the next miss keeps the pin (once per safe)
+
+
+## Partial Combination: start with the first n pins already set.
+func start_at(n: int) -> void:
+	pin = clampi(n, 0, PINS - 1)
+	_new_pin()
+
+
 ## Applies the crack tools: width multiplier and blind needle speed.
 func tune(wmult: float, bspeed: float, has_mic: bool) -> void:
 	width_mult = wmult
@@ -89,6 +98,9 @@ func press() -> String:
 		_new_pin()
 		return "hit"
 	shake = 1.0
+	if steady:
+		steady = false           # Steady Rig: the first miss per safe doesn't drop a pin
+		return "miss"
 	pin = maxi(0, pin - 1)
 	_new_pin()
 	return "miss"

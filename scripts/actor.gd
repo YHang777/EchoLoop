@@ -68,6 +68,7 @@ var vel := Vector2.ZERO             # current walking velocity (px per tick, qua
 var sprinting := false              # running this tick: louder, guards nearby hear it
 var stamina := STAMINA_MAX          # sprint left (half-ticks); a fresh body each loop starts full
 var winded := false                 # ran dry: can't sprint until STAMINA_RECOVER is back
+var drill_t := 0                    # Thermal Drill: ticks of drilling the safe in front of you
 var frame_i := 0                    # ghosts: next recorded frame to replay
 var shove_cd := 0                   # ticks until you can shove again
 var use_held := false               # E held this tick (and hands free to use it)

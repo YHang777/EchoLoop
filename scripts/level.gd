@@ -235,6 +235,8 @@ func load_level(d: Dictionary) -> void:
 	dev.finish()              # seeded fuse patterns, the guards' keycards
 	if gear:
 		gear.apply_heat(self)   # progression hook: Heat modifiers
+		if gear.crew_has(Gear.C_TIP):
+			_hot_tip()
 	_build_blocks()
 	reset()
 
@@ -290,6 +292,38 @@ func _fill_spawns(rows: Array) -> void:
 			if hit:
 				break
 		spawns[p] = center(found)
+
+
+## Hot Tip (progression): one extra diamond on the first free floor next to the loot's safe
+## (fixed neighbour order: every PC puts it in the same place).
+func _hot_tip() -> void:
+	for it in items:
+		if it["kind"] != "loot":
+			continue
+		var c := cell_of(it["start"])
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var n: Vector2i = c + d
+			if tile_at(n) == FLOOR and not _door_at.has(n) and not _lock_at.has(n) and not _solid.has(n) and not mounted.has(n):
+				items.append(_make_item("gem", n))
+				return
+		return
+
+
+## Residual Copy (echo-tech): the game lists [seat, kind] for every live player who ended
+## the last loop holding a key or keycard; each such item reappears at that seat's spawn.
+var residual: Array = []
+
+
+func _place_residual() -> void:
+	items = items.filter(func(it): return not it.get("residual", false))
+	if gear == null or gear.echo_id() != "residual_copy":
+		return
+	for r in residual:
+		var c := cell_of(spawns.get(str(r[0]), center(Vector2i(1, 1))))
+		var it := _make_item(str(r[1]), c)
+		it["residual"] = true
+		it["got"] = -1
+		items.append(it)
 
 
 func _make_item(kind: String, cell: Vector2i) -> Dictionary:
@@ -568,6 +602,7 @@ func reset() -> void:
 		it["got"] = -1
 		it["locked"] = it["safe"]
 	dev.reset()
+	_place_residual()
 	if gear:
 		gear.reset(self)        # progression hook
 	_update_world([])
@@ -780,6 +815,8 @@ func speed_mult(a: Actor) -> float:
 	if crate_of(a) != null:
 		return k * CRATE_SPEED
 	if a.held == null:
+		if gear and gear.has_x(a.player, Gear.X_LIGHT):
+			k *= 1.05                    # progression hook: Light Feet
 		return k * (gear.speed_k(self, a) if gear else 1.0)   # progression hook: skates, box, goo
 	var w := float(ITEMS.get(a.held["kind"], {}).get("weight", 1.0))
 	return k * (gear.weight(a, w) if gear else w) * (gear.speed_k(self, a) if gear else 1.0)   # progression hook: Carry Harness
@@ -852,7 +889,7 @@ func spotter_for(a: Actor) -> Actor:
 		return null
 	for c in terminals:
 		for o in _actors:
-			if o != a and not o.cuffed and _near(o, c, 1.25):
+			if o != a and not o.cuffed and _near(o, c, 2.5 if gear and gear.has_x(o.player, Gear.X_EAR) else 1.25):   # progression hook: Spotter Earpiece
 				return o
 	return null
 
@@ -868,9 +905,14 @@ func _reach(p: Vector2, q: Vector2) -> bool:
 	return true
 
 
+## Quick Hands (perk): snatch and rescue reach +50%.
+func _reach_k(a: Actor) -> float:
+	return 1.5 if gear != null and gear.has_x(a.player, Gear.X_QUICK) else 1.0
+
+
 func _cuffed_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0 and _reach(a.position, o.position):
+		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0 * _reach_k(a) and _reach(a.position, o.position):
 			return o
 	return null
 
@@ -880,7 +922,7 @@ func _cuffed_near(a: Actor) -> Actor:
 ## "A grabbed it, B snatched it" in one frame (the first to act keeps it).
 func _holder_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.held != null and not o.cuffed and a.position.distance_to(o.position) < 40.0 \
+		if o != a and o.held != null and not o.cuffed and a.position.distance_to(o.position) < 40.0 * _reach_k(a) \
 				and int(o.held.get("got", -1)) != tick and _reach(a.position, o.position):
 			return o
 	return null
@@ -935,6 +977,28 @@ static func catch_cause(by: String) -> String:
 func _alarm_from(cause: String, pos: Vector2, tag: String) -> void:
 	if alarm_src.is_empty():
 		alarm_src = {"cause": cause, "pos": pos, "tick": tick, "tag": tag}
+
+
+## Thermal Drill (progression): holding E at a locked safe for 12 s opens it with no
+## lock-pick. Loud: every second it is a noise guards hear. Let go and it starts over.
+func _update_drills(actors: Array) -> void:
+	for a in actors:
+		if not gear.has_x(a.player, Gear.X_DRILL) or a.cuffed or not a.use_held or a.held != null:
+			a.drill_t = 0
+			continue
+		var it = locked_safe_near(a)
+		if it == null:
+			a.drill_t = 0
+			continue
+		a.drill_t += 1
+		if a.drill_t % 60 == 0:
+			noises.append(it["pos"])
+			sounds.append(["rattle", it["pos"]])
+		if a.drill_t >= Gear.DRILL_TICKS:
+			a.drill_t = 0
+			it["locked"] = false
+			events.append("%s drilled the safe open!" % a.tag)
+			sounds.append(["unlock", a.position])
 
 
 func locked_safe_near(a: Actor) -> Variant:
@@ -1285,9 +1349,10 @@ func throw(a: Actor) -> String:
 		return shove(a)
 	it["carrier"] = null
 	it["pos"] = a.position
-	it["vel"] = a.facing.normalized() * 7.0
-	it["fly"] = TILE * 6.0
-	it["fly_total"] = TILE * 6.0
+	var arm := 1.35 if gear != null and gear.has_x(a.player, Gear.X_BRACE) else 1.0   # progression hook: Pitching Arm Brace
+	it["vel"] = a.facing.normalized() * 7.0 * arm
+	it["fly"] = TILE * 6.0 * arm
+	it["fly_total"] = TILE * 6.0 * arm
 	it["thrower"] = a
 	a.held = null
 	events.append("%s threw the %s" % [a.tag, item_name(it["kind"])])
@@ -1308,12 +1373,13 @@ func shove(a: Actor) -> String:
 		if d < best_d and (d < 8.0 or to.normalized().dot(a.facing) > 0.45) and _reach(a.position, o.position):
 			best_d = d
 			best = o
-	a.shove_cd = 45
+	var pads: bool = gear != null and gear.has_x(a.player, Gear.X_PADS)   # progression hook: Shoulder Pads
+	a.shove_cd = 27 if pads else 45
 	if best == null:
 		return ""
 	var dir: Vector2 = (best.position - a.position)
 	dir = a.facing if dir.length() < 1.0 else dir.normalized()
-	best.push = dir * 5.0
+	best.push = dir * (6.5 if pads else 5.0)
 	var had = best.held
 	_drop(best)
 	events.append("%s shoved %s!%s" % [a.tag, best.tag, (" %s dropped the %s" % [best.tag, item_name(had["kind"])]) if had != null else ""])
@@ -1418,6 +1484,8 @@ func _update_world(actors: Array) -> void:
 	for it in items:
 		_update_item(it, actors)
 	dev.move_items()          # mail belts carry loose items
+	if gear:
+		_update_drills(actors)
 	_settle_props()
 
 
@@ -1752,6 +1820,8 @@ func _sprint_heard(g: Dictionary, actors: Array) -> Variant:
 	for a in actors:
 		if not a.sprinting or a.cuffed or a.climb != 0 or crawl.has(a.cell()):
 			continue
+		if a.is_ghost and gear and gear.has_x(a.player, Gear.X_WHISPER):
+			continue          # progression hook: Ghost Whisperer (your echoes run silent)
 		var r: float = gear.noise_range(a, SPRINT_NOISE) if gear else SPRINT_NOISE   # progression hook: Soft Step, Soft Soles
 		var d: float = a.position.distance_to(gp)
 		if d <= r and (d <= SPRINT_WALL * (r / SPRINT_NOISE) or _clear_line(gp, a.position)):
@@ -2021,6 +2091,8 @@ func _detect(actors: Array) -> Dictionary:
 					continue
 				if a == talker or (gear and gear.hidden(self, a, nose)):   # progression hook: box, veil
 					continue
+				if not guard and a.is_ghost and gear and gear.echo_id() == "phase_coat":
+					continue      # progression hook: Phase Coat (cameras don't see echoes)
 				if (GuardTypes.sees(self, d, w[1], w[2], a.position) if guard else _sees(w[1], w[2], w[3], w[4], a.position)):
 					seen = a
 					break

@@ -534,7 +534,7 @@ func _ready_up(r: bool) -> void:
 ## Our wardrobe outfit + perk bits, for the lobby info (offline: just remembered).
 func set_profile(style: Dictionary, perks: int) -> void:
 	my_style = Cosmetics.sanitize(style)
-	my_perks = perks & 15
+	my_perks = perks & 127     # (bits 4-6: the rank 10-30 perks)
 	if not active:
 		return
 	if is_host:
@@ -550,7 +550,7 @@ func _profile(style: Dictionary, perks: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not is_host or _flood(id, true):
 		return
-	var pr := [Cosmetics.sanitize(style), perks & 15]
+	var pr := [Cosmetics.sanitize(style), perks & 127]
 	_profiles[id] = pr
 	var s := seat_peer.find(id)
 	if s > 0:
