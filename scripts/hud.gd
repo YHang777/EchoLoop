@@ -26,6 +26,7 @@ var _slow2_due := false
 var _view_sig := ""
 var _title_since := -1.0
 var _last_title_draw := -10.0
+var _last_title_frame := -10      # (a slow PC's long frame is not "the title was away")
 var _modal_at := {}            # modal name -> when it opened (pause, confirm: their entrance motion)
 var _blur: ColorRect           # the blurred backdrop behind modals (render only)
 var _compass := {}             # PlayerView -> {yaw, pos, at}: the compass shows while you move
@@ -1527,9 +1528,10 @@ func _draw_title(t: float) -> void:
 
 
 func _title_t0() -> float:
-	if _title_since < 0.0 or Gfx.now() - _last_title_draw > 0.5:
+	if _title_since < 0.0 or (Gfx.now() - _last_title_draw > 0.5 and Engine.get_process_frames() - _last_title_frame > 3):
 		_title_since = Gfx.now()
 	_last_title_draw = Gfx.now()
+	_last_title_frame = Engine.get_process_frames()
 	return _title_since
 
 

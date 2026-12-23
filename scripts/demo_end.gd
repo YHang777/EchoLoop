@@ -114,16 +114,16 @@ func _draw_all() -> void:
 		_draw_chip()
 
 
-## The title's quiet store chip, bottom right.
+## The title's quiet store link: right-aligned above the job cards, on the "CHOOSE THE JOB"
+## line (the page's bar has the main CTA; this one is secondary).
 func _draw_chip() -> void:
-	var s := "GET THE FULL GAME"
-	var w := Ui.eyebrow_w(s, 11) + 40.0
-	var r := Rect2(W - 64 - w, 606, w, 32)
+	var s := "FREE DEMO  ·  GET THE FULL GAME"
+	var w := Ui.eyebrow_w(s, 10) + 26.0
+	var right := W - 64 + floorf((Gfx.ui_size(_c).x - W) / 2.0)     # the cards' right edge on wide windows too
+	var r := Rect2(right - w, 451, w, 22)
 	var k := Ui.glide(["demo_chip"], 1.0 if _hover == "chip" else 0.0, 18.0)
-	Ui.rrect(_c, r, Color(Gfx.GOLD, 0.08 + 0.14 * k), 8, Color(Gfx.GOLD, 0.55 + 0.4 * k), 1.5)
-	Gfx.text_c(_c, Gfx.caps(), r.get_center() + Vector2(0, 1), s, 11, Color(Gfx.GOLD, 0.85 + 0.15 * k))
-	Gfx.text_c(_c, Gfx.font(), Vector2(r.get_center().x, r.position.y - 12), "Free demo: training and Casing jobs", 12,
-		Color(Gfx.TEXT_DIM, 0.9))
+	Ui.rrect(_c, r, Color(Gfx.GOLD, 0.04 + 0.12 * k), 6, Color(Gfx.GOLD, 0.3 + 0.45 * k), 1.0)
+	Gfx.text_c(_c, Gfx.caps(), r.get_center() + Vector2(0, 1), s, 10, Color(Gfx.GOLD, 0.7 + 0.3 * k))
 	_chip = r
 
 

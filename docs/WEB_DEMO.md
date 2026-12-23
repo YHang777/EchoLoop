@@ -49,13 +49,13 @@ Try the demo gating on desktop without a web build: `godot --path . -- --demo --
 
 | File | Raw | gzip -9 |
 |---|---|---|
-| `index.pck` | 46.6 MB | 34.8 MB |
+| `index.pck` | 48.7 MB | 37.1 MB |
 | `index.wasm` | 30.5 MB | 9.1 MB |
 | `index.js` + worklets + html + icons | 0.5 MB | 0.1 MB |
-| **Total** | **77.6 MB** | **~44 MB** |
+| **Total** | **79.7 MB** | **~46 MB** |
 
-Textures went from 82.4 MB to 20.6 MB (94 downsized) and the music / ambience loops from
-25.1 MB to 13.3 MB (47 re-encoded). The raw total is over 60 MB; the transfer is about 44 MB
+Textures went from 80.4 MB to 20.1 MB (91 downsized) and the music / ambience loops from
+25.1 MB to 13.3 MB (47 re-encoded). The raw total is over 60 MB; the transfer is about 46 MB
 where the host compresses (GitHub Pages compresses the `.wasm`, itch.io serves files as
 uploaded). Next steps if it needs to be smaller: textures to 256 px for small props, SFX at
 q3, or a custom web template built without unused engine modules (the stock `.wasm` is
@@ -145,7 +145,7 @@ COOP/COEP headers, only needed if a threaded export is ever tried.
 
 ## Known limitations
 
-- First load is ~44 MB compressed (~78 MB raw); later loads come from the browser cache.
+- First load is ~46 MB compressed (~80 MB raw); later loads come from the browser cache.
 - Software-rendered or old GPUs will be slow; the quality preset in Settings helps.
 - Solo only: no online co-op in the browser (no EOS, no UDP).
 - Compatibility renderer: no SSAO, volumetric fog, SSR or SDFGI; the heists keep their lights,
@@ -155,9 +155,11 @@ COOP/COEP headers, only needed if a threaded export is ever tried.
 - Console on a clean run: the engine banner, one engine warning "Occlusion culling is disabled
   at build-time" (harmless: the web template has no occlusion culling) and one
   `blob:` ERR_FILE_NOT_FOUND from the engine's loader (harmless). No script or shader errors.
-- Under software WebGL (headless SwiftShader, ~1-2 fps) the title's entrance animation
-  restarts every frame (hud.gd resets it after 0.5 s without a frame), so the menu list stays
-  faded out in automated screenshots. At normal frame rates it plays once as on desktop.
+- Under Compatibility the heists were much darker (luma 0.06 vs 0.21 on Forward+). Two fixes,
+  Compatibility only: `rendering/limits/opengl/max_lights_per_object=32` and
+  `max_renderable_lights=128` (the default 8 per mesh dropped most lamps on big floors and
+  walls), and heist3d.gd lifts the ambient x1.9 and the exposure x1.35
+  (`COMPAT_AMBIENT` / `COMPAT_EXPOSURE`): now 0.19 vs 0.21. Forward+ is unchanged.
 
 ## Verified in a browser (headless Chrome 4.8 build, SwiftShader WebGL 2)
 

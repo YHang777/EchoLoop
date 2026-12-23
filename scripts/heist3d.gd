@@ -398,6 +398,14 @@ const DEPTH_FOG := 0.008      # cheap depth fog (every preset)
 const MAX_WINDOWS := 6
 const LAMP_ENERGY := 7.2     # with spot_attenuation 0.5: the floor pool as bright as before (11.5 at 1.0), a body right under it ~40 % less blown out
 const EXPOSURE := 1.3
+## Compatibility renderer (web demo, safe mode): no SSIL / SDFGI / volumetric bounce, so the
+## rooms read darker; the ambient and exposure are lifted to match Forward+ (docs/WEB_DEMO.md)
+const COMPAT_AMBIENT := 1.9
+const COMPAT_EXPOSURE := 1.35
+
+
+static func _play_ambient() -> float:
+	return PLAY_AMBIENT * (COMPAT_AMBIENT if Gfx.is_compatibility() else 1.0)
 const OCC_K := 0.42           # floor contact shadow at wall / furniture feet (stands in for SSAO below Ultra)
 
 
@@ -682,9 +690,9 @@ func _build_environment() -> void:
 	env.background_color = Color(0.008, 0.009, 0.014)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = theme.get("ambient", Color(0.55, 0.6, 0.72))
-	env.ambient_light_energy = PLAY_AMBIENT
+	env.ambient_light_energy = _play_ambient()
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = EXPOSURE
+	env.tonemap_exposure = EXPOSURE * (COMPAT_EXPOSURE if Gfx.is_compatibility() else 1.0)
 	# bloom: soft and wide on emissives (lamps, screens, lasers), nothing below ~1.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
@@ -757,7 +765,7 @@ func set_overhead(on: bool) -> void:
 	var env := _env_node.environment
 	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else FOG_PLAY, 0.1)
 	env.fog_density = lerpf(env.fog_density, 0.0 if on else DEPTH_FOG, 0.1)
-	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.0 if on else PLAY_AMBIENT, 0.1)
+	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.0 if on else _play_ambient(), 0.1)
 	# the briefing overview sees the whole map from high up: shadow maps (5 lamps + every
 	# flashlight re-rendering every prop in range) cost the most there and read the least
 	if on != _overhead and DisplayServer.get_name() != "headless":
