@@ -10,6 +10,7 @@ const SEEN_KEY := "demo_end_seen"
 
 var game
 var shown_at := -1.0          # Gfx.now() when the end screen opened, -1 = closed
+var _sig := ""
 var _c: Control               # the drawing canvas (16:9, centred)
 var _buy := Rect2()           # last-drawn buttons (mouse)
 var _keep := Rect2()
@@ -67,7 +68,12 @@ func _process(_d: float) -> void:
 	if not is_open() and not seen() and DemoMode.finished(g.prog) and not g.prog.payout_ui.visible \
 			and (g.state in [g.State.WON, g.State.TITLE] or g.prog.hideout.visible):
 		open()
-	_c.queue_redraw()
+	# re-recorded only while open, or when the title pill shows / hides (every redraw rebuilds
+	# its GPU buffers: on built-in GPUs in the browser that was a measurable share of the frame)
+	var sig := "%s|%s|%s" % [is_open(), _title_idle(), get_viewport().get_visible_rect().size]
+	if is_open() or sig != _sig:
+		_sig = sig
+		_c.queue_redraw()
 
 
 func _input(event: InputEvent) -> void:

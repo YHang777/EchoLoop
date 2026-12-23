@@ -90,6 +90,51 @@ $GODOT_HEAD_INCLUDE
 <script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+// Even frame pacing on high-refresh screens. The game's 60 fps cap on a 144 Hz screen shows
+// frames 2 and 3 refreshes apart in turn (a stutter even at a steady 60); on a graphics card
+// the page instead runs the game every Nth refresh (144 Hz: every 2nd, an even 72 fps;
+// 120 Hz: an even 60) and the game drops its own cap (scripts/settings.gd, "--web-pace").
+// Built-in GPUs keep the plain 60 cap: 72 is beyond them.
+(() => {
+	const ts = [];
+	const tick = (t) => { ts.push(t); if (ts.length < 50) requestAnimationFrame(tick); };
+	requestAnimationFrame(tick);
+	window.echoPace = (integrated) => {
+		if (integrated || ts.length < 20) return 0;
+		const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b);
+		const hz = 1000 / d[d.length >> 1];
+		const n = Math.round(hz / 72);
+		if (!(hz > 50 && hz < 400) || n < 2) return 0;     // ~60-100 Hz: the game's own cap is fine
+		const R = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (cb) => { let k = 0; const step = (t) => { if (++k < n) R(step); else cb(t); }; return R(step); };
+		return Math.round(hz / n);
+	};
+})();
+// GPU choice: ask the browser for the fast (discrete) GPU on laptops with two. Godot's engine
+// asks for "default", so every WebGL context the page makes requests "high-performance" instead.
+// The browser can still keep the integrated GPU (on Windows that is the system's per-app graphics
+// setting); window.echoGpu() then reports it so the page can show the one-time fix.
+(function () {
+	const get = HTMLCanvasElement.prototype.getContext;
+	HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+		if (type === 'webgl2' || type === 'webgl') {
+			attrs = Object.assign({}, attrs || {}, { powerPreference: 'high-performance' });
+		}
+		return get.call(this, type, attrs);
+	};
+	window.echoGpu = function () {
+		try {
+			const g = document.createElement('canvas').getContext('webgl2');
+			const d = g && g.getExtension('WEBGL_debug_renderer_info');
+			const name = d ? String(g.getParameter(d.UNMASKED_RENDERER_WEBGL)) : '';
+			// integrated: Intel UHD / HD / Iris, AMD "Radeon(TM) Graphics" / Vega APUs; software renderers
+			const integrated = /Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d+ Graphics|SwiftShader|llvmpipe|Microsoft Basic/i.test(name)
+				&& !/Arc\(TM\) A\d|Arc A\d/i.test(name);
+			return { name: name, integrated: integrated };
+		} catch (e) { return { name: '', integrated: false }; }
+	};
+}());
+
 // Shader start-up cost: Godot 4.8's scene shader always carries the area-light code (LTC quad
 // clipping), and on Windows Chrome compiles it through Direct3D, where it is ~85% of every lit
 // shader's compile time (~1.1 s each, ~9 s of the first load). Echo Loop has no area lights
@@ -122,6 +167,16 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	const store = document.getElementById('store');
 	store.href = window.STORE_URL;
 	store.textContent = window.CTA_LABEL;
+	{
+		const gpu = window.echoGpu();
+		if (gpu.integrated && /Windows/i.test(navigator.userAgent) && !/SwiftShader/i.test(gpu.name)) {
+			const hint = document.getElementById('hint');
+			hint.innerHTML = '<b style="color:var(--gold)">Running on built-in graphics.</b> For smoother play on a laptop with a graphics card: ' +
+				'Windows Settings → System → Display → Graphics → your browser → <b>High performance</b>, then restart the browser.';
+			hint.title = gpu.name;
+			hint.style.cssText = 'white-space: normal; font-size: 12px; line-height: 1.3;';
+		}
+	}
 
 	// ---- canvas size: the page owns it (canvas_resize_policy = None); fills the stage, sharp on HiDPI
 	function fit() {
@@ -215,7 +270,13 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			// else is read from the URL.
 			const q = new URLSearchParams(location.search);
 			const extra = ['--'];
+			const gpu = window.echoGpu();
+			if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
+			const pace = window.echoPace(gpu.integrated);
+			if (pace) extra.push('--web-pace=' + pace);
 			if (q.has('demo_end')) extra.push('--demo-end-preview');
+			if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
+			if (q.has('stats') && /^[a-z,]{1,40}$/.test(q.get('hide') || '')) extra.push('--web-hide=' + q.get('hide'));
 			for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
 				const v = q.get(k);
 				if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);

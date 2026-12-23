@@ -264,6 +264,19 @@ void fragment() {
 
 ## Ceiling (render only): recessed plaster coffers (0) or a corrugated deck between dark
 ## beams (1), darker than the walls so the lamps make pools of light.
+const POOL_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 tint : source_color = vec3(1.0, 0.9, 0.7);
+uniform float strength = 0.5;
+void fragment() {
+	float r = length(UV * 2.0 - 1.0);
+	float f = clamp(1.0 - r, 0.0, 1.0);
+	f = f * f * (3.0 - 2.0 * f);          // soft edge, flat-ish centre (spot_attenuation 0.5)
+	ALBEDO = tint * f * strength;
+}
+"""
+
 const CEIL_SHADER := """
 shader_type spatial;
 uniform vec3 col : source_color = vec3(0.8);
@@ -318,6 +331,12 @@ var _env_node: WorldEnvironment
 # --- cinematic look (render only; scripts/look.gd)
 var _lamps: Array = []        # ceiling SpotLight3Ds (dimmed / flickered by the alarm)
 var _panel_mat: StandardMaterial3D
+## Web lite lighting (the browser build, docs/WEB_DEMO.md): no ceiling SpotLight3Ds. Each lamp
+## paints a soft additive pool on the floor instead (one MultiMesh, unshaded), so the big
+## floor / wall MultiMeshes only pay for the moon per pixel. Integrated GPUs went from ~13 fps
+## to 60 with it. The alarm dims and tints the pools through _pool_mat like it does the lamps.
+var web_lite := OS.has_feature("web") and not ("--web-full-lights" in OS.get_cmdline_user_args())
+var _pool_mat: ShaderMaterial
 var _beacons: Array = []      # alarm beacons: {"root", "spin", "dome", "lights"}
 var _windows: Array = []      # moonlight windows: {"light", "pane"}
 var _window_faces := {}       # Vector3i(wall x, wall y, dir index): no props on these faces
@@ -460,6 +479,31 @@ func _glow(col: Color, energy := 2.0) -> StandardMaterial3D:
 static var _shaders := {}
 
 
+const POOL_RADIUS := 4.4      # the spot's reach on the floor (range 5.2 from 2.2 m up)
+const POOL_STRENGTH := 0.42
+
+
+## Web lite: one additive light pool per ceiling lamp, on the floor (see web_lite).
+func _build_pools(lamp_cells: Array) -> void:
+	var q := PlaneMesh.new()
+	q.size = Vector2(POOL_RADIUS * 2.0, POOL_RADIUS * 2.0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = q
+	mm.instance_count = lamp_cells.size()
+	for i in lamp_cells.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), c3(lamp_cells[i], 0.012)))
+	_pool_mat = _shader_mat(POOL_SHADER)
+	_pool_mat.set_shader_parameter("tint", theme["light"])
+	_pool_mat.set_shader_parameter("strength", POOL_STRENGTH)
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "LampPools"
+	mi.multimesh = mm
+	mi.material_override = _pool_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
 func _shader_mat(code: String) -> ShaderMaterial:
 	var sh: Shader = _shaders.get(code)
 	if sh == null:
@@ -561,6 +605,8 @@ func _light(parent: Node3D, pos: Vector3, col: Color, energy: float, rng: float)
 	l.light_energy = energy
 	l.omni_range = rng
 	parent.add_child(l)
+	if web_lite:
+		l.visible = false     # decorative: every big MultiMesh in range paid for it per pixel
 	return l
 
 
@@ -590,7 +636,7 @@ func build(lv: Level) -> void:
 	_fog_v = -1
 	_fog_was_on = true
 	_warm = null
-	_lamps.clear(); _beacons.clear(); _windows.clear(); _window_faces.clear()
+	_lamps.clear(); _beacons.clear(); _windows.clear(); _window_faces.clear(); _pool_mat = null
 	_shadowed.clear()
 	_overhead = false
 	_probes = null
@@ -637,6 +683,59 @@ func build(lv: Level) -> void:
 	_fan_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	add_child(_fan)
 	_build_warmup()
+	if OS.has_feature("web"):
+		_log_lights.call_deferred()
+		_debug_hide.call_deferred()
+		_web_decor_range.call_deferred(not _overhead)
+
+
+## Browser perf probing (?stats&hide=props,pools,...): hides whole groups of the level.
+func _debug_hide() -> void:
+	for a in OS.get_cmdline_user_args():
+		if not a.begins_with("--web-hide="):
+			continue
+		var want := a.get_slice("=", 1).split(",")
+		for c in get_children():
+			var kind := "props" if c.name == "Props" else ("pools" if c.name == "LampPools" else "")
+			if c is MultiMeshInstance3D and kind == "":
+				kind = "mm"
+			elif c is MeshInstance3D and kind == "":
+				kind = "mesh"
+			elif kind == "" and c is Node3D:
+				kind = "node"
+			if kind in want:
+				c.visible = false
+		print("[stats] hidden: ", want)
+
+
+## Browser console: how many lights the level built (per-pixel cost on integrated GPUs).
+## Web lite: props and trim pieces stop drawing beyond WEB_DECOR_RANGE in first person (the
+## browser build has no occlusion culling, so rooms behind walls drew every prop; each draw is
+## slow through Chrome's Direct3D translation on built-in GPUs). Overhead views see everything.
+const WEB_DECOR_RANGE := 22.0
+
+
+func _web_decor_range(near_only: bool) -> void:
+	if not web_lite:
+		return
+	for g: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		var decor: bool = g.has_meta("web_decor") or (g.get_parent() != null and g.get_parent().name == "Props")
+		if not decor or g.has_meta("detail_range") or g.has_meta("web_merged"):
+			continue
+		g.visibility_range_end = WEB_DECOR_RANGE if near_only else 0.0
+		g.visibility_range_end_margin = 2.0
+
+
+func _log_lights() -> void:
+	var n := {}
+	for l in find_children("*", "Light3D", true, false):
+		var k: String = l.get_class() + (" shadow" if l.shadow_enabled else "") + ("" if l.visible else " hidden")
+		var o: Node = l.get_parent()
+		while o != null and o != self and String(o.name).begins_with("@"):
+			o = o.get_parent()
+		var who := "heist" if o == null or o == self else String(o.name).left(18)
+		n[k + " <" + who + ">"] = int(n.get(k + " <" + who + ">", 0)) + 1
+	print("[lights] ", n)
 
 
 # ---------------------------------------------------------------- shader warm-up
@@ -779,6 +878,7 @@ func set_overhead(on: bool) -> void:
 	# flashlight re-rendering every prop in range) cost the most there and read the least
 	if on != _overhead and DisplayServer.get_name() != "headless":
 		_overhead = on
+		_web_decor_range(not on)
 		if _shadowed.is_empty():
 			for l in find_children("*", "Light3D", true, false):
 				if l.shadow_enabled and not l is DirectionalLight3D:
@@ -916,9 +1016,20 @@ func _build_geometry() -> void:
 	ceil_m.set_shader_parameter("mode", theme.get("ceil_mode", 0))
 	Look.bind(ceil_m, theme["tex"]["ceil"][0])
 	ceil_m.set_shader_parameter("tex_scale", theme["tex"]["ceil"][1])
-	var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), ceil_m,
-		_ceiling_root, center3() + Vector3(0, WALL_H + 0.05, 0))
-	ceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if web_lite:
+		# tiles of WEB_CHUNK cells (see _multimesh): the one map-wide slab took every light in range
+		var n := WEB_CHUNK
+		for ty in ceili(level.h / float(n)):
+			for tx in ceili(level.w / float(n)):
+				var w := mini(n, level.w - tx * n)
+				var hh := mini(n, level.h - ty * n)
+				var piece := _add(_box(Vector3(w * 2.0, 0.1, hh * 2.0)), ceil_m, _ceiling_root,
+					Vector3((tx * n + w * 0.5) * 2.0, WALL_H + 0.05, (ty * n + hh * 0.5) * 2.0))
+				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		var ceil := _add(_box(Vector3(level.w * 2.0, 0.1, level.h * 2.0)), ceil_m,
+			_ceiling_root, center3() + Vector3(0, WALL_H + 0.05, 0))
+		ceil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# recessed ceiling panels (one MultiMesh) over fewer, stronger lights: pools of
 	# light with real darkness between them. Only a few key lights cast shadows.
 	var lamp_cells: Array = []
@@ -946,6 +1057,8 @@ func _build_geometry() -> void:
 	for i in lamp_cells.size():
 		var c: Vector2i = lamp_cells[i]
 		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - (float(toy.get("lamp_y", 0.3)) if toy.has("lamp") else 0.02))))
+		if web_lite:
+			continue
 		var l := SpotLight3D.new()
 		l.position = c3(c, WALL_H - 0.12)
 		l.rotation.x = -PI / 2
@@ -974,6 +1087,8 @@ func _build_geometry() -> void:
 	pmi.material_override = _panel_mat
 	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ceiling_root.add_child(pmi)
+	if web_lite and not lamp_cells.is_empty():
+		_build_pools(lamp_cells)
 	if not toy.is_empty():
 		ArtKit.build_ceiling(self, lamp_cells, theme, _ceiling_root)
 	_build_beacons(lamp_cells, key)
@@ -1211,9 +1326,29 @@ func _build_occluder(cells: Array) -> void:
 	add_child(oi)
 
 
+## Web lite: floors and walls are built as WEB_CHUNK x WEB_CHUNK cell pieces. The
+## Compatibility renderer lights each object with its nearest few lights, so one map-wide
+## MultiMesh took up to 8 lights in every pixel, and lights far away were dropped.
+const WEB_CHUNK := 12
+
+
 func _multimesh(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
 	if cells.is_empty():
 		return
+	if web_lite and cells.size() > WEB_CHUNK * 2:
+		var parts := {}
+		for c: Vector2i in cells:
+			var k := Vector2i(floori(c.x / float(WEB_CHUNK)), floori(c.y / float(WEB_CHUNK)))
+			if not parts.has(k):
+				parts[k] = []
+			parts[k].append(c)
+		for k in parts:
+			_multimesh_one(mesh, mat, parts[k], y)
+		return
+	_multimesh_one(mesh, mat, cells, y)
+
+
+func _multimesh_one(mesh: Mesh, mat: Material, cells: Array, y: float) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -1450,6 +1585,9 @@ func _update_look(delta: float) -> void:
 		for l in _lamps:
 			l.light_energy = LAMP_ENERGY * k
 			l.light_color = col
+		if _pool_mat != null:
+			_pool_mat.set_shader_parameter("tint", col)
+			_pool_mat.set_shader_parameter("strength", POOL_STRENGTH * k)
 		if _panel_mat != null:
 			_panel_mat.emission_energy_multiplier = 2.4 * k
 			_panel_mat.emission = col
@@ -2188,6 +2326,7 @@ func _make_terminal(cell: Vector2i) -> void:
 	lt.omni_range = 2.2
 	lt.position = Vector3(0, 1.1, 0.2)
 	root.add_child(lt)
+	lt.visible = not web_lite
 	var lv := level
 	var c := cell
 	_hint(root, Vector3(0, 1.6, 0), Color(0.45, 1.0, 0.65), func():

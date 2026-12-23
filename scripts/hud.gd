@@ -89,11 +89,53 @@ func _ready() -> void:
 func _layer(c: CanvasItem, fn: Callable) -> void:
 	ci = c
 	if game != null and game.level != null:
+		var t0 := Time.get_ticks_usec()
 		fn.call(Gfx.now())
+		if WebProf.on:
+			WebProf.add("hud_draw_" + str(fn.get_method()).trim_prefix("_draw_"), Time.get_ticks_usec() - t0)
 	ci = self
 
 
+## Browser: the title layer is re-recorded only while it changes. Each re-record rebuilt every
+## rounded box / polygon's GPU buffer, which through Chrome's Direct3D path held the title at
+## ~30 fps on built-in GPUs; between changes the recorded drawing is simply shown again.
+var _title_sig := ""
+var _title_busy_until := 0.0
+
+
+## (web snapshot, game.gd) would the title redraw now? Same test, without touching the timers.
+func _title_changing_peek() -> bool:
+	var now := Gfx.now()
+	var sig := "%d|%d|%s|%s|%s" % [game.menu_sel, title_sel, game.title_msg, Vector2(W, H), game.job_choices()]
+	return sig != _title_sig or now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5)
+
+
+## The live title is back (web snapshot off): record it again on this frame.
+func title_poke() -> void:
+	_title_busy_until = maxf(_title_busy_until, Gfx.now() + 0.2)
+
+
+func _title_changing() -> bool:
+	var now := Gfx.now()
+	_last_title_draw = now      # still on the title: no entrance replay when it next redraws (_title_t0)
+	_last_title_frame = Engine.get_process_frames()
+	var sig := "%d|%d|%s|%s|%s" % [game.menu_sel, title_sel, game.title_msg, Vector2(W, H), game.job_choices()]
+	if sig != _title_sig:
+		_title_sig = sig
+		_title_busy_until = now + 0.9      # the selection glides settle in well under a second
+	return now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5)
+
+
 func _process(delta: float) -> void:
+	if not WebProf.on:
+		_process_body(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	WebProf.add("hud_proc", Time.get_ticks_usec() - t0)
+
+
+func _process_body(delta: float) -> void:
 	if game == null or game.level == null:
 		return
 	# views: re-record only when which viewport is shown (or where) changes
@@ -108,6 +150,8 @@ func _process(delta: float) -> void:
 	_update_blur(st)
 	var animating: bool = Gfx.now() - game.fx_card_at < 1.5 or st == "TITLE" or st == "LOBBY" or settings_open() \
 		or game.get("pause_open") == true
+	if animating and st == "TITLE" and OS.has_feature("web") and not settings_open() and game.get("pause_open") != true:
+		animating = _title_changing()
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
 	var k: float = GameSettings.inst().hud_scale() if st == "PLAYING" and game.get("pause_open") != true else 1.0
 	if _slow.scale.x != k or _slow.pivot_offset != Vector2(W, H) / 2.0:
@@ -129,7 +173,10 @@ func _process(delta: float) -> void:
 		_slow_t = 1.0 / SLOW_HZ
 		_slow.queue_redraw()
 		_slow2_due = true
-	if not Gfx.busy_frame() or _fast_skipped:
+
+	if _web_half_rate(st):
+		pass     # browser: the in-heist overlays at 30 Hz (each redraw rebuilds their GPU buffers)
+	elif not Gfx.busy_frame() or _fast_skipped:
 		_fast.queue_redraw()
 		_fast_skipped = false
 	else:
@@ -137,6 +184,20 @@ func _process(delta: float) -> void:
 
 
 var _fast_skipped := false
+var _web_odd := false
+
+
+## Browser, plain heist play only: skip every other fast-layer redraw. Interactive overlays
+## (lockpick, keypad, tablet, ping wheel, pause, confirm) keep the full rate.
+func _web_half_rate(st: String) -> bool:
+	if not OS.has_feature("web") or st != "PLAYING":
+		return false
+	var cf = game.get("confirm")
+	if game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true or game.ping_wheel \
+			or game.get("pause_open") == true or (cf != null and not cf.is_empty()):
+		return false
+	_web_odd = not _web_odd
+	return _web_odd
 
 
 ## Blur behind modals: glides in / out over ~200 ms, off entirely when no modal is up.
@@ -1942,19 +2003,46 @@ func _job_card(r: Rect2, job: int, sel: bool) -> void:
 		Color(Gfx.TEXT_DIM.lightened(0.08), 1.0))
 
 
+static var _dbg_hide := PackedStringArray()     # (?stats&hide=...) browser perf probing
+
+
 func _draw_title(t: float) -> void:
+	if _dbg_hide.is_empty():
+		_dbg_hide = PackedStringArray(["-"])
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--web-hide="):
+				_dbg_hide = arg.get_slice("=", 1).split(",")
 	var full := Rect2(0, 0, W, H)
 	var since: float = t - _title_t0()
 	var a := Ui.ease_out(since / 0.6)
+	if not "tbg" in _dbg_hide:
+		_title_backdrop(full)
+	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
+	ci.draw_set_transform(Vector2(0, oy))    # taller screens: centred
+	var L := 64.0
+	if "tword" in _dbg_hide:
+		pass
+	else:
+		_title_word(t, a, L)
+	if not "tmenu" in _dbg_hide:
+		_title_menu(t, since, L, oy)
+	if not "tjobs" in _dbg_hide:
+		_title_jobs(t, since, a, L, oy)
+	if not "tfoot" in _dbg_hide:
+		_title_foot(a, L, oy)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+func _title_backdrop(full: Rect2) -> void:
 	ci.draw_rect(full, Color(Ui.INK_0, 0.18))
 	Ui.hfade(ci, Rect2(0, 0, minf(W * 0.62, 820.0), H), Color(Ui.INK_0, 0.94))
 	Ui.hfade(ci, Rect2(0, 0, 560, H), Color(Ui.INK_0, 0.6))     # the menu column stays dark over a bright map
 	Ui.vfade(ci, Rect2(0, H - 260, W, 260), Color(Ui.INK_0, 0.9), true)
 	Ui.vfade(ci, Rect2(0, 0, W, 120), Color(Ui.INK_0, 0.55))
 	Ui.light(ci, Vector2(-60, 40), Vector2(560, 380), Color(Gfx.GOLD, 0.07))
-	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
-	ci.draw_set_transform(Vector2(0, oy))    # taller screens: centred
-	var L := 64.0
+
+
+func _title_word(t: float, a: float, L: float) -> void:
 	# ---- wordmark, with a faint cold light drifting behind it
 	var lp := Vector2(L - 3, 116 + (1.0 - a) * 10.0)
 	var drift := sin(t * 0.9) * 2.0
@@ -1970,6 +2058,9 @@ func _draw_title(t: float) -> void:
 	if DemoMode.active():
 		# the browser demo: a quiet badge by the wordmark, the store link at the foot (demo_end.gd)
 		Ui.badge(ci, Vector2(lp.x + Gfx.text_w(df, "ECHO LOOP", 86) + 62, lp.y - 30), "FREE DEMO", Gfx.GOLD, 11, 12.0, a)
+
+
+func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 	var row_i := 0
 	# ---- menu: one clean list; the selected row says what it does
 	var y := 196.0
@@ -1996,6 +2087,9 @@ func _draw_title(t: float) -> void:
 				Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * ia))
 	_mhits["title"] = hits
+
+
+func _title_jobs(t: float, since: float, a: float, L: float, oy: float) -> void:
 	# ---- jobs
 	var choices: Array = game.job_choices()
 	var n: int = choices.size()
@@ -2013,6 +2107,9 @@ func _draw_title(t: float) -> void:
 		jh.append([Rect2(L + i * (cw + gap), cy + oy, cw, 96), i])
 		_job_card(r, job, sel)
 	_mhits["jobs"] = jh
+
+
+func _title_foot(a: float, L: float, oy: float) -> void:
 	# ---- footer: keys left
 	var fy := 622.0
 	var kx := L
@@ -2032,7 +2129,6 @@ func _draw_title(t: float) -> void:
 		var warn := msg.contains("Rank") or msg.contains("save") or msg.contains("Couldn't") or msg.contains("failed")
 		Ui.toast(ci, Vector2(W / 2.0, fy - 40), msg, Gfx.GOLD if warn else Gfx.TEXT_DIM, Gfx.now() - _title_msg_at, 4.0)
 	# (the controls are taught in the first loop: the title stays clean)
-	ci.draw_set_transform(Vector2.ZERO)
 
 
 func _title_t0() -> float:

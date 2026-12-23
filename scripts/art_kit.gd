@@ -509,6 +509,22 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 static func _mm(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool, scl := Vector3.ONE) -> void:
 	if xfs.is_empty():
 		return
+	# the browser build: chunked like Heist3D._multimesh, so each piece's light list stays local
+	if OS.has_feature("web") and xfs.size() > 24:
+		var parts := {}
+		var size := Heist3D.WEB_CHUNK * 2.0     # cells are 2 m
+		for x: Transform3D in xfs:
+			var k := Vector2i(floori(x.origin.x / size), floori(x.origin.z / size))
+			if not parts.has(k):
+				parts[k] = []
+			parts[k].append(x)
+		for k in parts:
+			_mm_one(h, mesh, mat, parts[k], shadows, scl)
+		return
+	_mm_one(h, mesh, mat, xfs, shadows, scl)
+
+
+static func _mm_one(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool, scl: Vector3) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -520,6 +536,7 @@ static func _mm(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool,
 	mi.multimesh = mm
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("web_decor", true)     # web lite: drawn only near the camera (Heist3D.WEB_DECOR_RANGE)
 	h.add_child(mi)
 
 

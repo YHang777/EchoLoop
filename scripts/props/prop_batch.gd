@@ -7,6 +7,10 @@ extends RefCounted
 
 const CHUNK := 28.0
 const DETAIL_RANGE := 26.0
+## The browser build (Compatibility renderer) lights each MultiMesh with its nearest lights only:
+## smaller chunks keep each one's light list local (scripts/heist3d.gd WEB_CHUNK). Not too small:
+## every chunk is a draw per surface, and each draw is slow on built-in GPUs in the browser.
+const WEB_CHUNK := 18.0
 
 var _groups := {}     # [mesh id, chunk, detail] -> {mesh, xf: Array, detail}
 
@@ -14,7 +18,8 @@ var _groups := {}     # [mesh id, chunk, detail] -> {mesh, xf: Array, detail}
 func add(mesh: Mesh, t: Transform3D, detail := false) -> void:
 	if mesh == null or mesh.get_surface_count() == 0:
 		return
-	var ck := Vector2i(floori(t.origin.x / CHUNK), floori(t.origin.z / CHUNK))
+	var size := WEB_CHUNK if OS.has_feature("web") else CHUNK
+	var ck := Vector2i(floori(t.origin.x / size), floori(t.origin.z / size))
 	var key := [mesh.get_instance_id(), ck, detail]
 	if not _groups.has(key):
 		_groups[key] = {"mesh": mesh, "xf": [], "detail": detail}
@@ -54,7 +59,7 @@ func build(parent: Node3D, shadows := true) -> Node3D:
 			continue
 		var g: Dictionary = _groups[key]
 		if not merged.has(mk):
-			merged[mk] = {"mesh": g["mesh"], "xf": [], "detail": g["detail"]}
+			merged[mk] = {"mesh": g["mesh"], "xf": [], "detail": g["detail"], "merged": true}
 		merged[mk]["xf"].append_array(g["xf"])
 		_groups.erase(key)
 	for mk in merged:
@@ -71,9 +76,15 @@ func build(parent: Node3D, shadows := true) -> Node3D:
 		mi.multimesh = mm
 		if not shadows:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if g.get("merged", false):
+			mi.set_meta("web_merged", true)     # spans the map: no distance fade (heist3d _web_decor_range)
 		if g["detail"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if g["detail"] and not g.get("merged", false):
+			# (a merged group spans the map: its fade would be measured from the map-wide box's
+			# centre and hide pieces right beside you; there are under MERGE_BELOW of them anyway)
 			mi.visibility_range_end = DETAIL_RANGE
+			mi.set_meta("detail_range", true)
 			mi.visibility_range_end_margin = 2.0
 		root.add_child(mi)
 	_groups.clear()

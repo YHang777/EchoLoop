@@ -142,21 +142,97 @@ var fx_turn_start := -10.0
 var fx_card_at := -10.0
 
 
+var _web_stats := OS.has_feature("web") and "--web-stats" in OS.get_cmdline_user_args()     # ?stats on the page: draw/triangle counts in the console
+var _web_stats_t := 0.0
+var _web_hid_ui := false
 var _boot_reported := false     # the browser page hides its loading screen on the first frame
 
 
-## Browser: menus and the title run at 30 fps (nothing there needs more, and the tab shares
-## one CPU thread); heists and the walkable hideout use the player's frame-rate setting.
-func _web_menu_fps() -> void:
-	var cap: int = GameSettings.FPS_CAPS[GameSettings.inst().get_i("fps_limit")]
-	var moving := state == State.PLAYING or (hideout_world != null and hideout_world.walking())
-	var want := cap if moving else (30 if cap == 0 or cap > 30 else cap)
-	if Engine.max_fps != want:      # (also undoes a Settings change applying the heist cap in a menu)
-		Engine.max_fps = want
+var _prof_f0 := 0
+var _geo_dumped := false
+const TITLE_WEB_ANGLE := 0.75
+
+## Web lite: an idle title is shown as one screenshot. On a built-in GPU the live title drew
+## hundreds of separate 2D draws every frame (~40 fps on an Intel UHD); the picture is one. Any
+## input, a window resize or anything changing on the title switches straight back to live.
+var _snap_on := false
+var _snap_busy := false
+var _snap_idle := 0.0
+var _snap_layer: CanvasLayer
+var _snap_rect: TextureRect
+
+
+func _title_idle_web() -> bool:
+	return heist.web_lite and state == State.TITLE and _still_frames > 8 and not settings_open and confirm.is_empty() \
+		and intro == null and prog != null and not prog.hideout.visible \
+		and dealing == "" and not (online_ui != null and online_ui.visible) and not hud._title_changing_peek()
+
+
+func _web_title_snapshot(delta: float) -> void:
+	if not heist.web_lite:
+		return
+	var idle := _title_idle_web()
+	if _snap_on and not idle:
+		_snap_off()
+	_snap_idle = _snap_idle + delta if idle else 0.0
+	if idle and not _snap_on and not _snap_busy and _snap_idle > 0.5:
+		_snap_busy = true
+		await RenderingServer.frame_post_draw
+		_snap_busy = false
+		if not _title_idle_web():
+			return
+		var img := get_viewport().get_texture().get_image()
+		if img == null or img.is_empty():
+			return
+		if _snap_layer == null:
+			_snap_layer = CanvasLayer.new()
+			_snap_layer.layer = 120
+			add_child(_snap_layer)
+			_snap_rect = TextureRect.new()
+			_snap_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_snap_rect.stretch_mode = TextureRect.STRETCH_SCALE
+			_snap_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_snap_layer.add_child(_snap_rect)
+			get_viewport().size_changed.connect(func(): if _snap_on: _snap_off())
+		_snap_rect.texture = ImageTexture.create_from_image(img)
+		_snap_layer.visible = true
+		hud.visible = false
+		_snap_on = true
+
+
+func _snap_off() -> void:
+	_snap_on = false
+	_snap_idle = 0.0
+	if _snap_layer != null:
+		_snap_layer.visible = false
+	hud.visible = true
+	hud.title_poke()
+var _still_frames := 0
+var _still_resets := {}     # (?stats) why the still title re-rendered
+var _still_xf := Transform3D()
+
+
+## Web lite (Heist3D.web_lite): the title camera holds one angle, so once it has settled the 3D
+## view stops re-rendering and the menu draws over its last frame. The whole map seen from
+## above was the heaviest picture in the game on a built-in GPU (~26 fps on an Intel UHD).
+## Anything that changes the picture (window size, settings, leaving the title) re-renders.
+func _title_still() -> bool:
+	if not heist.web_lite or state != State.TITLE or bot_driven:
+		_still_frames = 0
+		return false
+	var xf := local_view().cam.global_transform
+	if xf.origin.distance_to(_still_xf.origin) > 0.01 or xf.basis.z.dot(_still_xf.basis.z) < 0.9999995:
+		_still_resets["cam %.3f" % xf.origin.distance_to(_still_xf.origin)] = 1
+		_still_xf = xf
+		_still_frames = 0
+		return false
+	_still_frames += 1
+	return _still_frames > 8
 
 
 func _ready() -> void:
 	WebBoot.step("engine")
+	Ui.lite = OS.has_feature("web") and "--web-gpu=integrated" in OS.get_cmdline_user_args()     # flatter UI, far fewer draws
 	# The window and taskbar always show the egg icon, also when the project runs through the
 	# Godot engine binary (bench/demo runs) rather than the exported exe.
 	if DisplayServer.get_name() != "headless":
@@ -190,6 +266,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		get_window().min_size = GameSettings.MIN_WINDOW      # the HUD and menus need at least this much room
 	gs.changed.connect(_apply_settings)
+	gs.changed.connect(func(k): _still_frames = 0; _still_resets["set:" + k] = int(_still_resets.get("set:" + k, 0)) + 1)
 	_apply_settings()
 	WebBoot.step("settings")
 	net = Net.new()
@@ -893,6 +970,8 @@ func par() -> int:
 
 ## Starts an attempt. The crew size is locked here (level.crew_size) unless given.
 func load_level(i: int, crew := 0) -> void:
+	_still_frames = 0     # a new map behind the title: render it again
+	_still_resets["level"] = int(_still_resets.get("level", 0)) + 1
 	if curtain != null:
 		curtain.cover()            # (client-side: the build's hitch happens behind it)
 	if prog and level:
@@ -1077,6 +1156,15 @@ func split_active() -> bool:
 # ---------------------------------------------------------------- simulation
 
 func _physics_process(_delta: float) -> void:
+	if not WebProf.on:
+		_physics_body(_delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_physics_body(_delta)
+	WebProf.add("sim", Time.get_ticks_usec() - t0)
+
+
+func _physics_body(_delta: float) -> void:
 	if bot_driven or (test_mode and not net.active):
 		return
 	while not deferred_cmds.is_empty() and state != State.PLAYING:
@@ -1801,6 +1889,8 @@ func _deal_modal(event: InputEvent) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if _snap_on:
+		_snap_off()      # web: back to the live title before the event is handled
 	_deal_modal(event)         # before any menu (the Hideout, Settings, the online screens) sees it
 
 
@@ -2016,11 +2106,142 @@ func _switch_heist(i: int) -> void:
 # ---------------------------------------------------------------- views & cameras
 
 func _process(delta: float) -> void:
+	if not WebProf.on:
+		_process_body(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	WebProf.add("game", Time.get_ticks_usec() - t0)
+
+
+func _process_body(delta: float) -> void:
 	if not _boot_reported:
 		_boot_reported = true
 		WebBoot.step("first_frame")
 	if OS.has_feature("web"):
-		_web_menu_fps()
+		_web_title_snapshot(delta)
+		if _web_stats and not _web_hid_ui:
+			_web_hid_ui = true
+			WebProf.on = true
+			for a in OS.get_cmdline_user_args():
+				if a.begins_with("--web-hide="):
+					var want := a.get_slice("=", 1).split(",")
+					if "hud" in want:
+						hud.visible = false
+					if "layers" in want:
+						for c in hud.get_children():
+							if c is Control:
+								c.visible = false
+					if "dhud" in want:
+						for c in get_children():
+							if c is CanvasLayer:
+								for d in c.get_children():
+									if d is DesignHud:
+										d.visible = false
+					if "busfx" in want:
+						for b in AudioServer.bus_count:
+							for e in AudioServer.get_bus_effect_count(b):
+								AudioServer.set_bus_effect_enabled(b, e, false)
+					if "audio" in want:
+						var stop_all := func() -> void:
+							for n in get_tree().root.find_children("*", "", true, false):
+								if n is AudioStreamPlayer or n is AudioStreamPlayer3D or n is AudioStreamPlayer2D:
+									n.stop()
+									n.stream_paused = true
+						get_tree().create_timer(1.0).timeout.connect(stop_all)
+						var tm := Timer.new()
+						tm.wait_time = 1.0
+						tm.autostart = true
+						tm.timeout.connect(stop_all)
+						add_child(tm)
+					if "ui" in want:
+						for c in get_children():
+							if c is CanvasLayer:
+								c.visible = false
+		if _web_stats:
+			_web_stats_t -= delta
+			if _web_stats_t <= 0.0:
+				_web_stats_t = 2.0
+				print("[stats] %s fps %d  draws %d  tris %d  objects %d  process %.1f ms  physics %.1f ms" % [State.keys()[state],
+					Engine.get_frames_per_second(),
+					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+					Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+					Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+					Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+					Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+				var rt := []
+				for v in views:
+					if v.active:
+						RenderingServer.viewport_set_measure_render_time(v.vp.get_viewport_rid(), true)
+						rt.append("view %.1f" % RenderingServer.viewport_get_measured_render_time_cpu(v.vp.get_viewport_rid()))
+				RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+				print("[stats] render cpu ms: %s  root %.1f  setup %.1f" % [rt, RenderingServer.viewport_get_measured_render_time_cpu(
+					get_viewport().get_viewport_rid()), RenderingServer.get_frame_setup_time_cpu()])
+				var live := []
+				for sv: SubViewport in get_tree().root.find_children("*", "SubViewport", true, false):
+					if sv.render_target_update_mode == SubViewport.UPDATE_ALWAYS or sv.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE:
+						live.append("%s %dx%d%s%s" % [String(sv.get_parent().name).left(14), sv.size.x, sv.size.y,
+							"" if sv.disable_3d else " 3D", " always" if sv.render_target_update_mode == SubViewport.UPDATE_ALWAYS else " visible"])
+				print("[stats] viewports ", live)
+				print("[stats] cpu ms/frame: ", WebProf.dump(Engine.get_process_frames() - _prof_f0))
+				if state == State.PLAYING and not _geo_dumped:
+					_geo_dumped = true
+					var cam_p: Vector3 = local_view().cam.global_position
+					var rows := []
+					for top in heist.get_children():
+						var n := 0
+						var surf := 0
+						var near := 0
+						var stack: Array = [top]
+						while not stack.is_empty():
+							var nd: Node = stack.pop_back()
+							if nd is Node3D and not nd.visible:
+								continue
+							stack.append_array(nd.get_children())
+							if nd is GeometryInstance3D:
+								var gi: GeometryInstance3D = nd
+								var m: Mesh = null
+								if gi is MeshInstance3D:
+									m = gi.mesh
+								elif gi is MultiMeshInstance3D and gi.multimesh != null:
+									m = gi.multimesh.mesh
+								var sc: int = m.get_surface_count() if m != null else 1
+								n += 1
+								surf += sc
+								var d := gi.global_position.distance_to(cam_p)
+								if gi.visibility_range_end <= 0.0 or d < gi.visibility_range_end:
+									near += sc
+						if surf > 100:
+							var kids := {}
+							for k in top.get_children():
+								var ks := 0
+								var kn := 0
+								var st2: Array = [k]
+								while not st2.is_empty():
+									var q: Node = st2.pop_back()
+									st2.append_array(q.get_children())
+									if q is MeshInstance3D and q.mesh != null:
+										ks += q.mesh.get_surface_count(); kn += 1
+									elif q is MultiMeshInstance3D and q.multimesh != null and q.multimesh.mesh != null:
+										ks += q.multimesh.mesh.get_surface_count(); kn += 1
+								var key := "%s %s" % [k.get_class(), String(k.name).rstrip("0123456789@").left(20)]
+								if k is MultiMeshInstance3D and k.multimesh != null and k.multimesh.mesh != null:
+									var mm_m: Mesh = k.multimesh.mesh
+									key = "MM %s %s n%d" % [mm_m.get_class(), mm_m.get_aabb().size.snapped(Vector3.ONE * 0.1), k.multimesh.instance_count]
+								var cur: Array = kids.get(key, [0, 0, 0])
+								kids[key] = [cur[0] + 1, cur[1] + kn, cur[2] + ks]
+							for key in kids:
+								print("[geo]   in %s: %s x%d nodes %d surf %d" % [top.name, key, kids[key][0], kids[key][1], kids[key][2]])
+						if surf > 0:
+							rows.append([surf, near, "%s(%s) nodes %d surf %d inrange %d" % [top.name, top.get_class(), n, surf, near]])
+					rows.sort_custom(func(a, b): return a[1] > b[1])
+					for r in rows.slice(0, 25):
+						print("[geo] ", r[2])
+				_prof_f0 = Engine.get_process_frames()
+				var g := GameSettings.inst()
+				print("[stats] settings aa %s shadows %s glow %s scale %s fps_limit %s | still %d web_lite %s | args %s" % [g.get_v("aa"), g.get_v("shadows"),
+					g.get_v("glow"), g.get_v("render_scale"), g.get_v("fps_limit"), _still_frames, heist.web_lite, OS.get_cmdline_user_args()])
+				print("[stats] still resets ", _still_resets.keys().slice(-12), " ", _still_resets.values().slice(-12))
 	_poll_deal()
 	if level == null or test_mode:
 		return
@@ -2084,7 +2305,10 @@ func _process(delta: float) -> void:
 			heist.eyes.append({"cam": cam, "focus": focus, "me": v.actor})
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
 	heist.fog_overview = state == State.BRIEFING     # the overview shows only what the crew has scouted
+	var _ht := Time.get_ticks_usec()
 	heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
+	if WebProf.on:
+		WebProf.add("heist3d", Time.get_ticks_usec() - _ht)
 	_layout_views()
 	_update_cameras(delta)
 	heist.view_pos = local_view().cam.global_position
@@ -2135,8 +2359,18 @@ func _layout_views() -> void:
 		var want := Vector2i((v.rect.size * scale).round())
 		if v.vp.size != want:
 			v.vp.size = want
+			_still_frames = 0
+			_still_resets["size"] = int(_still_resets.get("size", 0)) + 1
 		var mode := SubViewport.UPDATE_ALWAYS if v.active and not (hideout_world != null and hideout_world.covers()) \
 			else SubViewport.UPDATE_DISABLED     # the walkable hideout covers the screen: no heist render
+		if mode == SubViewport.UPDATE_ALWAYS and v.active and _title_still():
+			mode = SubViewport.UPDATE_DISABLED     # web: the title's map is a still picture once the camera settles
+		if mode == SubViewport.UPDATE_ALWAYS and heist.web_lite and state == State.BRIEFING and Ui.lite:
+			# built-in GPU in the browser: the planning overview's 3D at 30 Hz (it drew the whole
+			# map, under the fog too, every frame); the briefing panels and input stay at 60
+			mode = SubViewport.UPDATE_ONCE if Engine.get_process_frames() % 2 == 0 else SubViewport.UPDATE_DISABLED
+			v.vp.render_target_update_mode = mode
+			continue
 		if v.vp.render_target_update_mode != mode:
 			v.vp.render_target_update_mode = mode
 
@@ -2303,7 +2537,7 @@ func _update_cameras(delta: float) -> void:
 	match state:
 		State.TITLE:
 			var c := heist.center3()
-			var a := now * 0.06
+			var a := TITLE_WEB_ANGLE if heist.web_lite else now * 0.06     # web lite: a still shot (_title_still)
 			target = Transform3D(Basis(), c + Vector3(cos(a) * 34.0, 22.0, sin(a) * 24.0)).looking_at(c, Vector3.UP)
 			smooth = 2.0
 		State.FAILED:

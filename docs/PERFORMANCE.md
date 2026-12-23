@@ -614,3 +614,62 @@ Godot instances were sharing the GPU; single runs vary +-0.3 ms, a contended run
 `gpu_cost.gd` now skips features the preset has off (its toggles used to leave SSAO switched
 on for every later measurement) and takes `reps=N`. Still the largest High items: glow
 (~0.75 ms), MSAA 4x (~0.3 ms; 2x would save ~0.13), the post layer (~0.15 ms).
+
+## The browser demo on built-in GPUs (Intel UHD, 1920x1080, Chrome → ANGLE → Direct3D 11)
+
+Goal: a steady 60 fps on a laptop's built-in GPU, every screen. Measured in headless Chrome on
+the real GPU (`--use-angle=d3d11 --enable-gpu --force_low_power_gpu`), reading the game's own
+counters with the page's `?stats` flag (below). No CPU profiler attached while measuring: at a
+0.5 ms sampling interval it cost several fps by itself.
+
+### What limits it
+
+Not pixels: draws. Every draw goes through Chrome's GPU process, which translates it for
+Direct3D, and the game's thread waits for that each frame. Render scale 65 / 70 / 80 % made
+almost no difference once lights and shadows were cut; the draw count did. ~310 draws a frame
+holds 60 on the Intel UHD; ~460 gave 55-57. Game scripts are ~2 ms a frame, the renderer's own
+CPU work ~2 ms, audio nothing measurable (stopping every player changed no frame time).
+
+| Screen | Before | After |
+|---|---|---|
+| Title (idle) | 26 fps | 60 (one still picture: below) |
+| Briefing overview | 55 | 60 |
+| Heist, walking | 12.6 (first measure) → 55-57 | 60, 310 draws |
+
+### What the browser build does differently (`heist.web_lite`, `Ui.lite`)
+
+- **Built-in GPU detected by the page** (`shell.html` `echoGpu`, passes `--web-gpu=integrated`):
+  first-run defaults no AA, no shadows, no glow, no particles / reflections, render scale 70 %
+  (`settings.gd` `WEB_INTEGRATED`). The page also asks for the fast GPU on every WebGL context
+  and shows the one-line Windows fix when the browser still picks the built-in one.
+- **No area lights** (the page compiles them out of every shader: load time) and **no decorative
+  lights**: ceiling lamps are painted pools (one additive MultiMesh), not SpotLights.
+- **Map pieces in chunks** (`Heist3D.WEB_CHUNK` 12 cells; props `PropBatch.WEB_CHUNK` 18 m) so
+  each one's light list stays local and off-screen pieces are culled. Not smaller: 6-cell /
+  12 m chunks left most prop batches with 1-4 instances and cost ~150 draws.
+- **Rare props merged** into one batch per mesh (under `MERGE_BELOW` copies a level), as on the
+  desktop. A merged batch never distance-fades: its fade would be measured from the map-wide
+  box's centre and hide the piece beside you.
+- **Decor fades at 22 m** in first person (`WEB_DECOR_RANGE`; no occlusion culling on the web).
+- **2D**: `Ui.lite` drops soft shadows, glows and box anti-aliasing (each was a draw). The idle
+  title is shown as one screenshot (`game.gd` `_web_title_snapshot`), back to live on any input,
+  resize or change; the title layer re-records only while something on it changes. In a heist
+  the fast HUD layer and the design HUD redraw at 30 Hz (interactive overlays keep 60).
+- **Briefing**: the overview's 3D at 30 Hz on built-in GPUs; panels and input stay at 60.
+
+### Frame pacing on high-refresh screens
+
+A 60 fps cap on a 144 Hz screen shows frames 2 and 3 refreshes apart in turn: a visible stutter
+at a "steady 60". On a graphics card the page measures the refresh rate and runs the game every
+Nth refresh (`echoPace`: 144 Hz → an even 72, 120 Hz → 60, 165 Hz → 82); the game drops its own
+cap for the default "60" setting (`GameSettings.web_pace`). Built-in GPUs keep the 60 cap.
+
+### Measuring it yourself
+
+`?stats` on the demo URL prints every 2 s in the browser console: fps, draws, objects, the
+per-step CPU ms (`WebProf`), the viewports that render, the settings in use and, once per heist,
+the scene's draw groups (`[geo]`). `&hide=...` switches parts off to bisect a cost: `hud`,
+`layers` (the HUD's drawing), `dhud`, `ui`, `audio`, `busfx`, title sections (`tbg`, `tword`,
+`tmenu`, `tjobs`, `tfoot`) and scene groups (`props`, `pools`, `mm`, `mesh`, `node`).
+Rule for new art: no new lights in the browser, keep props batchable (shared meshes), and check
+`?stats` draws stay near 310 in a heist on a built-in GPU.

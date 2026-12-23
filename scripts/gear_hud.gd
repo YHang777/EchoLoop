@@ -24,6 +24,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not WebProf.on:
+		_process_body(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	WebProf.add("gear_hud", Time.get_ticks_usec() - t0)
+
+
+func _process_body(delta: float) -> void:
 	_t += delta
 	if Gfx.busy_frame() and not _skipped:
 		_skipped = true         # frame pacing: a sim tick's frame (Gfx.busy_frame); never twice in a row

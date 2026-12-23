@@ -111,7 +111,7 @@ static func box(col: Color, radius := R_MD, border := Color(0, 0, 0, 0), bw := 0
 		sb.draw_center = center
 		sb.set_corner_radius_all(int(radius))
 		sb.corner_detail = 6
-		sb.anti_aliasing = true
+		sb.anti_aliasing = not lite
 		sb.anti_aliasing_size = 0.8
 		if bw > 0.0:
 			sb.border_color = border
@@ -125,15 +125,20 @@ static func box(col: Color, radius := R_MD, border := Color(0, 0, 0, 0), bw := 0
 
 
 ## A soft drop shadow under a rect (draw it before the rect).
+## The browser build on a built-in GPU skips soft shadows / glows and box anti-aliasing: every
+## one was its own draw in the Compatibility renderer (Chrome's Direct3D path made each slow).
+static var lite := false
+
+
 static func shadow(ci: CanvasItem, r: Rect2, radius := R_LG, size := 22.0, alpha := 0.45, off := Vector2(0, 8)) -> void:
-	if alpha <= 0.004:
+	if alpha <= 0.004 or lite:
 		return
 	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(0, 0, 0, 0), 0, Color(0, 0, 0, alpha), size, off, false), r)
 
 
 ## A coloured glow around a rect (focus, selected cards, the logo).
 static func glow(ci: CanvasItem, r: Rect2, radius: float, col: Color, size := 16.0) -> void:
-	if col.a <= 0.004:
+	if col.a <= 0.004 or lite:
 		return
 	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(0, 0, 0, 0), 0, col, size, Vector2.ZERO, false), r)
 

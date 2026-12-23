@@ -693,6 +693,15 @@ var _perf_print := 0.0
 
 
 func _process(delta: float) -> void:
+	if not WebProf.on:
+		_process_body(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	WebProf.add("sfx", Time.get_ticks_usec() - t0)
+
+
+func _process_body(delta: float) -> void:
 	var t_us := Time.get_ticks_usec()
 	_director_frame(delta)
 	perf_us += Time.get_ticks_usec() - t_us

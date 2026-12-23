@@ -2233,6 +2233,15 @@ func _ch_color(ch: int) -> Color:
 
 
 func _process(delta: float) -> void:
+	if not WebProf.on:
+		_process_body(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	WebProf.add("level", Time.get_ticks_usec() - t0)
+
+
+func _process_body(delta: float) -> void:
 	for dr in doors:
 		var c: Vector2i = dr["cell"]
 		_door_vis[c] = move_toward(_door_vis.get(c, 0.0), 1.0 if dr["open"] else 0.0, delta * 7.0)

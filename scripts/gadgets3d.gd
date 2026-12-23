@@ -84,6 +84,15 @@ func dud(a: Actor, id: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if not WebProf.on:
+		_process_body(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	WebProf.add("gadgets", Time.get_ticks_usec() - t0)
+
+
+func _process_body(delta: float) -> void:
 	_t += delta
 	var g = _game()
 	if g == null or g.level == null:

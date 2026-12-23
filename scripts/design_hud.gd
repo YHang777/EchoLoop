@@ -16,10 +16,15 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+var _odd := false
+
+
 func _process(_d: float) -> void:
 	if game != null and game.level != null and game.state_name() in ["PLAYING", "BRIEFING", "REWIND"]:
 		visible = true
-		queue_redraw()
+		_odd = not _odd
+		if not (OS.has_feature("web") and _odd):     # browser: 30 Hz (each redraw rebuilds GPU buffers)
+			queue_redraw()
 	else:
 		visible = false
 

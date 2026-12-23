@@ -320,6 +320,15 @@ func _nudge(step: Vector2) -> bool:
 # Minimap marker only. Redrawn by the game at the minimap rate (~20 Hz), not every frame.
 
 func _process(delta: float) -> void:
+	if not WebProf.on:
+		_process_body(delta)
+		return
+	var t0 := Time.get_ticks_usec()
+	_process_body(delta)
+	WebProf.add("actors", Time.get_ticks_usec() - t0)
+
+
+func _process_body(delta: float) -> void:
 	if Gfx.now() < _walk_until:
 		_walk_phase += delta * 16.0
 	elif trail.size() > 0 and Engine.get_process_frames() % 6 == 0:

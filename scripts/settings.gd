@@ -164,12 +164,33 @@ func _ready() -> void:
 
 ## Browser defaults: a browser tab shares one CPU thread with the page, so the demo starts at
 ## 60 fps and the Medium preset (the player can still raise either).
-const WEB_DEFAULTS := {"fps_limit": 1, "preset": 1}
+## The browser page's frame pacing on a high-refresh screen (packaging/web/shell.html echoPace):
+## the even frame rate it runs the game at, or 0 when the game's own cap paces it.
+static func web_pace() -> int:
+	if not OS.has_feature("web"):
+		return 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--web-pace="):
+			return clampi(int(a.get_slice("=", 1)), 0, 400)
+	return 0
+
+
+const WEB_DEFAULTS := {"fps_limit": 1, "preset": 1, "aa": 1}
+## ...and on a built-in (integrated) GPU, as the page reports it (--web-gpu=integrated,
+## packaging/web/shell.html): no MSAA, shadows and glow off and a lower 3D resolution, measured
+## to hold 60 fps in a heist on an Intel UHD at 1080p. Only first-run defaults: the player's own
+## Settings choices are kept.
+const WEB_INTEGRATED := {"fps_limit": 1, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
+	"particles": 0, "reflections": 0, "render_scale": 70.0}
 
 
 func _row(id: String, tab: int, section: String, label: String, type: String, def, extra := {}) -> void:
+	if OS.has_feature("web") and id in PRESET_KEYS:
+		def = PRESETS[id][int(WEB_DEFAULTS["preset"])]     # the web preset's real values, not only its label
 	if OS.has_feature("web") and WEB_DEFAULTS.has(id):
 		def = WEB_DEFAULTS[id]
+	if OS.has_feature("web") and "--web-gpu=integrated" in OS.get_cmdline_user_args() and WEB_INTEGRATED.has(id):
+		def = WEB_INTEGRATED[id]
 	var r := {"id": id, "tab": tab, "section": section, "label": label, "type": type, "default": def}
 	r.merge(extra)
 	schema.append(r)
@@ -646,6 +667,8 @@ func apply_key(id: String) -> void:
 					DisplayServer.VSYNC_ADAPTIVE, DisplayServer.VSYNC_MAILBOX][get_i("vsync")])
 		"fps_limit":
 			Engine.max_fps = FPS_CAPS[get_i("fps_limit")]
+			if FPS_CAPS[get_i("fps_limit")] == 60 and web_pace() > 0:
+				Engine.max_fps = 0      # the page runs the game every Nth refresh: an even web_pace() fps
 		"render_scale", "upscaler", "aa":
 			_apply_viewports()
 		"preset", "shadows", "shadow_distance", "ssao", "glow", "vol_fog", "particles", "reflections", "gi":
