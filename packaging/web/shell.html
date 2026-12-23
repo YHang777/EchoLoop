@@ -190,6 +190,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			const q = new URLSearchParams(location.search);
 			const extra = ['--'];
 			if (q.has('demo_end')) extra.push('--demo-end-preview');
+			if (q.has('force_relay') && q.has('selftest')) extra.push('--force-relay');   // relay test
 			for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
 				const v = q.get(k);
 				if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);

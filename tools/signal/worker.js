@@ -1,9 +1,11 @@
 // Echo Loop signalling server for Cloudflare Workers + Durable Objects (one object per room,
 // WebSocket Hibernation: an idle room costs nothing while the crew plays over WebRTC).
-// Same JSON protocol and room logic as the local runner (protocol.mjs, server.mjs).
+// Same JSON protocol and room logic as the local runner (protocol.mjs, server.mjs), including
+// the relay fallback (binary frames through the room's sockets) and its daily budget, kept by
+// one small Quota object so the account never goes past the free plan (docs/WEB_ONLINE.md).
 // Deploy: docs/WEB_ONLINE.md ("npx wrangler deploy" from tools/signal/). Not deployed by the build.
 // Privacy: no logging of IPs or messages; the rate limiter keys on the IP but stores nothing.
-import { PROTO, LIMITS, RoomCore, parsePath, randomCode, errorMsg, CLOSE, iceServers } from './protocol.mjs';
+import { PROTO, LIMITS, FREE_DAY, DailyQuota, RoomCore, parsePath, randomCode, errorMsg, CLOSE, iceServers } from './protocol.mjs';
 
 const CORS = { 'Access-Control-Allow-Origin': '*' };
 
@@ -56,6 +58,8 @@ export class Room {
 			list: () => this.ctx.getWebSockets().map((ws) => ({ ws, meta: ws.deserializeAttachment() })),
 			setMeta: (ws, meta) => ws.serializeAttachment(meta),
 			send: (ws, obj) => { try { ws.send(JSON.stringify(obj)); } catch {} },
+			sendBin: (ws, buf) => { try { ws.send(buf); } catch {} },
+			quota: (frames, starting, secs) => this.quota(frames, starting, secs),
 			close: (ws, code, reason) => { try { ws.close(code, reason); } catch {} },
 			now: () => Date.now(),
 		}, limits);
@@ -77,8 +81,18 @@ export class Room {
 	}
 
 	async webSocketMessage(ws, msg) {
-		const bytes = typeof msg === 'string' ? new TextEncoder().encode(msg).length : this.limits.maxMsg + 1;
-		this.core.message(ws, typeof msg === 'string' ? msg : '', bytes);
+		if (typeof msg !== 'string') { this.core.binary(ws, new Uint8Array(msg)); return; }
+		await this.core.message(ws, msg, new TextEncoder().encode(msg).length);
+	}
+
+	// The account-wide daily relay budget (one Quota object). Fails closed: no answer = no relay.
+	async quota(frames, starting, secs) {
+		try {
+			const q = this.env.QUOTA;
+			if (!q) return false;
+			const r = await q.get(q.idFromName('day')).fetch(`https://quota/add?f=${frames}&s=${secs.toFixed(1)}&start=${starting ? 1 : 0}`);
+			return r.ok && (await r.json()).ok === true;
+		} catch { return false; }
 	}
 
 	async webSocketClose(ws) { this.core.close(ws); }
@@ -87,5 +101,27 @@ export class Room {
 	async alarm() {
 		const next = this.core.sweep();
 		if (next) await this.ctx.storage.setAlarm(next);
+	}
+}
+
+// The daily relay budget for the whole account (FREE_DAY in protocol.mjs). Rooms report every
+// 1000 relayed frames (one request) and ask before a relay starts. Optional overrides:
+// RELAY_DAY_FRAMES / RELAY_DAY_SECONDS (lower them to be extra careful; raising them past the
+// free plan's limits only makes requests fail later, it can't cost anything without a card).
+export class Quota {
+	constructor(ctx, env) {
+		this.ctx = ctx;
+		const L = { ...FREE_DAY };
+		if (env.RELAY_DAY_FRAMES) { L.frames = Number(env.RELAY_DAY_FRAMES); L.hardFrames = Math.round(L.frames * 1.2); }
+		if (env.RELAY_DAY_SECONDS) { L.secs = Number(env.RELAY_DAY_SECONDS); L.hardSecs = Math.round(L.secs * 1.2); }
+		this.q = new DailyQuota(L);
+		ctx.blockConcurrencyWhile(async () => { this.q = new DailyQuota(L, await ctx.storage.get('q')); });
+	}
+
+	async fetch(req) {
+		const u = new URL(req.url);
+		const ok = this.q.add(Number(u.searchParams.get('f')), Number(u.searchParams.get('s')), u.searchParams.get('start') === '1');
+		await this.ctx.storage.put('q', this.q.s);
+		return new Response(JSON.stringify({ ok }), { headers: { 'Content-Type': 'application/json' } });
 	}
 }

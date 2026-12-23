@@ -49,6 +49,7 @@ const MAX_SEATS := 4
 const MAX_CLIENTS := 3
 const DELAY := 4                 # minimum input delay in ticks (~67 ms)
 const MAX_DELAY := 10
+const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
 const PROTOCOL := 2              # bump when the RPC set or the simulation changes: other versions are refused
@@ -387,7 +388,23 @@ func pick_delay() -> int:
 	for s in MAX_SEATS:
 		if seat_peer[s] > 1:
 			worst = maxf(worst, _rtt[s] + extra_rtt_ms)
-	return clampi(ceili(worst / (1000.0 / 60.0)) + 2, DELAY, MAX_DELAY)
+	return clampi(ceili(worst / (1000.0 / 60.0)) + 2, DELAY, MAX_DELAY_RELAY if relayed_count() > 0 else MAX_DELAY)
+
+
+## Room codes: is this seat's link to us going through the room server's relay
+## (scripts/ws_relay_peer.gd)? Host: any joiner's; a joiner knows only its own (seat 0's link).
+func seat_relayed(seat: int) -> bool:
+	var p := multiplayer.multiplayer_peer
+	if p == null or not p.has_method("is_relayed") or seat < 0 or seat >= MAX_SEATS or seat_peer[seat] == 0:
+		return false
+	if is_host:
+		return seat > 0 and p.is_relayed(seat_peer[seat])
+	return seat == 0 and p.is_relayed(1)
+
+
+func relayed_count() -> int:
+	var p := multiplayer.multiplayer_peer
+	return p.relayed_count() if p != null and p.has_method("relayed_count") else 0
 
 
 # ---------------------------------------------------------------- connection events
@@ -694,7 +711,7 @@ func _cmd(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
 ## Called by the game whenever a loop starts (on every PC, via a command).
 func begin_loop(d := 0) -> void:
 	epoch += 1
-	delay = clampi(d, DELAY, MAX_DELAY) if d > 0 else DELAY
+	delay = clampi(d, DELAY, MAX_DELAY_RELAY) if d > 0 else DELAY
 	lanes = game.players.size()
 	_lane_seat.clear()
 	for p in game.players:

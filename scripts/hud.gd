@@ -1569,9 +1569,9 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		var nm: String = Ui.fit(Gfx.bold(), String(net.seat_name[s]), 14, 220.0)
 		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 50, cy + 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
 		var bx := row.position.x + 50 + Gfx.text_w(Gfx.bold(), nm, 14) + 12
-		for b in (["YOU"] if me else []) + (["HOST"] if s == 0 else []):
+		for b in (["YOU"] if me else []) + (["HOST"] if s == 0 else []) + (["Relay"] if net.seat_relayed(s) else []):
 			var bw := Ui.badge_w(b, 11)
-			Ui.badge(ci, Vector2(bx + bw / 2.0, cy), b, Gfx.GOLD if b == "HOST" else Gfx.PLAYER[p], 11)
+			Ui.badge(ci, Vector2(bx + bw / 2.0, cy), b, Gfx.GOLD if b == "HOST" else (Gfx.TEXT_DIM if b == "Relay" else Gfx.PLAYER[p]), 11)
 			bx += bw + 6
 		var rd: bool = net.seat_ready[s]
 		var rs := "READY" if rd else "NOT READY"
@@ -1696,6 +1696,8 @@ func _draw_briefing(t: float) -> void:
 	var mode := "SOLO" if game.is_solo() else "CREW OF %d" % game.players.size()
 	if game.net.active:
 		mode = "ONLINE  ·  YOU ARE %s" % Gfx.SEATS[game.net.local_idx]
+		if game.net.relayed_count() > 0:
+			mode += "  ·  RELAY"
 	Ui.eyebrow(ci, Vector2(x, y), "%s  ·  %s" % [game.job_label(game.level_index).to_upper(), mode], Color(Gfx.GOLD, 0.85 * e))
 	Ui.stars(ci, Vector2(r.end.x - 72, y - 4), game.best_stars(game.level_index), 7.0, 17.0, e)
 	y += 42
