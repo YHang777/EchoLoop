@@ -8,7 +8,8 @@ does with information about you. Short version: **we don't collect anything.**
 ## What we collect
 
 Nothing. The game has no accounts, no analytics, no advertising and no tracking. It does not
-send any information to us or to any third-party server.
+send any information to us, or anything about you to a third-party server (the network
+contacts online play needs are listed under Online play).
 
 ## What stays on your PC
 
@@ -28,6 +29,11 @@ address). There is no Echo Loop server in between. While you play together:
 
 Only play online with people you're comfortable sharing your IP address with, as with any
 direct-connection game.
+
+When you host by IP address, the game also sends one small STUN request (no personal data)
+to a public STUN server (Google's, or Cloudflare's as a fallback) to learn your public address
+and check that friends can reach you. That server sees your IP address, as any server you
+contact does. Nothing else is sent, and it isn't contacted when you don't host by IP.
 
 ## Children
 

@@ -54,8 +54,10 @@ guide is in the game: press **F1** (gamepad **Y**) on the host or join screen.
 
 ## 2. Over the internet (advanced)
 
-When you host, Echo Loop asks **your own router** to open UDP port **24680** (UPnP) on a
-background thread, and closes it again when you stop hosting or quit. The card says:
+When you host, Echo Loop asks **your own router** to open UDP port **24680** on a background
+thread: UPnP first, then PCP and NAT-PMP (many routers that lack UPnP speak one of these).
+PCP / NAT-PMP leases last 2 hours and are renewed while you host; every mapping is removed when
+you stop hosting or quit. While the router answers, the card says:
 
 | Card says | Meaning |
 |---|---|
@@ -64,6 +66,22 @@ background thread, and closes it again when you stop hosting or quit. The card s
 | *Needs port forwarding (UDP 24680)* | The router said no or doesn't support UPnP: see 3 or 4 below. |
 | *Your provider blocks direct hosting* | Your router's own address is private or carrier-grade NAT (`100.64.0.0/10`): nobody can reach you directly. Use a virtual LAN (4). |
 | *Automatic setup is off* | Turn on **Settings > Gameplay > Online > Open port automatically (UPnP)**. |
+
+Then a **connection check** runs in the background and the card shows one verdict and one fix
+(**K** / gamepad **RS**: *Check again*):
+
+| Verdict | Meaning and fix |
+|---|---|
+| *Friends can join* | The port is open and confirmed (your router's outside address matches your public address, or a hairpin probe came back). The fix line says how it was opened (UPnP, PCP or NAT-PMP). |
+| *Probably works* | The port is open but couldn't be confirmed. If a friend can't connect, use a room code. |
+| *Friends can't reach you* | No port opened, or carrier-grade NAT (your internet is shared with other homes). Use a **room code** (Epic's relay works on any connection), or turn on UPnP in your router. |
+| *Couldn't check* | You seem to be offline. |
+
+The check: the router's answer above, your public address from one STUN request, carrier-grade
+NAT detection (the router's outside address is private, `100.64.0.0/10`, or not your public
+address) and a hairpin probe through a short-lived test port. Many routers don't hairpin, so a
+probe that doesn't come back only means "not confirmed". Windows Firewall isn't checked: allow
+Echo Loop when Windows asks.
 
 Press **P** (gamepad **LB**) to hide your public address while streaming; copying still works.
 
@@ -91,16 +109,27 @@ address (Tailscale: `100.x.y.z`).
 
 ## Privacy
 
-- Echo Loop never sends your IP address to any server. The public address on the card comes
-  only from **your own router** (UPnP `GetExternalIPAddress`), never a "what is my IP" website.
+- **STUN:** only when you host by IP, Echo Loop sends one STUN Binding Request (a 20-byte packet
+  with no personal data) to a public STUN server (`stun.l.google.com:19302`, or
+  `stun.cloudflare.com:3478` if that fails) to learn your public address. Like any internet
+  packet it comes from your address; nothing else is sent. Room codes, Same Wi-Fi play and
+  joining never contact it.
+- Otherwise the public address on the card comes from **your own router** (UPnP
+  `GetExternalIPAddress`, PCP or NAT-PMP), never a "what is my IP" website.
 - Addresses are shown only on the host's own screen, and only go on the clipboard when the host
   presses copy. Joiners never see the host's other addresses.
-- UPnP is skipped in tests, bot runs, headless runs and with `-- --no-upnp`.
+- Port mapping and the check are skipped in tests, bot runs, headless runs and with
+  `-- --no-upnp`; the check (STUN) alone with `-- --no-netcheck`. The **Open port
+  automatically** setting turns off all three mapping methods.
 
 ## For developers
 
-- `scripts/online_help.gd` (`OnlineHelp`): UPnP worker thread, the invite card, paste, the join
+- `scripts/online_help.gd` (`OnlineHelp`): the worker thread, the invite card, paste, the join
   timeout and the guide. Self-contained: a room-code flow can sit above it.
+- `scripts/net_check.gd` (`NetCheck`): UPnP / PCP / NAT-PMP mapping, default-gateway lookup
+  (`route print` / `ip route` / `route -n get default`, captured with no console window), STUN,
+  hairpin and the pure `verdict()`. Packets, parsers and the verdict table are covered offline by
+  `tests/netcheck_test.gd`; `tests/netcheck_live.gd -- --live` probes the real network by hand.
 - `OnlineHelp.parse_address()` / `OnlineHelp.invite()` are covered by `tests/online_test.gd`;
   screenshots: `tests/online_shots.gd`.
 - Nothing here touches the lockstep simulation, the version handshake or the anti-cheat in
