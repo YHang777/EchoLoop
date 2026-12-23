@@ -1030,9 +1030,87 @@ static func fp_belly(col: Color) -> Node3D:
 ## Hop / squash walk, idle breathing and look-around, blinks and moods. Visual only.
 ## `alert`: startled (big eyes, hands up, "o" mouth); `cuffed`: hands behind, dizzy eyes;
 ## `focus`: squinting down (lock-picking); `holding`: mittens forward around an item.
+## Reactions (render-only): seconds since each one started, kept in the character's dict.
+## animate_thief starts the ones it can see from its own inputs (walk start / stop, spotted,
+## loot grabbed); Heist3D starts the rest from sim state it only reads (jump, land, shove,
+## toss, bump, echo pop-in). Absent = long ago. Never written back to the sim.
+const RX := ["spot", "loot", "pop", "start", "stop", "jump", "land", "shove", "toss", "bump", "huh", "startle"]
+
+
+static func trigger(c: Dictionary, kind: String) -> void:
+	c["rx_" + kind] = 0.0
+
+
+static func _rx(c: Dictionary, kind: String) -> float:
+	return float(c.get("rx_" + kind, 99.0))
+
+
+static func _tick_rx(c: Dictionary, delta: float) -> void:
+	for k: String in RX:
+		var key := "rx_" + k
+		if c.has(key) and float(c[key]) < 99.0:
+			c[key] = minf(float(c[key]) + delta, 99.0)
+
+
+## 0 -> 1 -> 0 over `dur` seconds (a smooth bump), 0 outside.
+static func _bump(x: float, dur: float) -> float:
+	return sin(x / dur * PI) if x > 0.0 and x < dur else 0.0
+
+
+## A settling wobble: starts at 0, swings `freq` half-cycles and dies out over `dur`.
+static func _kick(x: float, dur: float, freq := 3.0) -> float:
+	if x <= 0.0 or x >= dur:
+		return 0.0
+	var u := x / dur
+	return sin(u * PI * freq) * (1.0 - u) * (1.0 - u)
+
+
+## The sweat drop and the dizzy stars: made the first time they are needed (hidden parts
+## cost no draws), on the character's pivot.
+static func _fx_parts(c: Dictionary) -> Dictionary:
+	if c.has("fx"):
+		return c["fx"]
+	var pivot: Node3D = c["pivot"]
+	var drop_m := StandardMaterial3D.new()
+	drop_m.albedo_color = Color(0.62, 0.86, 1.0)
+	drop_m.roughness = 0.08
+	drop_m.emission_enabled = true
+	drop_m.emission = Color(0.35, 0.6, 0.9)
+	drop_m.emission_energy_multiplier = 0.5
+	var drop := _mi(csphere(0.05), drop_m, pivot, Vector3(0.3, 0.98, -0.22), Vector3(0.8, 1.25, 0.8))
+	drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drop.visible = false
+	var star_m := StandardMaterial3D.new()
+	star_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	star_m.albedo_color = Color(1.0, 0.86, 0.4)
+	var ring := _joint(pivot, Vector3(0, 1.2, 0))
+	for i in 3:
+		var st := _mi(csphere(0.04), star_m, ring, Vector3(cos(i * TAU / 3.0), 0, sin(i * TAU / 3.0)) * 0.26,
+			Vector3(1.0, 1.0, 0.45))
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	c["fx"] = {"drop": drop, "stars": ring}
+	return c["fx"]
+
+
 static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, alert: bool, carrying_loot: bool,
 		holding := false, cuffed := false, focus := false) -> void:
 	var seed: float = c.get("seed", 0.0)
+	# reactions: edges this function can see for itself (only when time runs: the cutscenes
+	# pose with delta 0 and stay exactly as they were)
+	if delta > 0.0:
+		_tick_rx(c, delta)
+		if c.has("was_walk") and walking != c["was_walk"] and not cuffed:
+			trigger(c, "start" if walking else "stop")
+		if alert and not cuffed and not c.get("was_alert", true):
+			trigger(c, "spot")
+		if carrying_loot and not c.get("was_loot", true):
+			trigger(c, "loot")
+		c["was_walk"] = walking
+		c["was_alert"] = alert and not cuffed
+		c["was_loot"] = carrying_loot
+		var still: float = c.get("still", 0.0)
+		c["still"] = 0.0 if (walking or alert or cuffed or holding or focus) else still + delta
 	c["amp"] = move_toward(float(c["amp"]), 1.0 if walking else 0.0, delta * 6.0)
 	c["alert_k"] = move_toward(float(c["alert_k"]), 1.0 if alert and not cuffed else 0.0, delta * 9.0)
 	var amp: float = c["amp"]
@@ -1045,31 +1123,92 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	var s := absf(sin(ph))                       # 0 on the ground .. 1 at the top of a hop
 	var land := pow(1.0 - s, 6.0) * amp          # squash right at touchdown
 	var breathe := sin(t * 2.2 + seed) * 0.014 * (1.0 - amp)
-	var sy := 1.0 + 0.05 * s * amp - 0.09 * land + breathe + 0.04 * ak
+	var sy := 1.0 + 0.06 * s * amp - 0.1 * land + breathe + 0.04 * ak
 	var pivot: Node3D = c["pivot"]
-	var hop := 0.1 * pow(s, 0.8) * amp
+	var hop := 0.12 * pow(s, 0.8) * amp          # a little hop in every step
 	if c["ghost"]:
 		hop += 0.1 + sin(t * 2.4 + seed) * 0.04  # ghosts float
-	pivot.position.y = hop
-	pivot.scale = Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy))
 	var look := sin(t * 0.45 + seed * 3.0)
 	var idle := (1.0 - amp) * (1.0 - ak)
 	var look_k := signf(look) * smoothstep(0.55, 0.95, absf(look)) * idle
-	pivot.rotation = Vector3(-0.1 * amp - (0.06 if focus else 0.0), look_k * 0.3,
-		sin(ph) * 0.07 * amp + (0.12 if cuffed else 0.0) + 0.02 * sin(t * 0.8 + seed) * idle)
+	var rot := Vector3(-0.1 * amp - (0.06 if focus else 0.0), look_k * 0.3,
+		sin(ph) * 0.07 * amp + 0.02 * sin(t * 0.8 + seed) * idle)
+	if cuffed:
+		rot.z += 0.12 + 0.1 * sin(t * 3.2)         # dizzy rocking
+		rot.x += 0.05 * sin(t * 2.1)
+	# --- reactions on the body: squash & stretch, anticipation, landing bounce
+	var x := _rx(c, "start")                      # set off: a quick crouch, then a stretch into the lean
+	sy += -0.1 * _bump(x, 0.08) + 0.08 * _bump(x - 0.07, 0.16)
+	rot.x += -0.14 * _bump(x - 0.05, 0.22)
+	x = _rx(c, "stop")                            # pull up: tip forward, squash, settle
+	sy += -0.1 * _kick(x, 0.55, 2.0)
+	rot.x += -0.2 * _kick(x, 0.55, 2.0)
+	x = _rx(c, "jump")                            # anticipation crouch before the hop up
+	sy += -0.22 * _bump(x, 0.12) + 0.2 * _bump(x - 0.1, 0.26)
+	x = _rx(c, "land")                            # landing bounce
+	sy += -0.24 * _bump(x, 0.12) + 0.08 * _kick(x - 0.1, 0.45, 2.0)
+	x = _rx(c, "spot")                            # spotted: a startled jump (feet and all)
+	var rhop := 0.3 * _bump(x, 0.36)
+	sy += 0.16 * _bump(x, 0.2) - 0.18 * _bump(x - 0.32, 0.14) + 0.05 * _kick(x - 0.44, 0.4, 2.0)
+	x = _rx(c, "loot")                            # loot grabbed: a happy squish and a bounce
+	sy += -0.17 * _bump(x, 0.12) + 0.12 * _kick(x - 0.1, 0.7, 2.5)
+	rhop += 0.13 * _bump(x - 0.1, 0.26)
+	x = _rx(c, "shove")                           # rear back, then lunge
+	rot.x += 0.16 * _bump(x, 0.08) - 0.3 * _bump(x - 0.07, 0.2)
+	x = _rx(c, "bump")                            # shoved: a stumble wobble
+	rot.z += 0.36 * _kick(x, 0.7, 3.0)
+	rot.x += 0.12 * _bump(x, 0.25)
+	sy += -0.1 * _bump(x, 0.1)
+	# --- idle fidgets after ~3 s standing still: look around, wobble, stretch, a little hop
+	var still: float = c.get("still", 0.0)
+	var fid := -1
+	var fx := 0.0
+	var fenv := 0.0
+	if still > 3.0:
+		fx = fposmod(still - 3.0, 4.5)
+		fid = int(floorf((still - 3.0) / 4.5) + seed * 7.0) % 4
+		fenv = _bump(fx, 1.6)
+		match fid:
+			0:
+				rot.y += sin(fx / 1.6 * TAU) * 0.55 * fenv
+			1:
+				rot.z += sin(fx * 9.0) * 0.08 * fenv
+			2:
+				sy += 0.12 * fenv
+			3:
+				var hp := absf(sin(fx / 1.6 * TAU))
+				rhop += 0.1 * hp * fenv
+				sy += -0.08 * pow(1.0 - hp, 6.0) * fenv
+	pivot.position.y = hop + rhop
+	pivot.scale = Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy))
+	pivot.rotation = rot
+	# echo spawn: a soft pop-in with a little overshoot
+	x = _rx(c, "pop")
+	if x < 0.45:
+		var u := x / 0.45
+		var k := 1.0 - pow(1.0 - u, 3.0) + 0.22 * sin(u * TAU) * (1.0 - u)
+		(c["model"] as Node3D).scale = Vector3.ONE * THIEF_SCALE * maxf(0.01, k)
+	elif x < 99.0 and c.get("popped") != true:
+		(c["model"] as Node3D).scale = Vector3.ONE * THIEF_SCALE
+		c["popped"] = true
 	var feet: Array = c["feet"]
 	for i in 2:
 		var sw := sin(ph) * (1.0 if i == 0 else -1.0)
 		var f: Node3D = feet[i]
-		f.position.y = 0.06 + maxf(0.0, sw) * 0.08 * amp
+		f.position.y = 0.06 + maxf(0.0, sw) * 0.09 * amp + rhop * 0.85
 		f.position.z = -0.03 + sw * 0.16 * amp
 		f.rotation.x = maxf(0.0, sw) * 0.35 * amp
+		if fid == 1 and i == 0:
+			f.rotation.x += absf(sin(fx * 9.0)) * 0.3 * fenv      # a toe tap while wobbling
 	var hands: Array = c["hands"]
+	var cheer := _bump(_rx(c, "loot"), 0.7) + _bump(_rx(c, "spot"), 0.5) * 0.6
+	var shove_k := _bump(_rx(c, "shove") - 0.05, 0.26)
+	var toss_x := _rx(c, "toss")
 	for i in 2:
 		var sx := -1.0 if i == 0 else 1.0
 		var p := Vector3(0.45 * sx, 0.47 + 0.015 * sin(t * 2.2 + seed + i) * (1.0 - amp) - 0.03 * land,
 			sin(ph) * 0.14 * amp * sx)
-		p.y += 0.25 * ak
+		p.y += 0.25 * ak + 0.32 * cheer + (0.28 * fenv if fid == 2 else 0.0)
 		p.x += 0.04 * sx * ak
 		if cuffed:
 			p = Vector3(0.2 * sx, 0.5, 0.36)
@@ -1077,30 +1216,74 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 			p = Vector3(0.3 * sx, 0.58, -0.36)
 		elif focus:
 			p = Vector3(0.22 * sx, 0.55 + 0.01 * sin(t * 9.0 + i * 2.0), -0.4)
+		p = p.lerp(Vector3(0.24 * sx, 0.58, -0.5), shove_k)       # both mitts forward
+		if i == 1 and toss_x < 0.35:                               # wind up back, then fling forward
+			p = p.lerp(Vector3(0.38, 0.85, 0.25), _bump(toss_x, 0.1))
+			p = p.lerp(Vector3(0.3, 0.7, -0.5), _bump(toss_x - 0.08, 0.25))
 		hands[i].position = p
-		hands[i].rotation = Vector3(0.0, 0.0, -0.4 * sx * ak)
-	# eyes: blink, squint when focused, pop wide when startled, dizzy when cuffed
+		hands[i].rotation = Vector3(0.0, 0.0, -0.4 * sx * maxf(ak, cheer))
+	# eyes: blink, squint when focused, squash then pop wide when startled, happy arcs on
+	# loot, dizzy when cuffed; the pupils lead into a turn
 	var bt := fposmod(t + seed * 1.37, 3.4)
 	var blink := bt < 0.11 or (fposmod(t * 0.29 + seed, 1.0) < 0.3 and bt > 0.22 and bt < 0.31)
 	var open := 0.55 if focus else 1.0
 	if blink and ak < 0.5:
 		open = 0.1
-	var big := 1.0 + 0.3 * ak
-	var off := Vector2(look_k * 0.025 + sin(t * 0.37 + seed) * 0.006 * idle, 0.004 * sin(t * 0.7 + seed))
+	var spot_x := _rx(c, "spot")
+	var happy := _bump(_rx(c, "loot"), 1.0)
+	open *= 1.0 - 0.45 * _bump(spot_x, 0.07)                       # squash first...
+	var big := 1.0 + 0.3 * ak + 0.25 * _bump(spot_x - 0.05, 0.8)  # ...then pop wide
+	open = lerpf(open, 0.32, smoothstep(0.0, 0.3, happy))
+	var turn := 0.0
+	var root: Node3D = c.get("root")
+	if delta > 0.0 and root != null:
+		var yaw := root.rotation.y
+		var dy := wrapf(yaw - float(c.get("yaw_prev", yaw)), -PI, PI) / delta
+		c["yaw_prev"] = yaw
+		c["turn"] = lerpf(float(c.get("turn", 0.0)), clampf(dy * 0.3, -1.0, 1.0), minf(1.0, delta * 12.0))
+	turn = c.get("turn", 0.0)
+	var off := Vector2(look_k * 0.025 + sin(t * 0.37 + seed) * 0.006 * idle - turn * 0.03,
+		0.004 * sin(t * 0.7 + seed) - 0.008 * amp)
+	if fid == 0:
+		off.x -= sin(fx / 1.6 * TAU) * 0.03 * fenv
 	if focus:
 		off = Vector2(0.0, -0.025)
 	elif cuffed:
 		off = Vector2(cos(t * 6.0), sin(t * 6.0)) * 0.024
+	off.y += 0.02 * happy
 	for i in 2:
 		c["eyes"][i].scale = Vector3(big, big * open, big)
 		var pu: Node3D = c["pupils"][i]
 		pu.position = Vector3(off.x, -0.005 + off.y, -0.052)
-		pu.scale = Vector3.ONE * (1.0 - 0.25 * ak)
-	c["mouth"].visible = ak > 0.3 or cuffed
+		pu.scale = Vector3.ONE * (1.0 - 0.25 * ak - 0.15 * _bump(spot_x - 0.05, 0.6))
+	c["mouth"].visible = (ak > 0.3 or cuffed) and happy < 0.2
 	c["mouth"].scale = Vector3(1.0, 0.8, 1.0) * (0.7 if cuffed else 1.0 + 0.5 * ak)
-	c["smirk"].visible = not c["mouth"].visible
+	var smirk: Node3D = c["smirk"]
+	smirk.visible = not c["mouth"].visible
+	if happy > 0.01:    # a wide grin
+		smirk.scale = Vector3(1.0 + 0.6 * happy, 1.0 + 2.0 * happy, 0.6)
+		smirk.rotation.z = lerpf(PI / 2 + 0.22, PI / 2, happy)
+	elif smirk.scale.y != 1.0:
+		smirk.scale = Vector3(1, 1, 0.6)
+		smirk.rotation.z = PI / 2 + 0.22
+	# the sweat drop (spotted) and the dizzy stars (cuffed)
+	var need_drop := spot_x < 1.3
+	if need_drop or cuffed or c.has("fx"):
+		var fxp := _fx_parts(c)
+		var seen: bool = float(c.get("fade", 1.0)) > 0.5
+		var drop: Node3D = fxp["drop"]
+		drop.visible = need_drop and seen and spot_x > 0.12
+		if drop.visible:
+			var dk := clampf((spot_x - 0.12) / 1.1, 0.0, 1.0)
+			drop.position = Vector3(0.3 + 0.04 * dk, 0.86 - 0.24 * dk * dk, -0.27)
+			drop.scale = Vector3(0.8, 1.25, 0.8) * (1.0 - smoothstep(0.75, 1.0, dk))
+		var stars: Node3D = fxp["stars"]
+		stars.visible = cuffed and seen
+		if stars.visible:
+			stars.rotation.y = t * 3.5
+			stars.position.y = 1.2 + 0.03 * sin(t * 5.0)
 	# beanie, pompom and mask tails follow the bounce
-	c["hat"].rotation = Vector3(0.1 + 0.04 * land, 0.0, -sin(ph) * 0.05 * amp)
+	c["hat"].rotation = Vector3(0.1 + 0.04 * land + 0.12 * _bump(spot_x, 0.4), 0.0, -sin(ph) * 0.05 * amp)
 	c["pom"].position.y = 0.26 - 0.03 * land + 0.015 * s * amp
 	var tails: Array = c["tails"]
 	for i in 2:
@@ -1108,6 +1291,36 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	c["bag"].visible = carrying_loot
 	if c.get("back") != null:
 		c["back"].visible = not carrying_loot
+
+
+## Guards' reactions to their own state (render-only, after the type's animation): a "huh?"
+## double take when they turn suspicious, a startled jump when they go to alert, and a
+## forward lean while on alert. `n` is the guard's dict (Watchman or GuardModels archetype).
+static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, out: bool) -> void:
+	_tick_rx(n, delta)
+	var lvl := 0 if out else (2 if alarm or sus >= 0.999 else (1 if sus > 0.3 else 0))
+	var was: int = n.get("rx_lvl", lvl)
+	if lvl > was:
+		trigger(n, "startle" if lvl == 2 else "huh")
+	n["rx_lvl"] = lvl
+	# on the model node (no type animates it): set absolutely from its rest scale each frame
+	var model: Node3D = n["model"]
+	if not n.has("rx_scale"):
+		n["rx_scale"] = model.scale
+	var head: Node3D = n.get("head")
+	var x := _rx(n, "huh")
+	var y := 0.09 * _bump(x, 0.22)
+	if head != null:
+		head.rotation.x += -0.4 * _kick(x, 0.6, 2.0)      # a double take
+		head.rotation.z += 0.25 * _bump(x - 0.15, 0.45)
+	x = _rx(n, "startle")
+	y += 0.24 * _bump(x, 0.3)
+	var st := 1.0 + 0.14 * _bump(x, 0.16) - 0.13 * _bump(x - 0.27, 0.13) + 0.04 * _kick(x - 0.38, 0.4, 2.0)
+	var lean: float = lerpf(float(n.get("rx_lean", 0.0)), -0.09 if lvl == 2 else 0.0, minf(1.0, delta * 6.0))
+	n["rx_lean"] = lean
+	model.position.y = y
+	model.rotation.x = lean
+	model.scale = (n["rx_scale"] as Vector3) * Vector3(1.0 / sqrt(st), st, 1.0 / sqrt(st))
 
 
 static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, sus: float) -> void:

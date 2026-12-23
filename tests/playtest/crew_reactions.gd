@@ -1,0 +1,146 @@
+extends SceneTree
+## Character reaction review (docs/ART_BIBLE.md "Crew" / "Guards"): every reaction side by
+## side, frozen at five moments after it starts, stacked into one contact sheet per row.
+##   crew: spotted, loot grab, jump (anticipation), landing, shove, toss, echo pop-in, cuffed
+##   more: an idle fidget (after 3 s still), walk start / stop, guards' "huh?" and startle
+## Run:  godot --path . --script res://tests/playtest/crew_reactions.gd -- --no-save [tag=r1]
+## Writes shots/art_rx_<tag>_<crew1|crew2|crew3|guards>.png (gitignored).
+
+const MOMENTS := [0.05, 0.14, 0.28, 0.5, 0.95]
+const H := 560
+const COLS := [Color(0.36, 0.64, 0.95), Color(0.95, 0.6, 0.3), Color(0.35, 0.85, 0.55), Color(0.92, 0.42, 0.75)]
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _world(vp: SubViewport) -> Node3D:
+	var w := Node3D.new()
+	vp.add_child(w)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color(0.05, 0.06, 0.08)
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.45, 0.52, 0.66)
+	env.environment.ambient_light_energy = 0.55
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.environment.glow_enabled = true
+	env.environment.glow_hdr_threshold = 1.35
+	w.add_child(env)
+	var key := DirectionalLight3D.new()
+	key.rotation = Vector3(-0.7, 0.45, 0)
+	key.light_color = Color(1.0, 0.8, 0.6)
+	key.light_energy = 1.1
+	key.shadow_enabled = true
+	w.add_child(key)
+	var rim := DirectionalLight3D.new()
+	rim.rotation = Vector3(-0.35, 2.7, 0)
+	rim.light_color = Color(0.55, 0.7, 1.0)
+	rim.light_energy = 0.8
+	w.add_child(rim)
+	var floor := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(40, 12)
+	floor.mesh = pm
+	floor.material_override = Cute.pbr(Color(0.2, 0.2, 0.23), 0.8)
+	w.add_child(floor)
+	var cam := Camera3D.new()
+	cam.fov = 24
+	w.add_child(cam)
+	cam.look_at_from_position(Vector3(0, 1.3, 7.2), Vector3(0, 0.8, 0))
+	return w
+
+
+## One row: `specs` = [[kind, label], ...]; returns a contact sheet of MOMENTS.
+func _row(specs: Array) -> Image:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1920, H)
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(vp)
+	var w := _world(vp)
+	var figs: Array = []
+	var n := specs.size()
+	for i in n:
+		var kind: String = specs[i]
+		var c: Dictionary
+		if kind in ["startle", "huh"]:
+			c = Cute.watchman() if kind == "startle" else GuardModels.make("hound")
+			c["kind"] = "guard" if kind == "startle" else "hound"
+		else:
+			c = Cute.thief(COLS[i % 4], kind == "pop", {})
+		c["seed"] = 0.0
+		c["rx"] = kind
+		w.add_child(c["root"])
+		(c["root"] as Node3D).position = Vector3((i - (n - 1) * 0.5) * 1.6, 0, 0)
+		(c["root"] as Node3D).rotation.y = PI + 0.3
+		figs.append(c)
+	# settle half a second, then start every reaction at once
+	var dt := 1.0 / 60.0
+	var tt := 0.0
+	for f in 30:
+		tt += dt
+		_step(figs, dt, tt, -1.0)
+		await process_frame
+	for c: Dictionary in figs:
+		match String(c["rx"]):
+			"fidget":
+				c["still"] = 3.0
+			"start", "stop", "startle", "huh":
+				pass
+			"cuffed":
+				pass
+			_:
+				Cute.trigger(c, String(c["rx"]))
+				if c["rx"] == "pop":
+					(c["model"] as Node3D).scale = Vector3.ONE * 0.01
+	var sheet := Image.create(1920, H * MOMENTS.size(), false, Image.FORMAT_RGBA8)
+	var since := 0.0
+	for mi in MOMENTS.size():
+		while since < float(MOMENTS[mi]) * (1.0 if mi < 4 else 1.0):
+			since += dt
+			tt += dt
+			_step(figs, dt, tt, since)
+			await process_frame
+		await RenderingServer.frame_post_draw
+		var im := vp.get_texture().get_image()
+		im.convert(Image.FORMAT_RGBA8)
+		sheet.blit_rect(im, Rect2i(0, 0, 1920, H), Vector2i(0, H * mi))
+	vp.queue_free()
+	return sheet
+
+
+func _step(figs: Array, dt: float, tt: float, since: float) -> void:
+	for c: Dictionary in figs:
+		var kind: String = c["rx"]
+		match kind:
+			"startle", "huh":
+				var on := since >= 0.0
+				var sus := (1.0 if kind == "startle" else 0.6) if on else 0.0
+				if c.has("kind") and GuardModels.has_model(String(c["kind"])):
+					GuardModels.animate(c, {}, dt, tt, sus, false, false)
+				else:
+					Cute.animate_guard(c, dt, tt, kind == "startle" and on, sus)
+				Cute.guard_react(c, dt, sus, kind == "startle" and on, false)
+			_:
+				var walking := (kind == "start" and since >= 0.0) or (kind == "stop" and since < 0.0) or kind == "walk"
+				var alert := kind == "spot" and since >= 0.0
+				var loot := kind == "loot" and since >= 0.0
+				var cuffed := kind == "cuffed"
+				Cute.animate_thief(c, dt, tt, walking, alert or cuffed, loot, false, cuffed)
+
+
+func _run() -> void:
+	var tag := "r1"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("tag="):
+			tag = a.substr(4)
+	var rows := {"crew1": ["spot", "loot", "jump", "land"], "crew2": ["shove", "toss", "pop", "cuffed"],
+		"crew3": ["fidget", "start", "stop", "bump"], "guards": ["startle", "huh"]}
+	for k: String in rows:
+		var im: Image = await _row(rows[k])
+		im.save_png("res://shots/art_rx_%s_%s.png" % [tag, k])
+	quit()
