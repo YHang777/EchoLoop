@@ -363,6 +363,32 @@ func _round3() -> void:
 		await _snap_fx("75_receipt_stamp_1.9", 0.6)
 		await _snap_fx("76_receipt_settled", 2.0)
 		prog.payout_ui.visible = false
+	# ---- the crew-framing beat before the WON / FAILED cards (a duo on H4, side by side)
+	game.set_players(2)
+	game.load_level(H4)
+	await _curtain()
+	game.prog.payout_ui.visible = false
+	game.start_turn()
+	game.freeze_ticks = 0
+	await _wait(10)
+	_put(game.lives[0], Vector2i(10, 7))
+	_put(game.lives[1], Vector2i(11, 7))
+	await _wait(5)
+	game.state = game.State.WON
+	game.last_stars = 3
+	game.fx_card_at = Gfx.now() + 1.3     # (game.CREW_BEAT, as _win sets it)
+	game.set("_beat_until", game.fx_card_at)
+	await _snap_fx("77_won_beat_0.7", 0.7)
+	await _snap_fx("78_won_card_after_beat", 1.2)
+	game.state = game.State.FAILED
+	game.spotted_actor = game.lives[0]
+	game.spotted_by = "a guard"
+	game.fx_spotted_at = Gfx.now()
+	game.fx_card_at = game.fx_spotted_at + 0.55 + 1.3
+	game.set("_beat_until", game.fx_card_at - 0.55)
+	await _snap_fx("79_failed_beat_1.0", 1.0)
+	await _snap_fx("80_failed_card_after_beat", 1.4)
+	game.state = game.State.PLAYING
 
 
 func _shots() -> void:

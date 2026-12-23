@@ -2222,7 +2222,7 @@ func _paras_h(paras: PackedStringArray, w: float, fs: int) -> float:
 
 
 func _draw_failed(t: float) -> void:
-	if t - game.fx_spotted_at < 0.55:
+	if t - game.fx_spotted_at < 0.55 or t < game.fx_card_at:     # (the crew-framing beat first)
 		return
 	var a: Actor = game.spotted_actor
 	if a == null and game.spotted_by == "police":
@@ -2257,6 +2257,8 @@ func _retry_keys() -> Array:
 
 
 func _draw_won(t: float) -> void:
+	if t < game.fx_card_at:
+		return     # the crew-framing beat: the card waits until the camera has shown them
 	var r := _card_rect(t, 266)
 	var a := _card_frame(t, r, Gfx.GOLD)
 	var cx := r.get_center().x

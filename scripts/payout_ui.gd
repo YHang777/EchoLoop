@@ -26,7 +26,8 @@ func _ready() -> void:
 
 func show_receipt() -> void:
 	var won: bool = not prog.last_payout.is_empty() and prog.last_payout.get("result", "") == "won"
-	_t0 = Gfx.now() + (WIN_HOLD if won else 0.0)     # (the receipt waits; the win card has its moment)
+	var card_at: float = prog.game.fx_card_at if prog.game != null else Gfx.now()     # (after the crew-framing beat)
+	_t0 = (maxf(Gfx.now(), card_at) + WIN_HOLD) if won else Gfx.now()     # (the receipt waits; the win card has its moment)
 	_collapsed = won and prog.history.size() <= COLLAPSE_FIRST
 	_end = 0.0
 	_stamped = false
