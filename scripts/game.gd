@@ -2662,9 +2662,26 @@ func _crew_frame(who: Actor) -> Transform3D:
 	if f.length() < 0.1:
 		f = Vector2(0, 1)
 	f = f.normalized()
+	var d := 2.7 + spread * Heist3D.S * 1.5
+	# in front of them if the room allows, else the nearest clear side (never inside a wall)
+	var best := f
+	var best_k := -1.0
+	for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, PI]:
+		var dir := f.rotated(turn)
+		var k := 1.0
+		for step in range(1, 9):
+			var q: Vector2 = c + dir * (d / Heist3D.S) * step / 8.0
+			if level.blocks_sight(Vector2i(floori(q.x / Level.TILE), floori(q.y / Level.TILE))):
+				k = (step - 1) / 8.0
+				break
+		if k > best_k + 0.01:
+			best_k = k
+			best = dir
+		if k >= 1.0:
+			break
+	d *= clampf(best_k, 0.45, 1.0)
 	var p := Heist3D.p3(c, 0.75)
-	var d := 3.2 + spread * Heist3D.S * 1.6
-	var eye := p + Vector3(f.x, 0, f.y) * d + Vector3(0, 1.5 + d * 0.15, 0)
+	var eye := p + Vector3(best.x, 0, best.y) * d + Vector3(0, 1.05 + d * 0.15, 0)
 	return Transform3D(Basis(), eye).looking_at(p, Vector3.UP)
 
 
