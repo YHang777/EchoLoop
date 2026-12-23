@@ -7,9 +7,11 @@
 <meta name="description" content="Echo Loop: a co-op time-loop heist. Free browser demo: the training heists and Casing jobs, solo.">
 <!-- Echo Loop web demo shell (packaging/web/shell.html, docs/WEB_DEMO.md). No third-party scripts. -->
 <script>
-// The store page for every "Get the full game" link. FILL IN before publishing (docs/WEB_DEMO.md);
-// keep it equal to DemoMode.STORE_URL in scripts/demo_mode.gd (tests/demo_test.gd checks).
-window.STORE_URL = "https://store.steampowered.com/app/0000000/Echo_Loop/";
+// Where every call-to-action link goes and what it says (docs/WEB_DEMO.md): the GitHub repo
+// until a store page exists. Keep both equal to DemoMode.STORE_URL / CTA_LABEL in
+// scripts/demo_mode.gd (tests/demo_test.gd checks).
+window.STORE_URL = "https://github.com/YHang777/EchoLoop";
+window.CTA_LABEL = "Get updates / wishlist soon";
 </script>
 <style>
 :root {
@@ -72,7 +74,7 @@ $GODOT_HEAD_INCLUDE
 	<div class="brand"><img src="index.icon.png" alt="">ECHO LOOP <span>Free demo</span></div>
 	<div class="hint" id="hint">Click the game to look around with the mouse · Esc gives the pointer back · gamepads work too</div>
 	<button id="fs" type="button" title="Fullscreen (F11 works too)">⛶ Fullscreen</button>
-	<a class="store" id="store" href="#" target="_blank" rel="noopener">Get the full game</a>
+	<a class="store" id="store" href="#" target="_blank" rel="noopener">Get updates / wishlist soon</a>
 </div>
 <div id="status">
 	<img class="egg" src="index.icon.png" alt="">
@@ -99,6 +101,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	const notice = document.getElementById('notice');
 	const store = document.getElementById('store');
 	store.href = window.STORE_URL;
+	store.textContent = window.CTA_LABEL;
 
 	// ---- canvas size: the page owns it (canvas_resize_policy = None); fills the stage, sharp on HiDPI
 	function fit() {
@@ -150,7 +153,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	const ua = navigator.userAgent || '';
 	const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
 		(navigator.maxTouchPoints > 1 && window.matchMedia && !window.matchMedia('(pointer: fine)').matches);
-	const storeLink = '<a href="' + window.STORE_URL + '" target="_blank" rel="noopener">the store page</a>';
+	const storeLink = '<a href="' + window.STORE_URL + '" target="_blank" rel="noopener">the project page</a>';
 
 	let engine = null;
 	function boot() {
@@ -181,8 +184,16 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		const go = () => {
 			startBtn.disabled = true;
 			label.textContent = 'Starting…';
-			// ?demo_end previews the end screen (docs/WEB_DEMO.md); nothing else is read from the URL
-			const extra = new URLSearchParams(location.search).has('demo_end') ? ['--', '--demo-end-preview'] : [];
+			// ?demo_end previews the end screen (docs/WEB_DEMO.md); ?selftest=... runs the automated
+			// checks (docs/WEB_ONLINE.md; online ones only against a localhost room server). Nothing
+			// else is read from the URL.
+			const q = new URLSearchParams(location.search);
+			const extra = ['--'];
+			if (q.has('demo_end')) extra.push('--demo-end-preview');
+			for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
+				const v = q.get(k);
+				if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);
+			}
 			engine.start({ args: ['--main-pack', pack].concat(extra), canvas: canvas }).then(() => {
 				status.remove();
 				canvas.focus();
@@ -193,10 +204,10 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 
 	if (!hasWebGL2()) {
 		showNotice('Echo Loop needs <b>WebGL 2</b>, which this browser or graphics driver doesn\'t offer.<br>' +
-			'Try a current Chrome, Edge or Firefox with hardware acceleration on, or get the full game from ' + storeLink + '.', false);
+			'Try a current Chrome, Edge or Firefox with hardware acceleration on, or follow the game on ' + storeLink + '.', false);
 	} else if (mobile) {
 		showNotice('The demo is made for a <b>desktop browser</b> with a keyboard and mouse, or a gamepad.<br>' +
-			'Phones and tablets aren\'t supported yet. The full game is on ' + storeLink + '.', true);
+			'Phones and tablets aren\'t supported yet. Updates are on ' + storeLink + '.', true);
 	} else {
 		boot();
 	}

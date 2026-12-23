@@ -117,7 +117,7 @@ func _draw_all() -> void:
 ## The title's quiet store link: right-aligned above the job cards, on the "CHOOSE THE JOB"
 ## line (the page's bar has the main CTA; this one is secondary).
 func _draw_chip() -> void:
-	var s := "FREE DEMO  ·  GET THE FULL GAME"
+	var s := "FREE DEMO  ·  " + DemoMode.CTA_LABEL.to_upper()
 	var w := Ui.eyebrow_w(s, 10) + 26.0
 	var right := W - 64 + floorf((Gfx.ui_size(_c).x - W) / 2.0)     # the cards' right edge on wide windows too
 	var r := Rect2(right - w, 451, w, 22)
@@ -155,9 +155,9 @@ func _draw_end() -> void:
 	_buy = Rect2(x, by, 280, 44)
 	Ui.glow(_c, _buy, 10, Color(Gfx.GOLD, (0.25 + 0.25 * kb) * a), 12.0)
 	Ui.rrect(_c, _buy, Color(Gfx.GOLD, (0.9 + 0.1 * kb) * a), 10)
-	Gfx.text_c(_c, Gfx.caps(), _buy.get_center() + Vector2(0, 1), "GET THE FULL GAME", 14, Color(0.06, 0.05, 0.03, a))
+	Gfx.text_c(_c, Gfx.caps(), _buy.get_center() + Vector2(0, 1), DemoMode.CTA_LABEL.to_upper(), 14, Color(0.06, 0.05, 0.03, a))
 	var kk := Ui.glide(["demo_keep"], 1.0 if _hover == "keep" else 0.0, 18.0)
 	_keep = Rect2(_buy.end.x + 16, by, r.end.x - 44 - _buy.end.x - 16, 44)
 	Ui.rrect(_c, _keep, Color(1, 1, 1, (0.04 + 0.06 * kk) * a), 10, Color(1, 1, 1, (0.16 + 0.2 * kk) * a), 1)
 	Gfx.text_c(_c, Gfx.caps(), _keep.get_center() + Vector2(0, 1), "KEEP PLAYING CASING", 13, Color(Gfx.TEXT, (0.8 + 0.2 * kk) * a))
-	Ui.hint_row(_c, x, r.end.y - 18, r.size.x - 88, [["ENTER", "store page"], ["ESC", "keep playing"]], 11, 22.0, 0.8 * a)
+	Ui.hint_row(_c, x, r.end.y - 18, r.size.x - 88, [["ENTER", "Updates"], ["ESC", "Keep playing"]], 11, 22.0, 0.8 * a)

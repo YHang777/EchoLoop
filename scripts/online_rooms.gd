@@ -10,6 +10,8 @@ extends Control
 ## character, ←→ moves, X deletes, Y pastes. Mouse: hover and click.
 ## Without the EOS plugin or credentials (RoomCode.available() false) the room options are
 ## greyed out with the reason, and Direct IP works as before.
+## In the browser (web demo) the rooms run over WebRTC instead (scripts/webrtc_transport.gd,
+## docs/WEB_ONLINE.md): the same codes and pages, no Direct IP (a browser has no UDP).
 
 enum Page { MENU, HOST, JOIN, DIRECT }
 
@@ -32,6 +34,9 @@ var room := ""                   # HOST: our code once the room is ready
 var entry := ""                  # JOIN: the code typed so far (normalized)
 var cursor := 0                  # JOIN: gamepad cursor
 var _eos: Node = null            # scripts/eos_transport.gd, made on first use
+var _rtc: Node = null            # scripts/webrtc_transport.gd (browser rooms), made on first use
+static var force_rtc := false    # tests: use the WebRTC rooms on desktop (needs webrtc-native)
+const WebRTCT := preload("res://scripts/webrtc_transport.gd")
 var _joining := false            # a room join is in flight / connecting (net failures come back here)
 var _t0 := 0.0
 var _toast := ""
@@ -66,7 +71,7 @@ func close() -> void:
 
 func _go(p: int) -> void:
 	page = p
-	sel = 2 if p == Page.MENU and not RoomCode.available() else 0     # focus what works
+	sel = 2 if p == Page.MENU and not rooms_on() and not use_rtc() else 0     # focus what works
 	error = ""
 	status = ""
 	if p == Page.JOIN:
@@ -89,17 +94,44 @@ func _eos_node() -> Node:
 	return _eos
 
 
+## Rooms over WebRTC (the browser) instead of Epic Online Services.
+static func use_rtc() -> bool:
+	return OS.has_feature("web") or force_rtc
+
+
+static func rooms_on() -> bool:
+	return WebRTCT.available() if use_rtc() else RoomCode.available()
+
+
+static func rooms_reason() -> String:
+	return WebRTCT.unavailable_reason() if use_rtc() else RoomCode.unavailable_reason()
+
+
+## The room transport in use: the WebRTC one in the browser, else EOS.
+func _room_node() -> Node:
+	if not use_rtc():
+		return _eos_node()
+	if _rtc == null:
+		_rtc = WebRTCT.new()
+		_rtc.name = "WebRTCTransport"
+		add_child(_rtc)
+		_rtc.status.connect(func(s: String) -> void: status = s)
+	return _rtc
+
+
 # ---------------------------------------------------------------- actions
 
 ## The rows of the current page: [label, detail, enabled].
 func _items() -> Array:
-	var on := RoomCode.available()
+	var on := rooms_on()
 	match page:
 		Page.MENU:
-			var why := "Needs Epic Online Services (not in this build)"
-			return [["Host a room", "Get a short code to send to your friends" if on else why, on],
-				["Join with code", "Type the code a friend sent you" if on else why, on],
-				["Direct IP", "Same network (LAN), or by IP address with port %d open" % Net.PORT, true]]
+			var why := rooms_reason() if use_rtc() else "Needs Epic Online Services (not in this build)"
+			var rows := [["Host a room", "Get a short code to send to your friends" if on else why, on],
+				["Join with code", "Type the code a friend sent you" if on else why, on]]
+			if not use_rtc():
+				rows.append(["Direct IP", "Same network (LAN), or by IP address with port %d open" % Net.PORT, true])
+			return rows
 		Page.HOST:
 			if room != "":
 				return [["Open the crew lobby", "Friends appear here as they join", true],
@@ -117,7 +149,7 @@ func _activate(i: int) -> void:
 	var items := _items()
 	if i < 0 or i >= items.size() or not items[i][2] or busy:
 		if i >= 0 and i < items.size() and not items[i][2]:
-			_flash("Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
+			_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
 		return
 	game._play_ui("lever", -14.0, 1.6)
 	match page:
@@ -170,15 +202,16 @@ func _host_room() -> void:
 	room = ""
 	busy = true
 	game.net.leave()
-	var r: Dictionary = await _eos_node().host_room(game.net.my_name)
+	var tr := _room_node()
+	var r: Dictionary = await tr.host_room(game.net.my_name)
 	busy = false
 	if r["err"] != "":
 		error = r["err"]
 		status = ""
 		return
-	var e: String = game.net.host_with(r["peer"], "eos", _eos.close_room)
+	var e: String = game.net.host_with(r["peer"], "webrtc" if use_rtc() else "eos", tr.close_room)
 	if e != "":
-		_eos.close_room()
+		tr.close_room()
 		error = e
 		return
 	room = r["code"]
@@ -197,15 +230,16 @@ func _join_room() -> void:
 	error = ""
 	busy = true
 	game.net.leave()
-	var r: Dictionary = await _eos_node().join_room(entry, game.net.my_name)
+	var tr := _room_node()
+	var r: Dictionary = await tr.join_room(entry, game.net.my_name)
 	busy = false
 	if r["err"] != "":
 		error = r["err"]
 		status = ""
 		return
-	var e: String = game.net.join_with(r["peer"], "eos", _eos.close_room)
+	var e: String = game.net.join_with(r["peer"], "webrtc" if use_rtc() else "eos", tr.close_room)
 	if e != "":
-		_eos.close_room()
+		tr.close_room()
 		error = e
 		return
 	_joining = true
@@ -224,7 +258,9 @@ func take_failure(reason: String) -> bool:
 	game.state = game.State.TITLE
 	game.settings_open = true
 	open(func() -> void: game.settings_open = false, Page.JOIN)
-	error = reason
+	error = _rtc.failed_reason if _rtc != null and use_rtc() and _rtc.failed_reason != "" else reason
+	if _rtc != null:
+		_rtc.failed_reason = ""
 	return true
 
 
@@ -410,7 +446,9 @@ func panel_rect() -> Rect2:
 
 ## The "unavailable in this build" note on the first page. Returns the y below it.
 func _draw_note(r: Rect2, y: float, a: float) -> float:
-	var why := RoomCode.unavailable_reason()
+	var why := rooms_reason()
+	if why == "" and use_rtc():
+		return _draw_text(r, y, "Room codes connect browsers directly (WebRTC). No account and no router setup needed. Your crew plays the free demo jobs.", Gfx.TEXT_DIM, a) + Ui.S4
 	if why == "":
 		return _draw_text(r, y, "Room codes connect through Epic Online Services. No Epic account and no router setup needed.", Gfx.TEXT_DIM, a) + Ui.S4
 	return _draw_text(r, y, why, Gfx.GOLD, a) + Ui.S4
@@ -461,7 +499,7 @@ func _draw_host(r: Rect2, y: float, a: float) -> void:
 			_draw_items(r, y, a)
 			return
 		Ui.spinner(self, Vector2(r.get_center().x, y + 52), 18.0, a)
-		var s := status if status != "" else "Connecting to Epic…"
+		var s := status if status != "" else ("Connecting…" if use_rtc() else "Connecting to Epic…")
 		Gfx.text_c(self, Gfx.bold(), Vector2(r.get_center().x, y + 104), s.replace("...", "…"), 16, Color(Gfx.TEXT, a))
 		return
 	Ui.eyebrow(self, Vector2(r.position.x + PAD, y + 4), "ROOM CODE", Color(Gfx.TEXT_DIM, a))

@@ -240,6 +240,13 @@ func _ready() -> void:
 	if not test_mode:
 		state = State.TITLE
 		_parse_net_args()
+		var st: Dictionary = load("res://scripts/web_selftest.gd").requested()
+		if not st.is_empty():
+			auto_net = "selftest"     # automated checks in a browser tab (docs/WEB_ONLINE.md): no intro
+			var node: Node = load("res://scripts/web_selftest.gd").new()
+			node.game = self
+			node.params = st
+			add_child.call_deferred(node)
 		# the story intro: once on first launch (never in tests / bots / headless), or `-- intro`
 		if "intro" in OS.get_cmdline_user_args():
 			play_intro(true)

@@ -1,0 +1,94 @@
+# Builds the free browser demo (the "Web Demo" export preset) with Godot 4.8 and publishes it on
+# GitHub Pages. docs/WEB_DEMO.md, docs/WEB_ONLINE.md
+# One-time setup: Settings > Pages > Source = "GitHub Actions". Optional: Settings > Secrets and
+# variables > Actions > Variables > SIGNAL_URL = the deployed room server (wss://...workers.dev),
+# so the browser build gets online rooms without editing scripts/webrtc_transport.gd.
+name: Web demo (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_RELEASE: "4.8-stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot (official release) and check its SHA-512 sums
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          mkdir -p "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          curl -fsSLO "$base/SHA512-SUMS.txt"
+          for f in "Godot_v${GODOT_RELEASE}_linux.x86_64.zip" "Godot_v${GODOT_RELEASE}_export_templates.tpz"; do
+            curl -fsSLO "$base/$f"
+            grep " $f\$" SHA512-SUMS.txt | sha512sum -c -
+          done
+          unzip -q "Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          mv "Godot_v${GODOT_RELEASE}_linux.x86_64" godot && chmod +x godot
+          tpl="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tpl"
+          unzip -q "Godot_v${GODOT_RELEASE}_export_templates.tpz" "templates/web_*" -d tpl
+          mv tpl/templates/* "$tpl/"
+          echo "GODOT=$RUNNER_TEMP/godot/godot" >> "$GITHUB_ENV"
+
+      - name: ffmpeg (the web export re-encodes music smaller)
+        run: sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Room server URL (optional repository variable)
+        if: ${{ vars.SIGNAL_URL != '' }}
+        env:
+          SIGNAL_URL: ${{ vars.SIGNAL_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$SIGNAL_URL" =~ ^wss://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$ ]] || { echo "SIGNAL_URL must be a wss:// URL"; exit 1; }
+          sed -i "s|^const SIGNAL_URL := \".*\"|const SIGNAL_URL := \"$SIGNAL_URL\"|" scripts/webrtc_transport.gd
+          grep -n "^const SIGNAL_URL" scripts/webrtc_transport.gd
+
+      - name: Import and export the Web Demo
+        run: |
+          set -euo pipefail
+          # no secrets in CI: the EOS credentials file is gitignored and never present here
+          test ! -e eos_credentials.cfg
+          mkdir -p build/web_demo && touch build/.gdignore      # the editor must not import the build output
+          "$GODOT" --headless --path . --import || true
+          pwsh -File tools/eos_guard.ps1
+          "$GODOT" --headless --path . --export-release "Web Demo" build/web_demo/index.html
+          ls -la build/web_demo
+
+      - name: Check the build (sizes, no credentials)
+        run: |
+          set -euo pipefail
+          find build/web_demo -type f -size +95M -print -exec false {} +
+          ! grep -aq "eos_credentials" build/web_demo/index.pck
+          du -sh build/web_demo
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web_demo
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

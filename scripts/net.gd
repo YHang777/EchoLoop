@@ -34,6 +34,8 @@ extends Node
 ## - "enet": ENetMultiplayerPeer, direct IP (LAN / advanced / tests). host() and join().
 ## - "eos": EOSGMultiplayerPeer over Epic P2P (NAT traversal + relays), found by a room
 ##   code (scripts/eos_transport.gd, docs/EOS_PLAN.md). No port forwarding.
+## - "webrtc": WebRTCMultiplayerPeer, the browser build's room codes (scripts/webrtc_transport.gd,
+##   docs/WEB_ONLINE.md). Transfer modes on channel 0 map to its reliable / unreliable channels.
 ## - later "steam": a SteamMultiplayerPeer (GodotSteam) the same way.
 ## The handshake, flood limits, staller kicks and the lockstep are the same on every one.
 
@@ -118,7 +120,7 @@ var desync_seats: Array = []     # host: seats whose world hash didn't match our
 var desync_log: Array = []       # host: every seat ever flagged out of sync this session (tests)
 var dropped_msgs := 0            # host: client messages ignored as invalid (tests)
 var _rate: Dictionary = {}       # host: peer id -> [window start ms, messages, commands]
-var transport := "enet"          # the peer in use: "enet" (direct IP) or "eos" (room code)
+var transport := "enet"          # the peer in use: "enet" (direct IP), "eos" or "webrtc" (room code)
 var _on_close := Callable()      # transport clean-up leave() runs (EOS: leave / close the lobby)
 
 
@@ -431,6 +433,8 @@ func _on_connection_failed() -> void:
 	leave()
 	if transport == "eos":
 		failed.emit("Couldn't reach the room's host through Epic. Check your internet connection, or ask for a new code.")
+	elif transport == "webrtc":
+		failed.emit("Couldn't connect to the host. Check your internet connection, or ask for a new code.")
 	else:
 		failed.emit("Couldn't reach the host. Check the address, that the host is in their crew lobby, and that their firewall allows UDP port %d. Press F1 for help." % PORT)
 
