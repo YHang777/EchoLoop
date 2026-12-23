@@ -36,8 +36,12 @@ func show_receipt() -> void:
 	visible = true
 
 
+var _fx := HudFx.new()      # star sparkles (render only; none on Particle density Low)
+
+
 func _process(_d: float) -> void:
 	if visible:
+		_fx.step(_d)
 		queue_redraw()
 
 
@@ -137,6 +141,7 @@ func _draw() -> void:
 		keys.append(["TAB", "Details" if _collapsed else "Summary"])
 	keys.append(["ESC", "Close"])
 	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
+	_fx.draw(self)
 
 
 func _row(y: float, x0: float, x1: float, label: String, amount: String, col: Color, i: int, sub := "", bold := false) -> void:
@@ -177,8 +182,12 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	Ui.light(self, Vector2(cx, r.position.y + 76), Vector2(240, 60), Color(Gfx.GOLD, 0.12))
 	# anchored on the final width: the rolling figure never jiggles about the centre
 	var wf := Gfx.text_w(Gfx.display(), Progression.money(int(q["net"])), 58)
+	Ui.scale_at(self, Vector2(cx, r.position.y + 76), 1.0 + 0.12 * Ui.bump(since - 1.3, 0.38))     # it lands with a squash
 	draw_string(Gfx.display(), Vector2(cx - wf / 2.0, r.position.y + 76 + 58 * 0.36), Progression.money(roundi(q["net"] * k)),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 58, Gfx.GOLD)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 58, Gfx.GOLD.lerp(Color(1, 0.95, 0.8), clampf(1.0 - absf(since - 1.32) / 0.25, 0.0, 1.0)))
+	draw_set_transform(Vector2.ZERO)
+	if since > 1.3 and _fx.once(["net", _t0]):
+		_fx.burst(Vector2(cx, r.position.y + 76), 10, Gfx.GOLD, 170.0)
 	_roll_sound(k, since)
 	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 112), "NET, AFTER THE FENCE", 11, Gfx.TEXT_DIM)
 	Ui.stamp(self, Vector2(r.end.x - 86, r.position.y + 78), "PAID", Gfx.GOOD, since - 1.2, 24, 0.18)
@@ -278,10 +287,19 @@ func _draw_split_stars(p: Dictionary, q: Dictionary, y: float, i: int, x0: float
 		var st := "Escaped in loop %d  ·  Par %d" % [p["loops"], p["par"]]
 		var gw := 3 * 20.0 + 12.0 + Gfx.text_w(Gfx.font(), st, 12)     # measured: centred as one group
 		var gx := cx - gw / 2.0
+		var ls := Gfx.now() - _t0 - 0.25 - i * 0.06      # (since this row's reveal)
 		for s in 3:
 			var sc := Vector2(gx + 7 + s * 20, y - 4)
 			if s < stars:
-				Gfx.star(self, sc, 7.0, Color(Gfx.GOLD, ks))
+				# each star pops in on its own beat, with a few sparkles as it lands
+				var e := Ui.ease_out_back(clampf((ls - 0.15 - s * 0.14) / 0.25, 0.0, 1.0), 2.6)
+				if Ui.calm_motion:
+					e = Ui.ease_out((ls - 0.15 - s * 0.14) / 0.2)
+				Ui.star_outline(self, sc, 7.0, Color(1, 1, 1, 0.35 * ks * (1.0 - e)))
+				if e > 0.0:
+					Gfx.star(self, sc, 7.0 * e, Color(Gfx.GOLD, ks))
+					if ls - 0.15 - s * 0.14 > 0.1 and _fx.once(["star", _t0, s]):
+						_fx.burst(sc, 5, Gfx.GOLD, 80.0)
 			else:
 				Ui.star_outline(self, sc, 7.0, Color(1, 1, 1, 0.35 * ks))
 		draw_string(Gfx.font(), Vector2(gx + 72, y + 1), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.1), ks))
