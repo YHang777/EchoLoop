@@ -125,6 +125,12 @@ var fx_card_at := -10.0
 
 
 func _ready() -> void:
+	# The window and taskbar always show the egg icon, also when the project runs through the
+	# Godot engine binary (bench/demo runs) rather than the exported exe.
+	if DisplayServer.get_name() != "headless":
+		var icon := load("res://icon.png") as Texture2D
+		if icon != null:
+			DisplayServer.set_icon(icon.get_image())
 	# crash-safe launch: after a crash, restart once in safe mode (Compatibility, low)
 	if not test_mode and not bot_driven and DisplayServer.get_name() != "headless" \
 			and not ("--no-save" in OS.get_cmdline_user_args() or "--no-safe-mode" in OS.get_cmdline_user_args()):
