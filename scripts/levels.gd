@@ -243,7 +243,7 @@ static func all() -> Array:
 		},
 		{
 			"name": "4. The Harbour Exchange",
-			"hint": "Intel: the vault is on a two-man rule, the wheel is heavier than it looks, and the cage reader wants the wheel-room guard's keycard.\nThe key room camera can be fed old tape from the hall.\nSecurity never remembers the codes: half is on a screen, half on a note somewhere upstairs.\nThe loading-bay crew used to slip in and out of the vault. Nobody ever saw how.",
+			"hint": "Intel: the vault is on a two-person rule, the wheel is heavier than it looks, and the cage reader wants the wheel-room guard's keycard.\nThe key room camera can be fed old tape from the hall.\nSecurity never remembers the codes: half is on a screen, half on a note somewhere upstairs.\nThe loading-bay crew used to slip in and out of the vault. Nobody ever saw how.",
 			"goal": "Get the $ LOOT out through an EXIT",
 			"theme": "bank",
 			"signs": ["TWO-PERSON RULE", "HARBOUR EXCHANGE EST. 1891", "NO BOATS IN THE LOBBY", "LOADING BAY ->",

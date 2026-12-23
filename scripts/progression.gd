@@ -228,7 +228,7 @@ static func money(v: int) -> String:
 	while s.length() > 3:
 		out = "," + s.right(3) + out
 		s = s.left(s.length() - 3)
-	return ("-$" if v < 0 else "$") + s + out
+	return ("−$" if v < 0 else "$") + s + out     # a true minus sign (U+2212)
 
 
 ## Total Rep needed to reach a Crew Rank: 100, 250, 450, 700, ...
@@ -1273,7 +1273,7 @@ static func compute_payout(d: Dictionary) -> Dictionary:
 	var gross := roundi(take * mult)
 	var bonus := {}
 	if d.get("ghost_job", false):
-		bonus["Ghost Job"] = roundi(take * 0.25)
+		bonus["Unseen"] = roundi(take * 0.25)
 	if d.get("clean", false):
 		bonus["Clean Plan"] = roundi(take * 0.15)
 	if d.get("no_cuffs", false):

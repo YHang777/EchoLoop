@@ -177,7 +177,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	y += 22
 	i += 1
 	_section(y, x0, "BONUSES", i)
-	for b in [["Ghost Job", "ghost_job", "Nobody seen, nobody cuffed", 25], ["Clean Plan", "clean", "Won at par", 15],
+	for b in [["Unseen", "ghost_job", "Nobody seen, nobody cuffed", 25], ["Clean Plan", "clean", "Won at par", 15],
 			["No Cuffs", "no_cuffs", "Nobody cuffed", 10]]:
 		y += 20
 		i += 1

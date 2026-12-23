@@ -592,7 +592,7 @@ func _contract_detail(r: Rect2, job: int) -> void:
 	if dealt:
 		_panel(r, String(T["tag"]).to_upper(), "Dealt contract  ·  %s" % Ui.cap(String(T["blurb"])))
 	else:
-		_panel(r, "TRAINING", "Hand-made heist %d of %d" % [job + 1, n_train])
+		_panel(r, "TRAINING", "Hand-built heist %d of %d" % [job + 1, n_train])
 	draw_rect(Rect2(r.position.x + 1, r.position.y + 12, 2, r.size.y - 24), Color(accent, 0.6))
 	var hy := r.position.y + 26
 	# header right: the training path (done / this one / still to come), or bought intel
@@ -814,7 +814,7 @@ func _training_card(r: Rect2, i: int, on: bool) -> void:
 		tsize -= 1
 	Ui.display(self, Vector2(x, y), title, tsize, Gfx.TEXT)
 	y += 34
-	draw_string(Gfx.font(), Vector2(x, y + 6), "Built by hand", HORIZONTAL_ALIGNMENT_LEFT, cw - 48, 13, Color(Gfx.TEXT_DIM, 0.95))
+	draw_string(Gfx.font(), Vector2(x, y + 6), "Hand-built", HORIZONTAL_ALIGNMENT_LEFT, cw - 48, 13, Color(Gfx.TEXT_DIM, 0.95))
 	y = r.end.y - 52
 	Ui.eyebrow(self, Vector2(x, y + 6), "EST. TAKE", Gfx.TEXT_DIM)
 	var est := roundi(1000 * Progression.contract_mult(i) * (1.0 + 0.1 * prog.heat))
