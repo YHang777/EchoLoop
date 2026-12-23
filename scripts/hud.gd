@@ -273,7 +273,7 @@ func _draw_slow2(t: float) -> void:
 			ModesHud.draw_won(ci, game, t, _card_rect(t, 260))
 		"OUT_OF_TURNS":
 			_draw_card(t, "OUT OF LOOPS", Gfx.DANGER, "The heist took too many loops.\nUndo a loop and try a tighter plan.",
-				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "menu"]])
+				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])
 
 
 func _draw_fast(t: float) -> void:
@@ -559,17 +559,17 @@ func _draw_top_bar(t: float) -> void:
 		if hs < 0.6:
 			shown = Progression.money(roundi(lerpf(float(fx.value("haul_from", haul())), float(haul()), Ui.ease_out(hs / 0.45))))
 		var hsq := 1.0 + 0.22 * Ui.bump(hs, 0.36)
-		Ui.scale_at(ci, Vector2(x, vy - 8), hsq)
+		var did := Ui.scale_at(ci, Vector2(x, vy - 8), hsq)
 		Ui.display(ci, Vector2(x, vy), shown, 22, Gfx.GOLD.lerp(Color(1, 0.95, 0.8), clampf(1.0 - hs / 0.4, 0.0, 1.0)), true)
-		ci.draw_set_transform(Vector2.ZERO)
+		Ui.unscale(ci, did)
 		var in_flight: bool = fx.since("pickup") < HudFx.FLY and fx.since("carry_land") > fx.since("pickup")
 		if carried > 0 and not in_flight:
 			var cl := fx.since("carry_land")
 			var cx0 := x + Gfx.text_w(Gfx.display(), hv, 22) + 8.0
-			Ui.scale_at(ci, Vector2(cx0, vy - 6), 1.0 + 0.32 * Ui.bump(cl, 0.34))
+			var did2 := Ui.scale_at(ci, Vector2(cx0, vy - 6), 1.0 + 0.32 * Ui.bump(cl, 0.34))
 			ci.draw_string(Gfx.font(), Vector2(cx0, vy - 2), cs, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 				Color(dim, 0.95).lerp(Gfx.GOLD.lightened(0.2), clampf(1.0 - cl / 0.6, 0.0, 1.0)))
-			ci.draw_set_transform(Vector2.ZERO)
+			Ui.unscale(ci, did2)
 		x += hw + pad
 		_bar_sep(x, top)
 		x += pad
@@ -656,12 +656,12 @@ func _draw_top_bar(t: float) -> void:
 		if es > 0.0 and es < 0.6:
 			var e := Ui.ease_out(es / 0.6)
 			ci.draw_arc(gc, 9.0 + 16.0 * e, 0, TAU, 28, Color(Gfx.GHOST_TINT, 0.7 * (1.0 - e)), 2.0, true)
-		Ui.scale_at(ci, gc, 1.0 + 0.45 * Ui.bump(es, 0.4))
+		var did := Ui.scale_at(ci, gc, 1.0 + 0.45 * Ui.bump(es, 0.4))
 		Ui.echo_glyph(ci, gc, 16, Gfx.GHOST_TINT)
-		ci.draw_set_transform(Vector2.ZERO)
-		Ui.scale_at(ci, Vector2(x + 26, vy - 8), 1.0 + 0.25 * Ui.bump(es - 0.05, 0.4))
+		Ui.unscale(ci, did)
+		did = Ui.scale_at(ci, Vector2(x + 26, vy - 8), 1.0 + 0.25 * Ui.bump(es - 0.05, 0.4))
 		Ui.display(ci, Vector2(x + 26, vy), "×%d" % n_echo, 22, Gfx.TEXT.lerp(Gfx.GHOST_TINT, clampf(1.0 - es / 0.8, 0.0, 1.0) if es > 0.0 else 0.0), true)
-		ci.draw_set_transform(Vector2.ZERO)
+		Ui.unscale(ci, did)
 
 
 var _police_at := -1.0

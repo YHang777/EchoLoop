@@ -134,9 +134,19 @@ static func press_k(since: float) -> float:
 	return 1.0 - 0.07 * sin(x * PI) * (1.0 - x * 0.5)
 
 
-## Draw with a scale `s` about the point `c` (pair with ci.draw_set_transform(Vector2.ZERO)).
-static func scale_at(ci: CanvasItem, c: Vector2, s: float, base := Vector2.ZERO) -> void:
+## Draw with a scale `s` about the point `c` (pair with ci.draw_set_transform(base)).
+## Returns false (and sets nothing) when there is nothing to do: at rest, no transform
+## command goes in (each one can split the browser's 2D batches). Pair with unscale().
+static func scale_at(ci: CanvasItem, c: Vector2, s: float, base := Vector2.ZERO) -> bool:
+	if absf(s - 1.0) < 0.0005 and base == Vector2.ZERO:
+		return false
 	ci.draw_set_transform(base + c - c * s, 0.0, Vector2(s, s))
+	return true
+
+
+static func unscale(ci: CanvasItem, did: bool, base := Vector2.ZERO) -> void:
+	if did:
+		ci.draw_set_transform(base)
 
 
 ## A soft four-point twinkle (the loot language, ART_BIBLE §9): one polygon.
@@ -319,6 +329,9 @@ static func panel(ci: CanvasItem, r: Rect2, tone := 1, alpha := 1.0, accent := C
 	grad_rrect(ci, r, Color(base.lightened(0.07), 0.94 * alpha), Color(base.darkened(0.12), 0.96 * alpha), radius)
 	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(LINE, LINE.a * alpha), 1.0), r)
 	rule(ci, r.position + Vector2(radius, 1), r.size.x - radius * 2.0, Color(1, 1, 1, 0.07 * alpha))
+	if not lite and r.size.x > 120.0 and r.size.y > 60.0:
+		# printed card stock: a second hairline 4 px in, warm, barely there (skipped in the lite UI)
+		ci.draw_style_box(box(Color(0, 0, 0, 0), maxf(radius - 4.0, 2.0), Color(1.0, 0.92, 0.75, 0.035 * alpha), 1.0), r.grow(-4.0))
 	if accent.a > 0.0:
 		rule(ci, r.position + Vector2(radius * 0.5, 0), r.size.x - radius, Color(accent, accent.a * alpha), 2.0)
 		light(ci, Vector2(r.get_center().x, r.position.y), Vector2(minf(r.size.x * 0.45, 260.0), 40.0),
@@ -328,7 +341,9 @@ static func panel(ci: CanvasItem, r: Rect2, tone := 1, alpha := 1.0, accent := C
 ## A card that lifts and glows when focused. `k` 0..1 is the (glided) focus amount.
 ## Returns the rect as drawn (lifted).
 static func card(ci: CanvasItem, r: Rect2, k: float, accent := ACCENT, alpha := 1.0, radius := R_LG, dim := false) -> Rect2:
-	var lr := Rect2(r.position + Vector2(0, -4.0 * k), r.size)
+	# focus lifts it 4 px; the moment it gains focus it hops a little higher and settles
+	var hop := sel_bump(["card", int(r.position.x), int(r.position.y), int(r.size.x)], k > 0.5, 0.3)
+	var lr := Rect2(r.position + Vector2(0, -4.0 * k - 3.0 * hop), r.size)
 	shadow(ci, lr, radius, 28.0 + 14.0 * k, (0.28 + 0.14 * k) * alpha, Vector2(0, 4 + 4 * k))
 	if k > 0.01:
 		glow(ci, lr, radius, Color(accent, 0.16 * k * alpha), 18.0)
@@ -358,7 +373,10 @@ static func row_select(ci: CanvasItem, r: Rect2, k := 1.0, col := ACCENT) -> voi
 		return
 	rrect(ci, r, Color(1, 1, 1, 0.035 * k), R_SM + 2)
 	hfade(ci, Rect2(r.position, Vector2(minf(r.size.x, 360.0), r.size.y)), Color(col, 0.13 * k))
-	var bar := Rect2(r.position.x, r.position.y + r.size.y * 0.2, 3, r.size.y * 0.6)
+	# the selection bar springs to full height as the row is picked (a small, quick hop)
+	var hop := sel_bump(["row", int(r.position.x), int(r.position.y), int(r.size.x)], k > 0.5, 0.28)
+	var bh := r.size.y * (0.6 + 0.25 * hop)
+	var bar := Rect2(r.position.x, r.get_center().y - bh / 2.0, 3, bh)
 	glow(ci, bar, 1.5, Color(col, 0.45 * k), 6.0)
 	rrect(ci, bar, Color(col, k), 1.5)
 

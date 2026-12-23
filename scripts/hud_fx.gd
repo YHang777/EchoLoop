@@ -93,6 +93,13 @@ func observe(game, delta: float) -> void:
 		fire("pickup", carried)
 		_fly(carried)
 	_last["carried"] = carried
+	# anything else picked up (a key, a keycard, a crate): a small puff of sparkles at the mittens
+	var me = game.local_view().actor if game.local_view() != null else null
+	var held: String = String(me.held["kind"]) if me != null and me.held != null and st == "PLAYING" else ""
+	if held != "" and held != String(_last.get("held", held)) and carried == 0 and not fresh:
+		fire("grab")
+		burst(Vector2(Hud.W / 2.0, Hud.H * 0.74), 6, Color(0.85, 0.95, 1.0), 100.0)
+	_last["held"] = held
 	var haul: int = hud.haul()
 	var h0: int = _last.get("haul", haul)
 	if haul > h0 and not fresh:
@@ -126,7 +133,7 @@ func observe(game, delta: float) -> void:
 			fire("kp_bad")
 	_last["kp"] = ks
 	_last["kp_cell"] = kp.get("cell")
-	_step(delta)
+	step(delta)
 
 
 # ---------------------------------------------------------------- sparkles
@@ -159,7 +166,7 @@ func _fly(amount: int) -> void:
 	burst(start, 8, Gfx.GOLD, 140.0)
 
 
-func _step(delta: float) -> void:
+func step(delta: float) -> void:
 	delta = clampf(delta, 0.0, 0.05)
 	for p in _parts:
 		p["age"] += delta
