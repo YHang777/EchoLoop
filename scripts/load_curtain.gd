@@ -31,6 +31,7 @@ var _text_on := false       # the cover caption (it goes before the fade ends)
 var _panel_on := false      # the wait panel (spinner, text, cancel hint)
 const WAIT_ALPHA := 0.9
 const COVER_TEXT := "Casing the joint…"
+var _cover_text := COVER_TEXT
 
 
 func _ready() -> void:
@@ -53,7 +54,8 @@ func _ready() -> void:
 
 
 ## Covers the screen right now (presents one frame with the curtain) before a heavy build.
-func cover() -> void:
+func cover(text := COVER_TEXT) -> void:
+	_cover_text = text
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
 	_frames = HOLD_FRAMES
@@ -149,5 +151,5 @@ func _draw_card() -> void:
 		Ui.key_hint(_card, Vector2(-kw / 2.0, 36), "ESC", "Cancel", 12)
 		Gfx.text_c(_card, Gfx.font(), Vector2(0, 56), "The fence keeps working on it", 12, Color(Gfx.TEXT_DIM, 0.85))
 	elif _text_on:
-		Gfx.text_c(_card, Gfx.heading(), Vector2(0, 0), COVER_TEXT, 20, Color(Gfx.GOLD, 0.85))
+		Gfx.text_c(_card, Gfx.heading(), Vector2(0, 0), _cover_text, 20, Color(Gfx.GOLD, 0.85))
 	_card.draw_set_transform(Vector2.ZERO)
