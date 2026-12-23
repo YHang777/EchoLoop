@@ -102,7 +102,7 @@ func _draw() -> void:
 	var won: bool = p["result"] == "won"
 	var accent: Color = Gfx.GOLD if won else (Gfx.DANGER if p["result"] == "busted" else Gfx.TEXT_DIM)
 	# the panel fits its content (measured last frame): no dead space on a short receipt
-	var hgt := clampf((_end + FOOT) if _end > 0.0 else (580.0 if won else 440.0), 360.0, H - 2.0 * Ui.S6)
+	var hgt := clampf((_end + FOOT) if _end > 0.0 else (580.0 if won else 440.0), 360.0, 604.0)     # (the full receipt needs it; first receipts are collapsed and short)
 	var r := Rect2(W / 2.0 - 290, (H - hgt) / 2.0 + (1.0 - a) * 16.0, 580, hgt)
 	Ui.rrect(self, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque under the panel: the HUD never shows through
 	Ui.panel(self, r, 1, a, accent)

@@ -193,7 +193,7 @@ func _draw_slow2(t: float) -> void:
 		_draw_vote(t)     # (the tablet covers the play area: no pill poking out from under it)
 	var desync_msg: String = game.net.desync_banner() if st == "PLAYING" else ""   # stays up until the loop restarts
 	if desync_msg != "":
-		Gfx.pill(ci, Vector2(W / 2.0, 172), desync_msg, 13, Color(0, 0, 0, 0.7), Gfx.DANGER, 9)
+		_draw_desync(desync_msg)
 	match st:
 		"BRIEFING":
 			_draw_briefing(t)
@@ -738,14 +738,18 @@ func _draw_feed(t: float) -> void:
 		var life := 5.0 if e["color"] == Gfx.DANGER else 4.0
 		if t - float(e["time"]) <= life:
 			live.append(e)
-	for e in live.slice(0, 3):
+	var shown := live.slice(0, 3)
+	for i in shown.size():
+		var e: Dictionary = shown[i]
 		var life := 5.0 if e["color"] == Gfx.DANGER else 4.0
 		var age: float = t - e["time"]
 		var a := clampf(life - age, 0.0, 1.0) * Ui.ease_out(age / Ui.FAST)
+		if i == 0 and shown.size() > 1:
+			a *= clampf((age - 0.06) / 0.12, 0.0, 1.0)     # the newest waits for the others to slide down
 		var dx := (1.0 - Ui.ease_out(age / Ui.MED)) * -18.0
 		var s: String = e["text"]
 		var w := Gfx.text_w(f, s, 12) + 38
-		var gy := Ui.glide(["feed", e["time"]], y, 30.0)     # older chips slide down, not jump
+		var gy := Ui.glide(["feed", e["time"], s], y, 30.0)     # older chips slide down, not jump
 		var r := Rect2(EDGE + dx, gy, w, 24)
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.8 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
 		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w * 0.5, 90), r.size.y)), Color(e["color"], 0.12 * a))
@@ -1470,6 +1474,24 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 		Ui.hint_row(ci, o.x, o.y + 222, r.size.x, [[gs.hint("p1_use"), "Press in the sweet spot" if gs.using_pad else "Press (or click) in the sweet spot"],
 			["ESC", "Give up"]], 12, 22.0)
 		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 240), "A miss drops a pin", 11, Gfx.TEXT_DIM)
+
+
+## Out of sync (net.gd): a plate with a warning glyph under the objective, sentence on two
+## lines when it's long (the fix first, so it's what the eye lands on).
+func _draw_desync(msg: String) -> void:
+	var parts := msg.split(". ", false, 1)
+	var l1: String = parts[0] + ("." if parts.size() > 1 else "")
+	var l2: String = parts[1] if parts.size() > 1 else ""
+	var w := maxf(Gfx.text_w(Gfx.bold(), l1, 13), Gfx.text_w(Gfx.font(), l2, 12)) + 58.0
+	var h := 50.0 if l2 != "" else 34.0
+	var r := Rect2(W / 2.0 - w / 2.0, 160, w, h)
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.92), Ui.R_MD, Color(Gfx.DANGER, 0.7), 1.0)
+	var gc := Vector2(r.position.x + 22, r.get_center().y)
+	ci.draw_circle(gc, 9, Gfx.DANGER)
+	Gfx.text_c(ci, Gfx.bold(), gc + Vector2(0, 0.5), "!", 13, Color.WHITE)
+	ci.draw_string(Gfx.bold(), Vector2(r.position.x + 40, r.position.y + (21 if l2 != "" else 22)), l1, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
+	if l2 != "":
+		ci.draw_string(Gfx.font(), Vector2(r.position.x + 40, r.position.y + 39), l2, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.15))
 
 
 func _draw_lobby(t: float) -> void:

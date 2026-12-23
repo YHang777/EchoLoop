@@ -513,8 +513,8 @@ func _enter_label() -> String:
 	match e["kind"]:
 		"contract": return "Take the job"
 		"buy":
-			if tab == T_LAB and prog.owned.has(e["id"]):
-				return ""      # owned echo-tech: slotted in the briefing, nothing to do here
+			if prog.owned.has(e["id"]) and not prog.is_consumable(e["id"]):
+				return ""      # owned for good (tools, Mk II, echo-tech): nothing to buy here
 			return "Buy"
 		"intel": return "Buy intel"
 		"icontract": return "Next contract"
