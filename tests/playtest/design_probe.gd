@@ -26,6 +26,7 @@ func _run_all() -> void:
 	var args := Array(OS.get_cmdline_user_args())
 	if args.has("variety"):
 		_variety(_arg(args, "variety", 50))
+	margins = args.has("margins")
 	if args.has("solve"):
 		_solve(_arg(args, "solve", 4))
 	if args.has("bypass"):
@@ -122,12 +123,15 @@ func _variety(n: int) -> void:
 			_p("    most common set (%d%%): %s" % [roundi(100.0 * top_n / n), top_set])
 
 
+var margins := false
+
+
 func _solve(n: int) -> void:
 	_p("== Solver: %d dealt jobs per tier x crew (tuned clocks, what echoes do)" % n)
 	for t in 4:
 		for crew in [1, 2, 4]:
 			var acc := {"ok": 0, "loops": 0.0, "loop_s": 0.0, "police_s": 0.0, "slack": 0.0, "crack": 0.0, "esc": 0.0,
-				"alarm": 0.0, "post": 0, "press": 0, "sync": 0, "rob": 0, "ms": 0.0, "bodies": 0.0, "minslack": 99.0, "mincrack": 99.0}
+				"alarm": 0.0, "post": 0, "press": 0, "sync": 0, "shuttle": 0, "rob": 0, "bot_loop": 0.0, "bot_slack": 0.0, "bot_n": 0, "ms": 0.0, "bodies": 0.0, "minslack": 99.0, "mincrack": 99.0}
 			for i in n:
 				var sd := (i * 7919 + 101 + t * 31) & LevelGen.SEED_MASK
 				var d := LevelGen.generate(t, sd, crew)
@@ -150,6 +154,12 @@ func _solve(n: int) -> void:
 				acc["esc"] += float(rep["escape_tick"]) / 60.0
 				acc["alarm"] += float(rep["alarm_tick"]) / 60.0
 				acc["bodies"] += int(rep.get("bodies", 0))
+				if margins:
+					var rb := {}
+					if LevelGen.tune(t, sd, crew, rb, {}, false) >= 0:
+						acc["bot_n"] += 1
+						acc["bot_loop"] += float(rep["tuned_loop"]) - float(rb["tuned_loop"])
+						acc["bot_slack"] += float(rep["tuned_police"]) - float(rb["tuned_police"])
 				var s := LevelSolver.new()
 				s.def = d
 				s.crew = crew
@@ -158,12 +168,13 @@ func _solve(n: int) -> void:
 					if acc.has(k):
 						acc[k] += 1
 			var k2: int = maxi(1, int(acc["ok"]))
-			var tot: int = maxi(1, int(acc["post"]) + int(acc["press"]) + int(acc["sync"]))
-			_p("  %-10s crew %d: proved %d/%d  loops %.1f  loop %.0fs  escape@%.1fs (idle tail %.1fs)  police %.1fs (alarm@%.1fs)  slack %.1fs (min %.1f)  crack budget %.1fs (min %.1f)  echo tasks: stand %d%% / timed press %d%% / sync %d%%  solve %.1fs" % [
+			var tot: int = maxi(1, int(acc["post"]) + int(acc["press"]) + int(acc["sync"]) + int(acc["shuttle"]))
+			_p("  %-10s crew %d: proved %d/%d  loops %.1f  loop %.0fs  escape@%.1fs (idle tail %.1fs)  police %.1fs (alarm@%.1fs)  slack %.1fs (min %.1f)  crack budget %.1fs (min %.1f)  echo tasks: stand %d%% / timed press %d%% / sync %d%% / moving %d%%  solve %.1fs%s" % [
 				LevelGen.TIERS[t]["name"], crew, acc["ok"], n, acc["loops"] / k2, acc["loop_s"] / k2, acc["esc"] / k2,
 				(acc["loop_s"] - acc["esc"]) / k2, acc["police_s"] / k2, acc["alarm"] / k2, acc["slack"] / k2, acc["minslack"],
 				acc["crack"] / k2, acc["mincrack"], roundi(100.0 * int(acc["post"]) / tot), roundi(100.0 * int(acc["press"]) / tot),
-				roundi(100.0 * int(acc["sync"]) / tot), acc["ms"] / 1000.0 / maxi(1, n)])
+				roundi(100.0 * int(acc["sync"]) / tot), roundi(100.0 * int(acc["shuttle"]) / tot), acc["ms"] / 1000.0 / maxi(1, n),
+				("  human-vs-bot margin: loop +%.1fs, police +%.1fs" % [acc["bot_loop"] / maxi(1, acc["bot_n"]), acc["bot_slack"] / maxi(1, acc["bot_n"])]) if margins else ""])
 
 
 ## One live player, a single gadget, standing at a dealt laser gate: are they through?

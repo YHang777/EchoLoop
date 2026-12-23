@@ -146,6 +146,12 @@ A cheaper first version is a menu screen with the same stations as tabs (see MVP
 
 ---
 
+## Design pass 2 changes
+
+The rep curve, the Mastermind / Legend gates, districts, local leaderboards and the 17
+rank 10-30 items (with the 10 removed ones) are listed in docs/CHANGELOG_DESIGN.md. Every
+item in the catalog now works; the "mvp" flag is kept for old saves.
+
 ## 3. Item catalog (50 items)
 
 Difficulty (S/M/L) is judged against the current code:

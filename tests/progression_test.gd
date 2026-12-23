@@ -375,6 +375,6 @@ func _net_code() -> void:
 	game.load_level(1)
 	t._ok("the \"loadout\" command decides the heist's gear on every PC", game.level.gear.code == code
 		and game.snapshot().size() > 0)
-	var catalog_ok: bool = Progression.CATALOG.size() == 74 and Progression.CATALOG.filter(func(it): return it["mvp"]).size() == 47
-	t._ok("catalog: 74 items, 47 working (15 gadgets + 15 Mk II + Kit Bag, 8 tools/echo/cell, 4 intel, 4 perks)", catalog_ok, "(%d, %d)" % [Progression.CATALOG.size(),
+	var catalog_ok: bool = Progression.CATALOG.size() == 64 and Progression.CATALOG.filter(func(it): return it["mvp"]).size() == 64
+	t._ok("catalog: 64 items, every one works (design pass 2: 17 rank 10-30 unlocks added, 10 data-only items removed)", catalog_ok, "(%d, %d)" % [Progression.CATALOG.size(),
 		Progression.CATALOG.filter(func(it): return it["mvp"]).size()])

@@ -261,3 +261,11 @@ Devices 8 to 10 are dealt in generated jobs (docs/LEVELGEN.md) and have test roo
 
 Every heist is won by its reference plan at crew sizes 1 to 4 (`tests/run_tests.gd`), and
 `tests/playtest/slack.gd` measures the timing margins.
+
+## 11. Shuttle switches: `button` ×2 with `"shuttle": ch` (design pass 2)
+
+Two timer switches on the same channel, 4-9 tiles apart in a room before the gate. Each
+press holds the door for `seconds` (half the walk between them + 1.5 s), but a switch does
+nothing if it was also the last one pressed: someone has to keep pacing from one to the
+other. A moving echo task: one echo walks the shuttle while the crew goes through.
+Generator kind `shuttle_door` (all tiers; the duo fallback instead of a keypad).

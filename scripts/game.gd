@@ -83,6 +83,7 @@ var recordings: Array = []     # {player, loop, frames, path, marks}
 # design pass 2 data hooks (scripts/onboarding.gd; the HUD draws them)
 var loop_note := ""            # "Loop 1 saved as Echo A1" / "That loop did nothing, so it wasn't kept"
 var loop_note_at := -10.0
+var idle_loop := false         # the loop that just ended did nothing: the briefing offers undo
 var fail_info := {}            # Onboarding.fail_info(): cause, title, advice, culprit pos for "show on map"
 var coach_cards: Array = []    # first-time coach cards for this briefing (Onboarding.new_cards)
 var _rewind_paths: Array = []  # every body's path of the loop that just ended (the rewind visual)
@@ -890,6 +891,7 @@ func start_turn(delay := 0) -> void:
 
 
 func undo_turn() -> void:
+	idle_loop = false
 	if loop_no > 1:
 		loop_no -= 1
 		recordings = recordings.filter(func(r): return r["loop"] != loop_no)
@@ -1346,17 +1348,18 @@ func _end_loop() -> void:
 	_rewind_paths = []
 	for r in recordings:
 		_rewind_paths.append(r["path"])
-	# a body that did nothing all loop (no action, never left its spawn) isn't kept as an echo,
-	# and a loop where nobody did anything doesn't count (design pass 2). Pure function of the
-	# recorded inputs: every PC decides the same.
+	# Idle loops (design pass 2): every body is still recorded (echo order and the lockstep
+	# stay exactly as before), but a loop where nobody did anything (no action, never left
+	# the spawn) is flagged so the briefing offers to undo it instead of silently burning it.
 	var saved: Array = []
+	var idle := true
 	for i in lives.size():
 		_rewind_paths.append(cur[i]["path"])
-		if Onboarding.is_idle(cur[i]["frames"], cur[i]["path"]):
-			continue
 		recordings.append({"player": players[i], "loop": loop_no, "frames": cur[i]["frames"],
 			"path": cur[i]["path"], "marks": cur[i]["marks"]})
 		saved.append("Echo %s" % ghost_tag(recordings.back()))
+		if not Onboarding.is_idle(cur[i]["frames"], cur[i]["path"]):
+			idle = false
 	# Residual Copy: a key or keycard in a live player's hands reappears at their spawn
 	level.residual = []
 	for i in lives.size():
@@ -1364,17 +1367,11 @@ func _end_loop() -> void:
 		if h != null and String(h["kind"]) in ["key", "card"]:
 			level.residual.append([players[i], String(h["kind"])])
 	loop_note_at = Gfx.now()
-	if saved.is_empty():
-		loop_note = "That loop did nothing, so it wasn't kept. Loop %d again." % loop_no
-		_push_feed(loop_note)
-		if test_mode:
-			_show_briefing()
-		else:
-			state = State.REWIND
-			_rewind_tick = 0
-			_play("rewind")
-		return
-	loop_note = "Loop %d saved as %s" % [loop_no, ", ".join(PackedStringArray(saved))]
+	idle_loop = idle
+	if idle:
+		loop_note = "Loop %d did nothing. Press %s in the briefing to undo it." % [loop_no, "Backspace"]
+	else:
+		loop_note = "Loop %d saved as %s" % [loop_no, ", ".join(PackedStringArray(saved))]
 	_push_feed(loop_note)
 	if loop_no >= max_loops() or recordings.size() > GHOST_CAP:   # next loop would exceed the ghost cap
 		state = State.OUT_OF_TURNS

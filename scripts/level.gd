@@ -1817,14 +1817,17 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 ## (only with a clear line beyond SPRINT_WALL); progression hooks shorten it.
 func _sprint_heard(g: Dictionary, actors: Array) -> Variant:
 	var gp: Vector2 = g["pos"]
+	var base: float = GuardTypes.ear(g)      # 4 tiles; a smart guard's own "hear" if longer
+	if base <= 0.0:
+		return null
 	for a in actors:
 		if not a.sprinting or a.cuffed or a.climb != 0 or crawl.has(a.cell()):
 			continue
 		if a.is_ghost and gear and gear.has_x(a.player, Gear.X_WHISPER):
 			continue          # progression hook: Ghost Whisperer (your echoes run silent)
-		var r: float = gear.noise_range(a, SPRINT_NOISE) if gear else SPRINT_NOISE   # progression hook: Soft Step, Soft Soles
+		var r: float = gear.noise_range(a, base) if gear else base   # progression hook: Soft Step, Soft Soles
 		var d: float = a.position.distance_to(gp)
-		if d <= r and (d <= SPRINT_WALL * (r / SPRINT_NOISE) or _clear_line(gp, a.position)):
+		if d <= r and (d <= SPRINT_WALL * (r / base) or _clear_line(gp, a.position)):
 			return a
 	return null
 
