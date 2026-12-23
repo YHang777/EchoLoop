@@ -39,6 +39,9 @@ static func _make(key: String, fn: Callable) -> Dictionary:
 		return _cache[key]
 	var m := PropMesh.new()
 	var d := PropMesh.new()
+	if Art.new_look():
+		m.soft = 0.012
+		d.soft = 0.006
 	fn.call(m, d)
 	var out := {"main": m.commit() if not m.is_empty() else null, "detail": d.commit() if not d.is_empty() else null,
 		"tris": m.tri_count() + d.tri_count()}
@@ -47,6 +50,12 @@ static func _make(key: String, fn: Callable) -> Dictionary:
 
 
 ## Wall prop by kind ("plant", "painting", ...). `v` picks a variant (any int).
+## Old colour in the old look, `nu` in the new one (red, amber and ice blue are kept for
+## threat: docs/ART_BIBLE.md "Palette").
+static func _nl(old: Color, nu: Color) -> Color:
+	return nu if Art.new_look() else old
+
+
 static func get_prop(kind: String, v := 0) -> Dictionary:
 	match kind:
 		"plant": return _make("plant%d" % (v % 3), func(m, d): _plant(m, d, v % 3))
@@ -454,8 +463,9 @@ static func _drum(m: PropMesh, d: PropMesh, pos: Vector3, c: Color, r := 0.2, h 
 
 ## Oil drums / plastic barrels (scans), two side by side; v 1 has a third on top.
 static func _barrels(m: PropMesh, d: PropMesh, v: int) -> void:
-	var kinds := ["Barrel_01", "barrel_03", "Barrel_02"]
-	m.model(kinds[v], Vector3(-0.23, 0, 0.22), Vector3(0, 0.4 + v, 0), 0.64)
+	var kinds := ["Barrel_02", "barrel_03", "Barrel_02"] if Art.new_look() else ["Barrel_01", "barrel_03", "Barrel_02"]
+	m.model(kinds[v], Vector3(-0.23, 0, 0.22), Vector3(0, 0.4 + v, 0), 0.64, "h",
+		_nl(Color.WHITE, Color(0.55, 1.0, 0.85)))                           # teal, not a second blue
 	m.model(kinds[(v + 1) % 3], Vector3(0.22, 0, 0.22), Vector3(0, 2.1 + v, 0), 0.64)
 	if v == 1:
 		m.model(kinds[(v + 2) % 3], Vector3(0.0, 0.64, 0.22), Vector3(0, 1.0, 0), 0.6)
@@ -486,7 +496,7 @@ static func _lockers(m: PropMesh, d: PropMesh) -> void:
 
 
 static func _vending(m: PropMesh, d: PropMesh) -> void:
-	var red := Color(0.72, 0.12, 0.14)
+	var red := _nl(Color(0.72, 0.12, 0.14), Color(0.13, 0.4, 0.45))
 	# a shell (back, sides, top, base, control column) round a lit window of products
 	m.col = red
 	m.box("gloss", Vector3(1.0, 1.95, 0.06), Vector3(0, 0.975, 0.03), 0.02)            # back
@@ -512,7 +522,7 @@ static func _vending(m: PropMesh, d: PropMesh) -> void:
 	d.col = INK
 	d.box("paint", Vector3(0.04, 0.08, 0.01), Vector3(0.36, 1.2, 0.455))
 	# products on five shelves behind the glass, with spiral coils
-	var pc := [Color(0.9, 0.2, 0.2), Color(0.95, 0.75, 0.15), Color(0.2, 0.55, 0.9), Color(0.25, 0.75, 0.35), Color(0.9, 0.45, 0.15), Color(0.7, 0.3, 0.75)]
+	var pc := [_nl(Color(0.9, 0.2, 0.2), Color(0.95, 0.5, 0.62)), Color(0.95, 0.75, 0.15), Color(0.2, 0.55, 0.9), Color(0.25, 0.75, 0.35), Color(0.9, 0.45, 0.15), Color(0.7, 0.3, 0.75)]
 	for r in 5:
 		m.col = Color(0.7, 0.7, 0.72)
 		m.box("metal", Vector3(0.68, 0.012, 0.32), Vector3(-0.12, 0.45 + r * 0.26, 0.24))
@@ -568,7 +578,7 @@ static func _stanchions(m: PropMesh, d: PropMesh) -> void:
 		m.col = BRASS
 		m.lathe("gold", [Vector2(0.11, 0.0), Vector2(0.11, 0.02), Vector2(0.03, 0.05), Vector2(0.018, 0.08), Vector2(0.018, 0.82),
 			Vector2(0.03, 0.85), Vector2(0.035, 0.9), Vector2(0.0, 0.94)], Vector3(x, 0, 0.32), 14, 40.0)
-	m.col = Color(0.55, 0.06, 0.1)
+	m.col = _nl(Color(0.55, 0.06, 0.1), Color(0.15, 0.2, 0.42))      # velvet rope
 	for k in 2:
 		var x0 := -0.7 + k * 0.7
 		var pts: Array = []
@@ -736,7 +746,7 @@ static func _slot_machine(m: PropMesh, d: PropMesh, v: int, wall: bool) -> void:
 	d.col = CHROME
 	d.tube("metal", Vector3(0.37, 1.0, z), Vector3(0.45, 1.0, z), 0.015, 8)
 	d.tube("metal", Vector3(0.45, 1.0, z), Vector3(0.45, 1.3, z), 0.012, 8)
-	d.sphere("gloss", 0.04, Vector3(0.45, 1.32, z), 10, 6, Color(0.85, 0.1, 0.1))
+	d.sphere("gloss", 0.04, Vector3(0.45, 1.32, z), 10, 6, _nl(Color(0.85, 0.1, 0.1), Color(0.62, 0.32, 0.88)))
 
 
 static func _pallet_stack(m: PropMesh, d: PropMesh, v: int) -> void:
@@ -805,7 +815,7 @@ static func _toolboard(m: PropMesh, d: PropMesh) -> void:
 	m.box("metal", Vector3(1.2, 0.04, 0.4), Vector3(0, 0.85, 0.2), 0.01)
 	for x in [-0.56, 0.56]:
 		m.box("metal", Vector3(0.04, 0.85, 0.04), Vector3(x, 0.425, 0.36), 0.008)
-	m.col = Color(0.75, 0.12, 0.1)
+	m.col = _nl(Color(0.75, 0.12, 0.1), Color(0.95, 0.72, 0.16))     # toolbox: safety yellow
 	m.box("gloss", Vector3(0.45, 0.2, 0.22), Vector3(-0.25, 0.97, 0.2), 0.02)
 	m.col = INK
 	m.tube("paint", Vector3(-0.38, 1.1, 0.2), Vector3(-0.12, 1.1, 0.2), 0.012)
@@ -902,7 +912,7 @@ static func _f_column(m: PropMesh, d: PropMesh, theme: String) -> void:
 			_crate(m, d, Vector3(0.9, 0.7, 0.95), Vector3(0.5, 0, -0.45), CRATE.darkened(0.1), 0.0)
 			_pallet(m, d, Vector3(0.5, 0, 0.5), 0.95, 0.95)
 			_pallet(m, d, Vector3(-0.5, 0, -0.5), 0.95, 0.95)
-			m.model("Barrel_01", Vector3(-0.7, 0.15, -0.7), Vector3(0, 0.8, 0), 0.8)
+			m.model("Barrel_02" if Art.new_look() else "Barrel_01", Vector3(-0.7, 0.15, -0.7), Vector3(0, 0.8, 0), 0.8)
 			m.model("wooden_crate_01", Vector3(0.62, 0.15, 0.5), Vector3(0, PI / 2 + 0.05, 0), 0.7, "w")
 			m.col = Color(0.9, 0.72, 0.12)
 			for p in [Vector3(0.88, 0, 0.88), Vector3(-0.88, 0, 0.88), Vector3(0.88, 0, -0.88), Vector3(-0.88, 0, -0.88)]:
@@ -1057,7 +1067,7 @@ static func _f_cubicle(m: PropMesh, d: PropMesh, theme: String, n: int) -> void:
 			_monitor(m, d, Vector3(x - 0.2, 0.58, 0.2), Color(0.4, 0.65, 1.0) if (k + int(side)) % 2 == 0 else Color(0.55, 0.85, 0.75))
 			_keyboard(d, Vector3(x - 0.2, 0.58, 0.48))
 			_papers(d, Vector3(x + 0.35, 0.58, 0.35), 5 + k % 3, 0.2)
-			_mug(d, Vector3(x + 0.1, 0.58, 0.62), [Color(0.85, 0.2, 0.2), OFFWHITE, Color(0.2, 0.45, 0.8)][k % 3])
+			_mug(d, Vector3(x + 0.1, 0.58, 0.62), [_nl(Color(0.85, 0.2, 0.2), Color(0.95, 0.55, 0.45)), OFFWHITE, Color(0.2, 0.45, 0.8)][k % 3])
 			if k % 2 == 0:
 				_desk_lamp(d, Vector3(x + 0.7, 0.58, 0.2), -0.5)
 			else:
@@ -1218,7 +1228,7 @@ static func _f_rack(m: PropMesh, d: PropMesh, theme: String, n: int) -> void:
 
 ## Shipping containers stacked end to end along the run (docks warehouses).
 static func _f_containers(m: PropMesh, d: PropMesh, n: int) -> void:
-	var cols := [Color(0.62, 0.17, 0.12), Color(0.12, 0.32, 0.55), Color(0.2, 0.45, 0.3), Color(0.8, 0.55, 0.12)]
+	var cols := [_nl(Color(0.62, 0.17, 0.12), Color(0.6, 0.33, 0.18)), Color(0.12, 0.32, 0.55), Color(0.2, 0.45, 0.3), Color(0.8, 0.55, 0.12)]
 	var x := -n * 1.0
 	var k := 0
 	while x < n * 1.0 - 0.1:

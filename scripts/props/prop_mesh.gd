@@ -60,6 +60,9 @@ var _slots := {}       # slot -> [PackedVector3Array verts, PackedVector3Array n
 var _mdl := {}         # model material -> {"mat", "v", "n", "t", "uv", "i"} (PropModels parts, textured)
 var xf := Transform3D.IDENTITY
 var col := Color.WHITE
+## Toy look ("every edge has a radius", docs/ART_BIBLE.md): a box asked for with no bevel
+## gets this one (clamped to its size; slabs thinner than 16 mm stay crisp). 0 = off.
+var soft := 0.0
 var _stack: Array = []
 
 
@@ -243,7 +246,10 @@ func quad(slot: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, cl := Co
 ## the 45-degree chamfers catch the light along every edge.
 func box(slot: String, size: Vector3, pos := Vector3.ZERO, bevel := 0.0, rot := Vector3.ZERO, cl := Color(-1, 0, 0)) -> void:
 	var h := size * 0.5
-	var b := minf(bevel, minf(h.x, minf(h.y, h.z)) * 0.95)
+	var mh := minf(h.x, minf(h.y, h.z))
+	if bevel <= 0.0 and soft > 0.0 and mh > 0.008:
+		bevel = minf(soft, mh * 0.4)
+	var b := minf(bevel, mh * 0.95)
 	push_at(pos, rot)
 	if b <= 0.0005:
 		var p := [Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z),
