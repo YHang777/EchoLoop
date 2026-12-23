@@ -159,6 +159,7 @@ Measured (local server `--stats`, desktop headless, while playing):
 | Crew | relayed | frames in / s (room) | per player / s | relay hours / day (1.5 M frames) |
 |---|---|---|---|---|
 | 2 | both (desktop + browser) | 28-34 | 14-17 | ~12-15 h |
+| 2 | both (two browsers) | 18 | 9 | ~23 h |
 | 4 | all four | 70 | 17.6 | ~5.9 h |
 | 4 | one joiner of four | 34 | 17 | ~12 h |
 
