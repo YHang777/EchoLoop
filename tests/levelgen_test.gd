@@ -129,8 +129,14 @@ func _registry() -> void:
 		"needs": ["gate_wall", "post_room"], "place": "place_plate_door", "solve": "solve_posts", "intel": "Two of everything."})
 	var seen := 0
 	var won := 0
-	for i in 3:
-		var d := LevelGen.generate(1, 900 + i, 2)
+	var tried := 0
+	var sd := 900
+	while tried < 3 and sd < 960:      # seeds with no valid layout fall back to a hand-built map: skip them
+		var d := LevelGen.generate(1, sd, 2)
+		sd += 1
+		if not d.has("gen"):
+			continue
+		tried += 1
 		if d["gen"]["devices"].any(func(dv): return dv["kind"] == "test_twin_plates"):
 			seen += 1
 			if LevelSolver.solve(d, 2).get("ok", false):
