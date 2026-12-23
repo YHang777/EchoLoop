@@ -53,6 +53,8 @@ var _press := [-10.0, -1]        # [Gfx.now(), card index] of the last press: th
 var _deny_at := -10.0            # a locked card pressed: it shakes its head
 var _typed := [-10.0, 0]         # JOIN: [when the code last grew, its length then]: the new letter pops
 var _err_seen := ""
+var _room_seen := ""
+var _room_at := -10.0            # HOST: the room code came up (its ticket slides out)
 var _err_at := -10.0             # JOIN: a refused code: the slots shake once
 var _on_close := Callable()
 
@@ -566,8 +568,10 @@ func _draw_host(r: Rect2, y: float, a: float) -> void:
 		return
 	Ui.eyebrow(self, Vector2(r.position.x + PAD, y + 4), "ROOM CODE", Color(Gfx.TEXT_DIM, a))
 	var box := Rect2(r.position.x + PAD, y + 16, r.size.x - PAD * 2.0, 88)
-	Ui.rrect(self, box, Color(0, 0, 0, 0.42 * a), Ui.R_LG, Color(Gfx.GOLD, 0.35 * a), 1)
-	Ui.display_c(self, box.get_center(), RoomCode.pretty(room), 52, Color(Gfx.GOLD, a))
+	if room != _room_seen:
+		_room_seen = room
+		_room_at = Gfx.now()
+	Ui.ticket(self, box, RoomCode.pretty(room), 52, a, Gfx.now() - _room_at, Ui.INK_1.lightened(0.055))
 	var n: int = game.net.occupied().size()
 	var who := "Room ready  ·  Waiting for friends" if n <= 1 else "Room ready  ·  %d of %d in the crew" % [n, Net.MAX_SEATS]
 	y = _draw_text(r, box.end.y + Ui.S3, who, Gfx.GOOD, a) + Ui.S3
