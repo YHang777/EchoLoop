@@ -383,7 +383,7 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 	_mm(h, rail_mesh(2.06, 0.075, 0.06), rail_mat, rails, false)
 	if toy.get("post", "bumper") == "pilaster":
 		# a rounded wood pilaster on every convex corner with a brass foot
-		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper_dark"], 0.42), posts, true, Vector3(0.15, Heist3D.WALL_H * 0.5, 0.15))
+		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper_dark"], 0.42), posts, false, Vector3(0.15, Heist3D.WALL_H * 0.5, 0.15))
 		var feet: Array = []
 		for x: Transform3D in posts:
 			feet.append(Transform3D(Basis(), Vector3(x.origin.x, 0.1, x.origin.z)))
