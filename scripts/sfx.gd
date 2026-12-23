@@ -350,6 +350,11 @@ func shutdown() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
 		shutdown()
+	if (what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE) and _intro_task >= 0:
+		# the intro is still being built on a worker: join it before this node goes away, so the
+		# task never calls _note on a freed Sfx
+		WorkerThreadPool.wait_for_task_completion(_intro_task)
+		_intro_task = -1
 
 
 func _ready() -> void:
@@ -1155,7 +1160,7 @@ func _from_ghost(pos: Vector2) -> bool:
 func _occlusion(pos: Vector2) -> int:
 	if world == null or not _lhas:
 		return 0
-	return world.walls(Level.cell_of(pos), Level.cell_of(_lpos))
+	return world.walls(Level.cell_of(pos), Level.cell_of(_lpos))     # (0 once the level is gone)
 
 
 func _occ_bus(v: Dictionary) -> String:
