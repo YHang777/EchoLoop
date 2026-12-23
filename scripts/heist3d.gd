@@ -2607,6 +2607,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 	_update_tells()
 
 	_update_characters(delta, actors, playing)
+	_crew_moments(pings)
 	for h in _hints:
 		var l: Label3D = h[0]
 		l.visible = guided and l.global_position.distance_to(view_pos) > 2.3
@@ -2898,6 +2899,64 @@ func _on_screen(pos: Vector3, radius: float) -> bool:
 ## Reaction edges the crew's animation can't see from its own inputs (render-only: reads
 ## the actor's sim state, never writes it): the hop up into a vent / grapple line and the
 ## landing after it, a shove, a toss or drop, being shoved.
+## Emotes and the echo pop from moments the game already shows (render only; reads game
+## state and the HUD's moment clock, scripts/hud_fx.gd, never the sim): a victory hop on
+## the win card, the "busted" slump on a fail card, a wave from whoever pings, and the
+## echoes popping in again when a loop starts.
+var _seen_pings := {}
+var _loop_mark := -1.0
+var _won_t := 0.0
+
+
+func _crew_moments(pings: Array) -> void:
+	if game == null or _chars.is_empty():
+		return
+	var st: int = game.state
+	var won: bool = st == game.State.WON
+	var failed: bool = st == game.State.FAILED or st == game.State.OUT_OF_TURNS
+	_won_t = _won_t + get_process_delta_time() if won else 0.0
+	for id in _chars:
+		var c: Dictionary = _chars[id]
+		var a = c.get("actor")
+		Cute.set_slump(c, failed and a != null and not a.is_ghost)
+		if won and not Cute.emoting(c):
+			# everyone hops, staggered, about every 2.6 s
+			var due := fposmod(_won_t + float(c.get("seed", 0.0)) * 1.3, 2.6)
+			if due < 0.1 and _won_t > 0.3:
+				Cute.emote(c, "victory" if fposmod(float(c.get("seed", 0.0)) * 5.0, 2.0) < 1.4 else "thumbs")
+	# a ping: whoever sent it waves
+	var live := {}
+	for p in pings:
+		var key := "%s|%d" % [p.get("tag", ""), int(p.get("until", 0))]
+		live[key] = true
+		if _seen_pings.has(key):
+			continue
+		_seen_pings[key] = true
+		for id in _chars:
+			var c: Dictionary = _chars[id]
+			var a = c.get("actor")
+			if a != null and not a.is_ghost and a.tag == p.get("tag", "") and not a.cuffed:
+				Cute.emote(c, "wave")
+				break
+	for k in _seen_pings.keys():
+		if not live.has(k):
+			_seen_pings.erase(k)
+	# a loop starting (hud_fx "loop_start"): echoes that are already standing pop in again
+	var hud = game.get("hud")
+	if hud != null and hud.get("fx") != null:
+		var mark: float = Gfx.now() - hud.fx.since("loop_start")
+		if absf(mark - _loop_mark) > 0.01:
+			var first := _loop_mark < 0.0
+			_loop_mark = mark
+			if not first and hud.fx.since("loop_start") < 0.5:
+				for id in _chars:
+					var c: Dictionary = _chars[id]
+					if c["ghost"] and Cute._rx(c, "pop") > 1.0:
+						Cute.trigger(c, "pop")
+						c["popped"] = false
+						c["model"].scale = Vector3.ONE * 0.01
+
+
 func _crew_edges(a: Actor, c: Dictionary) -> void:
 	var climbing := a.climb > 0
 	if climbing != c.get("e_climb", climbing):
