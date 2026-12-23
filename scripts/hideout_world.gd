@@ -68,6 +68,7 @@ var host_pick := -1             # the host's selected contract (clients see it o
 var peers := {}                 # seat -> {"in", "pos", "yaw", "walk", "fig", "key", "shown"}
 var _net_in := {}               # host: seat -> PackedFloat32Array from that client
 var _net_t := 0.0
+var _warm_spin := 0
 var _rate := {}                 # host: peer id -> [window start ms, count]
 var stats := {"sim_writes": 0}  # tests
 var shot_cam = null             # screenshots: a fixed camera Transform3D instead of the player's
@@ -174,6 +175,7 @@ func _ensure_built() -> void:
 	room = HideoutSet.new()
 	vp.add_child(room)
 	room.build()
+	_warm_spin = 4
 	cam = Camera3D.new()
 	cam.near = 0.03
 	cam.fov = 62.0
@@ -331,6 +333,21 @@ func _update_focus(delta: float) -> void:
 		var k := move_toward(float(_fk.get(id, 0.0)), want, delta * 5.0)
 		_fk[id] = k
 		room.set_focus(id, k)
+	# one gold floor ring: the nearest station's, fading in over the last ~2 m
+	var near := ""
+	var nd := 1e9
+	for st in ST.LIST:
+		var d := pos.distance_to(st["use"])
+		if d < nd:
+			nd = d
+			near = st["id"]
+	var walk_ui := mode == "walk" or mode == "ease_out"
+	for st in ST.LIST:
+		var id: String = st["id"]
+		var a := 0.0
+		if walk_ui and id == near:
+			a = 0.78 * clampf((2.0 - nd) / 1.4, 0.0, 1.0)
+		room.set_ring(id, a)
 
 
 func _update_figure(delta: float) -> void:
@@ -396,10 +413,17 @@ func _update_camera(delta: float) -> void:
 		"ease_out":
 			_cam_xf = _ease_from.interpolate_with(player, k)
 	cam.global_transform = _cam_xf if shot_cam == null else shot_cam
+	if _warm_spin > 0:
+		# first build, still behind the curtain: one look each way round the room, so every
+		# material's pipeline is compiled now rather than as a hitch on your first turn
+		_warm_spin -= 1
+		cam.global_transform = Transform3D(Basis.from_euler(Vector3(-0.2, _warm_spin * PI / 2.0, 0)), Vector3(8.0, 1.7, 5.5))
 	var mask := 0xFFFFF
 	if (not third_person and mode == "walk") or mode in ["ease_in", "menu"] or (mode == "ease_out" and _ease_t < 0.45):
 		mask &= ~SELF_BIT        # first person, or the camera passing through you onto a station
 	cam.cull_mask = mask
+	if mode != "menu":
+		room.update_mirror(cam.global_position, -cam.global_transform.basis.z, delta)
 
 
 # ---------------------------------------------------------------- input
@@ -525,7 +549,7 @@ static func _clean(d: PackedFloat32Array) -> PackedFloat32Array:
 
 func _net_tick(delta: float) -> void:
 	var net = game.net
-	if not net.active or game.state == game.State.PLAYING or game.test_mode:
+	if not net.active or game.state == game.State.PLAYING or (game.test_mode and not force):
 		if not net.active and not peers.is_empty() and not force:
 			_clear_peers()
 		return
@@ -645,6 +669,69 @@ func _to_screen(p: Vector3) -> Vector3:
 	return Vector3(s.x, s.y, -1.0 if behind else 1.0)
 
 
+## Station name tags: screen-space plates pinned above each station (so they never sink
+## into furniture and always face you), the same size everywhere, in the UI fonts; a
+## locked station adds its unlock line on a row of its own under the name.
+func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
+	var eye := cam.global_position
+	var tags: Array = []
+	for st in ST.LIST:
+		var id: String = st["id"]
+		var wp: Vector3 = room.stations[id]["tag"]
+		var p := _to_screen(wp)
+		if p.z < 0.0 or p.x < -100.0 or p.x > sz.x + 100.0 or p.y < -40.0 or p.y > sz.y + 40.0:
+			continue
+		tags.append([eye.distance_to(wp), st, Vector2(p.x, p.y)])
+	tags.sort_custom(func(x, y): return x[0] > y[0])     # far ones first, near ones on top
+	var hf: Font = Gfx.heading()
+	var bf: Font = Gfx.bold()
+	for t in tags:
+		var st: Dictionary = t[1]
+		var at: Vector2 = t[2]
+		var d: float = t[0]
+		var lk := ST.locked(st, prog)
+		var foc: bool = not focus.is_empty() and focus["id"] == st["id"]
+		if foc and mode == "walk":
+			continue     # the prompt panel at the bottom already names the station you're at
+		var a := clampf(1.25 - d / 12.0, 0.55, 1.0)
+		if d < 0.9:
+			a *= clampf((d - 0.4) / 0.5, 0.0, 1.0)     # right in your face: get out of the way
+		if a <= 0.01:
+			continue
+		var name: String = st["name"]
+		var fs := 15
+		var w := Gfx.text_w(hf, name, fs) + 26.0
+		var sub := ""
+		if lk:
+			sub = ST.lock_text(st)
+			w = maxf(w, Gfx.text_w(bf, sub, 11) + 40.0)
+		var h := 28.0 + (18.0 if lk else 0.0)
+		var r := Rect2(at - Vector2(w / 2.0, h), Vector2(w, h))
+		var edge: Color = (Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
+		if room.hint_on and st["id"] == "contracts":
+			foc = true     # first visit: the contracts tag glows and a gold arrow bobs over it
+			a = 1.0
+			var bob := 6.0 * sin(Gfx.now() * 4.0)
+			var tip := Vector2(at.x, r.position.y - 8.0 + bob)
+			c.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-11, -14), tip + Vector2(11, -14)]), Color(Gfx.GOLD, 0.95))
+		Gfx.rrect(c, r, Color(0.035, 0.03, 0.04, 0.78 * a), 7.0, Color(edge, (0.85 if foc else 0.3) * a), 2 if foc else 1)
+		# a little stem down to the station
+		c.draw_line(Vector2(at.x, r.end.y), Vector2(at.x, r.end.y + 7.0), Color(edge, 0.5 * a), 2.0)
+		var nc: Color = Color(0.62, 0.62, 0.66, a) if lk else (Color(Gfx.GOLD, a) if foc else Color(1, 0.95, 0.86, a))
+		Gfx.text_c(c, hf, Vector2(at.x, r.position.y + 14.5), name, fs, nc)
+		if lk:
+			var tw := Gfx.text_w(bf, sub, 11)
+			var lx := at.x - tw / 2.0 - 8.0
+			var ly := r.position.y + 34.0
+			_padlock_icon(c, Vector2(lx, ly), Color(0.85, 0.7, 0.4, a))
+			Gfx.text_c(c, bf, Vector2(at.x + 6.0, ly), sub, 11, Color(0.86, 0.84, 0.8, 0.9 * a))
+
+
+func _padlock_icon(c: Control, at: Vector2, col: Color) -> void:
+	c.draw_rect(Rect2(at + Vector2(-4.5, -2.0), Vector2(9, 7)), col)
+	c.draw_arc(at + Vector2(0, -2.0), 3.0, PI, TAU, 10, col, 1.6)
+
+
 func _draw_view() -> void:
 	var c := _view
 	var sz := c.size
@@ -662,6 +749,7 @@ func _draw_view() -> void:
 	var chip := "CREW FUND  %s     RANK %d" % [Progression.money(prog.crew_fund), prog.rank()]
 	c.draw_string(Gfx.bold(), Vector2(sz.x - 32 - Gfx.text_w(Gfx.bold(), chip, 14), 40), chip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
 		Color(Gfx.GOLD, 0.9))
+	_draw_station_tags(c, sz, prog)
 	# crewmates' name tags
 	for s in peers:
 		var e: Dictionary = peers[s]
@@ -683,7 +771,7 @@ func _draw_view() -> void:
 	if not visited and not focus.has("id"):
 		var hp := _to_screen(room.hint_target)
 		var txt := "Start at the CONTRACTS board"
-		Gfx.pill(c, Vector2(sz.x / 2.0, 84), txt, 14, Color(0.03, 0.035, 0.05, 0.75), Gfx.TEXT, 10)
+		Gfx.pill(c, Vector2(sz.x / 2.0, sz.y - 112.0), txt, 14, Color(0.03, 0.035, 0.05, 0.75), Gfx.TEXT, 10)
 		var onscreen := hp.z > 0.0 and Rect2(Vector2(40, 40), sz - Vector2(80, 80)).has_point(Vector2(hp.x, hp.y))
 		if not onscreen:
 			var dir := (Vector2(hp.x, hp.y) - sz / 2.0) * (1.0 if hp.z > 0.0 else -1.0)

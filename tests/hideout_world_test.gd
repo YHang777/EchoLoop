@@ -77,9 +77,9 @@ func _stations() -> void:
 	# fresh profile: rank 1
 	for st in ST.LIST:
 		var lk := ST.locked(st, prog)
-		var want: bool = st["id"] in ["lab", "jobs", "fence"]
+		var want: bool = st["id"] == "lab"
 		_ok("fresh: %s %s" % [st["id"], "locked" if want else "lit"], lk == want)
-		_ok("fresh: %s lock shows in the world" % st["id"], (hw.room.stations[st["id"]]["lock"] as Node3D).visible == want)
+		_ok("fresh: %s agrees with the tab menu" % st["id"], lk == (int(st["tab"]) == HideoutUi_T_LAB() and prog.rank() < Progression.LAB_RANK))
 	var lab := ST.by_id("lab")
 	hw.pos = lab["use"]
 	_tick(1)
@@ -89,7 +89,7 @@ func _stations() -> void:
 	prog.rep = Progression.rep_for_rank(7)
 	hw.room.refresh(prog, game)
 	for st in ST.LIST:
-		_ok("late: %s lit" % st["id"], not ST.locked(st, prog) and not (hw.room.stations[st["id"]]["lock"] as Node3D).visible)
+		_ok("late: %s lit" % st["id"], not ST.locked(st, prog) and hw.room.stations[st["id"]]["lit"])
 		if int(st["tab"]) == ST.EXIT:
 			continue
 		hw.pos = st["use"]
@@ -125,6 +125,10 @@ func _stations() -> void:
 	_ok("the door starts the contract", hw.use_station(hw.focus))
 	_tick(2)
 	_ok("the heist loaded and the hideout left", not hw.active and game.state == game.State.BRIEFING, game.state_name())
+
+
+func HideoutUi_T_LAB() -> int:
+	return preload("res://scripts/hideout_ui.gd").T_LAB
 
 
 func HideoutUi_T_FENCE() -> int:

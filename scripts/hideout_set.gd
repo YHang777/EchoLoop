@@ -31,7 +31,8 @@ var _record: Node3D         # the spinning record
 var _t := 0.0
 var _font: Font
 var _font_b: Font
-var hint_target := Vector3(6.2, 2.72, 0.25)   # the first-visit arrow points here (contracts board)
+var hint_on := false
+var hint_target := Vector3(6.2, 2.26, 0.12)   # the first-visit arrow points here (the contracts tag)
 var _hint: Node3D
 
 
@@ -120,10 +121,10 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.02, 0.025, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.58, 0.5, 0.46)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color(0.66, 0.56, 0.48)
+	env.ambient_light_energy = 1.05
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.18
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_strength = 1.0
@@ -194,18 +195,21 @@ func _lights() -> void:
 		var o := OmniLight3D.new()
 		o.position = p
 		o.light_color = Color(1.0, 0.8, 0.6)
-		o.light_energy = 1.1
-		o.omni_range = 7.0
+		o.light_energy = 1.5
+		o.omni_range = 8.0
 		o.omni_attenuation = 1.2
 		o.light_volumetric_fog_energy = 0.0
 		add_child(o)
 	_omni(Vector3(1.2, 2.5, 4.6), Color(1.0, 0.78, 0.55), 1.0, 5.0)
+	# wall washes high up: the upper walls, trusses and corners never fall to black
+	for p in [Vector3(0.7, 3.1, 5.5), Vector3(8.0, 3.1, 0.7), Vector3(15.3, 3.1, 5.5), Vector3(8.0, 3.1, 10.3)]:
+		_omni(p, Color(1.0, 0.8, 0.6), 1.6, 7.5)
 	_omni(Vector3(13.5, 2.6, 6.8), Color(1.0, 0.78, 0.55), 0.9, 5.0)
 	# lounge: floor lamp + the string lights' glow
 	_omni(Vector3(0.75, 1.55, 10.55), WARM, 1.6, 4.5, true)
 	_omni(Vector3(2.6, 2.4, 9.0), Color(1.0, 0.7, 0.45), 0.8, 4.0)
 	# the neon over the boards
-	_omni(Vector3(8.0, 2.75, 0.5), Color(1.0, 0.45, 0.55), 0.9, 4.0)
+	_omni(Vector3(8.0, 3.05, 0.5), Color(1.0, 0.45, 0.55), 0.9, 4.0)
 	# the fence's back room: a dim red bulb
 	_omni(Vector3(14.0, 2.2, 10.2), Color(1.0, 0.3, 0.35), 1.2, 4.0)
 
@@ -435,20 +439,30 @@ func _dressing(m: PropMesh, d: PropMesh) -> void:
 	for k in 3:
 		d.cyl("glass", 0.06, 0.16, Vector3(3.6 + k * 0.16, 1.18, 0.3), 12)
 	_desk_lamp(m, Vector3(4.5, 1.1, 0.3), -0.6)
-	# --- paper rolls (north wall, by the window)
-	m.col = PAPER
+	# --- a pallet of paper reams (north wall, by the window), kraft-wrapped, one opened
+	m.col = Color(0.6, 0.46, 0.3)
 	for k in 3:
-		var p := Vector3(11.25, 0.17 + (0.3 if k == 2 else 0.0), 0.2 + (0.34 * k if k < 2 else 0.17))
-		m.cyl("matte", 0.17, 0.64, p, 20, Vector3(0, 0, PI / 2.0))
-		m.col = Color(0.55, 0.45, 0.32)
-		m.cyl("matte", 0.05, 0.65, p, 10, Vector3(0, 0, PI / 2.0))
-		m.col = PAPER
+		m.box("rough_wood", Vector3(0.62, 0.03, 0.08), Vector3(11.25, 0.015, 0.06 + k * 0.2))
+	m.box("rough_wood", Vector3(0.62, 0.03, 0.46), Vector3(11.25, 0.1, 0.26))
+	for k in 3:
+		m.box("rough_wood", Vector3(0.08, 0.06, 0.46), Vector3(11.0 + k * 0.25, 0.055, 0.26))
+	for layer in 4:
+		for c in 2:
+			var p := Vector3(11.1 + c * 0.3, 0.155 + layer * 0.075, 0.26)
+			var r := sin(layer * 2.3 + c) * 0.04
+			m.col = Color(0.72, 0.56, 0.36) if (layer + c) % 3 != 0 else PAPER
+			m.box("matte", Vector3(0.29, 0.07, 0.42), p, 0.004, Vector3(0, r, 0))
+			m.col = Color(0.85, 0.2, 0.15)
+			m.box("matte", Vector3(0.295, 0.072, 0.03), p, 0.0, Vector3(0, r, 0))
+	d.col = PAPER
+	for k in 6:
+		d.box("matte", Vector3(0.28, 0.004, 0.4), Vector3(11.25 + sin(k * 1.1) * 0.02, 0.457 + k * 0.005, 0.26), 0.0, Vector3(0, k * 0.05, 0))
 	# --- the neon "THE PRINT SHOP" backing board over the boards
 	m.col = Color(0.08, 0.07, 0.07)
-	m.box("paint", Vector3(3.9, 0.5, 0.05), Vector3(8.0, 2.8, 0.03), 0.01)
+	m.box("paint", Vector3(3.9, 0.5, 0.05), Vector3(8.0, 3.1, 0.03), 0.01)
 	m.col = Color.WHITE
-	m.pipe("glow:ff6a8a:5.0", [Vector3(6.15, 2.6, 0.07), Vector3(9.85, 2.6, 0.07), Vector3(9.85, 3.0, 0.07), Vector3(6.15, 3.0, 0.07),
-		Vector3(6.15, 2.6, 0.07)], 0.012, 6)
+	m.pipe("glow:ff6a8a:4.0", [Vector3(6.15, 2.9, 0.07), Vector3(9.85, 2.9, 0.07), Vector3(9.85, 3.3, 0.07), Vector3(6.15, 3.3, 0.07),
+		Vector3(6.15, 2.9, 0.07)], 0.012, 6)
 	# --- lounge (SW): rug, sofa, coffee table, record sideboard, floor lamp, plants, string lights
 	d.col = Color(0.42, 0.13, 0.12)
 	d.box("fabric", Vector3(3.2, 0.02, 2.3), Vector3(2.6, 0.01, 9.0))
@@ -660,8 +674,6 @@ func _station_meshes(m: PropMesh, d: PropMesh) -> void:
 	m.col = Color.WHITE
 	m.box("glow:5ab0ff:1.6", Vector3(0.34, 0.002, 0.23), Vector3(0.75, 0.775, 0.25), 0.0, Vector3(0, -0.25, 0))
 	_mug(m, Vector3(1.05, 0.755, -0.3), Color(0.8, 0.25, 0.2))
-	m.col = Color(0.08, 0.075, 0.07)
-	m.box("gloss", Vector3(0.95, 0.2, 0.025), Vector3(0, 0.86, 0.68), 0.006)
 	m.col = Color(0.9, 0.15, 0.12)
 	for k in 4:
 		m.sphere("gloss", 0.016, Vector3(-0.6 + k * 0.33, 0.77, -0.2 + sin(k * 2.0) * 0.2), 8, 5)
@@ -756,8 +768,6 @@ func _station_meshes(m: PropMesh, d: PropMesh) -> void:
 	m.push_at(Vector3(5.0, 0, R.z), Vector3(0, PI, 0))
 	m.col = BRASS
 	m.box("gold", Vector3(0.78, 1.9, 0.06), Vector3(0, 1.05, 0.04), 0.02)
-	m.col = Color(0.9, 0.92, 0.95)
-	m.panel("metal", 0.68, 1.8, Vector3(0, 1.05, 0.075))
 	m.pop()
 	m.col = BRASS
 	m.tube("gold", Vector3(5.55, 1.55, 10.62), Vector3(6.95, 1.55, 10.62), 0.016, 8)
@@ -839,31 +849,22 @@ func _corkboard(m: PropMesh, p: Vector3, yaw: float, sz: Vector2) -> void:
 # ---------------------------------------------------------------- station nodes (labels, lights, rings)
 
 func _station_nodes() -> void:
-	# the neon sign
-	var neon := _label("THE PRINT SHOP", Vector3(8.0, 2.8, 0.07), 0.0, 96, Color(3.2, 1.2, 1.5), Gfx.display(), 0.0034)
-	neon.name = "Neon"
+	# neon signs: emissive text (rendered once into a texture), so the letters themselves glow
+	_neon_text("THE PRINT SHOP", Vector3(8.0, 3.1, 0.075), 0.0, 0.36, Color(1.0, 0.42, 0.55), 3.2)
+	_neon_text("WE BUY", Vector3(13.4, 2.47, 10.04), PI, 0.34, Color(1.0, 0.3, 0.6), 3.2)
 	for st in ST.LIST:
 		var id: String = st["id"]
 		var look: Vector3 = st["look"]
 		var use: Vector2 = st["use"]
-		var to := Vector2(look.x, look.z) - use
-		var yaw := atan2(-to.x, -to.y)       # the label (+Z) faces the use point
-		var lp := _label_pos(id, look)
-		var lab := _label(st["name"], lp, yaw, 56, Color(1, 0.95, 0.85))
-		lab.outline_size = 10
-		lab.outline_modulate = Color(0, 0, 0, 0.55)
-		var sub := _label("", lp - Vector3(0, 0.16, 0), yaw, 30, Color(1, 1, 1, 0.75), _font_b)
-		sub.outline_size = 6
-		sub.outline_modulate = Color(0, 0, 0, 0.55)
 		var light := OmniLight3D.new()
 		light.shadow_enabled = false
 		light.position = _light_pos(id, look)
 		light.light_color = _station_col(id)
-		light.omni_range = 2.6
-		light.omni_attenuation = 1.6
+		light.omni_range = 2.8
+		light.omni_attenuation = 1.5
 		light.light_volumetric_fog_energy = 0.2
 		add_child(light)
-		# a floor ring at the use point that fades up when you are close
+		# a floor ring at the use point: only the nearest station's shows (set_ring)
 		var ring := MeshInstance3D.new()
 		var tm := TorusMesh.new()
 		tm.inner_radius = 0.42
@@ -879,13 +880,10 @@ func _station_nodes() -> void:
 		rm.albedo_color = Color(Gfx.GOLD, 0.0)
 		ring.material_override = rm
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.visible = false
 		add_child(ring)
-		var lock := _padlock()
-		lock.position = lp + Vector3(0, 0.22, 0)
-		lock.rotation.y = yaw
-		add_child(lock)
-		stations[id] = {"light": light, "base": _station_energy(id), "label": lab, "sub": sub, "lock": lock, "ring": ring,
-			"ring_mat": rm, "lit": true, "focus": -1.0}
+		stations[id] = {"light": light, "base": _station_energy(id), "ring": ring, "ring_mat": rm, "ring_a": 0.0,
+			"tag": tag_pos(id, look), "lit": true, "focus": -1.0}
 	# the lab's echo, floating in its tank
 	_holo = Cute.thief(Gfx.GHOST_TINT, true)
 	_holo["seed"] = 0.7
@@ -907,20 +905,201 @@ func _station_nodes() -> void:
 	rec.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_record.add_child(rec)
 	add_child(_record)
-	_label("WE BUY", Vector3(13.4, 2.45, 10.05), 0.0, 72, Color(3.0, 0.6, 0.9), Gfx.display(), 0.0034)
+	_make_mirror()
 
 
-func _label_pos(id: String, look: Vector3) -> Vector3:
+## The wardrobe mirror: a real planar reflection. A small second camera, mirrored through
+## the glass, renders the room into a texture (with your egg in it) - only while you are
+## near the wardrobe and in front of the glass; otherwise it keeps its last frame.
+const MIRROR_C := Vector3(5.0, 1.05, 10.924)      # glass centre (south wall, facing -Z)
+const MIRROR_SIZE := Vector2(0.68, 1.8)
+var _mirror_vp: SubViewport
+var _mirror_cam: Camera3D
+var mirror_live := false
+
+
+func _make_mirror() -> void:
+	_mirror_vp = SubViewport.new()
+	_mirror_vp.name = "MirrorView"
+	_mirror_vp.size = Vector2i(216, 572)
+	_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_mirror_vp.positional_shadow_atlas_size = 0
+	_mirror_cam = Camera3D.new()
+	_mirror_cam.projection = Camera3D.PROJECTION_FRUSTUM
+	_mirror_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	_mirror_cam.size = MIRROR_SIZE.y
+	_mirror_cam.far = 14.0
+	_mirror_vp.add_child(_mirror_cam)
+	add_child(_mirror_vp)
+	_mirror_cam.current = true
+	# warm-up frame: a view that catches your egg at the spawn point, so the mirror's own
+	# pipelines (no MSAA, stripped env) compile now behind the entry curtain rather than on
+	# your first walk past; the next frame replaces it with the resting (empty) view
+	_place_mirror_cam(Vector3(2.3, 1.0, 9.0))
+	_mirror_env()
+	if is_inside_tree():
+		_mirror_vp.msaa_3d = get_viewport().msaa_3d
+	_mirror_warm = 3
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = MIRROR_SIZE
+	q.mesh = qm
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.albedo_texture = _mirror_vp.get_texture()
+	mm.albedo_color = Color(0.9, 0.93, 0.97)
+	mm.uv1_scale = Vector3(-1, 1, 1)      # a mirror image: flip left-right
+	mm.uv1_offset = Vector3(1, 0, 0)
+	q.material_override = mm
+	q.position = MIRROR_C
+	q.rotation.y = PI
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(q)
+	# a faint glossy sheen over the glass, so it reads as glass even at a glance
+	var sheen := MeshInstance3D.new()
+	sheen.mesh = qm
+	var sm := StandardMaterial3D.new()
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(1, 1, 1, 0.05)
+	sm.roughness = 0.05
+	sm.metallic_specular = 1.0
+	sheen.material_override = sm
+	sheen.position = MIRROR_C - Vector3(0, 0, 0.002)
+	sheen.rotation.y = PI
+	sheen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sheen)
+
+
+func _place_mirror_cam(eye: Vector3) -> void:
+	var r := Vector3(eye.x, eye.y, 2.0 * MIRROR_C.z - eye.z)     # the eye reflected through the glass
+	var d := maxf(r.z - MIRROR_C.z, 0.05)
+	_mirror_cam.global_transform = Transform3D(Basis(), r)       # looks down -Z, into the room
+	_mirror_cam.near = d
+	_mirror_cam.frustum_offset = Vector2(MIRROR_C.x - r.x, MIRROR_C.y - r.y)
+
+
+## Per frame from HideoutWorld: renders the mirror only when it can be seen up close.
+func update_mirror(eye: Vector3, fwd: Vector3, delta: float) -> void:
+	if _mirror_vp == null:
+		return
+	if _mirror_warm > 0:
+		_mirror_warm -= 1
+		if _mirror_warm == 0:
+			_rest_frame()
+		return
+	var to := MIRROR_C - eye
+	var live := eye.z < MIRROR_C.z - 0.05 and to.length() < 3.4 and fwd.dot(to.normalized()) > 0.2
+	if not live and mirror_live:
+		# stepping away: one last frame of the empty room from a resting viewpoint, so no
+		# frozen egg is left behind in the glass (from afar a still reflection reads fine)
+		_rest_frame()
+	if live:
+		_mirror_cam.cull_mask = 0xFFFFF
+		_mirror_t -= delta
+		if _mirror_t <= 0.0:
+			_mirror_t = 1.0 / 24.0
+			_place_mirror_cam(eye)
+			_mirror_env()
+			# keep it cheap whatever the global settings applied (no TAA ghosting, no shadow atlas)
+			if _mirror_vp.use_taa:
+				_mirror_vp.use_taa = false
+			if _mirror_vp.positional_shadow_atlas_size != 0:
+				_mirror_vp.positional_shadow_atlas_size = 0
+			# same MSAA as the room view: same framebuffer format, so the room's compiled
+			# pipelines are reused (a different format meant a compile hitch per material)
+			if _mirror_vp.msaa_3d != get_viewport().msaa_3d:
+				_mirror_vp.msaa_3d = get_viewport().msaa_3d
+			if _mirror_vp.scaling_3d_scale != 1.0:
+				_mirror_vp.scaling_3d_scale = 1.0
+			if _mirror_vp.scaling_3d_mode != Viewport.SCALING_3D_MODE_BILINEAR:
+				_mirror_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			if _mirror_vp.screen_space_aa != Viewport.SCREEN_SPACE_AA_DISABLED:
+				_mirror_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+			_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	mirror_live = live
+
+
+var _mirror_t := 0.0
+var _mirror_warm := 0
+
+
+func _rest_frame() -> void:
+	_place_mirror_cam(Vector3(5.0, 1.2, 7.0))
+	_mirror_cam.cull_mask = 0xFFFFF & ~2
+	_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+var _mirror_env_src: Environment
+
+
+## The mirror's own copy of the room's environment, without the costly screen-space passes
+## (SSAO / SSIL / SSR / volumetric fog / glow): a small reflection doesn't need them.
+func _mirror_env() -> void:
+	var src: Environment = env_node.environment if env_node != null else null
+	if src == null or src == _mirror_env_src:
+		return
+	_mirror_env_src = src
+	var e: Environment = src.duplicate()
+	e.ssao_enabled = false
+	e.ssil_enabled = false
+	e.ssr_enabled = false
+	e.sdfgi_enabled = false
+	e.volumetric_fog_enabled = false
+	e.glow_enabled = false
+	_mirror_cam.environment = e
+
+
+## Neon text: the string drawn once into a transparent texture (UI display font), shown on
+## a quad whose emission is that texture, so the letters bloom like a real tube sign.
+func _neon_text(text: String, c: Vector3, yaw: float, h: float, col: Color, energy: float) -> void:
+	var f: Font = Gfx.display()
+	var fs := 140
+	var w := int(f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) + 40
+	var sv := SubViewport.new()
+	sv.transparent_bg = true
+	sv.disable_3d = true
+	sv.size = Vector2i(w, 150)
+	sv.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var lb := Label.new()
+	lb.text = text
+	lb.add_theme_font_override("font", f)
+	lb.add_theme_font_size_override("font_size", fs)
+	lb.add_theme_color_override("font_color", Color.WHITE)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lb.size = Vector2(sv.size)
+	sv.add_child(lb)
+	add_child(sv)
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(h * float(w) / 150.0, h)
+	q.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = sv.get_texture()
+	m.albedo_color = col.darkened(0.6)
+	m.roughness = 0.4
+	m.emission_enabled = true
+	m.emission_texture = sv.get_texture()
+	m.emission = col
+	m.emission_energy_multiplier = energy
+	q.material_override = m
+	q.position = c
+	q.rotation.y = yaw
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(q)
+
+
+## Where a station's name tag floats: above the object, a little out into the room.
+func tag_pos(id: String, look: Vector3) -> Vector3:
 	match id:
-		"contracts", "jobs": return Vector3(look.x, 2.3, 0.08)
-		"intel": return Vector3(8.0, 0.88, 5.5)
-		"armory": return Vector3(0.08, 2.48, 3.0)
-		"workshop": return Vector3(0.08, 2.2, 6.3)
-		"lab": return Vector3(13.6, 2.4, 2.55)
-		"crew": return Vector3(R.x - 0.08, 2.32, 5.6)
-		"wardrobe": return Vector3(6.25, 2.14, R.z - 0.1)
-		"fence": return Vector3(13.4, 1.62, 8.85)
-		"exit": return Vector3(8.0, 2.95, R.z - 0.08)
+		"contracts", "jobs": return Vector3(look.x, 2.26, 0.12)
+		"intel": return Vector3(8.0, 1.18, 4.8)
+		"armory": return Vector3(0.35, 2.55, 3.0)
+		"workshop": return Vector3(0.4, 2.25, 6.3)
+		"lab": return Vector3(14.5, 2.75, 1.7)
+		"crew": return Vector3(R.x - 0.35, 2.4, 5.6)
+		"wardrobe": return Vector3(6.0, 2.3, R.z - 0.35)
+		"fence": return Vector3(13.4, 1.85, 9.25)
+		"exit": return Vector3(8.0, 3.0, R.z - 0.3)
 	return look + Vector3(0, 1.0, 0)
 
 
@@ -952,23 +1131,7 @@ func _station_energy(id: String) -> float:
 		"lab": return 1.8
 		"intel": return 0.5
 		"exit": return 0.9
-	return 1.1
-
-
-func _padlock() -> Node3D:
-	var pm := PropMesh.new()
-	pm.col = Color(0.8, 0.62, 0.3)
-	pm.box("gold", Vector3(0.11, 0.09, 0.04), Vector3(0, 0, 0), 0.012)
-	pm.col = Color(0.7, 0.72, 0.75)
-	pm.torus("metal", 0.035, 0.009, Vector3(0, 0.05, 0), 16, 6, Vector3(PI / 2.0, 0, 0))
-	pm.col = Color(0.1, 0.08, 0.05)
-	pm.cyl("matte", 0.01, 0.01, Vector3(0, 0.0, 0.021), 8, Vector3(PI / 2.0, 0, 0))
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm.commit()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var n := Node3D.new()
-	n.add_child(mi)
-	return n
+	return 1.2
 
 
 func _make_hint() -> Node3D:
@@ -987,37 +1150,35 @@ func _make_hint() -> Node3D:
 
 # ---------------------------------------------------------------- live state
 
-## Lit / locked per station (fresh profiles: locked stations are dim with a lock and a rank tag).
+## Lit / locked per station: locked exactly when the tab menu locks that tab (HideoutStations).
 func set_locks(prog) -> void:
 	for st in ST.LIST:
-		var s: Dictionary = stations[st["id"]]
-		var lk := ST.locked(st, prog)
-		s["lit"] = not lk
-		(s["lock"] as Node3D).visible = lk
-		(s["sub"] as Label3D).text = ST.lock_text(st).to_upper() if lk else ""
-		(s["label"] as Label3D).modulate = Color(0.55, 0.55, 0.58, 0.8) if lk else Color(1, 0.95, 0.85)
+		stations[st["id"]]["lit"] = not ST.locked(st, prog)
 	_holo["root"].visible = not ST.locked(ST.by_id("lab"), prog)
 
 
-## k: 0 .. 1 how focused each station is (you are standing at it).
+## k: 0 .. 1 how focused each station is (you are standing at it): its practical light.
 func set_focus(id: String, k: float) -> void:
 	var s: Dictionary = stations.get(id, {})
 	if s.is_empty() or (absf(float(s["focus"]) - k) < 0.0005 and s.get("lit_seen", null) == s["lit"]):
-		return     # unchanged: no light / Label3D updates (a Label3D rebuilds its mesh on every change)
+		return     # unchanged: no light updates
 	s["lit_seen"] = s["lit"]
 	s["focus"] = k
-	var lit: bool = s["lit"]
-	(s["light"] as OmniLight3D).light_energy = float(s["base"]) * ((1.0 if lit else 0.12) + k * 0.9)
-	(s["ring_mat"] as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if lit else Color(0.6, 0.6, 0.65), 0.07 + k * 0.7)
-	var lab: Label3D = s["label"]
-	if lit:
-		lab.modulate = Color(1, 0.95, 0.85).lerp(Color(1.6, 1.15, 0.5), k)
-	lab.scale = Vector3.ONE * (1.0 + 0.08 * k)
+	(s["light"] as OmniLight3D).light_energy = float(s["base"]) * ((1.0 if s["lit"] else 0.12) + k * 0.9)
+
+
+## The floor ring under a station (only the nearest one is ever shown).
+func set_ring(id: String, a: float) -> void:
+	var s: Dictionary = stations.get(id, {})
+	if s.is_empty() or absf(float(s["ring_a"]) - a) < 0.002:
+		return
+	s["ring_a"] = a
+	(s["ring"] as MeshInstance3D).visible = a > 0.005
+	(s["ring_mat"] as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if s["lit"] else Color(0.6, 0.6, 0.65), a)
 
 
 func show_hint(on: bool) -> void:
-	if _hint != null:
-		_hint.visible = on
+	hint_on = on     # drawn by HideoutWorld on the contracts tag (a 3D arrow fought with the tag)
 
 
 func animate(delta: float) -> void:

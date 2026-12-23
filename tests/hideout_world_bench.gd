@@ -47,11 +47,34 @@ func _bench() -> void:
 		var dt := (Time.get_ticks_usec() - a) / 1e6
 		t += dt
 		times.append(dt)
+		if dt > 0.0095 and OS.get_environment("BENCH_SPIKES") != "":
+			print("  spike %.1f ms at t=%.2f pos=%s mirror_live=%s" % [dt * 1000.0, t, hw.pos, hw.room.mirror_live])
 		# walk a loop past every station, looking around
 		var ang := t / T * TAU
 		hw.pos = HideoutStations.collide(Vector2(8.0 + cos(ang) * 5.2, 5.4 + sin(ang) * 3.6))
 		hw.yaw = -ang + PI * 0.5
 		hw.vel = Vector2(1, 0)
+	print("preset %d  walk loop  %s" % [preset, _stats(times)])
+	# standing at the wardrobe, facing the live mirror
+	hw.pos = HideoutStations.by_id("wardrobe")["use"]
+	hw.yaw = PI
+	hw.vel = Vector2.ZERO
+	hw.third_person = false
+	for i in 30:
+		await process_frame
+	times = []
+	t = 0.0
+	while t < 4.0:
+		var a := Time.get_ticks_usec()
+		await process_frame
+		var dt := (Time.get_ticks_usec() - a) / 1e6
+		t += dt
+		times.append(dt)
+	print("preset %d  at mirror  %s  (live %s)" % [preset, _stats(times), hw.room.mirror_live])
+	quit()
+
+
+func _stats(times: Array) -> String:
 	times.sort()
 	var n := times.size()
 	var avg := 0.0
@@ -63,5 +86,4 @@ func _bench() -> void:
 	for x in worst:
 		w += x
 	w /= maxf(worst.size(), 1)
-	print("preset %d  frames %d  avg %.1f fps  1%% low %.1f fps  max %.1f ms" % [preset, n, 1.0 / avg, 1.0 / w, times[n - 1] * 1000.0])
-	quit()
+	return "frames %d  avg %.1f fps  1%% low %.1f fps  max %.1f ms" % [n, 1.0 / avg, 1.0 / w, times[n - 1] * 1000.0]
