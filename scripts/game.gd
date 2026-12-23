@@ -75,6 +75,7 @@ var auto_net := ""             # command line: "host" / "join" (several copies o
 var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
 var lobby_mode := 0             # host: the game mode picked in the lobby (W / S): Modes.STANDARD..SPREE
+var _web_locked := false       # web: the browser granted pointer lock (scripts/demo_mode.gd, docs/WEB_DEMO.md)
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 quit
 const TITLE_ITEMS := 7
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
@@ -141,7 +142,7 @@ func _ready() -> void:
 		if icon != null:
 			DisplayServer.set_icon(icon.get_image())
 	# crash-safe launch: after a crash, restart once in safe mode (Compatibility, low)
-	if not test_mode and not bot_driven and DisplayServer.get_name() != "headless" \
+	if not test_mode and not bot_driven and DisplayServer.get_name() != "headless" and not OS.has_feature("web") \
 			and not ("--no-save" in OS.get_cmdline_user_args() or "--no-safe-mode" in OS.get_cmdline_user_args()):
 		if Gfx.boot(get_tree()):
 			set_process(false)
@@ -216,6 +217,8 @@ func _ready() -> void:
 	online.game = self
 	add_child(online)
 	load_level(0)
+	if DemoMode.active():
+		add_child(load("res://scripts/demo_end.gd").new())     # the browser demo's end screen + CTA
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
 		add_child(curtain)
@@ -301,7 +304,7 @@ func _make_view(i: int) -> PlayerView:
 	v.vp.msaa_3d = Viewport.MSAA_4X
 	v.vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	v.vp.use_occlusion_culling = true      # walls hide what is behind them (Heist3D._build_occluder)
+	v.vp.use_occlusion_culling = not OS.has_feature("web")     # walls hide what is behind them (Heist3D._build_occluder)
 	add_child(v.vp)
 	v.cam = Camera3D.new()
 	v.cam.fov = fov
@@ -1562,16 +1565,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k in [KEY_D, KEY_RIGHT]:
 				hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
 			elif k in [KEY_W, KEY_UP]:
-				menu_sel = posmod(menu_sel - 1, TITLE_ITEMS)
+				menu_sel = DemoMode.title_step(menu_sel, -1, TITLE_ITEMS)    # (online / quit rows hidden in the web demo)
 			elif k in [KEY_S, KEY_DOWN]:
-				menu_sel = posmod(menu_sel + 1, TITLE_ITEMS)
+				menu_sel = DemoMode.title_step(menu_sel, 1, TITLE_ITEMS)
 			elif k == KEY_ESCAPE:
 				_ask_quit()
 			elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 				title_msg = ""
+				if DemoMode.title_hidden(menu_sel):
+					return
 				match menu_sel:
 					0:
 						var job := choice_job(hud.title_sel)
+						if LevelGen.is_dealt(job) and not DemoMode.tier_ok(LevelGen.tier_of(job)):
+							title_msg = DemoMode.LOCKED_MSG
+							return
 						if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
 							title_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 							return
@@ -1610,7 +1618,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 					var job := choice_job(hud.title_sel)
 					if lobby_mode == Modes.STANDARD and LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
-						lobby_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
+						lobby_msg = DemoMode.LOCKED_MSG if DemoMode.active() else "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 					elif lobby_mode != Modes.STANDARD:
 						var why := modes.start(lobby_mode)     # daily / weekly / spree, chosen with W / S
 						if why != "":
@@ -1916,6 +1924,15 @@ func _process(delta: float) -> void:
 	var playing := state == State.PLAYING
 	var menu_up := pause_open or settings_open or not confirm.is_empty()
 	var want_mouse := Input.MOUSE_MODE_CAPTURED if playing and not menu_up else Input.MOUSE_MODE_VISIBLE
+	if OS.has_feature("web") and want_mouse == Input.MOUSE_MODE_CAPTURED and Input.mouse_mode != want_mouse:
+		# a browser only grants pointer lock on a click (game input: a click recaptures it); when
+		# Esc gives the pointer back to the page mid-heist, pause instead of asking again
+		if _web_locked and not bot_driven:
+			open_pause()
+		_web_locked = false
+		want_mouse = Input.mouse_mode
+	elif OS.has_feature("web"):
+		_web_locked = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if Input.mouse_mode != want_mouse and DisplayServer.window_is_focused() and not bot_driven:
 		Input.mouse_mode = want_mouse
 	_turn_input(delta)

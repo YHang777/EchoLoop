@@ -1,0 +1,167 @@
+# Web demo (free browser demo)
+
+A free "try before you buy" build that runs in a desktop browser: the four training heists
+plus Casing jobs, solo only, with a "Get the full game" call to action. Nothing here is
+published automatically: hosting it (itch.io, GitHub Pages) needs the owner's go-ahead.
+
+## Fill in before publishing: STORE_URL
+
+The store page every "Get the full game" button opens. It is a placeholder now
+(`https://store.steampowered.com/app/0000000/Echo_Loop/`). Change it in **both** places:
+
+| Where | What |
+|---|---|
+| `scripts/demo_mode.gd` | `const STORE_URL := "..."` (the in-game buttons; fallback) |
+| `packaging/web/shell.html` | `window.STORE_URL = "...";` near the top (the page's links; the game reads this one first on the web) |
+
+`tests/demo_test.gd` fails if the two differ.
+
+## Build
+
+```
+godot_console --headless --path . --import
+powershell -File tools/eos_guard.ps1
+godot_console --headless --path . --export-release "Web Demo" build/web_demo/index.html
+powershell -File tools/eos_guard.ps1      # the export re-lists the EOS extension; put the guard back
+```
+
+The "Web Demo" preset (`export_presets.cfg`, preset.1):
+
+- feature tags `demo` and `web` (the game checks `OS.has_feature("demo")`, via `DemoMode.active()`);
+- **no-threads** template (`variant/thread_support=false`): no SharedArrayBuffer, so no COOP/COEP
+  headers and it works on any static host, itch.io included. The game doesn't need threads in
+  the demo: Casing jobs are pre-proven (below), and the background pre-deal is off on the web;
+- Compatibility renderer: `rendering/renderer/rendering_method.web="gl_compatibility"` in
+  `project.godot` (desktop keeps Forward+; only the `.web` override is added). Occlusion
+  culling is off for the web (`use_occlusion_culling.web=false`, the web build doesn't have it);
+- the custom HTML shell `packaging/web/shell.html`, canvas resize policy None (the page sizes
+  the canvas: it fills the space above the bar, sharp on HiDPI);
+- export plugin `addons/echo_web_export` (editor only, `demo` exports only): every mipmapped
+  3D texture over 512 px ships at 512 px, still S3TC / RGTC compressed (a
+  PortableCompressedTexture2D behind the same `res://` path); music and ambience loops are
+  re-encoded at Vorbis q2 (~96 kbps, from ~166) if `ffmpeg` is on the PATH (without it they
+  ship at full quality). UI textures and SFX are untouched. Cache: `.godot/web_demo_cache`.
+  The desktop export is not affected.
+
+Try the demo gating on desktop without a web build: `godot --path . -- --demo --no-save`.
+
+### Sizes (4.8 stable, no-threads release template)
+
+| File | Raw | gzip -9 |
+|---|---|---|
+| `index.pck` | 46.6 MB | 34.8 MB |
+| `index.wasm` | 30.5 MB | 9.1 MB |
+| `index.js` + worklets + html + icons | 0.5 MB | 0.1 MB |
+| **Total** | **77.6 MB** | **~44 MB** |
+
+Textures went from 82.4 MB to 20.6 MB (94 downsized) and the music / ambience loops from
+25.1 MB to 13.3 MB (47 re-encoded). The raw total is over 60 MB; the transfer is about 44 MB
+where the host compresses (GitHub Pages compresses the `.wasm`, itch.io serves files as
+uploaded). Next steps if it needs to be smaller: textures to 256 px for small props, SFX at
+q3, or a custom web template built without unused engine modules (the stock `.wasm` is
+30 MB raw / 9 MB gzip).
+
+### What's excluded from the web pack
+
+- the EOS addon (`addons/epic-online-services-godot/*`) and `scripts/eos_transport.gd`: no
+  EOS, no room codes, no ENet (the web has no UDP; the online menu items are hidden anyway);
+- `addons/echo_web_export/*`, tests, docs, tools, packaging, build output, `icon.ico`;
+- debug symbols: the release template carries none.
+- Pro / Mastermind / Legend content is not cut from the pack: the dealt heists share their
+  devices, props and music with Casing (the tiers are data in `levelgen.gd`), so there is no
+  cleanly separable set of files. They are locked in the menus instead.
+
+## Demo gating (`scripts/demo_mode.gd`, `scripts/demo_end.gd`)
+
+- Title: a "FREE DEMO" badge by the wordmark, a "Get the full game" chip bottom right; PLAY
+  ONLINE / DIRECT IP are hidden (and QUIT on the web: a tab can't quit).
+- Content: the training heists and Casing. Pro / Mastermind / Legend show a locked card
+  ("Full game", "Get the full game"); choosing one says so (Job Board: Enter opens the store
+  page). The Daily Job, Weekly Heist and Crime Spree say they're in the full game.
+- Casing jobs come from `DemoMode.PINNED`: eight solo Casing jobs proven offline by
+  `tools/demo_seeds.gd`, so the browser never runs the solver bot (the no-threads build would
+  run it on the main thread). After a level-generator change, `tests/demo_test.gd` fails if a
+  pinned job no longer proves to the same seed: re-run
+  `godot --headless --path . -s res://tools/demo_seeds.gd -- --no-save` and paste the array.
+- Demo end: after the four training heists and `CASING_JOBS` (3) Casing wins, once the
+  receipt is closed, the end screen lists what the full game adds, with the store button
+  (Enter) and "Keep playing Casing" (Esc). Shown once (`demo_end_seen` in the save). The page's
+  `?demo_end` URL previews it without marking it seen.
+- Saving: `user://` is IndexedDB in the browser (`/userfs`); the same atomic save path as on
+  desktop (temp file + rename + backup) works there. Progress survives a reload; clearing the
+  site data resets it. The crash-safe launch check (`Gfx.boot`) is skipped on the web (a closed
+  tab never exits cleanly, it would wrongly drop to safe mode).
+- Settings: hidden on the web: display mode, monitor, resolution, VSync, upscaler, output
+  device, UPnP; under Compatibility also SSAO, volumetric fog, SSR and GI (Forward+ only).
+  Audio, controls, the quality preset, shadows, glow, FOV and accessibility stay.
+- None of this touches the simulation (`tests/sim_hash_test.gd`).
+
+## Browser behaviour
+
+- Audio needs a user gesture: the page downloads everything first, then shows **Click to
+  start** (egg icon, splash colour, branded loading bar); the click starts the engine and the
+  music.
+- Mouse look uses pointer lock: click the game to capture the mouse. Esc gives the pointer back
+  to the page; mid-heist that pauses the game (the browser only grants the lock on a click).
+- Gamepads work (the browser's Gamepad API; press a button once so the browser exposes it).
+- Fullscreen: the **Fullscreen** button in the bar (or F11). The canvas follows window resizes.
+- Unsupported: without WebGL 2 the page says so and links the store page. Phones / tablets get
+  a "made for a desktop browser" message with a "Try anyway" button.
+
+## Test locally
+
+```
+python tools/web/serve.py                    # http://127.0.0.1:8060/ (build/web_demo)
+node tools/web/browser_check.mjs build/web_shots main     # headless Chrome / Edge: screenshots + console
+node tools/web/browser_check.mjs build/web_shots end      # the demo-end screen (?demo_end)
+godot --headless --path . -s res://tests/demo_test.gd -- --no-save
+```
+
+`browser_check.mjs` uses only Node's built-in fetch / WebSocket and the DevTools protocol
+(software WebGL via SwiftShader, so it's slow: tens of seconds to boot). `serve.py --coi` adds
+COOP/COEP headers, only needed if a threaded export is ever tried.
+
+## Hosting (needs the owner's approval; nothing is uploaded by the build)
+
+### itch.io
+
+1. Zip the *contents* of `build/web_demo/` (index.html at the zip root).
+2. New project, Kind of project: **HTML**; upload the zip, tick "This file will be played in
+   the browser".
+3. Embed options: viewport 1280 x 760 (the game is 16:9 plus a 44 px bar) or "Click to launch
+   in fullscreen"; tick **Fullscreen button**. Leave **SharedArrayBuffer support** off: the demo
+   uses the no-threads template and doesn't need it.
+4. Set the store link (STORE_URL above) before zipping.
+
+### GitHub Pages
+
+1. Put the contents of `build/web_demo/` on the Pages branch / folder (e.g. a `gh-pages`
+   branch, or `docs/` on main in a separate repo). Files over 100 MB are refused by GitHub;
+   `index.pck` is 47 MB, fine.
+2. No headers are needed for the no-threads build. (A threaded build would need COOP/COEP,
+   which Pages can't set; the usual workaround is the MIT-licensed `coi-serviceworker` script
+   (github.com/gzuidhof/coi-serviceworker). It is **not** included; only add it with its
+   licence noted in docs/ASSETS.md, and only if threads are ever turned on.)
+
+## Known limitations
+
+- First load is ~44 MB compressed (~78 MB raw); later loads come from the browser cache.
+- Software-rendered or old GPUs will be slow; the quality preset in Settings helps.
+- Solo only: no online co-op in the browser (no EOS, no UDP).
+- Compatibility renderer: no SSAO, volumetric fog, SSR or SDFGI; the heists keep their lights,
+  shadows, glow and materials (see screenshots in build/web_shots after a local run).
+- Safari: WebGL 2 works on recent versions but it isn't tested; mobile isn't supported.
+- Saves are per browser and per site (IndexedDB); private windows lose them on close.
+- Console on a clean run: the engine banner, one engine warning "Occlusion culling is disabled
+  at build-time" (harmless: the web template has no occlusion culling) and one
+  `blob:` ERR_FILE_NOT_FOUND from the engine's loader (harmless). No script or shader errors.
+- Under software WebGL (headless SwiftShader, ~1-2 fps) the title's entrance animation
+  restarts every frame (hud.gd resets it after 0.5 s without a frame), so the menu list stays
+  faded out in automated screenshots. At normal frame rates it plays once as on desktop.
+
+## Verified in a browser (headless Chrome 4.8 build, SwiftShader WebGL 2)
+
+`node tools/web/browser_check.mjs` screenshots in `build/web_shots/`: the click-to-start
+splash, the intro film, the title with the locked "Full game" cards and the store chip, the
+first training heist's briefing and first-person play, and the demo-end screen. A second run
+with the same browser profile skipped the intro (the save in IndexedDB survived the reload).

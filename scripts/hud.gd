@@ -1418,7 +1418,7 @@ func _draw_won(t: float) -> void:
 func _choice_text(job: int) -> String:
 	if LevelGen.is_dealt(job):
 		var T: Dictionary = LevelGen.tier_info(LevelGen.tier_of(job))
-		var lock := "" if game.prog.tier_unlocked(LevelGen.tier_of(job)) else "  ·  CREW RANK %d" % T["rank"]
+		var lock := "" if game.prog.tier_unlocked(LevelGen.tier_of(job)) else ("  ·  FULL GAME" if DemoMode.active() else "  ·  CREW RANK %d" % T["rank"])
 		return "%s  ·  %s%s" % [T["name"], T["tag"].to_upper(), lock]
 	return "TRAINING  ·  %s" % String(game.levels[job]["name"]).to_upper()
 
@@ -1447,7 +1447,7 @@ func _job_card(r: Rect2, job: int, sel: bool) -> void:
 	Ui.display(ci, Vector2(x, r.position.y + 54), title, fs, Color(Gfx.TEXT, 0.55 if locked else 0.78 + 0.22 * k))
 	if locked:
 		Ui.lock(ci, Vector2(x + 5, r.position.y + 76), 7, Color(Gfx.TEXT_DIM, 0.7))
-		ci.draw_string(Gfx.font(), Vector2(x + 16, r.position.y + 80), "Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT,
+		ci.draw_string(Gfx.font(), Vector2(x + 16, r.position.y + 80), DemoMode.LOCK_LINE if DemoMode.active() else "Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT,
 			cw - 40, 11, Color(Gfx.TEXT_DIM, 0.9))
 		return
 	Ui.stars(ci, Vector2(x + 5, r.position.y + 75), game.best_stars(job), 5.5, 14.0)
@@ -1479,14 +1479,21 @@ func _draw_title(t: float) -> void:
 	Ui.rrect(ci, Rect2(L, lp.y + 19, 44, 3), Color(Gfx.GOLD, a), 1.5)
 	ci.draw_string(Gfx.font(), Vector2(L + 56, lp.y + 25), "A co-op heist where every loop, your past selves join the crew",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(Gfx.TEXT_DIM.lightened(0.15), a))
+	if DemoMode.active():
+		# the browser demo: a quiet badge by the wordmark, the store link at the foot (demo_end.gd)
+		Ui.badge(ci, Vector2(lp.x + Gfx.text_w(df, "ECHO LOOP", 86) + 62, lp.y - 30), "FREE DEMO", Gfx.GOLD, 11, 12.0, a)
+	var row_i := 0
 	# ---- menu: one clean list; the selected row says what it does
 	var y := 196.0
 	var rh := 34.0
 	for i in TITLE_ITEMS.size():
+		if DemoMode.title_hidden(i):
+			continue      # online / quit in the web demo
 		var sel: bool = i == game.menu_sel
 		var k := Ui.glide(["title_menu", i], 1.0 if sel else 0.0, 20.0)
-		var ia := Ui.ease_out((since - 0.08 - i * 0.035) / 0.3)
-		var row := Rect2(L - 14 - (1.0 - ia) * 12.0, y + i * rh, 440, rh - 4)
+		var ia := Ui.ease_out((since - 0.08 - row_i * 0.035) / 0.3)
+		var row := Rect2(L - 14 - (1.0 - ia) * 12.0, y + row_i * rh, 440, rh - 4)
+		row_i += 1
 		Ui.row_select(ci, row, k)
 		var label: String = TITLE_ITEMS[i][0]
 		ci.draw_string(Gfx.heading(), Vector2(row.position.x + 16 + 4 * k, row.get_center().y + 6), label, HORIZONTAL_ALIGNMENT_LEFT,

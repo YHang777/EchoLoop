@@ -281,6 +281,10 @@ func _activate(e: Dictionary) -> void:
 				toast("The host picks the contract.", true)
 				return
 			if LevelGen.is_dealt(e["level"]) and not prog.tier_unlocked(LevelGen.tier_of(e["level"])):
+				if DemoMode.active():
+					toast(DemoMode.LOCKED_MSG + " Opening the store page.", true)
+					DemoMode.open_store()
+					return
 				toast("Legend jobs open at Crew Rank %d." % LevelGen.tier_info(3)["rank"], true)
 				return
 			prog.start_contract(e["level"])
@@ -662,6 +666,12 @@ func _contract_detail(r: Rect2, job: int) -> void:
 	while fs > 16 and Gfx.text_w(Gfx.display(), name, fs) > rw:
 		fs -= 1
 	Ui.display(self, Vector2(rx, y), name, fs, Gfx.TEXT)
+	if dealt and DemoMode.active() and not DemoMode.tier_ok(t):
+		Ui.lock(self, Vector2(rx + 8, y + 34), 10, Color(Gfx.TEXT_DIM, 0.8))
+		draw_string(Gfx.bold(), Vector2(rx + 26, y + 40), "In the full game", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
+		draw_multiline_string(Gfx.font(), Vector2(rx, y + 68), "%s. The free demo has the training and Casing jobs. ENTER: open the store page." % String(T["threats"]),
+			HORIZONTAL_ALIGNMENT_LEFT, rw, 13, 3, Gfx.TEXT_DIM)
+		return
 	if dealt and not prog.tier_unlocked(t):
 		Ui.lock(self, Vector2(rx + 8, y + 34), 10, Color(Gfx.TEXT_DIM, 0.8))
 		draw_string(Gfx.bold(), Vector2(rx + 26, y + 40), "Opens at Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
@@ -780,7 +790,9 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 	y += 34
 	if locked:
 		Ui.lock(self, Vector2(x + 6, y + 2), 8, Color(Gfx.TEXT_DIM, 0.8))
-		draw_string(Gfx.font(), Vector2(x + 20, y + 7), "Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT, cw - 50, 13, Gfx.TEXT_DIM)
+		draw_string(Gfx.font(), Vector2(x + 20, y + 7), DemoMode.LOCK_LINE if DemoMode.active() else "Crew Rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT, cw - 50, 13, Gfx.TEXT_DIM)
+		if DemoMode.active():
+			Ui.badge(self, Vector2(x + 76, r.end.y - 40), "GET THE FULL GAME", Gfx.GOLD, 10)
 		return
 	draw_string(Gfx.font(), Vector2(x, y + 6), String(T["threats"]), HORIZONTAL_ALIGNMENT_LEFT, cw - 48, 13, Color(Gfx.TEXT_DIM, 0.95))
 	var ni: int = prog.intel_for(job).size()
