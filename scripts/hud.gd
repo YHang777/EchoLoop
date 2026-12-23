@@ -37,6 +37,8 @@ const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout
 const EDGE := 20.0             # the HUD's right / left inset: top-bar plates and the briefing panels
 var _title_msg := ""
 var _title_msg_at := -10.0
+var fx := HudFx.new()          # game feel: sparkles, pops, pulses (scripts/hud_fx.gd; render only)
+var _press_at := -10.0         # Enter / A on a menu row: its press squish
 
 
 const BLUR_SHADER := """
@@ -59,6 +61,7 @@ void fragment() {
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.hud = self
 	# modals (pause, confirm, settings / receipt over a heist) blur the scene behind them;
 	# hidden (zero cost) the rest of the time
 	_blur = ColorRect.new()
@@ -107,7 +110,8 @@ var _title_busy_until := 0.0
 func _title_changing_peek() -> bool:
 	var now := Gfx.now()
 	var sig := "%d|%d|%s|%s|%s" % [game.menu_sel, title_sel, game.title_msg, Vector2(W, H), game.job_choices()]
-	return sig != _title_sig or now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5)
+	return sig != _title_sig or now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5) \
+		or now - _press_at < 0.3
 
 
 ## The live title is back (web snapshot off): record it again on this frame.
@@ -123,7 +127,8 @@ func _title_changing() -> bool:
 	if sig != _title_sig:
 		_title_sig = sig
 		_title_busy_until = now + 0.9      # the selection glides settle in well under a second
-	return now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5)
+	return now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5) \
+		or now - _press_at < 0.3      # (the press squish on the selected row)
 
 
 func _process(delta: float) -> void:
@@ -148,8 +153,9 @@ func _process_body(delta: float) -> void:
 		queue_redraw()
 	var st: String = game.state_name()
 	_update_blur(st)
-	var animating: bool = Gfx.now() - game.fx_card_at < 1.5 or st == "TITLE" or st == "LOBBY" or settings_open() \
-		or game.get("pause_open") == true
+	fx.observe(game, delta)
+	var animating: bool = Gfx.now() - game.fx_card_at < 2.4 or st == "TITLE" or st == "LOBBY" or settings_open() \
+		or game.get("pause_open") == true or (st == "PLAYING" and fx.slow_hot())
 	if animating and st == "TITLE" and OS.has_feature("web") and not settings_open() and game.get("pause_open") != true:
 		animating = _title_changing()
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
@@ -267,7 +273,7 @@ func _draw_slow2(t: float) -> void:
 			ModesHud.draw_won(ci, game, t, _card_rect(t, 260))
 		"OUT_OF_TURNS":
 			_draw_card(t, "OUT OF LOOPS", Gfx.DANGER, "The heist took too many loops.\nUndo a loop and try a tighter plan.",
-				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "menu"]])
+				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])
 
 
 func _draw_fast(t: float) -> void:
@@ -290,9 +296,10 @@ func _draw_fast(t: float) -> void:
 			_draw_ping_wheel(t)
 	elif st == "REWIND":
 		_draw_rewind(t)
-	var since: float = t - game.fx_spotted_at
-	if since < 0.5:
-		ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(Gfx.DANGER, (0.08 if Gfx.calm_fx else 0.25) * (1.0 - since / 0.5)))
+	_draw_spotted(t)
+	_draw_transition(t)
+	if st != "TITLE":
+		fx.draw(ci)
 	if st != "TITLE" and st != "LOBBY":
 		_draw_pause(t)
 	_draw_confirm(t)
@@ -343,7 +350,13 @@ func _draw_pause(t: float) -> void:
 		if not ok:
 			Ui.lock(ci, Vector2(lx + 5, row.get_center().y - 1), 6, Color(Gfx.TEXT_DIM, 0.75 * a))
 			lx += 18
+		var sq := (1.0 + 0.08 * Ui.sel_bump(["pause", i], sel and ok)) * (Ui.press_k(Gfx.now() - _press_at) if sel else 1.0)
+		var psc := lerpf(0.96, 1.0, a)      # (inside the panel's own entrance scale)
+		var pc := r.get_center()
+		var lc := Vector2(lx, row.get_center().y)
+		ci.draw_set_transform(pc - pc * psc + lc * psc - lc * psc * sq, 0.0, Vector2(psc * sq, psc * sq))
 		ci.draw_string(Gfx.heading(), Vector2(lx, row.get_center().y + 6), String(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(col, a))
+		ci.draw_set_transform(pc - pc * psc, 0.0, Vector2(psc, psc))
 		if it[3] != "":
 			var note := Ui.cap(String(it[3]))
 			ci.draw_string(Gfx.font(), Vector2(row.end.x - 14 - Gfx.text_w(Gfx.font(), note, 12), row.get_center().y + 5), note,
@@ -396,7 +409,12 @@ var _hand := false
 
 
 func _input(event: InputEvent) -> void:
-	if game == null or game.level == null or not (event is InputEventMouseMotion or event is InputEventMouseButton):
+	if game == null or game.level == null:
+		return
+	if (event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]) \
+			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A):
+		_press_at = Gfx.now()      # (render only: the press squish on the selected menu row)
+	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
 		return
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or game.get("settings_open") == true or game.intro != null:
 		_set_hand(false)
@@ -534,10 +552,24 @@ func _draw_top_bar(t: float) -> void:
 	else:
 		_bar_plate(rp, danger_c if urgent or police > 0 else (Gfx.GOLD if amber else Color(0, 0, 0, 0)))
 		Ui.eyebrow(ci, Vector2(x, ey), "HAUL", dim, 11)
-		Ui.display(ci, Vector2(x, vy), hv, 22, Gfx.GOLD, true)
-		if carried > 0:
-			ci.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.display(), hv, 22) + 8.0, vy - 2), cs, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-				Color(dim, 0.95))
+		# loot in: the banked figure counts up and squashes; what you carry lands with a pop
+		fx.haul_anchor = Vector2(x + 16, vy - 8)
+		var hs := fx.since("haul")
+		var shown := hv
+		if hs < 0.6:
+			shown = Progression.money(roundi(lerpf(float(fx.value("haul_from", haul())), float(haul()), Ui.ease_out(hs / 0.45))))
+		var hsq := 1.0 + 0.22 * Ui.bump(hs, 0.36)
+		var did := Ui.scale_at(ci, Vector2(x, vy - 8), hsq)
+		Ui.display(ci, Vector2(x, vy), shown, 22, Gfx.GOLD.lerp(Color(1, 0.95, 0.8), clampf(1.0 - hs / 0.4, 0.0, 1.0)), true)
+		Ui.unscale(ci, did)
+		var in_flight: bool = fx.since("pickup") < HudFx.FLY and fx.since("carry_land") > fx.since("pickup")
+		if carried > 0 and not in_flight:
+			var cl := fx.since("carry_land")
+			var cx0 := x + Gfx.text_w(Gfx.display(), hv, 22) + 8.0
+			var did2 := Ui.scale_at(ci, Vector2(cx0, vy - 6), 1.0 + 0.32 * Ui.bump(cl, 0.34))
+			ci.draw_string(Gfx.font(), Vector2(cx0, vy - 2), cs, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+				Color(dim, 0.95).lerp(Gfx.GOLD.lightened(0.2), clampf(1.0 - cl / 0.6, 0.0, 1.0)))
+			Ui.unscale(ci, did2)
 		x += hw + pad
 		_bar_sep(x, top)
 		x += pad
@@ -618,8 +650,18 @@ func _draw_top_bar(t: float) -> void:
 		_bar_sep(x, top)
 		x += pad
 		Ui.eyebrow(ci, Vector2(x, ey), "ECHOES", dim, 11)
-		Ui.echo_glyph(ci, Vector2(x + 9, vy - 7), 16, Gfx.GHOST_TINT)
-		Ui.display(ci, Vector2(x + 26, vy), "×%d" % n_echo, 22, Gfx.TEXT, true)
+		# a loop starts: the echoes join with a pop and a ring of their colour
+		var es := fx.since("echoes") - 0.25
+		var gc := Vector2(x + 9, vy - 7)
+		if es > 0.0 and es < 0.6:
+			var e := Ui.ease_out(es / 0.6)
+			ci.draw_arc(gc, 9.0 + 16.0 * e, 0, TAU, 28, Color(Gfx.GHOST_TINT, 0.7 * (1.0 - e)), 2.0, true)
+		var did := Ui.scale_at(ci, gc, 1.0 + 0.45 * Ui.bump(es, 0.4))
+		Ui.echo_glyph(ci, gc, 16, Gfx.GHOST_TINT)
+		Ui.unscale(ci, did)
+		did = Ui.scale_at(ci, Vector2(x + 26, vy - 8), 1.0 + 0.25 * Ui.bump(es - 0.05, 0.4))
+		Ui.display(ci, Vector2(x + 26, vy), "×%d" % n_echo, 22, Gfx.TEXT.lerp(Gfx.GHOST_TINT, clampf(1.0 - es / 0.8, 0.0, 1.0) if es > 0.0 else 0.0), true)
+		Ui.unscale(ci, did)
 
 
 var _police_at := -1.0
@@ -1195,6 +1237,21 @@ var _shake_off := 0.0
 func _draw_keypad(t: float) -> void:
 	var kp: Dictionary = game._keypad_near()
 	var r := Rect2(W / 2.0 - 116, H / 2.0 - 176, 232, 330)
+	# feedback: a wrong code shakes the pad (a quick "no" headshake) and reddens the screen;
+	# the right one pops "Open" with a green ring. Reduce motion: no shake, no ring.
+	var bad := fx.since("kp_bad")
+	var good := fx.since("kp_ok")
+	var sx := 0.0
+	if bad < 0.42 and not Ui.calm_motion:
+		sx = sin(bad * 52.0) * 9.0 * (1.0 - bad / 0.42)
+	if good < 0.55:
+		var e := Ui.ease_out(good / 0.55)
+		Ui.edge_glow(ci, Rect2(-W * 0.02, 0, W * 1.04, H), Color(Gfx.GOOD, 0.22 * (1.0 - e) * (0.4 if Gfx.calm_fx else 1.0)), 0.14)
+		if not Ui.calm_motion:
+			Ui.rrect(ci, r.grow(4.0 + 26.0 * e), Color(0, 0, 0, 0), 22.0 + 20.0 * e, Color(Gfx.GOOD, 0.8 * (1.0 - e)), 2.0)
+	elif bad < 0.5:
+		Ui.edge_glow(ci, Rect2(-W * 0.02, 0, W * 1.04, H), Color(Gfx.DANGER, 0.2 * (1.0 - bad / 0.5) * (0.4 if Gfx.calm_fx else 1.0)), 0.12)
+	ci.draw_set_transform(Vector2(sx, 0))
 	Ui.shadow(ci, r, 18, 30.0, 0.6, Vector2(0, 12))
 	Ui.grad_rrect(ci, r, Color(0.2, 0.21, 0.25), Color(0.11, 0.115, 0.135), 18)
 	ci.draw_style_box(Ui.box(Color(0, 0, 0, 0), 18, Color(1, 1, 1, 0.12), 1.0), r)
@@ -1208,7 +1265,13 @@ func _draw_keypad(t: float) -> void:
 		_kp_at = t
 	var col := Color(0.6, 1.0, 0.8)
 	if kp.get("solved", false):
+		Ui.rrect(ci, scr, Color(Gfx.GOOD, 0.10 + 0.12 * clampf(1.0 - good / 0.5, 0.0, 1.0)), 8)
+		Ui.scale_at(ci, scr.get_center(), 1.0 + 0.35 * Ui.bump(good, 0.4), Vector2(sx, 0))
 		Ui.display_c(ci, scr.get_center(), "Open", 26, Gfx.GOOD)
+		ci.draw_set_transform(Vector2(sx, 0))
+	elif bad < 0.75 and typed.is_empty():
+		Ui.rrect(ci, scr, Color(Gfx.DANGER, 0.16 * clampf(1.0 - (bad - 0.45) / 0.3, 0.0, 1.0)), 8)
+		Ui.display_c(ci, scr.get_center(), "Wrong code", 22, Gfx.DANGER.lightened(0.25))
 	else:
 		for i in n:
 			var p := scr.get_center() + Vector2((i - (n - 1) / 2.0) * 30, 0)
@@ -1226,7 +1289,9 @@ func _draw_keypad(t: float) -> void:
 		if i < ms - strikes:
 			ci.draw_circle(dc, 5, Gfx.GOOD)
 		else:
-			ci.draw_arc(dc, 4.5, 0, TAU, 14, Gfx.DANGER.lightened(0.1), 1.6, true)
+			var just: bool = i == ms - strikes and bad < 0.5      # the try just used pops as it breaks
+			var pr := 4.5 * (1.0 + (0.6 * Ui.bump(bad, 0.4) if just else 0.0))
+			ci.draw_arc(dc, pr, 0, TAU, 14, Gfx.DANGER.lightened(0.1), 1.6, true)
 			ci.draw_line(dc + Vector2(-3, -3), dc + Vector2(3, 3), Gfx.DANGER.lightened(0.1), 1.4)
 	var labels := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "ESC"]
 	var fade := clampf(1.0 - (t - _kp_at) / 0.35, 0.0, 1.0)
@@ -1235,6 +1300,8 @@ func _draw_keypad(t: float) -> void:
 		var fn: bool = labels[i].length() > 1          # CLR / ESC: function keys, darker
 		var last: bool = typed.length() > 0 and labels[i] == typed[typed.length() - 1] and fade > 0.0
 		Ui.rrect(ci, Rect2(b.position + Vector2(0, 3), b.size), Color(0, 0, 0, 0.45), 8)
+		if last and not Ui.calm_motion:
+			b.position.y += 2.5 * fade     # pressed: the key sinks onto its lip, then springs back
 		var top_c := Color(0.36, 0.37, 0.42) if fn else Color(0.78, 0.79, 0.83)
 		var bot_c := Color(0.26, 0.27, 0.31) if fn else Color(0.62, 0.63, 0.68)
 		if last:
@@ -1251,6 +1318,7 @@ func _draw_keypad(t: float) -> void:
 	for kk in keys:
 		kw += Ui.key_hint_w(kk[0], kk[1], 12) + 20.0
 	var hr := Rect2(r.get_center().x - kw / 2.0 - 16, r.end.y + 12, kw + 32, 38)
+	ci.draw_set_transform(Vector2.ZERO)     # (the key plate never shakes)
 	Ui.rrect(ci, hr, Color(Ui.INK_1, 0.9), hr.size.y / 2.0, Color(1, 1, 1, 0.08), 1)
 	Ui.hint_row(ci, hr.position.x, Ui.hint_baseline(hr.get_center().y), hr.size.x, keys, 12, 20.0)
 
@@ -1461,14 +1529,70 @@ func _draw_police(t: float) -> void:
 	var left: int = game.level.police_ticks
 	if left <= 0:
 		return
-	var strobe: bool = not Gfx.calm_fx and _police_at >= 0.0 and t - _police_at < 3.0     # 3 s, then steady red
-	var red := fmod(t, 0.8) < 0.4 or not strobe
-	var col := Color(0.95, 0.25, 0.25) if red else Color(0.3, 0.45, 1.0)
-	for i in 4:
-		var a := (0.08 if strobe else 0.05) * (1.0 - i / 4.0)
-		ci.draw_rect(Rect2(0, 64 + i * 6, W, 6), Color(col, a))
-		ci.draw_rect(Rect2(0, H - 6 - i * 6, W, 6), Color(col, a))
+	# the edges of the screen pulse: red / blue in turn for 3 s (1.25 Hz, well under the 3 Hz
+	# flash limit), then a slow red breath; Reduce flashing: only the slow breath, softer
+	var full := Rect2(-W * 0.02, 0, W * 1.04, H)
+	var strobe: bool = not Gfx.calm_fx and _police_at >= 0.0 and t - _police_at < 3.0
+	var hit := clampf(1.0 - fx.since("alarm") / 0.6, 0.0, 1.0)     # the moment it is called: one strong beat
+	if strobe:
+		var ph := 0.5 + 0.5 * sin(t * TAU * 1.25)
+		Ui.edge_glow(ci, full, Color(0.95, 0.22, 0.22, 0.30 * ph + 0.25 * hit), 0.15, Color(0.55, 1, 1, 1))
+		Ui.edge_glow(ci, full, Color(0.3, 0.45, 1.0, 0.24 * (1.0 - ph)), 0.15, Color(0.55, 1, 1, 1))
+	elif Gfx.calm_fx:
+		Ui.edge_glow(ci, full, Color(Gfx.DANGER, 0.08 + 0.03 * sin(t * 1.2) + 0.08 * hit), 0.12, Color(0.4, 1, 1, 1))
+	else:
+		Ui.edge_glow(ci, full, Color(Gfx.DANGER, 0.11 + 0.05 * sin(t * 2.2)), 0.11, Color(0.4, 1, 1, 1))
 	# the arrival time is in the top bar (POLICE)
+
+
+## Spotted: a hard red pulse in from the screen edges (the middle stays clear to read) and a
+## "!" that pops over the crosshair until the card comes in. Reduce flashing: one soft wash.
+func _draw_spotted(t: float) -> void:
+	var since: float = t - game.fx_spotted_at
+	if since < 0.0 or since > 0.7:
+		return
+	var x := since / 0.7
+	var full := Rect2(-W * 0.02, -H * 0.02, W * 1.04, H * 1.04)
+	if Gfx.calm_fx:
+		Ui.edge_glow(ci, full, Color(Gfx.DANGER, 0.22 * (1.0 - x)), 0.2)
+	else:
+		if since < 0.09:
+			ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(Gfx.DANGER, 0.16 * (1.0 - since / 0.09)))
+		Ui.edge_glow(ci, full, Color(Gfx.DANGER, 0.62 * (1.0 - x) * (1.0 - x)), 0.22 + 0.06 * Ui.ease_out(x))
+	if since > 0.55 or game.local_view() == null:
+		return
+	var c: Vector2 = game.local_view().rect.get_center() + Vector2(0, -62)
+	var a := clampf((0.55 - since) / 0.12, 0.0, 1.0)
+	var s := 1.0 if Ui.calm_motion else lerpf(0.35, 1.0, Ui.ease_out_back(since / 0.2, 3.0))
+	Ui.scale_at(ci, c, s)
+	ci.draw_circle(c + Vector2(0, 2), 25, Color(0, 0, 0, 0.35 * a))
+	ci.draw_circle(c, 24, Color(Gfx.DANGER, a))
+	ci.draw_arc(c, 24, 0, TAU, 32, Color(1, 1, 1, 0.9 * a), 2.5, true)
+	Ui.display_c(ci, c + Vector2(0, 1), "!", 34, Color(1, 1, 1, a))
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Between screens: a short wash that says what just happened (render only).
+##   briefing -> heist: the lights come up from the dark; heist -> rewind: a cold ghost flash;
+##   rewind -> briefing: the snap back; heist -> won: a warm gold flash.
+## Reduce flashing keeps them faint; they are fades already, so Reduce motion changes nothing.
+func _draw_transition(t: float) -> void:
+	var since := fx.since("state")
+	if since > 0.5:
+		return
+	var to: String = fx.value("state_to", "")
+	var from: String = fx.value("state_from", "")
+	var k := Ui.ease_out(since / 0.5)
+	var full := Rect2(-W, -H, W * 3, H * 3)
+	var soft := 0.35 if Gfx.calm_fx else 1.0
+	if to == "PLAYING" and from == "BRIEFING":
+		ci.draw_rect(full, Color(Ui.INK_0, 0.75 * (1.0 - k)))
+	elif to == "REWIND":
+		ci.draw_rect(full, Color(Gfx.GHOST_TINT, 0.28 * soft * (1.0 - k)))
+	elif to == "BRIEFING" and from == "REWIND":
+		ci.draw_rect(full, Color(Color(0.85, 0.95, 1.0), 0.32 * soft * (1.0 - k)))
+	elif to == "WON":
+		ci.draw_rect(full, Color(Gfx.GOLD, 0.2 * soft * (1.0 - k)))
 
 
 func _draw_lockpick(t: float, lp: Lockpick) -> void:
@@ -1695,28 +1819,104 @@ func _draw_go_banner(t: float) -> void:
 	if frozen:
 		var sub := "%d live  ·  %d echo%s" % [game.lives.size(), game.ghosts.size(), "" if game.ghosts.size() == 1 else "es"]
 		Gfx.text_c(ci, Gfx.caps(), c + Vector2(0, 58), sub.to_upper(), 11, Color(Gfx.GHOST_TINT, a))
+		# this loop's echoes step in, one pop each (newest last), under the count
+		var recs: Array = game.recordings.slice(maxi(0, game.recordings.size() - 6))
+		var n := recs.size()
+		var cw := 56.0
+		for i in n:
+			var at := 0.1 + i * 0.07
+			var ka := Ui.ease_out((since - at) / 0.2)
+			if ka <= 0.0:
+				continue
+			var cc := Vector2(c.x + (i - (n - 1) / 2.0) * (cw + 8.0), c.y + 88)
+			if once(["go_chip", game.loop_no, game.fx_turn_start, i]):
+				fx.burst(cc, 4, Gfx.GHOST_TINT, 60.0, "dot")
+			Ui.scale_at(ci, cc, 1.0 + 0.35 * Ui.bump(since - at, 0.34))
+			_echo_pill(cc, recs[i], ka * a, cw)
+			ci.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_rewind(t: float) -> void:
 	var k: float = game.rewind_progress()
-	ci.draw_rect(Rect2(0, 0, W, H), Color(0.15, 0.35, 0.6, 0.12))
+	var since := fx.since("state")
+	var full := Rect2(-W, -H, W * 3, H * 3)
+	var calm := Ui.calm_motion
+	ci.draw_rect(full, Color(0.15, 0.35, 0.6, 0.12))
+	# the tape frame: a cold glow on the edges, strongest as the rewind starts
+	Ui.edge_glow(ci, Rect2(-W * 0.02, 0, W * 1.04, H), Color(Gfx.GHOST_TINT, 0.18 + 0.1 * (1.0 - k)), 0.18)
 	var c := Vector2(W / 2.0, H / 2.0)
-	for i in 10:
-		var y := fmod(i * 67.0 + t * 260.0, H)
-		if absf(y - (c.y + 20)) < 60.0:
-			continue      # (no scanlines through the title and its subtitle)
-		ci.draw_rect(Rect2(0, y, W, 1), Color(0.6, 0.85, 1, 0.08))
-	Ui.light(ci, c, Vector2(300, 90), Color(0, 0.02, 0.06, 0.4))
-	Ui.display_c(ci, c, "REWIND", 56, Color.WHITE)
+	if not calm:
+		# shimmer: a soft band of light sweeps right to left (time running backwards), and the
+		# scanlines run upwards
+		var bx := W * 1.15 - fmod(since * 0.9, 1.0) * W * 1.5
+		Ui.hfade(ci, Rect2(bx, 0, 140, H), Color(Gfx.GHOST_TINT, 0.10))
+		Ui.hfade(ci, Rect2(bx - 140, 0, 140, H), Color(Gfx.GHOST_TINT, 0.10), true)
+		for i in 10:
+			var y := fposmod(i * 67.0 - t * 260.0, H)
+			if absf(y - (c.y + 20)) < 70.0:
+				continue      # (no scanlines through the title and its subtitle)
+			ci.draw_rect(Rect2(0, y, W, 1), Color(0.6, 0.85, 1, 0.08))
+	Ui.light(ci, c, Vector2(320, 100), Color(0, 0.02, 0.06, 0.45))
+	# the word, with two offset ghost copies drifting apart and together (an echo of itself)
+	var wc := c + Vector2(14, 0)
+	if not calm:
+		var d := 3.0 + 2.0 * sin(t * 7.0)
+		Ui.display_c(ci, wc + Vector2(-d, 0), "REWIND", 56, Color(0.45, 0.85, 1.0, 0.35))
+		Ui.display_c(ci, wc + Vector2(d, 0), "REWIND", 56, Color(1.0, 0.55, 0.8, 0.22))
+	Ui.display_c(ci, wc, "REWIND", 56, Color.WHITE)
+	# a little rewind dial left of the word: the hand runs backwards with the tape
+	var dc := Vector2(wc.x - Gfx.text_w(Gfx.display(), "REWIND", 56) / 2.0 - 34.0, c.y)
+	ci.draw_circle(dc, 19, Color(Ui.INK_1, 0.75))
+	ci.draw_arc(dc, 19, 0, TAU, 32, Color(Gfx.GHOST_TINT, 0.9), 2.0, true)
+	ci.draw_arc(dc, 19, -PI / 2, -PI / 2 - TAU * k, 32, Color.WHITE, 3.0, true)
+	var hand := -PI / 2 - TAU * k * (1.0 if calm else 3.0)
+	ci.draw_line(dc, dc + Vector2.from_angle(hand) * 12.0, Color.WHITE, 2.5, true)
+	ci.draw_circle(dc, 2.5, Color.WHITE)
+	Ui.arrow_head(ci, dc + Vector2(-27, 0), PI, 5.0, Color(Gfx.GHOST_TINT, 0.6 + 0.4 * sin(t * 6.0)))
 	# the subtitle on its own dark plate (it was thin grey text over a bright floor)
 	var sub := "Your runs become echoes that join the crew"
+	var fresh: Array = []
 	if not game.recordings.is_empty():
 		var last: Dictionary = game.recordings[-1]
 		sub = "Loop %d saved as Echo %s  ·  It joins the crew next loop" % [int(last["loop"]), game.ghost_tag(last)]
+		for rec in game.recordings:
+			if int(rec["loop"]) == int(last["loop"]):
+				fresh.append(rec)
+		if fresh.size() > 1:
+			sub = "Loop %d saved: %d new echoes join the crew next loop" % [int(last["loop"]), fresh.size()]
 	var sw := Gfx.text_w(Gfx.font(), sub, 13) + 32.0
-	Ui.rrect(ci, Rect2(c.x - sw / 2.0, c.y + 26, sw, 26), Color(Ui.INK_1, 0.82), 13)
-	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 39), sub, 13, Color(1, 1, 1, 0.92))
-	Ui.meter(ci, Rect2(c.x - 140, c.y + 66, 280, 3), k, Color.WHITE, Color(1, 1, 1, 0.15), true)
+	Ui.rrect(ci, Rect2(c.x - sw / 2.0, c.y + 30, sw, 26), Color(Ui.INK_1, 0.82), 13)
+	Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 43), sub, 13, Color(1, 1, 1, 0.92))
+	Ui.meter(ci, Rect2(c.x - 140, c.y + 70, 280, 3), k, Color.WHITE, Color(1, 1, 1, 0.15), true)
+	# the new echoes, one chip each, popping in as the tape winds back
+	var n := fresh.size()
+	var cw := 64.0
+	for i in n:
+		var rec: Dictionary = fresh[i]
+		var at := 0.25 + i * 0.12
+		var ka := Ui.ease_out((since - at) / 0.25)
+		if ka <= 0.0:
+			continue
+		var cc := Vector2(c.x + (i - (n - 1) / 2.0) * (cw + 10.0), c.y + 98)
+		var sc := 1.0 + 0.3 * Ui.bump(since - at, 0.36)
+		if once(["rw_chip", game.loop_no, i]):
+			fx.burst(cc, 5, Gfx.GHOST_TINT, 70.0, "dot")
+		Ui.scale_at(ci, cc, sc)
+		_echo_pill(cc, rec, ka, cw)
+		ci.draw_set_transform(Vector2.ZERO)
+
+
+## A new echo as a pill: its trail glyph and tag ("A1") in the seat's colour, ghost-tinted.
+func _echo_pill(c: Vector2, rec: Dictionary, a: float, w := 64.0) -> void:
+	var col: Color = Gfx.PLAYER.get(rec["player"], Gfx.TEXT).lerp(Gfx.GHOST_TINT, 0.3)
+	var r := Rect2(c - Vector2(w / 2.0, 13), Vector2(w, 26))
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.88 * a), 13, Color(col, 0.85 * a), 1.5)
+	Ui.echo_glyph(ci, r.position + Vector2(17, 13), 13, Color(col, a))
+	ci.draw_string(Gfx.bold(), r.position + Vector2(29, 17.5), game.ghost_tag(rec), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(col.lightened(0.2), a))
+
+
+func once(key) -> bool:
+	return fx.once(key)
 
 
 func _card_rect(t: float, height: float) -> Rect2:
@@ -1937,16 +2137,29 @@ func _draw_won(t: float) -> void:
 	var pay: Dictionary = game.prog.last_payout if game.prog != null else {}
 	var amt: int = int(pay.get("p", {}).get("net", 1000 + haul())) if pay.get("result", "") == "won" else 1000 + haul()
 	Ui.light(ci, Vector2(cx, r.position.y + 92), Vector2(220, 60), Color(Gfx.GOLD, 0.12 * a))
-	Ui.display_c(ci, Vector2(cx, r.position.y + 92), Progression.money(Ui.count(amt, since, 0.9, 0.25)), 54, Color(Gfx.GOLD, a))
+	# the take counts up, then lands with a squash
+	var mc := Vector2(cx, r.position.y + 92)
+	Ui.scale_at(ci, mc, 1.0 + 0.14 * Ui.bump(since - 1.15, 0.36))
+	Ui.display_c(ci, mc, Progression.money(Ui.count(amt, since, 0.9, 0.25)), 54, Color(Gfx.GOLD, a))
+	ci.draw_set_transform(Vector2.ZERO)
 	var stars: int = game.last_stars
-	var gap := 34.0
+	var gap := 40.0
 	for i in 3:
-		var appear := Ui.ease_out_back(clampf((since - 0.6 - i * 0.14) / 0.25, 0.0, 1.0), 2.4)
+		var st0 := 1.2 + i * 0.16          # each star lands after the count, one beat apart
+		var appear := Ui.ease_out_back(clampf((since - st0) / 0.25, 0.0, 1.0), 2.4)
+		if Ui.calm_motion:
+			appear = Ui.ease_out((since - st0) / 0.2)
 		var p := Vector2(cx + (i - 1) * gap, r.position.y + 146)
-		Ui.star_outline(ci, p, 10.0, Color(Gfx.TEXT_DIM, 0.75 * a))
+		Ui.star_outline(ci, p, 12.0, Color(Gfx.TEXT_DIM, 0.75 * a))
 		if i < stars and appear > 0.0:
+			if since - st0 > 0.12 and once(["won_star", game.fx_card_at, i]):
+				fx.burst(p, 8, Gfx.GOLD, 130.0)
+			var ring := clampf((since - st0 - 0.1) / 0.4, 0.0, 1.0)
+			if ring > 0.0 and ring < 1.0 and not Ui.calm_motion:
+				ci.draw_arc(p, 12.0 + 18.0 * Ui.ease_out(ring), 0, TAU, 28, Color(Gfx.GOLD, 0.6 * (1.0 - ring)), 2.0, true)
 			Ui.glow(ci, Rect2(p - Vector2(4, 4), Vector2(8, 8)), 4, Color(Gfx.GOLD, 0.35 * appear), 10.0)
-			Gfx.star(ci, p, 10.0 * appear, Gfx.GOLD)
+			Gfx.star(ci, p, 12.0 * appear, Gfx.GOLD)
+			Gfx.star(ci, p + Vector2(-2.5, -3), 4.0 * appear, Color(1, 0.97, 0.85, 0.55))     # a glint: reads as shiny, not flat
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, r.position.y + 182),
 		"Escaped in loop %d  ·  Par %d" % [game.loop_no, game.par()], 13, Color(Gfx.TEXT_DIM.lightened(0.15), a))
 	var keys: Array = [["R", "Replay heist"], ["ESC", "Menu"]]
@@ -2082,8 +2295,13 @@ func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 			Ui.rrect(ci, row, Color(Ui.INK_1, 0.55 * k), Ui.R_SM + 2)
 		Ui.row_select(ci, row, k)
 		var label: String = TITLE_ITEMS[i][0]
-		ci.draw_string(Gfx.heading(), Vector2(row.position.x + 16 + 4 * k, row.get_center().y + 6), label, HORIZONTAL_ALIGNMENT_LEFT,
+		# the row you land on gives a little hop; Enter squishes it
+		var lp := Vector2(row.position.x + 16 + 4 * k, row.get_center().y)
+		var sq := (1.0 + 0.08 * Ui.sel_bump(["title_menu", i], sel)) * (Ui.press_k(Gfx.now() - _press_at) if sel else 1.0)
+		Ui.scale_at(ci, lp, sq, Vector2(0, oy))
+		ci.draw_string(Gfx.heading(), lp + Vector2(0, 6), label, HORIZONTAL_ALIGNMENT_LEFT,
 			-1, 18, Color(Color(Gfx.TEXT_DIM, 0.9).lerp(Gfx.TEXT, k), ia))
+		ci.draw_set_transform(Vector2(0, oy))
 		if k > 0.02:
 			ci.draw_string(Gfx.font(), Vector2(row.position.x + 168, row.get_center().y + 5),
 				Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
