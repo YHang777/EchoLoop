@@ -67,6 +67,11 @@ func ensure_ready(display_name: String) -> String:
 			if not await auth.login_devtool_async(dev[0], dev[1]):
 				return _explain(auth.last_result, "sign in through the Dev Auth Tool")
 		else:
+			if "--eos-new-device" in OS.get_cmdline_user_args():
+				# testing two copies on one PC without a second Epic account: this copy drops the
+				# PC's device id (the host, already signed in, keeps its session) and signs in as a
+				# fresh anonymous player with its own Product User ID (tests/eos_smoke.ps1)
+				await auth.delete_device_id_async()
 			var n := Net.clean_name(display_name)
 			if not await auth.login_anonymous_async(n if n != "" else "Player"):
 				return _explain(auth.last_result, "sign in to Epic")

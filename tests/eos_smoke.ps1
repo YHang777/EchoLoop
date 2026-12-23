@@ -3,7 +3,8 @@
 # Without eos_credentials.cfg both copies print SKIP and it passes.
 #   powershell -ExecutionPolicy Bypass -File tests\eos_smoke.ps1
 #   -DevAuth localhost:4545   one PC: sign in with the EOS Dev Auth Tool as Player1 / Player2
-#                             (two copies on one PC otherwise share a device id = one player)
+#                             Default (no -DevAuth): the joiner drops the PC's device id after the host
+#                             signed in and becomes a second anonymous player, so one PC is enough.
 param(
     [string]$Godot = "godot_console.exe",
     [string]$DevAuth = ""
@@ -20,6 +21,7 @@ Remove-Item (Join-Path $env:TEMP "echoloop_eos_code.txt") -ErrorAction SilentlyC
 function Start-Copy([string]$name, [string]$role, [string]$cred) {
     $argv = @("--headless", "--path", "`"$root`"", "--script", "res://tests/eos_smoke.gd", "--", $role, "--no-save")
     if ($DevAuth -ne "") { $argv += "--eos-devauth=$DevAuth/$cred" }
+    elseif ($role -eq "join") { $argv += "--eos-new-device" }   # one PC: the joiner signs in as a fresh anonymous player
     return Start-Process -FilePath $Godot -ArgumentList $argv -NoNewWindow -PassThru `
         -RedirectStandardOutput (Join-Path $logs "$name.txt") -RedirectStandardError (Join-Path $logs "$name.err")
 }
