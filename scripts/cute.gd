@@ -19,6 +19,7 @@ extends RefCounted
 
 const THIEF_SCALE := 1.0     # the first edition's size: 1.29 m to the pompom, small and round
 const GUARD_SCALE := 0.72    # 2.1 m model -> ~1.5 m: a bit bigger than the crew, not towering
+const RIM_TOY := Color(0.1, 0.15, 0.24)   # toy look: the cool rim every character gets (SATIN rim_add)
 
 const STRIPES := """
 shader_type spatial;
@@ -58,6 +59,7 @@ uniform float pat_around = 14.0;
 uniform float knit = 0.0;            // > 0: knitted stitch relief, rows per metre of mesh height
 uniform float fuzz = 0.0;            // fabric: soft sheen at grazing angles instead of a plastic shine
 instance uniform float fade = 1.0;   // < 1: screen-door dither (crew close to / in front of a camera)
+uniform vec3 rim_add = vec3(0.0);    // toy look (Art.new_look): a cool moonlight rim that cuts figures out of warm rooms
 varying vec3 lpos;
 void vertex() { lpos = VERTEX; }
 float hash3(vec3 p) {
@@ -143,7 +145,7 @@ void fragment() {
 	RIM = 0.25 + fuzz * 0.5;
 	RIM_TINT = 0.4 + fuzz * 0.3;
 	BACKLIGHT = c * 0.18 * fuzz;
-	EMISSION = c * (lift + fres * rim_glow * (1.0 - fuzz * 0.5));
+	EMISSION = c * (lift + fres * rim_glow * (1.0 - fuzz * 0.5)) + rim_add * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 }
 // Lambert wrap + a normalised Blinn-Phong lobe + a soft rim, like the built-in shading, but
 // every light's intensity passes a soft knee first: a white hat right under a ceiling lamp
@@ -269,6 +271,8 @@ static func satin(col: Color, rough := 0.5, stripe := Color.WHITE, stripes := 0.
 	m.set_shader_parameter("spec", spec)
 	m.set_shader_parameter("knit", knit)
 	m.set_shader_parameter("fuzz", fuzz)
+	if Art.new_look():
+		m.set_shader_parameter("rim_add", RIM_TOY * (1.0 - 0.6 * fuzz))
 	_mats[key] = m
 	return m
 
@@ -462,6 +466,28 @@ static func csphere(r: float) -> SphereMesh:
 static func _thief_palette(col: Color, ghost: bool, tint := Gfx.GHOST_TINT) -> Dictionary:
 	var base := col.lerp(tint, 0.45).lightened(0.15) if ghost else col
 	var lift := 0.4 if ghost else 0.05
+	if Art.new_look():
+		# designer-toy vinyl (docs/ART_BIBLE.md "Crew"): smooth satin body with crisp painted
+		# stripes (no stitch relief: it shimmered at a distance), a soft brushed-felt beanie,
+		# graphite heist gloves and soles, glossy eyes
+		return {
+			"body": satin(base, 0.4, CREAM, 6.5, 0.0, lift, 0.2, 0.5),
+			"band": satin(Color(0.1, 0.1, 0.13), 0.22, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.7),
+			"white": satin(Color(0.98, 0.97, 0.95), 0.08, Color.WHITE, 0.0, 0.0, maxf(lift, 0.14), 0.05, 0.8),
+			"ink": satin(INK, 0.06, Color.WHITE, 0.0, 0.0, 0.0, 0.1, 0.9),
+			"iris": satin(base.darkened(0.45).lerp(INK, 0.35), 0.1, Color.WHITE, 0.0, 0.0, 0.02, 0.1, 0.9),
+			"glint": eye_mat(Color.WHITE, 2.6),
+			"hat": satin(base.darkened(0.22), 0.85, base.darkened(0.32), 0.0, 22.0, lift, 0.2, 0.25, 0.0, 0.8),
+			"cuff": satin(CREAM.darkened(0.04), 0.85, CREAM.darkened(0.14), 0.0, 30.0, lift, 0.2, 0.25, 0.0, 0.8),
+			"pom": satin(CREAM, 0.95, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.25, 0.0, 1.0),
+			"mitt": satin(Art.GRAPHITE if not ghost else base.darkened(0.2), 0.5, Color.WHITE, 0.0, 0.0, lift + 0.02, 0.25, 0.55),
+			"glove_cuff": satin(base, 0.45, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.5),
+			"shoe": satin(Art.GRAPHITE, 0.38, Color.WHITE, 0.0, 0.0, lift, 0.25, 0.6),
+			"sole": satin(CREAM, 0.6, Color.WHITE, 0.0, 0.0, lift),
+			"toe": satin(base, 0.4, Color.WHITE, 0.0, 0.0, lift),
+			"bag": satin(Color(0.7, 0.55, 0.34), 0.85, Color.WHITE, 0.0, 0.0, lift),
+			"led": eye_mat(col.lerp(Color.WHITE, 0.25), 3.0),
+		}
 	return {
 		"body": satin(base, 0.74, CREAM, 6.5, 0.0, lift, 0.22, 0.32, 0.0 if ghost else 46.0, 0.0 if ghost else 0.8),
 		"band": satin(Color(0.15, 0.15, 0.19), 0.3, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.6),
@@ -518,8 +544,15 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		var eye := _joint(pivot, Vector3(x, 0.75, -0.335))
 		_mi(csphere(0.105), m["white"], eye, Vector3.ZERO, Vector3(1, 1.1, 0.62))
 		var pupil := _joint(eye, Vector3(0, -0.005, -0.052))
-		_mi(csphere(0.062), m["ink"], pupil, Vector3.ZERO, Vector3(1, 1.15, 0.55))
-		_mi(csphere(0.019), m["glint"], pupil, Vector3(0.022, 0.032, -0.03))
+		if m.has("iris"):
+			# toy look: a tinted iris round a deep pupil, a big key glint and a small bounce glint
+			_mi(csphere(0.066), m["iris"], pupil, Vector3.ZERO, Vector3(1, 1.15, 0.5))
+			_mi(csphere(0.045), m["ink"], pupil, Vector3(0, 0, -0.008), Vector3(1, 1.15, 0.5))
+			_mi(csphere(0.022), m["glint"], pupil, Vector3(0.024, 0.034, -0.03))
+			_mi(csphere(0.009), m["glint"], pupil, Vector3(-0.022, -0.026, -0.03))
+		else:
+			_mi(csphere(0.062), m["ink"], pupil, Vector3.ZERO, Vector3(1, 1.15, 0.55))
+			_mi(csphere(0.019), m["glint"], pupil, Vector3(0.022, 0.032, -0.03))
 		eyes.append(eye)
 		pupils.append(pupil)
 	# a small sly smile; an "o" only when startled
@@ -554,6 +587,8 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		_mi(csphere(0.042), mitt_mat, h, Vector3(-0.05 * sx, 0.035, -0.06), Vector3(1, 1.2, 1))
 		if cuff_mat:
 			_mi(cyl(0.062, 0.05, 0.07), cuff_mat, h, Vector3(0, -0.085, 0.0))
+		elif m.has("glove_cuff") and look.get("mitt", "mitt") == "mitt" and look.get("mitt_col", Color(0, 0, 0, 0)).a <= 0.0:
+			_mi(torus(0.052, 0.088), m["glove_cuff"], h, Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))   # crew-colour glove cuff
 		hands.append(h)
 	# two-tone sneakers
 	var feet: Array = []
@@ -561,6 +596,8 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		var f := _joint(model, Vector3(x, 0.06, -0.03))
 		_mi(csphere(0.11), m["shoe"], f, Vector3(0, 0.012, 0), Vector3(1, 0.62, 1.4))
 		_mi(csphere(0.112), m["sole"], f, Vector3(0, -0.028, 0), Vector3(1.04, 0.3, 1.43))
+		if m.has("toe"):
+			_mi(csphere(0.07), m["toe"], f, Vector3(0, 0.01, -0.095), Vector3(1.25, 0.6, 0.9))   # crew-colour toe cap
 		feet.append(f)
 	# small back accessory (hidden while the loot sack is on)
 	var back := _back(pivot, look, wc, lift)
@@ -808,6 +845,84 @@ static func guard() -> Dictionary:
 		"rhand": rhand, "lhand": lhand, "radio": radio, "donut": radio, "phase": 0.0}
 
 
+## The toy look's night watchman (docs/ART_BIBLE.md "Guards"): not a person. A stout stack
+## of rounded cubes (square = authority, against the crew's round eggs) in navy vinyl with a
+## reflective hi-vis band, a peaked cap with a siren bulb, and a black glass visor where the
+## face would be: two LED eye-slits behind it carry the threat colour (calm ice-blue,
+## curious amber, alarm red) and its shape (sleepy slit / open / wide). Same keys as guard().
+static func watchman() -> Dictionary:
+	var root := Node3D.new()
+	var model := _joint(root, Vector3.ZERO)
+	model.scale = Vector3.ONE * GUARD_SCALE
+	var pivot := _joint(model, Vector3.ZERO)
+	var navy := satin(Color(0.11, 0.14, 0.27), 0.46, Color.WHITE, 0.0, 0.0, 0.04, 0.25, 0.5)
+	var navy2 := satin(Color(0.14, 0.18, 0.33), 0.42, Color.WHITE, 0.0, 0.0, 0.04, 0.25, 0.5)
+	var dark := satin(Color(0.08, 0.085, 0.1), 0.3, Color.WHITE, 0.0, 0.0, 0.03, 0.3, 0.6)
+	var glass := satin(Color(0.025, 0.03, 0.04), 0.05, Color.WHITE, 0.0, 0.0, 0.0, 0.35, 1.0)
+	var hivis := satin(Color(0.82, 0.86, 0.9), 0.25, Color.WHITE, 0.0, 0.0, 0.12, 0.4, 0.8)
+	var glove := satin(Color(0.12, 0.13, 0.16), 0.45, Color.WHITE, 0.0, 0.0, 0.04, 0.25, 0.55)
+	var gold := pbr(Color(1.0, 0.78, 0.3), 0.25, 0.85)
+	# threat lights: own materials per guard (animate_guard recolours them)
+	var led := StandardMaterial3D.new()
+	led.albedo_color = Color(0.05, 0.05, 0.06)
+	led.emission_enabled = true
+	led.emission = Art.THREAT_CALM
+	led.emission_energy_multiplier = 2.6
+	var bulb := led.duplicate() as StandardMaterial3D
+	bulb.albedo_color = Color(0.3, 0.3, 0.32)
+	bulb.emission_energy_multiplier = 1.6
+	# body: one big rounded cube, a hi-vis band, a belt with a buckle, a shield badge
+	_mi(ArtKit.squircle(0.5, 3.4), navy, pivot, Vector3(0, 0.74, 0), Vector3(1.14, 1.12, 0.92))
+	_mi(ArtKit.squircle(0.5, 3.4), hivis, pivot, Vector3(0, 0.9, 0), Vector3(1.155, 0.1, 0.935))
+	_mi(ArtKit.squircle(0.5, 3.4), dark, pivot, Vector3(0, 0.46, 0), Vector3(1.165, 0.1, 0.945))
+	_mi(ArtKit.squircle(0.06, 3.0), gold, pivot, Vector3(0, 0.46, -0.47), Vector3(1.3, 0.9, 0.5))
+	_mi(ArtKit.squircle(0.07, 2.6), gold, pivot, Vector3(-0.24, 1.05, -0.45), Vector3(0.9, 1.1, 0.35))
+	_mi(ArtKit.squircle(0.32, 3.0), dark, pivot, Vector3(0, 1.26, -0.01), Vector3(1.05, 0.2, 0.95))
+	# head: a smaller rounded cube with the visor, the cap and the siren bulb
+	var head := _joint(pivot, Vector3(0, 1.5, -0.02))
+	_mi(ArtKit.squircle(0.31, 3.6), navy2, head, Vector3.ZERO, Vector3(1.06, 0.92, 0.96))
+	_mi(ArtKit.squircle(0.31, 5.0), glass, head, Vector3(0, -0.01, -0.17), Vector3(0.92, 0.46, 0.5))
+	var eyes: Array = []
+	var pills: Array = []
+	for x in [-0.11, 0.11]:
+		var eye := _joint(head, Vector3(x, 0.0, -0.335))
+		var pill := _joint(eye, Vector3.ZERO)
+		_mi(capsule(0.038, 0.15), led, pill, Vector3.ZERO, Vector3(1, 1, 0.4), Vector3(0, 0, PI / 2))
+		eyes.append(eye)
+		pills.append(pill)
+	var lids: Array = [Node3D.new(), Node3D.new()]     # the visor has no lids: the pills narrow instead
+	for l in lids:
+		head.add_child(l)
+	var cap := _joint(head, Vector3(0, 0.23, 0.0))
+	_mi(ArtKit.squircle(0.31, 3.0), navy, cap, Vector3(0, 0.06, 0.02), Vector3(1.06, 0.42, 1.06))
+	_mi(ArtKit.squircle(0.31, 3.0), dark, cap, Vector3(0, -0.02, 0.0), Vector3(1.09, 0.12, 1.09))
+	_mi(ArtKit.squircle(0.27, 3.0), glass, cap, Vector3(0, -0.05, -0.29), Vector3(1.0, 0.1, 0.55))
+	_mi(ArtKit.squircle(0.05, 2.6), gold, cap, Vector3(0, 0.06, -0.33), Vector3(1, 1.1, 0.4))
+	_mi(cyl(0.012, 0.16), dark, cap, Vector3(0.12, 0.23, 0.08))
+	_mi(csphere(0.05), bulb, cap, Vector3(0.12, 0.33, 0.08))
+	# left hand: walkie-talkie; right hand: flashlight (chunky graphite gloves, no arms)
+	var lhand := _joint(pivot, Vector3(-0.58, 0.75, -0.15))
+	_mi(ArtKit.squircle(0.12, 3.0), glove, lhand, Vector3.ZERO)
+	var radio := _joint(lhand, Vector3(0.02, 0.07, -0.1))
+	_mi(ArtKit.squircle(0.07, 4.0), dark, radio, Vector3.ZERO, Vector3(0.75, 1.5, 0.6))
+	_mi(cyl(0.01, 0.1), dark, radio, Vector3(0.025, 0.14, 0))
+	_mi(csphere(0.014), eye_mat(Color(0.4, 1.0, 0.5), 3.0), radio, Vector3(-0.02, 0.06, -0.04))
+	var rhand := _joint(pivot, Vector3(0.58, 0.85, -0.2))
+	_mi(ArtKit.squircle(0.12, 3.0), glove, rhand, Vector3.ZERO)
+	_mi(cyl(0.055, 0.3), dark, rhand, Vector3(0, 0, -0.12), Vector3.ONE, Vector3(PI / 2, 0, 0))
+	_mi(cyl(0.07, 0.07, 0.055), satin(Color(0.75, 0.77, 0.8), 0.22, Color.WHITE, 0.0, 0.0, 0.05, 0.3, 0.8), rhand,
+		Vector3(0, 0, -0.28), Vector3.ONE, Vector3(PI / 2, 0, 0))
+	_mi(cyl(0.06, 0.01), Heist3D.glow_mat(Color(1.0, 0.95, 0.8), 4.0), rhand, Vector3(0, 0, -0.317), Vector3.ONE, Vector3(PI / 2, 0, 0))
+	var feet: Array = []
+	for x in [-0.22, 0.22]:
+		var f := _joint(model, Vector3(x, 0.07, -0.04))
+		_mi(ArtKit.squircle(0.14, 3.0), dark, f, Vector3(0, 0.01, 0), Vector3(1, 0.6, 1.35))
+		feet.append(f)
+	return {"root": root, "model": model, "pivot": pivot, "head": head, "lids": lids, "eyes": eyes, "feet": feet,
+		"rhand": rhand, "lhand": lhand, "radio": radio, "donut": radio, "phase": 0.0,
+		"threat": [led, bulb], "pills": pills, "threat_col": Art.THREAT_CALM}
+
+
 ## First-person floating mitten: exactly the crew's third-person mitten (same mesh,
 ## proportions and thumb), no arm. `side` -1 left / +1 right; the thumb points inward,
 ## as on the figure. Built at model scale: the caller scales it down to FP_MITT_SCALE.
@@ -818,9 +933,16 @@ static func fp_mitt(col: Color, side: float) -> Node3D:
 	var root := Node3D.new()
 	var sq := _joint(root, Vector3.ZERO)
 	sq.name = "squash"
+	var toy := Art.new_look()
 	var mitt := on_top(satin(Color(0.97, 0.96, 0.94), 0.78, Color.WHITE, 0.0, 0.0, 0.09, 0.3, 0.3, 0.0, 0.9))
+	if toy:
+		# graphite heist glove, a crew-colour cuff (same as the figure's): reads on any floor
+		mitt = on_top(satin(Art.GRAPHITE.lightened(0.08), 0.42, Color.WHITE, 0.0, 0.0, 0.06, 0.45, 0.6))
 	_mi(csphere(0.095), mitt, sq, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
 	_mi(csphere(0.042), mitt, sq, Vector3(-0.05 * side, 0.035, -0.06), Vector3(1, 1.2, 1))
+	if toy:
+		_mi(torus(0.052, 0.088), on_top(satin(col, 0.45, Color.WHITE, 0.0, 0.0, 0.1, 0.3, 0.5)), sq,
+			Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))
 	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))
 	pick.name = "pick"
 	pick.rotation = Vector3(-PI / 2 + 0.7, 0.0, 0.5 * side)
@@ -958,3 +1080,17 @@ static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, su
 	var talk := alarm or (fmod(t, 6.0) > 5.0 and sus == 0.0)
 	var lh: Node3D = c["lhand"]
 	lh.position = lh.position.lerp(Vector3(-0.3, 1.32, -0.35) if talk else Vector3(-0.58, 0.75, -0.15), minf(1.0, delta * 10.0))
+	if c.has("threat"):
+		# watchman (toy look): the visor slits and the siren bulb carry the threat colour + shape
+		var want := Art.threat(sus, alarm)
+		var cur: Color = c["threat_col"]
+		if not cur.is_equal_approx(want):
+			cur = cur.lerp(want, minf(1.0, delta * 8.0))
+			c["threat_col"] = cur
+			for m: StandardMaterial3D in c["threat"]:
+				m.emission = cur
+		var flash := 0.6 + 0.4 * absf(sin(t * 9.0)) if alarm else 1.0
+		(c["threat"][1] as StandardMaterial3D).emission_energy_multiplier = (1.0 + 2.4 * open) * flash
+		var sh := 0.12 if blink else 0.42 + 0.58 * open
+		for p: Node3D in c["pills"]:
+			p.scale = Vector3(1.0 + 0.15 * open, sh, 1.0)

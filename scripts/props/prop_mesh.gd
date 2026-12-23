@@ -84,7 +84,8 @@ static func mat(slot: String) -> Material:
 	var r: Array = RECIPES.get(slot, RECIPES["paint"])
 	m.roughness = r[0]
 	m.metallic = r[1]
-	if SCANS.has(slot) and _scan(m, SCANS[slot]):
+	# toy look (docs/ART_BIBLE.md): no photo scans on small props, only the soft procedural detail
+	if SCANS.has(slot) and not Art.new_look() and _scan(m, SCANS[slot]):
 		r = [r[0], r[1], "clear" if r[2] == "clear" else ""]
 	match r[2]:
 		"clear":

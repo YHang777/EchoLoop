@@ -573,6 +573,8 @@ func _ch_color(ch: int) -> Color:
 func build(lv: Level) -> void:
 	level = lv
 	theme = THEMES.get(level.def.get("theme", "bank"), THEMES["bank"])
+	if Art.district(level.def.get("theme", "bank")):     # the toy-diorama look (scripts/art_kit.gd, docs/ART_BIBLE.md)
+		theme = ArtKit.theme(level.def.get("theme", "bank"))
 	for c in get_children():
 		c.free()
 	_doors.clear(); _plates.clear(); _buttons.clear(); _levers.clear(); _lasers.clear()
@@ -690,7 +692,7 @@ func _build_environment() -> void:
 	env.background_color = Color(0.008, 0.009, 0.014)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = theme.get("ambient", Color(0.55, 0.6, 0.72))
-	env.ambient_light_energy = _play_ambient()
+	env.ambient_light_energy = _play_ambient() * float(theme.get("amb_k", 1.0))
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = EXPOSURE * (COMPAT_EXPOSURE if Gfx.is_compatibility() else 1.0)
 	# bloom: soft and wide on emissives (lamps, screens, lasers), nothing below ~1.0
@@ -739,7 +741,7 @@ func _build_environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.0
 	env.adjustment_contrast = 1.0
-	env.adjustment_color_correction = Look.lut(level.def.get("theme", "bank"), Look.CALM)
+	env.adjustment_color_correction = Look.lut(_grade_id(), Look.CALM)
 	_look_state = Look.CALM
 	_env_node = WorldEnvironment.new()
 	_env_node.environment = env
@@ -752,6 +754,13 @@ func _build_environment() -> void:
 	sun.light_energy = 0.1
 	sun.shadow_enabled = false
 	add_child(sun)
+	if theme.has("toy"):
+		ArtKit.apply_env(env, sun, theme)
+
+
+## The colour grade of this building (the toy-look districts have their own).
+func _grade_id() -> String:
+	return String(theme.get("grade", level.def.get("theme", "bank")))
 
 
 
@@ -765,7 +774,7 @@ func set_overhead(on: bool) -> void:
 	var env := _env_node.environment
 	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else FOG_PLAY, 0.1)
 	env.fog_density = lerpf(env.fog_density, 0.0 if on else DEPTH_FOG, 0.1)
-	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.0 if on else _play_ambient(), 0.1)
+	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.0 if on else _play_ambient() * float(theme.get("amb_k", 1.0)), 0.1)
 	# the briefing overview sees the whole map from high up: shadow maps (5 lamps + every
 	# flashlight re-rendering every prop in range) cost the most there and read the least
 	if on != _overhead and DisplayServer.get_name() != "headless":
@@ -821,7 +830,8 @@ func _build_geometry() -> void:
 			if level.grid[y][x] == Level.WALL:
 				occ.set_pixel(x, y, Color.WHITE)
 	var occ_tex := ImageTexture.create_from_image(occ)
-	var fm := _shader_mat(FLOOR_SHADER)
+	var toy: Dictionary = theme.get("toy", {})
+	var fm := _shader_mat(ArtKit.FLOOR if not toy.is_empty() else FLOOR_SHADER)
 	for m in [fm]:
 		m.set_shader_parameter("occ_map", occ_tex)
 		m.set_shader_parameter("occ_size", Vector2(level.w, level.h))
@@ -830,9 +840,12 @@ func _build_geometry() -> void:
 	fm.set_shader_parameter("col_b", theme["floor"][1])
 	fm.set_shader_parameter("mode", theme["floor_mode"])
 	fm.set_shader_parameter("grime", 1.0)
-	_bind_floor(fm, theme["tex"]["floor"])
+	if toy.is_empty():
+		_bind_floor(fm, theme["tex"]["floor"])
+	else:
+		fm.set_shader_parameter("line_col", toy["line"])
 	_multimesh(_box(Vector3(2, 0.1, 2)), fm, floor_cells, -0.05)
-	var cm := _shader_mat(FLOOR_SHADER)
+	var cm := _shader_mat(ArtKit.FLOOR if not toy.is_empty() else FLOOR_SHADER)
 	cm.set_shader_parameter("occ_map", occ_tex)
 	cm.set_shader_parameter("occ_size", Vector2(level.w, level.h))
 	cm.set_shader_parameter("occ_k", OCC_K)
@@ -840,7 +853,10 @@ func _build_geometry() -> void:
 	cm.set_shader_parameter("col_b", theme["carpet"][1])
 	cm.set_shader_parameter("mode", theme["carpet_mode"])
 	cm.set_shader_parameter("grime", 0.6)
-	_bind_floor(cm, theme["tex"]["carpet"])
+	if toy.is_empty():
+		_bind_floor(cm, theme["tex"]["carpet"])
+	else:
+		cm.set_shader_parameter("line_k", 0.0)
 	_multimesh(_box(Vector3(2, 0.1, 2)), cm, carpet_cells, -0.045)
 	if not vault.is_empty():
 		var vm := _shader_mat(FLOOR_SHADER)
@@ -870,7 +886,20 @@ func _build_geometry() -> void:
 	wm.set_shader_parameter("lo_scale", theme["tex"]["lo"][1])
 	Look.bind(wm, theme["tex"]["up"][0], "up_")
 	wm.set_shader_parameter("up_scale", theme["tex"]["up"][1])
+	if not toy.is_empty():
+		wm = _shader_mat(ArtKit.WALL)
+		_wall_mat = wm
+		wm.set_shader_parameter("lo_col", theme["wain"])
+		wm.set_shader_parameter("up_col", theme["paper"][0])
+		wm.set_shader_parameter("up_col2", theme["paper"][1])
+		wm.set_shader_parameter("skirt_col", toy["skirt"])
+		wm.set_shader_parameter("top_col", theme["top"])
+		wm.set_shader_parameter("wall_h", WALL_H)
+		wm.set_shader_parameter("bounce", float(theme.get("bounce", WALL_BOUNCE)))
+		wm.set_shader_parameter("bounce_col", theme["light"])
 	_multimesh(_box(Vector3(2, WALL_H, 2)), wm, wall_cells, WALL_H / 2.0)
+	if not toy.is_empty():
+		ArtKit.build_kit(self, wall_cells, theme)
 	_build_occluder(wall_cells)
 
 	_ceiling_root = Node3D.new()
@@ -904,10 +933,12 @@ func _build_geometry() -> void:
 	var panel := MultiMesh.new()
 	panel.transform_format = MultiMesh.TRANSFORM_3D
 	panel.mesh = _box(Vector3(0.9, 0.04, 0.42))
+	if toy.has("lamp") and ArtKit.lamp_mesh(toy["lamp"]) != null:
+		panel.mesh = ArtKit.lamp_mesh(toy["lamp"])
 	panel.instance_count = lamp_cells.size()
 	for i in lamp_cells.size():
 		var c: Vector2i = lamp_cells[i]
-		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - 0.02)))
+		panel.set_instance_transform(i, Transform3D(Basis(), c3(c, WALL_H - (0.3 if toy.has("lamp") else 0.02))))
 		var l := SpotLight3D.new()
 		l.position = c3(c, WALL_H - 0.12)
 		l.rotation.x = -PI / 2
@@ -936,6 +967,8 @@ func _build_geometry() -> void:
 	pmi.material_override = _panel_mat
 	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ceiling_root.add_child(pmi)
+	if not toy.is_empty():
+		ArtKit.build_ceiling(self, lamp_cells, theme, _ceiling_root)
 	_build_beacons(lamp_cells, key)
 	_build_windows()
 	_build_ceiling_details(lamp_cells, floor_cells + carpet_cells)
@@ -1393,7 +1426,7 @@ func _update_look(delta: float) -> void:
 	var st := Look.ALARM if level.alarm else (Look.POLICE if level.police_ticks > 0 else Look.CALM)
 	if st != _look_state and _env_node != null:
 		_look_state = st
-		_env_node.environment.adjustment_color_correction = Look.lut(level.def.get("theme", "bank"), st)
+		_env_node.environment.adjustment_color_correction = Look.lut(_grade_id(), st)
 	_alarm_t = (0.0 if _alarm_t < 0.0 else _alarm_t + delta) if level.alarm else -1.0
 	# the alarm: the lamps stutter, drop to an emergency glow and the beacons spin up
 	var k := 1.0
@@ -2110,6 +2143,8 @@ func _make_item(kind: String) -> Node3D:
 				if side < 0:
 					l.rotation.y = PI
 			_light(root, Vector3(0, 0.3, 0), Gfx.GOLD, 1.2, 2.5)
+	if Art.new_look() and kind not in ["key", "card"]:
+		ArtKit.loot_glow(root, 1.25 if kind in ["gold", "gem", "coin"] else 1.7, 0.15)   # loot: the warm halo (ART_BIBLE.md)
 	return root
 
 
@@ -2156,7 +2191,7 @@ func _make_terminal(cell: Vector2i) -> void:
 
 
 func _make_guard(kind := "guard") -> Dictionary:
-	var c := GuardModels.make(kind) if GuardModels.has_model(kind) else Cute.guard()   # archetypes: guards/guard_models.gd
+	var c := GuardModels.make(kind) if GuardModels.has_model(kind) else (Cute.watchman() if Art.new_look() else Cute.guard())   # archetypes: guards/guard_models.gd
 	add_child(c["root"])
 	c["seed"] = float(get_child_count() % 17) * 0.37
 	var spot := SpotLight3D.new()
