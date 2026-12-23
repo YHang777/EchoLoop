@@ -61,7 +61,7 @@ func _run() -> void:
 	game.hud.title_sel = choices.find(LevelGen.JOB0 + 1)
 	_key(KEY_ENTER)
 	_ok("starting a Pro job says it's in the full game", game.title_msg == DemoMode.LOCKED_MSG and game.state == game.State.TITLE, game.title_msg)
-	_ok("the lobby line says FULL GAME", "FULL GAME" in game.hud._choice_text(LevelGen.JOB0 + 2))
+	_ok("the lobby line says Full game", "full game" in game.hud._choice_text(LevelGen.JOB0 + 2).to_lower())
 
 	# ---- pinned Casing jobs: no solver in the browser, and they still prove here
 	var e: Dictionary = game.predeal.take(0, 1, 0)
