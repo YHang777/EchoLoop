@@ -43,9 +43,12 @@ func running(t: int, crew: int, mods: int, sd := -1) -> Dictionary:
 
 ## Starts proving (t, crew, sd, mods) on a worker thread. forced: a mode's seed (cached in Modes).
 func start(t: int, crew: int, sd: int, mods: int, forced: bool) -> Dictionary:
-	var out := [-1]
+	var out := [-1, false]
 	var tk := {"key": key(t, crew, mods), "t": t, "crew": crew, "sd": sd, "mods": mods, "forced": forced, "out": out}
-	tk["id"] = WorkerThreadPool.add_task(func() -> void: out[0] = LevelGen.deal(t, crew, sd, true, 8, mods), false, "deal")
+	tk["id"] = WorkerThreadPool.add_task(func() -> void:
+		var r := LevelGen.deal_ex(t, crew, sd, true, 8, mods)    # [full, proven]: no shared static written
+		out[0] = r[0]
+		out[1] = r[1], false, "deal")
 	tasks.append(tk)
 	return tk
 
@@ -60,12 +63,15 @@ func poll() -> Array:
 		WorkerThreadPool.wait_for_task_completion(tk["id"])     # (completed: returns at once)
 		tasks.erase(tk)
 		tk["full"] = int(tk["out"][0])
+		tk["proven"] = bool(tk["out"][1])
 		done.append(tk)
 	return done
 
 
 ## Files a finished proof nobody waited for.
 func store(tk: Dictionary) -> void:
+	if not bool(tk.get("proven", true)) and not tk["forced"]:
+		return          # no fair job from that seed: deal a fresh one next time
 	if tk["forced"]:
 		game.modes.cache_deal(tk["t"], tk["sd"], tk["crew"], tk["full"])
 		return
