@@ -635,11 +635,12 @@ CPU work ~2 ms, audio nothing measurable (stopping every player changed no frame
 | Title (idle) | 26 fps | 60 (one still picture: below) |
 | Briefing overview | 55 | 60 |
 | Heist, walking | 12.6 (first measure) → 55-57 | 60, 310 draws |
+| Dealt Casing job (bank), walking | 48-56 | 59-61, 292 draws |
 
 ### What the browser build does differently (`heist.web_lite`, `Ui.lite`)
 
 - **Built-in GPU detected by the page** (`shell.html` `echoGpu`, passes `--web-gpu=integrated`):
-  first-run defaults no AA, no shadows, no glow, no particles / reflections, render scale 70 %
+  first-run defaults no AA, no shadows, no glow, no particles / reflections, render scale 60 %
   (`settings.gd` `WEB_INTEGRATED`). The page also asks for the fast GPU on every WebGL context
   and shows the one-line Windows fix when the browser still picks the built-in one.
 - **No area lights** (the page compiles them out of every shader: load time) and **no decorative
@@ -650,6 +651,9 @@ CPU work ~2 ms, audio nothing measurable (stopping every player changed no frame
 - **Rare props merged** into one batch per mesh (under `MERGE_BELOW` copies a level), as on the
   desktop. A merged batch never distance-fades: its fade would be measured from the map-wide
   box's centre and hide the piece beside you.
+- **View distance 46 m in first person** (`Heist3D.WEB_FAR`), with a linear depth fog that fades
+  halls fully into the haze by 44 m: dealt maps' long halls drew everything to the far wall. On
+  those big floors the floor / wall shader's pixels cost too (hiding them: 55 -> 63 fps), hence 60 %.
 - **Decor fades at 22 m** in first person (`WEB_DECOR_RANGE`; no occlusion culling on the web).
 - **2D**: `Ui.lite` drops soft shadows, glows and box anti-aliasing (each was a draw). The idle
   title is shown as one screenshot (`game.gd` `_web_title_snapshot`), back to live on any input,

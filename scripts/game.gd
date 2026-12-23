@@ -2304,6 +2304,9 @@ func _process_body(delta: float) -> void:
 			var focus: Vector3 = Heist3D.p3(heist.render_pos(v.actor), TP_PIVOT) if third_person else cam
 			heist.eyes.append({"cam": cam, "focus": focus, "me": v.actor})
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
+	if heist.web_lite:
+		for v in views:     # browser: first person sees to the fog's end only (Heist3D.WEB_FAR)
+			v.cam.far = Heist3D.WEB_FAR if playing else 4000.0
 	heist.fog_overview = state == State.BRIEFING     # the overview shows only what the crew has scouted
 	var _ht := Time.get_ticks_usec()
 	heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)

@@ -442,6 +442,13 @@ const WALL_BOUNCE := 0.07     # walls' fake bounce light (WALL_SHADER), theme "b
 const PLAY_AMBIENT := 0.66    # lifts the shadows: rooms read clearly, the lamps still pool
 const FOG_PLAY := 0.014       # volumetric fog density while playing
 const DEPTH_FOG := 0.008      # cheap depth fog (every preset)
+const WEB_FAR := 46.0         # browser: the first-person view distance (m)
+
+
+## The in-play fog: exponential haze, or in the browser a linear fade to the view distance
+## (in depth mode the density is how far the fog goes at fog_depth_end: 1 = fully).
+func _play_fog() -> float:
+	return 1.0 if web_lite else DEPTH_FOG
 const MAX_WINDOWS := 6
 const LAMP_ENERGY := 7.2     # with spot_attenuation 0.5: the floor pool as bright as before (11.5 at 1.0), a body right under it ~40 % less blown out
 const EXPOSURE := 1.3
@@ -863,6 +870,15 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_density = DEPTH_FOG
+	if web_lite:
+		# browser: far halls fade fully into the haze by WEB_FAR - 2 m, and the first-person
+		# camera stops at WEB_FAR (game.gd): long sightlines in dealt maps drew everything to
+		# the far wall, past what reads at night anyway
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_begin = WEB_FAR - 22.0
+		env.fog_depth_end = WEB_FAR - 2.0
+		env.fog_depth_curve = 1.0
+		env.fog_density = _play_fog()
 	env.fog_light_color = Color(0.06, 0.068, 0.088)   # far halls fade into blue-grey haze, not black
 	env.fog_light_energy = 1.0
 	env.fog_sky_affect = 0.0
@@ -906,7 +922,7 @@ func set_overhead(on: bool) -> void:
 		return
 	var env := _env_node.environment
 	env.volumetric_fog_density = lerpf(env.volumetric_fog_density, 0.0008 if on else FOG_PLAY, 0.1)
-	env.fog_density = lerpf(env.fog_density, 0.0 if on else DEPTH_FOG, 0.1)
+	env.fog_density = lerpf(env.fog_density, 0.0 if on else _play_fog(), 0.1)
 	env.ambient_light_energy = lerpf(env.ambient_light_energy, 1.0 if on else _play_ambient() * float(theme.get("amb_k", 1.0)), 0.1)
 	# the briefing overview sees the whole map from high up: shadow maps (5 lamps + every
 	# flashlight re-rendering every prop in range) cost the most there and read the least

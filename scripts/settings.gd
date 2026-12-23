@@ -181,7 +181,7 @@ const WEB_DEFAULTS := {"fps_limit": 1, "preset": 1, "aa": 1}
 ## to hold 60 fps in a heist on an Intel UHD at 1080p. Only first-run defaults: the player's own
 ## Settings choices are kept.
 const WEB_INTEGRATED := {"fps_limit": 1, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
-	"particles": 0, "reflections": 0, "render_scale": 70.0}
+	"particles": 0, "reflections": 0, "render_scale": 60.0}
 
 
 func _row(id: String, tab: int, section: String, label: String, type: String, def, extra := {}) -> void:
