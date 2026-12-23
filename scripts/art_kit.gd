@@ -82,6 +82,32 @@ const THEMES := {
 		"amb_k": 0.75, "moon": [Color(0.55, 0.7, 1.0), 0.42, -40.0], "fog": Color(0.06, 0.06, 0.08),
 		"haze": Color(0.8, 0.85, 0.95), "grade": "museum_toy",
 	},
+	# Back of house after the floor closes: aubergine bays over black lacquer, taupe marble,
+	# a plum ring carpet; warm tungsten drums in pools, cool violet shade, and one
+	# magenta-violet neon strip as the accent (never red: red is threat).
+	"casino": {
+		"floor": [Color(0.58, 0.5, 0.44), Color(0.5, 0.44, 0.39)], "floor_mode": 0,
+		"carpet": [Color(0.25, 0.11, 0.23), Color(0.2, 0.085, 0.19)], "carpet_mode": 3,
+		"tex": {"floor": ["marble", 0.45, 1.0, 0.8, 0.0], "carpet": ["carpet", 1.4, 0.55, 0.0, 0.92],
+			"lo": ["wood", Vector2(0.6, 0.6)], "up": ["damask", Vector2(1.6, 1.05)], "ceil": ["plaster", 0.35]},
+		"wain": Color(0.17, 0.1, 0.15), "paper": [Color(0.36, 0.17, 0.35), Color(0.32, 0.15, 0.31)],
+		"trim": Color(0.8, 0.68, 0.46), "top": Color(0.36, 0.32, 0.34), "ceiling": Color(0.2, 0.16, 0.22),
+		"light": Color(1.0, 0.74, 0.48), "ambient": Color(0.52, 0.47, 0.62), "wall_mode": 0, "ceil_mode": 0, "bounce": 0.07,
+		"props": ["plant", "sign", "slot", "painting", "bench", "slot", "plant", "vending", "painting", "slot", "clock"],
+		"toy": {
+			"line": Color(0.8, 0.68, 0.46),           # a champagne inlay round every room
+			"skirt": Color(0.05, 0.04, 0.05),
+			"bumper": Color(0.86, 0.32, 1.0),         # the neon strip (magenta-violet)
+			"bumper_dark": Color(0.08, 0.07, 0.09),   # black lacquer pilasters
+			"foot": Color(0.8, 0.68, 0.46),           # champagne metal: pilaster feet, lamp fittings
+			"cap": Color(0.34, 0.3, 0.33),
+			"inset": Color(0.2, 0.08, 0.19), "thread": Color(0.42, 0.3, 0.24),
+			"lamp": "drum", "lamp_y": 0.5, "rail": "neon", "post": "pilaster",
+			"lo": 1, "up": 1, "floor": 1, "carpet": 4,
+		},
+		"amb_k": 0.75, "moon": [Color(0.62, 0.66, 1.0), 0.3, -32.0], "fog": Color(0.07, 0.06, 0.09),
+		"haze": Color(0.86, 0.82, 0.95), "grade": "casino_toy",
+	},
 }
 
 
@@ -227,7 +253,7 @@ uniform vec3 col_a : source_color = vec3(0.5);
 uniform vec3 col_b : source_color = vec3(0.45);
 uniform vec3 line_col : source_color = vec3(1.0, 0.7, 0.1);
 uniform float line_k = 1.0;
-uniform int pattern = 0;      // 0 concrete slabs (docks), 1 marble tiles + inset keystones (bank), 2 plush carpet, 3 basket-weave oak parquet (museum)
+uniform int pattern = 0;      // 0 concrete slabs (docks), 1 marble tiles + inset keystones (bank), 2 plush carpet, 3 basket-weave oak parquet (museum), 4 ring-and-dot carpet (casino)
 uniform vec3 inset_col : source_color = vec3(0.1, 0.25, 0.2);
 uniform sampler2D occ_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec2 occ_size = vec2(1.0);
@@ -285,6 +311,18 @@ void fragment() {
 		c *= 1.0 - jn * 0.4;
 		rough = 0.36 + 0.06 * id;
 		h = smoothstep(0.0, 0.008, bd) * 0.002;
+	} else if (pattern == 4) {
+		// casino carpet: a ring every 0.8 m with a dot between, two close tones and a dull
+		// thread (busy in spirit, quiet in value), matte
+		vec2 g8 = fract(p / 0.8) - 0.5;
+		vec2 g4 = fract(p / 0.8 + 0.5) - 0.5;
+		float raa = fwidth(p.x / 0.8) * 1.2;
+		float ring = 1.0 - smoothstep(0.03 - raa, 0.03 + raa, abs(length(g8) - 0.3));
+		float dt = 1.0 - smoothstep(0.08 - raa, 0.08 + raa, length(g4));
+		c = mix(col_a, col_b, dt) * (0.96 + 0.05 * noise(p * 6.0)) * (0.97 + 0.05 * noise(p * 0.4));
+		c = mix(c, inset_col, ring * 0.24);
+		rough = 0.95;
+		h = 0.0;
 	} else if (pattern == 2) {
 		// plush carpet: a 1 m diamond lattice, two close tones and a thin faded gold thread
 		// (low contrast: it reads as rich, not busy), soft pile mottling, matte
@@ -429,7 +467,13 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 				posts.append(Transform3D(Basis(), ctr + Vector3(q.x, 0, q.y) * 1.0 + Vector3(0, Heist3D.WALL_H * 0.5, 0)))
 	var rail_mat := StandardMaterial3D.new()
 	rail_mat.albedo_color = toy["bumper"]
-	if toy.get("rail", "safety") == "brass":
+	var rail_mesh_k := rail_mesh(2.06, 0.075, 0.06)
+	if toy.get("rail", "safety") == "neon":
+		# one neon accent: a slim glowing tube along every wall (blooms; no light of its own)
+		rail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rail_mat.albedo_color = (toy["bumper"] as Color) * 1.6
+		rail_mesh_k = rail_mesh(2.0, 0.035, 0.03)
+	elif toy.get("rail", "safety") == "brass":
 		# polished brass chair rail: metal, a broad soft highlight
 		rail_mat.metallic = 0.9
 		rail_mat.roughness = 0.28
@@ -438,14 +482,14 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 		rail_mat.roughness = 0.3
 		rail_mat.emission_enabled = true
 		rail_mat.emission = (toy["bumper"] as Color) * 0.16
-	_mm(h, rail_mesh(2.06, 0.075, 0.06), rail_mat, rails, false)
+	_mm(h, rail_mesh_k, rail_mat, rails, false)
 	if toy.get("post", "bumper") == "pilaster":
 		# a rounded wood pilaster on every convex corner with a brass foot
 		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper_dark"], 0.42), posts, false, Vector3(0.15, Heist3D.WALL_H * 0.5, 0.15))
 		var feet: Array = []
 		for x: Transform3D in posts:
 			feet.append(Transform3D(Basis(), Vector3(x.origin.x, 0.1, x.origin.z)))
-		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper"], 0.3, 0.9), feet, false, Vector3(0.18, 0.1, 0.18))
+		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy.get("foot", toy["bumper"]), 0.3, 0.9), feet, false, Vector3(0.18, 0.1, 0.18))
 	else:
 		var post_mat := h._shader_mat(BUMPER)
 		post_mat.set_shader_parameter("col_a", toy["bumper"])
@@ -498,6 +542,14 @@ static func lamp_mesh(kind: String) -> Mesh:
 		t.radial_segments = 16
 		t.rings = 1
 		return t
+	if kind == "drum":
+		var d := CylinderMesh.new()       # a glowing fabric drum shade
+		d.top_radius = 0.26
+		d.bottom_radius = 0.26
+		d.height = 0.16
+		d.radial_segments = 24
+		d.rings = 1
+		return d
 	if kind == "globe":
 		var sp := SphereMesh.new()
 		sp.radius = 0.2
@@ -515,7 +567,7 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 	var lv: Level = h.level
 	var toy: Dictionary = t["toy"]
 	var xs: Array = []
-	if toy.get("lamp", "") == "globe":
+	if toy.get("lamp", "") in ["globe", "drum"]:
 		# brass pendant: a ceiling rose and a short rod over each glowing globe
 		var rose := CylinderMesh.new()
 		rose.top_radius = 0.09
@@ -533,7 +585,7 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 		for c in lamp_cells:
 			xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.03)))
 			rods.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.2)))
-		var brass := Cute.pbr(toy["bumper"], 0.3, 0.9)
+		var brass := Cute.pbr(toy.get("foot", toy["bumper"]), 0.3, 0.9)
 		_mm(parent, rose, brass, xs, false)
 		_mm(parent, rod, brass, rods, false)
 	elif toy.get("lamp", "") == "track":

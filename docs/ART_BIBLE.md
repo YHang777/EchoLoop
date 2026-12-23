@@ -57,7 +57,7 @@ Per district (60 / 30 / 10: dominant / secondary / accent):
 | **Docks** - moonlit harbour warehouse | deep teal painted steel, slate concrete | warm sodium pools, putty-grey block | safety yellow (bumpers, keep-clear lines) | **slice done** |
 | Bank - after-hours marble hall | bottle green, walnut | cream marble, warm brass light | brass | **done** |
 | Museum - closed gallery | oxblood, warm stone | warm gallery spots, honey oak | gilt, cool moonlit skylights | **done** |
-| Casino - back of house | aubergine, black lacquer | warm tungsten | neon magenta / cyan signage | Phase 2 |
+| Casino - back of house | aubergine, black lacquer | warm tungsten, taupe marble | one magenta-violet neon | **done** |
 | Hideout - The Print Shop loft | ink blue, paper white | warm desk lamps | crew colours on posters | Phase 2 |
 
 ## 4. Value and contrast (readability rules)
@@ -123,7 +123,17 @@ for every district; the warm "sodium night" alternative was rejected and removed
   oxblood, a dull thread); the skylights were a touch strong; the parquet read pink under
   the cool fill and was warmed.
 
-Casino recipe: Phase 2 (same structure: warm key, cool fill, rim, grade).
+**Casino (`ArtKit.THEMES["casino"]`), "back of house after the floor closes":**
+- Surfaces: deep plum-black lacquer raised panels (`lo` 1) under aubergine bays with a
+  champagne crown (`up` 1); warm taupe marble tiles with plum keystones and a champagne
+  inlay line (`floor` 1); a plum ring-and-dot carpet with a dull thread (`carpet` 4).
+- Kit: one neon accent: a slim magenta-violet tube along every wall (`rail` "neon",
+  unshaded, it blooms; no light of its own); black lacquer pilasters with champagne feet;
+  warm tungsten drum pendants (`lamp` "drum").
+- Never red: the old casino was red damask on red carpet; red is reserved for threat.
+- Key `#FFBD7A`; fill `#85789E` x0.75; rim `#9EA8FF` 0.3; fog `#120F17`; grade `casino_toy`.
+- Iteration notes: the first pass read near-black (lacquer and aubergine too dark) with loud
+  gold carpet rings and cold marble; walls lifted, rings quietened to 24 %, marble warmed.
 
 ## 6. Materials
 
