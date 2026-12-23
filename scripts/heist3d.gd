@@ -2489,7 +2489,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			line = "Huh?"
 		elif fmod(_t + i * 3.0, 7.0) < 2.2:
 			line = GUARD_LINES[int((_t + i * 3.0) / 7.0) % GUARD_LINES.size()]
-		n["bubble"].text = line if playing and not hide_all_actors else ""   # no world speech over menus
+		# no world speech over menus, nor from a guard right at the camera (it would draw through the top bar)
+		var close: bool = Vector2(n["root"].global_position.x - view_pos.x, n["root"].global_position.z - view_pos.z).length() < 2.2 \
+			if n.has("root") else false
+		n["bubble"].text = line if playing and not hide_all_actors and not close else ""
 
 	for i in _cams.size():
 		var c: Dictionary = level.cams[i]
@@ -2681,6 +2684,8 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			al.visible = a.alert or a.cuffed
 			al.text = "HELP" if a.cuffed else "!"
 			al.font_size = 40 if a.cuffed else 80
+			al.outline_size = 14 if a.cuffed else 10
+			al.outline_modulate = Color(0.35, 0.02, 0.04, 0.95) if a.cuffed else Color(0, 0, 0, 0.8)
 			al.position.y = 1.6 if a.cuffed else 1.8
 		if a.cuffed and not c.has("cuffs"):
 			var cuffs := _add(Cute.torus(0.045, 0.075), Cute.pbr(Color(0.75, 0.77, 0.8), 0.25, 1.0), c["pivot"], Vector3(0, 0.5, 0.4))
@@ -2751,7 +2756,7 @@ func _update_tags(tagged: Array, in_view: bool) -> void:
 		k = snappedf(k, 0.02)
 		if l.modulate.a != k:
 			l.modulate.a = k
-			l.outline_modulate.a = 0.8 * k
+			l.outline_modulate.a = 0.9 * minf(k * 2.0, 1.0)     # the outline stays solid while the fill fades (reads on beige)
 		lead["tag_on"] = k > 0.02
 
 
@@ -2966,7 +2971,7 @@ func _update_pings(pings: Array) -> void:
 			var kind: int = p.get("kind", Actor.PING_GO)
 			var kcol: Color = [col, Gfx.DANGER, Gfx.GOLD][kind]
 			_add(Cute.cyl(0.03, 2.2), _glow(col, 4.0), root, Vector3(0, 1.1, 0))
-			var r := _add(Cute.torus(0.9, 1.0), _glow(kcol, 3.0), root, Vector3(0, 0.05, 0))
+			var r := _add(_ping_ring(), _glow(kcol, 3.0), root, Vector3(0, 0.05, 0))
 			r.name = "ring"
 			# go here: a floating arrow down; danger: a red warning diamond; wait: an amber pause
 			var icon := Node3D.new()
@@ -2984,14 +2989,41 @@ func _update_pings(pings: Array) -> void:
 				Actor.PING_WAIT:
 					for x in [-0.09, 0.09]:
 						_add(_box(Vector3(0.1, 0.36, 0.06)), _glow(kcol, 3.5), icon, Vector3(x, 0, 0))
-			var words: String = ["GO", "DANGER", "WAIT"][kind]
-			_label("%s  %s" % [words, String(p["tag"])], 40, kcol.lerp(Color.WHITE, 0.15), root, Vector3(0, 3.1, 0))
+			var words: String = ["Go here", "Danger", "Wait"][kind]
+			var who := String(p["tag"])
+			who = ("Echo " + who) if who.length() > 1 else ("Player " + who)
+			var lb := _label("%s  ·  %s" % [words, who], 40, kcol.lerp(Color.WHITE, 0.15), root, Vector3(0, 3.1, 0))
+			lb.name = "label"
 	for c in _pings_root.get_children():
 		var r: Node3D = c.get_node("ring")
 		r.scale = Vector3.ONE * (0.3 + fmod(_t * 1.5, 1.0) * 1.2)
+		# right under the camera: the ring and column fade, and the (overhead) label hides, so no
+		# glowing band sweeps the screen and no label clips off the top edge into the HUD
+		var d: float = Vector2(c.global_position.x - view_pos.x, c.global_position.z - view_pos.z).length()
+		var near := smoothstep(1.5, 3.5, d)
+		for m in c.get_children():
+			if m is GeometryInstance3D:
+				(m as GeometryInstance3D).transparency = 1.0 - near
+		var lb: Node = c.get_node_or_null("label")
+		if lb != null:
+			lb.visible = d > 4.0
 		var ic: Node3D = c.get_node("icon")
 		ic.rotation.y = _t * 2.0
 		ic.position.y = 2.6 + sin(_t * 4.0) * 0.12
+
+
+var _ring_mesh: TorusMesh
+
+
+## The ping ring: a smooth torus (48 segments; the shared low-poly one looked faceted this big).
+func _ping_ring() -> TorusMesh:
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.9
+		_ring_mesh.outer_radius = 1.0
+		_ring_mesh.rings = 48
+		_ring_mesh.ring_segments = 8
+	return _ring_mesh
 
 
 func rebuild_paths(recordings: Array) -> void:

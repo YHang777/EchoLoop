@@ -184,11 +184,13 @@ static func draw_won(ci: CanvasItem, g, t: float, card: Rect2) -> void:
 
 
 ## The lobby: which mode the host picked (everyone sees it).
-static func draw_lobby_mode(ci: CanvasItem, g, c: Vector2) -> void:
+static func draw_lobby_mode(ci: CanvasItem, g, c: Vector2, right_edge := false) -> void:
 	var m: int = g.modes.mode() if not g.net.is_host else g.lobby_mode
 	var info: Dictionary = Modes.MODE_INFO[m]
 	var mods := Modes.mods_of(g.modes.code) if not g.net.is_host else Modes.mods_of(g.modes.code_for(m))
-	var s := "MODE: %s%s" % [info["name"], ("  ·  " + Modes.mod_names(mods).to_upper()) if mods else ""]
+	var s := "%s%s" % [String(info["name"]).to_upper(), ("  ·  " + Modes.mod_names(mods).to_upper()) if mods else ""]
+	if right_edge:     # c is the badge's right end
+		c.x -= Ui.badge_w(s, 11, 12.0) / 2.0
 	Ui.badge(ci, c, s, info["col"], 11, 12.0)
 
 

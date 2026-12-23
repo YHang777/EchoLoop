@@ -320,7 +320,7 @@ func _draw_gadgets() -> void:
 	var s := Gear.seat_of(me.player)
 	var now := Gfx.now()
 	var x := 20.0
-	var y := H - 146.0     # S4 above the carried-item chip (H - 88), never touching it
+	var y := H - 166.0     # S4 above the carried-item chip (58 tall, top at H - 104), never touching it
 	var aim: Dictionary = g.gadget_aim
 	var dud: Dictionary = prog.gadgets_fx.last_dud if prog.gadgets_fx != null else {}
 	for k in Gear.SLOTS:

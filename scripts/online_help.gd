@@ -441,14 +441,17 @@ func _hint_centre(c: Vector2, keys: Array) -> void:
 func _draw_title_hint(_W: float, H: float) -> void:
 	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
 	var y: float = oy + 196.0 + float(game.menu_sel) * 34.0 + 15.0
-	Ui.key_hint(_c, Vector2(64.0 + 440.0 - 14.0 + Ui.S4, Ui.hint_baseline(y)), _k("F1", JOY_BUTTON_Y), "Guide", 12, 0.9)
+	var w := Ui.key_hint_w(_k("F1", JOY_BUTTON_Y), "Guide", 12)
+	Ui.key_hint(_c, Vector2(64.0 - 14.0 + 440.0 - 12.0 - w, Ui.hint_baseline(y)), _k("F1", JOY_BUTTON_Y), "Guide", 12, 0.9)     # inside the row
 
 
 func _draw_join_extras(W: float, H: float) -> void:
-	var top := H / 2.0 + 176.0      # under the join panel (hud.gd: 600 x 356 centred, 4 px up)
+	# under the join panel (hud.gd _draw_lobby: 600 wide, from H/2 - 180, sized to its message)
+	var msg: String = game.lobby_msg
+	var top := H / 2.0 - 180.0 + 262.0 + (Gfx.font().get_multiline_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, 528, 13).y + 8.0 if msg != "" else 0.0) - 4.0
 	Gfx.text_c(_c, Gfx.font(), Vector2(W / 2.0, top + 30), "Type or paste the host's address, like 192.168.1.20 or 203.0.113.7:%d" % Net.PORT,
 		13, Gfx.TEXT_DIM)
-	_hint_centre(Vector2(W / 2.0, top + 64), [[_k("Ctrl+V", JOY_BUTTON_RIGHT_SHOULDER), "Paste"],
+	_hint_centre(Vector2(W / 2.0, top + 64), [[_k("CTRL+V", JOY_BUTTON_RIGHT_SHOULDER), "Paste"],
 		[_k("F1", JOY_BUTTON_Y), "How to play online"]])
 
 
@@ -457,7 +460,7 @@ func status_text() -> Array:
 		"checking": return ["Checking your router…", Gfx.TEXT_DIM]
 		"ready": return ["Ready: port opened automatically", Gfx.GOOD]
 		"manual": return ["Needs port forwarding (UDP %d)" % Net.PORT, Gfx.GOLD]
-		"cgnat": return ["Your provider blocks direct hosting", Gfx.DANGER]
+		"cgnat": return ["Your provider blocks direct hosting", Gfx.DANGER.lightened(0.15)]
 		"disabled": return ["Automatic setup is off", Gfx.TEXT_DIM]
 		"off": return ["Automatic setup skipped", Gfx.TEXT_DIM]
 	return ["", Gfx.TEXT_DIM]
@@ -471,28 +474,28 @@ func _room() -> String:
 
 func _draw_invite_card(W: float, H: float, t: float) -> void:
 	var r := Rect2(W / 2.0 - 300.0 - lobby_shift(game) + 600.0 + GAP, H / 2.0 - 180.0, CARD_W, 356.0)
-	Ui.panel(_c, r, 1, 1.0, Gfx.GHOST_TINT)
+	Ui.panel(_c, r, 1, 1.0, Gfx.GOLD)
 	var x := r.position.x + Ui.S5
 	var w := r.size.x - Ui.S5 * 2.0
 	if _room() != "":
 		_draw_room_card(r, x, w)
 		return
-	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GHOST_TINT, 0.85))
+	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GOLD, 0.85))
 	# ---- same Wi-Fi
 	var y := r.position.y + 78.0
 	_c.draw_string(Gfx.bold(), Vector2(x, y), "Same Wi-Fi", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 	var lan := lan_ips()
 	var lan_ip: String = lan[0] if not lan.is_empty() else "127.0.0.1"
-	Ui.display(_c, Vector2(x, y + 30), lan_ip, 22, Gfx.TEXT)
+	_c.draw_string(Gfx.bold(), Vector2(x, y + 30), lan_ip, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT)
 	if lan.size() > 1:
-		_c.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.display(), lan_ip, 22) + 10, y + 29), "+%d more" % (lan.size() - 1),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+		_c.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.bold(), lan_ip, 22) + 10, y + 29), "+%d more" % (lan.size() - 1),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 	Ui.key_hint(_c, Vector2(x, y + 60), _k("C", JOY_BUTTON_X), "Copy invite", 12)
 	Ui.rule(_c, Vector2(x, y + 84), w, Ui.LINE)
 	# ---- direct IP over the internet (advanced)
 	y += 116.0
 	_c.draw_string(Gfx.bold(), Vector2(x, y), "Internet", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
-	Ui.badge(_c, Vector2(r.end.x - Ui.S5 - Ui.eyebrow_w("ADVANCED", 9) / 2.0 - 7.0, y - 4), "ADVANCED", Gfx.TEXT_DIM, 9, 7.0)
+	Ui.badge(_c, Vector2(r.end.x - Ui.S5 - Ui.badge_w("ADVANCED", 11) / 2.0, y - 4), "ADVANCED", Gfx.TEXT_DIM, 11)
 	var stt := status_text()
 	var dot_c: Color = stt[1]
 	if upnp_state == "checking":
@@ -501,10 +504,14 @@ func _draw_invite_card(W: float, H: float, t: float) -> void:
 	_c.draw_string(Gfx.font(), Vector2(x + 14, y + 23), stt[0], HORIZONTAL_ALIGNMENT_LEFT, w - 14, 12, stt[1])
 	var ny := y + 52.0
 	if public_ip != "":
-		var shown := public_ip if not hide_public else "Hidden"
-		Ui.display(_c, Vector2(x, ny), shown, 22, Gfx.TEXT if not hide_public else Gfx.TEXT_DIM)
+		if hide_public:
+			_c.draw_string(Gfx.bold(), Vector2(x, ny), "••••••••••", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT_DIM.lightened(0.1))
+			_c.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.bold(), "••••••••••", 20) + 10, ny - 2), "Hidden for streaming",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
+		else:
+			_c.draw_string(Gfx.bold(), Vector2(x, ny), public_ip, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT)
 		var kx := x
-		kx += Ui.key_hint(_c, Vector2(kx, ny + 30), _k("I", JOY_BUTTON_RIGHT_SHOULDER), "Copy", 12) + Ui.S5
+		kx += Ui.key_hint(_c, Vector2(kx, ny + 30), _k("I", JOY_BUTTON_RIGHT_SHOULDER), "Copy invite", 12) + Ui.S5
 		Ui.key_hint(_c, Vector2(kx, ny + 30), _k("P", JOY_BUTTON_LEFT_SHOULDER), "Show" if hide_public else "Hide", 12)
 	else:
 		var note := ""
@@ -528,7 +535,7 @@ func _draw_invite_card(W: float, H: float, t: float) -> void:
 
 ## Room-code session: the code is all the crew needs (no addresses, no router).
 func _draw_room_card(r: Rect2, x: float, w: float) -> void:
-	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GHOST_TINT, 0.85))
+	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GOLD, 0.85))
 	_c.draw_string(Gfx.bold(), Vector2(x, r.position.y + 82), "Room code", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 	var box := Rect2(x, r.position.y + 98, w, 64)
 	Ui.rrect(_c, box, Color(0, 0, 0, 0.42), Ui.R_MD, Color(Gfx.GOLD, 0.35), 1)
@@ -545,9 +552,9 @@ func _draw_room_card(r: Rect2, x: float, w: float) -> void:
 
 const TOPICS := [
 	{"title": "Same Wi-Fi", "art": "lan", "steps": [
-		"The host picks Host online. Their lobby shows a Same Wi-Fi address, like 192.168.1.20.",
-		"The host presses C to copy an invite and sends it, or just reads the address out.",
-		"Friends pick Join online, paste or type the address, and press Enter. That's it."]},
+		"The host picks Play online › Direct IP › Host by IP. The lobby shows a Same Wi-Fi address (like 192.168.1.20).",
+		"The host copies the invite (C) and sends it, or reads the address out.",
+		"Friends pick Join by IP, paste or type the address and press Enter. That's it."]},
 	{"title": "Over the internet", "art": "internet", "steps": [
 		"Direct IP is the advanced way. When you host, Echo Loop asks your router to open UDP port 24680 for you.",
 		"If the lobby says Ready, press I to copy the Internet invite and send it to friends you trust.",
@@ -574,7 +581,7 @@ func _draw_help(W: float, H: float, t: float) -> void:
 	Ui.rrect(_c, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque: nothing of the lobby shows through
 	Ui.panel(_c, r, 1, a, Gfx.GOLD)
 	var L := r.position.x + Ui.S6
-	Ui.eyebrow(_c, Vector2(L, r.position.y + 42), "DIRECT IP  ·  LAN / ADVANCED", Color(Gfx.GOLD, 0.85 * a))
+	Ui.eyebrow(_c, Vector2(L, r.position.y + 42), "PLAY ONLINE  ·  DIRECT IP", Color(Gfx.GOLD, 0.85 * a))
 	Ui.display(_c, Vector2(L - 1, r.position.y + 78), "How to play online", 32, Color(Gfx.TEXT, a))
 	# ---- topics
 	var ny := r.position.y + 112.0
@@ -624,7 +631,7 @@ func _draw_art(kind: String, r: Rect2, t: float, a: float) -> void:
 			for p in [[Vector2(x0 + w * 0.18, cy + 26), A, "Host"], [Vector2(x0 + w * 0.82, cy + 26), B, "Friend"]]:
 				_link(p[0] + Vector2(0, -16), rt + Vector2(0, 8), t, a, Gfx.GHOST_TINT)
 				_laptop(p[0], p[1], p[2], a)
-			_label(Vector2(rt.x, r.end.y - 14), "One home network", a)
+			_label(Vector2(rt.x, cy + 60), "One home network", a)     # on the laptops' name baseline
 		"internet":
 			var g := Vector2(x0 + w * 0.5, cy - 4)
 			var r1 := Vector2(x0 + w * 0.3, cy + 4)
@@ -640,7 +647,7 @@ func _draw_art(kind: String, r: Rect2, t: float, a: float) -> void:
 			_router(r2, a)
 			_laptop(h, A, "Host", a)
 			_laptop(fr, B, "Friend", a)
-			_label(Vector2(r1.x, r.end.y - 14), "Port 24680 open", a)
+			_label(Vector2((r1.x + g.x) / 2.0, cy + 60), "Port 24680 open", a)
 		"forward":
 			var rt := Vector2(x0 + w * 0.5, cy - 4)
 			var h := Vector2(x0 + w * 0.82, cy + 26)
@@ -652,30 +659,30 @@ func _draw_art(kind: String, r: Rect2, t: float, a: float) -> void:
 			_label(Vector2(rt.x, r.end.y - 14), "UDP 24680  →  this PC", a)
 		"vlan":
 			var c := Vector2(x0 + w * 0.5, cy - 2)
-			var pts := [Vector2(c.x - w * 0.24, cy + 10), Vector2(c.x, cy - 22), Vector2(c.x + w * 0.24, cy + 10)]
+			var pts := [Vector2(c.x - w * 0.24, cy + 10), Vector2(c.x, cy - 12), Vector2(c.x + w * 0.24, cy + 10)]
 			_dashed_ellipse(c + Vector2(0, -4), Vector2(w * 0.38, 44), Color(Gfx.GHOST_TINT, 0.5 * a), t)
 			for i in 3:
 				_link(pts[i], pts[(i + 1) % 3], t + i * 0.3, a * 0.8, Gfx.GHOST_TINT)
 			_laptop(pts[0], A, "Host", a)
-			_laptop(pts[1], B, "", a)
-			_laptop(pts[2], C, "", a)
-			_label(Vector2(c.x, r.end.y - 14), "One virtual network over the internet", a)
+			_laptop(pts[1], B, "Friend", a)
+			_laptop(pts[2], C, "Friend", a)
+			_label(Vector2(c.x, r.end.y - 8), "One virtual network over the internet", a)
 		"fix":
-			var c := Vector2(x0 + w * 0.36, cy - 2)
+			var c := Vector2(x0 + w * 0.5 - 44, cy - 2)
 			_laptop(c + Vector2(0, 14), A, "", a)
-			# a shield with a tick: the firewall prompt
-			var s := Vector2(x0 + w * 0.62, cy - 6)
-			var shield := PackedVector2Array([s + Vector2(-22, -26), s + Vector2(22, -26), s + Vector2(22, 0), s + Vector2(0, 26),
-				s + Vector2(-22, 0)])
+			# a shield with a tick: the firewall prompt (about the laptop's height, the pair centred)
+			var s := Vector2(x0 + w * 0.5 + 44, cy + 8)
+			var shield := PackedVector2Array([s + Vector2(-16, -19), s + Vector2(16, -19), s + Vector2(16, 0), s + Vector2(0, 19),
+				s + Vector2(-16, 0)])
 			_c.draw_colored_polygon(shield, Color(Gfx.GOOD, 0.16 * a))
 			shield.append(shield[0])
 			_c.draw_polyline(shield, Color(Gfx.GOOD, 0.9 * a), 2.0, true)
-			Ui.check(_c, s + Vector2(0, -2), 8, Color(Gfx.GOOD, a), 2.5)
+			Ui.check(_c, s + Vector2(0, -2), 6, Color(Gfx.GOOD, a), 2.2)
 			_label(Vector2(r.get_center().x, r.end.y - 14), "Allow Echo Loop  ·  Same version", a)
 
 
 func _label(c: Vector2, s: String, a: float) -> void:
-	Gfx.text_c(_c, Gfx.font(), c, s, 11, Color(Gfx.TEXT_DIM, a))
+	Gfx.text_c(_c, Gfx.font(), c, s, 12, Color(Gfx.TEXT_DIM.lightened(0.12), a))
 
 
 func _laptop(c: Vector2, col: Color, name: String, a: float) -> void:
@@ -685,7 +692,7 @@ func _laptop(c: Vector2, col: Color, name: String, a: float) -> void:
 	_c.draw_colored_polygon(PackedVector2Array([c + Vector2(-26, 11), c + Vector2(26, 11), c + Vector2(22, 16), c + Vector2(-22, 16)]),
 		Color(col.darkened(0.25), a))
 	if name != "":
-		Gfx.text_c(_c, Gfx.bold(), c + Vector2(0, 34), name, 11, Color(col.lightened(0.2), a))
+		Gfx.text_c(_c, Gfx.bold(), c + Vector2(0, 34), name, 12, Color(col.lightened(0.2), a))
 
 
 func _router(c: Vector2, a: float, open := false) -> void:

@@ -170,7 +170,7 @@ func _build_schema() -> void:
 	var P := 3
 	# ---- graphics
 	_row("display_mode", G, "DISPLAY", "Display mode", "choice", 0, {"opts": ["Windowed", "Borderless fullscreen", "Exclusive fullscreen"],
-		"desc": "Windowed, a borderless window that covers the monitor, or exclusive fullscreen (lowest latency, slower to alt-tab)."})
+		"desc": "Windowed; Borderless (covers the monitor, quick to alt-tab); or Fullscreen (exclusive: lowest latency, slower to alt-tab)."})
 	_row("monitor", G, "DISPLAY", "Monitor", "list", 0,
 		{"desc": "Which monitor the game opens on."})
 	_row("resolution", G, "DISPLAY", "Resolution", "list", "1600x900",
@@ -213,7 +213,7 @@ func _build_schema() -> void:
 		"desc": "A small counter in the top-left corner."})
 	# ---- audio
 	_row("vol_master", A, "VOLUME", "Master volume", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
-		"desc": "Everything."})
+		"desc": "Scales every sound in the game: music, effects, interface and voices."})
 	_row("vol_music", A, "VOLUME", "Music", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "The score: menu and hideout themes, the heist music that builds when you are spotted, and the stingers."})
 	_row("vol_sfx", A, "VOLUME", "Sound effects", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
@@ -236,16 +236,16 @@ func _build_schema() -> void:
 		"desc": "Text in the intro film. Story only hides the sound-effect captions (KRSSH!)."})
 	# ---- controls
 	for a in ACTIONS:
-		_row(a[0], C, "KEY BINDINGS", a[1], "bind", null, {"desc": "ENTER or click a slot, then press a key, mouse button or gamepad button. BACKSPACE clears a slot."})
+		_row(a[0], C, "KEY BINDINGS", a[1], "bind", null, {"desc": "Choose a slot (ENTER, A or a click), then press a key, mouse button or gamepad button. BACKSPACE (or X) clears a slot."})
 	_row("reset_binds", C, "KEY BINDINGS", "Reset bindings to defaults", "button", null, {"desc": "Puts every key and button back where it started."})
 	_row("sprint_mode", C, "HOLD OR TOGGLE", "Sprint", "choice", 0, {"opts": ["Hold", "Toggle"],
 		"desc": "Hold the key to sprint, or press it once to start and again to stop."})
 	_row("tablet_mode", C, "HOLD OR TOGGLE", "Planning tablet", "choice", 0, {"opts": ["Hold", "Toggle"],
 		"desc": "Hold to look at the tablet, or press once to open and again to close."})
-	_row("mouse_sens", C, "MOUSE", "Mouse sensitivity", "slider", 1.0, {"min": 0.1, "max": 3.0, "step": 0.05, "fmt": "%.2fx",
+	_row("mouse_sens", C, "MOUSE", "Mouse sensitivity", "slider", 1.0, {"min": 0.1, "max": 3.0, "step": 0.05, "fmt": "%.2f×",
 		"desc": "How far the camera turns per mouse movement."})
 	_row("mouse_invert", C, "MOUSE", "Invert mouse Y", "toggle", false, {"desc": "Push the mouse forward to look down."})
-	_row("pad_sens", C, "GAMEPAD", "Look sensitivity", "slider", 1.0, {"min": 0.2, "max": 3.0, "step": 0.1, "fmt": "%.1fx",
+	_row("pad_sens", C, "GAMEPAD", "Look sensitivity", "slider", 1.0, {"min": 0.2, "max": 3.0, "step": 0.1, "fmt": "%.2f×",
 		"desc": "Right stick turning speed. The left stick moves."})
 	_row("pad_invert", C, "GAMEPAD", "Invert stick Y", "toggle", false, {"desc": "Push the right stick up to look down."})
 	_row("deadzone", C, "GAMEPAD", "Stick dead zone", "slider", 25.0, {"min": 5.0, "max": 50.0, "step": 1.0, "fmt": "%d%%",
@@ -339,14 +339,16 @@ func options(id: String) -> Array:
 			var vals := []
 			for i in _screen_count():
 				var sz := DisplayServer.screen_get_size(i)
-				labels.append("Monitor %d  (%dx%d)" % [i + 1, sz.x, sz.y])
+				labels.append("Monitor %d  (%d×%d)" % [i + 1, sz.x, sz.y])
 				vals.append(i)
 			return [labels, vals]
 		"resolution":
 			var labels := []
+			var vals := []
 			for res in resolutions():
-				labels.append("%dx%d" % [res.x, res.y])
-			return [labels, labels.duplicate()]
+				labels.append("%d×%d" % [res.x, res.y])     # shown with a true ×; the stored value keeps "x"
+				vals.append("%dx%d" % [res.x, res.y])
+			return [labels, vals]
 		"output_device":
 			var devs: Array = Array(AudioServer.get_output_device_list())
 			if devs.is_empty():
@@ -380,7 +382,7 @@ func value_text(id: String) -> String:
 		"choice", "list":
 			if id == "resolution" and int(values["display_mode"]) != 0:
 				var s := _screen_size()
-				return "Native  %dx%d" % [s.x, s.y]
+				return "Native  %d×%d" % [s.x, s.y]
 			var o := options(id)
 			var i: int = o[1].find(v)
 			return String(o[0][i]) if i >= 0 else str(v)

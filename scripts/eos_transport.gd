@@ -185,7 +185,7 @@ func close_room() -> void:
 func _explain(r: int, what: String) -> String:
 	match r:
 		EOS.Result.NoConnection, EOS.Result.NetworkDisconnected, EOS.Result.TimedOut:
-			return "Couldn't %s: no internet connection, or Epic didn't answer. Check your connection and try again." % what
+			return "Couldn't reach Epic Online Services. Check your connection and try again."
 		EOS.Result.InvalidCredentials, EOS.Result.InvalidAuth, EOS.Result.AccessDenied, EOS.Result.MissingPermissions, \
 				EOS.Result.InvalidSandboxId, EOS.Result.InvalidParameters, EOS.Result.NotConfigured:
 			return "Couldn't %s: this build's Epic Online Services setup was refused (credentials or client policy). Use Direct IP for now." % what
