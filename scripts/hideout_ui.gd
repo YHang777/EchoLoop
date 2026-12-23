@@ -538,6 +538,12 @@ func _enter_label() -> String:
 
 func _panel(r: Rect2, title := "", sub := "") -> void:
 	Ui.panel(self, r, 1, 1.0, Color(0, 0, 0, 0), Ui.R_LG)
+	if r.position.y > 14.0 and not Ui.lite:     # a dossier folder tab: the crew's colours on the file
+		var cols: Array = []
+		if prog.game != null:
+			for p in prog.game.players:
+				cols.append(Gfx.PLAYER.get(String(p), Gfx.TEXT))
+		Ui.dossier_tab(self, r, 1.0, cols)
 	if title != "":
 		Ui.eyebrow(self, r.position + Vector2(18, 26), title, Color(Gfx.GOLD, 0.85))
 		if sub != "":

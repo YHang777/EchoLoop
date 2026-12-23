@@ -338,6 +338,28 @@ static func panel(ci: CanvasItem, r: Rect2, tone := 1, alpha := 1.0, accent := C
 			Color(accent, 0.10 * alpha))
 
 
+## A dossier folder tab on a panel's top edge, left: a short raised tab in the panel's own
+## stock, its rim in the accent, carrying one small stripe per crew colour (`cols`: the seats
+## at the table). Personality, not information: skipped in the lite UI (no extra draws there).
+## Needs ~12 px clear above the panel. Draws: 2 + one per colour.
+static func dossier_tab(ci: CanvasItem, r: Rect2, alpha := 1.0, cols: Array = [], accent := Color(0, 0, 0, 0),
+		x_off := 22.0) -> void:
+	if lite or alpha <= 0.004:
+		return
+	var n := cols.size()
+	var w := maxf(54.0, 15.0 * n + 24.0)
+	var x0 := r.position.x + x_off
+	var y0 := r.position.y + 1.0
+	var h := 11.0
+	var rim := PackedVector2Array([Vector2(x0 - 7, y0), Vector2(x0 - 1, y0 - h + 2), Vector2(x0 + 2, y0 - h),
+		Vector2(x0 + w - 2, y0 - h), Vector2(x0 + w + 1, y0 - h + 2), Vector2(x0 + w + 7, y0)])
+	ci.draw_colored_polygon(rim, Color(INK_1.lightened(0.085).lerp(Color(1.0, 0.9, 0.75), 0.02), 0.96 * alpha))
+	var edge: Color = Color(accent, 0.8 * alpha) if accent.a > 0.0 else Color(LINE, LINE.a * alpha)
+	ci.draw_polyline(rim, edge, 1.5 if accent.a > 0.0 else 1.0, true)
+	for i in n:
+		rrect(ci, Rect2(x0 + (w - 15.0 * n + 3.0) / 2.0 + i * 15.0, y0 - h + 4.0, 12.0, 3.5), Color(cols[i], 0.95 * alpha), 1.75)
+
+
 ## A card that lifts and glows when focused. `k` 0..1 is the (glided) focus amount.
 ## Returns the rect as drawn (lifted).
 static func card(ci: CanvasItem, r: Rect2, k: float, accent := ACCENT, alpha := 1.0, radius := R_LG, dim := false) -> Rect2:
@@ -347,10 +369,11 @@ static func card(ci: CanvasItem, r: Rect2, k: float, accent := ACCENT, alpha := 
 	shadow(ci, lr, radius, 28.0 + 14.0 * k, (0.28 + 0.14 * k) * alpha, Vector2(0, 4 + 4 * k))
 	if k > 0.01:
 		glow(ci, lr, radius, Color(accent, 0.16 * k * alpha), 18.0)
-	var top := INK_2.lightened(0.05 + 0.05 * k)
+	# a warm, lighter top (printed card stock under a desk lamp) fading to ink: same draws
+	var top := INK_2.lerp(Color(0.33, 0.27, 0.2), 0.07).lightened(0.07 + 0.06 * k)
 	var bot := INK_1
 	if dim:
-		top = INK_1.lightened(0.02)
+		top = INK_1.lightened(0.03)
 	grad_rrect(ci, lr, Color(top, 0.97 * alpha), Color(bot, 0.97 * alpha), radius)
 	if k > 0.01:
 		light(ci, Vector2(lr.get_center().x, lr.position.y), Vector2(lr.size.x * 0.7, 70.0), Color(accent, 0.11 * k * alpha))

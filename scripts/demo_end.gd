@@ -16,6 +16,7 @@ var _buy := Rect2()           # last-drawn buttons (mouse)
 var _keep := Rect2()
 var _chip := Rect2()
 var _hover := ""
+var _press_at := -10.0       # the store button pressed: it squishes
 
 
 func _ready() -> void:
@@ -95,6 +96,7 @@ func _input(event: InputEvent) -> void:
 			var p := _local(event.position)
 			go = "buy" if _buy.has_point(p) else ("keep" if _keep.has_point(p) else "")
 		if go == "buy":
+			_press_at = Gfx.now()
 			DemoMode.open_store()
 		elif go == "keep":
 			close()
@@ -157,13 +159,25 @@ func _draw_end() -> void:
 			Color(Gfx.TEXT_DIM, ia))
 	# buttons: the store (gold, default) and keep playing
 	var by := r.end.y - 78
+	# the buttons land after the list, hop when the pointer finds them and squish on a press;
+	# the store button catches a slow sheen now and then (not in the lite UI or Reduce motion)
+	var ba := Ui.ease_out((since - 0.45) / 0.3) * a
 	var kb := Ui.glide(["demo_buy"], 1.0 if _hover == "buy" else 0.0, 18.0)
 	_buy = Rect2(x, by, 280, 44)
-	Ui.glow(_c, _buy, 10, Color(Gfx.GOLD, (0.25 + 0.25 * kb) * a), 12.0)
-	Ui.rrect(_c, _buy, Color(Gfx.GOLD, (0.9 + 0.1 * kb) * a), 10)
-	Gfx.text_c(_c, Gfx.caps(), _buy.get_center() + Vector2(0, 1), DemoMode.CTA_LABEL.to_upper(), 14, Color(0.06, 0.05, 0.03, a))
+	var bl := Rect2(_buy.position + Vector2(0, -2.0 * kb - 3.0 * Ui.sel_bump("demo_buy", _hover == "buy", 0.3) + (1.0 - ba) * 8.0), _buy.size)
+	var did := Ui.scale_at(_c, bl.get_center(), Ui.press_k(Gfx.now() - _press_at))
+	Ui.glow(_c, bl, 10, Color(Gfx.GOLD, (0.25 + 0.25 * kb) * ba), 12.0)
+	Ui.rrect(_c, bl, Color(Gfx.GOLD, (0.9 + 0.1 * kb) * ba), 10)
+	var sh := fmod(since - 1.0, 4.0) / 0.7
+	if not Ui.lite and not Ui.calm_motion and since > 1.0 and sh < 1.0:
+		var sx := bl.position.x + 14.0 + (bl.size.x - 40.0) * smoothstep(0.0, 1.0, sh)
+		_c.draw_colored_polygon(PackedVector2Array([Vector2(sx, bl.end.y - 3), Vector2(sx + 10, bl.position.y + 3),
+			Vector2(sx + 22, bl.position.y + 3), Vector2(sx + 12, bl.end.y - 3)]), Color(1, 1, 0.95, 0.32 * sin(sh * PI) * ba))
+	Gfx.text_c(_c, Gfx.caps(), bl.get_center() + Vector2(0, 1), DemoMode.CTA_LABEL.to_upper(), 14, Color(0.06, 0.05, 0.03, ba))
+	Ui.unscale(_c, did)
 	var kk := Ui.glide(["demo_keep"], 1.0 if _hover == "keep" else 0.0, 18.0)
 	_keep = Rect2(_buy.end.x + 16, by, r.end.x - 44 - _buy.end.x - 16, 44)
-	Ui.rrect(_c, _keep, Color(1, 1, 1, (0.04 + 0.06 * kk) * a), 10, Color(1, 1, 1, (0.16 + 0.2 * kk) * a), 1)
-	Gfx.text_c(_c, Gfx.caps(), _keep.get_center() + Vector2(0, 1), "KEEP PLAYING CASING", 13, Color(Gfx.TEXT, (0.8 + 0.2 * kk) * a))
+	var kl := Rect2(_keep.position + Vector2(0, -2.0 * kk - 3.0 * Ui.sel_bump("demo_keep", _hover == "keep", 0.3) + (1.0 - ba) * 8.0), _keep.size)
+	Ui.rrect(_c, kl, Color(1, 1, 1, (0.04 + 0.06 * kk) * ba), 10, Color(1, 1, 1, (0.16 + 0.2 * kk) * ba), 1)
+	Gfx.text_c(_c, Gfx.caps(), kl.get_center() + Vector2(0, 1), "KEEP PLAYING CASING", 13, Color(Gfx.TEXT, (0.8 + 0.2 * kk) * ba))
 	Ui.hint_row(_c, x, r.end.y - 18, r.size.x - 88, [["ENTER", "Updates"], ["ESC", "Keep playing"]], 11, 22.0, 0.8 * a)

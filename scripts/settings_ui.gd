@@ -36,6 +36,7 @@ var _list: Control
 var _top: Control              # above the list: the display revert prompt
 var _hits: Array = []          # [Rect2, kind, data] in UI coordinates
 var _drag := ""                # slider row id being dragged
+var _bumped := {}              # row id -> [Gfx.now() of its last change, the direction]: the control's pop
 
 
 func _ready() -> void:
@@ -284,6 +285,7 @@ func _change(id: String, dir: int) -> void:
 	var before = settings.get_v(id)
 	settings.step(id, dir)
 	if settings.get_v(id) != before:
+		_bumped[id] = [Gfx.now(), dir]
 		match String(settings.row(id).get("type", "")):
 			"toggle":
 				_sound("ui_on" if settings.get_b(id) else "ui_off", 0.0, 1.0)
@@ -367,6 +369,7 @@ func _drag_to(id: String, x: float) -> void:
 	v = snappedf(v, r["step"])
 	if absf(v - settings.get_f(id)) > 0.0001:
 		settings.set_value(id, v, false)
+		_bumped[id] = [Gfx.now(), 1]
 		_slider_tick(id)
 
 
@@ -612,6 +615,11 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 		_lock(ci, Vector2(CTRL_X - 16, y + 19), 6, Color(Gfx.TEXT_DIM, 0.6))
 
 
+## Seconds since this row's value last changed (a big number when it never did).
+func _since_change(id: String) -> float:
+	return Gfx.now() - float(_bumped.get(id, [-100.0, 0])[0])
+
+
 func _lock(ci: CanvasItem, c: Vector2, s: float, colr: Color) -> void:
 	Ui.lock(ci, c, s, colr)
 
@@ -630,12 +638,18 @@ func _draw_choice(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool, dis:
 	var fs := 13
 	while fs > 9 and Gfx.text_w(Gfx.bold(), txt, fs) > box.size.x - 70:
 		fs -= 1
-	Gfx.text_c(ci, Gfx.bold(), box.get_center(), txt, fs, tc)
+	# a new value slides in from the side it was stepped to, and the arrow pressed nudges out
+	var cs := _since_change(id)
+	var cdir: int = int(_bumped.get(id, [0, 0])[1])
+	var slide := 0.0 if Ui.calm_motion or cs > 0.22 else (1.0 - Ui.ease_out(cs / 0.22)) * 12.0 * cdir
+	Gfx.text_c(ci, Gfx.bold(), box.get_center() + Vector2(slide, 0), txt, fs,
+		Color(tc, tc.a * (1.0 if cs > 0.22 or Ui.calm_motion else 0.4 + 0.6 * Ui.ease_out(cs / 0.22))))
 	if not dis:
 		var ac := Color(Gfx.GOLD, 0.95) if on else Color(Gfx.TEXT_DIM, 0.55)
+		var nudge := 4.0 * Ui.bump(cs, 0.24)
 		var wrap := id not in ["resolution", "fps_limit", "monitor"]
-		_chevron(ci, Vector2(box.position.x + 16, box.get_center().y), -1.0, ac if (wrap or idx > 0) else Color(ac, 0.2))
-		_chevron(ci, Vector2(box.end.x - 16, box.get_center().y), 1.0, ac if (wrap or idx < n - 1) else Color(ac, 0.2))
+		_chevron(ci, Vector2(box.position.x + 16 - (nudge if cdir < 0 else 0.0), box.get_center().y), -1.0, ac if (wrap or idx > 0) else Color(ac, 0.2))
+		_chevron(ci, Vector2(box.end.x - 16 + (nudge if cdir > 0 else 0.0), box.get_center().y), 1.0, ac if (wrap or idx < n - 1) else Color(ac, 0.2))
 		_hit(Rect2(box.position, Vector2(box.size.x / 2.0, box.size.y)), "arrow", {"i": i, "id": id, "dir": -1})
 		_hit(Rect2(box.position + Vector2(box.size.x / 2.0, 0), Vector2(box.size.x / 2.0, box.size.y)), "arrow", {"i": i, "id": id, "dir": 1})
 
@@ -654,12 +668,19 @@ func _draw_slider(ci: CanvasItem, box: Rect2, r: Dictionary, i: int, on: bool, d
 	var kx: float = track.position.x + tw * k
 	if on:
 		Ui.glow(ci, Rect2(kx - 5, ty - 5, 10, 10), 5, Color(Gfx.GOLD, 0.45), 8.0)
-	ci.draw_circle(Vector2(kx, ty + 1), 7.5, Color(0, 0, 0, 0.35))
-	ci.draw_circle(Vector2(kx, ty), 7.0, Color(0.97, 0.97, 0.98) if not dis else Gfx.TEXT_DIM)
-	ci.draw_circle(Vector2(kx, ty), 2.5, Gfx.GOLD if not dis else Color(0.3, 0.3, 0.3))
+	# a step or a drag: the knob pops (bigger while held), the value text bounces
+	var cs := _since_change(id)
+	var held := _drag == id and not Ui.calm_motion
+	var kr := 7.0 * (1.0 + 0.3 * Ui.bump(cs, 0.26)) + (1.5 if held else 0.0)
+	ci.draw_circle(Vector2(kx, ty + 1), kr + 0.5, Color(0, 0, 0, 0.35))
+	ci.draw_circle(Vector2(kx, ty), kr, Color(0.97, 0.97, 0.98) if not dis else Gfx.TEXT_DIM)
+	ci.draw_circle(Vector2(kx, ty), 2.5 + (1.0 if held else 0.0), Gfx.GOLD if not dis else Color(0.3, 0.3, 0.3))
 	var txt: String = settings.value_text(id)
-	ci.draw_string(Gfx.bold(), Vector2(box.end.x - Gfx.text_w(Gfx.bold(), txt, 13), ty + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
-		Gfx.TEXT if not dis else Gfx.TEXT_DIM)
+	var vx := box.end.x - Gfx.text_w(Gfx.bold(), txt, 13)
+	var did := Ui.scale_at(ci, Vector2(box.end.x, ty), 1.0 + 0.16 * Ui.bump(cs, 0.26))
+	ci.draw_string(Gfx.bold(), Vector2(vx, ty + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		(Gfx.TEXT.lerp(Gfx.GOLD.lightened(0.3), clampf(1.0 - cs / 0.4, 0.0, 1.0))) if not dis else Gfx.TEXT_DIM)
+	Ui.unscale(ci, did)
 	if not dis:
 		_hit(Rect2(box.position.x - 8, box.position.y - 2, tw + 16, box.size.y + 4), "slider", {"i": i, "id": id})
 
@@ -673,13 +694,29 @@ func _draw_toggle(ci: CanvasItem, box: Rect2, id: String, on: bool, dis: bool) -
 		bg = Color(1, 1, 1, 0.06)
 	if kk > 0.5 and not dis:
 		Ui.glow(ci, sw, 11, Color(Gfx.GOLD, 0.25 * kk), 8.0)
+	# a flip: the switch squishes, the knob stretches along its slide, "On" / "Off" pops
+	var cs := _since_change(id)
+	var did := Ui.scale_at(ci, sw.get_center(), Ui.press_k(cs))
 	Ui.rrect(ci, sw, bg, 11, Color(1, 1, 1, 0.18) if on and not v else Color(1, 1, 1, 0.06), 1)
 	var kx := lerpf(sw.position.x + 11, sw.end.x - 11, kk)
-	ci.draw_circle(Vector2(kx, sw.get_center().y + 1), 8.0, Color(0, 0, 0, 0.3))
-	ci.draw_circle(Vector2(kx, sw.get_center().y), 8.0, Color(0.98, 0.97, 0.95) if v else Color(0.82, 0.84, 0.87))
+	var moving := kk > 0.02 and kk < 0.98 and not Ui.calm_motion
+	var stretch := 1.0 + (0.45 * sin(kk * PI) if moving else 0.0)
+	var kc := Vector2(kx, sw.get_center().y)
+	var kcol := Color(0.98, 0.97, 0.95) if v else Color(0.82, 0.84, 0.87)
+	if stretch > 1.001:      # a jelly knob: a capsule while it travels
+		var hw := 8.0 * stretch - 8.0
+		Ui.rrect(ci, Rect2(kc + Vector2(-8.0 - hw, -7.0), Vector2(16.0 + hw * 2.0, 16.0)), Color(0, 0, 0, 0.3), 8.0)
+		Ui.rrect(ci, Rect2(kc + Vector2(-8.0 - hw, -8.0), Vector2(16.0 + hw * 2.0, 16.0)), kcol, 8.0)
+	else:
+		ci.draw_circle(kc + Vector2(0, 1), 8.0, Color(0, 0, 0, 0.3))
+		ci.draw_circle(kc, 8.0, kcol)
+	Ui.unscale(ci, did)
 	var txt := "On" if v else "Off"
-	ci.draw_string(Gfx.bold(), Vector2(sw.position.x - 12 - Gfx.text_w(Gfx.bold(), txt, 13), sw.get_center().y + 5), txt,
+	var tx := sw.position.x - 12 - Gfx.text_w(Gfx.bold(), txt, 13)
+	var did2 := Ui.scale_at(ci, Vector2(sw.position.x - 12, sw.get_center().y), 1.0 + 0.2 * Ui.bump(cs, 0.3))
+	ci.draw_string(Gfx.bold(), Vector2(tx, sw.get_center().y + 5), txt,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, (Gfx.TEXT if v else Gfx.TEXT_DIM) if not dis else Color(Gfx.TEXT_DIM, 0.6))
+	Ui.unscale(ci, did2)
 
 
 func _draw_binds(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool) -> void:

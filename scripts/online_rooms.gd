@@ -49,6 +49,11 @@ var _toast := ""
 var _toast_t := -10.0
 var _toast_col := Gfx.GOOD
 var _hits: Array = []            # [Rect2, index]
+var _press := [-10.0, -1]        # [Gfx.now(), card index] of the last press: the card squishes
+var _deny_at := -10.0            # a locked card pressed: it shakes its head
+var _typed := [-10.0, 0]         # JOIN: [when the code last grew, its length then]: the new letter pops
+var _err_seen := ""
+var _err_at := -10.0             # JOIN: a refused code: the slots shake once
 var _on_close := Callable()
 
 
@@ -166,6 +171,11 @@ func _items() -> Array:
 
 func _activate(i: int) -> void:
 	var items := _items()
+	if i >= 0 and i < items.size():
+		if items[i][2] and not busy:
+			_press = [Gfx.now(), i]
+		elif not items[i][2]:
+			_deny_at = Gfx.now()
 	if i < 0 or i >= items.size() or not items[i][2] or busy:
 		if i >= 0 and i < items.size() and not items[i][2]:
 			if page == Page.BROWSER:
@@ -516,6 +526,13 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 			cr.position.y = y + i * (52.0 + CARD_GAP)
 		var on: bool = i == sel and not busy
 		var k := Ui.glide("online_card_%d_%d" % [page, i], (1.0 if it[2] else 0.4) if on else 0.0)     # a locked card: a faint ring only
+		# a press squishes the card; a locked one shakes its head (Reduce motion: neither)
+		var ps: float = Gfx.now() - float(_press[0]) if int(_press[1]) == i else 99.0
+		var shake := 0.0
+		var ds := Gfx.now() - _deny_at
+		if on and not it[2] and ds < 0.36 and not Ui.calm_motion:
+			shake = sin(ds * 52.0) * 6.0 * (1.0 - ds / 0.36)
+		var did := Ui.scale_at(self, cr.get_center(), Ui.press_k(ps), Vector2(shake, 0))
 		var lr := Ui.card(self, cr, k, Gfx.GOLD, a, Ui.R_LG, not it[2])
 		_hits.append([cr, i])
 		var tc := Color(Gfx.TEXT if it[2] else Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.55))
@@ -532,7 +549,9 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 		elif it[2]:
 			Ui.chevron(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 1.0, Color(Gfx.TEXT_DIM, a * (0.4 + 0.6 * k)), 6.0)
 		else:
-			Ui.lock(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 7.0, Color(Gfx.TEXT_DIM, a * 0.6))
+			Ui.lock(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 7.0,
+				Color(Gfx.TEXT_DIM.lerp(Gfx.GOLD, clampf(1.0 - ds / 0.5, 0.0, 1.0) if on else 0.0), a * 0.6))
+		Ui.unscale(self, did)
 
 
 func _draw_host(r: Rect2, y: float, a: float) -> void:
@@ -566,6 +585,14 @@ func _draw_join(r: Rect2, y: float, a: float) -> void:
 	var x := r.get_center().x - total / 2.0
 	var pad: bool = GameSettings.inst().using_pad
 	var caret_on := fmod(Gfx.now() - _t0, 1.0) < 0.55
+	if entry.length() != int(_typed[1]):
+		_typed = [Gfx.now() if entry.length() > int(_typed[1]) else -10.0, entry.length()]
+	if error != _err_seen:
+		_err_seen = error
+		_err_at = Gfx.now() if error != "" else -10.0
+	var es := Gfx.now() - _err_at
+	if es < 0.4 and not Ui.calm_motion:
+		x += sin(es * 48.0) * 7.0 * (1.0 - es / 0.4)
 	for i in RoomCode.LEN:
 		var sr := Rect2(x, y, slot_w, 72)
 		_hits.append([sr, 0])
@@ -579,7 +606,10 @@ func _draw_join(r: Rect2, y: float, a: float) -> void:
 		elif full and i == RoomCode.LEN - 1 and not busy and not pad:
 			Ui.focus_ring(self, sr, Ui.R_MD, 0.5 * a)
 		if filled:
-			Ui.display_c(self, sr.get_center(), entry[i], 36, Color(Gfx.TEXT, a))
+			var ts := Gfx.now() - float(_typed[0]) if i == entry.length() - 1 else 99.0
+			var did := Ui.scale_at(self, sr.get_center(), 1.0 + 0.3 * Ui.bump(ts, 0.3))
+			Ui.display_c(self, sr.get_center(), entry[i], 36, Color(Gfx.TEXT.lerp(Gfx.GOLD, clampf(1.0 - ts / 0.35, 0.0, 1.0)), a))
+			Ui.unscale(self, did)
 		elif here and caret_on and not busy:
 			Ui.rrect(self, Rect2(sr.get_center().x - 1, sr.position.y + 20, 2, 32), Color(Gfx.GOLD, a), 1)
 		x += slot_w + (dash if i == 2 else gap)
