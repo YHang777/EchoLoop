@@ -90,7 +90,9 @@ func _receipts() -> void:
 	if not won_payout.is_empty():
 		prog.last_payout = won_payout.duplicate(true)
 		prog.payout_ui.show_receipt()
-		await _h("r_win", 40, 2.6)
+		await _h("r_win", 40, 2.6 + prog.payout_ui.WIN_HOLD)     # (a win holds the win card first)
+		prog.payout_ui._collapsed = not prog.payout_ui._collapsed     # the other view (TAB)
+		await _h("r_win_tab", 8, 0.4)
 		prog.payout_ui.visible = false
 		var p: Dictionary = won_payout.duplicate(true)
 		p["first"] = true
@@ -100,10 +102,10 @@ func _receipts() -> void:
 		p["heat_after"] = 2
 		prog.last_payout = p
 		prog.payout_ui.show_receipt()
-		await _h("r_win_first_rankup", 40, 2.6)
+		await _h("r_win_first_rankup", 40, 2.6 + prog.payout_ui.WIN_HOLD)
 		# jitter: count-up mid-flight
 		prog.payout_ui.show_receipt()
-		await create_timer(0.55).timeout
+		await create_timer(0.55 + prog.payout_ui.WIN_HOLD).timeout
 		await _strip("receipt_countup")
 		prog.payout_ui.visible = false
 	prog.last_payout = {"result": "busted", "level": "3. The Night Shift", "level_index": 2, "loops": 3, "rep": 25,

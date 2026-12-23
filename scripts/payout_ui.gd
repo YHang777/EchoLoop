@@ -12,6 +12,9 @@ var _stamped := false
 var _rank_sounded := false
 var _roll_n := -1              # the payout counter: last value a tick was played for (presentation)
 var _rolled := false
+var _collapsed := false        # a new crew's first receipts: the summary only, TAB for the line-by-line
+const WIN_HOLD := 2.0          # a win: the HUD's win card stays up this long before the receipt
+const COLLAPSE_FIRST := 3      # receipts shown collapsed while the crew's history is this short
 
 
 func _ready() -> void:
@@ -22,7 +25,9 @@ func _ready() -> void:
 
 
 func show_receipt() -> void:
-	_t0 = Gfx.now()
+	var won: bool = not prog.last_payout.is_empty() and prog.last_payout.get("result", "") == "won"
+	_t0 = Gfx.now() + (WIN_HOLD if won else 0.0)     # (the receipt waits; the win card has its moment)
+	_collapsed = won and prog.history.size() <= COLLAPSE_FIRST
 	_end = 0.0
 	_stamped = false
 	_rank_sounded = false
@@ -39,12 +44,16 @@ func _process(_d: float) -> void:
 ## Returns true if the event was used.
 func handle(event: InputEvent) -> bool:
 	if Gfx.now() - _t0 < 0.4:
-		return event is InputEventKey
+		return event is InputEventKey or (Gfx.now() < _t0 and event is InputEventJoypadButton)
 	var go := false
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_E, KEY_H:
 				go = true
+			KEY_TAB:
+				if _can_expand():
+					_collapsed = not _collapsed
+				return true
 			KEY_ESCAPE:
 				visible = false
 				return true
@@ -54,6 +63,9 @@ func handle(event: InputEvent) -> bool:
 		go = true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
 		go = true
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y and _can_expand():
+		_collapsed = not _collapsed
+		return true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B:
 		visible = false     # like Esc: close the receipt
 		return true
@@ -62,6 +74,10 @@ func handle(event: InputEvent) -> bool:
 		prog.open_hideout(0)
 		return true
 	return false
+
+
+func _can_expand() -> bool:
+	return prog.last_payout.get("result", "") == "won"
 
 
 func _reveal(i: int) -> float:
@@ -77,12 +93,16 @@ func _draw() -> void:
 	if p.is_empty():
 		return
 	var since := Gfx.now() - _t0
+	if since < 0.0:
+		return     # the win card's moment
 	var a := Ui.ease_out(since / Ui.MED)
-	Ui.scrim(self, Gfx.bleed(self, Rect2(0, 0, W, H)), a)
+	var full := Gfx.bleed(self, Rect2(0, 0, W, H))
+	Ui.scrim(self, full, a)
+	draw_rect(full, Color(Ui.INK_0, 0.55 * a))     # near-opaque: the menu behind never competes with the receipt
 	var won: bool = p["result"] == "won"
 	var accent: Color = Gfx.GOLD if won else (Gfx.DANGER if p["result"] == "busted" else Gfx.TEXT_DIM)
 	# the panel fits its content (measured last frame): no dead space on a short receipt
-	var hgt := clampf((_end + FOOT) if _end > 0.0 else (580.0 if won else 440.0), 360.0, 604.0)
+	var hgt := clampf((_end + FOOT) if _end > 0.0 else (580.0 if won else 440.0), 360.0, H - 2.0 * Ui.S6)
 	var r := Rect2(W / 2.0 - 290, (H - hgt) / 2.0 + (1.0 - a) * 16.0, 580, hgt)
 	Ui.rrect(self, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque under the panel: the HUD never shows through
 	Ui.panel(self, r, 1, a, accent)
@@ -90,9 +110,11 @@ func _draw() -> void:
 	var x1 := r.end.x - 36
 	var cx := r.get_center().x
 	var title := String(p["level"]).get_slice(". ", 1) if String(p["level"]).contains(". ") else String(p["level"])
-	var head: String = {"won": "HEIST COMPLETE", "busted": "BUSTED", "out": "WALKED AWAY"}[p["result"]]
-	var line := "%s  ·  %s  ·  %d LOOP%s" % [head, title.to_upper(), p["loops"], "" if p["loops"] == 1 else "S"]
-	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 32), line, 11, Color(accent.lerp(Gfx.TEXT_DIM, 0.3), a))
+	# (a lost receipt's stamp already says the result: the header names the job only)
+	var line := "%s  ·  %d LOOP%s" % [title.to_upper(), p["loops"], "" if p["loops"] == 1 else "S"]
+	if won:
+		line = "HEIST COMPLETE  ·  " + line
+	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 28), line, 11, Color(accent.lerp(Gfx.TEXT_DIM, 0.3), a))
 	if not _stamped and since > 0.42:
 		_stamped = true
 		if prog.game != null:
@@ -105,11 +127,15 @@ func _draw() -> void:
 	var ky := Ui.hint_baseline(r.end.y - 26)     # the keys centred S5 + 2 above the bottom edge
 	# what the Personal Cut can buy now (the wardrobe is one ENTER away)
 	var looks: int = prog.affordable_looks()
-	var nudge := "Personal Cut %s" % Progression.money(prog.personal)
-	if looks > 0:
-		nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]
-	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.end.y - 60), nudge, 11, Color(Gfx.GHOST_TINT, 0.85 * a))
-	var keys: Array = [["ENTER", "To the hideout"], ["ESC", "close"]]
+	if looks > 0 or prog.personal > 0:     # (nothing to say about an empty cut)
+		var nudge := "Your cut: %s" % Progression.money(prog.personal)
+		if looks > 0:
+			nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]
+		Gfx.text_c(self, Gfx.font(), Vector2(cx, r.end.y - 58), nudge, 12, Color(Gfx.GHOST_TINT, 0.9 * a))
+	var keys: Array = [["ENTER", "To the hideout"]]
+	if _can_expand():
+		keys.append(["TAB", "Details" if _collapsed else "Summary"])
+	keys.append(["ESC", "Close"])
 	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
 
 
@@ -149,12 +175,20 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	var k := clampf((since - 0.2) / 1.1, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 3.0)
 	Ui.light(self, Vector2(cx, r.position.y + 76), Vector2(240, 60), Color(Gfx.GOLD, 0.12))
-	Ui.display_c(self, Vector2(cx, r.position.y + 76), Progression.money(roundi(q["net"] * k)), 58, Gfx.GOLD)
+	# anchored on the final width: the rolling figure never jiggles about the centre
+	var wf := Gfx.text_w(Gfx.display(), Progression.money(int(q["net"])), 58)
+	draw_string(Gfx.display(), Vector2(cx - wf / 2.0, r.position.y + 76 + 58 * 0.36), Progression.money(roundi(q["net"] * k)),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 58, Gfx.GOLD)
 	_roll_sound(k, since)
 	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 112), "NET, AFTER THE FENCE", 11, Gfx.TEXT_DIM)
 	Ui.stamp(self, Vector2(r.end.x - 86, r.position.y + 78), "PAID", Gfx.GOOD, since - 1.2, 24, 0.18)
 	var y := r.position.y + 140
 	var i := 0
+	if _collapsed:     # the summary: gross, then straight to the split and the stars
+		_row(y + 8, x0, x1, "Gross", Progression.money(q["gross"]), Gfx.TEXT, i, "Before the fence takes its cut", true)
+		_row(y + 30, x0, x1, "Bonuses", "+" + Progression.money(_bonus_total(q)), Gfx.GOOD, i + 1)
+		_row(y + 52, x0, x1, "Fence cut and bail", "−" + Progression.money(int(q["fence"]) + int(q["bail"])), Gfx.DANGER, i + 2)
+		return _draw_split_stars(p, q, y + 52, i + 3, x0, x1, cx)
 	_section(y, x0, "THE TAKE", i)
 	y += 22
 	i += 1
@@ -171,7 +205,7 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	i += 1
 	var heat: int = d["heat"]
 	_row(y, x0, x1, "Gross", Progression.money(q["gross"]), Gfx.TEXT, i,
-		"take %s  ×%.2f contract%s" % [Progression.money(q["take"]), d["contract"], ("  ×%.1f heat" % (1.0 + 0.1 * heat)) if heat > 0 else ""], true)
+		"Take %s  ×%.1f contract%s" % [Progression.money(q["take"]), d["contract"], ("  ×%.1f Heat" % (1.0 + 0.1 * heat)) if heat > 0 else ""], true)
 	y += 14
 	_rule(y, x0, x1, i)
 	y += 22
@@ -201,12 +235,23 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	_section(y, x0, "EXPENSES", i)
 	y += 20
 	i += 1
-	_row(y, x0, x1, "Fence cut", "-" + Progression.money(q["fence"]), Gfx.DANGER, i, "25% of gross")
+	_row(y, x0, x1, "Fence cut", "−" + Progression.money(q["fence"]), Gfx.DANGER, i, "25% of gross")
 	if int(q["bail"]) > 0:
 		y += 20
 		i += 1
-		_row(y, x0, x1, "Bail", "-" + Progression.money(q["bail"]), Gfx.DANGER, i, "%d still cuffed × $150" % d["cuffed"])
-	# the split
+		_row(y, x0, x1, "Bail", "−" + Progression.money(q["bail"]), Gfx.DANGER, i, "%d still cuffed × $150" % d["cuffed"])
+	return _draw_split_stars(p, q, y, i, x0, x1, cx)
+
+
+func _bonus_total(q: Dictionary) -> int:
+	var t := 0
+	for k in q["bonus"]:
+		t += int(q["bonus"][k])
+	return t
+
+
+## The crew / personal split bar, then the stars and loops line. Returns where it ended.
+func _draw_split_stars(p: Dictionary, q: Dictionary, y: float, i: int, x0: float, x1: float, cx: float) -> float:
 	y += 22
 	i += 1
 	var kk := _reveal(i)
@@ -216,24 +261,30 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		draw_rect(Rect2(bar.position, Vector2(fw * kk, 8)), Color(Gfx.GOLD, 0.9))
 		draw_rect(Rect2(bar.position + Vector2(fw + 2, 0), Vector2((bar.size.x - fw - 2) * kk, 8)), Color(Gfx.GHOST_TINT, 0.8))
 		var crew: int = p["crew"]
-		Ui.eyebrow(self, Vector2(x0, y + 26), "CREW FUND 70%", Gfx.TEXT_DIM)
+		Ui.eyebrow(self, Vector2(x0, y + 27), "CREW FUND 70%", Gfx.TEXT_DIM)
 		draw_string(Gfx.heading(), Vector2(x0 + Ui.eyebrow_w("CREW FUND 70%") + 12, y + 27), ("+" + Progression.money(q["fund"])) if p["boss"] else "host's save",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.GOLD)
 		var cut := "PERSONAL CUT 30%" + ("  ÷ %d" % crew if crew > 1 else "")
 		var amt := "+" + Progression.money(q["cut_each"])
 		var aw := Gfx.text_w(Gfx.heading(), amt, 15)
 		draw_string(Gfx.heading(), Vector2(x1 - aw, y + 27), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.GHOST_TINT)
-		Ui.eyebrow(self, Vector2(x1 - aw - 12 - Ui.eyebrow_w(cut), y + 26), cut, Gfx.TEXT_DIM)
+		Ui.eyebrow(self, Vector2(x1 - aw - 12 - Ui.eyebrow_w(cut), y + 27), cut, Gfx.TEXT_DIM)
 	# stars + loops
 	y += 52
 	i += 1
 	var ks := _reveal(i)
 	if ks > 0.0:
 		var stars: int = int(p.get("stars", 0))
+		var st := "Escaped in loop %d  ·  Par %d" % [p["loops"], p["par"]]
+		var gw := 3 * 20.0 + 12.0 + Gfx.text_w(Gfx.font(), st, 12)     # measured: centred as one group
+		var gx := cx - gw / 2.0
 		for s in 3:
-			Gfx.star(self, Vector2(cx - 92 + s * 20, y - 4), 7.0, Color(Gfx.GOLD if s < stars else Color(1, 1, 1, 0.15), ks))
-		draw_string(Gfx.font(), Vector2(cx - 30, y + 1), "Escaped in loop %d  ·  par %d" % [p["loops"], p["par"]],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, ks))
+			var sc := Vector2(gx + 7 + s * 20, y - 4)
+			if s < stars:
+				Gfx.star(self, sc, 7.0, Color(Gfx.GOLD, ks))
+			else:
+				Ui.star_outline(self, sc, 7.0, Color(1, 1, 1, 0.35 * ks))
+		draw_string(Gfx.font(), Vector2(gx + 72, y + 1), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.1), ks))
 	return y
 
 
@@ -241,12 +292,13 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 	var busted: bool = p["result"] == "busted"
 	Ui.stamp(self, Vector2(cx, r.position.y + 72), "BUSTED" if busted else "NO PAYOUT", Gfx.DANGER if busted else Gfx.TEXT_DIM,
 		Gfx.now() - _t0 - 0.2, 44, -0.07)
-	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.position.y + 118),
+	Gfx.text_c(self, Gfx.font(), Vector2(cx, r.position.y + 120),
 		"The police got there first and the crew walked away." if busted else "The crew walked away without the loot.", 12, Gfx.TEXT_DIM)
 	var y := r.position.y + 160
 	var i := 0
 	_section(y, x0, "KIT LOST" if busted else "KIT USED", i)
 	var any := false
+	var total := 0
 	var rest_n := 0
 	var rest_v := 0
 	for id in Gadgets.IDS.slice(1) + ["extra_loop_cell"]:
@@ -262,18 +314,24 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 		i += 1
 		if _reveal(i) > 0.0:
 			ItemIcons.draw(self, id, Vector2(x0 + 8, y - 5), 16, Color(Gfx.TEXT, _reveal(i)))
-		_row(y, x0 + 24, x1, Progression.item(id)["name"], "-" + Progression.money(n * int(Progression.item(id)["price"])),
+		_row(y, x0 + 24, x1, Progression.item(id)["name"], "−" + Progression.money(n * int(Progression.item(id)["price"])),
 			Gfx.DANGER, i, "× %d" % n)
+		total += n * int(Progression.item(id)["price"])
 	if rest_n > 0:
 		y += 24
 		i += 1
-		_row(y, x0 + 24, x1, "Other gadgets", "-" + Progression.money(rest_v), Gfx.DANGER, i, "× %d" % rest_n)
+		_row(y, x0 + 24, x1, "Other gadgets", "−" + Progression.money(rest_v), Gfx.DANGER, i, "× %d" % rest_n)
+		total += rest_v
 	if not any:
 		y += 24
 		i += 1
 		_row(y, x0, x1, "Nothing", "$0", Gfx.TEXT_DIM, i, "No gadgets were brought" if busted else "No gadgets used")
 	y += 16
 	_rule(y, x0, x1, i)
+	if any:
+		y += 22
+		i += 1
+		_row(y, x0, x1, "Total", "−" + Progression.money(total), Gfx.DANGER, i, "", true)
 	y += 30
 	i += 1
 	_section(y, x0, "WHAT IT MEANS", i)
@@ -282,7 +340,8 @@ func _draw_lost(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float) -> flo
 		lines = ["Everything in the kit is gone (used or not).", "Heat +2: security is tighter on every contract.",
 			"Retrying a busted loop costs nothing, and a first-loop bust is free to leave."]
 	else:
-		lines = ["Only the gadgets your final timeline used are gone.", "No Heat: you walked away clean.",
+		lines = ["Only the gadgets your final timeline used are gone." if any or rest_n > 0 else "Nothing was used, so nothing is gone.",
+			"No Heat: you walked away clean.",
 			"Undo a loop (%s) next time: it refunds that loop's gadgets." % GameSettings.inst().menu_glyph("BACKSPACE").capitalize()]
 	for l in lines:
 		y += 22
@@ -317,33 +376,54 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 	var rk := Progression.rank_of(before + gain)
 	var lo := Progression.rep_for_rank(rk)
 	var hi := Progression.rep_for_rank(rk + 1)
+	var capped := rk >= 50
 	Ui.eyebrow(self, Vector2(x0, y + 4), "REP", Gfx.TEXT_DIM)
 	Ui.display(self, Vector2(x0 + 34, y + 7), "+%d" % Ui.count(gain, Gfx.now() - _t0 - 1.0, 0.6, 0.0), 20, Color(Gfx.TEXT, k))
 	var up: bool = rk > int(p["rank_before"])
 	if up and not _rank_sounded and k > 0.5 and prog.game != null:
 		_rank_sounded = true
 		prog.game._play_ui("rank_up")
-	draw_string(Gfx.bold(), Vector2(x0, y + 30), ("RANK UP!  CREW RANK %d" % rk) if up else "CREW RANK %d" % rk, HORIZONTAL_ALIGNMENT_LEFT, -1,
-		12, Gfx.GOLD if up else Gfx.TEXT)
+	var rkx := x0
+	if up:     # the rank-up moment: a badge, then the new rank larger, with a small pop as it lands
+		Ui.badge(self, Vector2(x0 + Ui.badge_w("RANK UP", 11) / 2.0, y + 25), "RANK UP", Gfx.GOLD, 11)
+		rkx += Ui.badge_w("RANK UP", 11) + 8
+		var pop := 1.0 + 0.25 * maxf(0.0, 1.0 - absf(k - 0.6) / 0.3) * (1.0 if k < 0.99 else 0.0)
+		draw_set_transform(Vector2(rkx, y + 31), 0.0, Vector2(pop, pop))
+		Ui.display(self, Vector2.ZERO, "Crew rank %d" % rk, 18, Gfx.GOLD)
+		draw_set_transform(Vector2.ZERO)
+		rkx += Gfx.text_w(Gfx.display(), "Crew rank %d" % rk, 18)
+	else:
+		draw_string(Gfx.bold(), Vector2(x0, y + 30), "Crew rank %d" % rk, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
+		rkx += Gfx.text_w(Gfx.bold(), "Crew rank %d" % rk, 13)
+	if p.get("first", false):     # on the REP line, after the gain (never over the Heat column or the cut nudge)
+		var ft := "FIRST CLEAR  +100"
+		var gx := x0 + 34 + Gfx.text_w(Gfx.display(), "+%d" % gain, 20) + 12
+		Ui.badge(self, Vector2(gx + Ui.badge_w(ft, 11) / 2.0, y), ft, Gfx.GOLD, 11)
 	var bar := Rect2(x0, y + 40, 220, 5)
 	var f0 := clampf(float(before - lo) / maxf(hi - lo, 1), 0.0, 1.0) if not up else 0.0
-	var f1 := clampf(float(before + gain - lo) / maxf(hi - lo, 1), 0.0, 1.0)
+	var f1 := 1.0 if capped else clampf(float(before + gain - lo) / maxf(hi - lo, 1), 0.0, 1.0)
 	Ui.meter(self, bar, f0 + (f1 - f0) * k, Gfx.GOLD, Color(1, 1, 1, 0.1), true)
-	Ui.meter(self, bar, f0, Gfx.TEXT_DIM, Color(0, 0, 0, 0))
-	draw_string(Gfx.font(), Vector2(x0, y + 60), "%d / %d to rank %d" % [before + gain, hi, rk + 1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-		Gfx.TEXT_DIM)
+	if f0 > 0.0:     # the "before" part, square on its right end where the gain starts
+		Ui.rrect(self, Rect2(bar.position, Vector2(bar.size.x * f0, bar.size.y)), Gfx.TEXT_DIM, bar.size.y / 2.0)
+		draw_rect(Rect2(bar.position.x + maxf(bar.size.x * f0 - bar.size.y / 2.0, bar.size.y / 2.0), bar.position.y,
+			minf(bar.size.y / 2.0, bar.size.x * f0), bar.size.y), Gfx.TEXT_DIM)
+	# progress inside the rank: the same numbers the hideout's rank chip shows
+	var rtxt := "Max rank" if capped else "%s / %s rep to rank %d" % [Ui.num(before + gain - lo), Ui.num(hi - lo), rk + 1]
+	draw_string(Gfx.font(), Vector2(x0, y + 60), rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 	# heat
 	var hx := x0 + 270
 	var hb: int = p["heat_before"]
 	var ha: int = p["heat_after"]
 	Ui.eyebrow(self, Vector2(hx, y + 4), "HEAT", Gfx.TEXT_DIM)
 	var delta := ha - hb
-	var dtxt := "No change" if delta == 0 else ("%+d" % delta)
+	var dtxt := "No change" if delta == 0 else Ui.signed(delta)
 	draw_string(Gfx.display(), Vector2(hx + 44, y + 7), dtxt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 		Gfx.TEXT_DIM if delta == 0 else (Gfx.GOOD if delta < 0 else Gfx.DANGER))
 	Ui.heat_pips(self, Vector2(hx, y + 22), ha, 1.4, hb)
 	if delta != 0:     # what Heat does now, only when it moved
-		draw_string(Gfx.font(), Vector2(hx, y + 50), Progression.HEAT_RULES[ha], HORIZONTAL_ALIGNMENT_LEFT, x1 - hx, 12, Gfx.TEXT_DIM)
+		var rule := String(Progression.HEAT_RULES[ha])
+		draw_string(Gfx.font(), Vector2(hx, y + 50), "Heat %d: %s" % [ha, rule.left(1).to_lower() + rule.substr(1)], HORIZONTAL_ALIGNMENT_LEFT,
+			x1 - hx, 12, Gfx.GOOD if delta < 0 else Gfx.TEXT_DIM.lightened(0.1))
 	if p["result"] == "won":
 		var lost: Dictionary = p["lost"]
 		var kx := hx
@@ -357,6 +437,4 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 				ItemIcons.draw(self, id, Vector2(kx + 7, y + 62), 14, Gfx.TEXT)
 				draw_string(Gfx.bold(), Vector2(kx + 17, y + 67), "×%d" % lost[id], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT)
 				kx += 44
-		if p.get("first", false):
-			var fw := Ui.eyebrow_w("FIRST CLEAR  +100 REP", 10) + 16.0
-			Ui.badge(self, Vector2(hx + fw / 2.0, y + (54.0 if delta == 0 else 74.0)), "FIRST CLEAR  +100 REP", Gfx.GOLD, 10)
+

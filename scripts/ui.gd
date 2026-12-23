@@ -871,6 +871,12 @@ static func chevron(ci: CanvasItem, c: Vector2, dir: float, col: Color, s := 5.0
 		col, w, true)
 
 
+## A vertical chevron: dir -1 points up, +1 down (scroll hints).
+static func chevron_v(ci: CanvasItem, c: Vector2, dir: float, col: Color, s := 5.0, w := 1.8) -> void:
+	ci.draw_polyline(PackedVector2Array([c + Vector2(-s, -s * 0.5 * dir), c + Vector2(0, s * 0.5 * dir), c + Vector2(s, -s * 0.5 * dir)]),
+		col, w, true)
+
+
 static func check(ci: CanvasItem, c: Vector2, s: float, col: Color, w := 2.0) -> void:
 	ci.draw_polyline(PackedVector2Array([c + Vector2(-s, 0), c + Vector2(-s * 0.3, s * 0.7), c + Vector2(s, -s * 0.7)]), col, w, true)
 

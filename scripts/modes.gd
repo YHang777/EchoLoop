@@ -327,8 +327,8 @@ static func mod_bonus(mods: int) -> int:
 static func mod_names(mods: int) -> String:
 	var out: PackedStringArray = []
 	for m in mod_list(mods):
-		out.append(String(m["name"]))
-	return ", ".join(out) if not out.is_empty() else "no modifiers"
+		out.append(Ui.cap(String(m["name"]).to_lower()))     # "Lights out, Speedrun" (the tiles keep the caps)
+	return ", ".join(out) if not out.is_empty() else "No modifiers"
 
 
 static func boon(bit: int) -> Dictionary:

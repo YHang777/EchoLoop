@@ -244,23 +244,24 @@ func _mode_card(r: Rect2, m: int, on: bool, open: bool) -> void:
 			var best := md.best_for(Modes.DAILY)
 			sub = ("Best today: %d" % int(best["score"])) if not best.is_empty() else "Not played today"
 		Modes.WEEKLY:
-			line = "MASTERMIND  ·  %s" % Modes.mod_names(Modes.weekly_mods(Modes.week_of(day)))
+			line = "Mastermind  ·  %s" % Modes.mod_names(Modes.weekly_mods(Modes.week_of(day)))
 			var best := md.best_for(Modes.WEEKLY)
 			sub = ("Best this week: %d" % int(best["score"])) if not best.is_empty() else "Not cracked this week"
 		Modes.SPREE:
 			if md.spree_active():
-				line = "Job %d of %d  ·  bag %s" % [int(md.spree["stage"]) + 1, Modes.SPREE_LEN, Progression.money(int(md.spree["bag"]))]
+				line = "Job %d of %d  ·  Bag %s" % [int(md.spree["stage"]) + 1, Modes.SPREE_LEN, Progression.money(int(md.spree["bag"]))]
 				sub = "Spree Heat %d" % int(md.spree["heat"])
 			else:
 				line = "Four jobs to the Big Score"
 				sub = ("Sprees finished: %d" % int(md.counters.get("sprees", 0)))
-	var lfs := 12
-	while lfs > 10 and Gfx.text_w(Gfx.bold(), line, lfs) > lr.size.x - 36:
-		lfs -= 1
-	ui.draw_string(Gfx.bold(), Vector2(x, y + 62), line, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Gfx.TEXT)
+
+	ui.draw_string(Gfx.bold(), Vector2(x, y + 62), Ui.fit(Gfx.bold(), line, 12, lr.size.x - 36), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 	ui.draw_multiline_string(Gfx.font(), Vector2(x, y + 86), String(info["blurb"]), HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 12, 2,
 		Color(Gfx.TEXT_DIM, 0.95))
-	ui.draw_string(Gfx.bold(), Vector2(x, lr.end.y - 16), sub, HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 12, Color(acc, 0.9))
+	# the accent only for a live state (a spree under way); plain stats stay neutral
+	var live: bool = m == Modes.SPREE and md.spree_active()
+	ui.draw_string(Gfx.bold(), Vector2(x, lr.end.y - 16), sub, HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 12,
+		Color(acc, 0.9) if live else Color(Gfx.TEXT_DIM, 0.9).lightened(0.1))
 
 
 ## A modifier tile: icon disc, name, bonus, on/off.
@@ -269,13 +270,14 @@ func _mod_tile(r: Rect2, m: Dictionary, on_sel: bool, active: bool, locked := fa
 	var lr: Rect2 = ui.card(r, on_sel, acc, ["jobs_mod", m["bit"]], not active)
 	var c := lr.position + Vector2(26, lr.size.y / 2.0)
 	draw_mod_icon(ui, c, m, 13.0, active)
-	var fs := 13
-	while fs > 9 and Gfx.text_w(Gfx.heading(), String(m["name"]), fs) > lr.size.x - 80:
-		fs -= 1
-	ui.draw_string(Gfx.heading(), lr.position + Vector2(48, 25), String(m["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-		Gfx.TEXT if active else Color(Gfx.TEXT, 0.7))
+	var name := Ui.cap(String(m["name"]).to_lower())
+	var fs := 13      # never below 12: a long name keeps 12 and the tile is wide enough for it
+	if Gfx.text_w(Gfx.heading(), name, fs) > lr.size.x - 76:
+		fs = 12
+	ui.draw_string(Gfx.heading(), lr.position + Vector2(48, 25), Ui.fit(Gfx.heading(), name, fs, lr.size.x - 72), HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+		Gfx.TEXT if active else Color(Gfx.TEXT, 0.8))
 	ui.draw_string(Gfx.font(), lr.position + Vector2(48, 42), "+%d%% payout" % m["bonus"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-		Color(Gfx.GOLD, 0.9 if active else 0.5))
+		Color(Gfx.GOLD, 0.9 if active else 0.7))
 	if active:
 		Ui.check(ui, Vector2(lr.end.x - 20, lr.position.y + 20), 6, Gfx.GOOD, 2.0)
 	elif locked:
@@ -284,10 +286,57 @@ func _mod_tile(r: Rect2, m: Dictionary, on_sel: bool, active: bool, locked := fa
 
 ## The round modifier glyph (also used by the HUD).
 static func draw_mod_icon(ci: CanvasItem, c: Vector2, m: Dictionary, r: float, active := true) -> void:
-	var col := Gfx.GOLD if active else Color(Gfx.TEXT_DIM, 0.7)
+	var col := Gfx.GOLD if active else Color(Gfx.TEXT_DIM, 0.85)
 	ci.draw_circle(c, r, Color(col, 0.16))
 	ci.draw_arc(c, r, 0, TAU, 24, Color(col, 0.8), 1.5, true)
-	Gfx.text_c(ci, Gfx.display(), c + Vector2(0, 0.5), String(m["icon"]), int(r * 1.25), col)
+	# a vector glyph per modifier (single letters read like keycaps: Q and S are tab keys)
+	var k := r / 13.0
+	var w := maxf(1.4, 1.6 * k)
+	var g := func(pts: Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for q in pts:
+			out.append(c + Vector2(q[0], q[1]) * k)
+		return out
+	match String(m.get("id", "")):
+		"lights_out":     # a bulb, struck through
+			ci.draw_arc(c + Vector2(0, -2) * k, 5.0 * k, PI * 0.8, PI * 2.2, 16, col, w, true)
+			ci.draw_line(c + Vector2(-3, 4) * k, c + Vector2(3, 4) * k, col, w)
+			ci.draw_line(c + Vector2(-2, 7) * k, c + Vector2(2, 7) * k, col, w)
+			ci.draw_line(c + Vector2(-7, -8) * k, c + Vector2(7, 8) * k, col, w)
+		"one_take":       # a single bar with a flag: one take
+			ci.draw_polyline(g.call([[-3, -4], [1, -7], [1, 7]]), col, w)
+			ci.draw_line(c + Vector2(-3, 7) * k, c + Vector2(5, 7) * k, col, w)
+		"no_talking":     # a speech bubble, struck through
+			ci.draw_polyline(g.call([[-6, -5], [6, -5], [6, 3], [-1, 3], [-4, 6], [-4, 3], [-6, 3], [-6, -5]]), col, w)
+			ci.draw_line(c + Vector2(-7, 7) * k, c + Vector2(7, -7) * k, col, w)
+		"glass_cannon":   # a cracked pane
+			ci.draw_polyline(g.call([[-6, -7], [6, -7], [6, 7], [-6, 7], [-6, -7]]), col, w)
+			ci.draw_polyline(g.call([[-1, -7], [1, -2], [-2, 2], [1, 7]]), col, w)
+		"double_patrols": # two shields
+			for dx in [-3.5, 3.5]:
+				ci.draw_polyline(g.call([[dx - 3.5, -5], [dx + 3.5, -5], [dx + 3.5, 0], [dx, 5], [dx - 3.5, 0], [dx - 3.5, -5]]), col, w)
+		"speedrun":       # a stopwatch
+			ci.draw_arc(c + Vector2(0, 1) * k, 6.0 * k, 0, TAU, 20, col, w, true)
+			ci.draw_line(c + Vector2(0, 1) * k, c + Vector2(2.5, -2) * k, col, w)
+			ci.draw_line(c + Vector2(-2, -7.5) * k, c + Vector2(2, -7.5) * k, col, w)
+		"greedy":         # a loot bag
+			ci.draw_polyline(g.call([[-2, -6], [2, -6], [1, -3], [5, 1], [5, 6], [-5, 6], [-5, 1], [-1, -3], [-2, -6]]), col, w)
+			ci.draw_line(c + Vector2(-2, -3) * k, c + Vector2(2, -3) * k, col, w)
+		"ghost":          # an eye, closed: nobody seen
+			ci.draw_arc(c + Vector2(0, -4) * k, 7.0 * k, PI * 0.2, PI * 0.8, 12, col, w, true)
+			for dx in [-4.0, 0.0, 4.0]:
+				ci.draw_line(c + Vector2(dx, 2.2) * k, c + Vector2(dx * 1.2, 5) * k, col, w)
+		_:
+			Gfx.text_c(ci, Gfx.display(), c + Vector2(0, 0.5), String(m["icon"]), int(r * 1.25), col)
+
+
+## A button caption with a drawn chevron 8 px after it (no ASCII ">").
+static func button_label(ci: CanvasItem, c: Vector2, text: String, f: Font, size: int, col: Color, chev := true) -> void:
+	var tw := Gfx.text_w(f, text, size)
+	var total := tw + (14.0 if chev else 0.0)
+	Gfx.text_c(ci, f, c - Vector2((total - tw) / 2.0, 0), text, size, col)
+	if chev:
+		Ui.chevron(ci, Vector2(c.x - total / 2.0 + tw + 10, c.y - size * 0.33 + 1), 1.0, col, 4.0, 1.6)
 
 
 func _draw_contract(dr: Rect2) -> void:
@@ -310,20 +359,20 @@ func _draw_contract(dr: Rect2) -> void:
 	if e["kind"] == "mod":
 		var m := Modes.mutator(int(e["bit"]))
 		Ui.eyebrow(ui, Vector2(side.position.x, y + 4), "MODIFIER", Color(Gfx.GOLD, 0.85))
-		Ui.display(ui, Vector2(side.position.x, y + 32), String(m["name"]), 20, Gfx.TEXT)
+		Ui.display(ui, Vector2(side.position.x, y + 32), Ui.cap(String(m["name"]).to_lower()), 20, Gfx.TEXT)
 		ui.draw_multiline_string(Gfx.font(), Vector2(side.position.x, y + 54), String(m["desc"]), HORIZONTAL_ALIGNMENT_LEFT,
 			side.size.x, 12, 4, Gfx.TEXT_DIM)
 	else:
 		ui.draw_multiline_string(Gfx.font(), Vector2(side.position.x, y + 16),
-			"Modifiers stack. Every one adds to the payout of a plain contract. Pick the difficulty in CONTRACTS (or on the title / lobby).",
+			"Modifiers stack, and apply to any contract. Each one adds to the payout. Pick its difficulty next.",
 			HORIZONTAL_ALIGNMENT_LEFT, side.size.x, 12, 5, Gfx.TEXT_DIM)
 	var tot := Modes.mod_bonus(md.std_mods)
-	Ui.eyebrow(ui, Vector2(side.position.x, side.end.y - 30), "PAYOUT BONUS")
-	Ui.display(ui, Vector2(side.position.x + 110, side.end.y - 22), "+%d%%" % tot, 26, Gfx.GOLD if tot > 0 else Gfx.TEXT_DIM)
+	Ui.eyebrow(ui, Vector2(side.position.x, side.end.y - 26), "PAYOUT BONUS")
+	Ui.display(ui, Vector2(side.position.x + Ui.eyebrow_w("PAYOUT BONUS") + 12, side.end.y - 26), "+%d%%" % tot, 22, Gfx.GOLD if tot > 0 else Gfx.TEXT_DIM)
 	var br := Rect2(gx, gy + 70 + 56 + Ui.S4, 260, 34)
 	_hits.append([br, 3, 0])
 	var lr: Rect2 = ui.card(br, row == 3, Gfx.GOLD, "jobs_contracts")
-	Gfx.text_c(ui, Gfx.bold(), lr.get_center(), "PICK A DIFFICULTY  >", 12, Gfx.TEXT)
+	button_label(ui, lr.get_center(), "Pick a difficulty", Gfx.bold(), 13, Gfx.TEXT)
 
 
 func _draw_daily(dr: Rect2, m: int) -> void:
@@ -335,37 +384,38 @@ func _draw_daily(dr: Rect2, m: int) -> void:
 	var mods := Modes.weekly_mods(Modes.week_of(day)) if weekly else Modes.daily_mods(day)
 	var lw := 520.0
 	var left := Rect2(dr.position, Vector2(lw, dr.size.y))
-	ui._panel(left, "THIS WEEK'S HEIST" if weekly else "TODAY'S JOB", ("week %d" % Modes.week_of(day)) if weekly else Modes.date_text(day) + " (UTC)")
+	ui._panel(left, "THIS WEEK'S HEIST" if weekly else "TODAY'S JOB", ("Week %d" % Modes.week_of(day)) if weekly else _day_text(day))
 	var x := left.position.x + 18
 	var y := left.position.y + 60
 	Ui.tier_emblem(ui, Vector2(x + 12, y - 8), t, 10, LevelGen.tier_color(t))
 	Ui.display(ui, Vector2(x + 34, y), "%s JOB" % LevelGen.tier_info(t)["name"], 22, LevelGen.tier_color(t))
 	var sd := Modes.weekly_seed(Modes.week_of(day)) if weekly else Modes.daily_seed(day)
 	ui.draw_string(Gfx.font(), Vector2(x + 34, y + 20), "Somewhere like %s. Same job for every crew %s." % [
-		Modes.STYLE_WORDS.get(Modes.style_hint(t, sd), "a bank"), "this week" if weekly else "today"], HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 11, Gfx.TEXT_DIM)
+		Modes.STYLE_WORDS.get(Modes.style_hint(t, sd), "a bank"), "this week" if weekly else "today"], HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 12, Gfx.TEXT_DIM)
 	y += 44
 	for mm in Modes.mod_list(mods):
 		draw_mod_icon(ui, Vector2(x + 12, y + 8), mm, 11.0)
-		ui.draw_string(Gfx.bold(), Vector2(x + 34, y + 6), "%s  +%d%%" % [mm["name"], mm["bonus"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
-		ui.draw_string(Gfx.font(), Vector2(x + 34, y + 22), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 11, Gfx.TEXT_DIM)
+		ui.draw_string(Gfx.bold(), Vector2(x + 34, y + 6), "%s  +%d%%" % [Ui.cap(String(mm["name"]).to_lower()), mm["bonus"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+			Gfx.TEXT)
+		ui.draw_string(Gfx.font(), Vector2(x + 34, y + 22), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 12, Gfx.TEXT_DIM)
 		y += 40
 	y += 4
 	Ui.eyebrow(ui, Vector2(x, y + 6), "SHARE CODE")
 	ui.draw_string(Gfx.bold(), Vector2(x + 90, y + 7), Modes.share_code(m, day), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, acc)
-	ui.draw_string(Gfx.font(), Vector2(x, y + 26), "First clear %s: +%s and +%d rep." % ["this week" if weekly else "today",
+	ui.draw_string(Gfx.bold(), Vector2(x, y + 34), "First clear %s: +%s and +%d rep." % ["this week" if weekly else "today",
 		Progression.money(Modes.WEEKLY_CASH if weekly else Modes.DAILY_CASH), Modes.WEEKLY_REP if weekly else Modes.DAILY_REP],
-		HORIZONTAL_ALIGNMENT_LEFT, lw - 40, 11, Color(Gfx.GOOD, 0.9))
+		HORIZONTAL_ALIGNMENT_LEFT, lw - 40, 13, Gfx.GOOD)
 	var pr := Rect2(left.end.x - 168, left.end.y - 50, 150, 36)
 	_hits.append([pr, 1, 0])
 	var lr: Rect2 = ui.card(pr, row == 1, acc, ["jobs_play", m])
-	Gfx.text_c(ui, Gfx.heading(), lr.get_center(), "PLAY  >", 15, Gfx.TEXT)
+	button_label(ui, lr.get_center(), "Play", Gfx.heading(), 16, Gfx.TEXT)
 	# the board
 	var right := Rect2(left.end.x + 16, dr.position.y, dr.size.x - lw - 16, dr.size.y)
 	ui._panel(right, "YOUR BEST RUNS", "This PC  ·  score = loops, time, loot and stealth")
 	var runs := md.board_for(m)
 	var hx := right.position.x + 18
 	var hy := right.position.y + 52
-	var cols := [["#", 0], ["SCORE", 26], ["TIME", 120], ["LOOPS", 190], ["LOOT", 250], ["STEALTH", 340], ["CREW", 420]]
+	var cols := [["#", 0], ["SCORE", 28], ["TIME", 128], ["LOOPS", 218], ["LOOT", 298], ["STEALTH", 388], ["CREW", 478]]     # even steps
 	for c in cols:
 		Ui.eyebrow(ui, Vector2(hx + c[1], hy), c[0])
 	hy += 10
@@ -385,6 +435,19 @@ func _draw_daily(dr: Rect2, m: int) -> void:
 				Gfx.GOLD if j == 1 else (_stealth_col(vals[j]) if j == 5 else Gfx.TEXT))
 
 
+## "Tue 22 Dec  ·  resets in 5 h" (the daily job turns over at midnight UTC).
+static func _day_text(day: int) -> String:
+	var now := int(Time.get_unix_time_from_system())
+	var left := maxi(0, (day + 1) * 86400 - now) if day > 0 else 0
+	var d := Time.get_datetime_dict_from_unix_time(day * 86400)
+	var wd: String = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][int(d["weekday"])]
+	var mo: String = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][int(d["month"]) - 1]
+	var s := "%s %d %s" % [wd, int(d["day"]), mo]
+	if left > 0 and left <= 86400:
+		s += "  ·  Resets in %d h" % maxi(1, ceili(left / 3600.0))
+	return s
+
+
 static func _stealth_col(s: String) -> Color:
 	return {"S": Gfx.GOOD, "A": Color(0.6, 0.85, 1.0), "B": Gfx.GOLD}.get(s, Gfx.DANGER)
 
@@ -396,8 +459,8 @@ func _draw_spree(dr: Rect2) -> void:
 		ui._panel(dr, "CRIME SPREE", "A run of four jobs")
 		var x := dr.position.x + 18
 		var y := dr.position.y + 58
-		var lines := ["Four sealed jobs in a row, each harder than the last, ending in THE BIG SCORE.",
-			"Between jobs pick the next of 2-3 sealed contracts (theme and modifiers hinted), buy one-shot boons, hire specialists.",
+		var lines := ["Four sealed jobs in a row, each harder than the last, ending in the Big Score.",
+			"Between jobs pick the next of 2–3 sealed contracts (theme and modifiers hinted), buy one-shot boons, hire specialists.",
 			"Every job pays as usual, and half of it also goes into the spree bag. Finish the Big Score and the bag pays out double.",
 			"Spree Heat rises with every cuff: at 2 the patrols double, at 3 the lights go out. A bust ends the spree and the bag is gone."]
 		for l in lines:
@@ -413,7 +476,7 @@ func _draw_spree(dr: Rect2) -> void:
 		var pr := Rect2(dr.end.x - 236, dr.end.y - 54, 218, 38)
 		_hits.append([pr, 1, 0])
 		var lr: Rect2 = ui.card(pr, row == 1, acc, "jobs_newspree")
-		Gfx.text_c(ui, Gfx.heading(), lr.get_center(), "START A SPREE  >", 15, Gfx.TEXT)
+		button_label(ui, lr.get_center(), "Start a spree", Gfx.heading(), 16, Gfx.TEXT)
 		return
 	# progress strip
 	var st := int(md.spree["stage"])
@@ -498,8 +561,8 @@ func _draw_spree(dr: Rect2) -> void:
 	var play := Rect2(dr.position.x, py, 220, 40)
 	_hits.append([play, 3, 0])
 	var lp: Rect2 = ui.card(play, row == 3 and col[3] == 0, acc, "jobs_spree_play", pick < 0)
-	Gfx.text_c(ui, Gfx.heading(), lp.get_center(), "PLAY THE JOB  >" if pick >= 0 else "CHOOSE A JOB FIRST", 14,
-		Gfx.TEXT if pick >= 0 else Gfx.TEXT_DIM)
+	button_label(ui, lp.get_center(), "Play the job" if pick >= 0 else "Choose a job first", Gfx.heading(), 15,
+		Gfx.TEXT if pick >= 0 else Gfx.TEXT_DIM, pick >= 0)
 	var co := Rect2(dr.position.x + 220 + Ui.S3, py, 180, 40)
 	_hits.append([co, 3, 1])
 	var lc: Rect2 = ui.card(co, row == 3 and col[3] == 1, Gfx.GOLD, "jobs_cashout")
