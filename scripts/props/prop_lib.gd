@@ -1040,7 +1040,7 @@ static func _f_plinth(m: PropMesh, d: PropMesh, n: int, v := 0) -> void:
 ## Office desks back to back along a fabric partition (n cells long).
 static func _f_cubicle(m: PropMesh, d: PropMesh, theme: String, n: int) -> void:
 	var L := n * 2.0 - 0.06
-	var fab: Color = {"bank": Color(0.36, 0.42, 0.48), "museum": Color(0.48, 0.42, 0.36), "casino": Color(0.35, 0.12, 0.14),
+	var fab: Color = {"bank": Color(0.36, 0.42, 0.48), "museum": Color(0.48, 0.42, 0.36), "casino": _nl(Color(0.35, 0.12, 0.14), Color(0.3, 0.17, 0.3)),
 		"docks": Color(0.4, 0.42, 0.38)}.get(theme, Color(0.4, 0.44, 0.5))
 	var top_c: Color = {"bank": Color(0.82, 0.8, 0.76), "museum": OAK, "casino": WALNUT, "docks": Color(0.7, 0.7, 0.68)}.get(theme, OFFWHITE)
 	# partition: aluminium frame and fabric panels, 1.55 m (taller than a guard's eyes)

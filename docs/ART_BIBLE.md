@@ -190,6 +190,11 @@ for every district; the warm "sodium night" alternative was rejected and removed
   the idle fidgets (heist, lobby, hideout). **Loot twinkle:** four gold glints spiral up off
   the lifted loot. **Echo materialise:** the pop-in plus a ghost-tinted floor ring that
   spreads and fades; echoes standing when a loop starts (hud_fx "loop_start") pop again.
+- **Mitts** are one mesh each (`Cute.mitt_mesh`: palm + a stubby thumb standing up on the
+  inner side): one draw per hand, and the thumbs-up reads.
+- **Hideout life:** crewmates in a menu sit on the lounge sofa (`Cute.set_sit`: lifted onto
+  the cushion, leaning back, feet dangling, a foot swing among the fidgets); a crewmate
+  arriving, or walking within 1.8 m of another, gets a wave both ways (10 s per pair).
 
 ## 8. Guard spec
 
@@ -224,6 +229,10 @@ Review sheet: `tests/playtest/guard_lineup.gd` (every type, three states).
 "huh?" double take (head jerk and tilt, a small hop); going to alert = a startled jump with
 stretch and a landing squash, then an alert forward lean while it lasts. Driven on the
 model node, which no type animates, so it layers on any guard's own animation.
+**Guard emotes** (left hand, head and body only: the right hand holds the flashlight; never
+what a guard sees): an "aha!" point at whoever it spotted, a puzzled head-scratch when a
+"huh?" times out back to calm, and, rarely (every 25-50 s of calm patrol), a yawn and stretch
+with the visor eyes shut.
 
 ## 9. VFX language
 

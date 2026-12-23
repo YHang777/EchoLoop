@@ -26,7 +26,12 @@ const SELF_BIT := 2             # render layer of your own body (hidden in first
 const EASE := 0.42              # s: the camera's ease onto a station
 const NET_HZ := 10.0
 const NET_SIZE := 5             # per seat: in, x, z, yaw, walking
-const IDLE_SPOTS := [Vector2(2.1, 9.35), Vector2(3.2, 9.35), Vector2(3.9, 8.0), Vector2(1.6, 8.1)]
+const IDLE_SPOTS := [Vector2(2.15, 10.2), Vector2(3.15, 10.2), Vector2(3.9, 8.0), Vector2(1.6, 8.1)]
+## Idle spots that are sofa seats (the crew sits there, render only): spot index -> seat height
+const SOFA_SEATS := {0: 0.4, 1: 0.4}
+const GREET_R := 1.8             # m: a crewmate walking this close gets a wave (both ways)
+const GREET_CD := 10.0           # s between waves for the same two
+var _greet := {}                 # "a|b" -> {"d": last distance, "t": last wave}
 
 var game
 var force := false              # tests / shots: allowed without a window or in bot mode
@@ -632,10 +637,15 @@ func _update_peers(delta: float) -> void:
 		if e["fig"].is_empty() or e["key"] != key:
 			if not e["fig"].is_empty():
 				e["fig"]["root"].queue_free()
+			var arrived: bool = e["fig"].is_empty() and e["key"] == ""
 			e["fig"] = Cute.thief(Gfx.PLAYER[seat], false, look)
 			e["fig"]["seed"] = s * 0.9
 			e["key"] = key
 			room.add_child(e["fig"]["root"])
+			if arrived:           # a crewmate arrives: they wave, and so do you
+				Cute.emote(e["fig"], "wave")
+				if not me.is_empty():
+					Cute.emote(me, "wave")
 		var tgt: Vector2 = e.get("target", e["pos"])
 		var before: Vector2 = e["pos"]
 		e["pos"] = before.lerp(tgt, 1.0 - exp(-10.0 * delta)) if before.distance_to(tgt) < 4.0 else tgt
@@ -643,7 +653,35 @@ func _update_peers(delta: float) -> void:
 		var root: Node3D = e["fig"]["root"]
 		root.position = Vector3(e["pos"].x, 0, e["pos"].y)
 		root.rotation.y = e["yaw"]
+		var spot := IDLE_SPOTS.find(tgt)
+		Cute.set_sit(e["fig"], not e.get("in", true) and SOFA_SEATS.has(spot) and e["pos"].distance_to(tgt) < 0.1,
+			float(SOFA_SEATS.get(spot, 0.4)))
 		Cute.animate_thief(e["fig"], delta, _t, before.distance_to(e["pos"]) > 0.004, false, false)
+	_greetings()
+
+
+## Crewmates greet each other with a wave when one walks up to another (render only).
+func _greetings() -> void:
+	var figs := {}
+	if not me.is_empty():
+		figs[-1] = [me, pos]
+	for s in peers:
+		var e: Dictionary = peers[s]
+		if not e["fig"].is_empty():
+			figs[s] = [e["fig"], e["pos"]]
+	var ks := figs.keys()
+	for i in ks.size():
+		for j in range(i + 1, ks.size()):
+			var key := "%d|%d" % [ks[i], ks[j]]
+			var g: Dictionary = _greet.get(key, {"d": 99.0, "t": -99.0})
+			var d: float = (figs[ks[i]][1] as Vector2).distance_to(figs[ks[j]][1])
+			if d < GREET_R and float(g["d"]) >= GREET_R and _t - float(g["t"]) > GREET_CD:
+				for k in [ks[i], ks[j]]:
+					if not Cute.emoting(figs[k][0]):
+						Cute.emote(figs[k][0], "wave")
+				g["t"] = _t
+			g["d"] = d
+			_greet[key] = g
 
 
 func _drop_peer(s: int) -> void:

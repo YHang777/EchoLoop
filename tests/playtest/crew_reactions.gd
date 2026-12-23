@@ -70,9 +70,11 @@ func _row(specs: Array) -> Image:
 	for i in n:
 		var kind: String = specs[i]
 		var c: Dictionary
-		if kind in ["startle", "huh"]:
-			c = Cute.watchman() if kind == "startle" else GuardModels.make("hound")
-			c["kind"] = "guard" if kind == "startle" else "hound"
+		if kind in ["startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w"]:
+			var gk: String = {"startle": "guard", "huh": "hound", "scratch": "chief", "yawn": "sleepy",
+				"scratch_w": "guard", "yawn_w": "guard"}[kind]
+			c = Cute.watchman() if gk == "guard" else GuardModels.make(gk)
+			c["kind"] = gk
 		else:
 			c = Cute.thief(COLS[i % 4], kind == "pop", {})
 		c["seed"] = 0.0
@@ -92,8 +94,10 @@ func _row(specs: Array) -> Image:
 		match String(c["rx"]):
 			"fidget":
 				c["still"] = 3.0
-			"start", "stop", "startle", "huh":
+			"start", "stop", "startle", "huh", "scratch", "scratch_w":
 				pass
+			"yawn", "yawn_w":
+				Cute.trigger(c, "yawn")
 			"cuffed":
 				pass
 			"wave", "thumbs", "shh", "victory":
@@ -124,9 +128,13 @@ func _step(figs: Array, dt: float, tt: float, since: float) -> void:
 	for c: Dictionary in figs:
 		var kind: String = c["rx"]
 		match kind:
-			"startle", "huh":
+			"startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w":
 				var on := since >= 0.0
 				var sus := (1.0 if kind == "startle" else 0.6) if on else 0.0
+				if kind.begins_with("scratch"):
+					sus = 0.0 if on else 0.6
+				elif kind.begins_with("yawn"):
+					sus = 0.0
 				if c.has("kind") and GuardModels.has_model(String(c["kind"])):
 					GuardModels.animate(c, {}, dt, tt, sus, false, false)
 				else:
@@ -147,7 +155,8 @@ func _run() -> void:
 			tag = a.substr(4)
 	var rows := {"crew1": ["spot", "loot", "jump", "land"], "crew2": ["shove", "toss", "pop", "cuffed"],
 		"crew3": ["fidget", "start", "stop", "bump"], "guards": ["startle", "huh"],
-		"emotes1": ["wave", "thumbs", "shh", "victory"], "emotes2": ["busted", "loot", "pop"]}
+		"emotes1": ["wave", "thumbs", "shh", "victory"], "emotes2": ["busted", "loot", "pop"],
+		"gemotes1": ["startle", "scratch_w", "yawn_w"], "gemotes2": ["scratch", "yawn", "huh"]}
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="):
