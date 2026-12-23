@@ -76,7 +76,7 @@ var buffs := {}                  # actor tag -> {"skate": until, "box": until}
 var holds := {}                  # ghost tag -> [until, frame]: an Echo Anchor holding it
 var charges := {}                # live actor tag -> [slot 1, slot 2, slot 3] charges left this loop
 var damper_used := false
-var max_sus := 0.0               # highest suspicion any watcher reached this loop (Ghost Job)
+var max_sus := 0.0               # highest suspicion any watcher reached this loop (the Unseen bonus)
 var cuffs := 0                   # cuffs this loop
 
 

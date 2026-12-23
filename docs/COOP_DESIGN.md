@@ -336,7 +336,7 @@ can never do it in one loop, and 2 loops are always enough with good play (par 2
 - The feed and the timeline marks are coloured per player. The timeline shows each ghost's key marks (`marks`) as icons.
 
 ### C.4 End-loop votes, lobby, join and leave
-- **End loop:** Enter toggles *done* (F-DONE). The loop ends when every **connected, un-cuffed live** player is done, or the timer expires. The HUD shows "2/3 done". Cuffed players are excluded, so they can't block it.
+- **End loop:** G (pad RB, rebindable) toggles *done* (F-DONE). The loop ends when every **connected, un-cuffed live** player is done, or the timer expires. The HUD shows "2/3 done". Cuffed players are excluded, so they can't block it.
 - **Briefing votes** (3–4p): undo, restart and "back to heist select" need a majority (host breaks ties), with a 10 s timeout. Starting the next loop needs everyone ready or the host forcing it after 10 s. Heist choice: host.
 - **Lobby:** the host creates a crew (ENet now, Steam lobby later). Joiners get the lowest free seat (B, C, D). Seats show a ready toggle, a ping (ms) and an outfit. The host picks a heist and starts when all are ready.
 - **Late join:** only in the lobby or the briefing, never mid-loop. The host sends a snapshot: level index, seed, attempt, locked crew size, loop number, and `recordings` (frames as `PackedInt32Array.to_byte_array().compress(ZSTD)`: about 1–3 KB per recording because inputs repeat). The joiner plays from the next loop. If that raises N above the attempt's lock, the extra player helps but crew-tagged locks don't appear; the briefing offers "restart to rebalance".

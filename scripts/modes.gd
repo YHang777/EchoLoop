@@ -56,7 +56,7 @@ const MUTATORS := [
 		"desc": "A run clock adds up every loop. Beat it to keep this bonus."},
 	{"bit": M_GREEDY, "id": "greedy", "name": "GREEDY", "icon": "$", "bonus": 10,
 		"desc": "Bonus valuables are worth double, but everything you carry is heavier."},
-	{"bit": M_GHOST, "id": "ghost", "name": "GHOST", "icon": "?", "bonus": 40,
+	{"bit": M_GHOST, "id": "ghost", "name": "SILENT", "icon": "?", "bonus": 40,
 		"desc": "No alarms: a cuff, a wrong code or a dropped plate before the loot is lifted is a bust."},
 ]
 
@@ -105,7 +105,7 @@ const C_GHOST := 1
 const C_CLEAN := 2
 const C_LOOT := 4
 const CHALLENGES := [
-	{"bit": C_GHOST, "name": "Ghost", "desc": "Nobody seen, nobody cuffed"},
+	{"bit": C_GHOST, "name": "Unseen", "desc": "Nobody seen, nobody cuffed"},
 	{"bit": C_CLEAN, "name": "Clean hands", "desc": "Win at par without using a gadget"},
 	{"bit": C_LOOT, "name": "Clean sweep", "desc": "Carry out every bonus valuable"},
 ]
@@ -327,8 +327,8 @@ static func mod_bonus(mods: int) -> int:
 static func mod_names(mods: int) -> String:
 	var out: PackedStringArray = []
 	for m in mod_list(mods):
-		out.append(String(m["name"]))
-	return ", ".join(out) if not out.is_empty() else "no modifiers"
+		out.append(Ui.cap(String(m["name"]).to_lower()))     # "Lights out, Speedrun" (the tiles keep the caps)
+	return ", ".join(out) if not out.is_empty() else "No modifiers"
 
 
 static func boon(bit: int) -> Dictionary:

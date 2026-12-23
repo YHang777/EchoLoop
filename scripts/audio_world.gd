@@ -31,7 +31,7 @@ func _init(lv: Level) -> void:
 
 
 func walls(a: Vector2i, b: Vector2i) -> int:
-	if a == b:
+	if a == b or not is_instance_valid(level):     # (the level was freed: a voice outlived it)
 		return 0
 	var key := (a.x * 4096 + a.y) * 16777216 + b.x * 4096 + b.y
 	if _walls.has(key):
@@ -70,6 +70,8 @@ func walls(a: Vector2i, b: Vector2i) -> int:
 func openness(c: Vector2i) -> float:
 	if _open.has(c):
 		return _open[c]
+	if not is_instance_valid(level):
+		return 0.5
 	var f := 0
 	for y in range(-4, 5):
 		for x in range(-4, 5):

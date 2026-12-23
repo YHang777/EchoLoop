@@ -3,6 +3,7 @@
 Everything here is **CC0 1.0** (public domain dedication): free for commercial use, no
 attribution required (credited anyway). Only image data was copied into the repo (1K JPG
 albedo / OpenGL normal / roughness maps); nothing else from the downloads ships.
+The one exception is the UI fonts, which are SIL OFL 1.1 (see Fonts below).
 
 ## Architecture surfaces (`assets/textures/`, used by `scripts/heist3d.gd` via `Look.TEX_SETS`)
 
@@ -94,6 +95,21 @@ by the project; see docs/AUDIO.md. Rebuild with `python tools/audio/build.py`.
 | Source considered | Licence | Outcome |
 |---|---|---|
 | Kenney.nl audio packs (Impact Sounds, Interface Sounds, Casino Audio), https://kenney.nl/assets/category:Audio | CC0 | Not used: the download sits behind a JavaScript donation dialog that refuses scripted requests (2026-12), so per policy it was skipped. Nothing was downloaded. |
+
+## Fonts (`assets/fonts/`, used by `scripts/gfx.gd`)
+
+The UI fonts ship with the game (no system fonts), so the type looks the same on Windows,
+Linux and Steam Deck. Both are **SIL Open Font License 1.1**: free for commercial use,
+bundling and embedding; the licence travels with the files (`*-OFL.txt`). Only the weights
+listed were copied from the downloads; nothing else from them ships.
+
+| Font | Files | Source / URL | Licence | Used for |
+|---|---|---|---|---|
+| Inter 4.1 (Rasmus Andersson, The Inter Project Authors) | `Inter-Regular.ttf`, `Inter-SemiBold.ttf`, `Inter-Bold.ttf`, `Inter-OFL.txt` | https://github.com/rsms/inter/releases/tag/v4.1 (`Inter-4.1.zip`, `extras/ttf/`) | SIL OFL 1.1 | body text, UI labels, keycaps, small caps eyebrows (`Gfx.font()`, `bold()`, `caps()`) |
+| Barlow Condensed 1.4 (Jeremy Tribby, The Barlow Project Authors) | `BarlowCondensed-SemiBold.ttf`, `BarlowCondensed-Bold.ttf`, `BarlowCondensed-OFL.txt` | https://github.com/google/fonts/tree/main/ofl/barlowcondensed | SIL OFL 1.1 | headings, display titles, the wordmark and big figures (`Gfx.heading()`, `display()`) |
+
+Tabular figures (`tnum`) are switched on for every face, so clocks, money and counters
+don't change width as they count.
 
 ## Adding more
 

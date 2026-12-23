@@ -930,6 +930,24 @@ func _prepare_loop() -> void:
 	fog.reveal(ghosts + lives)
 
 
+## Feed wording (render only): seat letters read as English articles ("A set off the alarm"),
+## so a live player is "Player A" and an echo "Echo A1"; "ALARM! ... Police on the way!" is
+## written as a plain sentence (the red dot is the cue).
+static var _re_echo: RegEx
+static var _re_seat: RegEx
+
+
+static func _feed_words(text: String) -> String:
+	if _re_echo == null:
+		_re_echo = RegEx.create_from_string("(?<![\\w'])([A-D])(\\d+)(?![\\w])")
+		_re_seat = RegEx.create_from_string("(?<![\\w'(])(?<!Seat )([A-D])(?=[\\s'!.,:]|$)")
+	text = _re_echo.sub(text, "Echo $1$2", true)
+	text = _re_seat.sub(text, "Player $1", true)
+	if text.begins_with("ALARM! "):
+		text = "Alarm: " + text.substr(7)
+	return text.replace("Police on the way!", "Police are on the way.")
+
+
 static func ghost_tag(rec: Dictionary) -> String:
 	return "%s%d" % [rec["player"], rec["loop"]]
 
@@ -1356,10 +1374,11 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 func _push_feed(text: String) -> void:
 	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key
 	var col: Color = Gfx.PLAYER.get(text.left(1), Gfx.TEXT)
-	if text.begins_with("ALARM!"):
+	text = _feed_words(text)
+	if text.begins_with("Alarm:"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
 		for e in feed:
-			if String(e["text"]).begins_with("ALARM!") and Gfx.now() - float(e["time"]) < 6.0:
+			if String(e["text"]).begins_with("Alarm:") and Gfx.now() - float(e["time"]) < 6.0:
 				return
 		col = Gfx.DANGER
 	feed.push_front({"text": text, "time": Gfx.now(), "color": col})
@@ -1850,7 +1869,7 @@ func _pause_pick(id: String) -> void:
 			pause_open = false
 			prog.open_hideout(-1 if state == State.BRIEFING else 0)
 		"restart":
-			ask_confirm("RESTART THIS LOOP?", ("The whole crew goes back to the briefing." if net.active
+			ask_confirm("Restart this loop?", ("The whole crew goes back to the briefing." if net.active
 				else "Back to the briefing.") + " This loop's moves are thrown away.", "restart",
 				func() -> void:
 					pause_open = false
@@ -1860,7 +1879,7 @@ func _pause_pick(id: String) -> void:
 			var note: String = prog.walk_away_note(self)
 			if note != "":
 				body += "\n" + note
-			ask_confirm("LEAVE TO THE TITLE?", body, "leave", _leave_to_title)
+			ask_confirm("Leave to the title?", body, "leave", _leave_to_title)
 
 
 func _leave_to_title() -> void:
@@ -1877,7 +1896,7 @@ func _leave_to_title() -> void:
 
 ## Title: QUIT (or Esc / gamepad B) asks first, then closes the game.
 func _ask_quit() -> void:
-	ask_confirm("QUIT ECHO LOOP?", "Your crew, cash and unlocks are saved.", "quit", quit_game)
+	ask_confirm("Quit Echo Loop?", "Your crew, cash and unlocks are saved.", "quit", quit_game)
 
 
 func ask_confirm(title: String, body: String, yes: String, action: Callable) -> void:
@@ -1912,7 +1931,7 @@ func _switch_heist(i: int) -> void:
 	if note == "":
 		go.call()
 	else:
-		ask_confirm("LEAVE THIS ATTEMPT?", note, "leave", go)
+		ask_confirm("Leave this attempt?", note, "leave", go)
 
 
 # ---------------------------------------------------------------- views & cameras
@@ -2472,7 +2491,7 @@ func interact_prompt(v: PlayerView) -> String:
 
 ## Where this player should head next: the loot, or the exit once someone has it.
 ## Per viewer, render only (never read by the sim). The loot marker and compass diamond
-## appear once someone (live or ghost) has seen the loot; until then: "FIND THE VAULT",
+## appear once someone (live or ghost) has seen the loot; until then: "Find the vault",
 ## no direction. With the loot it points at the nearest exit the crew knows about.
 func objective(v: PlayerView) -> Dictionary:
 	for it in level.items:
@@ -2480,8 +2499,8 @@ func objective(v: PlayerView) -> Dictionary:
 			continue
 		if it["carrier"] == null:
 			if fog != null and not fog.is_seen(Level.cell_of(it["pos"])):
-				return {"label": "FIND THE VAULT", "col": Gfx.GOLD, "search": true}
-			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "LOOT", "col": Gfx.GOLD}
+				return {"label": "Find the vault", "col": Gfx.GOLD, "search": true}
+			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "Loot", "col": Gfx.GOLD}
 		var from: Vector2 = v.actor.position if v.actor != null else it["carrier"].position
 		var c := Vector2.INF
 		for e in level.exit_cells:
@@ -2492,7 +2511,7 @@ func objective(v: PlayerView) -> Dictionary:
 		if c == Vector2.INF:
 			c = Level.center(level.exit_cells[0])
 		var mine: bool = it["carrier"] == v.actor
-		return {"pos": Heist3D.p3(c, 1.4), "p2": c, "label": "EXIT" if mine else "EXIT (with loot)", "col": Gfx.GOOD}
+		return {"pos": Heist3D.p3(c, 1.4), "p2": c, "label": "Exit" if mine else "Exit with the loot", "col": Gfx.GOOD}
 	return {}
 
 

@@ -10,8 +10,8 @@ const W := 1152.0
 const TOP := 132.0
 const BOTTOM := 586.0           # content ends here: S2 of air, then the footer (Ui.footer)
 const WCOLS := 4
-const PREVIEW := Rect2(32, 140, 404, 452)
-const VIEW := Rect2(32, 170, 404, 330)   # the 3D figure, inside PREVIEW above the worn strip
+const PREVIEW := Rect2(32, 140, 404, 446)   # ends at BOTTOM (586), like every other panel
+const VIEW := Rect2(32, 170, 404, 322)   # the 3D figure, inside PREVIEW above the worn strip
 const PREVIEW_SS := 1.5              # the 3D preview renders supersampled
 
 var ui                               # hideout_ui.gd (Control): draws, entries, sel, toast
@@ -163,7 +163,7 @@ func _switch(c: Vector2, on: bool, col := Gfx.GOLD) -> void:
 	var tog := Rect2(c - Vector2(17, 9), Vector2(34, 18))
 	if on:
 		Ui.glow(ui, tog, 9, Color(col, 0.3), 8.0)
-	Ui.rrect(ui, tog, Color(col, 0.9) if on else Color(1, 1, 1, 0.12), 9, Color(1, 1, 1, 0.08), 1)
+	Ui.rrect(ui, tog, Color(col, 0.9) if on else Color(1, 1, 1, 0.22), 9, Color(1, 1, 1, 0.08) if on else Ui.LINE_HI, 1)
 	ui.draw_circle(Vector2(tog.end.x - 9 if on else tog.position.x + 9, c.y), 6.5, Color.WHITE if on else Gfx.TEXT_DIM)
 
 
@@ -179,17 +179,21 @@ func draw_intel(es: Array) -> void:
 	var pr := Rect2(lr.position.x + 8, lr.position.y + 40, lr.size.x - 16, 62)
 	ui._hits.append([pr, 0])
 	Gfx.rrect(ui, pr, Color(Gfx.GOLD, 0.1) if on0 else Color(1, 1, 1, 0.035), 6, Color(Gfx.GOLD, 0.8) if on0 else Color(1, 1, 1, 0.08), 1)
-	var head := "FOR THE NEXT JOB AT THIS DIFFICULTY  ·  SEALED DOSSIER"
+	var head := "NEXT JOB AT THIS DIFFICULTY  ·  SEALED"
 	var lv: Dictionary = {}       # (a dealt job's plans stay sealed until the briefing)
 	if not LevelGen.is_dealt(lvl):
 		lv = prog.game.levels[lvl]
-		head = "FOR TRAINING HEIST %s  ·  %s" % [String(lv["name"]).get_slice(".", 0), String(lv.get("theme", "vault")).to_upper()]
-	ui.draw_string(Gfx.font(), pr.position + Vector2(40, 22), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
-	ui.draw_string(Gfx.heading(), pr.position + Vector2(40, 48), _contract_name(lvl).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Gfx.TEXT)
-	ui.draw_string(Gfx.bold(), pr.position + Vector2(14, 40), "<", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.GOLD if on0 else Gfx.TEXT_DIM)
-	ui.draw_string(Gfx.bold(), Vector2(pr.end.x - 24, pr.position.y + 40), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.GOLD if on0 else Gfx.TEXT_DIM)
+		head = "TRAINING HEIST %s  ·  %s" % [String(lv["name"]).get_slice(".", 0), String(lv.get("theme", "vault")).to_upper()]
+	Ui.eyebrow(ui, pr.position + Vector2(40, 22), head, Gfx.TEXT_DIM, 11)
+	ui.draw_string(Gfx.heading(), pr.position + Vector2(40, 48), _contract_name(lvl), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Gfx.TEXT)
+	Ui.chevron(ui, pr.position + Vector2(20, 34), -1.0, Gfx.GOLD if on0 else Gfx.TEXT_DIM, 6.0)
+	Ui.chevron(ui, Vector2(pr.end.x - 18, pr.position.y + 34), 1.0, Gfx.GOLD if on0 else Gfx.TEXT_DIM, 6.0)
 	var nb: int = prog.intel_for(lvl).size()
-	Gfx.pill(ui, Vector2(pr.end.x - 92, pr.position.y + 31), "%d / %d BOUGHT" % [nb, es.size() - 1], 10,
+	var nbuy := 0     # only what this contract sells (no Insider Tip on a job without secrets)
+	for i in range(1, es.size()):
+		if prog.intel_reason(lvl, es[i]["id"]) != "No secrets on this job":
+			nbuy += 1
+	Gfx.pill(ui, Vector2(pr.end.x - 96, pr.position.y + 31), "%d / %d BOUGHT" % [nb, nbuy], 11,
 		Color(Gfx.GOOD, 0.14) if nb > 0 else Color(1, 1, 1, 0.06), Gfx.GOOD if nb > 0 else Gfx.TEXT_DIM, 8)
 	# the four intel rows
 	var y := pr.end.y + 12
@@ -220,10 +224,10 @@ func draw_intel(es: Array) -> void:
 			st = "BOUGHT"
 			col = Gfx.GOOD
 		elif why != "" and why != "Not enough in the Crew Fund":
-			st = why.to_upper()
-			col = Color(Gfx.TEXT_DIM, 0.8)
+			st = Ui.cap(why)
+			col = Gfx.TEXT_DIM.lightened(0.1)
 			f = Gfx.font()
-			fs = 10
+			fs = 12
 		else:
 			st = Progression.money(int(it["price"]))
 			col = Gfx.TEXT if why == "" else Color(Gfx.DANGER, 0.85)
@@ -233,8 +237,8 @@ func draw_intel(es: Array) -> void:
 			_check(Vector2(row.end.x - 16 - Gfx.text_w(f, st, fs) - 14, sy - 5), Gfx.GOOD)
 		y += 74
 	ui.draw_string(Gfx.font(), Vector2(lr.position.x + 18, lr.end.y - 16),
-		"Shows on every crew tablet (hold %s)." % GameSettings.inst().hint("p1_tablet"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
-		Color(Gfx.TEXT_DIM, 0.8))
+		"Shows on every crew tablet (hold %s)." % GameSettings.inst().hint("p1_tablet"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+		Gfx.TEXT_DIM.lightened(0.1))
 	# what the tablet will show
 	var rr := Rect2(588, TOP + 8, W - 32 - 588, BOTTOM - TOP - 8)
 	ui._panel(rr, "ON THE TABLET", "At the start of the job")
@@ -243,7 +247,25 @@ func draw_intel(es: Array) -> void:
 	var e: Dictionary = es[ui.sel[ui.tab]]
 	if e["kind"] == "intel" and not prog.intel_for(lvl).has(e["id"]):
 		preview = int(Progression.INTEL_BITS[e["id"]])
-	_draw_schematic(Rect2(rr.position + Vector2(16, 44), Vector2(rr.size.x - 32, rr.size.y - 106)), lv, mask, preview)
+	var sr := Rect2(rr.position + Vector2(16, 44), Vector2(rr.size.x - 32, rr.size.y - 106))
+	if lv.is_empty():     # a dealt job: the plans are sealed until the briefing, so say so
+		Gfx.rrect(ui, sr, Color(0.015, 0.018, 0.026), 6)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77 + lvl
+		var inner := sr.grow(-24)
+		for i in 4:
+			var hgt := inner.size.y * rng.randf_range(0.45, 0.95)
+			Ui.rrect(ui, Rect2(inner.position.x + i * inner.size.x / 4.0 + 3, inner.end.y - hgt, inner.size.x / 4.0 - 6, hgt),
+				Color(0.55, 0.75, 1.0, 0.04), 3, Color(0.55, 0.75, 1.0, 0.18), 1)
+		var sc := sr.get_center() + Vector2(0, -10)
+		var stw := Ui.eyebrow_w("SEALED") + 28.0
+		var stamp := Rect2(sc - Vector2(stw / 2.0, 15), Vector2(stw, 30))
+		Ui.rrect(ui, stamp.grow(6), Color(0.015, 0.018, 0.026, 0.94), 10)
+		Ui.rrect(ui, stamp, Color(0.03, 0.05, 0.08, 0.92), 6, Color(Gfx.GOLD, 0.8), 1.5)
+		Gfx.text_c(ui, Gfx.caps(), sc, "SEALED", 12, Gfx.GOLD)
+		Gfx.text_c(ui, Gfx.font(), sc + Vector2(0, 38), "Intel you buy shows on the tablet once the job is dealt.", 12, Gfx.TEXT_DIM.lightened(0.1))
+	else:
+		_draw_schematic(sr, lv, mask, preview)
 	# legend chips
 	var lx := rr.position.x + 18
 	var ly := rr.end.y - 34
@@ -251,9 +273,11 @@ func draw_intel(es: Array) -> void:
 		var bit: int = Progression.INTEL_BITS[pair[0]]
 		var has := (mask & bit) != 0
 		var pv := (preview & bit) != 0
-		var c := Gfx.GOOD if has else (Gfx.GOLD if pv else Color(Gfx.TEXT_DIM, 0.5))
-		var pw := Gfx.text_w(Gfx.bold(), pair[1], 10) + 18
-		Gfx.pill(ui, Vector2(lx + pw / 2.0, ly), pair[1], 10, Color(c, 0.14 if has or pv else 0.05), c, 9)
+		var c := Gfx.GOOD if has else (Gfx.GOLD if pv else Color(Gfx.TEXT_DIM, 0.8))
+		var pw := Gfx.text_w(Gfx.bold(), pair[1], 11) + 18
+		if not (has or pv):
+			Ui.rrect(ui, Rect2(lx, ly - 10, pw, 20), Color(0, 0, 0, 0), 10, Ui.LINE_HI, 1)
+		Gfx.pill(ui, Vector2(lx + pw / 2.0, ly), pair[1], 11, Color(c, 0.14 if has or pv else 0.05), c, 9)
 		lx += pw + 8
 	var tail := "PREVIEW" if preview != 0 else ""
 	if tail != "":
@@ -309,7 +333,8 @@ func _draw_schematic(r: Rect2, lv: Dictionary, mask: int, preview: int) -> void:
 	# fog hatching where nothing is known
 	if bp_a < 1.0:
 		var fa := 1.0 - bp_a
-		Gfx.text_c(ui, Gfx.heading(), o + Vector2(mw, mh) * k * Vector2(0.62, 0.52), "UNSCOUTED", 20, Color(Gfx.TEXT_DIM, 0.25 * fa))
+		Gfx.text_c(ui, Gfx.heading(), r.get_center() + Vector2(0, 8), "Unscouted", 20, Color(Gfx.TEXT_DIM, 0.55 * fa))
+		Gfx.text_c(ui, Gfx.font(), r.get_center() + Vector2(0, 30), "Buy the Blueprint to see the layout", 12, Color(Gfx.TEXT_DIM, 0.75 * fa))
 	var c := func(p) -> Vector2: return o + (Vector2(p[0], p[1]) + Vector2(0.5, 0.5)) * k
 	# the crew comes in here
 	Gfx.player_shape(ui, "A", c.call([spawn.x, spawn.y]), maxf(3.0, k * 0.35), Gfx.PLAYER["A"])
@@ -367,24 +392,31 @@ func draw_crew(es: Array) -> void:
 	var pts: int = prog.perk_points()
 	var spent: int = prog.perk_spent()
 	Ui.eyebrow(ui, Vector2(sx, strip.position.y + 24), "PERK POINTS", Gfx.TEXT_DIM)
-	ui.draw_string(Gfx.heading(), Vector2(sx, strip.position.y + 52), "%d / %d" % [pts - spent, pts], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Gfx.GOLD)
-	ui.draw_string(Gfx.font(), Vector2(sx + 74, strip.position.y + 50), "Free", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
-	for i in mini(pts, 12):
-		ui.draw_rect(Rect2(sx + 120 + i * 14, strip.position.y + 40, 10, 10), Gfx.GOLD if i < spent else Color(Gfx.GOLD, 0.2))
-	ui.draw_string(Gfx.font(), Vector2(sx + 320, strip.position.y + 37), "One point per Crew Rank. Switch freely between heists.",
-		HORIZONTAL_ALIGNMENT_LEFT, 560, 13, Gfx.TEXT_DIM)
+	# one quantity: the free points, big; spent / total beside them (a bar, so 50 points still fit)
+	var big := "%d free" % (pts - spent)
+	ui.draw_string(Gfx.heading(), Vector2(sx, strip.position.y + 52), big, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Gfx.GOLD)
+	var bx := sx + Gfx.text_w(Gfx.heading(), big, 24) + 14
+	ui.draw_string(Gfx.font(), Vector2(bx, strip.position.y + 38), "%d / %d spent" % [spent, pts], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+		Gfx.TEXT_DIM.lightened(0.1))
+	if pts <= 12:
+		for i in pts:
+			Ui.rrect(ui, Rect2(bx + i * 14, strip.position.y + 45, 10, 6), Gfx.GOLD if i < spent else Color(Gfx.GOLD, 0.25), 2)
+	else:
+		Ui.meter(ui, Rect2(bx, strip.position.y + 46, 160, 4), float(spent) / maxf(pts, 1), Gfx.GOLD, Color(Gfx.GOLD, 0.2), true)
+	var blx := bx + 200.0     # clear of the pips / bar, S6 before the blurb
+	ui.draw_string(Gfx.font(), Vector2(blx, strip.position.y + 40), "One point per Crew rank. Switch freely between heists.",
+		HORIZONTAL_ALIGNMENT_LEFT, strip.end.x - 170 - blx, 13, Gfx.TEXT_DIM)
 	var ri := es.size() - 1
 	var rb := Rect2(strip.end.x - 150, strip.position.y + 13, 136, 40)
 	ui._hits.append([rb, ri])
 	var on_r: bool = ui.sel[ui.tab] == ri
 	Gfx.rrect(ui, rb, Color(Gfx.GOLD, 0.16) if on_r else Color(1, 1, 1, 0.04), 5, Color(Gfx.GOLD, 0.9) if on_r else Color(1, 1, 1, 0.1), 1)
-	Gfx.text_c(ui, Gfx.bold(), rb.get_center() + Vector2(0, -4), "RESPEC", 12, Gfx.TEXT if spent > 0 else Gfx.TEXT_DIM)
-	Gfx.text_c(ui, Gfx.font(), rb.get_center() + Vector2(0, 11), "Free", 12, Gfx.TEXT_DIM)
+	Gfx.text_c(ui, Gfx.bold(), rb.get_center(), "Respec · free", 13, Gfx.TEXT if spent > 0 else Color(Gfx.TEXT_DIM, 0.7))
 	# the perk cards, 2 x 2
 	var gap := Ui.S4
 	var cw := (W - 64 - gap) / 2.0
 	var gy := strip.end.y + Ui.S4
-	var ch := minf(168.0, (BOTTOM - 26.0 - gy - gap) / 2.0)     # the note line keeps its own row under them
+	var ch := minf(128.0, (BOTTOM - 26.0 - gy - gap) / 2.0)     # the note line keeps its own row under them
 	for i in es.size() - 1:
 		var id: String = es[i]["id"]
 		var it := Progression.item(id)
@@ -395,33 +427,32 @@ func draw_crew(es: Array) -> void:
 		var lock: String = prog.lock_reason(id)
 		var why: String = prog.perk_reason(id)
 		r = ui.card(r, on, Gfx.GOLD, ["perk", i], false, has)
-		var ic := r.position + Vector2(52, 62)
+		var ic := r.position + Vector2(52, r.size.y / 2.0)
 		Gfx.rrect(ui, Rect2(ic - Vector2(34, 34), Vector2(68, 68)), Color(Gfx.GOLD, 0.16 if has else 0.05), 34)
 		if has:
 			ui.draw_arc(ic, 36, 0, TAU, 40, Color(Gfx.GOLD, 0.6), 1.5)
 		ItemIcons.draw(ui, id, ic, 40, Gfx.GOLD if has else Color(Gfx.TEXT, 0.4 if lock != "" else 0.9))
 		var x := r.position.x + 108
-		ui.draw_string(Gfx.heading(), Vector2(x, r.position.y + 40), String(it["name"]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19,
-			Color(Gfx.TEXT, 0.5 if lock != "" else 1.0))
+		ui.draw_string(Gfx.heading(), Vector2(x, r.position.y + 34), String(it["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 19,
+			Color(Gfx.TEXT, 0.6 if lock != "" else 1.0))
 		var cost := int(it["price"])
 		for p in cost:
-			ui.draw_rect(Rect2(x + p * 12, r.position.y + 52, 8, 8), Gfx.GOLD if has else Color(Gfx.GOLD, 0.35))
-		ui.draw_string(Gfx.font(), Vector2(x + cost * 12 + 4, r.position.y + 60), "%d POINT%s" % [cost, "" if cost == 1 else "S"],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
-		ui.draw_multiline_string(Gfx.font(), Vector2(x, r.position.y + 86), it["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 130, 13, 3,
-			Color(Gfx.TEXT, 0.45) if lock != "" else Gfx.TEXT_DIM)
+			Ui.rrect(ui, Rect2(x + p * 14, r.position.y + 46, 10, 6), Gfx.GOLD if has else Color(Gfx.GOLD, 0.55), 2)
+		Ui.eyebrow(ui, Vector2(x + cost * 14 + 6, r.position.y + 53), "%d POINT%s" % [cost, "" if cost == 1 else "S"], Gfx.TEXT_DIM, 11)
+		ui.draw_multiline_string(Gfx.font(), Vector2(x, r.position.y + 78), String(it["desc"]).replace("->", "→"), HORIZONTAL_ALIGNMENT_LEFT,
+			r.size.x - 130, 13, 3, Color(Gfx.TEXT, 0.6) if lock != "" else Gfx.TEXT_DIM.lightened(0.05))
 		var sc := Vector2(r.end.x - 40, r.position.y + 34)
 		if lock != "":
 			ui._lock_glyph(sc, 9, Color(Gfx.TEXT_DIM, 0.7))
-			var lt := lock.to_upper()
-			ui.draw_string(Gfx.font(), Vector2(r.end.x - 26 - Gfx.text_w(Gfx.font(), lt, 10) - 16, r.position.y + 38), lt,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Gfx.TEXT_DIM)
+			var lt := lock.replace("Crew Rank", "Crew rank")
+			ui.draw_string(Gfx.font(), Vector2(r.end.x - 26 - Gfx.text_w(Gfx.font(), lt, 12) - 16, r.position.y + 38), lt,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 		else:
 			_switch(sc, has)
 			if not has and why != "":
-				var lt := why.to_upper()
-				ui.draw_string(Gfx.font(), Vector2(sc.x - 26 - Gfx.text_w(Gfx.font(), lt, 10), sc.y + 4), lt, HORIZONTAL_ALIGNMENT_LEFT, -1,
-					10, Color(Gfx.DANGER, 0.8))
+				var lt := Ui.cap(why)
+				ui.draw_string(Gfx.font(), Vector2(sc.x - 26 - Gfx.text_w(Gfx.font(), lt, 12), sc.y + 4), lt, HORIZONTAL_ALIGNMENT_LEFT, -1,
+					12, Gfx.DANGER.lightened(0.2))
 	if prog.loadout_locked():
 		ui.draw_string(Gfx.font(), Vector2(32, BOTTOM - 4), "Locked mid-heist: change perks between heists.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Color(Gfx.TEXT_DIM, 0.75))
@@ -455,7 +486,7 @@ func draw_wardrobe(es: Array) -> void:
 	Ui.eyebrow(ui, PREVIEW.position + Vector2(18, 26), "THE LOUNGE", Gfx.TEXT_DIM)
 	ui.draw_string(Gfx.font(), PREVIEW.position + Vector2(18 + Ui.eyebrow_w("THE LOUNGE") + 12, 26), "Your echoes wear it too",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.75))
-	var pl := "Player " + me
+	var pl := "Player %s (you)" % me if prog.game.net.active else "Your look"
 	var plw := Gfx.text_w(Gfx.bold(), pl, 12)
 	ui.draw_string(Gfx.bold(), Vector2(PREVIEW.end.x - 18 - plw, PREVIEW.position.y + 26), pl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, pcol)
 	Ui.crew_chip(ui, Vector2(PREVIEW.end.x - 18 - plw - 16, PREVIEW.position.y + 22), me, 18.0)
@@ -463,25 +494,24 @@ func draw_wardrobe(es: Array) -> void:
 	var trying := Cosmetics.sanitize(tried) != Cosmetics.sanitize(prog.outfit)
 	if trying:
 		var pulse := 0.6 + 0.4 * sin(Gfx.now() * 4.0)
-		Gfx.pill(ui, Vector2(PREVIEW.get_center().x, PREVIEW.position.y + 54), "TRYING ON", 10, Color(Gfx.GOLD, 0.14 * pulse),
+		Gfx.pill(ui, Vector2(PREVIEW.get_center().x, PREVIEW.position.y + 54), "TRYING ON", 11, Color(Gfx.GOLD, 0.14 * pulse),
 			Color(Gfx.GOLD, pulse), 8)
 	# the outfit: one swatch per slot along the bottom of the preview
-	var by := PREVIEW.end.y - 84
+	var by := PREVIEW.end.y - 90
 	ui.draw_rect(Rect2(PREVIEW.position.x + 16, by, PREVIEW.size.x - 32, 1), Color(1, 1, 1, 0.07))
-	ui.draw_string(Gfx.font(), Vector2(PREVIEW.position.x + 18, by + 20), "OUTFIT",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Gfx.TEXT_DIM)
+	Ui.eyebrow(ui, Vector2(PREVIEW.position.x + 18, by + 20), "OUTFIT", Gfx.TEXT_DIM, 11)
 	var step := (PREVIEW.size.x - 32) / Cosmetics.SLOTS.size()
 	var short := {"hat": "HAT", "mask": "MASK", "body": "PATTERN", "mitt": "MITTENS", "back": "BACK", "trail": "TRAIL"}
 	var clean := Cosmetics.sanitize(tried)
 	for i in Cosmetics.SLOTS.size():
 		var s: String = Cosmetics.SLOTS[i]
 		var it := Cosmetics.item(clean[s])
-		var c := Vector2(PREVIEW.position.x + 16 + step * (i + 0.5), by + 44)
+		var c := Vector2(PREVIEW.position.x + 16 + step * (i + 0.5), by + 46)
 		var changed: bool = clean[s] != Cosmetics.sanitize(prog.outfit)[s]
 		if changed:
 			ui.draw_arc(c, 16, 0, TAU, 28, Color(Gfx.GOLD, 0.9), 1.5)
 		_swatch(c, 12, it, pcol)
-		Gfx.text_c(ui, Gfx.font(), c + Vector2(0, 30), short[s], 8, Gfx.GOLD if changed else Color(Gfx.TEXT_DIM, 0.8))
+		Gfx.text_c(ui, Gfx.font(), c + Vector2(0, 32), Ui.cap(String(short[s]).to_lower()), 11, Gfx.GOLD if changed else Color(Gfx.TEXT_DIM, 0.95))
 	# category row
 	var rx := PREVIEW.end.x + 16
 	var rw := W - 32 - rx
@@ -495,17 +525,17 @@ func draw_wardrobe(es: Array) -> void:
 		ui._hits.append([r, i])
 		var cur := i == wslot
 		var on: bool = ui.sel[ui.tab] == i
-		Gfx.rrect(ui, r, Color(Gfx.GOLD, 0.9) if cur else Color(1, 1, 1, 0.05), 15,
-			Color(Gfx.GOLD, 0.95) if on else Color(1, 1, 1, 0.08), 1.5 if on else 1.0)
-		Gfx.text_c(ui, Gfx.bold(), r.get_center() + Vector2(0, 4), label, 11, Color(0.05, 0.05, 0.06) if cur else Gfx.TEXT_DIM)
+		Gfx.rrect(ui, r, Color(Gfx.GOLD, 0.9) if cur else Color(1, 1, 1, 0.05), 15, Color(1, 1, 1, 0.08), 1.0)
+		if on:     # focus sits outside the fill, so "current" and "focused" never look alike
+			Gfx.rrect(ui, r.grow(3), Color(0, 0, 0, 0), 18, Gfx.GOLD.lightened(0.25), 2.0)
+		Gfx.text_c(ui, Gfx.bold(), r.get_center() + Vector2(0, 4), label, 11, Color(0.05, 0.05, 0.06) if cur else Gfx.TEXT_DIM.lightened(0.1))
 		x += w + 8
 	# owned count for the category
 	var slot: String = Cosmetics.SLOTS[wslot]
 	var items := Cosmetics.items_in(slot)
 	var own := items.filter(func(it): return prog.owns_cosmetic(it["id"])).size()
 	var oc := "%d / %d OWNED" % [own, items.size()]
-	ui.draw_string(Gfx.font(), Vector2(W - 32 - Gfx.text_w(Gfx.font(), oc, 12), TOP + 30), oc, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-		Gfx.TEXT_DIM)
+	Ui.eyebrow(ui, Vector2(W - 32 - Ui.eyebrow_w(oc, 11), TOP + 29), oc, Gfx.TEXT_DIM, 11)
 	# the grid of looks
 	var gap := 14.0     # ~24 px at 1080p
 	var cw := (rw - gap * (WCOLS - 1)) / WCOLS
@@ -520,62 +550,62 @@ func draw_wardrobe(es: Array) -> void:
 		var on: bool = ui.sel[ui.tab] == idx
 		var owned: bool = prog.owns_cosmetic(id)
 		var worn: bool = prog.is_equipped(id)
-		r = ui.card(r, on, Gfx.GOLD, ["look", idx], false, worn)
+		r = ui.card(r, on, Gfx.GOLD, ["look", idx], false, false)     # (worn: the WEARING pill says it)
 		_swatch(r.position + Vector2(30, 34), 17, it, pcol)
 		var name: String = it["name"]
-		var fs := 13                  # name only (the tab already says what kind of look it is)
-		while fs > 10 and Gfx.text_w(Gfx.bold(), name, fs) > cw - 68:     # S3 clear of the right edge
-			fs -= 1
-		ui.draw_string(Gfx.bold(), r.position + Vector2(56, 39), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.TEXT)
+		# name only (the tab already says what kind of look it is); a long one wraps, never below 12 px
+		var two: bool = Gfx.text_w(Gfx.bold(), name, 13) > cw - 68
+		ui.draw_multiline_string(Gfx.bold(), r.position + Vector2(56, 32 if two else 39), name, HORIZONTAL_ALIGNMENT_LEFT, cw - 68,
+			13 if not two else 12, 2, Gfx.TEXT)
 		var st := ""
 		var col := Gfx.TEXT
 		if worn:
-			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0, 76), "WEARING", 10, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
+			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0, 76), "WEARING", 11, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
 		elif owned:
-			st = "OWNED"
+			st = "Owned"
 			col = Gfx.GOOD
 		elif it.get("earn", false):
-			st = "EARN IT"           # game modes (modes.gd): never sold
+			st = "Earn it"           # game modes (modes.gd): never sold
 			col = Gfx.GOLD
 		else:
 			st = Progression.money(int(it["price"]))
 			col = Gfx.GHOST_TINT if int(it["price"]) <= prog.personal else Color(Gfx.DANGER, 0.85)
 		if st != "":
-			Gfx.text_c(ui, Gfx.heading() if not owned else Gfx.bold(), r.position + Vector2(r.size.x / 2.0, 80), st, 15 if not owned else 12, col)
+			Gfx.text_c(ui, Gfx.heading(), r.position + Vector2(r.size.x / 2.0, 80), st, 13, col)     # one size for every state
 	# detail of what's selected
 	var dr := Rect2(rx, BOTTOM - 74, rw, 74)
 	ui._panel(dr)
 	var e: Dictionary = es[clampi(ui.sel[ui.tab], 0, es.size() - 1)]
 	if e["kind"] == "look":
 		var it := Cosmetics.item(e["id"])
-		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), String(it["name"]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
+		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), String(it["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
 		ui.draw_string(Gfx.font(), dr.position + Vector2(18, 50), it["desc"], HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 220, 12, Gfx.TEXT_DIM)
 		var act := ""
 		var acol := Gfx.TEXT
 		if prog.is_equipped(e["id"]):
-			act = "WEARING"
+			act = "Wearing"
 			acol = Gfx.GOLD
 		elif prog.owns_cosmetic(e["id"]):
-			act = "ENTER  ·  WEAR"
+			act = "Owned"
 			acol = Gfx.GOOD
 		elif it.get("earn", false):
-			act = prog.cosmetic_reason(e["id"]).to_upper()
+			act = Ui.cap(prog.cosmetic_reason(e["id"]))
 			acol = Gfx.GOLD
 		elif int(it["price"]) <= prog.personal:
-			act = "ENTER  ·  BUY %s" % Progression.money(int(it["price"]))
+			act = Progression.money(int(it["price"]))
 			acol = Gfx.GHOST_TINT
 		else:
-			act = "NEED %s MORE" % Progression.money(int(it["price"]) - prog.personal)
-			acol = Color(Gfx.DANGER, 0.85)
-		ui.draw_string(Gfx.bold(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.bold(), act, 12), dr.position.y + 30), act,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, acol)
-		ui.draw_string(Gfx.font(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.font(), "Paid from your Personal Cut", 10), dr.position.y + 50),
-			"Paid from your Personal Cut", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Gfx.TEXT_DIM, 0.7))
+			act = "Need %s more" % Progression.money(int(it["price"]) - prog.personal)
+			acol = Gfx.DANGER.lightened(0.2)
+		ui.draw_string(Gfx.heading(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.heading(), act, 15), dr.position.y + 30), act,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, acol)
+		ui.draw_string(Gfx.font(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.font(), "Paid from your Personal Cut", 12), dr.position.y + 50),
+			"Paid from your Personal Cut", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.05))
 	else:
-		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), Cosmetics.SLOT_NAMES[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
+		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), Ui.cap(String(Cosmetics.SLOT_NAMES[slot]).to_lower()), HORIZONTAL_ALIGNMENT_LEFT, -1,
+			16, Gfx.TEXT)
 		ui.draw_string(Gfx.font(), dr.position + Vector2(18, 50),
-			"%s picks a category, %s goes to the looks. Your crew sees them online." % [
-				GameSettings.inst().menu_glyph("A / D"), "D-PAD ↓" if GameSettings.inst().using_pad else "S"],
+			"Browse %s. Your crew sees your look online." % String(Cosmetics.SLOT_NAMES[slot]).to_lower(),
 			HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 36, 12, Gfx.TEXT_DIM)
 
 
@@ -677,7 +707,7 @@ func _ensure_preview() -> void:
 	ring.outer_radius = 0.682
 	ring.rings = 96
 	ring.ring_segments = 8
-	Cute._mi(ring, Heist3D.glow_mat(Gfx.GOLD, 1.4), _stage, Vector3(0, -0.012, 0))
+	Cute._mi(ring, Heist3D.glow_mat(Gfx.GOLD.darkened(0.25), 0.6), _stage, Vector3(0, -0.012, 0))     # softer than the gold focus accent
 	var cam := Camera3D.new()
 	cam.fov = 26.0
 	cam.position = Vector3(0, 1.38, 4.45)

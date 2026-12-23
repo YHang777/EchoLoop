@@ -79,6 +79,15 @@ func _core() -> void:
 	# ---- the qa HUD scene: H4 loop 2, gold carried, police, feed
 	_hud_scene()
 	await _h("b01_carry_police_feed_fp")
+	# the feed mid-transition: a new line arrives while the others slide down (must never overlap)
+	if only == "" or "b01b".begins_with(only.left(4)) or only.begins_with("b01"):
+		game._push_feed("B picked up a keycard")
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots/hudaudit"))
+		for k in 6:
+			await RenderingServer.frame_post_draw
+			if k % 2 == 1:
+				root.get_texture().get_image().save_png("res://shots/hudaudit/%s_b01b_feed_transition_f%d.png" % [sz_tag, k / 2])
+		print("shot hudaudit b01b x3")
 	await _h3("b02_police_jitter")
 	game.third_person = true
 	await _h("b03_carry_police_tp")

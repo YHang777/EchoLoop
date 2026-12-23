@@ -2197,8 +2197,9 @@ func _draw_ui() -> void:
 			continue
 		if t >= c["start"] and t < c["end"]:
 			_draw_caption(ci, c, t - c["start"], c["end"] - t)
-	ci.draw_rect(Rect2(0, 0, W, BAR), Color.BLACK)
-	ci.draw_rect(Rect2(0, H - BAR, W, BAR), Color.BLACK)
+	var bar_c := Color(0.012, 0.014, 0.02) if String(sh["id"]) == "title" else Color.BLACK     # the end card: no bands
+	ci.draw_rect(Rect2(0, 0, W, BAR), bar_c)
+	ci.draw_rect(Rect2(0, H - BAR, W, BAR), bar_c)
 	_draw_skip(ci)
 
 
@@ -2349,22 +2350,24 @@ func _tv_point(uv: Vector2) -> Vector3:
 func _draw_title(ci: CanvasItem, lt: float) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0.012, 0.014, 0.02))
 	var c := Vector2(W / 2.0, H / 2.0 - 12)
-	var f := Gfx.heading()
-	var size := 104
+	var f := Gfx.display()       # the title screen's wordmark face
+	var size := 120
 	var settle := 1.0 - exp(-lt * 2.2)
 	var a := clampf(lt / 0.35, 0.0, 1.0)
 	for k in range(4, 0, -1):
 		var off := Vector2(-k * 26.0 * (1.0 - settle) - k * 4.0, 0)
 		Gfx.text_c(ci, f, c + off, "ECHO LOOP", size, Color(CYAN, a * 0.16 / k))
 	Gfx.text_c(ci, f, c, "ECHO LOOP", size, Color(Gfx.TEXT, a))
-	var lw := 300.0 * clampf((lt - 0.5) / 0.8, 0.0, 1.0)
-	ci.draw_rect(Rect2(c.x - lw / 2.0, c.y + 52, lw, 2), AMBER)
+	var lw := 0.5 * Gfx.text_w(f, "ECHO LOOP", size) * clampf((lt - 0.5) / 0.8, 0.0, 1.0)
+	ci.draw_rect(Rect2(c.x - lw / 2.0, c.y + 70, lw, 2), AMBER)
 	var a2 := clampf((lt - 1.0) / 0.6, 0.0, 1.0)
-	Gfx.text_c(ci, Gfx.bold(), c + Vector2(0, 82), "S E C O N D    R U N", 14, Color(Gfx.TEXT_DIM, a2))
+	var tag := "SECOND RUN"
+	Ui.eyebrow(ci, Vector2(c.x - Ui.eyebrow_w(tag, 14) / 2.0, c.y + 108), tag, Color(Gfx.TEXT_DIM.lightened(0.1), a2), 14)
 
 
 func _draw_skip(ci: CanvasItem) -> void:
-	var a := clampf(maxf(_hint, _hold * 3.0), 0.0, 1.0)
+	# shown at 60 % for the first 3 s (so a first-time viewer sees the film can be skipped)
+	var a := clampf(maxf(maxf(_hint, _hold * 3.0), 0.6 if t < 3.0 else 0.0), 0.0, 1.0)
 	if a <= 0.0 or done:
 		return
 	var p := Vector2(W - 46, H - BAR / 2.0)
@@ -2372,10 +2375,9 @@ func _draw_skip(ci: CanvasItem) -> void:
 	var k := clampf(_hold / SKIP_HOLD, 0.0, 1.0)
 	if k > 0.0:
 		ci.draw_arc(p, 13, -PI / 2, -PI / 2 + TAU * k, 40, Color(AMBER, a), 3.0, true)
-	var pads := Input.get_connected_joypads().size() > 0
-	var s := "HOLD  ESC  /  B  TO SKIP" if pads else "HOLD  ESC  TO SKIP"
-	var w := Gfx.text_w(Gfx.bold(), s, 11)
-	ci.draw_string(Gfx.bold(), p + Vector2(-26 - w, 4), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT_DIM, a))
+	var key := GameSettings.inst().menu_glyph("ESC")
+	var w := Ui.key_hint_w(key, "Hold to skip", 12)
+	Ui.key_hint(ci, p + Vector2(-26 - w, 4), key, "Hold to skip", 12, a)
 
 
 # ---------------------------------------------------------------- 2D art

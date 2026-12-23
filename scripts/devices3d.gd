@@ -328,7 +328,8 @@ func _build_tapes(steel: Material, dark: Material, trim: Material) -> void:
 			h._add(PropLib.bevel_box(Vector3(0.4, 0.22, 0.01)), sm, n, Vector3(-0.06, 1.2, 0.165))
 			screens.append(sm)
 			var l := h._label("", 32, Color(1, 1, 1), n, Vector3(-0.06, 1.2, 0.172), false)
-			l.pixel_size = 0.0022
+			l.pixel_size = 0.0034
+			l.modulate = Color(0.06, 0.06, 0.08)     # dark ink on the lit screen (white / gold on gold read ~1.5:1)
 			labels.append(l)
 			for x in [-0.14, 0.04]:
 				var reel := Node3D.new()

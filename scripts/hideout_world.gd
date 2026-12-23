@@ -102,9 +102,7 @@ func enter(tab := -1) -> void:
 	if active:
 		return
 	if game.curtain != null and room == null:
-		game.curtain.cover()      # the build + first pipelines happen behind it
-		if game.curtain.get("_label") != null:
-			game.curtain._label.text = "BACK TO THE PRINT SHOP..."
+		game.curtain.cover("Back to the print shop…")      # the build + first pipelines happen behind it
 	_ensure_built()
 	active = true
 	_state0 = game.state
@@ -698,13 +696,13 @@ func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
 			a *= clampf((d - 0.4) / 0.5, 0.0, 1.0)     # right in your face: get out of the way
 		if a <= 0.01:
 			continue
-		var name: String = st["name"]
+		var name: String = String(st["name"]).capitalize()     # "Echo Lab", like the menu tabs
 		var fs := 15
 		var w := Gfx.text_w(hf, name, fs) + 26.0
 		var sub := ""
 		if lk:
 			sub = ST.lock_text(st)
-			w = maxf(w, Gfx.text_w(bf, sub, 11) + 40.0)
+			w = maxf(w, Gfx.text_w(bf, sub, 12) + 40.0)
 		var h := 28.0 + (18.0 if lk else 0.0)
 		var r := Rect2(at - Vector2(w / 2.0, h), Vector2(w, h))
 		var edge: Color = (Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
@@ -714,17 +712,17 @@ func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
 			var bob := 6.0 * sin(Gfx.now() * 4.0)
 			var tip := Vector2(at.x, r.position.y - 8.0 + bob)
 			c.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-11, -14), tip + Vector2(11, -14)]), Color(Gfx.GOLD, 0.95))
-		Gfx.rrect(c, r, Color(0.035, 0.03, 0.04, 0.78 * a), 7.0, Color(edge, (0.85 if foc else 0.3) * a), 2 if foc else 1)
+		Ui.rrect(c, r, Color(Ui.INK_1, 0.86 * a), Ui.R_MD, Color(edge, (0.85 if foc else 0.3) * a), 2 if foc else 1)
 		# a little stem down to the station
 		c.draw_line(Vector2(at.x, r.end.y), Vector2(at.x, r.end.y + 7.0), Color(edge, 0.5 * a), 2.0)
 		var nc: Color = Color(0.62, 0.62, 0.66, a) if lk else (Color(Gfx.GOLD, a) if foc else Color(1, 0.95, 0.86, a))
 		Gfx.text_c(c, hf, Vector2(at.x, r.position.y + 14.5), name, fs, nc)
 		if lk:
-			var tw := Gfx.text_w(bf, sub, 11)
+			var tw := Gfx.text_w(bf, sub, 12)
 			var lx := at.x - tw / 2.0 - 8.0
 			var ly := r.position.y + 34.0
-			_padlock_icon(c, Vector2(lx, ly), Color(0.85, 0.7, 0.4, a))
-			Gfx.text_c(c, bf, Vector2(at.x + 6.0, ly), sub, 11, Color(0.86, 0.84, 0.8, 0.9 * a))
+			Ui.lock(c, Vector2(lx, ly), 6, Color(Gfx.TEXT_DIM, 0.9 * a))
+			Gfx.text_c(c, bf, Vector2(at.x + 6.0, ly), sub, 12, Color(Gfx.TEXT_DIM.lightened(0.15), a))
 
 
 func _padlock_icon(c: Control, at: Vector2, col: Color) -> void:
@@ -745,10 +743,16 @@ func _draw_view() -> void:
 	var ta := clampf(1.0 - (age - 3.0) / 0.8, 0.0, 1.0)
 	Ui.vfade(c, Rect2(0, 0, sz.x, 120), Color(0, 0, 0, 0.45))
 	if ta > 0.0:
-		Ui.header(c, Vector2(32, 34), "HIDEOUT", "THE PRINT SHOP", ta)
-	var chip := "CREW FUND  %s     RANK %d" % [Progression.money(prog.crew_fund), prog.rank()]
-	c.draw_string(Gfx.bold(), Vector2(sz.x - 32 - Gfx.text_w(Gfx.bold(), chip, 14), 40), chip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
-		Color(Gfx.GOLD, 0.9))
+		Ui.header(c, Vector2(32, 34), "THE PRINT SHOP", "HIDEOUT", ta)     # (as on the hideout menu)
+	# the wallet, in the hideout header's style: eyebrow over a display figure
+	var fund := Progression.money(prog.crew_fund)
+	var rk := str(prog.rank())
+	var rx := sz.x - 32 - maxf(Gfx.text_w(Gfx.display(), rk, 22), Ui.eyebrow_w("CREW RANK"))
+	Ui.eyebrow(c, Vector2(rx, 30), "CREW RANK")
+	Ui.display(c, Vector2(rx, 54), rk, 22, Gfx.TEXT)
+	var fx := rx - 28 - maxf(Gfx.text_w(Gfx.display(), fund, 22), Ui.eyebrow_w("CREW FUND"))
+	Ui.eyebrow(c, Vector2(fx, 30), "CREW FUND")
+	Ui.display(c, Vector2(fx, 54), fund, 22, Gfx.GOLD)
 	_draw_station_tags(c, sz, prog)
 	# crewmates' name tags
 	for s in peers:
@@ -765,13 +769,13 @@ func _draw_view() -> void:
 	if game.net.active:
 		var job: int = _pick_job() if game.net.is_host else host_pick
 		if job >= 0:
-			var s2: String = ("YOUR PICK: " if game.net.is_host else "HOST'S PICK: ") + game.job_label(job)
-			Gfx.pill(c, Vector2(sz.x / 2.0, 40), s2, 13, Color(0.03, 0.035, 0.05, 0.75), Gfx.GOLD, 10)
+			var s2: String = ("Your pick: " if game.net.is_host else "Host's pick: ") + game.job_label(job)
+			Gfx.pill(c, Vector2(sz.x / 2.0, 40), s2, 13, Color(Ui.INK_1, 0.85), Gfx.GOLD, 10)
 	# first visit: point at the contracts board
 	if not visited and not focus.has("id"):
 		var hp := _to_screen(room.hint_target)
-		var txt := "Start at the CONTRACTS board"
-		Gfx.pill(c, Vector2(sz.x / 2.0, sz.y - 112.0), txt, 14, Color(0.03, 0.035, 0.05, 0.75), Gfx.TEXT, 10)
+		var txt := "Start at the Contracts board"
+		Gfx.pill(c, Vector2(sz.x / 2.0, sz.y - 112.0), txt, 14, Color(Ui.INK_1, 0.85), Gfx.TEXT, 10)
 		var onscreen := hp.z > 0.0 and Rect2(Vector2(40, 40), sz - Vector2(80, 80)).has_point(Vector2(hp.x, hp.y))
 		if not onscreen:
 			var dir := (Vector2(hp.x, hp.y) - sz / 2.0) * (1.0 if hp.z > 0.0 else -1.0)
@@ -790,7 +794,7 @@ func _draw_view() -> void:
 			var job2: int = _pick_job() if prog.is_boss() else host_pick
 			verb = ("Start: " + game.job_label(job2)) if job2 >= 0 and prog.is_boss() else ("Waiting for the host" if not prog.is_boss() else verb)
 		var cap: String = (ST.lock_text(focus) if lk else verb)
-		var title: String = focus["name"]
+		var title: String = String(focus["name"]).capitalize()
 		var bw := maxf(Gfx.text_w(Gfx.heading(), title, 20), Gfx.text_w(Gfx.font(), cap, 14) + 44) + 48
 		var r := Rect2(sz.x / 2.0 - bw / 2.0, sz.y - 132, bw, 70)
 		Ui.panel(c, r, 1, 0.92, Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
@@ -798,14 +802,15 @@ func _draw_view() -> void:
 		if lk:
 			Gfx.text_c(c, Gfx.font(), Vector2(sz.x / 2.0, r.position.y + 52), cap, 14, Gfx.TEXT_DIM)
 		else:
-			var kw := Gfx.text_w(Gfx.font(), cap, 14) + 40
-			Gfx.key_hint(c, Vector2(sz.x / 2.0 - kw / 2.0, r.position.y + 52), gs.hint("p1_use"), cap, 14)
+			var kw := Ui.key_hint_w(gs.hint("p1_use"), cap, 14)
+			Ui.key_hint(c, Vector2(sz.x / 2.0 - kw / 2.0, r.position.y + 52), gs.hint("p1_use"), cap, 14)
 	# controls
-	var keys: Array = [[gs.move_hint(), "move"], [gs.hint("p1_use"), "use"], [gs.hint("p1_tablet"), "menu"],
-		[gs.hint("p1_camera"), "camera"], [gs.menu_glyph("ESC"), "leave"]]
+	var keys: Array = [[gs.move_hint(), "Move"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_tablet"), "Menu"],
+		[gs.hint("p1_camera"), "Camera"], [gs.menu_glyph("ESC"), "Leave"]]
+	Ui.vfade(c, Rect2(0, sz.y - 72, sz.x, 72), Color(0, 0, 0, 0.5), true)     # the keys stay legible over the floor
 	var x := 32.0
 	for k in keys:
-		x += Gfx.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 13, 0.85) + 22.0
+		x += Ui.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 12, 0.9) + Ui.S5
 	var tage := Gfx.now() - _toast_t
 	if _toast != "" and tage < 2.6:
 		Ui.toast(c, Vector2(sz.x / 2.0, sz.y - 158), _toast, Gfx.DANGER, tage)
