@@ -169,6 +169,18 @@ for every district; the warm "sodium night" alternative was rejected and removed
 - Emotes (Phase 2): wave, thumbs-up mitt, "shh" (mitt to mask), victory hop, slumped
   "busted"; each 0.6-1.2 s, squash-and-stretch first, then secondary motion on the pompom and
   mask tails.
+- **Acting (`Cute.animate_thief`, render-only).** A hop in every step; squash-and-stretch on
+  setting off (crouch, then stretch into the lean) and on pulling up (tip forward, settle);
+  pupils lead into a turn; blinks. Reactions (`Cute.trigger`, timers in the character's dict,
+  started from sim state Heist3D only reads): **spotted** = eyes squash then pop wide, a
+  startled jump feet and all, mitts up, a sweat drop sliding down beside the eye; **loot** =
+  a happy squish and bounce, happy squint, a wide grin, mitts up; **jump** (vent / grapple) =
+  anticipation crouch then stretch; **land** = squash and settle; **shove** = rear back then
+  lunge, both mitts forward; **toss** = wind up, fling; **shoved** = a stumble wobble;
+  **cuffed** = dizzy rocking, swirling pupils, three little stars; **echo spawn** = a soft
+  pop-in with overshoot. **Idle** after 3 s still: look around, a wobble with a toe tap, a
+  stretch, a little hop (one every 4.5 s). Extra parts (drop, stars) are made on first use and
+  hidden otherwise: no draws added at rest. Review sheet: `tests/playtest/crew_reactions.gd`.
 
 ## 8. Guard spec
 
@@ -198,6 +210,11 @@ security language (`Cute.threat_band` / `Cute.threat_update`):
 on alarm, for guards and cameras. The ramp lives in `Gfx.THREAT` and each colour-blind
 palette swaps it (protan / deutan: sky blue, yellow, orange; tritan: white, pink, red).
 Review sheet: `tests/playtest/guard_lineup.gd` (every type, three states).
+
+**Guard acting (`Cute.guard_react`, every type, render-only):** turning suspicious = a
+"huh?" double take (head jerk and tilt, a small hop); going to alert = a startled jump with
+stretch and a landing squash, then an alert forward lean while it lasts. Driven on the
+model node, which no type animates, so it layers on any guard's own animation.
 
 ## 9. VFX language
 

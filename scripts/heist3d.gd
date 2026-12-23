@@ -2461,6 +2461,9 @@ func _make_character(a: Actor) -> Dictionary:
 	c["actor"] = a
 	c["seed"] = float(hash(a.tag) % 100) * 0.13
 	if a.is_ghost:
+		Cute.trigger(c, "pop")     # an echo arrives with a soft pop-in
+		c["model"].scale = Vector3.ONE * 0.01
+	if a.is_ghost:
 		for m in c["root"].find_children("*", "MeshInstance3D", true, false):
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	c["tag"] = _label(a.tag if a.is_ghost else "PLAYER " + a.player, 26,
@@ -2678,6 +2681,8 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 					n["head"].rotation = Vector3(0.4, 0, 0.25)
 					for l in n["lids"]:
 						l.position.y = 0.035
+			# "huh?" double take, startled jump on alert, an alert forward lean (render-only)
+			Cute.guard_react(n, adt, 1.0 if level.alarm else maxf(sus, 0.6 if curious else 0.0), level.alarm, out)
 			gdt = 0.0
 		n["anim_dt"] = gdt
 		n["spot"].visible = not out
@@ -2874,6 +2879,27 @@ func _on_screen(pos: Vector3, radius: float) -> bool:
 	return false
 
 
+## Reaction edges the crew's animation can't see from its own inputs (render-only: reads
+## the actor's sim state, never writes it): the hop up into a vent / grapple line and the
+## landing after it, a shove, a toss or drop, being shoved.
+func _crew_edges(a: Actor, c: Dictionary) -> void:
+	var climbing := a.climb > 0
+	if climbing != c.get("e_climb", climbing):
+		Cute.trigger(c, "jump" if climbing else "land")
+	c["e_climb"] = climbing
+	if a.shove_cd > int(c.get("e_shove", a.shove_cd)):
+		Cute.trigger(c, "shove")
+	c["e_shove"] = a.shove_cd
+	var held := a.held != null
+	if not held and c.get("e_held", false) and not a.cuffed:
+		Cute.trigger(c, "toss")
+	c["e_held"] = held
+	var pushed := a.push.length() > 1.0
+	if pushed and not c.get("e_push", false):
+		Cute.trigger(c, "bump")
+	c["e_push"] = pushed
+
+
 func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 	_gather_frustums()
 	var alive := {}
@@ -2910,6 +2936,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		var loot: bool = a.held != null and a.held["kind"] == "loot"
 		# the bounce / blink animation only for bodies a camera can see (it is ~30 node
 		# writes each); off-screen ones catch up on the time they missed when they return
+		_crew_edges(a, c)
 		var adt: float = c.get("anim_dt", 0.0) + delta
 		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2) and _anim_due(node.position, id % 7):
 			Cute.animate_thief(c, minf(adt, 0.25), _t, a.walking and playing, a.alert or a.cuffed, loot,
