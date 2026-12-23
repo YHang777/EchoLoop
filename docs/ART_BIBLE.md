@@ -181,6 +181,15 @@ for every district; the warm "sodium night" alternative was rejected and removed
   pop-in with overshoot. **Idle** after 3 s still: look around, a wobble with a toe tap, a
   stretch, a little hop (one every 4.5 s). Extra parts (drop, stars) are made on first use and
   hidden otherwise: no draws added at rest. Review sheet: `tests/playtest/crew_reactions.gd`.
+- **Emotes (`Cute.emote`, `Cute.set_slump`, render-only):** wave (right mitt up, wagging),
+  thumbs-up (a mitt pumped at the chest: the mitts have no thumbs), "shh" (mitt to the mask,
+  a sly side look), victory hop (crouch, a high hop with a twirl, mitts up); "busted" is held:
+  slumped forward, arms hanging, droopy eyes, a sulky tilt. Triggered from moments the game
+  already shows (Heist3D._crew_moments): victory / thumbs-up staggered on the win card, the
+  slump on a fail card, a wave from whoever pings; wave / thumbs-up / shh also come up among
+  the idle fidgets (heist, lobby, hideout). **Loot twinkle:** four gold glints spiral up off
+  the lifted loot. **Echo materialise:** the pop-in plus a ghost-tinted floor ring that
+  spreads and fades; echoes standing when a loop starts (hud_fx "loop_start") pop again.
 
 ## 8. Guard spec
 

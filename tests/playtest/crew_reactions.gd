@@ -4,7 +4,10 @@ extends SceneTree
 ##   crew: spotted, loot grab, jump (anticipation), landing, shove, toss, echo pop-in, cuffed
 ##   more: an idle fidget (after 3 s still), walk start / stop, guards' "huh?" and startle
 ## Run:  godot --path . --script res://tests/playtest/crew_reactions.gd -- --no-save [tag=r1]
-## Writes shots/art_rx_<tag>_<crew1|crew2|crew3|guards>.png (gitignored).
+##   emotes: wave, thumbs-up, "shh", victory hop, the held "busted" slump; the loot twinkle and
+##   the echo's floor ring
+## Run:  ... -- --no-save [tag=r1] [only=<row prefix>]
+## Writes shots/art_rx_<tag>_<crew1|crew2|crew3|guards|emotes1|emotes2>.png (gitignored).
 
 const MOMENTS := [0.05, 0.14, 0.28, 0.5, 0.95]
 const H := 560
@@ -93,6 +96,10 @@ func _row(specs: Array) -> Image:
 				pass
 			"cuffed":
 				pass
+			"wave", "thumbs", "shh", "victory":
+				Cute.emote(c, String(c["rx"]))
+			"busted":
+				Cute.set_slump(c, true)
 			_:
 				Cute.trigger(c, String(c["rx"]))
 				if c["rx"] == "pop":
@@ -139,8 +146,15 @@ func _run() -> void:
 		if a.begins_with("tag="):
 			tag = a.substr(4)
 	var rows := {"crew1": ["spot", "loot", "jump", "land"], "crew2": ["shove", "toss", "pop", "cuffed"],
-		"crew3": ["fidget", "start", "stop", "bump"], "guards": ["startle", "huh"]}
+		"crew3": ["fidget", "start", "stop", "bump"], "guards": ["startle", "huh"],
+		"emotes1": ["wave", "thumbs", "shh", "victory"], "emotes2": ["busted", "loot", "pop"]}
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("only="):
+			only = a.substr(5)
 	for k: String in rows:
+		if only != "" and not k.begins_with(only):
+			continue
 		var im: Image = await _row(rows[k])
 		im.save_png("res://shots/art_rx_%s_%s.png" % [tag, k])
 	quit()
