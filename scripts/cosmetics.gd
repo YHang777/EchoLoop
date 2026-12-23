@@ -63,8 +63,8 @@ const ITEMS := [
 		"desc": "Soft cream mittens with a thumb."},
 	{"id": "mitt_knit", "slot": "mitt", "name": "Knit Mittens", "price": 260, "kind": "knit", "col": Color(0.86, 0.3, 0.32),
 		"col2": Color(0.98, 0.94, 0.88), "desc": "Ribbed red knit with a cream cuff."},
-	{"id": "mitt_jet", "slot": "mitt", "name": "Jet Mittens", "price": 240, "kind": "mitt", "col": Color(0.17, 0.17, 0.2),
-		"desc": "Matte black. Leaves no prints."},
+	{"id": "mitt_jet", "slot": "mitt", "name": "Jet Mittens", "price": 240, "kind": "jet", "col": Color(0.035, 0.035, 0.045),
+		"col2": Color(0.95, 0.74, 0.34), "desc": "Glossy jet black with a polished gold cuff. Leaves no prints."},
 	{"id": "mitt_lemon", "slot": "mitt", "name": "Lemon Mittens", "price": 200, "kind": "mitt", "col": Color(1.0, 0.86, 0.36),
 		"desc": "Bright yellow, so your crew sees you wave."},
 	# ---- back accessory

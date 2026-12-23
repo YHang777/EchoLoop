@@ -572,6 +572,7 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 	# floating mittens with a thumb
 	var mitt_mat: Material = m["mitt"]
 	var cuff_mat: Material = null
+	var jet_cuff: Material = null
 	# the starter item resolves to the default glove (toy look: graphite + crew-colour cuff)
 	var plain_mitt: bool = look.get("mitt_col", Color(0, 0, 0, 0)).a <= 0.0 \
 		or (m.has("glove_cuff") and Color(look["mitt_col"]).is_equal_approx(Art.GRAPHITE))
@@ -579,6 +580,11 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		"mitt":
 			if not plain_mitt:
 				mitt_mat = satin(wc.call(look["mitt_col"]), 0.78, Color.WHITE, 0.0, 0.0, lift + 0.03, 0.22, 0.3, 0.0, 0.9)
+		"jet":
+			# premium: glossy jet-black lacquer with a slight sheen and a polished gold cuff
+			mitt_mat = satin(wc.call(look.get("mitt_col", Color(0.035, 0.035, 0.045))), 0.1, Color.WHITE, 0.0, 0.0, lift + 0.02, 0.12, 0.9)
+			var gc: Color = look.get("mitt_col2", Color(0.95, 0.74, 0.34))
+			jet_cuff = satin(wc.call(gc), 0.3, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.6) if ghost else pbr(gc.lightened(0.08), 0.28, 0.7)
 		"knit":
 			var kc: Color = wc.call(look.get("mitt_col", Color(0.86, 0.3, 0.32)))
 			mitt_mat = satin(kc, 0.8, kc.darkened(0.16), 0.0, 22.0, lift + 0.03, 0.2, 0.3, 120.0, 0.9)
@@ -590,6 +596,8 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		_mi(csphere(0.042), mitt_mat, h, Vector3(-0.05 * sx, 0.035, -0.06), Vector3(1, 1.2, 1))
 		if cuff_mat:
 			_mi(cyl(0.062, 0.05, 0.07), cuff_mat, h, Vector3(0, -0.085, 0.0))
+		elif jet_cuff:
+			_mi(torus(0.052, 0.088), jet_cuff, h, Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))
 		elif m.has("glove_cuff") and look.get("mitt", "mitt") == "mitt" and plain_mitt:
 			_mi(torus(0.052, 0.088), m["glove_cuff"], h, Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))   # crew-colour glove cuff
 		hands.append(h)
