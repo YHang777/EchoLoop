@@ -191,12 +191,25 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	_roll_sound(k, since)
 	Gfx.text_c(self, Gfx.caps(), Vector2(cx, r.position.y + 112), "NET, AFTER THE FENCE", 11, Gfx.TEXT_DIM)
 	Ui.stamp(self, Vector2(r.end.x - 86, r.position.y + 78), "PAID", Gfx.GOOD, since - 1.2, 24, 0.18)
+	# a clean job earns a second stamp on the other side: UNSEEN (nobody saw a thing) or CLEAN (at par)
+	var cs := "UNSEEN" if d.get("ghost_job", false) else ("CLEAN" if d.get("clean", false) else "")
+	if cs != "":
+		var sc := Color(0.42, 0.78, 1.0) if cs == "UNSEEN" else Gfx.GOOD.lightened(0.15)
+		Ui.stamp(self, Vector2(r.position.x + 92, r.position.y + 80), cs, sc, since - 1.6, 20, -0.16)
+		if since > 1.78 and _fx.once(["clean", _t0]):
+			_fx.burst(Vector2(r.position.x + 92, r.position.y + 80), 5, sc, 140.0)
+			if prog.game != null:
+				prog.game._play_ui("ui_stamp", -4.0, 1.15)
+	if since > 1.38 and _fx.once(["paid", _t0]):
+		_fx.burst(Vector2(r.end.x - 86, r.position.y + 78), 7, Gfx.GOOD, 110.0)
 	var y := r.position.y + 140
 	var i := 0
 	if _collapsed:     # the summary: gross, then straight to the split and the stars
 		_row(y + 8, x0, x1, "Gross", Progression.money(q["gross"]), Gfx.TEXT, i, "Before the fence takes its cut", true)
 		_row(y + 30, x0, x1, "Bonuses", "+" + Progression.money(_bonus_total(q)), Gfx.GOOD, i + 1)
 		_row(y + 52, x0, x1, "Fence cut and bail", "−" + Progression.money(int(q["fence"]) + int(q["bail"])), Gfx.DANGER, i + 2)
+		if _crew_row(y + 78, x0, x1, i + 3):
+			return _draw_split_stars(p, q, y + 78, i + 4, x0, x1, cx)
 		return _draw_split_stars(p, q, y + 52, i + 3, x0, x1, cx)
 	_section(y, x0, "THE TAKE", i)
 	y += 22
@@ -215,6 +228,9 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 	var heat: int = d["heat"]
 	_row(y, x0, x1, "Gross", Progression.money(q["gross"]), Gfx.TEXT, i,
 		"Take %s  ×%.1f contract%s" % [Progression.money(q["take"]), d["contract"], ("  ×%.1f Heat" % (1.0 + 0.1 * heat)) if heat > 0 else ""], true)
+	if _crew_row(y + 26, x0, x1, i + 1):
+		y += 30
+		i += 1
 	y += 14
 	_rule(y, x0, x1, i)
 	y += 22
@@ -250,6 +266,37 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		i += 1
 		_row(y, x0, x1, "Bail", "−" + Progression.money(q["bail"]), Gfx.DANGER, i, "%d still cuffed × $150" % d["cuffed"])
 	return _draw_split_stars(p, q, y, i, x0, x1, cx)
+
+
+## Who carried what out (the HUD's render-side tally of the winning loop): a crew chip, the
+## value and what it was, per seat. False (nothing drawn) when there is nothing to show.
+func _crew_row(y: float, x0: float, x1: float, i: int) -> bool:
+	var g = prog.game
+	if g == null or g.get("hud") == null:
+		return false
+	var tally: Dictionary = g.hud.fx.crew_tally
+	if tally.is_empty():
+		return false
+	var k := _reveal(i)
+	if k <= 0.0:
+		return true
+	Ui.eyebrow(self, Vector2(x0, y), "CARRIED OUT", Color(Gfx.TEXT_DIM, 0.9 * k), 10)
+	var x := x0 + Ui.eyebrow_w("CARRIED OUT", 10) + 16.0
+	var seats: Array = tally.keys()
+	seats.sort()
+	for who in seats:
+		var e: Array = tally[who]
+		Ui.crew_chip(self, Vector2(x + 9, y - 4), String(who), 18.0, "live", k)
+		var amt := Progression.money(int(e[0]))
+		draw_string(Gfx.bold(), Vector2(x + 24, y), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.GOLD, k))
+		var nx := x + 24 + Gfx.text_w(Gfx.bold(), amt, 13) + 6
+		var room := (x1 - nx) if who == seats[-1] else 120.0
+		var nm := Ui.fit(Gfx.font(), String(e[1]), 12, room)
+		draw_string(Gfx.font(), Vector2(nx, y), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.9 * k))
+		x = nx + Gfx.text_w(Gfx.font(), nm, 12) + 18
+		if x > x1 - 60:
+			break
+	return true
 
 
 func _bonus_total(q: Dictionary) -> int:
