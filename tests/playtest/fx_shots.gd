@@ -1,0 +1,206 @@
+extends "res://tests/playtest/ui_shots.gd"
+## Game-feel / UI effects review: the moments the HUD reacts to (loot pickup, spotted, alarm,
+## rewind, the next loop's echoes, keypad success / fail, results) caught mid-animation, plus
+## the menus they sit in. -> build/fx/<tag>/<name>.png. Needs a GPU; never writes the save:
+##   godot --path . --script res://tests/playtest/fx_shots.gd -- --no-save <tag> [WxH] [only=<prefix>] [calm] [lite]
+## `calm` turns on Reduce flashing + Reduce motion, `lite` the browser's built-in-GPU UI (Ui.lite).
+
+var calm := false
+
+
+func _snap_fx(name: String, settle := 0.0) -> void:
+	if only != "" and not name.begins_with(only):
+		return
+	if settle > 0.0:
+		await create_timer(settle).timeout
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var dir := "res://build/fx/%s" % tag
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	root.get_texture().get_image().save_png("%s/%s.png" % [dir, name])
+	print("shot fx %s/%s" % [tag, name])
+
+
+## Set an effect's start a little in the past, then grab the very next frame.
+func _at(name: String, set_t: Callable, age: float) -> void:
+	if only != "" and not name.begins_with(only):
+		return
+	await _wait(3)
+	set_t.call(Gfx.now() - age)
+	await _snap_fx(name)
+
+
+func _idle_n(n: int) -> void:
+	for i in n:
+		var inp: Array = []
+		for j in game.lives.size():
+			inp.append(Actor.NEUTRAL)
+		game.sim_tick(inp)
+
+
+func _curtain() -> void:
+	await _wait(3)
+	var t0 := Time.get_ticks_msec()
+	while game.curtain != null and game.curtain.is_up() and Time.get_ticks_msec() - t0 < 3000:
+		await process_frame
+
+
+func _fx() -> void:
+	var prog = game.prog
+	_wallet(prog)
+	# ---- title: settled, then mid hover glide
+	game.set_players(1)
+	game.load_level(0)
+	game.state = game.State.TITLE
+	game.menu_sel = 0
+	await _wait(30)
+	await _snap_fx("01_title", 2.0)
+	game.menu_sel = 1
+	await _snap_fx("02_title_hover", 0.06)
+	game.menu_sel = 0
+	# ---- first-time briefing (solo, heist 1, loop 1)
+	game.load_level(0)
+	await _curtain()
+	game._show_briefing()
+	for v in game.views:
+		v.cam_xform = game._overhead_xform()
+	await _wait(20)
+	await _snap_fx("03_briefing_first", 1.0)
+	# ---- loop 1, first seconds: what to do
+	game.start_turn()
+	game.freeze_ticks = 0
+	_idle_n(40)
+	_look(0.0, -0.08)
+	await _wait(20)
+	game.fx_turn_start = -10.0
+	await _snap_fx("04_loop1_start", 0.8)
+	# ---- loop 2 of H4 with an echo: the GO banner while frozen (echo pop-in)
+	game.set_players(2)
+	game.load_level(H4)
+	await _curtain()
+	_loop([[V(10, 3), V(17, 3)], [V(11, 3), V(11, 8)]])
+	game.start_turn()
+	game.freeze_ticks = 60
+	await _wait(10)
+	await _at("05_loop2_frozen", func(t): game.fx_turn_start = t, 0.35)
+	game.freeze_ticks = 0
+	await _at("06_loop2_go", func(t): game.fx_turn_start = t, 0.7)
+	game.fx_turn_start = -10.0
+	# ---- loot pickup (the haul plate reacts: sparkles, a squishy count)
+	var a: Actor = game.lives[0]
+	var gold: Dictionary = game.level.items.filter(func(it): return it["kind"] == "gold")[0]
+	_put(a, Vector2i(20, 7))
+	_look(0.3, -0.1)
+	await _wait(30)
+	await _snap_fx("07_carry_before", 0.4)
+	a.held = gold
+	gold["carrier"] = a
+	await _wait(1)
+	await _snap_fx("08_pickup_0.12", 0.1)
+	await _snap_fx("09_pickup_0.4", 0.25)
+	await _snap_fx("10_pickup_settled", 1.2)
+	# ---- coins: a small tick-up on the banked haul
+	game.level.coins_taken += 3
+	await _snap_fx("11_coins_0.15", 0.12)
+	# ---- the alarm: police called (edge pulse) at 0.3 s and steady
+	game.level.police_ticks = 600
+	game.level.alarm = true
+	await _snap_fx("12_alarm_0.3", 0.3)
+	await _snap_fx("13_alarm_1.0", 0.7)
+	await _snap_fx("14_alarm_steady", 3.0)
+	game.level.alarm = false
+	game.level.police_ticks = 0
+	# ---- spotted: the pulse (0.06 s, 0.25 s)
+	await _at("15_spotted_0.06", func(t): game.fx_spotted_at = t, 0.06)
+	await _at("16_spotted_0.25", func(t): game.fx_spotted_at = t, 0.25)
+	game.fx_spotted_at = -10.0
+	# ---- keypad: typing, wrong code, solved
+	a.held = null
+	gold["carrier"] = null
+	if not game.level.keypads.is_empty():
+		var kp: Dictionary = game.level.keypads[0]
+		var kc: Vector2i = kp["cell"]
+		for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			if not game.level._wallish(kc + d):
+				a.position = Level.center(kc + d)
+				a.prev_position = a.position
+				break
+		game.keypad_open = true
+		game.keypad_typed = "47"
+		await _wait(10)
+		await _snap_fx("17_keypad_typing", 0.2)
+		game.keypad_typed = ""
+		kp["strikes"] = 1
+		await _snap_fx("18_keypad_wrong_0.1", 0.08)
+		await _snap_fx("19_keypad_wrong_0.35", 0.25)
+		kp["solved"] = true
+		await _snap_fx("20_keypad_ok_0.15", 0.13)
+		await _snap_fx("21_keypad_ok_0.5", 0.35)
+		kp["solved"] = false
+		kp["strikes"] = 0
+		game.keypad_open = false
+	# ---- rewind mid-way
+	game.state = game.State.REWIND
+	game.fx_card_at = Gfx.now()
+	game._rewind_tick = int(game.REWIND_TICKS * 0.15)
+	await _snap_fx("22_rewind_early", 0.15)
+	game._rewind_tick = int(game.REWIND_TICKS * 0.6)
+	await _snap_fx("23_rewind_mid", 0.6)
+	# ---- results: the won card mid-reveal and settled; the failed card
+	game.state = game.State.WON
+	game.last_stars = 3
+	await _at("24_won_0.75", func(t): game.fx_card_at = t, 0.75)
+	await _at("25_won_1.0", func(t): game.fx_card_at = t, 1.0)
+	await _snap_fx("26_won_settled", 1.5)
+	game.state = game.State.FAILED
+	game.spotted_actor = game.lives[0]
+	game.spotted_by = "a guard"
+	game.fx_spotted_at = Gfx.now() - 1.0
+	await _at("27_failed_0.4", func(t): game.fx_card_at = t, 0.4)
+	await _snap_fx("28_failed_settled", 1.2)
+	game.state = game.State.PLAYING
+	# ---- pause: opening, settled, a hover move
+	game.open_pause()
+	await _snap_fx("29_pause_0.08", 0.05)
+	await _snap_fx("30_pause", 0.6)
+	game.pause_sel = 1
+	await _snap_fx("31_pause_hover", 0.05)
+	game.pause_open = false
+	# ---- receipts: mid count-up and settled
+	if not won_payout.is_empty():
+		prog.last_payout = won_payout
+		prog.payout_ui.show_receipt()
+		await _snap_fx("32_receipt_0.9", 0.9)
+		await _snap_fx("33_receipt_2.0", 1.1)
+		await _snap_fx("34_receipt_settled", 2.5)
+		prog.payout_ui.visible = false
+	game.state = game.State.TITLE
+
+
+func _shots() -> void:
+	sizes = [Vector2i(1280, 720)]
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--no-save":
+			continue
+		if arg == "calm":
+			calm = true
+		elif arg == "lite":
+			Ui.lite = true
+		elif arg.begins_with("only="):
+			only = arg.substr(5)
+		elif "x" in arg and arg.split("x").size() == 2 and arg.split("x")[0].is_valid_int():
+			sizes = [Vector2i(int(arg.split("x")[0]), int(arg.split("x")[1]))]
+		else:
+			tag = arg
+	if calm:
+		Gfx.calm_fx = true
+		Ui.calm_motion = true
+	await _wait(5)
+	game.show_paths = false
+	game.variant_override = BASE_LAYOUT.duplicate()
+	_make_win()
+	await _set_sz(sizes[0])
+	cur = "%dx%d" % [sizes[0].x, sizes[0].y]
+	await _fx()
+	print("FX SHOTS DONE")
+	quit()

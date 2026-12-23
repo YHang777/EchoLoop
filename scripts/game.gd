@@ -1066,7 +1066,7 @@ static var _re_seat: RegEx
 
 static func _feed_words(text: String) -> String:
 	if _re_echo == null:
-		_re_echo = RegEx.create_from_string("(?<![\\w'])([A-D])(\\d+)(?![\\w])")
+		_re_echo = RegEx.create_from_string("(?<![\\w'])(?<!Echo )([A-D])(\\d+)(?![\\w])")     # ("Echo A1" stays as it is)
 		_re_seat = RegEx.create_from_string("(?<![\\w'(])(?<!Seat )([A-D])(?=[\\s'!.,:]|$)")
 	text = _re_echo.sub(text, "Echo $1$2", true)
 	text = _re_seat.sub(text, "Player $1", true)
