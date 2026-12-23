@@ -36,21 +36,27 @@ var hint_target := Vector3(6.2, 2.26, 0.12)   # the first-visit arrow points her
 var _hint: Node3D
 
 
-static func scan_mat(id: String, tint: Color, per_m := 0.5, rough := -1.0) -> BaseMaterial3D:
+## `paint`: the new look's colour for it (docs/ART_BIBLE.md "Materials": no photo albedo; the
+## scan keeps only its relief, softened, under one painted colour).
+static func scan_mat(id: String, tint: Color, per_m := 0.5, rough := -1.0, paint := Color(-1, 0, 0)) -> BaseMaterial3D:
 	var t := Look.tex_set(id)
 	var m := ORMMaterial3D.new()
-	m.albedo_color = tint
+	var toy := paint.r >= 0.0 and Art.new_look()
+	m.albedo_color = paint if toy else tint
 	if not t.is_empty() and t["alb"] != null:
-		m.albedo_texture = t["alb"]
+		if not toy:
+			m.albedo_texture = t["alb"]
 		m.normal_enabled = true
 		m.normal_texture = t["nrm"]
-		m.normal_scale = 0.8
+		m.normal_scale = 0.4 if toy else 0.8
 		if float(t["ao"]) > 0.5:
 			m.orm_texture = t["arm"]
 			m.ao_enabled = true
 			m.ao_light_affect = 0.25
 	if rough >= 0.0:
 		m.roughness = rough
+	if toy:
+		m.roughness = 0.62
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE * per_m
@@ -121,7 +127,7 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.02, 0.025, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.66, 0.56, 0.48)
+	env.ambient_light_color = Color(0.66, 0.56, 0.48) if not Art.new_look() else Color(0.58, 0.56, 0.6)
 	env.ambient_light_energy = 1.05
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.18
@@ -243,11 +249,12 @@ func apply_quality(shadows: int) -> void:
 # ---------------------------------------------------------------- the room
 
 func _shell() -> void:
-	var planks := scan_mat("planks", Color(0.86, 0.7, 0.56), 0.42)
-	var brick := scan_mat("block", Color(0.86, 0.56, 0.44), 0.55)
-	var plaster := scan_mat("plaster", Color(0.62, 0.68, 0.62), 0.4)
-	var ceil := scan_mat("wood", Color(0.55, 0.42, 0.32), 0.5)
-	var concrete := scan_mat("concrete", Color(0.7, 0.66, 0.62), 0.35)
+	# new look: ink-blue painted brick, paper-white plaster, honey planks, a deep ink ceiling
+	var planks := scan_mat("planks", Color(0.86, 0.7, 0.56), 0.42, -1.0, Color(0.42, 0.31, 0.23))
+	var brick := scan_mat("block", Color(0.86, 0.56, 0.44), 0.55, -1.0, Color(0.16, 0.22, 0.36))
+	var plaster := scan_mat("plaster", Color(0.62, 0.68, 0.62), 0.4, -1.0, Color(0.8, 0.79, 0.74))
+	var ceil := scan_mat("wood", Color(0.55, 0.42, 0.32), 0.5, -1.0, Color(0.1, 0.12, 0.18))
+	var concrete := scan_mat("concrete", Color(0.7, 0.66, 0.62), 0.35, -1.0, Color(0.34, 0.36, 0.4))
 	var t := 0.25
 	# floor: planks, a concrete strip by the press and the workshop (worn print floor)
 	_box(Vector3(R.x + 0.5, 0.1, R.z + 0.5), Vector3(R.x / 2.0, -0.05, R.z / 2.0), planks)
@@ -363,17 +370,18 @@ void fragment() {
 func _dressing(m: PropMesh, d: PropMesh) -> void:
 	var H := R.y
 	# --- structure: timber trusses, a red-oxide steel beam on two columns
-	m.col = Color(0.42, 0.28, 0.18)
+	m.col = Color(0.42, 0.28, 0.18) if not Art.new_look() else Color(0.17, 0.19, 0.26)
 	for z in [1.4, 3.6, 6.0, 8.2, 10.2]:
 		m.box("rough_wood", Vector3(R.x, 0.26, 0.2), Vector3(R.x / 2.0, H - 0.13, z), 0.02)
-	m.col = OXIDE
+	var beam := OXIDE if not Art.new_look() else Color(0.25, 0.37, 0.56)   # painted steel: no threat red
+	m.col = beam
 	m.box("paint", Vector3(R.x, 0.32, 0.22), Vector3(R.x / 2.0, H - 0.42, 4.8), 0.01)
 	for x in [4.3, 11.7]:
 		m.box("paint", Vector3(0.24, H, 0.1), Vector3(x, H / 2.0, 4.8), 0.01)
 		m.box("paint", Vector3(0.05, H, 0.26), Vector3(x, H / 2.0, 4.8))
 		m.col = Color(0.3, 0.3, 0.32)
 		m.box("metal", Vector3(0.36, 0.06, 0.36), Vector3(x, 0.03, 4.8), 0.01)
-		m.col = OXIDE
+		m.col = beam
 	# --- skylight frame + glass
 	m.col = STEEL
 	for x in [6.4, 7.47, 8.53, 9.6]:
@@ -463,11 +471,12 @@ func _dressing(m: PropMesh, d: PropMesh) -> void:
 	for yy in [H - 0.42 - 0.13, H - 0.42 + 0.13]:
 		m.pipe("glow:ff6a8a:4.0", [Vector3(6.6, yy, 4.925), Vector3(9.4, yy, 4.925)], 0.01, 6)
 	# --- lounge (SW): rug, sofa, coffee table, record sideboard, floor lamp, plants, string lights
-	d.col = Color(0.42, 0.13, 0.12)
+	var nl := Art.new_look()       # rug: ink and paper in the new look, not red
+	d.col = Color(0.42, 0.13, 0.12) if not nl else Color(0.13, 0.2, 0.36)
 	d.box("fabric", Vector3(3.2, 0.02, 2.3), Vector3(2.6, 0.01, 9.0))
-	d.col = Color(0.82, 0.62, 0.36)
+	d.col = Color(0.82, 0.62, 0.36) if not nl else Color(0.88, 0.84, 0.74)
 	d.box("fabric", Vector3(3.0, 0.022, 2.1), Vector3(2.6, 0.011, 9.0))
-	d.col = Color(0.36, 0.11, 0.1)
+	d.col = Color(0.36, 0.11, 0.1) if not nl else Color(0.18, 0.27, 0.45)
 	d.box("fabric", Vector3(2.8, 0.024, 1.9), Vector3(2.6, 0.012, 9.0))
 	m.model("Sofa_01", Vector3(2.65, 0, 10.4), Vector3(0, PI, 0), 2.5, "w", Color(0.85, 0.75, 0.68))
 	# coffee table + records + mugs
@@ -528,8 +537,8 @@ func _dressing(m: PropMesh, d: PropMesh) -> void:
 	_string_lights(d, Vector3(0.1, 2.9, 7.6), Vector3(4.2, 2.9, 10.9), 16)
 	_string_lights(d, Vector3(0.1, 2.85, 10.9), Vector3(4.3, 3.0, 7.6), 16)
 	# posters + frames on the lounge walls
-	_poster(m, d, Vector3(0.03, 1.75, 9.7), PI / 2.0, Vector2(0.8, 1.05), Color(0.85, 0.35, 0.25), 0)
-	_poster(m, d, Vector3(2.7, 1.9, R.z - 0.03), PI, Vector2(1.3, 0.8), Color(0.2, 0.42, 0.55), 1)
+	_poster(m, d, Vector3(0.03, 1.75, 9.7), PI / 2.0, Vector2(0.8, 1.05), Color(0.85, 0.35, 0.25) if not nl else Gfx.PLAYER["D"].darkened(0.1), 0)
+	_poster(m, d, Vector3(2.7, 1.9, R.z - 0.03), PI, Vector2(1.3, 0.8), Color(0.2, 0.42, 0.55) if not nl else Gfx.PLAYER["B"].darkened(0.1), 1)
 	# --- plants (scanned)
 	for p in [Vector3(0.55, 0, 10.0), Vector3(15.55, 0, 3.7), Vector3(4.8, 0, 0.35), Vector3(15.5, 0, 9.9), Vector3(10.6, 0, 0.35)]:
 		m.model("potted_plant_04", p, Vector3(0, p.x, 0), 1.0 if p.x < 15.0 else 1.2)

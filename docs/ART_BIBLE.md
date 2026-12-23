@@ -58,7 +58,7 @@ Per district (60 / 30 / 10: dominant / secondary / accent):
 | Bank - after-hours marble hall | bottle green, walnut | cream marble, warm brass light | brass | **done** |
 | Museum - closed gallery | oxblood, warm stone | warm gallery spots, honey oak | gilt, cool moonlit skylights | **done** |
 | Casino - back of house | aubergine, black lacquer | warm tungsten, taupe marble | one magenta-violet neon | **done** |
-| Hideout - The Print Shop loft | ink blue, paper white | warm desk lamps | crew colours on posters | Phase 2 |
+| Hideout - The Print Shop loft | ink-blue painted brick, deep ink ceiling | paper-white plaster, honey planks, warm desk lamps and string lights | crew colours on posters; painted steel-blue beam carrying the neon | **done** |
 
 ## 4. Value and contrast (readability rules)
 
