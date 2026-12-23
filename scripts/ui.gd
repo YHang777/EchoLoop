@@ -31,6 +31,7 @@ const T_H3 := 16
 const T_BODY := 13
 const T_SMALL := 12
 const T_EYEBROW := 11
+const T_MIN := 11              # the smallest text anywhere (12 px at 1280 x 720)
 
 # ---------------------------------------------------------------- spacing + radii
 const S1 := 4.0
@@ -243,7 +244,7 @@ static func panel(ci: CanvasItem, r: Rect2, tone := 1, alpha := 1.0, accent := C
 		return
 	var base := INK_1 if tone <= 1 else INK_2
 	if lifted:
-		shadow(ci, r, radius, 26.0, 0.5 * alpha, Vector2(0, 10))
+		shadow(ci, r, radius, 40.0, 0.34 * alpha, Vector2(0, 5))
 	grad_rrect(ci, r, Color(base.lightened(0.07), 0.94 * alpha), Color(base.darkened(0.12), 0.96 * alpha), radius)
 	ci.draw_style_box(box(Color(0, 0, 0, 0), radius, Color(LINE, LINE.a * alpha), 1.0), r)
 	rule(ci, r.position + Vector2(radius, 1), r.size.x - radius * 2.0, Color(1, 1, 1, 0.07 * alpha))
@@ -257,7 +258,7 @@ static func panel(ci: CanvasItem, r: Rect2, tone := 1, alpha := 1.0, accent := C
 ## Returns the rect as drawn (lifted).
 static func card(ci: CanvasItem, r: Rect2, k: float, accent := ACCENT, alpha := 1.0, radius := R_LG, dim := false) -> Rect2:
 	var lr := Rect2(r.position + Vector2(0, -4.0 * k), r.size)
-	shadow(ci, lr, radius, 18.0 + 14.0 * k, (0.4 + 0.2 * k) * alpha, Vector2(0, 8 + 6 * k))
+	shadow(ci, lr, radius, 28.0 + 14.0 * k, (0.28 + 0.14 * k) * alpha, Vector2(0, 4 + 4 * k))
 	if k > 0.01:
 		glow(ci, lr, radius, Color(accent, 0.16 * k * alpha), 18.0)
 	var top := INK_2.lightened(0.05 + 0.05 * k)
@@ -327,12 +328,19 @@ static func blueprint(ci: CanvasItem, r: Rect2, a: float) -> void:
 # ================================================================ type
 
 ## Small tracked capitals for labels ("CREW FUND").
+## (Never smaller than T_MIN: 11 on the 1152 x 648 canvas is 12 px at 1280 x 720.)
 static func eyebrow(ci: CanvasItem, p: Vector2, s: String, col := Gfx.TEXT_DIM, size := T_EYEBROW, w := -1.0) -> void:
-	ci.draw_string(Gfx.caps(), p, s, HORIZONTAL_ALIGNMENT_LEFT, w, size, col)
+	ci.draw_string(Gfx.caps(), p, s, HORIZONTAL_ALIGNMENT_LEFT, w, maxi(size, T_MIN), col)
 
 
 static func eyebrow_w(s: String, size := T_EYEBROW) -> float:
-	return Gfx.text_w(Gfx.caps(), s, size)
+	return Gfx.text_w(Gfx.caps(), s, maxi(size, T_MIN))
+
+
+## An eyebrow with a 1 px dark shadow, for labels drawn straight over the 3D view.
+static func eyebrow_over(ci: CanvasItem, p: Vector2, s: String, col := Gfx.TEXT_DIM, size := T_EYEBROW) -> void:
+	eyebrow(ci, p + Vector2(0, 1), s, Color(0, 0, 0, 0.55 * col.a), size)
+	eyebrow(ci, p, s, col, size)
 
 
 ## Big condensed display type, optionally with a soft shadow for legibility over 3D.
@@ -367,13 +375,18 @@ static func stat(ci: CanvasItem, right: float, y: float, label: String, value: S
 
 ## A tinted pill badge (status, multipliers). Returns its rect.
 static func badge(ci: CanvasItem, c: Vector2, s: String, col: Color, size := T_EYEBROW, pad := 8.0, alpha := 1.0) -> Rect2:
+	size = maxi(size, T_MIN)
 	var w := Gfx.text_w(Gfx.caps(), s, size) + pad * 2.0
 	var h := size + 9.0
 	var r := Rect2(c - Vector2(w, h) / 2.0, Vector2(w, h))
 	rrect(ci, r, Color(col, 0.14 * alpha), h / 2.0, Color(col, 0.38 * alpha), 1.0)
 	var tw := Gfx.text_w(Gfx.caps(), s, size)
-	ci.draw_string(Gfx.caps(), Vector2(c.x - tw / 2.0, c.y + size * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(col, alpha))
+	ci.draw_string(Gfx.caps(), Vector2(c.x - tw / 2.0, c.y + size * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(col.lightened(0.12), alpha))
 	return r
+
+
+static func badge_w(s: String, size := T_EYEBROW, pad := 8.0) -> float:
+	return Gfx.text_w(Gfx.caps(), s, maxi(size, T_MIN)) + pad * 2.0
 
 
 ## A rounded progress bar on a track.
@@ -388,21 +401,44 @@ static func meter(ci: CanvasItem, r: Rect2, frac: float, col: Color, track := Co
 		rrect(ci, fr, col, rad)
 
 
-## Five Heat pips, amber through red.
-static func heat_pips(ci: CanvasItem, p: Vector2, lv: int, w := 12.0, h := 6.0, gap := 3.0, ghost := 0) -> void:
+## Five Heat pips, amber through red: the one Heat style everywhere (12 x 6, radius 2; pass
+## `scale` for a bigger set). Empty pips are an outlined track (>= 3:1 on any panel), and
+## `ghost` marks pips that were lit before (a drop: hollow, outlined in GOOD).
+static func heat_pips(ci: CanvasItem, p: Vector2, lv: int, scale := 1.0, ghost := 0) -> float:
+	var w := 12.0 * scale
+	var h := 6.0 * scale
+	var gap := 3.0 * scale
 	for i in 5:
-		var col := Color(1, 1, 1, 0.09)
+		var r := Rect2(p + Vector2(i * (w + gap), 0), Vector2(w, h))
 		if i < lv:
-			col = Gfx.GOLD.lerp(Gfx.DANGER, i / 4.0)
+			rrect(ci, r, Gfx.GOLD.lerp(Gfx.DANGER, i / 4.0), 2.0 * scale)
 		elif i < ghost:
-			col = Color(Gfx.GOOD, 0.35)
-		rrect(ci, Rect2(p + Vector2(i * (w + gap), 0), Vector2(w, h)), col, minf(h / 2.0, 2.0))
+			rrect(ci, r, Color(Gfx.GOOD, 0.18), 2.0 * scale, Color(Gfx.GOOD, 0.8), 1.0)
+		else:
+			rrect(ci, r, Color(1, 1, 1, 0.10), 2.0 * scale, Color(1, 1, 1, 0.34), 1.0)
+	return 5 * (w + gap) - gap
+
+
+static func heat_pips_w(scale := 1.0) -> float:
+	return 5 * 15.0 * scale - 3.0 * scale
 
 
 ## Three stars (best result), filled amber up to `n`.
 static func stars(ci: CanvasItem, p: Vector2, n: int, r := 6.0, gap := 16.0, alpha := 1.0) -> void:
 	for s in 3:
-		Gfx.star(ci, p + Vector2(s * gap, 0), r, Color(Gfx.GOLD, alpha) if s < n else Color(1, 1, 1, 0.12 * alpha))
+		if s < n:
+			Gfx.star(ci, p + Vector2(s * gap, 0), r, Color(Gfx.GOLD, alpha))
+		else:
+			star_outline(ci, p + Vector2(s * gap, 0), r, Color(Gfx.TEXT_DIM, 0.75 * alpha))
+
+
+## An empty star: a 1.2 px outline (reads as "not yet", never as a smudge).
+static func star_outline(ci: CanvasItem, c: Vector2, r: float, col: Color, w := 1.2) -> void:
+	var pts := PackedVector2Array()
+	for i in 11:
+		var a := -PI / 2 + TAU * i / 10.0
+		pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.45))
+	ci.draw_polyline(pts, col, w, true)
 
 
 ## Difficulty insignia: 1-4 stacked chevrons in the tier colour.
@@ -443,23 +479,90 @@ static func pad_button(ci: CanvasItem, c: Vector2, label: String, r: float, alph
 
 ## A keycap (keyboard key, or a gamepad button when the label is one) with its left edge
 ## at `left` and its text on the baseline `left.y`. Returns its width.
-static func keycap(ci: CanvasItem, left: Vector2, key: String, size := 12, alpha := 1.0) -> float:
+static func keycap(ci: CanvasItem, left: Vector2, key: String, size := 12, alpha := 1.0, edge := Color(1, 1, 1, 0.16)) -> float:
 	var h := size + 9.0
 	var top := left.y - size * 0.92 - 1.0
 	if GameSettings.inst().using_pad and PAD_FACE.has(key):
 		var rr := h / 2.0
 		pad_button(ci, Vector2(left.x + rr, top + rr), key, rr, alpha)
 		return h
-	var f := Gfx.bold()
-	var fs := size - 1
-	var kw := maxf(Gfx.text_w(f, key, fs) + 12.0, h)
+	var kw := keycap_w(key, size)
 	var r := Rect2(left.x, top, kw, h)
 	# body with a darker lip under it: reads as a physical key
 	rrect(ci, Rect2(r.position + Vector2(0, 2), r.size), Color(0, 0, 0, 0.5 * alpha), 5)
 	grad_rrect(ci, r, Color(INK_3.lightened(0.12), 0.98 * alpha), Color(INK_3, 0.98 * alpha), 5)
-	ci.draw_style_box(box(Color(0, 0, 0, 0), 5, Color(1, 1, 1, 0.16 * alpha), 1.0), r)
-	Gfx.text_c(ci, f, r.get_center() + Vector2(0, -0.5), key, fs, Color(Gfx.TEXT, alpha))
+	ci.draw_style_box(box(Color(0, 0, 0, 0), 5, Color(edge, edge.a * alpha), 1.0), r)
+	_cap_face(ci, r, key, maxi(size - 1, T_MIN), Color(Gfx.TEXT, alpha))
 	return kw
+
+
+## A keycap centred vertically on `cy` (beside a label of another size). Returns its width.
+static func keycap_c(ci: CanvasItem, left_x: float, cy: float, key: String, size := 12, alpha := 1.0) -> float:
+	return keycap(ci, Vector2(left_x, cy + size * 0.92 + 1.0 - (size + 9.0) / 2.0), key, size, alpha)
+
+
+const ARROWS := {"↑": -PI / 2, "↓": PI / 2, "←": PI, "→": 0.0}
+
+
+## The width of a keycap (keyboard key or the drawn gamepad glyphs).
+static func keycap_w(key: String, size := 12) -> float:
+	var h := size + 9.0
+	if GameSettings.inst().using_pad and PAD_FACE.has(key):
+		return h
+	var g := _glyph_kind(key)
+	if g == "dpad" or g == "stick":
+		return h
+	if g == "arrows":
+		return maxf(h, key.length() * (size * 0.62) + 10.0)
+	return maxf(Gfx.text_w(Gfx.bold(), key, maxi(size - 1, T_MIN)) + 12.0, h)
+
+
+## Keys drawn as vector glyphs (never a fallback-font arrow): the D-pad, the sticks, arrows.
+static func _glyph_kind(key: String) -> String:
+	if key.begins_with("D-PAD"):
+		return "dpad"
+	if key in ["L-STICK", "R-STICK", "L STICK", "R STICK", "LS", "RS", "L3", "R3"]:
+		return "stick"
+	if key != "" and Array(key.split("")).all(func(c: String) -> bool: return ARROWS.has(c)):
+		return "arrows"
+	return ""
+
+
+static func _cap_face(ci: CanvasItem, r: Rect2, key: String, fs: int, col: Color) -> void:
+	match _glyph_kind(key):
+		"dpad":
+			var c := Vector2(r.position.x + r.size.y / 2.0, r.get_center().y)
+			var u := r.size.y * 0.19
+			var lit: Array = []
+			for ch in ARROWS:
+				if key.contains(ch):
+					lit.append(ch)
+			if lit.is_empty():
+				lit = ARROWS.keys()
+			for ch in ARROWS:
+				var d := Vector2.from_angle(float(ARROWS[ch]))
+				var arm := Rect2(c + d * u * 1.05 - Vector2(u, u) * 0.5, Vector2(u, u))
+				rrect(ci, arm.grow(u * 0.08), Color(col, 0.95 if ch in lit else 0.28), 1.5)
+			rrect(ci, Rect2(c - Vector2(u, u) * 0.5, Vector2(u, u)), Color(col, 0.28), 1)
+		"stick":
+			var c := Vector2(r.position.x + r.size.y / 2.0, r.get_center().y)
+			ci.draw_arc(c, r.size.y * 0.33, 0, TAU, 20, col, 1.4, true)
+			Gfx.text_c(ci, Gfx.bold(), c + Vector2(0, -0.5), key.left(1), maxi(fs - 2, 9), col)
+		"arrows":
+			var n := key.length()
+			var step := (r.size.x - 10.0) / n
+			for i in n:
+				var c := Vector2(r.position.x + 5.0 + step * (i + 0.5), r.get_center().y)
+				arrow_head(ci, c, float(ARROWS[key[i]]), fs * 0.36, col)
+		_:
+			Gfx.text_c(ci, Gfx.bold(), r.get_center() + Vector2(0, -0.5), key, fs, col)
+
+
+## A small filled triangle pointing along `ang` (keycap arrows, list "more" markers).
+static func arrow_head(ci: CanvasItem, c: Vector2, ang: float, s: float, col: Color) -> void:
+	var d := Vector2.from_angle(ang)
+	var o := d.orthogonal()
+	ci.draw_colored_polygon(PackedVector2Array([c + d * s, c - d * s * 0.7 + o * s * 0.85, c - d * s * 0.7 - o * s * 0.85]), col)
 
 
 ## Keycap + caption from a left point. Returns the width used.
@@ -472,41 +575,48 @@ static func cap(s: String) -> String:
 	return s
 
 
-static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0) -> float:
+## `danger`: a destructive action (the keycap edge and caption in DANGER).
+static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0, danger := false) -> float:
 	caption = cap(caption)
 	key = GameSettings.inst().menu_glyph(key)     # keyboard menu keys -> gamepad buttons
-	var kw := keycap(ci, left, key, size, alpha)
+	var kw := keycap(ci, left, key, size, alpha, Color(Gfx.DANGER, 0.7) if danger else Color(1, 1, 1, 0.16))
 	if caption == "":
 		return kw
-	ci.draw_string(Gfx.font(), left + Vector2(kw + 7, size * 0.36 - 1.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
-		Color(Gfx.TEXT_DIM.lightened(0.1), alpha))
+	var cc := Gfx.DANGER.lightened(0.25) if danger else Gfx.TEXT_DIM.lightened(0.1)
+	ci.draw_string(Gfx.font(), left + Vector2(kw + 7, size * 0.36 - 1.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(cc, alpha))
 	return kw + 15.0 + Gfx.text_w(Gfx.font(), caption, size)
 
 
 static func key_hint_w(key: String, caption: String, size := 13) -> float:
 	caption = cap(caption)
 	key = GameSettings.inst().menu_glyph(key)
-	var kw := size + 9.0 if GameSettings.inst().using_pad and PAD_FACE.has(key) \
-		else maxf(Gfx.text_w(Gfx.bold(), key, size - 1) + 12.0, size + 9.0)
-	return kw + (15.0 + Gfx.text_w(Gfx.font(), caption, size) if caption != "" else 0.0)
+	return keycap_w(key, size) + (15.0 + Gfx.text_w(Gfx.font(), caption, size) if caption != "" else 0.0)
 
 
-## A row of key hints centred in [x, x + width] on the baseline y.
-static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Array, size := 12, gap := 22.0, alpha := 1.0) -> void:
+## A row of key hints centred in [x, x + width] on the baseline y. Returns each hint's
+## clickable rect: [[Rect2, key], ...] (mouse support for footers). `danger` = the index of
+## a destructive action.
+static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Array, size := 12, gap := 22.0, alpha := 1.0,
+		danger := -1) -> Array:
 	var total := -gap
 	for k in keys:
 		total += key_hint_w(k[0], k[1], size) + gap
 	var px := x + (width - total) / 2.0
-	for k in keys:
-		px += key_hint(ci, Vector2(px, y), k[0], k[1], size, alpha) + gap
+	var hits: Array = []
+	for i in keys.size():
+		var k: Array = keys[i]
+		var w := key_hint(ci, Vector2(px, y), k[0], k[1], size, alpha, i == danger)
+		hits.append([Rect2(px - 6, y - size - 8, w + 12, size + 16), k[0]])
+		px += w + gap
+	return hits
 
 
 ## The menus' footer: a thin rule and the key hints, centred. The keycaps sit in the middle
 ## of what's left under the rule, so they keep the same air above and below (never touching
-## a panel's bottom edge): give a panel footer at least 44 px.
-static func footer(ci: CanvasItem, r: Rect2, keys: Array, alpha := 1.0) -> void:
+## a panel's bottom edge): give a panel footer at least 44 px. Returns the hints' hit rects.
+static func footer(ci: CanvasItem, r: Rect2, keys: Array, alpha := 1.0, danger := -1) -> Array:
 	rule(ci, Vector2(r.position.x + r.size.x * 0.1, r.position.y), r.size.x * 0.8, Color(1, 1, 1, 0.07 * alpha))
-	hint_row(ci, r.position.x, hint_baseline(r.position.y + r.size.y / 2.0), r.size.x, keys, 12, S5, alpha)
+	return hint_row(ci, r.position.x, hint_baseline(r.position.y + r.size.y / 2.0), r.size.x, keys, 12, S5, alpha, danger)
 
 
 ## The baseline that vertically centres a key hint (keycap + caption) on `cy`.
@@ -519,11 +629,11 @@ static func hint_baseline(cy: float, size := 12) -> float:
 ## Tabs with a sliding amber underline (glides between tabs) and the shoulder-button
 ## keycaps at both ends. Returns each tab's hit rect. `key` names the underline's motion.
 static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, key: String, locked: Array = [],
-		full_w := 0.0, bleed := Rect2()) -> Array:
+		full_w := 0.0, bleed := Rect2(), lockable: Array = []) -> Array:
 	var hits: Array = []
 	var f := Gfx.heading()
 	var fs := 15
-	x += key_hint(ci, Vector2(x, y), "TAB_PREV", "", 11, 0.8) + S5     # the tab's hover pill starts S3 after the cap
+	x += keycap_c(ci, x, y - 5, GameSettings.inst().menu_glyph("TAB_PREV"), 11, 0.8) + S5     # centred on the 15 px labels
 	var sx := 0.0
 	var sw := 0.0
 	for i in labels.size():
@@ -539,12 +649,12 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 		ci.draw_string(f, Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
 			Color(Gfx.TEXT, 1.0).lerp(Color(Gfx.TEXT_DIM, 0.5 if lk else 0.9), 1.0 - hk))
 		if lk:
-			lock(ci, Vector2(x + w + 9, y - 4), 7, Color(Gfx.TEXT_DIM, 0.6))
+			lock(ci, Vector2(x + w + 10, y - 5), 7, Color(Gfx.TEXT_DIM, 0.8))
 		if on:
 			sx = x - 6
 			sw = w + 12
-		x += w + 32.0 + (10.0 if lk else 0.0)
-	key_hint(ci, Vector2(x - 20 + S3, y), "TAB_NEXT", "", 11, 0.8)     # S3 clear of the last pill
+		x += w + 32.0 + (16.0 if i in lockable else 0.0)     # lockable tabs keep the lock's room: no jump on unlock
+	keycap_c(ci, x - 20 + S3, y - 5, GameSettings.inst().menu_glyph("TAB_NEXT"), 11, 0.8)     # S3 clear of the last pill
 	# the underline glides to the selected tab
 	var ux := glide([key, "ux"], sx, 18.0)
 	var uw := glide([key, "uw"], sw, 18.0)
@@ -761,6 +871,12 @@ static func chevron(ci: CanvasItem, c: Vector2, dir: float, col: Color, s := 5.0
 		col, w, true)
 
 
+## A vertical chevron: dir -1 points up, +1 down (scroll hints).
+static func chevron_v(ci: CanvasItem, c: Vector2, dir: float, col: Color, s := 5.0, w := 1.8) -> void:
+	ci.draw_polyline(PackedVector2Array([c + Vector2(-s, -s * 0.5 * dir), c + Vector2(0, s * 0.5 * dir), c + Vector2(s, -s * 0.5 * dir)]),
+		col, w, true)
+
+
 static func check(ci: CanvasItem, c: Vector2, s: float, col: Color, w := 2.0) -> void:
 	ci.draw_polyline(PackedVector2Array([c + Vector2(-s, 0), c + Vector2(-s * 0.3, s * 0.7), c + Vector2(s, -s * 0.7)]), col, w, true)
 
@@ -795,6 +911,8 @@ static func stamp(ci: CanvasItem, c: Vector2, s: String, col: Color, since: floa
 # ================================================================ toasts
 
 ## A toast pill that slides up and fades. `age` = seconds since it was posted; life ~2.6 s.
+## The colour says what it is: GOOD (a tick: done), DANGER (a cross: refused), GOLD (a "!":
+## a warning or a reason) or anything else (an "i": a neutral notice).
 static func toast(ci: CanvasItem, c: Vector2, s: String, col: Color, age: float, life := 2.6) -> void:
 	if age < 0.0 or age > life:
 		return
@@ -810,6 +928,73 @@ static func toast(ci: CanvasItem, c: Vector2, s: String, col: Color, age: float,
 	if col == Gfx.DANGER:
 		ci.draw_line(r.position + Vector2(17, 16), r.position + Vector2(23, 22), Color(col, a), 2.0, true)
 		ci.draw_line(r.position + Vector2(23, 16), r.position + Vector2(17, 22), Color(col, a), 2.0, true)
-	else:
+	elif col == Gfx.GOOD:
 		check(ci, r.position + Vector2(20, 19), 4.0, Color(col, a), 2.0)
+	elif col == Gfx.GOLD:
+		ci.draw_line(r.position + Vector2(20, 14), r.position + Vector2(20, 20.5), Color(col, a), 2.0, true)
+		ci.draw_circle(r.position + Vector2(20, 23.5), 1.2, Color(col, a))
+	else:
+		ci.draw_circle(r.position + Vector2(20, 14.5), 1.2, Color(col, a))
+		ci.draw_line(r.position + Vector2(20, 17.5), r.position + Vector2(20, 24), Color(col, a), 2.0, true)
 	ci.draw_string(f, Vector2(r.position.x + 36, y + 5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, a))
+
+
+## A toast's width (to keep it inside a panel or above a footer).
+static func toast_w(s: String) -> float:
+	return Gfx.text_w(Gfx.bold(), s, 13) + 56.0
+
+
+# ================================================================ spinner
+
+## The one "working" spinner: a faint ring with a gold arc chasing round.
+static func spinner(ci: CanvasItem, c: Vector2, rad := 18.0, a := 1.0, w := 3.0) -> void:
+	var t := Gfx.now() * 4.0
+	ci.draw_arc(c, rad, 0.0, TAU, 40, Color(1, 1, 1, 0.08 * a), w, true)
+	ci.draw_arc(c, rad, t, t + 1.8, 24, Color(Gfx.GOLD, a), w, true)
+
+
+# ================================================================ numbers
+
+## 12345 -> "12,345" (counts, rep).
+static func num(v: int) -> String:
+	var s := str(absi(v))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("−" if v < 0 else "") + s + out
+
+
+## A signed delta with a real minus sign: +3 / −1 / 0.
+static func signed(v: int) -> String:
+	return ("+%d" % v) if v > 0 else ("−%d" % -v if v < 0 else "0")
+
+
+## A string with ASCII hyphen-minus signs before digits or "$" swapped for U+2212.
+static func minus(s: String) -> String:
+	var out := ""
+	for i in s.length():
+		var ch := s[i]
+		if ch == "-" and i + 1 < s.length() and (s[i + 1] == "$" or s[i + 1].is_valid_int()) and (i == 0 or s[i - 1] in " (·"):
+			ch = "−"
+		out += ch
+	return out
+
+
+## Text clipped to `w` px with an ellipsis.
+static func fit(f: Font, s: String, size: int, w: float) -> String:
+	if Gfx.text_w(f, s, size) <= w:
+		return s
+	var t := s
+	while t.length() > 1 and Gfx.text_w(f, t + "…", size) > w:
+		t = t.left(-1)
+	return t.strip_edges() + "…"
+
+
+## A rect hit by the mouse? Mouse helpers for the immediate-mode menus: `hits` is
+## [[Rect2, data], ...] from the last draw. Returns the data of the hit, or null.
+static func hit(hits: Array, p: Vector2):
+	for h in hits:
+		if (h[0] as Rect2).has_point(p):
+			return h[1]
+	return null

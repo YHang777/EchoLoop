@@ -41,6 +41,7 @@ var _joining := false            # a room join is in flight / connecting (net fa
 var _t0 := 0.0
 var _toast := ""
 var _toast_t := -10.0
+var _toast_col := Gfx.GOOD
 var _hits: Array = []            # [Rect2, index]
 var _on_close := Callable()
 
@@ -125,17 +126,18 @@ func _items() -> Array:
 	var on := rooms_on()
 	match page:
 		Page.MENU:
-			var rows := [["Host a room", "Get a short code to send to your friends", on],
-				["Join with code", "Type the code a friend sent you", on]]
+			var why := rooms_reason() if use_rtc() else "Needs Epic Online Services (not in this build)"
+			var rows := [["Host a room", "Get a short code to send to your friends" if on else why, on],
+				["Join with code", "Type the code a friend sent you" if on else why, on]]
 			if not use_rtc():
-				rows.append(["Direct IP (advanced)", "Same network (LAN), or an open port %d (advanced)" % Net.PORT, true])
+				rows.append(["Direct IP", "Same network (LAN), or by IP address with port %d open" % Net.PORT, true])
 			return rows
 		Page.HOST:
 			if room != "":
 				return [["Open the crew lobby", "Friends appear here as they join", true],
 					["Copy invite", "Puts the code and how to join on your clipboard", true]]
 			if error != "":
-				return [["Try again", "", true], ["Back", "", true]]
+				return [["Try again", "", true]]
 			return []
 		Page.DIRECT:
 			return [["Host by IP", "Friends join with your address and port %d" % Net.PORT, true],
@@ -147,7 +149,7 @@ func _activate(i: int) -> void:
 	var items := _items()
 	if i < 0 or i >= items.size() or not items[i][2] or busy:
 		if i >= 0 and i < items.size() and not items[i][2]:
-			_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.")
+			_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
 		return
 	game._play_ui("lever", -14.0, 1.6)
 	match page:
@@ -275,9 +277,10 @@ func _copy_invite() -> void:
 		_flash("Tell your friends: " + RoomCode.pretty(room))
 
 
-func _flash(s: String) -> void:
+func _flash(s: String, col := Gfx.GOOD) -> void:
 	_toast = s
 	_toast_t = Gfx.now()
+	_toast_col = col
 
 
 func _paste() -> void:
@@ -414,7 +417,9 @@ func _draw() -> void:
 	var eyebrow := "Play online"
 	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP"][page]
 	if page == Page.MENU:
-		eyebrow = "Echo Loop"
+		eyebrow = "Online"
+	elif page == Page.DIRECT:
+		eyebrow = "Play online"
 	Ui.header(self, r.position + Vector2(PAD, 44), eyebrow.to_upper(), title, a)
 	var y := r.position.y + 112.0
 	match page:
@@ -426,16 +431,16 @@ func _draw() -> void:
 		Page.JOIN:
 			_draw_join(r, y, a)
 		Page.DIRECT:
-			y = _draw_text(r, y, "Works straight away on the same network (LAN). Over the internet the host's router must let UDP port %d through: Echo Loop asks it automatically (UPnP), otherwise it has to be forwarded by hand. Room codes need none of this. Press F1 in the lobby for the guide." % Net.PORT, Gfx.TEXT_DIM, a)
+			y = _draw_text(r, y, "Same network (LAN) works straight away. Over the internet the host's UDP port %d must be open (Echo Loop asks the router automatically)." % Net.PORT, Gfx.TEXT_DIM, a)
 			_draw_items(r, y + Ui.S4, a)
 	_draw_footer(a)
 	if _toast != "":
-		Ui.toast(self, Vector2(W / 2.0, panel_rect().end.y + 12), _toast, Gfx.GOOD, Gfx.now() - _toast_t, 2.4)
+		Ui.toast(self, Vector2(W / 2.0, panel_rect().end.y + 19 + Ui.S3), _toast, _toast_col, Gfx.now() - _toast_t, 2.4)
 
 
 ## The page's panel, centred above the footer (the join page is shorter: no empty half).
 func panel_rect() -> Rect2:
-	var h := PANEL_H_JOIN if page == Page.JOIN else PANEL_H
+	var h := PANEL_H_JOIN if page == Page.JOIN or (page == Page.HOST and room == "") else PANEL_H
 	return Rect2((W - PANEL_W) / 2.0, 92.0 + (PANEL_H - h) / 2.0, PANEL_W, h)
 
 
@@ -467,16 +472,21 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 			cr.size.y = 52.0
 			cr.position.y = y + i * (52.0 + CARD_GAP)
 		var on: bool = i == sel and not busy
-		var k := Ui.glide("online_card_%d_%d" % [page, i], 1.0 if on else 0.0)
+		var k := Ui.glide("online_card_%d_%d" % [page, i], (1.0 if it[2] else 0.4) if on else 0.0)     # a locked card: a faint ring only
 		var lr := Ui.card(self, cr, k, Gfx.GOLD, a, Ui.R_LG, not it[2])
 		_hits.append([cr, i])
 		var tc := Color(Gfx.TEXT if it[2] else Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.55))
 		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0)
-		draw_string(Gfx.heading(), Vector2(lr.position.x + Ui.S5, ty), it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.T_H2 - 2, tc)
+		draw_string(Gfx.bold(), Vector2(lr.position.x + Ui.S5, ty), it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, tc)
 		if it[1] != "":
 			draw_string(Gfx.font(), Vector2(lr.position.x + Ui.S5, ty + 24), it[1], HORIZONTAL_ALIGNMENT_LEFT,
 				lr.size.x - Ui.S5 * 2 - 24, Ui.T_BODY, Color(Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.6)))
-		if it[2]:
+		if it[2] and String(it[0]).begins_with("Copy"):     # an in-place action: a copy glyph, not a chevron
+			var cc := Vector2(lr.end.x - Ui.S5 - 4, lr.get_center().y)
+			var gc := Color(Gfx.TEXT_DIM, a * (0.5 + 0.5 * k))
+			Ui.rrect(self, Rect2(cc + Vector2(-7, -8), Vector2(10, 12)), Color(0, 0, 0, 0), 2.5, gc, 1.4)
+			Ui.rrect(self, Rect2(cc + Vector2(-3, -4), Vector2(10, 12)), Color(Ui.INK_2, a), 2.5, gc, 1.4)
+		elif it[2]:
 			Ui.chevron(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 1.0, Color(Gfx.TEXT_DIM, a * (0.4 + 0.6 * k)), 6.0)
 		else:
 			Ui.lock(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 7.0, Color(Gfx.TEXT_DIM, a * 0.6))
@@ -485,25 +495,27 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 func _draw_host(r: Rect2, y: float, a: float) -> void:
 	if room == "":
 		if error != "":
-			y = _draw_text(r, y, error, Gfx.DANGER, a) + Ui.S4
+			y = _draw_text(r, y, error, Gfx.DANGER.lightened(0.15), a) + Ui.S4
 			_draw_items(r, y, a)
 			return
-		_draw_spinner(Vector2(r.get_center().x, y + 72), a)
+		Ui.spinner(self, Vector2(r.get_center().x, y + 52), 18.0, a)
 		var s := status if status != "" else ("Connecting…" if use_rtc() else "Connecting to Epic…")
-		Ui.display_c(self, Vector2(r.get_center().x, y + 136), s, Ui.T_H2, Color(Gfx.TEXT, a))
+		Gfx.text_c(self, Gfx.bold(), Vector2(r.get_center().x, y + 104), s.replace("...", "…"), 16, Color(Gfx.TEXT, a))
 		return
 	Ui.eyebrow(self, Vector2(r.position.x + PAD, y + 4), "ROOM CODE", Color(Gfx.TEXT_DIM, a))
 	var box := Rect2(r.position.x + PAD, y + 16, r.size.x - PAD * 2.0, 88)
 	Ui.rrect(self, box, Color(0, 0, 0, 0.42 * a), Ui.R_LG, Color(Gfx.GOLD, 0.35 * a), 1)
 	Ui.display_c(self, box.get_center(), RoomCode.pretty(room), 52, Color(Gfx.GOLD, a))
 	var n: int = game.net.occupied().size()
-	var who := "Room ready · waiting for friends" if n <= 1 else "Room ready · %d of %d in the crew" % [n, Net.MAX_SEATS]
+	var who := "Room ready  ·  Waiting for friends" if n <= 1 else "Room ready  ·  %d of %d in the crew" % [n, Net.MAX_SEATS]
 	y = _draw_text(r, box.end.y + Ui.S3, who, Gfx.GOOD, a) + Ui.S3
 	_draw_items(r, y, a)
 
 
 func _draw_join(r: Rect2, y: float, a: float) -> void:
-	y = _draw_text(r, y, "Ask the host for their room code. Letters and numbers, no spaces needed.", Gfx.TEXT_DIM, a) + Ui.S3
+	var help := "Ask the host for their room code. Letters and numbers, no spaces needed."
+	Gfx.text_c(self, Gfx.font(), Vector2(r.get_center().x, y + Ui.T_BODY - 4), help, Ui.T_BODY, Color(Gfx.TEXT_DIM, a))
+	y += Ui.T_BODY + Ui.S2 + Ui.S3
 	var slot_w := 56.0
 	var gap := Ui.S3
 	var dash := 24.0
@@ -516,9 +528,13 @@ func _draw_join(r: Rect2, y: float, a: float) -> void:
 		_hits.append([sr, 0])
 		var filled := i < entry.length()
 		var here := (i == cursor) if pad else (i == entry.length())
-		Ui.rrect(self, sr, Color(0, 0, 0, 0.42 * a), Ui.R_MD, Color(1, 1, 1, (0.16 if filled else 0.08) * a), 1)
+		var full := entry.length() == RoomCode.LEN
+		var edge := Color(Gfx.DANGER, 0.6 * a) if error != "" else Color(1, 1, 1, (0.16 if filled else 0.08) * a)
+		Ui.rrect(self, sr, Color(0, 0, 0, 0.42 * a), Ui.R_MD, edge, 1)
 		if here and not busy:
 			Ui.focus_ring(self, sr, Ui.R_MD, a)
+		elif full and i == RoomCode.LEN - 1 and not busy and not pad:
+			Ui.focus_ring(self, sr, Ui.R_MD, 0.5 * a)
 		if filled:
 			Ui.display_c(self, sr.get_center(), entry[i], 36, Color(Gfx.TEXT, a))
 		elif here and caret_on and not busy:
@@ -527,14 +543,17 @@ func _draw_join(r: Rect2, y: float, a: float) -> void:
 		if i == 2:
 			Ui.rrect(self, Rect2(x - dash / 2.0 - 5, y + 35, 10, 2), Color(Gfx.TEXT_DIM, 0.6 * a), 1)
 	y += 72 + Ui.S5
+	var cx := r.get_center().x
 	if busy:
-		_draw_spinner(Vector2(r.position.x + PAD + 10, y + 8), a, 9.0)
-		draw_string(Gfx.font(), Vector2(r.position.x + PAD + 30, y + 13), status, HORIZONTAL_ALIGNMENT_LEFT,
-			r.size.x - PAD * 2 - 30, Ui.T_BODY, Color(Gfx.TEXT, a))
+		var sw := Gfx.text_w(Gfx.font(), status, Ui.T_BODY) + 30.0
+		Ui.spinner(self, Vector2(cx - sw / 2.0 + 9, y + 8), 9.0, a, 2.5)
+		draw_string(Gfx.font(), Vector2(cx - sw / 2.0 + 30, y + 13), status.replace("...", "…"), HORIZONTAL_ALIGNMENT_LEFT, -1,
+			Ui.T_BODY, Color(Gfx.TEXT, a))
 	elif error != "":
-		_draw_text(r, y - Ui.S1, error, Gfx.DANGER, a)
+		Gfx.text_c(self, Gfx.font(), Vector2(cx, y + 8), error, Ui.T_BODY, Color(Gfx.DANGER.lightened(0.15), a))
 	elif entry.length() == RoomCode.LEN:
-		_draw_text(r, y - Ui.S1, "Press %s to join room %s." % [GameSettings.inst().menu_glyph("ENTER"), RoomCode.pretty(entry)], Gfx.GOOD, a)
+		var cap := "Join room %s" % RoomCode.pretty(entry)
+		Ui.key_hint(self, Vector2(cx - Ui.key_hint_w("ENTER", cap, 13) / 2.0, y + 12), "ENTER", cap, 13, a)
 
 
 func _draw_spinner(c: Vector2, a: float, rad := 18.0) -> void:
@@ -546,7 +565,9 @@ func _draw_spinner(c: Vector2, a: float, rad := 18.0) -> void:
 func _draw_footer(a: float) -> void:
 	var pad: bool = GameSettings.inst().using_pad
 	var keys: Array
-	if page == Page.JOIN:
+	if busy:
+		keys = []          # (a request in flight can't be cancelled: no keys that would do nothing)
+	elif page == Page.JOIN:
 		keys = [["D-PAD", "Change"], ["X", "Delete"], ["Y", "Paste"], ["A", "Join"], ["B", "Back"]] if pad \
 			else [["CTRL+V", "Paste"], ["BACKSPACE", "Delete"], ["ENTER", "Join"], ["ESC", "Back"]]
 	elif pad:
@@ -555,4 +576,4 @@ func _draw_footer(a: float) -> void:
 		keys = [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Back"]]
 		if page == Page.HOST and room != "":
 			keys.insert(2, ["CTRL+C", "Copy invite"])
-	Ui.footer(self, Rect2(0, 592, W, 52), keys, a)
+	Ui.footer(self, Rect2(0, minf(panel_rect().end.y + 36, 592), W, 52), keys, a)

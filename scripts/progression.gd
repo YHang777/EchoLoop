@@ -117,7 +117,7 @@ const BASE_CATALOG := [
 	{"id": "soft_step", "name": "Soft Step", "cat": "perk", "price": 1, "req": "rank:2", "mvp": true,
 		"desc": "Guards hear you sprint from half as far away (0.75 tiles instead of 1.5)."},
 	{"id": "packmule", "name": "Packmule", "cat": "perk", "price": 2, "req": "rank:3", "mvp": true,
-		"desc": "Loot slows you 30% less: the gold bar 55% -> 68% speed (stacks with the Carry Harness)."},
+		"desc": "Loot slows you 30% less: the gold bar 55% → 68% speed (stacks with the Carry Harness)."},
 	{"id": "cool_head", "name": "Cool Head", "cat": "perk", "price": 2, "req": "rank:5", "mvp": true,
 		"desc": "Guards and cameras fill their suspicion 20% slower while watching you."},
 	{"id": "light_feet", "name": "Light Feet", "cat": "perk", "price": 1, "req": "rank:3", "mvp": false,
@@ -228,7 +228,7 @@ static func money(v: int) -> String:
 	while s.length() > 3:
 		out = "," + s.right(3) + out
 		s = s.left(s.length() - 3)
-	return ("-$" if v < 0 else "$") + s + out
+	return ("−$" if v < 0 else "$") + s + out     # a true minus sign (U+2212)
 
 
 ## Total Rep needed to reach a Crew Rank: 100, 250, 450, 700, ...
@@ -1275,7 +1275,7 @@ static func compute_payout(d: Dictionary) -> Dictionary:
 	var gross := roundi(take * mult)
 	var bonus := {}
 	if d.get("ghost_job", false):
-		bonus["Ghost Job"] = roundi(take * 0.25)
+		bonus["Unseen"] = roundi(take * 0.25)
 	if d.get("clean", false):
 		bonus["Clean Plan"] = roundi(take * 0.15)
 	if d.get("no_cuffs", false):

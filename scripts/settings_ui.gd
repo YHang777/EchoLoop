@@ -475,12 +475,16 @@ func _draw() -> void:
 
 func _draw_top() -> void:
 	_hits = _hits.filter(func(h): return h[1] not in ["keep", "revert"])
+	# toasts on the top layer: above the list (a keycap never shows through the text)
+	if _toast != "":
+		Ui.toast(_top, Vector2(LIST.get_center().x, LIST.end.y - 30), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD,
+			Gfx.now() - _toast_t, 2.8)
 	if settings.revert_until >= 0.0:
 		_draw_revert(_top)
 
 
 func _draw_header() -> void:
-	var tw := Ui.header(self, Vector2(32, 34), "ECHO LOOP", "SETTINGS")
+	var tw := Ui.header(self, Vector2(32, 34), "MENU", "Settings")
 	var g = settings.game
 	if g != null and is_instance_valid(g) and g.net.active and g.state_name() == "PLAYING":
 		var s := "ONLINE  ·  THE LOOP KEEPS RUNNING"
@@ -494,9 +498,9 @@ func _draw_header() -> void:
 	draw_line(close_r.get_center() + Vector2(-5, -5), close_r.get_center() + Vector2(5, 5), Gfx.TEXT_DIM, 1.6, true)
 	draw_line(close_r.get_center() + Vector2(5, -5), close_r.get_center() + Vector2(-5, 5), Gfx.TEXT_DIM, 1.6, true)
 	x -= 52
-	var w1 := maxf(Gfx.text_w(Gfx.display(), "000 FPS", 26), Ui.eyebrow_w("FRAME RATE"))
+	var w1 := maxf(Gfx.text_w(Gfx.display(), "000 FPS", 20), Ui.eyebrow_w("FRAME RATE"))
 	Ui.eyebrow(self, Vector2(x - w1, 34), "FRAME RATE")
-	Ui.display(self, Vector2(x - w1, 62), fps, 26, Gfx.GOLD)
+	Ui.display(self, Vector2(x - w1, 60), fps, 20, Gfx.TEXT)
 	x -= w1 + 20
 	draw_rect(Rect2(x, 24, 1, 42), Color(1, 1, 1, 0.08))
 	x -= 20
@@ -563,14 +567,14 @@ func _draw_list() -> void:
 func _draw_section(ci: CanvasItem, y: float, text: String) -> void:
 	Ui.eyebrow(ci, Vector2(20, y + 24), text, Color(Gfx.GOLD, 0.9))
 	var tw := Ui.eyebrow_w(text)
-	Ui.hfade(ci, Rect2(20 + tw + 12, y + 20, LIST.size.x - 48 - tw - 12, 1), Color(1, 1, 1, 0.1))
-	if text == "KEY BINDINGS":
+	var binds := text == "KEY BINDINGS"
+	var rule_end := (CTRL_X - 8.0) if binds else (LIST.size.x - 28.0)     # the rule stops before the column headers
+	Ui.hfade(ci, Rect2(20 + tw + 12, y + 20, rule_end - 20 - tw - 12, 1), Color(1, 1, 1, 0.1))
+	if binds:
 		for c in 3:
 			var cx := CTRL_X + c * (CHIP_W + CHIP_GAP) + CHIP_W / 2.0
 			var s: String = ["KEY", "ALTERNATE", "GAMEPAD"][c]
-			var w := Ui.eyebrow_w(s) + 12
-			ci.draw_rect(Rect2(cx - w / 2.0, y + 14, w, 12), Ui.INK_1)
-			Gfx.text_c(ci, Gfx.caps(), Vector2(cx, y + 20), s, 11, Gfx.TEXT_DIM)
+			Gfx.text_c(ci, Gfx.caps(), Vector2(cx, y + 20), s, 11, Gfx.TEXT_DIM.lightened(0.1))
 
 
 func _hit(r: Rect2, kind: String, data) -> void:
@@ -703,13 +707,15 @@ func _draw_binds(ci: CanvasItem, box: Rect2, id: String, i: int, on: bool) -> vo
 			edge = Gfx.DANGER
 		Gfx.rrect(ci, r, bg, 4, edge, 1)
 		if live:
-			Gfx.text_c(ci, Gfx.bold(), r.get_center(), "PRESS..." if c < 2 else "BUTTON...", 12, Gfx.GOLD)
+			Gfx.text_c(ci, Gfx.bold(), r.get_center(), "Press…" if c < 2 else "Button…", 12, Gfx.GOLD)
 			continue
 		if lab == "":
 			var ph := "—"
-			if c == 2 and id in ["p1_up", "p1_down", "p1_left", "p1_right"]:
+			var fixed: bool = c == 2 and id in ["p1_up", "p1_down", "p1_left", "p1_right"]
+			if fixed:     # a real (fixed) binding: readable, with a small lock
 				ph = "L-STICK"
-			Gfx.text_c(ci, Gfx.font(), r.get_center(), ph, 12, Color(Gfx.TEXT_DIM, 0.45))
+				Ui.lock(ci, Vector2(r.position.x + 12, r.get_center().y - 1), 5, Color(Gfx.TEXT_DIM, 0.8))
+			Gfx.text_c(ci, Gfx.font(), r.get_center() + Vector2(6 if fixed else 0, 0), ph, 12, Color(Gfx.TEXT_DIM, 0.8 if fixed else 0.45))
 			continue
 		var fs := 12
 		while fs > 8 and Gfx.text_w(Gfx.bold(), lab, fs) > CHIP_W - 12:
@@ -741,7 +747,7 @@ func _draw_side(_a: float) -> void:
 	var y := SIDE.position.y + 30
 	Ui.eyebrow(self, Vector2(x, y), "%s  ·  %s" % [settings.TABS[tab], c["section"]], Color(Gfx.GOLD, 0.85), 10, w)
 	y += 30
-	var title: String = String(c["label"]).to_upper()
+	var title: String = String(c["label"])
 	var fs := 22
 	fs = 28
 	while fs > 16 and Gfx.text_w(Gfx.display(), title, fs) > w:
@@ -811,7 +817,7 @@ func _side_preset(x: float, y: float, w: float) -> float:
 				"slider": s = "%dm" % int(v)
 				_: s = String(r["opts"][int(v)])
 			# short forms so every cell fits its 50 px column (the full name is on the row itself)
-			s = {"Probes + screen space": "+ SSR", "Screen-space bounce": "SSIL", "Bounce + SDFGI": "SDFGI", "Medium": "Med"}.get(s, s)
+			s = {"Probes + screen space": "Probes + SSR", "Screen-space bounce": "SSIL", "Bounce + SDFGI": "SDFGI"}.get(s, s)
 			Gfx.text_c(self, Gfx.font(), Vector2(lx + p * cw + cw / 2.0, y - 4), s, 12, Gfx.TEXT if p == cur else Color(Gfx.TEXT_DIM, 0.8))
 		y += 22
 	return y + 10
@@ -822,8 +828,8 @@ func _side_display(x: float, y: float, w: float) -> float:
 	var scr := clampi(settings.get_i("monitor"), 0, maxi(DisplayServer.get_screen_count() - 1, 0)) if DisplayServer.get_name() != "headless" else 0
 	var ss := DisplayServer.screen_get_size(scr) if DisplayServer.get_name() != "headless" else Vector2i(1920, 1080)
 	var hz := DisplayServer.screen_get_refresh_rate(scr) if DisplayServer.get_name() != "headless" else 60.0
-	y = _kv(x, y, w, "Window", "%dx%d" % [win.size.x, win.size.y])
-	y = _kv(x, y, w, "Monitor %d" % (scr + 1), "%dx%d  @ %d Hz" % [ss.x, ss.y, roundi(hz)])
+	y = _kv(x, y, w, "Window", "%d×%d" % [win.size.x, win.size.y])
+	y = _kv(x, y, w, "Monitor %d" % (scr + 1), "%d×%d @ %d Hz" % [ss.x, ss.y, roundi(hz)])
 	y = _kv(x, y, w, "Monitors found", str(DisplayServer.get_screen_count() if DisplayServer.get_name() != "headless" else 1))
 	return y
 
@@ -831,8 +837,8 @@ func _side_display(x: float, y: float, w: float) -> float:
 func _side_render(x: float, y: float, w: float) -> float:
 	var win := get_window().size
 	var k: float = settings.get_f("render_scale") / 100.0
-	y = _kv(x, y, w, "Output", "%dx%d" % [win.x, win.y])
-	y = _kv(x, y, w, "3D renders at", "%dx%d" % [roundi(win.x * k), roundi(win.y * k)], Gfx.GOLD)
+	y = _kv(x, y, w, "Output", "%d×%d" % [win.x, win.y])
+	y = _kv(x, y, w, "3D renders at", "%d×%d" % [roundi(win.x * k), roundi(win.y * k)], Gfx.GOLD)
 	y = _kv(x, y, w, "Pixels rendered", "%d%%" % roundi(k * k * 100.0))
 	return y
 
@@ -853,7 +859,7 @@ func _side_fov(x: float, y: float, w: float) -> float:
 
 
 func _side_palette(x: float, y: float, w: float) -> float:
-	var sw := (w - 18) / 4.0
+	var sw := (w - 3 * 6) / 4.0 - 1.0
 	for i in 4:
 		var p: String = Gfx.SEATS[i]
 		var r := Rect2(x + i * (sw + 6), y, sw, 34)
@@ -861,13 +867,15 @@ func _side_palette(x: float, y: float, w: float) -> float:
 		Ui.crew_chip(self, r.position + Vector2(18, 17), p, 20.0)
 		draw_string(Gfx.bold(), r.position + Vector2(34, 22), "Crew " + p, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 	y += 50
-	draw_string(Gfx.font(), Vector2(x, y), "Vision cone  calm → alert", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
+	draw_string(Gfx.font(), Vector2(x, y), "Vision cone: calm → alert", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 	y += 10
 	for i in 24:
 		draw_rect(Rect2(x + i * w / 24.0, y, w / 24.0 + 1, 10), Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, i / 23.0))
 	y += 26
-	Gfx.pill(self, Vector2(x + 44, y), "DANGER", 10, Color(Gfx.DANGER, 0.25), Gfx.DANGER, 9)
-	Gfx.pill(self, Vector2(x + 130, y), "SAFE", 10, Color(Gfx.GOOD, 0.25), Gfx.GOOD, 9)
+	var dw := Ui.badge_w("DANGER", 11)
+	var gw := Ui.badge_w("SAFE", 11)
+	Ui.badge(self, Vector2(x + dw / 2.0, y), "DANGER", Gfx.DANGER.lightened(0.15), 11)
+	Ui.badge(self, Vector2(x + w - gw / 2.0, y), "SAFE", Gfx.GOOD, 11)
 	return y + 20
 
 
@@ -893,15 +901,20 @@ func _side_binds(x: float, y: float, w: float, c: Dictionary) -> float:
 
 
 func _side_buses(x: float, y: float, w: float) -> float:
-	for b in ["Master", "Music", "SFX", "UI", "Voice"]:
-		var i := AudioServer.get_bus_index(b)
+	# the rows' own names; a thin track at the set volume, the live level over it
+	for b in [["Master", "Master volume", "vol_master"], ["Music", "Music", "vol_music"], ["SFX", "Sound effects", "vol_sfx"],
+			["UI", "Interface", "vol_ui"], ["Voice", "Voices", "vol_voice"]]:
+		var i := AudioServer.get_bus_index(b[0])
 		if i < 0:
 			continue
 		var l := maxf(AudioServer.get_bus_peak_volume_left_db(i, 0), AudioServer.get_bus_peak_volume_right_db(i, 0))
 		var k := clampf((l + 60.0) / 60.0, 0.0, 1.0)
-		draw_string(Gfx.font(), Vector2(x, y), b, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
-		Gfx.rrect(self, Rect2(x + 60, y - 8, w - 60, 6), Color(1, 1, 1, 0.07), 3)
-		Gfx.rrect(self, Rect2(x + 60, y - 8, (w - 60) * k, 6), Gfx.GOOD.lerp(Gfx.GOLD, k), 3)
+		var set_k := clampf(settings.get_f(b[2]) / 100.0, 0.0, 1.0)
+		draw_string(Gfx.font(), Vector2(x, y), b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
+		var bx := x + 104
+		Gfx.rrect(self, Rect2(bx, y - 8, w - 104, 6), Color(1, 1, 1, 0.07), 3)
+		Gfx.rrect(self, Rect2(bx, y - 3, (w - 104) * set_k, 1.5), Color(1, 1, 1, 0.35), 1)
+		Gfx.rrect(self, Rect2(bx, y - 8, (w - 104) * k, 6), Gfx.GOOD.lerp(Gfx.GOLD, k), 3)
 		y += 20
 	return y
 
@@ -912,22 +925,29 @@ func _draw_footer() -> void:
 	var keys: Array
 	var pad: bool = settings.using_pad
 	if listening:
-		keys = [["ESC", "cancel"], ["BACKSPACE", "Clear slot"]]
+		# the prompt takes the footer's place (it never covers a list row)
 		var t := "Press a key or mouse button" if col < 2 else "Press a gamepad button or trigger"
-		Ui.badge(self, Vector2(LIST.get_center().x, LIST.end.y - 24), t.to_upper(), Gfx.GOLD, 10, 14.0)
+		Ui.rule(self, Vector2(W * 0.1, 592), W * 0.8, Color(1, 1, 1, 0.07))
+		var tw := Ui.badge_w(t.to_upper(), 11)
+		var kw := Ui.key_hint_w("ESC", "Cancel", 12) + 22.0 + Ui.key_hint_w("BACKSPACE", "Clear slot", 12)
+		var x0 := W / 2.0 - (tw + 28.0 + kw) / 2.0
+		Ui.badge(self, Vector2(x0 + tw / 2.0, 618), t.to_upper(), Gfx.GOLD, 11)
+		Ui.hint_row(self, x0 + tw + 28.0, Ui.hint_baseline(618), kw, [["ESC", "Cancel"], ["BACKSPACE", "Clear slot"]], 12, 22.0)
+		return
 	elif pad:
-		keys = [["LB / RB", "tabs"], ["D-PAD", ""], ["A", "use"], ["X", "clear"], ["Y", "Reset tab"], ["B", "back"]]
+		var c := _cur()
+		keys = [["LB / RB", "Tabs"], ["D-PAD", "Select"], ["A", "Use"]]
+		if c.get("type") == "bind":
+			keys.append(["X", "Clear"])
+		keys.append_array([["Y", "Reset tab"], ["B", "Back"]])
 	else:
 		var c := _cur()
-		var enter: String = {"bind": "rebind", "toggle": "toggle", "button": "reset"}.get(c.get("type", ""), "next")
-		keys = [["Q / E", "tabs"], ["W / S", "select"], ["A / D", "change" if c.get("type") != "bind" else "slot"], ["ENTER", enter]]
+		var enter: String = {"bind": "Rebind", "toggle": "Toggle", "button": "Reset"}.get(c.get("type", ""), "Cycle")
+		keys = [["Q / E", "Tabs"], ["W / S", "Select"], ["A / D", "Change" if c.get("type") != "bind" else "Slot"], ["ENTER", enter]]
 		if c.get("type") == "bind":
-			keys.append(["BACKSPACE", "clear"])
-		keys.append_array([["R", "Reset tab"], ["ESC", "back"]])
+			keys.append(["BACKSPACE", "Clear"])
+		keys.append_array([["R", "Reset tab"], ["ESC", "Back"]])
 	Ui.footer(self, Rect2(0, 592, W, 52), keys)
-	if _toast != "":
-		Ui.toast(self, Vector2(LIST.get_center().x, LIST.end.y - 30), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD,
-			Gfx.now() - _toast_t, 2.8)
 
 
 func _draw_revert(ci: CanvasItem) -> void:
@@ -936,19 +956,26 @@ func _draw_revert(ci: CanvasItem) -> void:
 	var r := Rect2(W / 2.0 - 240, H / 2.0 - 110, 480, 220)
 	Ui.panel(ci, r, 1, 1.0, Gfx.GOLD)
 	Ui.eyebrow(ci, r.position + Vector2(30, 36), "DISPLAY", Color(Gfx.GOLD, 0.85))
-	Ui.display(ci, r.position + Vector2(29, 66), "KEEP THESE SETTINGS?", 26, Gfx.TEXT)
+	Ui.display(ci, r.position + Vector2(29, 66), "Keep these settings?", 26, Gfx.TEXT)
 	var c := Vector2(r.end.x - 58, r.position.y + 54)
 	ci.draw_arc(c, 22, 0, TAU, 40, Color(1, 1, 1, 0.08), 3, true)
 	ci.draw_arc(c, 22, -PI / 2, -PI / 2 + TAU * left / settings.REVERT_SECONDS, 40, Gfx.GOLD, 3, true)
 	Ui.display_c(ci, c, str(ceili(left)), 20, Gfx.TEXT)
-	ci.draw_string(Gfx.font(), r.position + Vector2(30, 104), "Reverting automatically when the timer runs out.",
+	ci.draw_string(Gfx.font(), r.position + Vector2(30, 96), "Reverting automatically when the timer runs out.",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
-	var kb := Rect2(r.get_center().x - 200, r.end.y - 70, 190, 40)
-	var rb := Rect2(r.get_center().x + 10, r.end.y - 70, 190, 40)
+	var kb := Rect2(r.get_center().x - 200, r.end.y - 64, 190, 40)
+	var rb := Rect2(r.get_center().x + 10, r.end.y - 64, 190, 40)
 	_hits.append([kb, "keep", null])
 	_hits.append([rb, "revert", null])
 	Ui.glow(ci, kb, 10, Color(Gfx.GOLD, 0.3), 12.0)
 	Ui.grad_rrect(ci, kb, Ui.ACCENT_HI, Gfx.GOLD, 10)
-	Gfx.text_c(ci, Gfx.heading(), kb.get_center(), "KEEP  ·  %s" % settings.menu_glyph("ENTER"), 14, Ui.ACCENT_INK)
-	Ui.rrect(ci, rb, Color(1, 1, 1, 0.06), 10, Color(1, 1, 1, 0.16), 1)
-	Gfx.text_c(ci, Gfx.heading(), rb.get_center(), "REVERT  ·  %s" % settings.menu_glyph("ESC"), 14, Gfx.TEXT)
+	for b in [[kb, "Keep", "ENTER", Ui.ACCENT_INK], [rb, "Revert", "ESC", Gfx.TEXT]]:
+		var br: Rect2 = b[0]
+		if b[1] == "Revert":
+			Ui.rrect(ci, br, Color(1, 1, 1, 0.06), 10, Color(1, 1, 1, 0.16), 1)
+		var key: String = settings.menu_glyph(b[2])
+		var lw := Gfx.text_w(Gfx.heading(), b[1], 16)
+		var kw := Ui.keycap_w(key, 12)
+		var lx := br.get_center().x - (lw + 10 + kw) / 2.0
+		ci.draw_string(Gfx.heading(), Vector2(lx, br.get_center().y + 6), b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, b[3])
+		Ui.keycap_c(ci, lx + lw + 10, br.get_center().y, key, 12)
