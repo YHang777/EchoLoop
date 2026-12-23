@@ -90,6 +90,25 @@ $GODOT_HEAD_INCLUDE
 <script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+// Shader start-up cost: Godot 4.8's scene shader always carries the area-light code (LTC quad
+// clipping), and on Windows Chrome compiles it through Direct3D, where it is ~85% of every lit
+// shader's compile time (~1.1 s each, ~9 s of the first load). Echo Loop has no area lights
+// (tests/demo_test.gd keeps it that way), so the page switches that code off before the engine
+// compiles anything. Only shaders that contain it are touched.
+(function () {
+	const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+	if (!P) return;
+	const source = P.shaderSource;
+	P.shaderSource = function (shader, src) {
+		if (typeof src === 'string' && src.indexOf('light_process_area') !== -1 && src.indexOf('#define DISABLE_LIGHT_AREA') === -1) {
+			const nl = src.indexOf('\n');
+			src = src.startsWith('#version') && nl !== -1
+				? src.slice(0, nl + 1) + '#define DISABLE_LIGHT_AREA\n' + src.slice(nl + 1)
+				: '#define DISABLE_LIGHT_AREA\n' + src;
+		}
+		return source.call(this, shader, src);
+	};
+}());
 (function () {
 	const BAR = 44;
 	const canvas = document.getElementById('canvas');
