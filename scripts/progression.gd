@@ -247,7 +247,7 @@ func tier_unlocked(t: int) -> bool:
 	return tier_lock_reason(t) == ""
 
 
-## "" if this difficulty is open, else why not ("Clear training heist 3", "Crew Rank 6").
+## "" if this difficulty is open, else why not ("Clear training heist 3", "Crew rank 6").
 func tier_lock_reason(t: int) -> String:
 	var info: Dictionary = LevelGen.tier_info(t)
 	var need_train := int(info.get("training", 0))
@@ -255,7 +255,7 @@ func tier_lock_reason(t: int) -> String:
 		if int(clears.get(str(i), 0)) == 0:
 			return "Clear training heist %d" % need_train if need_train < 4 else "Finish training"
 	if rank() < int(info["rank"]):
-		return "Crew Rank %d" % int(info["rank"])
+		return "Crew rank %d" % int(info["rank"])
 	return ""
 
 

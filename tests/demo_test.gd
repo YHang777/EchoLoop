@@ -61,7 +61,7 @@ func _run() -> void:
 	game.hud.title_sel = choices.find(LevelGen.JOB0 + 1)
 	_key(KEY_ENTER)
 	_ok("starting a Pro job says it's in the full game", game.title_msg == DemoMode.LOCKED_MSG and game.state == game.State.TITLE, game.title_msg)
-	_ok("the lobby line says FULL GAME", "FULL GAME" in game.hud._choice_text(LevelGen.JOB0 + 2))
+	_ok("the lobby line says FULL GAME", "FULL GAME" in game.hud._choice_text(LevelGen.JOB0 + 2).to_upper())
 
 	# ---- pinned Casing jobs: no solver in the browser, and they still prove here
 	var e: Dictionary = game.predeal.take(0, 1, 0)
@@ -72,7 +72,7 @@ func _run() -> void:
 		if LevelGen.landmark_for(0, full & LevelGen.SEED_MASK) >= 0:
 			bad.append(full)
 			continue
-		var r: Array = LevelGen.deal_ex(0, 1, full & LevelGen.SEED_MASK, true, 8, 0)
+		var r: Array = LevelGen.deal_ex(0, 1, full & LevelGen.SEED_MASK, true, 8, 0, 15)
 		if int(r[0]) != full or not bool(r[1]):
 			bad.append(full)
 	_ok("every pinned Casing job still proves to the same seed (else: tools/demo_seeds.gd)", bad.is_empty(), str(bad))

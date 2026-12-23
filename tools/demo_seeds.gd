@@ -18,7 +18,7 @@ func _initialize() -> void:
 		var sd := rng.randi() & LevelGen.SEED_MASK
 		if LevelGen.landmark_for(0, sd) >= 0:
 			continue
-		var r := LevelGen.deal_ex(0, 1, sd, true, 8, 0)
+		var r := LevelGen.deal_ex(0, 1, sd, true, 8, 0, 15)   # (every district)
 		if not bool(r[1]) or LevelGen.landmark_for(0, int(r[0]) & LevelGen.SEED_MASK) >= 0:
 			continue
 		out.append(int(r[0]))

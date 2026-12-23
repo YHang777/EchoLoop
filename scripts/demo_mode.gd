@@ -17,7 +17,7 @@ const STORE_URL := "https://store.steampowered.com/app/0000000/Echo_Loop/"
 const TIERS := [0]              # difficulties the demo deals (0 = Casing)
 const CASING_JOBS := 3          # Casing wins after the training that finish the demo
 ## Proven solo Casing jobs, no modifiers (full seeds: layout | tuned clocks). tools/demo_seeds.gd
-const PINNED := [2127439092, 1957823059, 1991956247, 1958560944, 2059137804, 2060221358, 2126679278, 2194500383]
+const PINNED := [6259877108, 5585896019, 5787801367, 4981605552, 5519438604, 5586582446, 5586980078, 6326938399]
 const LOCK_LINE := "Full game"
 const LOCKED_MSG := "Pro, Mastermind and Legend jobs are in the full game."
 const MODES_MSG := "The Daily Job, Weekly Heist and Crime Spree are in the full game."
