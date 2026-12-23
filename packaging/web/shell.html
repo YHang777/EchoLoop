@@ -51,8 +51,9 @@ body { touch-action: none; }
 #status h1 small { display: block; text-align: center; font-size: 13px; letter-spacing: 0.32em; color: var(--gold); font-weight: 700; margin-top: 6px; }
 #progress { width: min(420px, 70vw); height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 #progress > div { height: 100%; width: 0%; background: linear-gradient(90deg, #b88a2a, var(--gold)); border-radius: 3px; transition: width 0.15s; }
-#progress.indet > div { width: 30%; animation: indet 1.2s ease-in-out infinite; }
-@keyframes indet { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+#progress.indet > div { width: 30%; animation: indet 1.2s ease-in-out infinite; will-change: transform; }
+/* transform, not margin: it keeps moving on the compositor while the game builds its first scene */
+@keyframes indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
 #label { color: var(--dim); font-size: 13px; min-height: 18px; letter-spacing: 0.04em; }
 #start { display: none; background: var(--gold); color: #15120a; border: 0; border-radius: 10px; padding: 14px 34px; font: inherit;
 	font-weight: 800; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
@@ -108,7 +109,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		const full = !!document.fullscreenElement;
 		const w = full ? window.innerWidth : stage.clientWidth;
 		const h = full ? window.innerHeight : stage.clientHeight;
-		const dpr = Math.min(window.devicePixelRatio || 1, 2);
+		const dpr = 1;     // native CSS pixels: on a HiDPI screen 2x would draw 4x the pixels on one CPU thread
 		canvas.style.width = w + 'px';
 		canvas.style.height = h + 'px';
 		canvas.width = Math.max(1, Math.round(w * dpr));
@@ -183,7 +184,13 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		}, fail);
 		const go = () => {
 			startBtn.disabled = true;
-			label.textContent = 'Starting…';
+			startBtn.style.display = 'none';
+			// the game builds its first scene on this thread: the bar (a compositor animation) keeps
+			// moving, and the screen stays up until the game reports its first frame (window.echoBoot)
+			fill.style.width = '';
+			progress.classList.add('indet');
+			progress.style.display = 'block';
+			label.textContent = 'Setting up the heist… this takes a few seconds';
 			// ?demo_end previews the end screen (docs/WEB_DEMO.md); ?selftest=... runs the automated
 			// checks (docs/WEB_ONLINE.md; online ones only against a localhost room server). Nothing
 			// else is read from the URL.
@@ -194,9 +201,23 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 				const v = q.get(k);
 				if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);
 			}
-			engine.start({ args: ['--main-pack', pack].concat(extra), canvas: canvas }).then(() => {
-				status.remove();
+			let shown = false;
+			const reveal = () => {
+				if (shown) return;
+				shown = true;
+				status.style.transition = 'opacity 0.35s';
+				status.style.opacity = '0';
+				setTimeout(() => status.remove(), 400);
 				canvas.focus();
+			};
+			const STEPS = { engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
+				audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…' };
+			window.echoBoot = (step) => {
+				if (step === 'first_frame') reveal();
+				else if (STEPS[step]) label.textContent = STEPS[step];
+			};
+			engine.start({ args: ['--main-pack', pack].concat(extra), canvas: canvas }).then(() => {
+				setTimeout(reveal, 60000);     // never stuck behind the screen if the game never reports
 			}, fail);
 		};
 		startBtn.addEventListener('click', go, { once: true });
