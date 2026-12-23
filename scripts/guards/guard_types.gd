@@ -193,7 +193,7 @@ static func post_update(level: Level, g: Dictionary) -> void:
 				o["sleep_t"] = mini(int(o["sleep_t"]), 20)          # "Wake up!"
 				g["call_t"] = 60
 			elif int(g["state"]) == Level.G_PATROL and can_see(level, g) \
-					and level._sees(g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], o["pos"]):
+					and level._sees(g["pos"], DMath.angle(g["dir"]), g["fov"], g["range"], o["pos"]):
 				level.events.append("The Radio Chief spotted a guard napping on the job")
 				level._investigate(g, o["pos"])
 
@@ -247,7 +247,7 @@ static func wake(level: Level, g: Dictionary) -> void:
 ## Does this guard see point p from eye, facing ang? (drones: a pool of light ahead)
 static func sees(level: Level, g: Dictionary, eye: Vector2, ang: float, p: Vector2, pad_fov := 0.0, pad_rng := 0.0) -> bool:
 	if type_of(g) == "drone":
-		var c: Vector2 = eye + Vector2.from_angle(ang) * float(g["ahead"])
+		var c: Vector2 = eye + DMath.from_angle(ang) * float(g["ahead"])
 		if p.distance_to(c) > float(g["range"]) + pad_rng:
 			return false
 		if level.gear != null:
@@ -262,7 +262,7 @@ static func sees(level: Level, g: Dictionary, eye: Vector2, ang: float, p: Vecto
 static func sus_k(level: Level, g: Dictionary, seen: Actor, actors: Array) -> float:
 	if type_of(g) != "watcher" or seen == null:
 		return 1.0
-	var ang := (g["dir"] as Vector2).angle()
+	var ang := DMath.angle(g["dir"])
 	for a in actors:
 		if a != seen and a.player == seen.player and sees(level, g, g["pos"], ang, a.position):
 			if int(g["odd_t"]) == 0:
@@ -276,8 +276,8 @@ static func sus_k(level: Level, g: Dictionary, seen: Actor, actors: Array) -> fl
 static func posted_dir(g: Dictionary, clock: int) -> Vector2:
 	if not g.has("sweep"):
 		return g["face"]
-	var a := (g["face"] as Vector2).angle() + float(g["sweep"]) * 0.5 * sin(TAU * clock / float(g["period"]))
-	return Vector2.from_angle(a)
+	var a := DMath.angle(g["face"]) + float(g["sweep"]) * 0.5 * DMath.sin(TAU * clock / float(g["period"]))
+	return DMath.from_angle(a)
 
 
 # ---------------------------------------------------------------- prediction (solver, bots)
@@ -327,7 +327,7 @@ static func sees_at(level: Level, g: Dictionary, p: Vector2, t: int, pad_fov := 
 	if not awake_at(level, g, t):
 		return false
 	var pose := pose_at(level, g, t)
-	return sees(level, g, pose[0], (pose[1] as Vector2).angle(), p, pad_fov, pad_rng)
+	return sees(level, g, pose[0], DMath.angle(pose[1]), p, pad_fov, pad_rng)
 
 
 # ---------------------------------------------------------------- the hound
@@ -372,7 +372,7 @@ static func _hound(level: Level, g: Dictionary) -> bool:
 	if best == null or int(g["track_n"]) > int(T["max_track"]):
 		g["state"] = Level.G_LOOK
 		g["timer"] = Level.LOOK_TICKS
-		g["look0"] = (g["dir"] as Vector2).angle()
+		g["look0"] = DMath.angle(g["dir"])
 		g["target"] = g["pos"]
 		level.sounds.append(["sniff", g["pos"]])
 		return true

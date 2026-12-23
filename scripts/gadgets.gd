@@ -236,7 +236,7 @@ static func use(gear: Gear, level: Level, a: Actor, id: String, f: int) -> Strin
 		"sticky_cam":
 			var dir := a.facing.normalized() if a.facing.length() > 0.0 else Vector2.RIGHT
 			var p := _land(level, a, 10.0)
-			gear.fx.append({"k": "cam", "pos": p, "dir": dir.angle(), "t0": level.tick, "until": 1 << 30,
+			gear.fx.append({"k": "cam", "pos": p, "dir": DMath.angle(dir), "t0": level.tick, "until": 1 << 30,
 				"r": float(v(CAM_R, up)), "fov": TAU if up else CAM_FOV, "by": a.tag})
 			_say(level, a, "%s stuck a camera on the wall", "click")
 			return "sticky cam"
@@ -505,7 +505,7 @@ static func watched_guards(gear: Gear, level: Level) -> Array:
 			var to: Vector2 = g["pos"] - e["pos"]
 			if to.length() > float(e["r"]):
 				continue
-			if float(e["fov"]) < TAU and absf(angle_difference(float(e["dir"]), to.angle())) > float(e["fov"]) * 0.5:
+			if float(e["fov"]) < TAU and absf(DMath.angle_difference(float(e["dir"]), DMath.angle(to))) > float(e["fov"]) * 0.5:
 				continue
 			if level._clear_line(e["pos"], g["pos"]):
 				out.append(i)

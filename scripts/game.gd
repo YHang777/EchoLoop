@@ -142,7 +142,21 @@ var fx_turn_start := -10.0
 var fx_card_at := -10.0
 
 
+var _boot_reported := false     # the browser page hides its loading screen on the first frame
+
+
+## Browser: menus and the title run at 30 fps (nothing there needs more, and the tab shares
+## one CPU thread); heists and the walkable hideout use the player's frame-rate setting.
+func _web_menu_fps() -> void:
+	var cap: int = GameSettings.FPS_CAPS[GameSettings.inst().get_i("fps_limit")]
+	var moving := state == State.PLAYING or (hideout_world != null and hideout_world.walking())
+	var want := cap if moving else (30 if cap == 0 or cap > 30 else cap)
+	if Engine.max_fps != want:      # (also undoes a Settings change applying the heist cap in a menu)
+		Engine.max_fps = want
+
+
 func _ready() -> void:
+	WebBoot.step("engine")
 	# The window and taskbar always show the egg icon, also when the project runs through the
 	# Godot engine binary (bench/demo runs) rather than the exported exe.
 	if DisplayServer.get_name() != "headless":
@@ -177,6 +191,7 @@ func _ready() -> void:
 		get_window().min_size = GameSettings.MIN_WINDOW      # the HUD and menus need at least this much room
 	gs.changed.connect(_apply_settings)
 	_apply_settings()
+	WebBoot.step("settings")
 	net = Net.new()
 	net.name = "Net"
 	net.game = self
@@ -203,15 +218,18 @@ func _ready() -> void:
 	add_child(heist)
 	for i in Gfx.SEATS.size():
 		views.append(_make_view(i))
+	WebBoot.step("views")
 	if not test_mode:
 		sfx = Sfx.new()
 		add_child(sfx)
 		sfx.music(true)
+	WebBoot.step("audio")
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
+	WebBoot.step("hud")
 	if not test_mode:
 		var dh := DesignHud.new()     # design pass 2 draw hooks: "?" / "!", sprint ring, stamina, tutorial
 		dh.game = self
@@ -225,10 +243,12 @@ func _ready() -> void:
 	predeal.game = self
 	modes.load_from(_save)
 	add_child(prog)
+	WebBoot.step("progression")
 	online = OnlineHelp.new()     # direct IP: UPnP, invite card, paste, the online guide (scripts/online_help.gd)
 	online.game = self
 	add_child(online)
 	load_level(0)
+	WebBoot.step("level")
 	if DemoMode.active():
 		add_child(load("res://scripts/demo_end.gd").new())     # the browser demo's end screen + CTA
 	if not test_mode:
@@ -237,6 +257,7 @@ func _ready() -> void:
 	hideout_world = HideoutWorld.new()   # last child: first to see input while you walk the hideout
 	hideout_world.game = self
 	add_child(hideout_world)
+	WebBoot.step("hideout")
 	if not test_mode:
 		state = State.TITLE
 		_parse_net_args()
@@ -1995,6 +2016,11 @@ func _switch_heist(i: int) -> void:
 # ---------------------------------------------------------------- views & cameras
 
 func _process(delta: float) -> void:
+	if not _boot_reported:
+		_boot_reported = true
+		WebBoot.step("first_frame")
+	if OS.has_feature("web"):
+		_web_menu_fps()
 	_poll_deal()
 	if level == null or test_mode:
 		return

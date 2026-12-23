@@ -35,6 +35,14 @@ func _run() -> void:
 	var prog = game.prog
 	_ok("demo mode is on (simulated feature tag)", DemoMode.active())
 	_ok("the save never touches disk (--no-save)", not prog.persist)
+	# the web page switches Godot's area-light shader code off to cut ~9 s of shader compiling
+	# (packaging/web/shell.html): an AreaLight3D anywhere in the game would then light nothing
+	var area_users := []
+	for dir in ["res://scripts/", "res://scenes/"]:
+		for f in DirAccess.get_files_at(dir):
+			if (f.ends_with(".gd") or f.ends_with(".tscn")) and FileAccess.get_file_as_string(dir + f).contains("AreaLight3D"):
+				area_users.append(f)
+	_ok("no area lights (the web page compiles them out): %s" % [area_users], area_users.is_empty())
 
 	# ---- gating: Casing only, whatever the Crew Rank
 	prog.rep = Progression.MAX_REP

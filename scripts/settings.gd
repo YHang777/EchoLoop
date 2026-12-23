@@ -162,7 +162,14 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- schema
 
+## Browser defaults: a browser tab shares one CPU thread with the page, so the demo starts at
+## 60 fps and the Medium preset (the player can still raise either).
+const WEB_DEFAULTS := {"fps_limit": 1, "preset": 1}
+
+
 func _row(id: String, tab: int, section: String, label: String, type: String, def, extra := {}) -> void:
+	if OS.has_feature("web") and WEB_DEFAULTS.has(id):
+		def = WEB_DEFAULTS[id]
 	var r := {"id": id, "tab": tab, "section": section, "label": label, "type": type, "default": def}
 	r.merge(extra)
 	schema.append(r)
