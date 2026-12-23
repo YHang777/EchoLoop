@@ -2,7 +2,8 @@ extends "res://tests/run_tests.gd"
 ## Sim equivalence: plays fixed scenarios through the real game (every hand-made heist's
 ## reference plans for crews 1-4, and dealt jobs of every tier with wandering echoes) and
 ## compares a per-tick digest against tests/sim_hash_golden.txt, recorded on the code before
-## the sim optimisations (docs/PERFORMANCE.md "Sim tick"). The digest is world_hash() (what
+## the sim optimisations (docs/PERFORMANCE.md "Sim tick") and re-recorded when the sim moved to
+## deterministic trig (scripts/dmath.gd, for desktop <-> browser cross-play). The digest is world_hash() (what
 ## peers compare online) plus the exact float state of every actor, guard and item, so a
 ## change of a single bit anywhere in the sim shows up.
 ## Run:    godot --headless --path . -s res://tests/sim_hash_test.gd -- --no-save

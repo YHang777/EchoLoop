@@ -134,6 +134,7 @@ func _hash_main() -> void:
 			scenarios.append(["job tier %d crew %d" % [tier, n], (LevelGen.JOB0 + tier) | ((777 + tier * 31 + n) << 8), n, {}])
 	for n in [1, 2, 4]:
 		scenarios.append(["demo casing crew %d" % n, LevelGen.JOB0 | (int(DemoMode.pinned_list(n)[0]) << 8), n, {}])
+	_out("XP|dmath|%d" % DMath.digest())      # the deterministic maths itself, bit for bit (scripts/dmath.gd)
 	var digest := 0
 	for sc in scenarios:
 		_state("hash " + sc[0])

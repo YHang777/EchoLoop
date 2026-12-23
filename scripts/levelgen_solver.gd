@@ -776,7 +776,7 @@ func _step(st: Dictionary, a: Actor) -> int:
 		st["step"] += 1
 		return _step(st, a)
 	if s.has("face"):
-		st["yaw"] = Actor.yaw_to_q(Vector2(s["face"]).angle())
+		st["yaw"] = Actor.yaw_to_q(DMath.angle(Vector2(s["face"])))
 		st["step"] += 1
 		return _step(st, a)
 	if s.has("hold"):
@@ -813,7 +813,7 @@ func _step(st: Dictionary, a: Actor) -> int:
 		return idle | Actor.USE_HELD
 	if s.has("throw"):
 		st["step"] += 1
-		return Actor.encode(0, 0, Actor.yaw_to_q(Vector2(s["throw"]).angle()), false, true, false)
+		return Actor.encode(0, 0, Actor.yaw_to_q(DMath.angle(Vector2(s["throw"]))), false, true, false)
 	if s.has("fetch"):
 		return _fetch(st, a, s)
 	if s.has("ring"):
@@ -1306,7 +1306,7 @@ func _risky(pos_at: Callable, from: Vector2, reach: float) -> bool:
 
 func _sees_at(w: Dictionary, p: Vector2, t: int) -> bool:
 	if w.has("a0"):
-		var ang := lerpf(w["a0"], w["a1"], 0.5 - 0.5 * cos(TAU * t / float(w["period"])))
+		var ang := lerpf(w["a0"], w["a1"], 0.5 - 0.5 * DMath.cos(TAU * t / float(w["period"])))
 		return lv._sees(w["pos"], ang, w["fov"] + 0.06, w["range"] + 4.0, p)
 	return GuardTypes.sees_at(lv, w, p, t)   # archetype hook: naps, darts, drones' light pools, the owl's sweep
 

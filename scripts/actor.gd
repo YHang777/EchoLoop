@@ -171,10 +171,10 @@ func apply_move(f: int) -> void:
 			prev_position = position
 			climb_len = 0
 		return
-	facing = Vector2.from_angle(q_to_yaw(f & 1023))
+	facing = DMath.from_angle(q_to_yaw(f & 1023))
 	var fwd := ((f >> 10) & 7) - AXIS
 	var strafe := ((f >> 13) & 7) - AXIS
-	var right := facing.rotated(PI / 2.0)
+	var right := Vector2(-facing.y, facing.x)     # facing turned 90 degrees (exact)
 	var wish := facing * fwd + right * strafe
 	var target := Vector2.ZERO
 	var top := WALK
