@@ -75,6 +75,12 @@ func _row(specs: Array) -> Image:
 				"scratch_w": "guard", "yawn_w": "guard"}[kind]
 			c = Cute.watchman() if gk == "guard" else GuardModels.make(gk)
 			c["kind"] = gk
+		elif kind.begins_with("echo"):
+			# the echo tint ladder (heist3d _make_character): one player's echoes from loops 1..4
+			c = Cute.thief(COLS[0], true, {})
+			for m: MeshInstance3D in c["root"].find_children("*", "MeshInstance3D", true, false):
+				if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader == Cute._holo_shader:
+					m.set_instance_shader_parameter("echo_k", float(kind.substr(4)))
 		else:
 			c = Cute.thief(COLS[i % 4], kind == "pop", {})
 		c["seed"] = 0.0
@@ -98,7 +104,7 @@ func _row(specs: Array) -> Image:
 				pass
 			"yawn", "yawn_w":
 				Cute.trigger(c, "yawn")
-			"cuffed":
+			"cuffed", "echo0", "echo1", "echo2", "echo3":
 				pass
 			"wave", "thumbs", "shh", "victory":
 				Cute.emote(c, String(c["rx"]))
@@ -156,7 +162,8 @@ func _run() -> void:
 	var rows := {"crew1": ["spot", "loot", "jump", "land"], "crew2": ["shove", "toss", "pop", "cuffed"],
 		"crew3": ["fidget", "start", "stop", "bump"], "guards": ["startle", "huh"],
 		"emotes1": ["wave", "thumbs", "shh", "victory"], "emotes2": ["busted", "loot", "pop"],
-		"gemotes1": ["startle", "scratch_w", "yawn_w"], "gemotes2": ["scratch", "yawn", "huh"]}
+		"gemotes1": ["startle", "scratch_w", "yawn_w"], "gemotes2": ["scratch", "yawn", "huh"],
+		"echoes": ["echo0", "echo1", "echo2", "echo3"]}
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="):

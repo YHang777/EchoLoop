@@ -249,6 +249,19 @@ with the visor eyes shut.
   one polygon each, at most 28, none on Particle density Low. Reduce flashing (`Gfx.calm_fx`)
   keeps every wash faint; Reduce motion (`Ui.calm_motion`) turns squash, shake, hops and
   flying chips into fades. Review sheet: `tests/playtest/fx_shots.gd` (`calm`, `lite` args).
+- **Echoes** (the signature): the hologram shell (Cute HOLO) has a fresnel body, a tight bright
+  rim on top, and a few math-only twinkles drifting up (no texture samples). The **tint ladder**
+  says which loop an echo is from: loop 1 the echo teal, loop 2 periwinkle, loop 3 violet,
+  loop 4+ pink (instance uniform `echo_k`, set in `Heist3D._make_character` from the echo's tag;
+  never threat red or loot gold). A walking echo leaves a faint trail of 10 shrinking wisps in
+  its ladder colour: one additive MultiMesh per echo (one draw), which drains away when it stands.
+  Review: `crew_reactions.gd only=echoes`, `echo_shots.gd`.
+- **Usable things breathe**: the LED on a safe that can be cracked, a keypad that is not yet
+  solved, and a lever that is not yet thrown glow the interact mint (`Art.INTERACT`) with a slow
+  0.65–1 breath (`Heist3D._idle_pulse`, steady under Reduce flashing). Red stays for threat
+  (a keypad strike still flashes red). Floor buttons breathe in their channel colour.
+- **First-person mitts** react like the third-person crew: a squish on a grab, a flinch up and
+  out when spotted, a lunge on a shove, plus the walk bob. All are scaled to 30% under Reduce motion.
 
 ## 10. Camera and post
 

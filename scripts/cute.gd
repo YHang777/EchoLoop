@@ -176,12 +176,24 @@ render_mode unshaded, cull_back, depth_draw_never, blend_add, shadows_disabled;
 uniform vec4 tint : source_color = vec4(0.4, 0.75, 1.0, 1.0);
 uniform float seed = 0.0;
 instance uniform float fade = 1.0;
+instance uniform float echo_k = 0.0;   // which loop the echo is from (0 = loop 1): the tint ladder
 void fragment() {
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float fres = pow(1.0 - ndv, 2.0);
+	float rim = pow(1.0 - ndv, 5.0);                 // a soft, bright edge on top
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float lines = 0.75 + 0.25 * sin(wp.y * 140.0 - TIME * 6.0);
 	float sweep = exp(-pow((fract(wp.y * 0.4 - TIME * 0.3 + seed) - 0.5) * 14.0, 2.0));
-	ALBEDO = tint.rgb * (0.03 + fres * 1.0 + sweep * 0.25) * lines * fade;
+	// a few twinkles drifting up through the shell (math only: no texture samples)
+	vec3 cell = floor(vec3(wp.x * 9.0, wp.y * 9.0 - TIME * 0.8, wp.z * 9.0));
+	float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	float tw = step(0.965, h) * (0.5 + 0.5 * sin(TIME * 5.0 + h * 40.0));
+	// the ladder: loop 1 the echo tint, then periwinkle, violet, pink (never threat or loot colours)
+	vec3 l1 = mix(tint.rgb, vec3(0.45, 0.5, 1.0), 0.85);
+	vec3 l2 = mix(tint.rgb, vec3(0.75, 0.38, 1.0), 0.9);
+	vec3 l3 = mix(tint.rgb, vec3(1.0, 0.45, 0.85), 0.9);
+	vec3 col = echo_k < 0.5 ? tint.rgb : (echo_k < 1.5 ? l1 : (echo_k < 2.5 ? l2 : l3));
+	ALBEDO = col * (0.03 + fres * 0.85 + rim * 0.9 + sweep * 0.25 + tw * 0.6) * lines * fade;
 }
 """
 

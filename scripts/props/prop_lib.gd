@@ -614,10 +614,11 @@ static func _gold_bar(m: PropMesh, pos: Vector3, rot := 0.0, scl := 1.0) -> void
 
 static func _cash(m: PropMesh, pos: Vector3, rot := 0.0) -> void:
 	m.push_at(pos, Vector3(0, rot, 0))
+	var h: float = _tk(0.045, 0.06)        # a chunkier bundle in the new look, a fat paper band
 	m.col = Color(0.55, 0.7, 0.5)
-	m.box("matte", Vector3(0.16, 0.045, 0.07), Vector3(0, 0.0225, 0), 0.004)
+	m.box("matte", Vector3(0.16, h, _tk(0.07, 0.08)), Vector3(0, h / 2.0, 0), 0.004)
 	m.col = Color(0.92, 0.88, 0.7)
-	m.box("matte", Vector3(0.03, 0.048, 0.072), Vector3(0, 0.0225, 0))
+	m.box("matte", Vector3(_tk(0.03, 0.045), h + 0.004, _tk(0.072, 0.084)), Vector3(0, h / 2.0, 0))
 	m.pop()
 
 
