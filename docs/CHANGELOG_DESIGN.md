@@ -82,6 +82,13 @@ bits 58-62): replayed by echoes, in the world hash.
   the data-only cosmetics Tailored Suit, Matte Mask, Echo Tint, Lounge Decor, Trophy Case
   (the wardrobe covers them). Catalog: 74 items, 47 working -> 64 items, all working.
 
+### Training heist clocks (levels.gd)
+No sprinting with the bag and the stamina bar make every getaway slower, so the hand-made
+heists got longer clocks (loop / police, was -> now): H1 40 / 19 -> 46 / 24 s; H2 50 / 24 ->
+72 / 32 s; H3 45 / 21.5 -> 56 / 31 s (and its night guard sees 3.5 tiles, was 4: the hall
+crossing is walkable now that running is heard); H4 64 / 11 -> 70 / 12 s. Police left at
+the reference escape: 4.3-5.3 / 6.4 / 4.7 / 4.4 s (tests/playtest/slack.gd).
+
 ### Onboarding (levels.gd, onboarding.gd) [LEVELGEN.md]
 - Training heist 1 is a guided echo tutorial: stand on the plate; "that was you"; turn
   the mirror; walk through the door your echoes hold (`Onboarding.tutorial_beat`).
@@ -93,9 +100,11 @@ bits 58-62): replayed by echoes, in the world hash.
   `Progression.coach_seen`). `Onboarding.untaught()` must be empty for every dealt job.
 
 ### Idle loops (game.gd)
-- A body that did nothing all loop (no action, never 1.5 tiles from its spawn) isn't
-  recorded as an echo. If nobody did anything the loop doesn't count: same loop again.
-- The rewind says what was kept: "Loop 1 saved as Echo A1".
+- A loop where nobody did anything (no action, never 1.5 tiles from the spawn) is flagged
+  (`game.idle_loop`): the rewind says "Loop 2 did nothing. Press Backspace in the briefing to
+  undo it" instead of silently burning it. Recordings are unchanged (lockstep and echo
+  order stay exactly as before); undo is the existing net command.
+- Otherwise the rewind says what was kept: "Loop 1 saved as Echo A1".
 
 ### Echo task variety (levelgen.gd) [DEVICES.md #11]
 - New gate: shuttle switches (two timer switches 4-9 tiles apart that only work in turn:
