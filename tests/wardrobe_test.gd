@@ -126,8 +126,8 @@ func _guard_sus(perks: int, off_tiles: float, behind: bool, sprint: bool) -> flo
 	game.sim_tick([Actor.encode(1 if sprint else 0, 0, yaw, false, false, false, sprint)])
 	var sus := float(g["sus"])
 	if sprint:
-		# a smart guard turns toward a sprint he hears and spots you on the next tick
-		for i in 2:
+		# a guard turns toward a sprint he hears (4 tiles) and spots you a moment later
+		for i in 30:
 			game.sim_tick([Actor.encode(1, 0, yaw, false, false, false, true)])
 			sus = maxf(sus, float(g["sus"]))
 	return sus
@@ -164,8 +164,8 @@ func _perks() -> void:
 	var sus1 := _guard_sus(Gear.P_COOL, 2.0, false, false)
 	t._ok("Cool Head: suspicion fills 20% slower on you", sus0 > 0.0 and absf(sus1 / sus0 - 0.8) < 0.001, "(%.4f -> %.4f)" % [sus0, sus1])
 	# Soft Step: sprinting 1 tile behind a guard is heard, unless you have Soft Step (half range)
-	var heard := _guard_sus(0, 1.0, true, true)
-	var soft := _guard_sus(Gear.P_SOFT, 1.0, true, true)
+	var heard := _guard_sus(0, 3.0, true, true)      # (a sprint carries 4 tiles; Soft Step: 2)
+	var soft := _guard_sus(Gear.P_SOFT, 3.0, true, true)
 	t._ok("Soft Step: guards hear your sprint from half as far", heard > 0.0 and soft == 0.0, "(%.4f vs %.4f)" % [heard, soft])
 	# hashed and deterministic: the perk code is in the world hash, and a replay matches
 	_with(0, [_seat(), _seat()], 2)
@@ -259,7 +259,7 @@ func _save_migration() -> void:
 	var old := ConfigFile.new()
 	old.set_value("progression", "crew_fund", 1234)
 	old.set_value("progression", "personal_cut", 400)
-	old.set_value("progression", "rep", 300)
+	old.set_value("progression", "rep", 1000)     # Crew Rank 3 (design pass 2 rep curve)
 	old.set_value("progression", "owned", {"tension_wrench": true})
 	old.set_value("progress", "intro_seen", true)
 	var a := Progression.new()
@@ -292,7 +292,7 @@ func _save_migration() -> void:
 	c.load_from(cfg2)
 	t._ok("...and a tampered save is cleaned up (wrong slot, unowned, unknown, over the points)",
 		c.outfit == Cosmetics.DEFAULT and c.wardrobe.keys() == ["jetpack"] and c.perks.keys() == ["quick_fingers"]
-		and c.intel_for(1) == ["blueprint"] and not c.intel.has("x"), "(%s, %s, %s)" % [str(c.outfit), str(c.perks), str(c.intel)])
+		and c.intel_for(1) == ["blueprint", "bent_cop"] and not c.intel.has("x"), "(%s, %s, %s)" % [str(c.outfit), str(c.perks), str(c.intel)])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	a.free()
 	b.free()

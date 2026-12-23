@@ -43,6 +43,16 @@ var prof := {}
 var _cache := {}
 var _probe_keys: Array = []
 var mods := 0                  # contract modifiers (Modes.M_*) the run is played under (0: none)
+# Human-model profile (design pass 2, docs/LEVELGEN.md "Tuning"): the bot walks whenever a
+# guard is within HUMAN_WALK_TILES, pauses HUMAN_BEAT ticks before each device action, and the
+# tier's crack wait is a simulated human's p90. tune() adds HUMAN_ROUTE x the robber's moving
+# time (people don't route optimally) before setting the clocks.
+var human := false
+const HUMAN_WALK_TILES := 5.0
+const HUMAN_BEAT := 18          # 0.3 s
+const HUMAN_ROUTE := 0.15
+var move_ticks := 0            # final loop: ticks the robber was moving
+var move_after := 0            # ...of them after the alarm
 
 
 ## Solves a level for a crew. opts: {"crack": seconds (default: the tier's), "max_ticks",
@@ -64,6 +74,7 @@ func _solve(d: Dictionary, n: int, opts: Dictionary) -> Dictionary:
 	crack_wait = float(opts.get("crack", gen.get("crack", 8.0)))
 	verbose = bool(opts.get("verbose", false))
 	mods = int(opts.get("mods", 0)) & Modes.MOD_MASK
+	human = bool(opts.get("human", false))
 	var tasks := _tasks()
 	var plan := _assign(tasks)
 	var rep := {}
@@ -98,6 +109,7 @@ func _solve(d: Dictionary, n: int, opts: Dictionary) -> Dictionary:
 	rep["frames"] = frames_log
 	rep["loops_planned"] = (plan["loops"] as Array).size()
 	rep["bodies"] = plan["bodies"]
+	rep["human"] = human
 	return rep
 
 
@@ -211,6 +223,13 @@ func solve_mirror(dv: Dictionary) -> Array:
 	return [t]
 
 
+## Shuttle switches: one body paces between the two switches, pressing each in turn, for the
+## whole loop (a moving echo task; the gate is open while either timer runs).
+func solve_shuttle(dv: Dictionary) -> Array:
+	return [{"t": "shuttle", "cell": dv["fronts"][0], "fronts": dv["fronts"], "zone": int(dv["zone"]),
+		"group": "shuttle%d" % int(dv["ch"])}]
+
+
 ## Small Talk: a body chats the strongroom minder up through the hatch while the robber works.
 func solve_talk(dv: Dictionary) -> Array:
 	return [{"t": "post", "cell": dv["spot"], "zone": int(dv["zone"]), "hold": true, "face": Vector2(0, 1), "group": "talk"},
@@ -225,7 +244,7 @@ func _assign(tasks: Array) -> Dictionary:
 	var syncs: Array = []
 	for t in tasks:
 		match str(t["t"]):
-			"post", "climb", "press", "steps":
+			"post", "climb", "press", "steps", "shuttle":
 				posts.append(t)
 			"rob":
 				rob_steps.append(t)
@@ -245,7 +264,7 @@ func _assign(tasks: Array) -> Dictionary:
 	rob_steps.sort_custom(func(a, b): return int(a.get("order", 0)) < int(b.get("order", 0)))
 	var bodies: Array = []
 	for p in ordered:
-		bodies.append({"plan": _body_plan(p), "zone": int(p["zone"]), "group": str(p.get("group", "")) if str(p["t"]) == "press" else "",
+		bodies.append({"plan": _body_plan(p), "zone": int(p["zone"]), "group": str(p.get("group", "")) if str(p["t"]) in ["press", "shuttle"] else "",
 			"same": str(p.get("same", "")), "part": int(p.get("part", 0))})
 	var helpers: Array = []
 	for s in syncs:
@@ -368,6 +387,8 @@ func _body_plan(t: Dictionary) -> Array:
 			p.append({"use": 1})
 		"sync":
 			p.append({"sync": t["group"]})
+		"shuttle":
+			p.append({"shuttle": t["fronts"]})
 		"press":
 			p.append({"sync": t["group"], "offset": int(t.get("offset", 0))})
 			if t.has("ring"):
@@ -466,6 +487,8 @@ func _run(plan: Dictionary) -> Dictionary:
 			rep["escape_tick"] = res["tick"]
 			rep["police_left"] = res["police_left"]
 			rep["alarm_tick"] = res["alarm"]
+			rep["move_ticks"] = move_ticks
+			rep["move_after"] = move_after
 			if res["state"] == "WON":
 				rep["ok"] = true
 				rep["police_slack"] = float(res["police_left"]) / 60.0
@@ -533,6 +556,8 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 		cur.append(PackedInt32Array())
 		sts.append({"step": 0, "plan": plans[i]})
 	var out := {"state": "TIMEOUT", "tick": 0, "police_left": -1, "alarm": -1}
+	move_ticks = 0
+	move_after = 0
 	var steady := 0
 	var still := 0
 	var last_pos: Array = []
@@ -559,6 +584,10 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 			_apply(a, f)
 			if not _finished(sts[i], a):
 				all_done = false
+		if final and not lives.is_empty() and lives[0].walking:
+			move_ticks += 1
+			if lv.police_ticks > 0:
+				move_after += 1
 		var tu := Time.get_ticks_usec()
 		var police0 := lv.police_ticks
 		var seen := lv.step(ghosts + lives)
@@ -628,7 +657,7 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 		out["state"] = "DONE"     # (ran to the timer: fine for an echo loop)
 		var stuck := []
 		for i in lives.size():
-			if not _finished(sts[i], lives[i]):
+			if not _finished(sts[i], lives[i]) and not _cycling(sts[i]):
 				stuck.append("%s at step %d %s" % [SEATS[i], sts[i]["step"], _step_str(sts[i])])
 		if not stuck.is_empty():
 			out["state"] = "STUCK"
@@ -684,6 +713,12 @@ func _apply(a: Actor, f: int) -> void:
 
 
 # ---------------------------------------------------------------- bots
+
+## A body on an endless task (pacing shuttle switches): never "finished", never stuck.
+func _cycling(st: Dictionary) -> bool:
+	var plan: Array = st["plan"]
+	return int(st["step"]) < plan.size() and (plan[st["step"]] as Dictionary).has("shuttle")
+
 
 func _finished(st: Dictionary, a: Actor) -> bool:
 	return int(st["step"]) >= (st["plan"] as Array).size() and not st.has("path") and not st.has("detour") \
@@ -749,8 +784,12 @@ func _step(st: Dictionary, a: Actor) -> int:
 		st["step"] += 1
 		return _step(st, a)
 	if s.has("use"):
+		if human and not _beat(st):
+			return idle
 		st["step"] += 1
 		return Actor.encode(0, 0, 0, true, false, false)
+	if s.has("shuttle"):
+		return _shuttle(st, a, s["shuttle"])
 	if s.has("crack"):
 		st["step"] += 1
 		return idle | Actor.CRACK
@@ -833,6 +872,37 @@ func _step(st: Dictionary, a: Actor) -> int:
 		return idle
 	st["step"] += 1
 	return idle
+
+
+## The human beat before a device action: true once HUMAN_BEAT ticks have passed standing here.
+func _beat(st: Dictionary) -> bool:
+	if not st.has("beat0"):
+		st["beat0"] = tick
+	if tick - int(st["beat0"]) < HUMAN_BEAT:
+		return false
+	st.erase("beat0")
+	return true
+
+
+## Pace between the shuttle switches: walk to the next one, press it, turn round. Forever.
+func _shuttle(st: Dictionary, a: Actor, fronts: Array) -> int:
+	var idle := Actor.encode(0, 0, 0, false, false, false)
+	var i := int(st.get("sh_i", 0))
+	var to: Vector2i = fronts[i]
+	if a.cell() != to or a.position.distance_to(Level.center(to)) > 6.0:
+		if int(st.get("sh_go", -1)) != i:
+			st["sh_go"] = i
+			_route(st, a, to)
+			return _follow(st, a) if st.has("path") else idle
+		st["sh_go"] = -1      # (pushed off the spot: route again next tick)
+		return idle
+	if a.vel.length_squared() > 0.0001:
+		return idle
+	if human and not _beat(st):
+		return idle
+	st["sh_i"] = 1 - i
+	st["sh_go"] = -1
+	return Actor.encode(0, 0, 0, true, false, false)
 
 
 ## Pick the loot back up wherever it came down (a throw over a floor scale) or, with a
@@ -1078,7 +1148,7 @@ func _follow(st: Dictionary, a: Actor) -> int:
 		if st.has("detour"):
 			return _do_breaker(st, a) if st["detour"].has("breaker") else _do_detour(st, a)
 		return _brake(a)
-	var run := not _near_smart_guard(a)
+	var run := not _near_smart_guard(a) and lv.can_sprint(a) and not a.winded
 	if st.get("sneak", false):
 		var hide := _sneak_wait(path, a)
 		if hide == 1:
@@ -1159,9 +1229,14 @@ func _seek(path: Array, a: Actor, run: bool) -> int:
 	return Actor.encode(dx, dy, 0, false, false, false, run and (dx != 0 or dy != 0))
 
 
+## Would a sprint here be heard? (every guard with ears hears one within Level.SPRINT_NOISE).
+## The human profile walks whenever any guard is within HUMAN_WALK_TILES.
 func _near_smart_guard(a: Actor) -> bool:
 	for gd in lv.guards:
-		if GuardTypes.ear(gd) > 0.0 and (gd["pos"] as Vector2).distance_to(a.position) < GuardTypes.ear(gd) + 40.0:   # archetype hook
+		var e := GuardTypes.ear(gd)
+		if human and GuardTypes.type_of(gd) != "drone":
+			e = maxf(e, HUMAN_WALK_TILES * 32.0)
+		if e > 0.0 and (gd["pos"] as Vector2).distance_to(a.position) < e + 40.0:   # archetype hook
 			return true
 	return false
 
@@ -1188,10 +1263,11 @@ func _sneak_wait2(path: Array, a: Actor) -> int:
 		pts.append(Level.center(c))
 	var quiet := false
 	for gd in lv.guards:
-		var ear: float = maxf(Level.NOISE_RANGE + 40.0, GuardTypes.ear(gd) + 40.0)   # archetype hook (sleepers wake too)
+		var ear: float = maxf(Level.SPRINT_NOISE + 40.0, GuardTypes.ear(gd) + 40.0)   # archetype hook (sleepers wake too)
 		if (gd["pos"] as Vector2).distance_to(a.position) < ear:
 			quiet = true
-	var v: float = (Actor.WALK if quiet else Actor.RUN) * lv.speed_mult(a)
+	var run_ok := lv.can_sprint(a) and not a.winded and not (human and _near_smart_guard(a))
+	var v: float = (Actor.WALK if quiet or not run_ok else Actor.RUN) * lv.speed_mult(a)
 	var res := 2 if quiet else 0
 	if _risky(func(k): return _along(pts, v * k), a.position, v * SNEAK_LOOK) \
 			and not _risky(func(_k): return a.position, a.position, 0.0):
@@ -1214,12 +1290,14 @@ func _risky(pos_at: Callable, from: Vector2, reach: float) -> bool:
 	var sus: Array = []
 	for w in watchers:
 		sus.append(float(w["sus"]))
+	var limit := 0.35 if human else 0.6     # a careful human only accepts a glimpse
 	for k in range(0, SNEAK_LOOK, 3):
 		var p: Vector2 = pos_at.call(k)
 		for i in watchers.size():
 			if _sees_at(watchers[i], p, lv.tick + k):
-				sus[i] += 3.0 * Level.SUS_FILL
-				if sus[i] > 0.6:
+				var eye: Vector2 = watchers[i]["pos"] if watchers[i].has("a0") else GuardTypes.pose_at(lv, watchers[i], lv.tick + k)[0]
+				sus[i] += 3.0 * Level.sus_fill(p.distance_to(eye), float(watchers[i]["range"]))
+				if sus[i] > limit:
 					return true
 			else:
 				sus[i] = maxf(0.0, sus[i] - 3.0 * Level.SUS_DECAY)

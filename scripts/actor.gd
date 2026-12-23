@@ -8,7 +8,14 @@ extends Node2D
 # Movement is integrated in fixed 1/60 s ticks with velocities quantised to 1/256 px,
 # so it stays bit-identical on every PC (lockstep) and when a ghost replays it.
 const WALK := 16.0 / 15.0  # pixels per tick: 64 px/s, 32 px = 1 tile = 2 m -> 4.0 m/s
-const RUN := 1.6           # sprint: 6.0 m/s, but guards hear you (see Level.NOISE_RANGE)
+const RUN := 1.6           # sprint: 6.0 m/s, but it is loud (Level.SPRINT_NOISE) and needs stamina
+# Stamina (design rule change, docs/CHANGELOG_DESIGN.md): 3 s of sprint, refills in 6 s while
+# not sprinting. Run dry and you are winded: no sprint until it is back to a third.
+# Integer half-ticks so it stays bit-identical on every PC and in every echo replay.
+const STAMINA_MAX := 360   # 3 s of sprint (2 per sprint tick)
+const STAMINA_DRAIN := 2
+const STAMINA_REGEN := 1   # 6 s from empty to full
+const STAMINA_RECOVER := 120   # winded until this much is back (1 s of sprint)
 const ACCEL_TICKS := 6.0   # standstill -> full speed in 0.10 s
 const STOP_TICKS := 4.0    # full sprint -> standstill in ~0.07 s
 const VEL_Q := 256.0       # velocity quantum (1/256 px per tick)
@@ -59,6 +66,9 @@ var cuffed := false                 # caught: can't move or act until a crewmate
 var push := Vector2.ZERO            # shove impulse (px per tick), fades out
 var vel := Vector2.ZERO             # current walking velocity (px per tick, quantised)
 var sprinting := false              # running this tick: louder, guards nearby hear it
+var stamina := STAMINA_MAX          # sprint left (half-ticks); a fresh body each loop starts full
+var winded := false                 # ran dry: can't sprint until STAMINA_RECOVER is back
+var drill_t := 0                    # Thermal Drill: ticks of drilling the safe in front of you
 var frame_i := 0                    # ghosts: next recorded frame to replay
 var shove_cd := 0                   # ticks until you can shove again
 var use_held := false               # E held this tick (and hands free to use it)
@@ -170,7 +180,7 @@ func apply_move(f: int) -> void:
 	var top := WALK
 	if fwd != 0 or strafe != 0:
 		var mag := minf(wish.length() / AXIS, 1.0)
-		if (f & SPRINT) and mag > 0.9 and level.can_sprint(self):
+		if (f & SPRINT) and mag > 0.9 and not winded and level.can_sprint(self):
 			top = RUN
 		target = wish.normalized() * mag * top * level.speed_mult(self)
 		if tablet:
@@ -181,13 +191,32 @@ func apply_move(f: int) -> void:
 	walking = vel.length_squared() > 0.0025
 	if not walking:
 		vel = Vector2.ZERO
+		_breathe(false)
 		return
 	sprinting = vel.length() > WALK * 1.05
+	_breathe(sprinting)
 	if not _move_axis(Vector2(vel.x, 0), absf(vel.y) < 0.2):
 		vel.x = 0.0
 	if not _move_axis(Vector2(0, vel.y), absf(vel.x) < 0.2):
 		vel.y = 0.0
 	mark_walking()
+
+
+## Stamina: drains while sprinting, refills otherwise (walking or standing).
+func _breathe(running: bool) -> void:
+	if running:
+		stamina = maxi(0, stamina - STAMINA_DRAIN)
+		if stamina == 0:
+			winded = true
+	else:
+		stamina = mini(STAMINA_MAX, stamina + STAMINA_REGEN)
+		if winded and stamina >= STAMINA_RECOVER:
+			winded = false
+
+
+## 0..1 sprint left (HUD stamina bar).
+func stamina_k() -> float:
+	return float(stamina) / float(STAMINA_MAX)
 
 
 func _ready() -> void:

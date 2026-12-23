@@ -72,7 +72,7 @@ func _run() -> void:
 		if LevelGen.landmark_for(0, full & LevelGen.SEED_MASK) >= 0:
 			bad.append(full)
 			continue
-		var r: Array = LevelGen.deal_ex(0, 1, full & LevelGen.SEED_MASK, true, 8, 0)
+		var r: Array = LevelGen.deal_ex(0, 1, full & LevelGen.SEED_MASK, true, 8, 0, 15)
 		if int(r[0]) != full or not bool(r[1]):
 			bad.append(full)
 	_ok("every pinned Casing job still proves to the same seed (else: tools/demo_seeds.gd)", bad.is_empty(), str(bad))
@@ -137,6 +137,8 @@ func _run() -> void:
 	# ---- off again: the full game is untouched
 	DemoMode.forced = 0
 	prog.rep = Progression.MAX_REP
+	for i in 4:
+		prog.clears[str(i)] = 1     # (design pass 2: Mastermind / Legend also wait for training)
 	_ok("without the demo tag every tier opens by rank", prog.tier_unlocked(1) and prog.tier_unlocked(3))
 	_ok("without the demo tag the online rows show", not DemoMode.title_hidden(2) and not DemoMode.title_hidden(3))
 	_ok("without the demo tag no pinned jobs", DemoMode.pinned(0, 1).is_empty())

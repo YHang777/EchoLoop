@@ -31,7 +31,7 @@ const DEFS := {
 		"mk2": "Twin Yolk", "mk2_desc": "Chirps for 5 s and carries 6 tiles.", "mk2_price": 350, "mk2_req": "ws:1"},
 	"emp_puck": {"name": "EMP Puck", "short": "EMP", "kit": 2, "price": 110, "req": "rank:3",
 		"desc": "Slid 3 tiles ahead: for 6 s, cameras, laser beams and drones within 2.5 tiles shut down.",
-		"counter": "Living guards don't care. It doesn't reach through walls far: aim it.",
+		"counter": "Living guards don't care. Gate laser grids have hardened emitters: EMP only drops room and alcove beams.",
 		"mk2": "Overcharged Puck", "mk2_desc": "9 s, and 3.5 tiles wide.", "mk2_price": 700, "mk2_req": "ws:2"},
 	"tranq_dart": {"name": "Tranq Dart", "short": "DART", "kit": 2, "price": 90, "req": "rank:2",
 		"desc": "Fires straight ahead up to 6 tiles: the first guard it hits naps for 8 s where he stands. A miss is still a spent dart.",
@@ -39,7 +39,7 @@ const DEFS := {
 		"mk2": "Heavy Dose", "mk2_desc": "The guard sleeps 12 s.", "mk2_price": 600, "mk2_req": "ws:2"},
 	"grapple_line": {"name": "Grapple Line", "short": "GRAPPLE", "kit": 2, "price": 120, "req": "rank:5",
 		"desc": "Zip straight over a chasm, a live laser or a crate to the floor beyond (up to 5 tiles). Needs empty hands: throw the loot over first.",
-		"counter": "You can't grapple through walls or shut doors.",
+		"counter": "You can't grapple through walls, shut doors or a gate's full-height laser grid.",
 		"mk2": "Long Line", "mk2_desc": "Reaches 7 tiles.", "mk2_price": 650, "mk2_req": "ws:2"},
 	"bump_key": {"name": "Bump Key", "short": "BUMP", "kit": 2, "price": 100, "req": "rank:6",
 		"desc": "Opens a key-locked door next to you without its key. It's LOUD: guards within 6 tiles come running or turn to look.",
@@ -358,7 +358,8 @@ static func _gap(level: Level, c: Vector2i) -> bool:
 		return true
 	for lz in level.lasers:
 		if lz["active"] and lz["cell"] == c:
-			return true
+			# a gate's laser grid is a full-height mesh: nothing to zip over (docs/GADGETS.md)
+			return not bool(lz.get("grid", false))
 	for cr in level.crates:
 		if not cr["gone"] and Level.cell_of(cr["pos"]) == c:
 			return true
@@ -422,8 +423,8 @@ static func world(gear: Gear, level: Level) -> void:
 						c["on"] = false
 						c["sus"] = 0.0
 				for lz in level.lasers:
-					if Level.center(lz["cell"]).distance_to(p) <= r:
-						lz["active"] = false
+					if not bool(lz.get("grid", false)) and Level.center(lz["cell"]).distance_to(p) <= r:
+						lz["active"] = false      # (gate grids have hardened emitters: EMP-proof)
 				for g in level.guards:
 					if GuardTypes.type_of(g) == "drone" and (g["pos"] as Vector2).distance_to(p) <= r:
 						g["emp_t"] = maxi(int(g.get("emp_t", 0)), 2)

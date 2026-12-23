@@ -50,7 +50,7 @@ func _initialize() -> void:
 				var full := LevelGen.deal(t, crew, 777, true, 8, 0)
 				print("LG solve t%d c%d -> %d proven=%s" % [t, crew, full, LevelGen.last_deal_proven])
 	# ---- the "level" command argument round trip: (job & 255) | (full << 8), arg >> 8 on every PC
-	for full in [0, LevelGen.SEED_MASK, (4095 << 20) | LevelGen.SEED_MASK]:
+	for full in [0, LevelGen.SEED_MASK, (LevelGen.TUNE_MASK << 20) | LevelGen.SEED_MASK]:
 		var arg: int = (LevelGen.JOB0 + 3) | (full << 8)
 		check("level_arg_roundtrip_%d" % full, (arg >> 8) == full and (arg & 255) == LevelGen.JOB0 + 3)
 	# ---- daily / weekly: UTC day numbers at the edges

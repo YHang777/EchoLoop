@@ -1897,7 +1897,7 @@ func _draw_won(t: float) -> void:
 func _choice_text(job: int) -> String:
 	if LevelGen.is_dealt(job):
 		var T: Dictionary = LevelGen.tier_info(LevelGen.tier_of(job))
-		var lock := "" if game.prog.tier_unlocked(LevelGen.tier_of(job)) else ("  ·  Full game" if DemoMode.active() else "  ·  Crew rank %d" % T["rank"])
+		var lock: String = "" if game.prog.tier_unlocked(LevelGen.tier_of(job)) else ("  ·  Full game" if DemoMode.active() else "  ·  " + game.prog.tier_lock_reason(LevelGen.tier_of(job)))
 		return "%s  ·  %s%s" % [T["name"], Ui.cap(String(T["tag"]).to_lower()), lock]
 	var nm := String(game.levels[job]["name"])
 	return "Training  ·  %s" % (nm.get_slice(". ", 1) if nm.contains(". ") else nm)

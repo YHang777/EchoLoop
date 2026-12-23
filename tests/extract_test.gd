@@ -420,7 +420,7 @@ func _dynamic_generated() -> void:
 			var base := _solve_dealt(t, 2, 7100 + t, 0)
 			for m in NEUTRAL_MODS:
 				var full := int(base.get("full", -1))
-				var r2 := LevelSolver.solve(LevelGen.generate(t, full, 2), 2, {"mods": m})
+				var r2 := LevelSolver.solve(LevelGen.generate(t, full, 2), 2, {"mods": m, "human": true})
 				n += 1
 				wins += int(r2.get("ok", false))
 				_check("T%d mods %d is sim-neutral" % [t, m], r2.get("ok", false) and int(r2.get("escape_tick", -1)) == int(base.get("escape_tick", -2)))
@@ -445,7 +445,11 @@ func _solve_dealt(t: int, crew: int, sd: int, m: int) -> Dictionary:
 	var d := LevelGen.generate(t, full, crew)
 	if not ExtractCheck.issues(d, crew, m).is_empty():
 		return {"ok": false, "reason": "static " + str(ExtractCheck.issues(d, crew, m))}
-	var r := LevelSolver.solve(d, crew, {"mods": m} if m != 0 else {})
+	# (design pass 2: replayed by the same human-paced bot that proved the job in deal())
+	var opts := {"human": true}
+	if m != 0:
+		opts["mods"] = m
+	var r := LevelSolver.solve(d, crew, opts)
 	r["full"] = full
 	if r.get("ok", false):
 		r["loop_margin"] = float(d["loop_seconds"]) - float(r["escape_tick"]) / 60.0

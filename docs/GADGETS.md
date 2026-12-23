@@ -45,6 +45,13 @@ person / mid-effect / icons, museum bank casino docks). Bench: `tests/bench_gadg
 | Signal Jammer | radios hiss: no chief calls, no radio | short reach | longer, wider |
 | Sticky Goo | first guard into it is stuck 5 s | single use per splat | 8 s |
 
+## Gate laser grids (design pass 2)
+
+A dealt co-op gate's laser is a full-height grid (`"grid": true` in the legend, training
+heists 2-3 too). The Grapple Line can't zip over it and an EMP Puck doesn't shut it: a
+gate stays a co-op puzzle. Room and alcove beams still fall to both. Checked by
+tests/exploit_test.gd (one player alone, 12 dealt gates: 0 bypassed).
+
 ## Look and effects (presentation only)
 
 Nothing below writes sim state: `world_hash` is unchanged (gadgets_test / sim_hash_test).
