@@ -1,0 +1,132 @@
+@tool
+extends EditorExportPlugin
+## Browser demo export only (feature tag `demo`, docs/WEB_DEMO.md): every mipmapped (3D)
+## texture larger than MAX_SIZE goes into the pack at MAX_SIZE, still S3TC / RGTC
+## compressed (a PortableCompressedTexture2D behind the same res:// path), roughly a quarter
+## of the download. UI and other non-mipmapped textures, and every other preset, are
+## untouched. Music and ambience loops are re-encoded at Vorbis quality OGG_QUALITY
+## (~96 kbps, from ~166) when ffmpeg is on the PATH; without it they ship as they are. Converted textures are cached in .godot/web_demo_cache (rebuilt when the
+## imported texture changes).
+
+const MAX_SIZE := 512
+const CACHE := "res://.godot/web_demo_cache"
+const OGG_QUALITY := 2
+const OGG_DIRS := ["res://assets/audio/music/", "res://assets/audio/amb/"]
+var _ffmpeg := -1          # -1 unknown, 0 missing, 1 found
+
+var _on := false
+var stats := {"n": 0, "before": 0, "after": 0}
+
+
+func _get_name() -> String:
+	return "EchoWebDemoTextures"
+
+
+func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
+	_on = "demo" in features
+	stats = {"n": 0, "before": 0, "after": 0}
+	if _on:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CACHE))
+		PortableCompressedTexture2D.set_keep_all_compressed_buffers(true)
+
+
+func _export_end() -> void:
+	if _on:
+		PortableCompressedTexture2D.set_keep_all_compressed_buffers(false)
+		print("web demo textures: %d downsized to %d px, %.1f MB -> %.1f MB" % [stats["n"], MAX_SIZE,
+			stats["before"] / 1048576.0, stats["after"] / 1048576.0])
+		print("web demo audio: %d loops re-encoded at q%d, %.1f MB -> %.1f MB" % [int(stats.get("n_ogg", 0)), OGG_QUALITY,
+			int(stats.get("ogg_before", 0)) / 1048576.0, int(stats.get("ogg_after", 0)) / 1048576.0])
+	_on = false
+
+
+func _export_file(path: String, type: String, _features: PackedStringArray) -> void:
+	if not _on:
+		return
+	if type == "AudioStreamOggVorbis":
+		_export_ogg(path)
+		return
+	if type != "CompressedTexture2D":
+		return
+	var imp := ConfigFile.new()
+	if imp.load(path + ".import") != OK:
+		return
+	var src_ctex := String(imp.get_value("remap", "path.s3tc", imp.get_value("remap", "path", "")))
+	if src_ctex == "" or not bool(imp.get_value("params", "mipmaps/generate", false)):
+		return
+	var tex := load(path) as Texture2D
+	if tex == null or maxi(tex.get_width(), tex.get_height()) <= MAX_SIZE:
+		return
+	var normal := int(imp.get_value("params", "compress/normal_map", 0)) == 1
+	var key := "%s-%d.res" % [src_ctex.get_file().get_basename(), MAX_SIZE]
+	var cached := CACHE + "/" + key
+	var src_time := FileAccess.get_modified_time(src_ctex)
+	if not FileAccess.file_exists(cached) or FileAccess.get_modified_time(cached) < src_time:
+		var img := tex.get_image()
+		if img == null:
+			return
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		var k := float(MAX_SIZE) / maxi(img.get_width(), img.get_height())
+		# (block-compressed: both sides a multiple of 4)
+		img.resize(maxi(4, roundi(img.get_width() * k / 4.0) * 4), maxi(4, roundi(img.get_height() * k / 4.0) * 4), Image.INTERPOLATE_LANCZOS)
+		img.generate_mipmaps(normal)
+		var pt := PortableCompressedTexture2D.new()
+		pt.create_from_image(img, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC, normal)
+		if ResourceSaver.save(pt, cached) != OK:
+			return
+	var data := FileAccess.get_file_as_bytes(cached)
+	if data.is_empty():
+		return
+	var target := "res://.godot/imported/" + key
+	var remap := "[remap]\n\nimporter=\"texture\"\ntype=\"PortableCompressedTexture2D\"\npath=\"%s\"\n" % target
+	skip()
+	add_file(path + ".import", remap.to_utf8_buffer(), false)
+	add_file(target, data, false)
+	stats["n"] += 1
+	stats["before"] += FileAccess.get_file_as_bytes(src_ctex).size()
+	stats["after"] += data.size()
+
+
+func _has_ffmpeg() -> bool:
+	if _ffmpeg < 0:
+		_ffmpeg = 1 if OS.execute("ffmpeg", ["-hide_banner", "-version"], [], false) == 0 else 0
+		if _ffmpeg == 0:
+			print("web demo audio: ffmpeg not found; music ships at full quality")
+	return _ffmpeg == 1
+
+
+func _export_ogg(path: String) -> void:
+	if not OGG_DIRS.any(func(d: String) -> bool: return path.begins_with(d)) or not _has_ffmpeg():
+		return
+	var imp := ConfigFile.new()
+	if imp.load(path + ".import") != OK:
+		return
+	var src_imp := String(imp.get_value("remap", "path", ""))
+	var key := "%s-q%d.res" % [path.get_file().get_basename() + "-" + str(path.hash()), OGG_QUALITY]
+	var cached := CACHE + "/" + key
+	if not FileAccess.file_exists(cached) or FileAccess.get_modified_time(cached) < FileAccess.get_modified_time(path + ".import"):
+		var tmp := ProjectSettings.globalize_path(CACHE + "/tmp.ogg")
+		var err := OS.execute("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", ProjectSettings.globalize_path(path),
+			"-c:a", "libvorbis", "-q:a", str(OGG_QUALITY), tmp], [], false)
+		if err != 0:
+			return
+		var orig := load(path) as AudioStreamOggVorbis
+		var st := AudioStreamOggVorbis.load_from_file(tmp)
+		if st == null or orig == null:
+			return
+		for prop in ["loop", "loop_offset", "bpm", "beat_count", "bar_beats"]:
+			st.set(prop, orig.get(prop))
+		if ResourceSaver.save(st, cached) != OK:
+			return
+	var data := FileAccess.get_file_as_bytes(cached)
+	if data.is_empty():
+		return
+	var target := "res://.godot/imported/" + key
+	skip()
+	add_file(path + ".import", ("[remap]\n\nimporter=\"oggvorbisstr\"\ntype=\"AudioStreamOggVorbis\"\npath=\"%s\"\n" % target).to_utf8_buffer(), false)
+	add_file(target, data, false)
+	stats["n_ogg"] = int(stats.get("n_ogg", 0)) + 1
+	stats["ogg_before"] = int(stats.get("ogg_before", 0)) + FileAccess.get_file_as_bytes(src_imp).size()
+	stats["ogg_after"] = int(stats.get("ogg_after", 0)) + data.size()

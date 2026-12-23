@@ -252,6 +252,8 @@ static func contract_mult(level_index: int) -> float:
 
 ## Is this difficulty open to the crew (Legend waits for Crew Rank 6)?
 func tier_unlocked(t: int) -> bool:
+	if not DemoMode.tier_ok(t):
+		return false          # the browser demo: Casing only (scripts/demo_mode.gd)
 	return rank() >= int(LevelGen.tier_info(t)["rank"])
 
 

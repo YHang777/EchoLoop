@@ -28,6 +28,8 @@ static func key(t: int, crew: int, mods: int) -> String:
 ## A ready job for (tier, crew, mods), removed from the cache; {} if none.
 func take(t: int, crew: int, mods: int) -> Dictionary:
 	var k := key(t, crew, mods)
+	if DemoMode.active():
+		return DemoMode.pinned(t, crew, game.prog if game != null else null)    # proven offline: no solver in the browser
 	var e: Dictionary = ready.get(k, {})
 	ready.erase(k)
 	return e
@@ -83,6 +85,8 @@ func store(tk: Dictionary) -> void:
 ## Every frame (host / solo): starts the next background proof when the crew is on a menu.
 func tick() -> void:
 	var g = game
+	if DemoMode.active() or DemoMode.web():
+		return      # the demo deals pinned jobs; a no-threads web build would run a proof on the main thread
 	if g.test_mode or g.bot_driven or not g.deal_solves or (g.net.active and not g.net.is_host) or g.intro != null:
 		return      # (bots and benches: no background CPU load under the measurements)
 	if tasks.size() >= MAX_BACKGROUND:
