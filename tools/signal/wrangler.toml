@@ -10,10 +10,19 @@ workers_dev = true
 name = "ROOMS"
 class_name = "Room"
 
+# the account-wide daily relay budget (one object; keeps relaying inside the free plan)
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
 # SQLite-backed Durable Objects are available on the free plan
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Quota"]
 
 # Per-IP limits (Workers Rate Limiting): hosting 10 rooms / minute, 30 join attempts / minute
 [[ratelimits]]
@@ -28,6 +37,8 @@ simple = { limit = 30, period = 60 }
 
 [vars]
 # ROOM_TTL_SECONDS = "21600"
+# RELAY_DAY_FRAMES = "1500000"     # daily relay budget (frames); see docs/WEB_ONLINE.md
+# RELAY_DAY_SECONDS = "80000"
 # Optional TURN (never commit secrets here; use `npx wrangler secret put NAME`):
 #   CF_TURN_KEY_ID + CF_TURN_API_TOKEN   Cloudflare Realtime TURN
 #   TURN_URLS + TURN_SECRET              any TURN server with a REST-API shared secret (coturn)

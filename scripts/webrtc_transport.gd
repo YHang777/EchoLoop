@@ -16,6 +16,10 @@ extends Node
 ## - ICE: STUN from the server's reply (plus TURN if the server has it configured: short-lived
 ##   credentials, nothing secret in the game). Without TURN, two players behind strict NATs
 ##   (CGNAT on both ends) may not connect.
+## - Relay fallback: a joiner whose direct link isn't up after RELAY_AFTER s (or whose ICE
+##   failed) asks the room server to relay instead; the host agrees, and that pair's game data
+##   goes through the signalling socket (scripts/ws_relay_peer.gd, which is the peer Net gets:
+##   it wraps the WebRTC peer, so a crew can mix direct and relayed players).
 ## Net does the rest (version handshake, flood limits, staller kicks, lockstep) exactly as on
 ## ENet / EOS.
 
@@ -29,6 +33,9 @@ const CONNECT_TIMEOUT := 20.0     # s: reaching the signalling server
 const PEER_TIMEOUT := 25.0        # s: joiner, the WebRTC link to the host must be up by then
 const KEEPALIVE := 20.0           # s: ping the signalling server (proxies drop idle sockets)
 const MAX_ICE := 8
+const RELAY_AFTER := 8.0          # s: joiner, no direct link by then = ask for the relay
+const RELAY_WAIT := 12.0          # s: joiner, the relay must be up this long after asking
+const RelayPeer := preload("res://scripts/ws_relay_peer.gd")
 const ERRORS := {
 	"bad_code": "No room with that code. Check the code, or ask the host for a new one.",
 	"full": "That room is full (4 players).",
@@ -53,6 +60,8 @@ var _waiting := false             # joiner: WebRTC link not up yet
 var _wait_t := 0.0
 var _inbox: Array = []            # messages read while a host_room / join_room awaits
 var failed_reason := ""           # joiner: why the link didn't come up (online_rooms shows it)
+var relay = null                  # scripts/ws_relay_peer.gd: the MultiplayerPeer Net gets
+var _relay_asked := 0.0           # joiner: when the relay was asked for (0 = not yet)
 
 
 ## The signalling URL in use: SIGNAL_URL, or a local test server (`-- --signal=ws://127.0.0.1:8787`
@@ -68,6 +77,12 @@ static func signal_url() -> String:
 	return SIGNAL_URL
 
 
+## Tests: skip WebRTC and go straight to the relay (`-- --force-relay`; the page's ?force_relay).
+## The relay is pure WebSocket, so this works on desktop without the webrtc-native plugin.
+static func force_relay() -> bool:
+	return "--force-relay" in OS.get_cmdline_user_args()
+
+
 ## WebRTC works in this build: always in a browser; on desktop only with the webrtc-native
 ## GDExtension (docs/WEB_ONLINE.md).
 static func rtc_available() -> bool:
@@ -81,11 +96,11 @@ static func rtc_available() -> bool:
 
 ## Room codes over WebRTC work here: WebRTC + a signalling server that is set up.
 static func available() -> bool:
-	return rtc_available() and not signal_url().contains("YOUR-SUBDOMAIN")
+	return (rtc_available() or force_relay()) and not signal_url().contains("YOUR-SUBDOMAIN")
 
 
 static func unavailable_reason() -> String:
-	if not rtc_available():
+	if not rtc_available() and not force_relay():
 		return "Browser rooms need the WebRTC plugin in this build."
 	if signal_url().contains("YOUR-SUBDOMAIN"):
 		return "Online rooms aren't set up in this build yet (no room server)."
@@ -110,12 +125,15 @@ func host_room(_display_name: String) -> Dictionary:
 	if not RoomCode.is_valid(code):
 		close_room()
 		return {"err": "The room server sent a broken room code."}
-	peer = WebRTCMultiplayerPeer.new()
-	var e := peer.create_server()
+	var e := OK
+	if not force_relay():
+		peer = WebRTCMultiplayerPeer.new()
+		e = peer.create_server()
 	if e != OK:
 		close_room()
 		return {"err": "Couldn't start WebRTC (%s)." % error_string(e)}
-	return {"err": "", "code": code, "peer": peer}
+	relay = RelayPeer.new(peer, _ws, 1)
+	return {"err": "", "code": code, "peer": relay}
 
 
 ## Joins a room. Returns {"err": String, "peer": MultiplayerPeer}: the peer is still connecting;
@@ -136,15 +154,21 @@ func join_room(room: String, _display_name: String) -> Dictionary:
 		close_room()
 		return {"err": "The room server sent a broken reply."}
 	code = RoomCode.normalize(room)
-	peer = WebRTCMultiplayerPeer.new()
-	var e := peer.create_client(id)
-	if e != OK or not _add_conn(1):
+	var e := OK
+	if not force_relay():
+		peer = WebRTCMultiplayerPeer.new()
+		e = peer.create_client(id)
+	if e != OK or (peer != null and not _add_conn(1)):
 		close_room()
 		return {"err": "Couldn't start WebRTC (%s)." % error_string(e)}
+	relay = RelayPeer.new(peer, _ws, id)
 	status.emit("Connecting to the host…")
 	_waiting = true
 	_wait_t = 0.0
-	return {"err": "", "peer": peer}
+	_relay_asked = 0.0
+	if peer == null:
+		_ask_relay()
+	return {"err": "", "peer": relay}
 
 
 ## Leaves the room (Net.leave() calls this through host_with / join_with's on_close).
@@ -156,6 +180,7 @@ func close_room() -> void:
 		_conns[id].close()
 	_conns.clear()
 	peer = null           # (Net closes the multiplayer peer itself)
+	relay = null
 	code = ""
 	_waiting = false
 	_inbox.clear()
@@ -165,8 +190,8 @@ func close_room() -> void:
 func _open(path: String, want: String) -> Dictionary:
 	status.emit("Connecting to the room server…")
 	_ws = WebSocketPeer.new()
-	_ws.inbound_buffer_size = 65536
-	_ws.outbound_buffer_size = 65536
+	_ws.inbound_buffer_size = 1 << 20      # (relayed game data shares the socket)
+	_ws.outbound_buffer_size = 1 << 20
 	var e := _ws.connect_to_url(signal_url() + path)
 	if e != OK:
 		return {"err": "Couldn't reach the room server (%s)." % error_string(e)}
@@ -253,25 +278,34 @@ func _process(delta: float) -> void:
 	_ws.poll()
 	var msgs := _inbox.duplicate()
 	_inbox.clear()
-	while _ws.get_available_packet_count() > 0:
-		var m = _parse(_ws.get_packet())
-		if m != null:
-			msgs.append(m)
 	for m in msgs:
 		_handle(m)
+	while _ws != null and _ws.get_available_packet_count() > 0:
+		var pkt := _ws.get_packet()
+		if not _ws.was_string_packet():
+			if relay != null:
+				relay.feed(pkt)          # relayed game data, in order with the JSON messages
+			continue
+		var m = _parse(pkt)
+		if m != null:
+			_handle(m)
+	if _ws == null:
+		return
 	_keep -= delta
 	if _keep <= 0.0:
 		_keep = KEEPALIVE
 		_send({"t": "ping"})
 	if _waiting:
 		_wait_t += delta
-		var st := peer.get_connection_status() if peer != null else MultiplayerPeer.CONNECTION_DISCONNECTED
+		var st: int = relay.get_connection_status() if relay != null else MultiplayerPeer.CONNECTION_DISCONNECTED
 		if st == MultiplayerPeer.CONNECTION_CONNECTED:
 			_waiting = false
-			status.emit("Connected")
-		elif _wait_t > PEER_TIMEOUT or (_ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_CLOSED and failed_reason != ""):
+			status.emit("Connected through the relay" if relay.is_relayed(1) else "Connected")
+		elif _relay_asked == 0.0 and (_wait_t > RELAY_AFTER or _ice_failed()):
+			_ask_relay()
+		elif (_wait_t > PEER_TIMEOUT and _relay_asked == 0.0) or (_relay_asked > 0.0 and _wait_t - _relay_asked > RELAY_WAIT) or (_ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_CLOSED and failed_reason != ""):
 			_give_up(failed_reason if failed_reason != "" else
-				"Couldn't connect to the host directly. One of your networks blocks peer-to-peer links (the room server needs a TURN relay for this; docs/WEB_ONLINE.md).")
+				"Couldn't connect to the host, directly or through the relay. Check your internet connection and try again.")
 
 
 ## Joiner: the link to the host never came up. Closing the peer makes Net see connection_failed.
@@ -282,6 +316,8 @@ func _give_up(reason: String) -> void:
 		_conns[id].close()
 	if peer != null:
 		peer.close()
+	if relay != null:
+		relay.close()
 
 
 func _handle(m: Dictionary) -> void:
@@ -289,9 +325,13 @@ func _handle(m: Dictionary) -> void:
 		"peer":
 			if _is_host and peer != null and typeof(m.get("id")) in [TYPE_INT, TYPE_FLOAT]:
 				var id := int(m["id"])
-				if id >= 2 and not _conns.has(id) and _conns.size() < 16 and _add_conn(id):
+				if id >= 2 and not _conns.has(id) and _conns.size() < 16 and not force_relay() and _add_conn(id):
 					_conns[id].create_offer()
+		"relay", "relay_on", "relay_off":
+			_relay_msg(m)
 		"peer_left":
+			if _is_host and relay != null and typeof(m.get("id")) in [TYPE_INT, TYPE_FLOAT]:
+				relay.relay_down(int(m["id"]))
 			if _is_host and peer != null and typeof(m.get("id")) in [TYPE_INT, TYPE_FLOAT]:
 				var id := int(m["id"])
 				# a joiner that left before its WebRTC link came up; a connected one stays (Net sees it go)
@@ -316,3 +356,51 @@ func _handle(m: Dictionary) -> void:
 			if _waiting:
 				failed_reason = ERRORS.get(why, "The room server closed the connection.")
 			# the host's room closing (expired) doesn't end a session already playing over WebRTC
+
+
+# ---------------------------------------------------------------- relay fallback (ws_relay_peer.gd)
+
+## Joiner: give up on the direct link and ask the room server for the relay.
+func _ask_relay() -> void:
+	_relay_asked = maxf(_wait_t, 0.001)
+	status.emit("Connecting through the relay…")
+	_send({"t": "relay"})
+
+
+func _ice_failed() -> bool:
+	return _conns.has(1) and _conns[1].get_connection_state() == WebRTCPeerConnection.STATE_FAILED
+
+
+func _relay_msg(m: Dictionary) -> void:
+	var id := int(m.get("id", m.get("from", 0))) if typeof(m.get("id", m.get("from"))) in [TYPE_INT, TYPE_FLOAT] else 0
+	if relay == null or id < 1:
+		return
+	match m["t"]:
+		"relay":      # the other side asked: the host agrees unless that joiner's direct link is up
+			if _is_host and id >= 2:
+				if _conns.has(id) and _conns[id].get_connection_state() == WebRTCPeerConnection.STATE_CONNECTED:
+					return
+				if _conns.has(id):
+					_conns[id].close()
+					_conns.erase(id)
+				_send({"t": "relay", "to": id})
+			elif not _is_host and _waiting and _relay_asked == 0.0:
+				_ask_relay()
+		"relay_on":
+			if not _is_host:
+				for c in _conns.values():
+					c.close()
+				_conns.clear()
+				peer = null
+			relay.relay_up(id)
+		"relay_off":
+			var why := str(m.get("msg", "The relay is not available right now.")).left(200)
+			if not _is_host:
+				failed_reason = why
+				if _waiting:
+					_give_up(why)
+				else:
+					relay.close()     # Net sees the host go (server_disconnected)
+			else:
+				relay.relay_down(id)
+				status.emit(why)

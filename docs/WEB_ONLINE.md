@@ -30,8 +30,9 @@ so the browser build connects players with **WebRTC** data channels instead.
 
 ## The signalling server (`tools/signal/`)
 
-It only finds rooms and relays the WebRTC handshake (SDP offer / answer, ICE candidates)
-between the host and each joiner. No game traffic passes through it. Two runners, one protocol
+It finds rooms and relays the WebRTC handshake (SDP offer / answer, ICE candidates) between the
+host and each joiner. Game traffic only passes through it for a pair that couldn't connect
+directly and opted in to the **relay** (below). Two runners, one protocol
 (the room logic is shared: `protocol.mjs`):
 
 | File | What |
@@ -65,8 +66,124 @@ Joiner ids grow (2, 3, 4, 5, ...) and are never reused within a room. Joiners ke
 open during the session (seat count); the host keeps it open so friends can join between loops.
 A host whose room expires keeps playing; only new joins stop.
 
+Relay messages (see "The relay"): `{"t":"relay"}` (joiner) / `{"t":"relay","to":id}` (host)
+opt in; the server forwards `{"t":"relay","from":id}` to the other side, and once both asked
+sends `{"t":"relay_on","id":<other end>}` to both, or `{"t":"relay_off","id":..,"code":..,"msg":..}`
+(`relay_busy`: the daily free budget is spent; `relay_budget`: the room's hourly bytes;
+`relay_id`: peer id over 255). `{"t":"drop","to":id}` (host only) closes a joiner's socket
+(`kicked` 4010): Net's kicks reach relayed joiners too.
+
 Privacy: no IP addresses or message contents are logged. The Node runner keeps per-IP counters
 in memory for a minute; the Worker uses Cloudflare's rate-limiting binding (nothing stored).
+
+## The relay (no TURN, no card)
+
+The user's ISP uses CGNAT with endpoint-dependent mapping (STUN servers saw 2 different public
+ports from 3 servers): two such players can't punch a direct WebRTC path, and Cloudflare
+Realtime TURN needs a card on the account. So the room server itself relays game data for the
+pairs that need it, through the WebSocket every player already has open. No new service.
+
+```
+ host (peer 1) ─WebRTC─ joiner 2          (direct where it works)
+      │ binary frames over the signalling socket
+      └──── room server (one Durable Object per room) ──── joiner 3 (relayed)
+```
+
+**Fallback order** (`scripts/webrtc_transport.gd`): the joiner tries WebRTC; if the link isn't up
+after 8 s (or ICE reports failed) it sends `relay`, the status line says "Connecting through the
+relay…", the host agrees (unless that joiner's direct link is up) and both get `relay_on`. The
+relay must be up 12 s later, or the join fails with a clear message. It is per joiner: a crew can
+mix direct and relayed players (tested: 3 direct + 1 relayed). The lobby shows a small "Relay"
+badge on a relayed seat (the host sees it per joiner, a joiner on the host's row) and the
+briefing card's eyebrow adds "RELAY".
+
+**`scripts/ws_relay_peer.gd`** is the `MultiplayerPeerExtension` Net gets for every room-code
+session. It wraps the `WebRTCMultiplayerPeer` (or nothing, relay-only) and adds relayed links
+per peer with the same ids (host 1, joiners 2+), so Net sees one star and none of its checks
+change: version handshake, flood limits, seat-from-sender, input windows, staller kicks and
+desync checks apply to relayed packets exactly as to direct ones. The WebSocket is ordered and
+reliable, so every packet arrives in order; unreliable sends (pings) are dropped instead of
+queued when more than 256 KB are waiting on the socket.
+
+**Frames** (binary WebSocket messages; JSON stays text): `[type][peer][...]`
+
+| type | layout | use |
+|---|---|---|
+| 1 | `[1][peer][ch][payload]` | one packet |
+| 2 | `[2][peer]` + (`[ch][len lo][len hi][payload]`)* | a batch |
+| 3 | `[3][peer][ch][last 0/1][chunk]` | part of a packet over one frame (snapshots) |
+
+`ch` = channel << 2 | transfer mode. The sender writes the destination (host: a joiner id, or 0
+= every relayed joiner; joiner: 1); the server checks it and writes the source id instead.
+Joiners can only reach the host, the host only joiners that are relayed (both opted in).
+
+**Batching (the message budget):** packets are queued per destination and sent at most once per
+50 ms (a lone packet goes at once). Net sends each tick's bundle to every member with the same
+bytes, so when all relayed joiners' batches match the host sends ONE frame to 0 and the server
+fans it out (outgoing messages are free). Net's input delay is picked from ping measured through
+the relay, so it covers the wait: with a relayed seat the cap is `Net.MAX_DELAY_RELAY` = 16
+ticks (267 ms) instead of 10 (local relay runs picked 9-10).
+
+**Server limits** (`protocol.mjs` LIMITS), separate from the signalling ones:
+
+| Limit | Value |
+|---|---|
+| frame payload | 2 KB (`too_big` + close) |
+| relay token bucket per socket | 240 frames burst, 100/s (`rate` + close); the game sends ~20/s |
+| relay bytes per room per hour | 64 MB (`relay_off relay_budget`; a 4-player session uses ~30 MB/h) |
+| frames before both opted in, to a non-relayed peer, joiner to joiner | dropped |
+| daily free budget (account-wide) | 1.5 M relayed frames and 80,000 relay-seconds (below) |
+
+State is hibernation-safe: everything (opt-ins, relayed ids, buckets, byte counters) lives in
+the sockets' attachments, so the Durable Object rebuilds the room after a wake-up (the mock-DO
+tests wake a fresh `Room` between messages). A relayed room is busy and simply doesn't
+hibernate; idle rooms still do.
+
+### Free-tier maths (Cloudflare Workers Free, no card)
+
+With no card on the account nothing can be billed: past a daily limit, requests just fail until
+00:00 UTC. The relay stops well before that so rooms and signalling keep working:
+
+- Durable Object requests: 100,000 / day; **incoming** WebSocket messages count 20:1
+  (2,000,000 messages / day), outgoing are free. The relay may use 1.5 M (75 %).
+- Durable Object duration: 13,000 GB-s / day = 104,000 object-seconds at 128 MB. A relayed
+  room never hibernates; the relay may use 80,000 s.
+- The `Quota` Durable Object (`worker.js`, one for the account) keeps the day's count: rooms ask
+  it before a relay starts (`relay_off relay_busy`: "Relay is busy today, try again later or play
+  on the same network") and report every 1000 frames (one request each); running relays are
+  ended at +20 %. Any error asking it counts as "busy" (fails closed). Overrides:
+  `RELAY_DAY_FRAMES`, `RELAY_DAY_SECONDS` vars.
+
+Measured (local server `--stats`, desktop headless, while playing):
+
+| Crew | relayed | frames in / s (room) | per player / s | relay hours / day (1.5 M frames) |
+|---|---|---|---|---|
+| 2 | both (desktop + browser) | 28-34 | 14-17 | ~12-15 h |
+| 2 | both (two browsers) | 18 | 9 | ~23 h |
+| 4 | all four | 70 | 17.6 | ~5.9 h |
+| 4 | one joiner of four | 34 | 17 | ~12 h |
+
+So the free plan carries roughly **6 hours a day of fully relayed 4-player play** (12+ hours for
+2 players, or a 4-crew with one relayed player), shared by everyone using the server; the
+duration budget (80,000 s = 22 room-hours) is not the limit. Direct WebRTC sessions cost nothing
+after the handshake. Raising `FLUSH_MS` in `ws_relay_peer.gd` to 100 ms would roughly double the
+hours at the cost of more input delay.
+
+### Adding a real TURN later (no code change)
+
+TURN keeps relayed players on WebRTC (lower latency, no Cloudflare message budget). Any provider
+with a free tier works through the existing server secrets; the relay stays as the fallback
+for when TURN fails too:
+
+- **Metered (metered.ca) / ExpressTURN / your own coturn** with the TURN REST shared secret:
+  ```
+  npx wrangler secret put TURN_URLS      # e.g. turn:relay.example.com:3478,turns:relay.example.com:5349
+  npx wrangler secret put TURN_SECRET
+  npx wrangler deploy
+  ```
+  (Providers that only give a fixed username / password instead of a shared secret need a
+  three-line change in `iceServers()`; the game side is unchanged either way.)
+- Cloudflare Realtime TURN: `CF_TURN_KEY_ID` + `CF_TURN_API_TOKEN` (needs a card on the account).
 
 ## ICE: STUN and TURN
 
@@ -83,8 +200,8 @@ Your own ISP uses **CGNAT** (carrier-grade NAT, the same thing the Direct IP con
 reports), and CGNAT is usually a symmetric NAT: a CGNAT player can reach most home routers, but
 two CGNAT players (or one behind a strict corporate / university firewall) often can't connect
 at all without a relay. TURN is that relay: it costs bandwidth (a 4-player lockstep session is
-small: about 4-10 KB/s per player), so it is opt-in on the server. Without TURN, a failed join
-says "One of your networks blocks peer-to-peer links" after 25 s.
+small: about 4-10 KB/s per player), so it is opt-in on the server. Without TURN, a joiner whose
+direct link fails moves to the room server's relay (above) after 8 s.
 
 ## Deploy (you, with your own free Cloudflare account; nothing was deployed by the build)
 
@@ -96,7 +213,9 @@ says "One of your networks blocks peer-to-peer links" after 25 s.
    npx wrangler login
    npx wrangler deploy
    ```
-   It prints the URL, e.g. `https://echoloop-signal.<your-subdomain>.workers.dev`.
+   It prints the URL, e.g. `https://echoloop-signal.<your-subdomain>.workers.dev`. Run it again
+   after updating `tools/signal/` (the relay added the `Quota` object: migration `v2`, still
+   free-plan SQLite Durable Objects; nothing else to set up).
 3. Optional TURN (recommended, see above), as secrets, never in `wrangler.toml`:
    ```
    npx wrangler secret put CF_TURN_KEY_ID
@@ -125,7 +244,11 @@ step fails if any file is over 95 MB or if the pck mentions `eos_credentials`.
 ## Tests
 
 ```
-node tools/signal/test_signal.mjs                         # protocol: both runners (30 checks)
+node tools/signal/test_signal.mjs                         # protocol + relay: both runners (57 checks)
+node tools/web/xplay_net_test.mjs desk-desk crew=4 --relay   # 4 desktop processes through the relay (no browser, no webrtc-native needed)
+node tools/web/xplay_net_test.mjs desk-desk crew=4 --relay-last   # mixed: 3 direct + 1 relayed
+node tools/web/xplay_net_test.mjs desk-web crew=2 --relay http://127.0.0.1:8071/   # desktop <-> browser relayed
+node tools/web/net_web_test.mjs crew=4 --relay http://127.0.0.1:8071/   # 4 browsers relayed
 python tools/web/serve.py build/web_demo 8071             # the exported demo (other shell)
 node tools/web/net_web_test.mjs crew=4 http://127.0.0.1:8071/   # 4 browsers over WebRTC
 godot --headless --path . -s res://tests/xplay_hash.gd -- --no-save
@@ -214,7 +337,10 @@ pinned Casing jobs only). Whether to gate that is a product decision.
 
 ## Limitations
 
-- Two players both behind CGNAT / symmetric NAT need TURN on the server.
+- Two players both behind CGNAT / symmetric NAT go through the relay: higher input delay
+  (batching + the trip to Cloudflare), and a shared daily budget (~6 h of 4-player play).
+- A relayed player's link ends with the room (6 h) or if the host's signalling socket drops;
+  direct players keep playing.
 - WebRTC notices a vanished peer more slowly than ENet (ICE consent, ~10-30 s); the host's
   staller kick (30 s) covers a frozen seat either way.
 - A browser tab in the background is throttled by the browser; the lockstep waits for it.
