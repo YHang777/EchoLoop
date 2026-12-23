@@ -16,6 +16,20 @@ var game
 var _stage_at := {}      # watcher key -> [stage, when it changed]
 var _beat_id := ""
 var _beat_at := -10.0
+# dealt jobs: a tip card the first time a laser, a camera or a keypad comes into sight (once
+# per save: Progression.coach_seen "sight_<kind>", written with the next save, never with --no-save)
+const SIGHT_TIPS := {
+	"laser": "A laser beam. Touch it and the alarm goes: look for its switch, a plate or a breaker.",
+	"camera": "A camera. Stay out of its cone while it sweeps, or blind it with a tape loop or its switch.",
+	"keypad": "A keypad. Its code is split: half on a screen, half on a sticky note. Find both.",
+}
+const SIGHT_S := 7.0          # how long the tip stays up
+const SIGHT_TILES := 7.0      # how near it must be
+var _sight_kind := ""
+var _sight_at := -100.0
+var _sight_cell := Vector2i(-1, -1)
+var _sight_next := 0.0
+var _sight_level := 0
 
 
 func _ready() -> void:
@@ -34,6 +48,20 @@ func _process(_d: float) -> void:
 			queue_redraw()
 	else:
 		visible = false
+
+
+## True when nothing that blocks sight (a wall, a shut door, a crate) lies on the straight
+## line from a to b (world px; the cells at both ends don't count). Read-only.
+static func sight_clear(lv: Level, a: Vector2, b: Vector2) -> bool:
+	var ca := Vector2i(floori(a.x / Level.TILE), floori(a.y / Level.TILE))
+	var cb := Vector2i(floori(b.x / Level.TILE), floori(b.y / Level.TILE))
+	var n := ceili(a.distance_to(b) / (Level.TILE * 0.25))
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		var c := Vector2i(floori(p.x / Level.TILE), floori(p.y / Level.TILE))
+		if c != ca and c != cb and lv.blocks_sight(c):
+			return false
+	return true
 
 
 func _view():
@@ -116,6 +144,12 @@ func _draw() -> void:
 			_here(v, cell, now)
 	else:
 		_beat_id = ""
+		if game.state_name() == "PLAYING" and v != null and v.get("cam") != null:
+			_sight_check(v, now)
+		if _sight_kind != "" and now - _sight_at < SIGHT_S:
+			lines.append(["TIP", String(SIGHT_TIPS[_sight_kind]), _sight_at, _sight_at + SIGHT_S])
+			if game.state_name() == "PLAYING" and v != null and now - _sight_at < SIGHT_S - 0.4:
+				_here(v, _sight_cell, now)
 	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
 	var y := 152.0     # (under the top bar and the objective plate)
 	var maxw := minf(680.0, size.x - 240.0)
@@ -123,6 +157,8 @@ func _draw() -> void:
 		var txt: String = ln[1]
 		var age: float = now - float(ln[2])
 		var a := Ui.ease_out(age / 0.25)
+		if ln.size() > 3:      # a timed tip fades out at its end
+			a *= clampf((float(ln[3]) - now) / 0.4, 0.0, 1.0)
 		var one := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		var tw := minf(one, maxw)
 		var two := one > maxw            # a long tip wraps onto a second line (never clipped)
@@ -136,6 +172,52 @@ func _draw() -> void:
 		draw_multiline_string(font, Vector2(tag.end.x + 12.0, r2.position.y + 24.5), txt, HORIZONTAL_ALIGNMENT_LEFT, tw + 2.0, 15, 2,
 			Color(1, 1, 1, 0.96 * a))
 		y += h + 8.0
+
+
+## Dealt jobs: the first laser, camera or keypad that comes into clear sight (near, on
+## screen, nothing between) raises its tip card, once per save. Checked 4 times a second.
+func _sight_check(v, now: float) -> void:
+	var lv: Level = game.level
+	if lv.get_instance_id() != _sight_level:
+		_sight_level = lv.get_instance_id()
+		_sight_kind = ""
+	if now < _sight_next or (_sight_kind != "" and now - _sight_at < SIGHT_S):
+		return
+	_sight_next = now + 0.25
+	var prog = game.prog
+	var me: Actor = v.actor
+	if prog == null or me == null or me.cuffed or not LevelGen.is_dealt(game.level_index):
+		return
+	var inner: Rect2 = v.rect.grow(-80.0)
+	for kind in ["laser", "camera", "keypad"]:
+		if prog.coach_seen.has("sight_" + kind):
+			continue
+		var spots: Array = []     # [world px, cell, height]
+		match kind:
+			"laser":
+				for l in lv.lasers:
+					if l.get("active", true):
+						spots.append([Level.center(l["cell"]), l["cell"], 0.6])
+			"camera":
+				for c in lv.cams:
+					var cp: Vector2 = c["pos"]
+					spots.append([cp, Vector2i(floori(cp.x / Level.TILE), floori(cp.y / Level.TILE)), 1.8])
+			"keypad":
+				for k in lv.keypads:
+					if not k.get("solved", false):
+						spots.append([Level.center(k["cell"]), k["cell"], 1.2])
+		for sp in spots:
+			var wp: Vector2 = sp[0]
+			if wp.distance_to(me.position) > SIGHT_TILES * Level.TILE:
+				continue
+			var sc: Vector3 = v.to_screen(Heist3D.p3(wp, sp[2]))
+			if sc.z < 0.0 or not inner.has_point(Vector2(sc.x, sc.y)) or not sight_clear(lv, me.position, wp):
+				continue
+			prog.coach_seen["sight_" + kind] = true
+			_sight_kind = kind
+			_sight_at = now
+			_sight_cell = sp[1]
+			return
 
 
 ## A speech bubble over a watcher: "?" (amber, fills with suspicion) or "!" (red, shakes).

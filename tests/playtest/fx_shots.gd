@@ -186,6 +186,106 @@ func _fx() -> void:
 	prog.hideout.sel[0] = 1
 	await _snap_fx("37_hideout_hop", 0.07)
 	prog.hideout.close()
+	await _round2()
+
+
+## Round 2 moments: the settings toggles and sliders, Play online, the demo's end screen,
+## the TIME LEFT plate's last seconds, a crewmate freed from cuffs, a dealt job's first camera.
+func _round2() -> void:
+	var gs := GameSettings.inst()
+	gs.open_menu(Callable(), 3)
+	await _wait(20)
+	gs.ui.sel[3] = 1
+	await _snap_fx("38_settings_move", 0.07)
+	gs.ui.close()
+	gs.open_menu(Callable(), 1)
+	await _wait(20)
+	await _snap_fx("39_settings_sliders", 0.6)
+	gs.ui._change("vol_music", -1)        # a slider step: the knob pops (never saved: --no-save)
+	gs.ui._change("dyn_music", 1)         # a toggle flip: the switch squishes, the knob stretches
+	await _snap_fx("39b_settings_flip_0.06", 0.04)
+	await _snap_fx("39c_settings_flip_0.15", 0.08)
+	gs.ui._change("vol_music", 1)
+	gs.ui._change("dyn_music", 1)
+	await _wait(10)
+	gs.ui.close()
+	game.online_ui.open(Callable())
+	await _snap_fx("40_online", 0.8)
+	game.online_ui.sel = 1
+	await _snap_fx("41_online_move", 0.07)
+	game.online_ui.close()
+	var de = load("res://scripts/demo_end.gd").new()
+	de.game = game
+	game.add_child(de)
+	await _wait(3)
+	de.open()
+	await _snap_fx("42_demo_end", 1.0)
+	de._hover = "keep"
+	await _snap_fx("43_demo_end_hover", 0.07)
+	de.close()
+	de.queue_free()
+	# ---- a duo on H4: the last seconds of a loop, then a crewmate cuffed and freed
+	game.set_players(2)
+	game.load_level(H4)
+	await _curtain()
+	game.prog.payout_ui.visible = false     # (the walk-away receipt of the attempt before)
+	game.start_turn()
+	game.freeze_ticks = 0
+	await _wait(10)
+	game.tick = game.loop_ticks - 60 * 15
+	await _snap_fx("44_time_15s", 0.3)
+	game.tick = game.loop_ticks - 60 * 9
+	await _snap_fx("45_time_9s", 0.05)
+	game.tick = game.loop_ticks - 60 * 4 - 50
+	await _snap_fx("46_time_4s", 0.02)
+	game.tick = 600
+	var b: Actor = game.lives[1]
+	b.cuffed = true
+	await _snap_fx("47_cuffed", 0.5)
+	b.cuffed = false
+	await _snap_fx("48_freed_0.15", 0.12)
+	await _snap_fx("49_freed_0.6", 0.45)
+	await _snap_fx("50_freed_1.4", 0.8)
+	# ---- a dealt Pro job: the first camera in sight gets a tip card (once per save)
+	game.set_players(1)
+	game.load_level(LevelGen.JOB0 + 1)
+	await _curtain()
+	game.prog.payout_ui.visible = false
+	game.start_turn()
+	game.freeze_ticks = 0
+	await _wait(10)
+	var lv: Level = game.level
+	var me: Actor = game.lives[0]
+	if not lv.cams.is_empty():
+		var cp: Vector2 = lv.cams[0]["pos"]
+		var cc := Vector2i(floori(cp.x / Level.TILE), floori(cp.y / Level.TILE))
+		var best := Vector2i(-1, -1)
+		for rad in [4, 3, 5, 2, 6]:
+			for dy in range(-rad, rad + 1):
+				for dx in range(-rad, rad + 1):
+					var c := cc + Vector2i(dx, dy)
+					if best.x < 0 and maxi(absi(dx), absi(dy)) == rad and not lv._wallish(c) \
+							and DesignHud.sight_clear(lv, Level.center(c), cp):
+						best = c
+		if best.x >= 0:
+			me.position = Level.center(best)
+			me.prev_position = me.position
+			var v = game.local_view()
+			var w3 := Heist3D.p3(cp, 1.6)
+			var by := 0.0
+			var bd := INF
+			for i in 24:
+				v.yaw = TAU * i / 24.0
+				await process_frame
+				var s: Vector3 = v.to_screen(w3)
+				var d := Vector2(s.x, s.y).distance_to(v.rect.get_center()) if s.z > 0.0 else INF
+				if d < bd:
+					bd = d
+					by = v.yaw
+			v.yaw = by
+			v.pitch = -0.05
+	await _snap_fx("51_tip_camera_0.3", 0.3)
+	await _snap_fx("52_tip_camera", 1.5)
 
 
 func _shots() -> void:
