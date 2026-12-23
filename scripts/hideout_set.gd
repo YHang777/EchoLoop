@@ -8,8 +8,8 @@ extends Node3D
 ## surfaces, so a few draw calls); what the crew owns (gadgets, looks, the Crew Fund,
 ## trophies, perks, contracts) is rebuilt by refresh() into one more.
 
-const ST := HideoutStations
-const R := HideoutStations.ROOM
+const ST := preload("res://scripts/hideout_stations.gd")
+const R := ST.ROOM
 const WARM := Color(1.0, 0.76, 0.48)
 const WALNUT := Color(0.34, 0.21, 0.12)
 const OAK := Color(0.6, 0.43, 0.27)
@@ -31,11 +31,11 @@ var _record: Node3D         # the spinning record
 var _t := 0.0
 var _font: Font
 var _font_b: Font
-var hint_target := Vector3(6.2, 2.5, 0.2)   # the first-visit arrow points here (contracts board)
+var hint_target := Vector3(6.2, 2.72, 0.25)   # the first-visit arrow points here (contracts board)
 var _hint: Node3D
 
 
-static func scan_mat(id: String, tint: Color, per_m := 0.5, rough := -1.0) -> StandardMaterial3D:
+static func scan_mat(id: String, tint: Color, per_m := 0.5, rough := -1.0) -> BaseMaterial3D:
 	var t := Look.tex_set(id)
 	var m := ORMMaterial3D.new()
 	m.albedo_color = tint
@@ -121,7 +121,7 @@ func _environment() -> void:
 	env.background_color = Color(0.02, 0.025, 0.05)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.58, 0.5, 0.46)
-	env.ambient_light_energy = 0.32
+	env.ambient_light_energy = 0.7
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.05
 	env.glow_enabled = true
@@ -194,11 +194,13 @@ func _lights() -> void:
 		var o := OmniLight3D.new()
 		o.position = p
 		o.light_color = Color(1.0, 0.8, 0.6)
-		o.light_energy = 0.55
-		o.omni_range = 6.5
+		o.light_energy = 1.1
+		o.omni_range = 7.0
 		o.omni_attenuation = 1.2
 		o.light_volumetric_fog_energy = 0.0
 		add_child(o)
+	_omni(Vector3(1.2, 2.5, 4.6), Color(1.0, 0.78, 0.55), 1.0, 5.0)
+	_omni(Vector3(13.5, 2.6, 6.8), Color(1.0, 0.78, 0.55), 0.9, 5.0)
 	# lounge: floor lamp + the string lights' glow
 	_omni(Vector3(0.75, 1.55, 10.55), WARM, 1.6, 4.5, true)
 	_omni(Vector3(2.6, 2.4, 9.0), Color(1.0, 0.7, 0.45), 0.8, 4.0)
@@ -227,7 +229,7 @@ func _omni(p: Vector3, c: Color, e: float, r: float, shadow := false) -> OmniLig
 ## Off none, Low the moon, Medium / High the moon + both pendants, Ultra the floor lamp too.
 func apply_quality(shadows: int) -> void:
 	for i in shadowed.size():
-		var need := 99 if i >= 4 else ([1, 2, 2, 4][i])
+		var need: int = 99 if i >= 4 else ([1, 2, 2, 4][i])
 		(shadowed[i] as Light3D).shadow_enabled = shadows >= need
 	if not Gfx.is_compatibility():
 		var gs := GameSettings.inst()
@@ -436,14 +438,17 @@ func _dressing(m: PropMesh, d: PropMesh) -> void:
 	# --- paper rolls (north wall, by the window)
 	m.col = PAPER
 	for k in 3:
-		var p := Vector3(11.25, 0.18 + (0.3 if k == 2 else 0.0), 0.15 + (0.36 * k if k < 2 else 0.18))
-		m.cyl("matte", 0.17, 0.66, p, 20, Vector3(PI / 2.0, 0, 0))
+		var p := Vector3(11.25, 0.17 + (0.3 if k == 2 else 0.0), 0.2 + (0.34 * k if k < 2 else 0.17))
+		m.cyl("matte", 0.17, 0.64, p, 20, Vector3(0, 0, PI / 2.0))
 		m.col = Color(0.55, 0.45, 0.32)
-		m.cyl("matte", 0.05, 0.67, p, 10, Vector3(PI / 2.0, 0, 0))
+		m.cyl("matte", 0.05, 0.65, p, 10, Vector3(0, 0, PI / 2.0))
 		m.col = PAPER
 	# --- the neon "THE PRINT SHOP" backing board over the boards
 	m.col = Color(0.08, 0.07, 0.07)
 	m.box("paint", Vector3(3.9, 0.5, 0.05), Vector3(8.0, 2.8, 0.03), 0.01)
+	m.col = Color.WHITE
+	m.pipe("glow:ff6a8a:5.0", [Vector3(6.15, 2.6, 0.07), Vector3(9.85, 2.6, 0.07), Vector3(9.85, 3.0, 0.07), Vector3(6.15, 3.0, 0.07),
+		Vector3(6.15, 2.6, 0.07)], 0.012, 6)
 	# --- lounge (SW): rug, sofa, coffee table, record sideboard, floor lamp, plants, string lights
 	d.col = Color(0.42, 0.13, 0.12)
 	d.box("fabric", Vector3(3.2, 0.02, 2.3), Vector3(2.6, 0.01, 9.0))
@@ -582,7 +587,7 @@ func _string_lights(d: PropMesh, a: Vector3, b: Vector3, n: int) -> void:
 		d.tube("matte", pts[k], pts[k + 1], 0.004, 4)
 	d.col = Color.WHITE
 	for k in range(1, n):
-		d.sphere("glow:ffc27a:6.0", 0.026, pts[k] - Vector3(0, 0.04, 0), 8, 5)
+		d.sphere("glow:ffc27a:3.5", 0.026, pts[k] - Vector3(0, 0.04, 0), 8, 5)
 
 
 func _poster(m: PropMesh, d: PropMesh, p: Vector3, yaw: float, sz: Vector2, c: Color, v: int) -> void:
@@ -655,6 +660,8 @@ func _station_meshes(m: PropMesh, d: PropMesh) -> void:
 	m.col = Color.WHITE
 	m.box("glow:5ab0ff:1.6", Vector3(0.34, 0.002, 0.23), Vector3(0.75, 0.775, 0.25), 0.0, Vector3(0, -0.25, 0))
 	_mug(m, Vector3(1.05, 0.755, -0.3), Color(0.8, 0.25, 0.2))
+	m.col = Color(0.08, 0.075, 0.07)
+	m.box("gloss", Vector3(0.95, 0.2, 0.025), Vector3(0, 0.86, 0.68), 0.006)
 	m.col = Color(0.9, 0.15, 0.12)
 	for k in 4:
 		m.sphere("gloss", 0.016, Vector3(-0.6 + k * 0.33, 0.77, -0.2 + sin(k * 2.0) * 0.2), 8, 5)
@@ -840,15 +847,16 @@ func _station_nodes() -> void:
 		var look: Vector3 = st["look"]
 		var use: Vector2 = st["use"]
 		var to := Vector2(look.x, look.z) - use
-		var yaw := atan2(-to.x, -to.y) + PI       # the label faces the use point
+		var yaw := atan2(-to.x, -to.y)       # the label (+Z) faces the use point
 		var lp := _label_pos(id, look)
 		var lab := _label(st["name"], lp, yaw, 56, Color(1, 0.95, 0.85))
 		lab.outline_size = 10
 		lab.outline_modulate = Color(0, 0, 0, 0.55)
-		var sub := _label("", lp - Vector3(0, 0.13, 0), yaw, 30, Color(1, 1, 1, 0.75), _font_b)
+		var sub := _label("", lp - Vector3(0, 0.16, 0), yaw, 30, Color(1, 1, 1, 0.75), _font_b)
 		sub.outline_size = 6
 		sub.outline_modulate = Color(0, 0, 0, 0.55)
 		var light := OmniLight3D.new()
+		light.shadow_enabled = false
 		light.position = _light_pos(id, look)
 		light.light_color = _station_col(id)
 		light.omni_range = 2.6
@@ -877,7 +885,7 @@ func _station_nodes() -> void:
 		lock.rotation.y = yaw
 		add_child(lock)
 		stations[id] = {"light": light, "base": _station_energy(id), "label": lab, "sub": sub, "lock": lock, "ring": ring,
-			"ring_mat": rm, "lit": true, "focus": 0.0}
+			"ring_mat": rm, "lit": true, "focus": -1.0}
 	# the lab's echo, floating in its tank
 	_holo = Cute.thief(Gfx.GHOST_TINT, true)
 	_holo["seed"] = 0.7
@@ -904,8 +912,8 @@ func _station_nodes() -> void:
 
 func _label_pos(id: String, look: Vector3) -> Vector3:
 	match id:
-		"contracts", "jobs": return Vector3(look.x, 2.32, 0.08)
-		"intel": return Vector3(8.0, 1.55, 5.55)
+		"contracts", "jobs": return Vector3(look.x, 2.3, 0.08)
+		"intel": return Vector3(8.0, 0.88, 5.5)
 		"armory": return Vector3(0.08, 2.48, 3.0)
 		"workshop": return Vector3(0.08, 2.2, 6.3)
 		"lab": return Vector3(13.6, 2.4, 2.55)
@@ -994,12 +1002,13 @@ func set_locks(prog) -> void:
 ## k: 0 .. 1 how focused each station is (you are standing at it).
 func set_focus(id: String, k: float) -> void:
 	var s: Dictionary = stations.get(id, {})
-	if s.is_empty():
-		return
+	if s.is_empty() or (absf(float(s["focus"]) - k) < 0.0005 and s.get("lit_seen", null) == s["lit"]):
+		return     # unchanged: no light / Label3D updates (a Label3D rebuilds its mesh on every change)
+	s["lit_seen"] = s["lit"]
 	s["focus"] = k
 	var lit: bool = s["lit"]
 	(s["light"] as OmniLight3D).light_energy = float(s["base"]) * ((1.0 if lit else 0.12) + k * 0.9)
-	(s["ring_mat"] as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if lit else Color(0.6, 0.6, 0.65), 0.18 + k * 0.62)
+	(s["ring_mat"] as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if lit else Color(0.6, 0.6, 0.65), 0.07 + k * 0.7)
 	var lab: Label3D = s["label"]
 	if lit:
 		lab.modulate = Color(1, 0.95, 0.85).lerp(Color(1.6, 1.15, 0.5), k)
@@ -1117,7 +1126,7 @@ func _rack(m: PropMesh, prog) -> void:
 			var mi := GadgetModels.node(id)
 			if mi == null or mi.mesh == null:
 				continue
-			mi.scale = Vector3.ONE * 1.25
+			mi.scale = Vector3.ONE * 1.7
 			mi.position = Vector3(0.11 + k * 0.03, y - 0.04 + k * 0.012, z + (k - (n - 1) / 2.0) * 0.06)
 			mi.rotation = Vector3(0, PI / 2.0 + 0.3, 0)
 			add_child(mi)

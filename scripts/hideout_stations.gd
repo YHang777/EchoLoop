@@ -12,7 +12,7 @@ const HideoutUi := preload("res://scripts/hideout_ui.gd")
 const EXIT := -2                  # the street door: starts the selected contract
 const ROOM := Vector3(16.0, 3.6, 11.0)
 const USE_RANGE := 1.3            # m from a station's use point
-const SPAWN := Vector2(8.0, 9.7)  # just inside the street door, facing the boards
+const SPAWN := Vector2(8.0, 8.4)  # just inside the street door, facing the boards
 
 const LIST := [
 	{"id": "contracts", "tab": HideoutUi.T_CONTRACTS, "name": "CONTRACTS", "verb": "Browse contracts",
