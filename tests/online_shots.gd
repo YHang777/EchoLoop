@@ -49,6 +49,19 @@ func _shots() -> void:
 	await _snap("host_cgnat")
 	o.upnp_state = "checking"
 	await _snap("host_checking")
+	o.upnp_state = "ready"
+	o.public_ip = "203.0.113.7"
+	o.net_state = "done"
+	o.net_verdict = NetCheck.verdict({"mapped": true, "method": "natpmp", "router_ext": "203.0.113.7", "stun_ip": "203.0.113.7"})
+	await _snap("host_verdict_join")
+	o.net_verdict = NetCheck.verdict({"mapped": true, "method": "pcp", "stun_ip": "203.0.113.7"})
+	await _snap("host_verdict_probably")
+	o.upnp_state = "manual"
+	o.public_ip = ""
+	o.net_verdict = NetCheck.verdict({"mapped": false, "stun_ip": "203.0.113.7"})
+	await _snap("host_verdict_blocked")
+	o.net_state = "idle"
+	o.net_verdict = {}
 	o._open_help(0)
 	await _snap("help_lan")
 	for i in [1, 2, 3, 4]:
