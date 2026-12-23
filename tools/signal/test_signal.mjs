@@ -182,12 +182,12 @@ try {
 	send(b, new Uint8Array(2100).fill(1));
 	check((await next(b))?.code === 'too_big' && (await closedWith(b)) === 4004, 'relay: frame over 2 KB: too_big + closed');
 	await next(h);
-	// relay token bucket (separate from signalling): 240 burst, 60/s
+	// relay token bucket (separate from signalling): 240 burst, 100/s
 	const c = await client(`/join/${code}?v=1&g=2`, RBASE); await next(c); await next(h);
 	send(c, { t: 'relay' }); await next(h); send(h, { t: 'relay', to: 4 }); await next(h); await next(c);
-	for (let i = 0; i < 300; i++) send(c, frame(1, 1, 2, 1));
+	for (let i = 0; i < 400; i++) send(c, frame(1, 1, 2, 1));
 	let rated = null;
-	for (let i = 0; i < 320 && !rated; i++) { const m = await next(c, 1000); if (!m || m.t === 'error') rated = m || { code: 'none' }; }
+	for (let i = 0; i < 420 && !rated; i++) { const m = await next(c, 1000); if (!m || m.t === 'error') rated = m || { code: 'none' }; }
 	check(rated?.code === 'rate' && (await closedWith(c)) === 4005, 'relay: frame flood: rate + closed (relay bucket)');
 	while (await next(h, 300)) {}
 	// host kicks: drop closes the joiner

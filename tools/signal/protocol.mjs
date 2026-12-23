@@ -24,7 +24,7 @@ export const LIMITS = {
 	// relay (binary game frames, only after both sides opted in)
 	relayMax: 2048,                     // bytes of payload per frame (the game batches and splits)
 	relayBurst: 240,                    // frames per socket: bucket size... (a 50 KB snapshot = 25)
-	relayPerSec: 60,                    // ...and refill (the game sends ~20/s: one batch per 50 ms)
+	relayPerSec: 100,                   // ...and refill (the game sends ~20/s: one batch per 50 ms)
 	relayRoomBytesPerHour: 64 * 1024 * 1024,   // per room (a 4-player session: ~15-30 MB/h)
 	relayMaxId: 255,                    // peer ids fit in the frame's one byte
 	quotaEvery: 1000,                   // report relayed frames to the daily budget every N frames

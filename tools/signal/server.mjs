@@ -35,7 +35,7 @@ setInterval(() => {
 
 function makeRoom() {
 	const socks = new Map();
-	const st = { host: 0, joiners: 0, bytes: 0, out: 0, t0: 0, t1: 0, seats: 1 };
+	const st = { host: 0, joiners: 0, bytes: 0, out: 0, t0: 0, t1: 0, seats: 1, per: new Map() };
 	const io = {
 		list: () => [...socks].map(([ws, meta]) => ({ ws, meta })),
 		setMeta: (ws, meta) => { if (meta) socks.set(ws, meta); else socks.delete(ws); },
@@ -57,6 +57,8 @@ function countFrame(room, ws, len) {
 	st.t1 = now;
 	if (m.role === 'host') st.host++; else st.joiners++;
 	st.bytes += len;
+	const sec = Math.floor(now / 1000);
+	st.per.set(sec, (st.per.get(sec) || 0) + 1);
 	st.seats = Math.max(st.seats, 1 + room.core.peers().filter((p) => p.meta.ra).length);
 }
 function printStats(room) {
@@ -66,6 +68,13 @@ function printStats(room) {
 	console.log(`RELAY STATS seats=${st.seats} secs=${secs.toFixed(1)} frames_in=${n} (host ${st.host}, joiners ${st.joiners}) ` +
 		`in/s=${(n / secs).toFixed(1)} per_player/s=${(n / secs / st.seats).toFixed(1)} out=${st.out} KB_in=${(st.bytes / 1024).toFixed(0)} ` +
 		`KB/s=${(st.bytes / 1024 / secs).toFixed(2)}`);
+	// while playing (seconds with real lockstep traffic, not the lobby's pings)
+	const busy = [...st.per.values()].filter((n) => n >= st.seats * 5);
+	if (busy.length) {
+		const f = busy.reduce((a, b) => a + b, 0) / busy.length;
+		console.log(`RELAY STATS playing: ${busy.length} s, in/s=${f.toFixed(1)} per_player/s=${(f / st.seats).toFixed(1)} ` +
+			`-> free-tier relay hours/day for such rooms: ${(FREE_DAY.frames / f / 3600).toFixed(1)}`);
+	}
 }
 
 // ---------------------------------------------------------------- minimal WebSocket (RFC 6455)

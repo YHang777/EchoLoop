@@ -4,7 +4,8 @@
 // in lockstep (scripts/web_selftest.gd, ?selftest=net). Passes when every tab ends with the
 // offline reference result, the same end hash, and no desync.
 //   python tools/web/serve.py           (other shell; or --serve to start it here)
-//   node tools/web/net_web_test.mjs [crew=4] [--serve] [--shots=build/web_net_shots] [url]
+//   node tools/web/net_web_test.mjs [crew=4] [--serve] [--relay] [--shots=build/web_net_shots] [url]
+//   --relay: every tab skips WebRTC and plays through the room server's relay (?force_relay=1)
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -18,12 +19,16 @@ const crew = Math.min(4, Math.max(2, parseInt((args.find((a) => a.startsWith('cr
 const shots = (args.find((a) => a.startsWith('--shots=')) || '--shots=build/web_net_shots').slice(8);
 const base = args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:8060/';
 const SIG_PORT = 18900 + Math.floor(Math.random() * 500);
+const relay = args.includes('--relay');
+const rq = relay ? '&force_relay=1' : '';
+const stats = [];
 mkdirSync(shots, { recursive: true });
 
 const kids = [];
-const sig = spawn(process.execPath, [join(here, '..', 'signal', 'server.mjs'), `--port=${SIG_PORT}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+const sig = spawn(process.execPath, [join(here, '..', 'signal', 'server.mjs'), `--port=${SIG_PORT}`, '--stats'], { stdio: ['ignore', 'pipe', 'inherit'] });
 kids.push(sig);
 await new Promise((res) => sig.stdout.once('data', res));
+sig.stdout.on('data', (d) => { for (const l of d.toString().split('\n')) if (l.startsWith('RELAY STATS')) stats.push(l.trim()); });
 if (args.includes('--serve')) {
 	const srv = spawn('python', [join(root, 'tools', 'web', 'serve.py'), join(root, 'build', 'web_demo')], { stdio: 'ignore' });
 	kids.push(srv);
@@ -36,7 +41,7 @@ let ok = false;
 try {
 	for (let i = 0; i < crew; i++) tabs.push(await launch(9350 + i, i === 0 ? 'host' : `join${i}`));
 	const t0 = Date.now();
-	const hostUrl = `${base}?selftest=net&role=host&crew=${crew}&signal=${encodeURIComponent(signal)}`;
+	const hostUrl = `${base}?selftest=net&role=host&crew=${crew}&signal=${encodeURIComponent(signal)}${rq}`;
 	if (!await startGame(tabs[0], hostUrl)) throw new Error('host tab did not start');
 	console.log(`host tab started (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 	if (!await waitFor(tabs[0], "window.echoSelftest && (window.echoSelftest.code || window.echoSelftest.done)", 300000)) throw new Error('host never opened a room');
@@ -44,7 +49,7 @@ try {
 	if (!code) throw new Error('host failed: ' + JSON.stringify(await js(tabs[0], 'window.echoSelftest.lines')));
 	console.log('room code', code);
 	for (const b of tabs.slice(1)) {          // one at a time: each boot downloads ~85 MB and compiles the wasm
-		const url = `${base}?selftest=net&role=join&crew=${crew}&code=${code}&signal=${encodeURIComponent(signal)}`;
+		const url = `${base}?selftest=net&role=join&crew=${crew}&code=${code}&signal=${encodeURIComponent(signal)}${rq}`;
 		if (!await startGame(b, url) && !await startGame(b, url)) throw new Error(`${b.name} did not start`);
 	}
 	console.log(`joiner tabs started (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
@@ -61,9 +66,14 @@ try {
 		const online = (st.lines.find((l) => l.startsWith('ONLINE')) || '').replace(/\s+desync=.*/, '');
 		res.push({ ok: st.ok, online });
 	}
+	if (relay) {
+		for (const b of tabs.splice(0)) close(b);      // the room closes: the server prints its relay stats
+		await sleep(1500);
+		for (const l of stats) console.log(l);
+	}
 	const same = new Set(res.map((r) => r.online)).size === 1 && res[0].online !== '';
-	ok = res.every((r) => r.ok) && same;
-	console.log(ok ? `WEB NET PASS (${crew} browsers over WebRTC; identical end hashes, no desync; ${((Date.now() - t0) / 1000).toFixed(0)} s)`
+	ok = res.every((r) => r.ok) && same && (!relay || stats.length > 0);
+	console.log(ok ? `WEB NET PASS (${crew} browsers over ${relay ? 'the relay' : 'WebRTC'}; identical end hashes, no desync; ${((Date.now() - t0) / 1000).toFixed(0)} s)`
 		: `WEB NET FAIL (${res.filter((r) => r.ok).length}/${crew} passed, end states ${same ? 'equal' : 'differ'})`);
 	if (!ok) for (const b of tabs) for (const l of b.logs.slice(-15)) console.log(`  [${b.name}] ${l.slice(0, 300)}`);
 } catch (e) {

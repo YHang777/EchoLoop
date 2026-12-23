@@ -305,7 +305,7 @@ func _process(delta: float) -> void:
 			_ask_relay()
 		elif (_wait_t > PEER_TIMEOUT and _relay_asked == 0.0) or (_relay_asked > 0.0 and _wait_t - _relay_asked > RELAY_WAIT) or (_ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_CLOSED and failed_reason != ""):
 			_give_up(failed_reason if failed_reason != "" else
-				"Couldn't connect to the host directly. One of your networks blocks peer-to-peer links (the room server needs a TURN relay for this; docs/WEB_ONLINE.md).")
+				"Couldn't connect to the host, directly or through the relay. Check your internet connection and try again.")
 
 
 ## Joiner: the link to the host never came up. Closing the peer makes Net see connection_failed.

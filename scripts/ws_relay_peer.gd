@@ -29,9 +29,10 @@ var ws: WebSocketPeer = null
 var _id := 1
 var _relayed: Dictionary = {}     # peer id -> true: links that go through the relay
 var _in: Array = []               # [peer, channel, mode, PackedByteArray]
-var _out: Array = []              # [dest (0 = all relayed joiners), ch byte, PackedByteArray]
+var _out: Dictionary = {}         # dest -> [[ch byte, PackedByteArray], ...] waiting for the next batch
 var _out_bytes := 0
 var _flush_at := 0
+var _last_flush := 0
 var _parts: Dictionary = {}       # peer -> PackedByteArray being reassembled
 var _target := 0
 var _mode := TRANSFER_MODE_RELIABLE
@@ -89,7 +90,7 @@ func relay_down(id: int) -> void:
 		return
 	_relayed.erase(id)
 	_parts.erase(id)
-	_out = _out.filter(func(o): return o[0] != id)
+	_out.erase(id)
 	peer_disconnected.emit(id)
 
 
@@ -178,7 +179,7 @@ func _put_packet_script(buf: PackedByteArray) -> Error:
 		if (to == 0 or to == 1) and _relayed.has(1):
 			relay_to = [1]
 	elif to == 0:
-		relay_to = [0] if not _relayed.is_empty() else []
+		relay_to = _relayed.keys()      # (sent as one frame to 0 when the batches match: _flush)
 	elif to > 0:
 		relay_to = [to] if _relayed.has(to) else []
 	else:
@@ -214,35 +215,59 @@ func _queue(dest: int, buf: PackedByteArray) -> void:
 			i += n
 		return
 	if _out.is_empty():
-		_flush_at = Time.get_ticks_msec() + FLUSH_MS
-	_out.append([dest, ch, buf])
+		_flush_at = _last_flush + FLUSH_MS       # at most one batch per FLUSH_MS (a lone packet goes at once)
+	if not _out.has(dest):
+		_out[dest] = []
+	_out[dest].append([ch, buf])
 	_out_bytes += buf.size() + 3
 	if _out_bytes > MAX_FRAME * 3:
 		_flush()
 
 
-## Sends the queued packets: consecutive packets for the same destination share one frame.
+## Sends the queued packets as few frames as possible: one batch per destination (order is
+## only kept per destination: each receiver sees its own stream). When every relayed joiner
+## gets the very same bytes (Net sends a tick's bundle to each member), one frame to 0 does.
 func _flush() -> void:
+	if _out.is_empty():
+		return
+	var per: Dictionary = {}           # dest -> frames (destination byte filled in at send)
+	for dest in _out:
+		per[dest] = _batch(_out[dest])
+	_out.clear()
+	_out_bytes = 0
+	_last_flush = Time.get_ticks_msec()
+	var dests := per.keys()
+	var same := _id == 1 and dests.size() >= 2 and dests.size() == _relayed.size()
+	if same:
+		for d in dests:
+			if per[d] != per[dests[0]] or not _relayed.has(d):
+				same = false
+				break
+	for d in ([0] if same else dests):
+		for f in per[dests[0] if same else d]:
+			var g: PackedByteArray = f.duplicate()
+			g[1] = d
+			_send(g)
+
+
+static func _batch(items: Array) -> Array:
+	var frames: Array = []
 	var i := 0
-	while i < _out.size():
-		var dest: int = _out[i][0]
-		var f := PackedByteArray([2, dest])
-		var count := 0
-		while i < _out.size() and _out[i][0] == dest and f.size() + 3 + _out[i][2].size() <= MAX_FRAME + 2:
-			var b: PackedByteArray = _out[i][2]
-			f.append(_out[i][1])
+	while i < items.size():
+		var f := PackedByteArray([2, 0])
+		var start := i
+		while i < items.size() and f.size() + 3 + items[i][1].size() <= MAX_FRAME + 2:
+			var b: PackedByteArray = items[i][1]
+			f.append(items[i][0])
 			f.append(b.size() & 255)
 			f.append(b.size() >> 8)
 			f.append_array(b)
-			count += 1
 			i += 1
-		if count == 1:               # a lone packet: the short form
-			var b: PackedByteArray = _out[i - 1][2]
-			f = PackedByteArray([1, dest, _out[i - 1][1]])
-			f.append_array(b)
-		_send(f)
-	_out.clear()
-	_out_bytes = 0
+		if i - start == 1:           # a lone packet: the short form
+			f = PackedByteArray([1, 0, items[start][0]])
+			f.append_array(items[start][1])
+		frames.append(f)
+	return frames
 
 
 func _send(f: PackedByteArray) -> void:
@@ -326,7 +351,7 @@ func _get_connection_status() -> ConnectionStatus:
 func _disconnect_peer(p: int, force: bool) -> void:
 	# (Net kicks a relayed peer here: the room server is asked to close its socket too)
 	if _relayed.has(p):
-		_out = _out.filter(func(o): return o[0] != p)
+		_out.erase(p)
 		if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN and _id == 1:
 			ws.send_text(JSON.stringify({"t": "drop", "to": p}))      # the room server closes its socket
 		_relayed.erase(p)
