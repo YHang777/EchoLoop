@@ -3,7 +3,7 @@
 // Used by net_web_test.mjs and xplay_check.mjs; browser_check.mjs has its own copy.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, setPriority, constants } from 'node:os';
 import { join } from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,10 +17,13 @@ export async function launch(port, name) {
 	const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
 		'--window-size=1366,812', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
 		'--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required',
+		'--mute-audio',     // test tabs never play the game's sound on the developer's speakers
 		// WebRTC between browsers on one PC: real host candidates (no mDNS names), loopback allowed
 		'--disable-features=WebRtcHideLocalIpsWithMdns', '--allow-loopback-in-peer-connection',
 		'--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
 		'about:blank'], { stdio: 'ignore' });
+	// tests yield to whatever the developer is doing: the laptop stays responsive during long runs
+	try { setPriority(proc.pid, constants.priority.PRIORITY_LOW); } catch (e) { /* not allowed: run at normal priority */ }
 	const b = { name, proc, profile, logs: [], seq: 0, pending: new Map(), ws: null };
 	for (let i = 0; i < 60 && !b.ws; i++) {
 		try {

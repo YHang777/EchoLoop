@@ -12,6 +12,11 @@ const GRADES := {
 	"docks": {"sh": Color(0.0, -0.005, 0.012), "hi": Color(0.06, 0.025, -0.05), "sat": 0.94, "con": 1.07},
 	"museum": {"sh": Color(0.02, 0.0, -0.01), "hi": Color(0.04, 0.02, -0.03), "sat": 0.94, "con": 1.05},
 	"casino": {"sh": Color(0.03, -0.015, 0.03), "hi": Color(0.05, 0.025, -0.035), "sat": 1.04, "con": 1.07},
+	# toy-diorama look (docs/ART_BIBLE.md): teal shadows, warm sodium highlights, a firmer S-curve
+	"docks_toy": {"sh": Color(-0.025, 0.012, 0.03), "hi": Color(0.045, 0.02, -0.04), "sat": 1.02, "con": 1.1},
+	"bank_toy": {"sh": Color(-0.012, 0.012, 0.008), "hi": Color(0.045, 0.024, -0.035), "sat": 1.04, "con": 1.08},
+	"museum_toy": {"sh": Color(-0.015, 0.008, 0.025), "hi": Color(0.045, 0.02, -0.03), "sat": 1.03, "con": 1.08},
+	"casino_toy": {"sh": Color(0.0, -0.01, 0.03), "hi": Color(0.05, 0.022, -0.035), "sat": 1.04, "con": 1.09},
 }
 const LUT_N := 17
 

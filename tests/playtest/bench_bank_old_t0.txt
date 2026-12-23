@@ -1,0 +1,58 @@
+== Echo Loop bench [bank_old_t0]  2026-12-23T20:17:09
+   window (1920, 1080)  vsync off  adapter NVIDIA GeForce GTX 1660 Ti with Max-Q Design (1.4.357)  driver vulkan forward_plus  ["NVIDIA", "32.0.16.2114"]
+   cpu Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz x12  screen 180 Hz  quality preset 2
+== CASING JOB: The Goldcrest Exchange  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  134.6 fps | 1%   78.6 | 0.1%   71.2 | p50  6.90 p95 10.78 p99 11.95 max  14.05 ms | script 1.51 p99 2.23 ms (n=403)  gpu 2.45 | process 16.13 physics 0.07 render-cpu 1.27 ms | draws 488
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 403 frames: dt 7.43 (p99 11.95) script 1.51 sim 0.00 ms   
+  flythrough                     avg  150.0 fps | 1%   96.5 | 0.1%   85.7 | p50  6.60 p95  8.50 p99  9.72 max  11.78 ms | script 2.13 p99 3.44 ms (n=1350)  gpu 4.00 | process 12.14 physics 0.16 render-cpu 1.22 ms | draws 241
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 1350 frames: dt 6.66 (p99 9.72) script 2.13 sim 0.00 ms   
+  live FP (16 bodies)            avg  141.3 fps | 1%   70.6 | 0.1%   33.9 | p50  6.96 p95  9.08 p99 10.28 max  46.70 ms | script 2.23 p99 3.62 ms (n=1059)  gpu 3.97 | process 14.36 physics 1.75 render-cpu 1.33 ms | draws 261
+                                 tick 450 frames: dt 7.12 (p99 10.81) script 2.19 sim 0.98 ms   no-tick 609 frames: dt 7.05 (p99 10.00) script 2.25 sim 0.00 ms   
+  live TP                        avg  134.9 fps | 1%   73.7 | 0.1%   38.7 | p50  7.47 p95  9.30 p99 10.06 max  38.27 ms | script 2.50 p99 4.20 ms (n=1011)  gpu 4.38 | process 10.27 physics 6.67 render-cpu 1.34 ms | draws 267
+                                 tick 450 frames: dt 7.45 (p99 11.31) script 2.43 sim 1.10 ms   no-tick 561 frames: dt 7.38 (p99 9.96) script 2.55 sim 0.00 ms   
+  tablet up                      avg  140.9 fps | 1%   71.2 | 0.1%   69.0 | p50  6.73 p95 11.31 p99 13.39 max  14.50 ms | script 1.92 p99 3.06 ms (n=422)  gpu 4.42 | process 13.53 physics 1.40 render-cpu 1.22 ms | draws 304
+                                 tick 179 frames: dt 6.21 (p99 8.52) script 1.86 sim 0.96 ms   no-tick 243 frames: dt 7.75 (p99 14.24) script 1.96 sim 0.00 ms   
+  smoke (first)                  avg  170.0 fps | 1%  109.0 | 0.1%   96.9 | p50  5.75 p95  7.49 p99  8.59 max  10.32 ms | script 1.85 p99 3.13 ms (n=509)  gpu 4.10 | process 10.47 physics 1.68 render-cpu 1.03 ms | draws 212
+                                 tick 180 frames: dt 6.04 (p99 8.46) script 1.86 sim 1.02 ms   no-tick 329 frames: dt 5.80 (p99 8.71) script 1.85 sim 0.00 ms   
+  police lights                  avg  147.0 fps | 1%   77.3 | 0.1%   40.8 | p50  6.82 p95  9.03 p99  9.78 max  24.53 ms | script 2.13 p99 3.75 ms (n=441)  gpu 3.96 | process 12.40 physics 1.52 render-cpu 1.13 ms | draws 219
+                                 tick 180 frames: dt 7.12 (p99 10.42) script 2.23 sim 1.13 ms   no-tick 261 frames: dt 6.58 (p99 9.78) script 2.07 sim 0.00 ms   
+  alarm                          avg  128.8 fps | 1%   62.8 | 0.1%   35.6 | p50  7.56 p95  9.35 p99 11.37 max  28.09 ms | script 2.39 p99 3.93 ms (n=386)  gpu 3.94 | process 16.96 physics 1.68 render-cpu 1.28 ms | draws 216
+                                 tick 179 frames: dt 7.49 (p99 9.73) script 2.35 sim 0.96 ms   no-tick 207 frames: dt 8.00 (p99 11.62) script 2.43 sim 0.00 ms   
+
+== Summary [bank_old_t0]
+  CASING JOB The Goldcrest Exchange (crew 4) avg  143.2 fps | 1%   72.8 | 0.1%   36.0 | p50  6.86 p95  9.29 p99 11.21 max  46.70 ms | script 2.15 p99 3.72 ms (n=5581)
+  ALL                            avg  143.2 fps | 1%   72.8 | 0.1%   36.0 | p50  6.86 p95  9.29 p99 11.21 max  46.70 ms | script 2.15 p99 3.72 ms (n=5581)
+
+== Worst frames (cause = what happened that frame)
+   46.70 ms  gpu  4.66  rcpu  1.84  script 41.85  sim  0.81 (1 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.20s PLAYING] 
+   38.27 ms  gpu  4.23  rcpu  1.26  script  1.94  sim 32.90 (1 ticks)  pipelines+0  nodes+0  [live TP @4.41s PLAYING] [0:11] D1 pocketed a coin
+   28.09 ms  gpu  3.88  rcpu  1.16  script  2.54  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [alarm @0.68s PLAYING] 
+   24.53 ms  gpu  3.79  rcpu  1.51  script  3.64  sim  1.34 (1 ticks)  pipelines+0  nodes+0  [police lights @1.90s PLAYING] 
+   14.50 ms  gpu  4.23  rcpu  1.34  script  2.27  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @1.34s PLAYING] 
+   14.48 ms  gpu  4.41  rcpu  1.47  script  2.89  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @0.74s PLAYING] 
+   14.24 ms  gpu  4.20  rcpu  1.19  script  2.11  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @0.34s PLAYING] 
+   14.05 ms  gpu  2.33  rcpu  1.34  script  2.04  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.02s BRIEFING] 
+   13.65 ms  gpu  4.38  rcpu  1.40  script  2.31  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @2.93s PLAYING] 
+   13.39 ms  gpu  4.48  rcpu  1.13  script  1.65  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @0.43s PLAYING] 
+   13.36 ms  gpu  3.93  rcpu  1.42  script  7.58  sim  1.39 (1 ticks)  pipelines+0  nodes+0  [live TP @2.84s PLAYING] 
+   13.30 ms  gpu  3.90  rcpu  1.09  script  1.96  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.12s BRIEFING] 
+   13.19 ms  gpu  4.57  rcpu  1.24  script  2.21  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @0.84s PLAYING] 
+   12.90 ms  gpu  4.23  rcpu  0.98  script  2.15  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @0.24s PLAYING] 
+   12.81 ms  gpu  4.75  rcpu  1.13  script  1.79  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @2.63s PLAYING] 
+   12.65 ms  gpu  3.96  rcpu  1.16  script  2.69  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [alarm @0.18s PLAYING] 
+   12.58 ms  gpu  4.46  rcpu  1.37  script  2.45  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @1.14s PLAYING] 
+   12.57 ms  gpu  4.51  rcpu  1.13  script  2.19  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @2.43s PLAYING] 
+   12.47 ms  gpu  4.43  rcpu  1.13  script  2.27  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @2.83s PLAYING] 
+   12.46 ms  gpu  4.94  rcpu  1.09  script  2.00  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @2.14s PLAYING] 
+   12.29 ms  gpu  4.68  rcpu  1.23  script  2.29  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @2.33s PLAYING] 
+   12.25 ms  gpu  4.68  rcpu  1.72  script  3.99  sim  2.28 (2 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.21s PLAYING] 
+   12.22 ms  gpu  2.35  rcpu  0.97  script  4.95  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.70s BRIEFING] 
+   12.10 ms  gpu  2.95  rcpu  1.02  script  2.02  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.39s BRIEFING] 
+   12.04 ms  gpu  4.28  rcpu  1.36  script  2.28  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @0.62s PLAYING] 
+   11.96 ms  gpu  5.47  rcpu  1.24  script  2.36  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @1.93s PLAYING] 
+   11.96 ms  gpu  4.14  rcpu  1.51  script  2.18  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @1.04s PLAYING] 
+   11.95 ms  gpu  2.32  rcpu  1.37  script  1.66  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.82s BRIEFING] 
+   11.94 ms  gpu  4.35  rcpu  1.67  script  1.95  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [tablet up @2.73s PLAYING] 
+   11.91 ms  gpu  4.13  rcpu  1.55  script  6.75  sim  0.94 (1 ticks)  pipelines+0  nodes+0  [live TP @3.59s PLAYING] 
+  game.sim_tick: 1.029 ms avg over 1626 ticks (60 Hz, on the main thread)
+  pipeline compilations during measured frames: 26

@@ -870,7 +870,7 @@ func _side_palette(x: float, y: float, w: float) -> float:
 	draw_string(Gfx.font(), Vector2(x, y), "Vision cone: calm → alert", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 	y += 10
 	for i in 24:
-		draw_rect(Rect2(x + i * w / 24.0, y, w / 24.0 + 1, 10), Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, i / 23.0))
+		draw_rect(Rect2(x + i * w / 24.0, y, w / 24.0 + 1, 10), Art.threat(i / 23.0, false) if Art.new_look() else Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, i / 23.0))
 	y += 26
 	var dw := Ui.badge_w("DANGER", 11)
 	var gw := Ui.badge_w("SAFE", 11)

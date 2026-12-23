@@ -145,6 +145,8 @@ static func material(src: Material, tint: Color, rough := -1.0) -> Material:
 	m.albedo_color = m.albedo_color * tint
 	if rough >= 0.0:
 		m.roughness = rough
+	if Art.new_look():
+		_toy(m)
 	# the game's props are lit by warm practicals in dark rooms: no transparency sorting,
 	# no backface surprises from scans with open edges
 	if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
@@ -152,6 +154,32 @@ static func material(src: Material, tint: Color, rough := -1.0) -> Material:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mats[key] = m
 	return m
+
+
+## Toy look (docs/ART_BIBLE.md "Materials"): a scanned model keeps its shape and a softened
+## normal map, but its photo albedo becomes one flat painted colour (the texture's average),
+## so it sits with the hand-built kit instead of reading as a photo stuck on a toy set.
+static func _toy(m: StandardMaterial3D) -> void:
+	var tex := m.albedo_texture
+	if tex != null:
+		var img := tex.get_image()
+		if img != null:
+			if img.is_compressed():
+				img.decompress()
+			img.resize(16, 16, Image.INTERPOLATE_BILINEAR)
+			var acc := Color(0, 0, 0, 0)
+			for y in 16:
+				for x in 16:
+					acc += img.get_pixel(x, y)
+			acc /= 256.0
+			# a touch more saturated and lighter than the photo average: painted, not grimy
+			var avg := Color.from_hsv(acc.h, minf(1.0, acc.s * 1.25), minf(1.0, acc.v * 1.12))
+			m.albedo_color = m.albedo_color * avg
+		m.albedo_texture = null
+	if m.normal_enabled:
+		m.normal_scale *= 0.45
+	m.roughness = clampf(m.roughness, 0.4, 0.75)
+	m.roughness_texture = null
 
 
 static func _meshes(n: Node) -> Array:

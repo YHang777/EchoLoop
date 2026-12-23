@@ -63,8 +63,8 @@ const ITEMS := [
 		"desc": "Soft cream mittens with a thumb."},
 	{"id": "mitt_knit", "slot": "mitt", "name": "Knit Mittens", "price": 260, "kind": "knit", "col": Color(0.86, 0.3, 0.32),
 		"col2": Color(0.98, 0.94, 0.88), "desc": "Ribbed red knit with a cream cuff."},
-	{"id": "mitt_jet", "slot": "mitt", "name": "Jet Mittens", "price": 240, "kind": "mitt", "col": Color(0.17, 0.17, 0.2),
-		"desc": "Matte black. Leaves no prints."},
+	{"id": "mitt_jet", "slot": "mitt", "name": "Jet Mittens", "price": 240, "kind": "jet", "col": Color(0.035, 0.035, 0.045),
+		"col2": Color(0.95, 0.74, 0.34), "desc": "Glossy jet black with a polished gold cuff. Leaves no prints."},
 	{"id": "mitt_lemon", "slot": "mitt", "name": "Lemon Mittens", "price": 200, "kind": "mitt", "col": Color(1.0, 0.86, 0.36),
 		"desc": "Bright yellow, so your crew sees you wave."},
 	# ---- back accessory
@@ -104,14 +104,22 @@ static var seat_outfits := {}
 
 
 static func item(id: String) -> Dictionary:
+	if id == "mitt_classic" and Art.new_look():
+		return HEIST_GLOVES
 	for it in ITEMS:
 		if it["id"] == id:
 			return it
 	return {}
 
 
+## The starter mittens in the toy look (docs/ART_BIBLE.md "Crew"): graphite heist gloves,
+## the cuff in the crew colour. Same id, so saves and owned lists are untouched.
+const HEIST_GLOVES := {"id": "mitt_classic", "slot": "mitt", "name": "Heist Gloves", "price": 0, "kind": "mitt",
+	"col": Art.GRAPHITE, "desc": "Graphite heist gloves, cuffed in your crew colour."}
+
+
 static func items_in(slot: String) -> Array:
-	return ITEMS.filter(func(it): return it["slot"] == slot)
+	return ITEMS.filter(func(it): return it["slot"] == slot).map(func(it): return item(it["id"]))
 
 
 ## Purchasable items (the defaults are free and always owned).
