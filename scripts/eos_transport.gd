@@ -157,6 +157,9 @@ func _join_room(c: String, display_name: String) -> Dictionary:
 	if host_id == "":
 		await l.leave_async()
 		return {"err": "The room's host isn't there any more. Ask them for a new code."}
+	if host_id == str(auth.product_user_id):
+		await l.leave_async()
+		return {"err": "That's your own room on this PC. Join from another PC or Epic account."}
 	var peer := EOSGMultiplayerPeer.new()
 	var perr: int = peer.create_client(SOCKET, host_id)
 	if perr != OK:
