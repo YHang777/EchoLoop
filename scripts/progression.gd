@@ -1451,6 +1451,8 @@ func start_contract(level_index: int) -> void:
 		return
 	if not g.net.active:
 		g.set_players(1)
+	if g.get("hideout_world") != null:
+		g.hideout_world.note_start()     # the walkable hideout leaves once the heist loads
 	_sync_intel(level_index)
 	g.modes.use_standard()               # a plain contract, with the Job Board's modifiers
 	sync_gear(g.net.occupied().size() if g.net.active else 1)
@@ -1463,6 +1465,10 @@ func open_hideout(tab := -1) -> void:
 		settle(game)
 		if payout_ui.visible:
 			return          # the receipt first; ENTER on it opens the hideout
+	var hw = game.get("hideout_world")
+	if hw != null and not hw.active and not hideout.visible and hw.wants():
+		hw.enter(tab)   # the walkable Print Shop (Settings > Hideout); its stations open this menu
+		return
 	hideout.open(tab)
 
 
@@ -1471,7 +1477,8 @@ func close_hideout() -> void:
 
 
 func ui_blocking() -> bool:
-	return (hideout and hideout.visible) or (payout_ui and payout_ui.visible)
+	return (hideout and hideout.visible) or (payout_ui and payout_ui.visible) \
+		or (game != null and game.get("hideout_world") != null and game.hideout_world.active)
 
 
 ## The loadout may change only between heists (no recordings yet).
