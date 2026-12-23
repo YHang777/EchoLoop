@@ -98,8 +98,12 @@ static func plugin_loaded() -> bool:
 
 
 ## Room codes work in this build (plugin + credentials present). Tests can force "off".
+## Tests set this to exercise the no-credentials paths on a PC that has credentials.
+static var force_off := false
+
+
 static func available() -> bool:
-	if "--no-eos" in OS.get_cmdline_user_args():
+	if force_off or "--no-eos" in OS.get_cmdline_user_args():
 		return false
 	return plugin_loaded() and not credentials().is_empty()
 

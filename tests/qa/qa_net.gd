@@ -6,7 +6,8 @@ extends SceneTree
 ##   clientkill client is killed 3 s into loop 1: how long the host's lockstep stays frozen
 ##   hostquit   host quits normally (get_tree().quit()) 3 s into loop 1
 ##   dealjoin   the client connects while the host waits on a deal proof in the lobby
-## Lines: "QANET <role> <key>=<value>".
+## Lines: "QANET <role> <key>=<value>". Regression checks (m8, M2/M4): "QANET <role> verdict=PASS|FAIL ..."
+## (qa_net.ps1 exits with the number of FAIL verdicts).
 
 var game
 var role := "host"
@@ -25,6 +26,10 @@ func _initialize() -> void:
 
 func say(k: String, v) -> void:
 	print("QANET %s %s=%s" % [role, k, v])
+
+
+func verdict(ok: bool, why: String) -> void:
+	print("QANET %s verdict=%s %s %s" % [role, "PASS" if ok else "FAIL", scen, why])
 
 
 func frames(n: int) -> void:
@@ -58,17 +63,23 @@ func _host() -> void:
 	if scen == "dealjoin":
 		game.predeal.ready = {}
 		game.modes.use_standard()
-		game.with_level_arg(LevelGen.JOB0 + 2, func(arg: int) -> void: game.net.request("level", arg))
+		game.prog.rep = 1 << 30            # (Legend unlocked: the longest proof, so the join lands mid-wait)
+		game.with_level_arg(LevelGen.JOB0 + 3, func(arg: int) -> void: game.net.request("level", arg))
 		say("dealing_before_join", game.dealing != "")
 		print("QANET-READY")
 		var got := await wait_until(func(): return game.net.occupied().size() >= 2, 30.0)
-		say("client_seated_during_deal", got and game.dealing != "")
+		var mid: bool = got and game.dealing != ""
+		say("client_seated_during_deal", mid)
 		await wait_until(func(): return game.dealing == "", 90.0)
 		await frames(30)
 		say("state_after_deal", game.state_name())
 		say("crew_now", game.net.occupied().size())
 		say("level_crew", game.level.crew_size)
 		say("level_def_crew", game.level.def.get("crew", "?"))
+		# the crew changed during the wait: the proof for the old crew size must not land
+		# (a join after the deal landed is a late join: it keeps the dealt crew size by design)
+		var st_ok: bool = not mid or game.state_name() == "LOBBY" or game.level.crew_size == game.net.occupied().size()
+		verdict(st_ok, "state=%s level crew=%d crew=%d" % [game.state_name(), game.level.crew_size, game.net.occupied().size()])
 		await frames(120)
 		return
 	print("QANET-READY")
@@ -96,6 +107,7 @@ func _host() -> void:
 		await frames(60)
 		say("ticks_after_drop", game.tick - tick0)
 		say("feed", game.feed.map(func(f): return f.get("text", "") if f is Dictionary else str(f)))
+		verdict(game.net.occupied().size() < 2 and Time.get_ticks_msec() - t0 < 60000, "")
 
 
 func _join() -> void:
@@ -134,3 +146,9 @@ func _join() -> void:
 	say("final_state", game.state_name())
 	say("title_msg", game.title_msg)
 	say("pause_open", game.pause_open)
+	var frozen := Time.get_ticks_msec() - t_last
+	if scen == "hostkill":
+		# a crash is noticed within the ENet timeout (Net.PEER_TIMEOUT, at most 5 s) and named as one
+		verdict(frozen < 7000 and game.title_msg == "Lost connection to the host." and not game.pause_open, "frozen %d ms, '%s'" % [frozen, game.title_msg])
+	elif scen == "hostquit":
+		verdict(frozen < 2000 and game.title_msg == "The host left the game.", "frozen %d ms, '%s'" % [frozen, game.title_msg])

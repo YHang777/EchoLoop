@@ -1,0 +1,811 @@
+class_name HideoutWorld
+extends Node
+## The walkable hideout: the Print Shop (hideout_set.gd) as a cosy 3D loft you walk around
+## as your egg. Each hideout tab is a station (hideout_stations.gd); walk up, press Use and
+## the camera eases onto it while the classic tab UI (hideout_ui.gd) opens on that tab; Esc
+## closes it back to walking. Tab (gamepad View) opens the classic menu directly; Esc leaves.
+##
+## Presentation only. Nothing here touches the simulation: positions of crewmates online go
+## through this node's own low-rate unreliable RPCs (never the lockstep, never world_hash),
+## the host relays them at 10 Hz and never between loop ticks of a heist (PLAYING).
+##
+## Hooks: game.gd creates this node, hides its own 3D views and captures the mouse while
+## we cover the screen; Progression.open_hideout() calls enter() when the setting
+## "Hideout" is Walkable; Progression.start_contract() and the Job Board call note_start().
+
+const ST := preload("res://scripts/hideout_stations.gd")
+const R := ST.ROOM
+const HideoutUi := preload("res://scripts/hideout_ui.gd")
+const WALK := 3.4               # m/s (a small room: a touch slower than the heist)
+const RUN := 5.2
+const TP_PIVOT := 0.85
+const TP_SHOULDER := 0.42
+const TP_DIST := 2.2
+const EYE := 1.0
+const SELF_BIT := 2             # render layer of your own body (hidden in first person)
+const EASE := 0.42              # s: the camera's ease onto a station
+const NET_HZ := 10.0
+const NET_SIZE := 5             # per seat: in, x, z, yaw, walking
+const IDLE_SPOTS := [Vector2(2.1, 9.35), Vector2(3.2, 9.35), Vector2(3.9, 8.0), Vector2(1.6, 8.1)]
+
+var game
+var force := false              # tests / shots: allowed without a window or in bot mode
+var active := false
+var room: HideoutSet
+var vp: SubViewport
+var cam: Camera3D
+var _layer: CanvasLayer
+var _view: Control
+var me := {}
+var _me_key := ""
+var pos := ST.SPAWN
+var vel := Vector2.ZERO
+var yaw := 0.0
+var pitch := -0.15
+var third_person := true
+var tp_dist := TP_DIST
+var focus := {}                 # the station you stand at ({} if none)
+var _fk := {}                   # id -> smoothed focus 0..1
+var mode := "walk"              # walk / ease_in / menu / ease_out
+var _ease_t := 0.0
+var _ease_from := Transform3D()
+var _ease_to := Transform3D()
+var _cam_xf := Transform3D()
+var _pending_tab := -1
+var _ui_up := false
+var _state0 := -1
+var _level0 = null
+var _start_pending := false
+var _start_t := 0.0
+var _saw_deal := false
+var _toast := ""
+var _toast_t := -10.0
+var _enter_t := -10.0
+var _step_d := 0.0
+var _t := 0.0
+var visited := false            # the contracts board has been opened once (first-visit arrows off)
+var host_pick := -1             # the host's selected contract (clients see it on the board / door)
+var peers := {}                 # seat -> {"in", "pos", "yaw", "walk", "fig", "key", "shown"}
+var _net_in := {}               # host: seat -> PackedFloat32Array from that client
+var _net_t := 0.0
+var _warm_spin := 0
+var _rate := {}                 # host: peer id -> [window start ms, count]
+var stats := {"sim_writes": 0}  # tests
+var shot_cam = null             # screenshots: a fixed camera Transform3D instead of the player's
+
+
+# ---------------------------------------------------------------- flow
+
+func _ready() -> void:
+	name = "HideoutWorld"
+	if game != null and game._save != null:
+		visited = bool(game._save.get_value("progress", "hideout_walked", false))
+
+
+static func setting_walkable() -> bool:
+	return GameSettings.inst().get_i("hideout_mode") == 0
+
+
+## Whether the hideout opens as the walkable Print Shop (else the classic menu).
+func wants() -> bool:
+	if game == null or game.intro != null:
+		return false
+	if not force and (game.test_mode or game.bot_driven or DisplayServer.get_name() == "headless"):
+		return false
+	return setting_walkable()
+
+
+func enter(tab := -1) -> void:
+	var prog = game.prog
+	if tab >= 0:
+		prog.hideout.tab = tab
+	if active:
+		return
+	if game.curtain != null and room == null:
+		game.curtain.cover()      # the build + first pipelines happen behind it
+		if game.curtain.get("_label") != null:
+			game.curtain._label.text = "BACK TO THE PRINT SHOP..."
+	_ensure_built()
+	active = true
+	_state0 = game.state
+	_level0 = game.level
+	_start_pending = false
+	mode = "walk"
+	_ui_up = false
+	_enter_t = Gfx.now()
+	third_person = true
+	if pos == ST.SPAWN:
+		yaw = 0.0
+		pitch = -0.15
+	room.refresh(prog, game)
+	room.apply_quality(GameSettings.inst().get_i("shadows"))
+	_layer.visible = true
+	game.hud.visible = false     # (hidden under us anyway: skip its drawing)
+	for v in game.views:
+		v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_cam_xf = _player_cam(0.0)
+	game.tablet_up = false
+	game._play_ui("door", -12.0, 1.1)
+
+
+func leave() -> void:
+	if not active:
+		return
+	active = false
+	mode = "walk"
+	_layer.visible = false
+	game.hud.visible = true
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if game.prog.hideout.visible:
+		game.prog.hideout.visible = false     # (a start closes it anyway; never close() here: no reload)
+
+
+## A contract / job is being started from the hideout: leave once the heist loads.
+func note_start() -> void:
+	if active:
+		_start_pending = true
+		_start_t = Gfx.now()
+		_saw_deal = false
+
+
+func covers() -> bool:
+	return active
+
+
+func walking() -> bool:
+	return active and mode == "walk" and not game.prog.hideout.visible and not _modal()
+
+
+func _modal() -> bool:
+	var g = game
+	return g.settings_open or g.pause_open or not g.confirm.is_empty() or g.dealing != "" or g.typing_ip \
+		or (g.prog.payout_ui != null and g.prog.payout_ui.visible) or g.intro != null
+
+
+func _ensure_built() -> void:
+	if room != null:
+		return
+	vp = SubViewport.new()
+	vp.own_world_3d = true
+	vp.size = Vector2i(1152, 648)
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(vp)
+	room = HideoutSet.new()
+	vp.add_child(room)
+	room.build()
+	_warm_spin = 4
+	cam = Camera3D.new()
+	cam.near = 0.03
+	cam.fov = 62.0
+	vp.add_child(cam)
+	cam.make_current()
+	var post := Look.post_quad()
+	post.material_override.set_shader_parameter("grain", 0.05 if GameSettings.inst().get_b("film_grain") else 0.0)
+	cam.add_child(post)
+	_layer = CanvasLayer.new()
+	_layer.layer = 3       # over the HUD (1), under the hideout menu (5), online (50/55), settings (60), the curtain (90)
+	_layer.visible = false
+	add_child(_layer)
+	_view = Control.new()
+	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.draw.connect(_draw_view)
+	_layer.add_child(_view)
+
+
+func _build_me() -> void:
+	var seat: String = game.prog.my_seat()
+	var col: Color = Gfx.PLAYER[seat]
+	var look := Cosmetics.outfit_look(game.prog.outfit)
+	var key := "%s|%s" % [col.to_html(), str(look)]
+	if key == _me_key:
+		return
+	_me_key = key
+	if not me.is_empty():
+		me["root"].queue_free()
+	me = Cute.thief(col, false, look)
+	room.add_child(me["root"])
+	Heist3D.set_layers(me["root"], SELF_BIT)
+
+
+# ---------------------------------------------------------------- frame
+
+func _process(delta: float) -> void:
+	if game == null:
+		return
+	_net_tick(delta)
+	if not active:
+		return
+	_t += delta
+	var prog = game.prog
+	# the game moved on under us (a heist loaded, the session ended): back out
+	if game.state != _state0:
+		leave()
+		return
+	if game.level != _level0:
+		if _start_pending or (game.net.active and not game.net.is_host):
+			leave()
+			return
+		_level0 = game.level          # a loadout reload from the briefing: stay
+	if _start_pending:
+		_saw_deal = _saw_deal or game.dealing != ""
+		if game.dealing == "" and (_saw_deal or Gfx.now() - _start_t > 1.5):
+			_start_pending = false     # the deal was cancelled (Esc) or the start refused
+	# the menu opened / closed (a station, Tab, or its own Esc)
+	var up: bool = prog.hideout.visible
+	if up and not _ui_up:
+		mode = "menu"
+	elif not up and _ui_up:
+		_on_menu_closed()
+	_ui_up = up
+	if mode == "ease_in":
+		_ease_t += delta / EASE
+		if _ease_t >= 1.0:
+			mode = "menu"
+			prog.hideout.open(_pending_tab)
+			_ui_up = true
+	elif mode == "ease_out":
+		_ease_t += delta / EASE
+		if _ease_t >= 1.0:
+			mode = "walk"
+	_build_me()
+	_move(delta)
+	_update_focus(delta)
+	_update_figure(delta)
+	_update_peers(delta)
+	_update_camera(delta)
+	room.show_hint(not visited and not ST.locked(ST.by_id("contracts"), prog))
+	room.animate(delta)
+	_fit_viewport()
+	var render: bool = mode != "menu" or not up
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if render else SubViewport.UPDATE_DISABLED
+	_view.queue_redraw()
+
+
+func _on_menu_closed() -> void:
+	room.refresh(game.prog, game)
+	_me_key = ""
+	_ease_from = _station_cam(focus) if not focus.is_empty() else _cam_xf
+	_ease_t = 0.0
+	mode = "ease_out"
+	game._play_ui("whoosh", -16.0, 1.3)
+
+
+func _fit_viewport() -> void:
+	var w := get_window().size
+	if w.x < 2 or w.y < 2:
+		return
+	if vp.size != w:
+		vp.size = w
+	cam.fov = clampf(GameSettings.vertical_fov(GameSettings.inst().get_f("fov")) - (6.0 if third_person else 0.0), 40.0, 90.0)
+
+
+func _stick(ax: JoyAxis, ay: JoyAxis) -> Vector2:
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return Vector2.ZERO
+	var v := Vector2(Input.get_joy_axis(pads[0], ax), Input.get_joy_axis(pads[0], ay))
+	var dz := GameSettings.inst().get_f("deadzone") / 100.0
+	return v if v.length() > dz else Vector2.ZERO
+
+
+func _move(delta: float) -> void:
+	var wish := Vector2.ZERO
+	if walking():
+		wish.y = Input.get_action_strength("p1_up") - Input.get_action_strength("p1_down")
+		wish.x = Input.get_action_strength("p1_right") - Input.get_action_strength("p1_left")
+		var s := _stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+		if s != Vector2.ZERO:
+			wish += Vector2(s.x, -s.y)
+		var look := _stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+		if look != Vector2.ZERO:
+			var gs := GameSettings.inst()
+			var k := 3.2 * gs.get_f("pad_sens") * delta
+			yaw = wrapf(yaw - look.x * k, -PI, PI)
+			pitch = _clamp_pitch(pitch - look.y * 0.6 * k * (-1.0 if gs.get_b("pad_invert") else 1.0))
+	wish = wish.limit_length(1.0)
+	var sprint := walking() and GameSettings.inst().held("p1_sprint")
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var target := (fwd * wish.y + right * wish.x) * (RUN if sprint else WALK)
+	vel = vel.move_toward(target, delta * (40.0 if target.length() > vel.length() else 60.0))
+	var before := pos
+	pos = ST.collide(pos + vel * delta)
+	var moved := pos.distance_to(before)
+	_step_d += moved
+	if _step_d > (0.75 if sprint else 0.6):
+		_step_d = 0.0
+		if game.sfx:
+			game.sfx.play("step_carpet" if Rect2(1.0, 7.85, 3.2, 2.3).has_point(pos) else "step_wood", -20.0, randf_range(1.05, 1.2), "SFX")
+
+
+func _clamp_pitch(p: float) -> float:
+	return clampf(p, -1.1, 0.6) if third_person else clampf(p, -1.35, 1.35)
+
+
+func _update_focus(delta: float) -> void:
+	focus = ST.nearest(pos) if mode == "walk" or mode == "ease_out" else focus
+	for st in ST.LIST:
+		var id: String = st["id"]
+		var want := 1.0 if not focus.is_empty() and focus["id"] == id else 0.0
+		var k := move_toward(float(_fk.get(id, 0.0)), want, delta * 5.0)
+		_fk[id] = k
+		room.set_focus(id, k)
+	# one gold floor ring: the nearest station's, fading in over the last ~2 m
+	var near := ""
+	var nd := 1e9
+	for st in ST.LIST:
+		var d := pos.distance_to(st["use"])
+		if d < nd:
+			nd = d
+			near = st["id"]
+	var walk_ui := mode == "walk" or mode == "ease_out"
+	for st in ST.LIST:
+		var id: String = st["id"]
+		var a := 0.0
+		if walk_ui and id == near:
+			a = 0.78 * clampf((2.0 - nd) / 1.4, 0.0, 1.0)
+		room.set_ring(id, a)
+
+
+func _update_figure(delta: float) -> void:
+	if me.is_empty():
+		return
+	var root: Node3D = me["root"]
+	root.position = Vector3(pos.x, 0, pos.y)
+	root.rotation.y = lerp_angle(root.rotation.y, yaw, 1.0 - exp(-14.0 * delta))
+	Cute.animate_thief(me, delta, _t, vel.length() > 0.2, false, false)
+
+
+func _player_cam(delta: float) -> Transform3D:
+	var t := Transform3D()
+	if not third_person:
+		t.basis = Basis.from_euler(Vector3(pitch, yaw, 0))
+		t.origin = Vector3(pos.x, EYE, pos.y)
+		return t
+	t.basis = Basis.from_euler(Vector3(pitch - 0.1, yaw, 0))
+	var head := Vector3(pos.x, TP_PIVOT, pos.y)
+	var pivot := head + t.basis.x * _cast(head, t.basis.x, TP_SHOULDER)
+	var want := _cast(pivot, t.basis.z, TP_DIST)
+	tp_dist = want if want < tp_dist or delta <= 0.0 else lerpf(tp_dist, want, 1.0 - exp(-8.0 * delta))
+	t.origin = pivot + t.basis.z * tp_dist
+	return t
+
+
+## How far the camera can go from `from` along `dir` before leaving the room or entering
+## tall furniture (the station blocks, ~2.2 m high).
+func _cast(from: Vector3, dir: Vector3, max_d: float) -> float:
+	var d := 0.0
+	while d < max_d:
+		var nd := minf(d + 0.05, max_d)
+		var q := from + dir * nd
+		if q.x < 0.2 or q.z < 0.2 or q.x > R.x - 0.2 or q.z > R.z - 0.2 or q.y < 0.2 or q.y > R.y - 0.45:
+			return d
+		if q.y < 2.0:
+			for b: Rect2 in ST.BLOCKS:
+				if b.grow(0.1).has_point(Vector2(q.x, q.z)):
+					return d
+		d = nd
+	return max_d
+
+
+func _station_cam(st: Dictionary) -> Transform3D:
+	var look: Vector3 = st["look"]
+	var use: Vector2 = st["use"]
+	var flat := Vector2(look.x, look.z) - use
+	var back := -flat.normalized() * 0.25
+	var p := Vector3(use.x + back.x, clampf(look.y + 0.35, 1.15, 1.85), use.y + back.y)
+	return Transform3D(Basis(), p).looking_at(look, Vector3.UP)
+
+
+func _update_camera(delta: float) -> void:
+	var player := _player_cam(delta)
+	var k := _ease_t * _ease_t * (3.0 - 2.0 * _ease_t)
+	match mode:
+		"walk":
+			_cam_xf = player
+		"ease_in":
+			_cam_xf = _ease_from.interpolate_with(_ease_to, k)
+		"menu":
+			_cam_xf = _ease_to if not focus.is_empty() else player
+		"ease_out":
+			_cam_xf = _ease_from.interpolate_with(player, k)
+	cam.global_transform = _cam_xf if shot_cam == null else shot_cam
+	if _warm_spin > 0:
+		# first build, still behind the curtain: one look each way round the room, so every
+		# material's pipeline is compiled now rather than as a hitch on your first turn
+		_warm_spin -= 1
+		cam.global_transform = Transform3D(Basis.from_euler(Vector3(-0.2, _warm_spin * PI / 2.0, 0)), Vector3(8.0, 1.7, 5.5))
+	var mask := 0xFFFFF
+	if (not third_person and mode == "walk") or mode in ["ease_in", "menu"] or (mode == "ease_out" and _ease_t < 0.45):
+		mask &= ~SELF_BIT        # first person, or the camera passing through you onto a station
+	cam.cull_mask = mask
+	if mode != "menu":
+		room.update_mirror(cam.global_position, -cam.global_transform.basis.z, delta)
+
+
+# ---------------------------------------------------------------- input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if game == null:
+		return
+	if not active:
+		# online clients: H in the lobby walks into the hideout too (the host's H opens it already)
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H \
+				and game.state == game.State.LOBBY and game.net.active and not game.net.is_host and wants() and not _modal():
+			enter()
+			get_viewport().set_input_as_handled()
+		return
+	if _modal() or game.prog.hideout.visible:
+		return
+	var vpt := get_viewport()
+	if event is InputEventMouseMotion:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and mode == "walk":
+			var k: float = game.mouse_sens * game.look_sens
+			yaw = wrapf(yaw - event.relative.x * k, -PI, PI)
+			pitch = _clamp_pitch(pitch - event.relative.y * k * (-1.0 if game.invert_y else 1.0))
+		vpt.set_input_as_handled()
+		return
+	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton):
+		return
+	vpt.set_input_as_handled()        # nothing leaks to the title / briefing under us
+	if not event.is_pressed() or event.is_echo() or mode != "walk":
+		return
+	if event.is_action_pressed("p1_use"):
+		use_station(focus)
+	elif event.is_action_pressed("p1_tablet"):
+		open_menu(game.prog.hideout.tab, false)
+	elif event.is_action_pressed("p1_camera"):
+		third_person = not third_person
+		pitch = _clamp_pitch(pitch)
+	elif event is InputEventKey and event.physical_keycode in [KEY_ESCAPE, KEY_H]:
+		game._play_ui("ui_back", -8.0)
+		leave()
+	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B:
+		game._play_ui("ui_back", -8.0)
+		leave()
+	elif (event is InputEventKey and event.physical_keycode == KEY_O) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START):
+		game._open_settings()
+
+
+## Use a station: its tab with the camera easing in, the door starts the contract.
+func use_station(st: Dictionary) -> bool:
+	if st.is_empty():
+		return false
+	var prog = game.prog
+	if ST.locked(st, prog):
+		toast(ST.lock_text(st), true)
+		game._play_ui("ui_locked", -6.0)
+		return false
+	if int(st["tab"]) == ST.EXIT:
+		return _start_heist()
+	if st["id"] == "contracts" and not visited:
+		visited = true
+		if game.persist_save:
+			game._save.set_value("progress", "hideout_walked", true)
+			game._write_save()
+	open_menu(int(st["tab"]), true)
+	return true
+
+
+func open_menu(tab: int, ease: bool) -> void:
+	_pending_tab = tab
+	game._play_ui("ui_open", -8.0)
+	if not ease or focus.is_empty():
+		mode = "menu"
+		game.prog.hideout.open(tab)
+		_ui_up = true
+		return
+	_ease_from = _cam_xf
+	_ease_to = _station_cam(focus)
+	_ease_t = 0.0
+	mode = "ease_in"
+
+
+func _start_heist() -> bool:
+	var prog = game.prog
+	if not prog.is_boss():
+		toast("The host starts the heist from the door.", true)
+		return false
+	var es: Array = prog.hideout.entries(HideoutUi.T_CONTRACTS)
+	if es.is_empty():
+		return false
+	var job: int = es[clampi(int(prog.hideout.sel[0]), 0, es.size() - 1)]["level"]
+	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
+		toast("Pick a contract at the board first.", true)
+		return false
+	game._play_ui("door", -6.0, 0.9)
+	note_start()
+	prog.start_contract(job)
+	return true
+
+
+func toast(s: String, bad := false) -> void:
+	_toast = s
+	_toast_t = Gfx.now()
+	if not bad:
+		game._play_ui("ui_toast", -8.0)
+
+
+# ---------------------------------------------------------------- co-op presence (presentation only)
+
+func _my_packet() -> PackedFloat32Array:
+	return PackedFloat32Array([1.0 if active else 0.0, pos.x, pos.y, yaw, 1.0 if vel.length() > 0.2 else 0.0])
+
+
+static func _clean(d: PackedFloat32Array) -> PackedFloat32Array:
+	var o := PackedFloat32Array([0, ST.SPAWN.x, ST.SPAWN.y, 0, 0])
+	for i in mini(d.size(), NET_SIZE):
+		o[i] = d[i] if is_finite(d[i]) else 0.0
+	o[0] = 1.0 if o[0] > 0.5 else 0.0
+	o[1] = clampf(o[1], 0.0, R.x)
+	o[2] = clampf(o[2], 0.0, R.z)
+	o[3] = wrapf(o[3], -PI, PI)
+	o[4] = 1.0 if o[4] > 0.5 else 0.0
+	return o
+
+
+func _net_tick(delta: float) -> void:
+	var net = game.net
+	if not net.active or game.state == game.State.PLAYING or (game.test_mode and not force):
+		if not net.active and not peers.is_empty() and not force:
+			_clear_peers()
+		return
+	_net_t -= delta
+	if _net_t > 0.0:
+		return
+	_net_t = 1.0 / NET_HZ
+	if net.is_host:
+		var all := PackedFloat32Array()
+		for s in 4:
+			var d: PackedFloat32Array = _my_packet() if s == 0 else _net_in.get(s, PackedFloat32Array([0, 0, 0, 0, 0]))
+			if s > 0 and net.seat_peer[s] == 0:
+				d = PackedFloat32Array([0, 0, 0, 0, 0])
+				_net_in.erase(s)
+			all.append_array(d)
+		all.append(float(_pick_job()))
+		_apply_all(all)
+		for s in range(1, 4):
+			if net.seat_peer[s] > 1:
+				_hw_down.rpc_id(net.seat_peer[s], all)
+	elif active:
+		_hw_up.rpc_id(1, _my_packet())
+
+
+func _pick_job() -> int:
+	var es: Array = game.prog.hideout.entries(HideoutUi.T_CONTRACTS)
+	return int(es[clampi(int(game.prog.hideout.sel[0]), 0, es.size() - 1)]["level"]) if not es.is_empty() else -1
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _hw_up(d: PackedFloat32Array) -> void:
+	var net = game.net
+	if not net.active or not net.is_host:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	var s: int = net.seat_peer.find(id)
+	if s <= 0 or d.size() != NET_SIZE:
+		return
+	var now := Time.get_ticks_msec()
+	var r: Array = _rate.get(id, [now, 0])
+	if now - int(r[0]) > 1000:
+		r = [now, 0]
+	r[1] = int(r[1]) + 1
+	_rate[id] = r
+	if int(r[1]) > 30:
+		return       # a flooding client: dropped (this channel only; the lockstep never sees it)
+	_net_in[s] = _clean(d)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _hw_down(d: PackedFloat32Array) -> void:
+	if not game.net.active or game.net.is_host or d.size() != NET_SIZE * 4 + 1:
+		return
+	_apply_all(d)
+
+
+func _apply_all(d: PackedFloat32Array) -> void:
+	var mine: int = game.net.local_idx
+	var occ: Array = game.net.occupied()
+	for s in 4:
+		if s == mine or not occ.has(Gfx.SEATS[s]):
+			if peers.has(s):
+				_drop_peer(s)
+			continue
+		var p := _clean(d.slice(s * NET_SIZE, s * NET_SIZE + NET_SIZE))
+		var e: Dictionary = peers.get(s, {"pos": Vector2(p[1], p[2]), "yaw": p[3], "fig": {}, "key": ""})
+		e["in"] = p[0] > 0.5
+		e["target"] = Vector2(p[1], p[2]) if e["in"] else IDLE_SPOTS[s % IDLE_SPOTS.size()]
+		e["tyaw"] = p[3] if e["in"] else 0.0
+		e["walk"] = p[4] > 0.5
+		peers[s] = e
+	var j := int(d[d.size() - 1])
+	host_pick = j if j >= 0 and j < LevelGen.JOB0 + LevelGen.TIER_COUNT else -1
+
+
+func _update_peers(delta: float) -> void:
+	for s in peers.keys():
+		var e: Dictionary = peers[s]
+		var seat: String = Gfx.SEATS[s]
+		var look := Cosmetics.look_of(seat)
+		var key := str(look)
+		if e["fig"].is_empty() or e["key"] != key:
+			if not e["fig"].is_empty():
+				e["fig"]["root"].queue_free()
+			e["fig"] = Cute.thief(Gfx.PLAYER[seat], false, look)
+			e["fig"]["seed"] = s * 0.9
+			e["key"] = key
+			room.add_child(e["fig"]["root"])
+		var tgt: Vector2 = e.get("target", e["pos"])
+		var before: Vector2 = e["pos"]
+		e["pos"] = before.lerp(tgt, 1.0 - exp(-10.0 * delta)) if before.distance_to(tgt) < 4.0 else tgt
+		e["yaw"] = lerp_angle(float(e["yaw"]), float(e.get("tyaw", 0.0)), 1.0 - exp(-10.0 * delta))
+		var root: Node3D = e["fig"]["root"]
+		root.position = Vector3(e["pos"].x, 0, e["pos"].y)
+		root.rotation.y = e["yaw"]
+		Cute.animate_thief(e["fig"], delta, _t, before.distance_to(e["pos"]) > 0.004, false, false)
+
+
+func _drop_peer(s: int) -> void:
+	var e: Dictionary = peers[s]
+	if not e["fig"].is_empty():
+		e["fig"]["root"].queue_free()
+	peers.erase(s)
+
+
+func _clear_peers() -> void:
+	for s in peers.keys():
+		_drop_peer(s)
+	host_pick = -1
+
+
+# ---------------------------------------------------------------- overlay (2D, over the 3D view)
+
+func _to_screen(p: Vector3) -> Vector3:
+	var behind := cam.is_position_behind(p)
+	var s := cam.unproject_position(p) * (_view.size / Vector2(vp.size))
+	return Vector3(s.x, s.y, -1.0 if behind else 1.0)
+
+
+## Station name tags: screen-space plates pinned above each station (so they never sink
+## into furniture and always face you), the same size everywhere, in the UI fonts; a
+## locked station adds its unlock line on a row of its own under the name.
+func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
+	var eye := cam.global_position
+	var tags: Array = []
+	for st in ST.LIST:
+		var id: String = st["id"]
+		var wp: Vector3 = room.stations[id]["tag"]
+		var p := _to_screen(wp)
+		if p.z < 0.0 or p.x < -100.0 or p.x > sz.x + 100.0 or p.y < -40.0 or p.y > sz.y + 40.0:
+			continue
+		tags.append([eye.distance_to(wp), st, Vector2(p.x, p.y)])
+	tags.sort_custom(func(x, y): return x[0] > y[0])     # far ones first, near ones on top
+	var hf: Font = Gfx.heading()
+	var bf: Font = Gfx.bold()
+	for t in tags:
+		var st: Dictionary = t[1]
+		var at: Vector2 = t[2]
+		var d: float = t[0]
+		var lk := ST.locked(st, prog)
+		var foc: bool = not focus.is_empty() and focus["id"] == st["id"]
+		if foc and mode == "walk":
+			continue     # the prompt panel at the bottom already names the station you're at
+		var a := clampf(1.25 - d / 12.0, 0.55, 1.0)
+		if d < 0.9:
+			a *= clampf((d - 0.4) / 0.5, 0.0, 1.0)     # right in your face: get out of the way
+		if a <= 0.01:
+			continue
+		var name: String = st["name"]
+		var fs := 15
+		var w := Gfx.text_w(hf, name, fs) + 26.0
+		var sub := ""
+		if lk:
+			sub = ST.lock_text(st)
+			w = maxf(w, Gfx.text_w(bf, sub, 11) + 40.0)
+		var h := 28.0 + (18.0 if lk else 0.0)
+		var r := Rect2(at - Vector2(w / 2.0, h), Vector2(w, h))
+		var edge: Color = (Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
+		if room.hint_on and st["id"] == "contracts":
+			foc = true     # first visit: the contracts tag glows and a gold arrow bobs over it
+			a = 1.0
+			var bob := 6.0 * sin(Gfx.now() * 4.0)
+			var tip := Vector2(at.x, r.position.y - 8.0 + bob)
+			c.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-11, -14), tip + Vector2(11, -14)]), Color(Gfx.GOLD, 0.95))
+		Gfx.rrect(c, r, Color(0.035, 0.03, 0.04, 0.78 * a), 7.0, Color(edge, (0.85 if foc else 0.3) * a), 2 if foc else 1)
+		# a little stem down to the station
+		c.draw_line(Vector2(at.x, r.end.y), Vector2(at.x, r.end.y + 7.0), Color(edge, 0.5 * a), 2.0)
+		var nc: Color = Color(0.62, 0.62, 0.66, a) if lk else (Color(Gfx.GOLD, a) if foc else Color(1, 0.95, 0.86, a))
+		Gfx.text_c(c, hf, Vector2(at.x, r.position.y + 14.5), name, fs, nc)
+		if lk:
+			var tw := Gfx.text_w(bf, sub, 11)
+			var lx := at.x - tw / 2.0 - 8.0
+			var ly := r.position.y + 34.0
+			_padlock_icon(c, Vector2(lx, ly), Color(0.85, 0.7, 0.4, a))
+			Gfx.text_c(c, bf, Vector2(at.x + 6.0, ly), sub, 11, Color(0.86, 0.84, 0.8, 0.9 * a))
+
+
+func _padlock_icon(c: Control, at: Vector2, col: Color) -> void:
+	c.draw_rect(Rect2(at + Vector2(-4.5, -2.0), Vector2(9, 7)), col)
+	c.draw_arc(at + Vector2(0, -2.0), 3.0, PI, TAU, 10, col, 1.6)
+
+
+func _draw_view() -> void:
+	var c := _view
+	var sz := c.size
+	c.draw_texture_rect(vp.get_texture(), Rect2(Vector2.ZERO, sz), false)
+	if game.prog.hideout.visible or mode == "ease_in":
+		return
+	var prog = game.prog
+	var gs := GameSettings.inst()
+	# where you are (fades out) + the wallet
+	var age := Gfx.now() - _enter_t
+	var ta := clampf(1.0 - (age - 3.0) / 0.8, 0.0, 1.0)
+	Ui.vfade(c, Rect2(0, 0, sz.x, 120), Color(0, 0, 0, 0.45))
+	if ta > 0.0:
+		Ui.header(c, Vector2(32, 34), "HIDEOUT", "THE PRINT SHOP", ta)
+	var chip := "CREW FUND  %s     RANK %d" % [Progression.money(prog.crew_fund), prog.rank()]
+	c.draw_string(Gfx.bold(), Vector2(sz.x - 32 - Gfx.text_w(Gfx.bold(), chip, 14), 40), chip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+		Color(Gfx.GOLD, 0.9))
+	_draw_station_tags(c, sz, prog)
+	# crewmates' name tags
+	for s in peers:
+		var e: Dictionary = peers[s]
+		var p := _to_screen(Vector3(e["pos"].x, 1.55, e["pos"].y))
+		if p.z < 0.0:
+			continue
+		var seat: String = Gfx.SEATS[s]
+		var nm: String = game.net.seat_name[s] if s < game.net.seat_name.size() else seat
+		if not e.get("in", false):
+			nm += "  ·  in the lobby"
+		Gfx.pill(c, Vector2(p.x, p.y), nm, 12, Color(0.03, 0.035, 0.05, 0.7), Gfx.PLAYER[seat], 7)
+	# the pick (online)
+	if game.net.active:
+		var job: int = _pick_job() if game.net.is_host else host_pick
+		if job >= 0:
+			var s2: String = ("YOUR PICK: " if game.net.is_host else "HOST'S PICK: ") + game.job_label(job)
+			Gfx.pill(c, Vector2(sz.x / 2.0, 40), s2, 13, Color(0.03, 0.035, 0.05, 0.75), Gfx.GOLD, 10)
+	# first visit: point at the contracts board
+	if not visited and not focus.has("id"):
+		var hp := _to_screen(room.hint_target)
+		var txt := "Start at the CONTRACTS board"
+		Gfx.pill(c, Vector2(sz.x / 2.0, sz.y - 112.0), txt, 14, Color(0.03, 0.035, 0.05, 0.75), Gfx.TEXT, 10)
+		var onscreen := hp.z > 0.0 and Rect2(Vector2(40, 40), sz - Vector2(80, 80)).has_point(Vector2(hp.x, hp.y))
+		if not onscreen:
+			var dir := (Vector2(hp.x, hp.y) - sz / 2.0) * (1.0 if hp.z > 0.0 else -1.0)
+			if dir.length() < 1.0:
+				dir = Vector2(0, -1)
+			dir = dir.normalized()
+			var at := sz / 2.0 + dir * minf(sz.x, sz.y) * 0.36
+			var pulse := 0.7 + 0.3 * sin(Gfx.now() * 5.0)
+			var pts := PackedVector2Array([at + dir * 18.0, at + dir.rotated(2.4) * 14.0, at + dir.rotated(-2.4) * 14.0])
+			c.draw_colored_polygon(pts, Color(Gfx.GOLD, pulse))
+	# the station prompt
+	if not focus.is_empty():
+		var lk := ST.locked(focus, prog)
+		var verb: String = focus["verb"]
+		if int(focus["tab"]) == ST.EXIT:
+			var job2: int = _pick_job() if prog.is_boss() else host_pick
+			verb = ("Start: " + game.job_label(job2)) if job2 >= 0 and prog.is_boss() else ("Waiting for the host" if not prog.is_boss() else verb)
+		var cap: String = (ST.lock_text(focus) if lk else verb)
+		var title: String = focus["name"]
+		var bw := maxf(Gfx.text_w(Gfx.heading(), title, 20), Gfx.text_w(Gfx.font(), cap, 14) + 44) + 48
+		var r := Rect2(sz.x / 2.0 - bw / 2.0, sz.y - 132, bw, 70)
+		Ui.panel(c, r, 1, 0.92, Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
+		Gfx.text_c(c, Gfx.heading(), Vector2(sz.x / 2.0, r.position.y + 28), title, 20, Gfx.TEXT_DIM if lk else Gfx.TEXT)
+		if lk:
+			Gfx.text_c(c, Gfx.font(), Vector2(sz.x / 2.0, r.position.y + 52), cap, 14, Gfx.TEXT_DIM)
+		else:
+			var kw := Gfx.text_w(Gfx.font(), cap, 14) + 40
+			Gfx.key_hint(c, Vector2(sz.x / 2.0 - kw / 2.0, r.position.y + 52), gs.hint("p1_use"), cap, 14)
+	# controls
+	var keys: Array = [[gs.move_hint(), "move"], [gs.hint("p1_use"), "use"], [gs.hint("p1_tablet"), "menu"],
+		[gs.hint("p1_camera"), "camera"], [gs.menu_glyph("ESC"), "leave"]]
+	var x := 32.0
+	for k in keys:
+		x += Gfx.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 13, 0.85) + 22.0
+	var tage := Gfx.now() - _toast_t
+	if _toast != "" and tage < 2.6:
+		Ui.toast(c, Vector2(sz.x / 2.0, sz.y - 158), _toast, Gfx.DANGER, tage)

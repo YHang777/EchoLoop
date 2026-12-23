@@ -325,8 +325,10 @@ static func generate(t: int, seed: int, crew: int) -> Dictionary:
 	var tn := (seed >> SEED_BITS) & TUNE_MASK
 	if tn != 0 and base.has("gen"):
 		out = base.duplicate(true)
-		out["loop_seconds"] = (tn & 63) * 5
-		out["police_seconds"] = float((tn >> 6) & 255) * 0.5
+		# a hand-made / buggy host seed can't decode to an impossible clock (tune() only makes
+		# loops of 40 s and more, and police clocks of 4 s and more)
+		out["loop_seconds"] = maxi((tn & 63) * 5, MIN_LOOP_S)
+		out["police_seconds"] = maxf(float((tn >> 6) & 255) * 0.5, MIN_POLICE_S)
 		out["gen"]["timers"] = "tuned"
 		out["gen"]["seed"] = seed
 		out["hash"] = def_hash(out)
@@ -428,12 +430,42 @@ const DEAL_CAP := 64
 static var last_deal_proven := true
 static var prof = null      # (tests/playtest/deal_timing.gd: a Dictionary to fill; main thread only)
 static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0, districts := -1) -> int:
+	var r := deal_ex(t, crew, seed, solve, max_seeds, mods, districts)
+	last_deal_proven = r[1]
+	return r[0]
+
+
+## Lowest decoded clocks of a tuned seed (see generate()).
+const MIN_LOOP_S := 20
+const MIN_POLICE_S := 2.0
+static var _abort := false     # set when the game quits: running proofs give up at once
+
+
+## Background proofs stop (the game is closing). Their answers are thrown away.
+static func abort_deals() -> void:
+	_abort = true
+
+
+static func reset_abort() -> void:
+	_abort = false
+
+
+static func aborting() -> bool:
+	return _abort
+
+
+## deal() for worker threads: returns [full seed, proven] (no shared static state written).
+## districts: bit mask of open districts (STYLE_ORDER); -1 = the crew's own (district_mask,
+## read only). Seeds whose district is closed are skipped.
+static func deal_ex(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0, districts := -1) -> Array:
 	var s := seed & SEED_MASK
 	var first := s
 	var mask := (district_mask if districts < 0 else districts) & 15
 	if mask == 0:
 		mask = 15
 	for i in maxi(max_seeds, DEAL_CAP) * (2 if mask != 15 else 1):
+		if _abort:
+			return [first, false]
 		if not district_open(style_of(t, s), mask):
 			s = (s + 7919) & SEED_MASK      # (a district the crew hasn't opened yet)
 			continue
@@ -450,20 +482,18 @@ static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mo
 				prof["static_fail"] = int(prof.get("static_fail", 0)) + 1
 		if ok:
 			if not solve:
-				last_deal_proven = true
-				return s
+				return [s, true]
 			var full := tune(t, s, crew, {}, mods)
 			if prof != null:
 				prof["solve_ms"] = int(prof.get("solve_ms", 0)) + (Time.get_ticks_usec() - u2) / 1000
 				if full < 0:
 					prof["solve_fail"] = int(prof.get("solve_fail", 0)) + 1
 			if full >= 0:
-				last_deal_proven = true
-				return full
+				return [full, true]
 		s = (s + 7919) & SEED_MASK
-	last_deal_proven = false
-	push_error("levelgen: no provable job from seed %d (tier %d, crew %d, mods %d)" % [first, t, crew, mods])
-	return first
+	if not _abort:
+		push_warning("levelgen: no provable job from seed %d (tier %d, crew %d, mods %d)" % [first, t, crew, mods])
+	return [first, false]
 
 
 # ---------------------------------------------------------------- generator state

@@ -72,6 +72,10 @@ var delay := DELAY               # input delay of the current loop
 var force_delay := 0             # tests: > 0 overrides the measured delay
 var extra_rtt_ms := 0.0          # tests: pretend every seat's round trip is this much longer
 var desynced := false
+var session := 0                 # bumps whenever a session starts or ends (a stale deal can't land in a new one)
+var _host_seen_ms := 0           # client: when the host last sent anything (a crash vs a clean quit)
+const PEER_TIMEOUT := [32, 2500, 5000]     # ENet: a silent peer is dropped after 2.5-5 s (default ~10-30 s)
+const HOST_SILENT_MS := 1500     # client: no word from the host for this long before the drop = connection lost
 var desync_info := ""
 
 # seat table (host: the truth; clients: a copy for the lobby UI)
@@ -130,6 +134,7 @@ func host(port := PORT) -> String:
 ## Hosts on a server peer that is already listening (any transport). [param on_close] runs
 ## once when the session ends (leave()), e.g. to close the room's lobby.
 func host_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable()) -> String:
+	session += 1
 	transport = kind
 	_on_close = on_close
 	_setup_auth()
@@ -161,11 +166,22 @@ func join(ip: String, port := PORT) -> String:
 	var err := peer.create_client(ip, port)
 	if err != OK:
 		return "Couldn't connect to %s (%s)" % [ip, error_string(err)]
+	_set_timeout(peer, 1)
 	return join_with(peer)
+
+
+## ENet: notice a crashed / unplugged peer in seconds, not ENet's default ~10-30 s.
+static func _set_timeout(peer: MultiplayerPeer, id: int) -> void:
+	if peer is ENetMultiplayerPeer:
+		var p: ENetPacketPeer = (peer as ENetMultiplayerPeer).get_peer(id)
+		if p != null:
+			p.set_timeout(PEER_TIMEOUT[0], PEER_TIMEOUT[1], PEER_TIMEOUT[2])
 
 
 ## Joins through a client peer that is already connecting to the host (any transport).
 func join_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable()) -> String:
+	session += 1
+	_host_seen_ms = Time.get_ticks_msec()
 	transport = kind
 	_on_close = on_close
 	_setup_auth()
@@ -179,6 +195,8 @@ func join_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable()) ->
 
 
 func leave() -> void:
+	if active or multiplayer.multiplayer_peer is ENetMultiplayerPeer or _on_close.is_valid():
+		session += 1
 	for pair in [[multiplayer.peer_connected, _on_peer_connected], [multiplayer.peer_disconnected, _on_peer_disconnected],
 			[multiplayer.connected_to_server, _on_connected], [multiplayer.connection_failed, _on_connection_failed],
 			[multiplayer.server_disconnected, _on_server_gone], [_sm().peer_authenticating, _on_authenticating],
@@ -375,6 +393,7 @@ func pick_delay() -> int:
 func _on_peer_connected(id: int) -> void:
 	if not is_host:
 		return
+	_set_timeout(multiplayer.multiplayer_peer, id)
 	if seat_count() + _pending.size() >= MAX_SEATS:
 		_kick.rpc_id(id, "The crew is full (4 players).")
 		return
@@ -418,7 +437,10 @@ func _on_connection_failed() -> void:
 
 func _on_server_gone() -> void:
 	active = false
-	left.emit("The host left the game.")
+	# a host that quits says goodbye at once; one that crashed or lost its connection goes
+	# silent first (no pings, no inputs) and is only dropped by the ENet timeout
+	var silent := Time.get_ticks_msec() - _host_seen_ms > HOST_SILENT_MS
+	left.emit("Lost connection to the host." if silent else "The host left the game.")
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -501,6 +523,7 @@ func _welcome(seat: int, snap: PackedByteArray, ep: int) -> void:
 
 @rpc("authority", "call_remote", "unreliable")
 func _ping(ms: int) -> void:
+	_host_seen_ms = Time.get_ticks_msec()
 	_pong.rpc_id(1, ms)
 
 
@@ -655,6 +678,7 @@ func _issue(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _cmd(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
+	_host_seen_ms = Time.get_ticks_msec()
 	if (after_loop and ep == epoch and game.state == game.State.PLAYING) or not game.deferred_cmds.is_empty():
 		game.deferred_cmds.append([cmd, arg])
 	else:
@@ -675,6 +699,8 @@ func begin_loop(d := 0) -> void:
 	_bundles.clear()
 	_hashes.clear()
 	desync_seats.clear()
+	desynced = false              # a fresh loop starts from the same state everywhere: check again
+	desync_info = ""
 	_ins.clear()
 	_drop_at.clear()
 	_last_in.clear()
@@ -766,6 +792,7 @@ func _try_bundle() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _down(ep: int, t: int, b: PackedInt32Array) -> void:
+	_host_seen_ms = Time.get_ticks_msec()
 	if ep == epoch:
 		if b.size() != lanes:
 			return           # malformed: never index past the lanes
@@ -852,4 +879,19 @@ func _desync(info: String) -> void:
 	desynced = true
 	desync_info = info
 	push_warning("DESYNC: " + info)
-	game._push_feed("Out of sync (%s)! Restart the loop (Esc menu)." % info)
+	game._push_feed("Out of sync with the host (%s)." % info)
+
+
+## A line the HUD keeps up while this loop is out of sync ("" if all is well). The client may
+## restart the loop itself (Esc menu: "briefing" is a client command) or wait for the host.
+func desync_banner() -> String:
+	if not active:
+		return ""
+	if desynced:
+		return "Out of sync with the host. Restart the loop (Esc menu) or wait for the host to restart it."
+	if is_host and not desync_seats.is_empty():
+		var who := PackedStringArray()
+		for st in desync_seats:
+			who.append(Gfx.SEATS[st])
+		return "Player %s is out of sync. Restart the loop (Esc menu)." % ", ".join(who)
+	return ""

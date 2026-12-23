@@ -331,6 +331,27 @@ var _heavy := false        # the local player carries something heavy (footsteps
 var _sweet := 0.0          # lockpick: closeness to the sweet spot (0..1)
 
 
+## Quitting: stop every voice and drop its stream first, so no Ogg / synchronized playback is
+## still alive when the tree is torn down (they were reported as leaked at exit).
+func shutdown() -> void:
+	set_process(false)
+	var stack: Array = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is AudioStreamPlayer or n is AudioStreamPlayer2D or n is AudioStreamPlayer3D:
+			n.stop()
+			n.stream = null
+	_delayed.clear()
+	_live.clear()
+	_bank.clear()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		shutdown()
+
+
 func _ready() -> void:
 	game = get_parent() if get_parent() != null and "level" in get_parent() else null
 	_full = game != null and "views" in game and "prog" in game and "ghosts" in game and "loop_ticks" in game
@@ -767,7 +788,7 @@ func _want_cue(st: int) -> String:
 	if not _music_on or game.intro != null:
 		return ""
 	var prog = game.prog if _full else null
-	if prog != null and prog.hideout != null and prog.hideout.visible:
+	if prog != null and prog.hideout != null and (prog.hideout.visible or (game.get("hideout_world") != null and game.hideout_world.active)):
 		return "lounge"
 	match st:
 		S_TITLE, S_LOBBY:
@@ -1297,7 +1318,7 @@ func _update_beds(delta: float, st: int) -> void:
 	var heist := game.level != null and st in [S_BRIEFING, S_PLAYING, S_REWIND, S_FAILED, S_WON, S_OUT]
 	var want := ""
 	var prog = game.prog if _full else null
-	if prog != null and prog.hideout != null and prog.hideout.visible:
+	if prog != null and prog.hideout != null and (prog.hideout.visible or (game.get("hideout_world") != null and game.hideout_world.active)):
 		want = "amb/amb_hideout"
 	elif heist and game.intro == null:
 		want = "amb/amb_vent" if _in_vent and st == S_PLAYING else "amb/amb_" + (_theme if _theme in THEMES else "bank")

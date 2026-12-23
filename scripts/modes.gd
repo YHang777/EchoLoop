@@ -200,11 +200,11 @@ func today() -> int:
 
 
 static func week_of(day: int) -> int:
-	return (day + 3) / 7          # weeks start on Monday (1970-01-01 was a Thursday)
+	return floori((day + 3) / 7.0)     # weeks start on Monday (1970-01-01 was a Thursday); floor before 1970
 
 
 static func weekday(day: int) -> int:
-	return (day + 3) % 7          # 0 = Monday
+	return posmod(day + 3, 7)     # 0 = Monday (never negative, even for days before 1970)
 
 
 static func daily_seed(day: int) -> int:

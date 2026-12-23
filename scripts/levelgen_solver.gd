@@ -562,6 +562,8 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 	var still := 0
 	var last_pos: Array = []
 	while tick < loop_ticks:
+		if (tick & 63) == 0 and LevelGen.aborting():
+			break          # the game is closing: give up (the answer is thrown away)
 		lv._actors = ghosts + lives
 		for g in ghosts:
 			if g.cuffed:

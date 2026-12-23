@@ -119,6 +119,64 @@ func _run() -> void:
 	g = await boot()
 	check("corrupt_main_good_tmp", g.prog.crew_fund == 12345 and g.title_msg == "", "fund=%d msg=%s" % [g.prog.crew_fund, g.title_msg])
 	await kill(g)
+	# ---- M1: zero-filled / plain-text saves are damage, not an empty save (fixed: SaveIO.valid_file)
+	var zeros := PackedByteArray()
+	zeros.resize(4096)
+	for name in ["zero_filled", "plain_text", "no_section"]:
+		wipe()
+		if name == "zero_filled":
+			var zf := FileAccess.open(SAVE, FileAccess.WRITE)
+			zf.store_buffer(zeros)
+			zf.close()
+		else:
+			write(SAVE, "garbage[[[" if name == "plain_text" else "crew_fund=5\nrep=3\n")
+		write(SAVE + ".bak", base)
+		g = await boot()
+		var kept := Array(files()).filter(func(f): return f.find(".corrupt-") >= 0)
+		check("M1_restore_bak_" + name, g.prog.crew_fund == 12345 and g.title_msg != "" and kept.size() == 1,
+			"fund=%d msg='%s' corrupt copies=%s" % [g.prog.crew_fund, g.title_msg, kept])
+		await kill(g)
+	# no backup at all: told, a copy kept, a fresh start
+	wipe()
+	var zf2 := FileAccess.open(SAVE, FileAccess.WRITE)
+	zf2.store_buffer(zeros)
+	zf2.close()
+	g = await boot()
+	check("M1_zero_filled_no_backup", g.title_msg != "" and Array(files()).any(func(f): return f.find(".corrupt-") >= 0),
+		"msg='%s' files=%s" % [g.title_msg, files()])
+	await kill(g)
+	# ---- m7: every save keeps the previous good file as .bak
+	wipe()
+	write(SAVE, base)
+	g = await boot()
+	g.prog.crew_fund = 222
+	g.prog.save()
+	g.prog.crew_fund = 333
+	g.prog.save()
+	var bak := ConfigFile.new()
+	var bak_ok := bak.load(SAVE + ".bak") == OK and int(bak.get_value("progression", "crew_fund", -1)) == 222
+	check("m7_rotating_bak", bak_ok and FileAccess.get_file_as_string(SAVE).find("crew_fund=333") >= 0,
+		"bak fund=%s files=%s" % [bak.get_value("progression", "crew_fund", -1), files()])
+	await kill(g)
+	# ---- m6: two corruptions in the same second keep two copies (never overwrite a backup)
+	wipe()
+	write(SAVE, "\u0001garbage")
+	var c1 := SaveIO.backup_copy(SAVE)
+	var c2 := SaveIO.backup_copy(SAVE)
+	check("m6_unique_backup_names", c1 != c2 and FileAccess.file_exists(c1) and FileAccess.file_exists(c2), "%s vs %s" % [c1, c2])
+	# ---- hideout crash: a loadout with unknown gadget ids loads clean and the Armory draws
+	wipe()
+	write(SAVE, base.replace(prog_line, prog_line + "\nloadout={\"seats\": [{\"kit\": [[\"no_such_gadget\", 3], [\"smoke_charge_mk9\", 2], [7, 1]], \"tools\": [\"bogus\"]}, {}, {}, {}], \"echo\": \"not_an_echo\", \"cell\": false}"))
+	g = await boot()
+	var lo: Dictionary = g.prog.loadout
+	var clean: bool = lo["seats"][0]["kit"].all(func(sl): return sl[0] == "" or Gadgets.is_gadget(sl[0])) and lo["echo"] == ""
+	g.prog.open_hideout(2)      # the Armory
+	g.prog.hideout.queue_redraw()
+	await process_frame
+	await process_frame
+	check("hideout_bad_loadout_ids", clean and g.prog.hideout.visible, "loadout=%s" % [lo])
+	g.prog.close_hideout()
+	await kill(g)
 	# ---- purchase then crash before save: money and stock must stay consistent
 	wipe()
 	write(SAVE, base)
@@ -158,8 +216,36 @@ func _run() -> void:
 				bad.append("%s=%s(%s)" % [r["id"], v, type_string(typeof(v))])
 		var res = st.values.get("resolution")
 		var mon = st.values.get("monitor")
+		# M7 / m2: damaged binds keep the action's defaults, every action keeps its events, lists fall back
+		if st.binds.get("p1_use") != GameSettings.DEFAULT_BINDS["p1_use"]:
+			bad.append("p1_use=%s" % [st.binds.get("p1_use")])
+		for a in GameSettings.ACTIONS:
+			if InputMap.action_get_events(a[0]).is_empty():
+				bad.append("%s has no events" % a[0])
+		if not (res is String) or not st.resolutions().has(GameSettings._parse_res(res)) or GameSettings._parse_res(res).x < 640:
+			bad.append("resolution=%s" % res)
+		if typeof(mon) != TYPE_INT or mon != 0:
+			bad.append("monitor=%s" % mon)
+		if st.values.get("output_device") != "Default":
+			bad.append("output_device=%s" % st.values.get("output_device"))
 		print("INFO settings %s: resolution=%s monitor=%s output=%s p1_use=%s bad=%s" % [name, res, mon, st.values.get("output_device"), st.binds.get("p1_use"), bad])
 		check("settings_" + name, bad.is_empty(), "non-normal values kept: %s" % [bad])
+	# ---- M1 for settings.cfg: a zero-filled file restores its last good backup, and says so
+	wipe()
+	st.reset_all(false)
+	st.values["fov"] = 101.0
+	st.save_file()
+	st.save_file()                  # (rotates: settings.cfg.bak is the good copy)
+	var zs := FileAccess.open(SET, FileAccess.WRITE)
+	zs.store_buffer(zeros)
+	zs.close()
+	st.reset_all(false)
+	st.load_file()
+	check("M1_settings_restore_bak", is_equal_approx(float(st.values["fov"]), 101.0) and st.load_msg != ""
+		and Array(files()).any(func(f): return f.begins_with("settings.cfg.corrupt-")), "fov=%s msg='%s' files=%s" % [st.values["fov"], st.load_msg, files()])
+	# I'm done has its own default key (not Enter, which confirms every menu)
+	var done_keys: Array = GameSettings.DEFAULT_BINDS["p1_done"]
+	check("p1_done_not_enter", not done_keys.has("k:%d" % KEY_ENTER) and not done_keys.has("k:%d" % KEY_KP_ENTER), str(done_keys))
 	# unbind every key, then is there any way to act?
 	st.reset_all(false)
 	for a in st.binds:

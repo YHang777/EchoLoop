@@ -67,6 +67,11 @@ func ensure_ready(display_name: String) -> String:
 			if not await auth.login_devtool_async(dev[0], dev[1]):
 				return _explain(auth.last_result, "sign in through the Dev Auth Tool")
 		else:
+			if "--eos-new-device" in OS.get_cmdline_user_args():
+				# testing two copies on one PC without a second Epic account: this copy drops the
+				# PC's device id (the host, already signed in, keeps its session) and signs in as a
+				# fresh anonymous player with its own Product User ID (tests/eos_smoke.ps1)
+				await auth.delete_device_id_async()
 			var n := Net.clean_name(display_name)
 			if not await auth.login_anonymous_async(n if n != "" else "Player"):
 				return _explain(auth.last_result, "sign in to Epic")
@@ -157,6 +162,9 @@ func _join_room(c: String, display_name: String) -> Dictionary:
 	if host_id == "":
 		await l.leave_async()
 		return {"err": "The room's host isn't there any more. Ask them for a new code."}
+	if host_id == str(_node("HAuth").product_user_id):
+		await l.leave_async()
+		return {"err": "That's your own room on this PC. Join from another PC or Epic account."}
 	var peer := EOSGMultiplayerPeer.new()
 	var perr: int = peer.create_client(SOCKET, host_id)
 	if perr != OK:

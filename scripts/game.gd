@@ -38,6 +38,9 @@ var predeal := Predeal.new()      # host: proves dealt jobs on worker threads, a
 var _deal_wait := {}              # the proof the host is waiting on (a Predeal task), {} if none
 var _deal_job := 0
 var _deal_then: Callable
+var _deal_ctx := {}               # what the wait was started from: a result lands only if it still matches
+var _deal_req := 0                # bumps on every wait / cancel (a stale result can't land)
+var _pad_lost := false            # offline: the loop paused because a controller was unplugged
 var level: Level
 var overlay: Node2D
 var actor_layer: Node2D
@@ -57,7 +60,13 @@ var settings_open := false     # the Settings menu (settings_ui.gd) is up over t
 var pause_open := false        # Esc menu (local; online it never pauses the simulation)
 var pause_sel := 0
 var confirm := {}              # an open "are you sure?" prompt: {"title", "body", "yes", "do": Callable}
-var state: State = State.BRIEFING
+var state: State = State.BRIEFING:
+	set(v):
+		if v != state:
+			_state_at = Time.get_ticks_msec()
+		state = v
+var _state_at := 0               # when `state` last changed (ms): a confirm needs a fresh press after it
+const CONFIRM_GRACE_MS := 400
 var players: Array = ["A"]     # seat letters of the live players, in seat order (lane i = players[i])
 var done: Array = []           # per lane: voted "I'm done" (Enter) this loop; part of the simulation
 var gone: Array = []           # per lane: disconnected this loop (stands still, no vote)
@@ -110,6 +119,7 @@ var _dash_cache := {}          # echo tag|path size -> the tablet's dashed path 
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
 var modes := Modes.new()       # game modes: daily / weekly / crime spree / modifiers (scripts/modes.gd)
 var online: OnlineHelp        # direct IP (LAN / advanced) helpers and the online guide
+var hideout_world: HideoutWorld   # the walkable hideout (scripts/hideout_world.gd), presentation only
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
 var _intro_quit := false
 var fog := Fog.new()           # tablet fog of war: remembered for the attempt (visual only)
@@ -147,15 +157,23 @@ func _ready() -> void:
 			set_process_unhandled_input(false)
 			return
 	RenderingServer.set_default_clear_color(Gfx.BG)
+	get_tree().auto_accept_quit = false     # the window's X goes through quit_game() (_notification)
 	_setup_input()
 	levels = Levels.all()
 	persist_save = not (test_mode or bot_driven or "--no-save" in OS.get_cmdline_user_args())
 	if not test_mode:
-		title_msg = SaveIO.load_safe(_save, SAVE_PATH)   # garbage save: backed up, fresh start, told on the title
+		# a damaged save is backed up, then the interrupted write or the last good backup is
+		# loaded (SaveIO.load_safe); the player is told on the title
+		title_msg = SaveIO.load_safe(_save, SAVE_PATH, persist_save, SaveIO.SAVE_SECTIONS)
 		var ip = _save.get_value("settings", "join_ip", "127.0.0.1")
 		join_ip = String(ip).left(64) if ip is String else "127.0.0.1"
 	var gs := GameSettings.inst()      # settings hook: look, FOV, assists (never the simulation)
 	gs.game = self
+	if gs.load_msg != "" and not test_mode:
+		title_msg = (title_msg + " " + gs.load_msg).strip_edges()
+	Input.joy_connection_changed.connect(_on_joy_changed)
+	if DisplayServer.get_name() != "headless":
+		get_window().min_size = GameSettings.MIN_WINDOW      # the HUD and menus need at least this much room
 	gs.changed.connect(_apply_settings)
 	_apply_settings()
 	net = Net.new()
@@ -213,6 +231,9 @@ func _ready() -> void:
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
 		add_child(curtain)
+	hideout_world = HideoutWorld.new()   # last child: first to see input while you walk the hideout
+	hideout_world.game = self
+	add_child(hideout_world)
 	if not test_mode:
 		state = State.TITLE
 		_parse_net_args()
@@ -226,12 +247,18 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Gfx.mark_clean_exit()     # (a crash never gets here: see Gfx.boot)
+	if not predeal.tasks.is_empty():
+		LevelGen.abort_deals()    # quitting / torn down: running background proofs give up (m1)
+		for tk in predeal.tasks:
+			WorkerThreadPool.wait_for_task_completion(tk["id"])
+		predeal.tasks.clear()
+		LevelGen.reset_abort()    # (tests build another game in this process)
 
 
 ## Writes the settings / stars save, unless this run must not touch the user's save.
 func _write_save() -> void:
 	if persist_save:
-		SaveIO.save_atomic(_save, SAVE_PATH)     # temp file + rename: Alt-F4 mid-write can't corrupt it
+		SaveIO.save_atomic(_save, SAVE_PATH, true, SaveIO.SAVE_SECTIONS)     # temp file + rename (+ .bak rotation)
 
 
 ## Plays the story cinematic over the title (local only; never during online play).
@@ -274,7 +301,7 @@ func _on_intro_finished(_skipped: bool) -> void:
 	intro.queue_free()
 	intro = null
 	if _intro_quit:
-		get_tree().quit()
+		quit_game()
 		return
 	if sfx:
 		sfx.music(true)
@@ -476,6 +503,10 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 	_deal_wait = tk
 	_deal_job = job
 	_deal_then = then
+	_deal_req += 1
+	_deal_ctx = _deal_context()
+	confirm = {}                 # the curtain is modal: nothing else stays open under it
+	pause_open = false
 	if curtain != null:
 		curtain.wait(dealing)
 
@@ -487,6 +518,8 @@ func cancel_deal() -> void:
 		return
 	_deal_wait = {}
 	_deal_then = Callable()
+	_deal_ctx = {}
+	_deal_req += 1
 	dealing = ""
 	if curtain != null:
 		curtain.unwait()
@@ -505,13 +538,36 @@ func host_level(arg: int, then: Callable) -> void:
 	with_level_arg(job, then)
 
 
+## Where a deal wait was started from: the game state, the online session and the request.
+## A finished proof is handed to its caller only if all of them still match (M2 / M4 in
+## docs/playtest/QA_FINDINGS.md); otherwise it is filed for next time (Predeal.store).
+func _deal_context() -> Dictionary:
+	return {"state": state, "net": net.active, "host": net.is_host, "session": net.session, "crew": _crew_now(), "req": _deal_req}
+
+
 func _poll_deal() -> void:
 	for tk in predeal.poll():
 		if not _deal_wait.is_empty() and tk["id"] == _deal_wait["id"]:
+			if _deal_context() != _deal_ctx:
+				predeal.store(tk)          # the crew moved on (left the lobby, lost the host...): shelve it
+				cancel_deal()
+				continue
+			if not bool(tk.get("proven", true)) and not tk["forced"] and int(tk.get("retries", 0)) < 2:
+				# no fair seed was found: deal another one rather than hand over a possibly impossible job
+				var again: Dictionary = predeal.start(tk["t"], tk["crew"], randi() & LevelGen.SEED_MASK, tk["mods"], false)
+				again["retries"] = int(tk.get("retries", 0)) + 1
+				_deal_wait = again
+				dealing = "Couldn't find a fair job. Casing another building"
+				if curtain != null:
+					curtain.wait(dealing)
+				continue
 			_deal_wait = {}
+			_deal_ctx = {}
 			dealing = ""
 			if tk["forced"]:
 				modes.cache_deal(tk["t"], tk["sd"], tk["crew"], tk["full"])
+			if not bool(tk.get("proven", true)):
+				_push_feed("The fence couldn't prove this job fair. It may be very hard.")
 			var then := _deal_then
 			_deal_then = Callable()
 			then.call((_deal_job & 255) | (int(tk["full"]) << 8))
@@ -652,18 +708,63 @@ static func parse_snapshot(bytes: PackedByteArray) -> Variant:
 
 func _on_net_left(reason: String) -> void:
 	net.leave()
-	lockpick = null
+	_reset_ui()
 	set_players(1)
 	title_msg = reason
 	state = State.TITLE
 
 
+## Closes every transient menu, prompt and overlay and stops waiting on a deal: the session
+## or the state they belonged to is gone (host lost, kicked, left to the title).
+func _reset_ui() -> void:
+	cancel_deal()
+	confirm = {}
+	pause_open = false
+	pause_sel = 0
+	lockpick = null
+	keypad_open = false
+	keypad_typed = ""
+	tablet_up = false
+	ping_wheel = false
+	_ping_down = -1.0
+	gadget_aim = {}
+	_pad_lost = false
+	typing_ip = false
+	if prog != null:
+		if prog.hideout != null:
+			prog.hideout.visible = false     # (not close(): that may re-deal the heist)
+		if prog.payout_ui != null:
+			prog.payout_ui.visible = false
+		if prog.gear_hud != null:
+			prog.gear_hud.editing = false
+	if settings_open:
+		var ui = GameSettings.inst().ui
+		if ui != null and ui.has_method("close"):
+			ui.close()
+		settings_open = false
+	GameSettings.inst().clear_toggles()
+
+
 func _on_net_failed(reason: String) -> void:
+	if not net.active:
+		_reset_ui_keep_join()
+		if state not in [State.TITLE, State.LOBBY]:
+			set_players(1)          # kicked mid-heist: back to the title with the reason
+			title_msg = reason
+			state = State.TITLE
+			return
 	if online_ui.take_failure(reason):
 		return     # a room-code join: back to the code box with the reason
 	lobby_msg = reason
 	if state == State.LOBBY and not net.active:
 		typing_ip = true     # back to the address box with the reason, not a "JOINING..." screen that never ends
+
+
+## _reset_ui for a failed / refused connection: the join screen stays where it is.
+func _reset_ui_keep_join() -> void:
+	var t := typing_ip
+	_reset_ui()
+	typing_ip = t
 
 
 func _host() -> void:
@@ -708,6 +809,7 @@ func _join() -> void:
 ## Back out of the join screen (or a join in progress) to the title.
 func _cancel_join() -> void:
 	typing_ip = false
+	cancel_deal()
 	net.leave()
 	set_players(1)
 	state = State.TITLE
@@ -969,10 +1071,13 @@ func _local_frame() -> int:
 
 
 func _pad_stick(axis_x: JoyAxis, axis_y: JoyAxis) -> Vector2:
-	var pads := Input.get_connected_joypads()
-	if pads.is_empty():
-		return Vector2.ZERO
-	var v := Vector2(Input.get_joy_axis(pads[0], axis_x), Input.get_joy_axis(pads[0], axis_y))
+	# online-only co-op: every pad on this PC steers the one local player (the stick pushed
+	# furthest wins), so a second pad or a pad that reconnects under a new id just works
+	var v := Vector2.ZERO
+	for p in Input.get_connected_joypads():
+		var pv := Vector2(Input.get_joy_axis(p, axis_x), Input.get_joy_axis(p, axis_y))
+		if pv.length() > v.length():
+			v = pv
 	return v if v.length() > _deadzone() else Vector2.ZERO
 
 
@@ -1095,7 +1200,7 @@ func _keypad_key(k: int) -> void:
 	elif k == KEY_BACKSPACE:
 		_digit_queue.append(Actor.DIGIT_CLEAR)
 		keypad_typed = ""
-	elif k in [KEY_ESCAPE, KEY_E, KEY_TAB] or _keypad_close_action(k):
+	elif k == KEY_ESCAPE or _keypad_close_action(k):
 		keypad_open = false
 
 
@@ -1436,9 +1541,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		v.yaw = wrapf(v.yaw + event.relative.x * k, -PI, PI)
 		v.pitch = _clamp_pitch(v.pitch - event.relative.y * k * (-1.0 if invert_y else 1.0))
 		return
-	if dealing != "" and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
-		cancel_deal()          # stop waiting on the fence (the proof finishes in the background)
-		get_viewport().set_input_as_handled()
+	if _deal_modal(event):
 		return
 	if not confirm.is_empty():
 		_confirm_input(event)
@@ -1467,7 +1570,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# lock-picking puzzle: E / Space / gamepad A set a pin, Esc / gamepad B gives up
 	if lockpick != null and state == State.PLAYING and event.is_pressed() and not event.is_echo():
-		if (event is InputEventKey and event.physical_keycode in [KEY_E, KEY_SPACE]) or event.is_action_pressed("p1_use"):
+		if event.is_action_pressed("p1_use") or (event is InputEventKey and event.physical_keycode == KEY_SPACE and not _key_bound(KEY_SPACE)):
 			_lockpick_press()
 			return
 		if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A:
@@ -1503,6 +1606,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		k = _pad_key(event.button_index)
 	if k < 0:
 		return
+	if k in CONFIRM_KEYS and not test_mode and Time.get_ticks_msec() - _state_at < CONFIRM_GRACE_MS:
+		return       # a confirm still queued from the last screen: the new one needs a fresh press
 	if state != State.PLAYING:
 		_menu_sound(k)
 	match state:
@@ -1545,6 +1650,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if k == KEY_O:
 				_open_settings()
 			elif k == KEY_ESCAPE:
+				cancel_deal()
 				net.leave()
 				set_players(1)
 				state = State.TITLE
@@ -1603,8 +1709,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		State.OUT_OF_TURNS:
 			if k == KEY_BACKSPACE:
 				net.request("undo")
-	if k == KEY_M and sfx:
-		sfx.toggle_mute()
+	if k == KEY_M and sfx and not _key_bound(KEY_M):
+		sfx.toggle_mute()          # (a key bound to a gameplay action in Settings > Controls wins)
 	if k == KEY_ESCAPE and state != State.PLAYING:
 		open_pause()
 	elif k == KEY_R and state != State.PLAYING:
@@ -1621,6 +1727,67 @@ const CONFIRM_KEYS := [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
 ## (A / X / Y / Back are the sim's use / throw / ping / tablet actions).
 ## Outside a loop: A = confirm, B = back / pause, Back or X = undo, Y = restart the heist,
 ## LB / RB = change heist (briefing), Start = pause (Settings and the Hideout are in it).
+## The deal curtain is modal: while the host proves a job only Cancel works (Esc, Backspace or
+## gamepad B / Start). Returns true if the event was taken.
+func _deal_modal(event: InputEvent) -> bool:
+	if dealing == "":
+		return false
+	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton) or not event.is_pressed():
+		return false
+	if event.is_echo():
+		return true
+	var mk := _menu_key(event)
+	if mk in [KEY_ESCAPE, KEY_BACKSPACE]:
+		cancel_deal()          # stop waiting on the fence (the proof finishes in the background)
+		_menu_sound(KEY_ESCAPE)
+	if is_inside_tree():
+		get_viewport().set_input_as_handled()
+	return true
+
+
+func _input(event: InputEvent) -> void:
+	_deal_modal(event)         # before any menu (the Hideout, Settings, the online screens) sees it
+
+
+## True if the physical key is bound to a rebindable gameplay action.
+func _key_bound(kc: int) -> bool:
+	var e := InputEventKey.new()
+	e.physical_keycode = kc as Key
+	for a in GameSettings.DEFAULT_BINDS:
+		if InputMap.has_action(a) and InputMap.event_is_action(e, a):
+			return true
+	return false
+
+
+## A controller came or went. Offline mid-loop, losing one pauses the game (nobody is steering).
+func _on_joy_changed(device: int, connected: bool) -> void:
+	if connected:
+		if _pad_lost:
+			_pad_lost = false
+			_push_feed("Controller reconnected. Press Start to resume.")
+		return
+	if state != State.PLAYING or test_mode or bot_driven or intro != null:
+		return
+	_push_feed("Controller disconnected.")
+	if not net.active:
+		_pad_lost = true
+		if not pause_open:
+			open_pause()
+
+
+## Closes the game: background proofs are told to stop first, so quitting never waits on them.
+## Audio is stopped a few frames before the tree goes, so the audio thread lets go of every
+## playback (they were reported as leaked at exit). `code`: the process exit code.
+func quit_game(code := 0) -> void:
+	LevelGen.abort_deals()
+	if sfx != null:
+		sfx.shutdown()
+	if is_inside_tree():
+		for i in 3:
+			await get_tree().process_frame
+	get_tree().quit(code)
+
+
 func _pad_key(b: int) -> int:
 	var in_loop := state == State.PLAYING
 	var menu := state in [State.TITLE, State.LOBBY]
@@ -1669,7 +1836,7 @@ func pause_items() -> Array:
 	if state in [State.BRIEFING, State.FAILED, State.WON, State.OUT_OF_TURNS] and prog != null:
 		items.insert(1, ["hideout", "Hideout", true, ""])     # H on the keyboard; the gamepad's way in
 	if state == State.PLAYING:
-		var ok := not net.active or net.is_host
+		var ok := not net.active or net.is_host or net.desynced     # (an out-of-sync client may ask the host)
 		items.append(["restart", "Restart loop", ok, "" if ok else "host only"])
 	items.append(["title", "Leave to title", true, "leaves the online crew" if net.active else ""])
 	return items
@@ -1687,6 +1854,8 @@ func open_pause() -> void:
 ## Alt-tab or minimise mid-loop: offline, the loop pauses instead of running on unseen (with
 ## the police clock ticking and nobody steering). Online the lockstep never pauses.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()                    # the window's X: no waiting on a background proof, audio let go first
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == State.PLAYING and not net.active \
 			and not test_mode and not bot_driven and intro == null and not pause_open:
 		open_pause()
@@ -1707,6 +1876,7 @@ func _pause_input(event: InputEvent) -> void:
 			pause_sel = posmod(pause_sel + 1, items.size())
 		KEY_ESCAPE:
 			pause_open = false
+			_pad_lost = false
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			if items[pause_sel][2]:
 				_pause_pick(items[pause_sel][0])
@@ -1716,6 +1886,7 @@ func _pause_pick(id: String) -> void:
 	match id:
 		"resume":
 			pause_open = false
+			_pad_lost = false
 		"settings":
 			_open_settings()
 		"hideout":
@@ -1736,10 +1907,7 @@ func _pause_pick(id: String) -> void:
 
 
 func _leave_to_title() -> void:
-	pause_open = false
-	lockpick = null
-	keypad_open = false
-	tablet_up = false
+	_reset_ui()
 	hud.title_sel = level_index
 	if net.active:
 		net.leave()
@@ -1752,7 +1920,7 @@ func _leave_to_title() -> void:
 
 ## Title: QUIT (or Esc / gamepad B) asks first, then closes the game.
 func _ask_quit() -> void:
-	ask_confirm("QUIT ECHO LOOP?", "Your crew, cash and unlocks are saved.", "quit", func() -> void: get_tree().quit())
+	ask_confirm("QUIT ECHO LOOP?", "Your crew, cash and unlocks are saved.", "quit", quit_game)
 
 
 func ask_confirm(title: String, body: String, yes: String, action: Callable) -> void:
@@ -1802,9 +1970,12 @@ func _process(delta: float) -> void:
 		return
 	var playing := state == State.PLAYING
 	var menu_up := pause_open or settings_open or not confirm.is_empty()
-	var want_mouse := Input.MOUSE_MODE_CAPTURED if playing and not menu_up else Input.MOUSE_MODE_VISIBLE
+	var walk_hideout := hideout_world != null and hideout_world.walking()
+	var want_mouse := Input.MOUSE_MODE_CAPTURED if (playing or walk_hideout) and not menu_up else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != want_mouse and DisplayServer.window_is_focused() and not bot_driven:
 		Input.mouse_mode = want_mouse
+	if hideout_world != null and hideout_world.covers():
+		return      # the walkable hideout covers the screen: the heist under it neither updates nor renders
 	_turn_input(delta)
 	# a co-op device that needs more hands: a dull rattle the moment you try it short-handed
 	var need_me: Actor = local_view().actor
@@ -1894,7 +2065,8 @@ func _layout_views() -> void:
 		var want := Vector2i((v.rect.size * scale).round())
 		if v.vp.size != want:
 			v.vp.size = want
-		var mode := SubViewport.UPDATE_ALWAYS if v.active else SubViewport.UPDATE_DISABLED
+		var mode := SubViewport.UPDATE_ALWAYS if v.active and not (hideout_world != null and hideout_world.covers()) \
+			else SubViewport.UPDATE_DISABLED     # the walkable hideout covers the screen: no heist render
 		if v.vp.render_target_update_mode != mode:
 			v.vp.render_target_update_mode = mode
 
