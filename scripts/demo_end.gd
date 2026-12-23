@@ -1,0 +1,163 @@
+extends CanvasLayer
+## The browser demo's end screen and its "Get the full game" call to action (demo_mode.gd).
+## Added by game.gd only when DemoMode.active(). Shows once, after the training and
+## DemoMode.CASING_JOBS Casing wins (when the payout receipt is closed); the title keeps a
+## small store chip. Presentation only: never touches the simulation.
+
+const W := 1152.0
+const H := 648.0
+const SEEN_KEY := "demo_end_seen"
+
+var game
+var shown_at := -1.0          # Gfx.now() when the end screen opened, -1 = closed
+var _c: Control               # the drawing canvas (16:9, centred)
+var _buy := Rect2()           # last-drawn buttons (mouse)
+var _keep := Rect2()
+var _chip := Rect2()
+var _hover := ""
+
+
+func _ready() -> void:
+	layer = 60
+	game = get_parent()
+	_c = Control.new()
+	_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_c)
+	Gfx.keep_centered(_c)
+	_c.draw.connect(_draw_all)
+	if "--demo-end-preview" in OS.get_cmdline_user_args():
+		# (the page's ?demo_end: shows the end screen for a look, without marking it seen)
+		get_tree().create_timer(1.0).timeout.connect(func() -> void: shown_at = Gfx.now())
+
+
+func is_open() -> bool:
+	return shown_at >= 0.0
+
+
+func seen() -> bool:
+	var p = game.prog
+	return p != null and p.cfg != null and bool(p.cfg.get_value(Progression.SECTION, SEEN_KEY, false))
+
+
+## Opens the end screen (and remembers that it was shown, in the save).
+func open() -> void:
+	shown_at = Gfx.now()
+	var p = game.prog
+	if p != null and p.cfg != null:
+		p.cfg.set_value(Progression.SECTION, SEEN_KEY, true)
+		p.save()
+	_c.queue_redraw()
+
+
+func close() -> void:
+	shown_at = -1.0
+	_c.queue_redraw()
+
+
+func _title_idle() -> bool:
+	var g = game
+	return g.state == g.State.TITLE and not g.settings_open and g.intro == null and g.prog != null \
+		and not g.prog.hideout.visible and g.confirm.is_empty()
+
+
+func _process(_d: float) -> void:
+	var g = game
+	if g == null or g.prog == null:
+		return
+	if not is_open() and not seen() and DemoMode.finished(g.prog) and not g.prog.payout_ui.visible \
+			and (g.state in [g.State.WON, g.State.TITLE] or g.prog.hideout.visible):
+		open()
+	_c.queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var p := _local(event.position)
+		_hover = "buy" if _buy.has_point(p) else ("keep" if _keep.has_point(p) else ("chip" if _chip.has_point(p) else ""))
+		return
+	if is_open():
+		var go := ""
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.physical_keycode:
+				KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_G:
+					go = "buy"
+				KEY_ESCAPE, KEY_BACKSPACE:
+					go = "keep"
+		elif event is InputEventJoypadButton and event.pressed:
+			go = "buy" if event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START] else ("keep" if event.button_index == JOY_BUTTON_B else "")
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			var p := _local(event.position)
+			go = "buy" if _buy.has_point(p) else ("keep" if _keep.has_point(p) else "")
+		if go == "buy":
+			DemoMode.open_store()
+		elif go == "keep":
+			close()
+		get_viewport().set_input_as_handled()     # modal: nothing reaches the game under it
+		return
+	if _title_idle() and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and _chip.has_point(_local(event.position)):
+		DemoMode.open_store()
+		get_viewport().set_input_as_handled()
+
+
+func _local(p: Vector2) -> Vector2:
+	return _c.get_global_transform_with_canvas().affine_inverse() * p
+
+
+func _draw_all() -> void:
+	_buy = Rect2()
+	_keep = Rect2()
+	_chip = Rect2()
+	if is_open():
+		_draw_end()
+	elif _title_idle():
+		_draw_chip()
+
+
+## The title's quiet store link: right-aligned above the job cards, on the "CHOOSE THE JOB"
+## line (the page's bar has the main CTA; this one is secondary).
+func _draw_chip() -> void:
+	var s := "FREE DEMO  ·  GET THE FULL GAME"
+	var w := Ui.eyebrow_w(s, 10) + 26.0
+	var right := W - 64 + floorf((Gfx.ui_size(_c).x - W) / 2.0)     # the cards' right edge on wide windows too
+	var r := Rect2(right - w, 451, w, 22)
+	var k := Ui.glide(["demo_chip"], 1.0 if _hover == "chip" else 0.0, 18.0)
+	Ui.rrect(_c, r, Color(Gfx.GOLD, 0.04 + 0.12 * k), 6, Color(Gfx.GOLD, 0.3 + 0.45 * k), 1.0)
+	Gfx.text_c(_c, Gfx.caps(), r.get_center() + Vector2(0, 1), s, 10, Color(Gfx.GOLD, 0.7 + 0.3 * k))
+	_chip = r
+
+
+func _draw_end() -> void:
+	var since := Gfx.now() - shown_at
+	var a := Ui.ease_out(since / Ui.MED)
+	Ui.scrim(_c, Rect2(-W, -H, W * 3, H * 3), a)
+	var r := Rect2(W / 2.0 - 330, H / 2.0 - 250 + (1.0 - a) * 14.0, 660, 500)
+	Ui.panel(_c, r, 1, a, Gfx.GOLD, Ui.R_LG)
+	var x := r.position.x + 44
+	var y := r.position.y + 54
+	Ui.eyebrow(_c, Vector2(x, y), "FREE DEMO COMPLETE", Color(Gfx.GOLD, 0.9 * a))
+	Ui.display(_c, Vector2(x, y + 46), "THAT'S THE DEMO", 40, Color(Gfx.TEXT, a))
+	var n := DemoMode.casing_clears(game.prog)
+	_c.draw_multiline_string(Gfx.font(), Vector2(x, y + 80),
+		"The crew cleared the training and %d Casing job%s. The full game opens up the rest of the city:" % [n, "" if n == 1 else "s"],
+		HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 88, 14, 2, Color(Gfx.TEXT_DIM.lightened(0.15), a))
+	var ly := y + 132
+	for i in DemoMode.FULL_GAME.size():
+		var e: Array = DemoMode.FULL_GAME[i]
+		var ia := Ui.ease_out((since - 0.12 - i * 0.06) / 0.3) * a
+		Ui.check(_c, Vector2(x + 8, ly + i * 54 + 2), 5.0, Color(Gfx.GOOD, ia), 2.2)
+		_c.draw_string(Gfx.bold(), Vector2(x + 28, ly + i * 54 + 8), e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(Gfx.TEXT, ia))
+		_c.draw_string(Gfx.font(), Vector2(x + 28, ly + i * 54 + 28), e[1], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 120, 13,
+			Color(Gfx.TEXT_DIM, ia))
+	# buttons: the store (gold, default) and keep playing
+	var by := r.end.y - 78
+	var kb := Ui.glide(["demo_buy"], 1.0 if _hover == "buy" else 0.0, 18.0)
+	_buy = Rect2(x, by, 280, 44)
+	Ui.glow(_c, _buy, 10, Color(Gfx.GOLD, (0.25 + 0.25 * kb) * a), 12.0)
+	Ui.rrect(_c, _buy, Color(Gfx.GOLD, (0.9 + 0.1 * kb) * a), 10)
+	Gfx.text_c(_c, Gfx.caps(), _buy.get_center() + Vector2(0, 1), "GET THE FULL GAME", 14, Color(0.06, 0.05, 0.03, a))
+	var kk := Ui.glide(["demo_keep"], 1.0 if _hover == "keep" else 0.0, 18.0)
+	_keep = Rect2(_buy.end.x + 16, by, r.end.x - 44 - _buy.end.x - 16, 44)
+	Ui.rrect(_c, _keep, Color(1, 1, 1, (0.04 + 0.06 * kk) * a), 10, Color(1, 1, 1, (0.16 + 0.2 * kk) * a), 1)
+	Gfx.text_c(_c, Gfx.caps(), _keep.get_center() + Vector2(0, 1), "KEEP PLAYING CASING", 13, Color(Gfx.TEXT, (0.8 + 0.2 * kk) * a))
+	Ui.hint_row(_c, x, r.end.y - 18, r.size.x - 88, [["ENTER", "store page"], ["ESC", "keep playing"]], 11, 22.0, 0.8 * a)

@@ -285,7 +285,19 @@ func rows_in(tab: int) -> Array:
 	return schema.filter(func(r: Dictionary) -> bool: return r["tab"] == tab and visible_row(r))
 
 
+## Rows a browser build hides: the browser owns the window, the display and the audio device;
+## online is not in the demo (docs/WEB_DEMO.md).
+const WEB_HIDDEN := ["display_mode", "monitor", "resolution", "vsync", "upscaler", "output_device", "upnp"]
+## Forward+-only effects: nothing to switch under the Compatibility renderer.
+const FORWARD_ONLY := ["ssao", "vol_fog", "reflections", "gi"]
+
+
 func visible_row(r: Dictionary) -> bool:
+	if (OS.has_feature("web") or DemoMode.active()) and r["id"] in WEB_HIDDEN:
+		return false
+	if r["id"] in FORWARD_ONLY and RenderingServer.get_current_rendering_method() == "gl_compatibility" \
+			and DisplayServer.get_name() != "headless":
+		return false
 	match r["id"]:
 		"monitor":
 			return _screen_count() > 1
@@ -617,7 +629,7 @@ func apply_key(id: String) -> void:
 		"display_mode", "monitor", "resolution":
 			_apply_display()
 		"vsync":
-			if DisplayServer.get_name() != "headless":
+			if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
 				DisplayServer.window_set_vsync_mode([DisplayServer.VSYNC_DISABLED, DisplayServer.VSYNC_ENABLED,
 					DisplayServer.VSYNC_ADAPTIVE, DisplayServer.VSYNC_MAILBOX][get_i("vsync")])
 		"fps_limit":
@@ -679,7 +691,7 @@ func _default_resolution() -> String:
 
 
 func _apply_display() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):     # (web: the page's fullscreen button)
 		return
 	var win := get_window() if is_inside_tree() else null
 	if win == null:
@@ -1031,7 +1043,7 @@ func code_label(c: String) -> String:
 		"k":
 			if KEY_NAMES.has(n):
 				return KEY_NAMES[n]
-			var kc := DisplayServer.keyboard_get_keycode_from_physical(n as Key) if DisplayServer.get_name() != "headless" else n
+			var kc := DisplayServer.keyboard_get_keycode_from_physical(n as Key) if DisplayServer.get_name() != "headless" and not OS.has_feature("web") else n    # (web: no layout query)
 			var s := OS.get_keycode_string(kc if kc != 0 else n)
 			return s.to_upper().replace("KP ", "NUM ")
 		"m":

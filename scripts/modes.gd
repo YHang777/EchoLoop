@@ -401,6 +401,8 @@ func start(m: int, job := -1) -> String:
 	var why := can_start()
 	if why != "":
 		return why
+	if m != STANDARD and DemoMode.active():
+		return DemoMode.MODES_MSG
 	if m == SPREE and current_offer().is_empty():
 		return "Pick the next spree contract on the Job Board (H)."
 	var g = game
@@ -411,7 +413,7 @@ func start(m: int, job := -1) -> String:
 	if j < 0:
 		j = LevelGen.JOB0
 	if LevelGen.is_dealt(j) and not g.prog.tier_unlocked(LevelGen.tier_of(j)):
-		return "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(3)["rank"]
+		return DemoMode.LOCKED_MSG if DemoMode.active() else "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(3)["rank"]
 	g.prog._sync_intel(j)
 	g.prog.sync_gear(_crew())          # loadout code + every seat's kit
 	# fresh: a mode's job is always dealt anew from its seed (cached once proven)
