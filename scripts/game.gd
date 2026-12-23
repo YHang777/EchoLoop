@@ -192,6 +192,10 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
+	if not test_mode:
+		var dh := DesignHud.new()     # design pass 2 draw hooks: "?" / "!", sprint ring, stamina, tutorial
+		dh.game = self
+		layer.add_child(dh)
 	prog = Progression.new()      # progression hook
 	prog.game = self
 	prog.persist = persist_save
