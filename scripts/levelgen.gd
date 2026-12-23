@@ -1750,7 +1750,7 @@ func place_keycard_reader(ctx: Dictionary) -> Dictionary:
 		if dist > valid * 2.2 - 4.0:
 			continue
 		var gid := "card%d" % c_
-		guards.append({"post": [gcell.x, gcell.y], "face": rad_to_deg(Vector2(face).angle()), "range": 3.0, "fov": 70.0,
+		guards.append({"post": [gcell.x, gcell.y], "face": rad_to_deg(DMath.angle(Vector2(face))), "range": 3.0, "fov": 70.0,
 			"smart": tier >= 2, "hear": 2.5, "card_id": gid})
 		put(spot[0], lg({"type": "reader", "ch": c_, "guard": -1, "card_id": gid, "valid": valid, "lift": lift, "seconds": 2.0}))
 		wallish[spot[0]] = true
@@ -2067,7 +2067,7 @@ func place_talk_guard(_ctx: Dictionary) -> Dictionary:
 	if at(hatch) != "#" or not is_floor(spot) or reserved.has(spot) or not is_floor(post):
 		return {}
 	var gi := guards.size()
-	var face := rad_to_deg((Vector2(safe_cell - post)).angle()) if safe_cell != Vector2i.ZERO else 60.0
+	var face := rad_to_deg(DMath.angle(Vector2(safe_cell - post))) if safe_cell != Vector2i.ZERO else 60.0
 	var patience := _patience()
 	put(hatch, lg({"type": "talk", "guard": -1, "patience": patience}))   # guard index set in _emit
 	wallish[hatch] = true
@@ -2089,7 +2089,7 @@ func _place_threats() -> void:
 		if d["kind"] == "talk_guard":
 			var gd: Dictionary = guards[d["guard"]]
 			var post := Vector2i(int(gd["post"][0]), int(gd["post"][1]))
-			gd["face"] = rad_to_deg(Vector2(safe_cell - post).angle())
+			gd["face"] = rad_to_deg(DMath.angle(Vector2(safe_cell - post)))
 	var n := rr(T["guards"])
 	for i in n:
 		call_hook(reg["patrol_guard"]["place"], self, [{"index": i}])
@@ -3073,7 +3073,7 @@ func _check_sight(lv: Level) -> bool:
 				# the minder may see the strongroom door's wait spot: that's what the chat is for
 				if talk_guard and p == Level.center(_talk_wait()):
 					continue
-				if GuardTypes.sees(lv, gd, pose[0], (pose[1] as Vector2).angle(), p, 0.15, 10.0):
+				if GuardTypes.sees(lv, gd, pose[0], DMath.angle(pose[1]), p, 0.15, 10.0):
 					return false
 	for cm in lv.cams:
 		for k in 13:

@@ -204,7 +204,7 @@ func load_level(d: Dictionary) -> void:
 		var total := 0.0
 		for i in range(1, pts.size()):
 			total += (pts[i - 1] as Vector2).distance_to(pts[i])
-		var face := Vector2.from_angle(deg_to_rad(float(gd.get("face", 90.0))))
+		var face := DMath.from_angle(deg_to_rad(float(gd.get("face", 90.0))))
 		guards.append({
 			"pts": pts, "total": total,
 			"speed": float(gd.get("speed", 2.0)) * TILE / 60.0,
@@ -1476,7 +1476,7 @@ func _update_world(actors: Array) -> void:
 		_hear(g, heard, actors)
 		_update_guard(g, actors)
 	for c in cams:
-		var k := 0.5 - 0.5 * cos(TAU * tick / float(c["period"]))
+		var k := 0.5 - 0.5 * DMath.cos(TAU * tick / float(c["period"]))
 		c["angle"] = lerpf(c["a0"], c["a1"], k)
 		c["on"] = not (c["ch"] != 0 and channels.get(c["ch"], false))
 	if gear:
@@ -1628,7 +1628,7 @@ func hash_into(hv: int) -> int:
 		parts.append(int(g["clock"]) * 8 + int(g["state"]))
 		parts.append(int(g["timer"]) * 64 + int(g["ri"]))
 		parts.append(int((g["pos"] as Vector2).x * 8.0) * 4096 + int((g["pos"] as Vector2).y * 8.0))
-		parts.append(int((g["dir"] as Vector2).angle() * 1000.0))
+		parts.append(int(DMath.angle(g["dir"]) * 1000.0))
 		parts.append(int(g["talk_by"]) * 100000 + int(g["talked"]) * 2 + int(g["bored"]))
 		parts.append(int(g["radio_t"]) * 2 + int(g["saw"]))
 	for cr in crates:
@@ -1697,17 +1697,17 @@ func _guard_state(g: Dictionary, actors: Array) -> void:
 				g["ri"] = 0
 				g["state"] = G_INVESTIGATE if not g["route"].is_empty() else G_LOOK
 				g["timer"] = LOOK_TICKS
-				g["look0"] = (g["dir"] as Vector2).angle()
+				g["look0"] = DMath.angle(g["dir"])
 		G_INVESTIGATE:
 			if _walk_route(g):
 				g["state"] = G_LOOK
 				g["timer"] = LOOK_TICKS
 				var to: Vector2 = g["target"] - g["pos"]
-				g["look0"] = to.angle() if to.length() > 4.0 else (g["dir"] as Vector2).angle()
+				g["look0"] = DMath.angle(to) if to.length() > 4.0 else DMath.angle(g["dir"])
 		G_LOOK:
 			g["timer"] -= 1
 			var k := float(LOOK_TICKS - int(g["timer"]))
-			g["dir"] = Vector2.from_angle(float(g["look0"]) + 1.1 * sin(k * TAU / 75.0))
+			g["dir"] = DMath.from_angle(float(g["look0"]) + 1.1 * DMath.sin(k * TAU / 75.0))
 			if g["timer"] <= 0:
 				# the way home may be longer than any investigation route (two noises in a row):
 				# no length cap, or he would walk straight there through the walls
@@ -1916,7 +1916,7 @@ func _spot_cuffed(actors: Array) -> void:
 			var a: Actor = actors[i]
 			if not a.cuffed or reported.has(i):
 				continue
-			if GuardTypes.sees(self, g, g["pos"], (g["dir"] as Vector2).angle(), a.position):
+			if GuardTypes.sees(self, g, g["pos"], DMath.angle(g["dir"]), a.position):
 				reported[i] = true
 				g["radio_t"] = RADIO_TICKS
 				sounds.append(["radio", g["pos"]])
@@ -2073,7 +2073,7 @@ func _detect(actors: Array) -> Dictionary:
 					return {"actor": a, "by": "a laser", "at": center(lc)}
 	var watchers: Array = []
 	for g in guards:
-		watchers.append([g, g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], GuardTypes.label(g),
+		watchers.append([g, g["pos"], DMath.angle(g["dir"]), g["fov"], g["range"], GuardTypes.label(g),
 			GuardTypes.can_see(self, g), true])
 	for c in cams:
 		watchers.append([c, c["pos"], c["angle"], c["fov"], c["range"], "a camera", c["on"], false])
@@ -2175,7 +2175,7 @@ func _sees(eye: Vector2, facing: float, fov: float, rng: float, p: Vector2) -> b
 	var dist := to.length()
 	if dist > rng:
 		return false
-	if dist > 4.0 and absf(angle_difference(facing, to.angle())) > fov * 0.5:
+	if dist > 4.0 and absf(DMath.angle_difference(facing, DMath.angle(to))) > fov * 0.5:
 		return false
 	if gear and gear.smoked(eye, p):   # progression hook: Smoke Charge
 		return false

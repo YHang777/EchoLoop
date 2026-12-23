@@ -22,7 +22,8 @@ so the browser build connects players with **WebRTC** data channels instead.
   reserved data channels (reliable ordered / unreliable ordered / unreliable), so nothing in
   `net.gd` needed changing.
 - `scripts/online_rooms.gd` uses the WebRTC transport in the browser (`OS.has_feature("web")`)
-  and EOS on desktop. In the browser the Direct IP row is gone (no UDP).
+  and EOS on desktop, plus WebRTC on desktop for **Room code (browser friends)** (cross-play,
+  below). In the browser the Direct IP row is gone (no UDP).
 - Demo gating stays: the host picks, and only training heists and Casing are open. Casing jobs
   for crews of 2-4 come from `DemoMode.PINNED_CREW` (proven offline by `tools/demo_seeds.gd
   crew=N`, checked by `tests/demo_test.gd`), so the browser never runs the solver.
@@ -141,30 +142,75 @@ node tools/web/xplay_check.mjs build/xplay_desktop.txt http://127.0.0.1:8071/   
   scans `build/web_demo/index.pck` (when present) for the credentials file name and the EOS
   client id / secret.
 
-## Cross-play (desktop <-> browser): not enabled
+## Cross-play (desktop <-> browser)
 
-Lockstep needs bit-identical simulation. `?selftest=hash` (scripts/web_selftest.gd) plays 27
-scenarios (4 hand-made heists and dealt jobs of every tier, crews 1 / 2 / 4, 2 loops of seeded
-wandering inputs) and prints `world_hash()` plus the exact float state every 60 ticks.
-Result (Godot 4.8, Windows desktop vs Chrome wasm): **1141 of 1161 checkpoints identical,
-`world_hash()` identical at all of them, but the exact float state differs at 20**: The Harbour
-Exchange (H4) and tier-3 jobs at loop tick 780. The cause is the camera sweep in
-`Level._update_world` (scripts/level.gd):
+Lockstep needs a bit-identical simulation on every PC. Before, the browser (Emscripten musl
+libm) and Windows (MSVC CRT) gave different last bits for `cos()`: `?selftest=hash` matched
+`world_hash()` everywhere but the exact float state differed at 20 of 1161 checkpoints (the
+camera sweep's `cos(TAU * tick / period)` at tick 780 on The Harbour Exchange and tier-3 jobs).
+The guards used the same libm functions (`sin`, `Vector2.from_angle`, `Vector2.angle()` =
+`atan2f`), and the same risk applies to future Linux / macOS / Steam Deck builds.
+
+**Fix: `scripts/dmath.gd` (DMath).** Everything the sim does with angles uses static functions
+built only from `+ - * /`, `sqrt` and `floor`, which IEEE 754 rounds exactly on every platform:
+
+- `sin` / `cos` / `from_angle`: Cody-Waite reduction by pi/2 with fdlibm's exact 33-bit split
+  constants (written as integer / 2^k, so the number parser can't change them), then Taylor
+  polynomials on |r| <= pi/4 (to r^15 / r^16). Max error vs libm 1.1e-16.
+- `atan2`: octant reduction, `atan(t) = pi/4 + atan((t-1)/(t+1))` above tan(pi/8), one
+  half-angle step (|u| <= tan(pi/16)) and a 10-term series. Max error 4.4e-16.
+- `angle(v)`, `rotated(v, a)`, `angle_difference(a, b)` (floor-based wrap), `atan(x)`.
+- Speed: ~0.45 µs (`sin`), ~0.65 µs (`from_angle`), ~0.6 µs (`atan2`) a call in GDScript vs
+  ~0.07 µs for libm, but the sim makes few calls per tick: `tests/xplay_hash.gd` (27 scenarios)
+  takes the same ~42 s as before and `sim_hash_test` the same time within noise.
+- Careful inside `dmath.gd`: an unqualified `atan2()` / `sin()` call there is the engine's, not
+  DMath's (GDScript resolves built-ins first), so internal calls are written `DMath.atan2(...)`;
+  the test checks it.
+
+Call sites moved to DMath (everything else is presentation and keeps the engine functions):
+`level.gd` (guard facing from `face`, camera sweep, guard look-around, `_sees` and the watcher
+list, the guard angle in `world_hash`), `guards/guard_types.gd` (drone light pool, Night Owl
+sweep and second look, `sees_at`, hound give-up), `gadgets.gd` (sticky cam direction and cone),
+`actor.gd` (facing from the quantised yaw; the strafe vector is now the exact 90 degree turn
+`(-y, x)` instead of `rotated(PI / 2)`), `levelgen.gd` (posted guards' `face`, solver sight
+checks) and `levelgen_solver.gd` (camera sweep, face / throw yaws). No engine physics or
+navigation is on the sim path; `fmod` and `snappedf` are exact. `Net.PROTOCOL` is 3 (the sim
+changed: older builds are refused) and `tests/sim_hash_golden.txt` was re-recorded; the pinned
+demo jobs still prove unchanged (`tools/demo_seeds.gd` crew 1-4 gives the same lists).
+
+Guarding it: `tests/dmath_lint_test.gd` checks accuracy, the split constants' bit patterns and
+the NaN / inf paths, prints `DMath.digest()` (a hash of 24,000 outputs' bits), and scans the sim
+scripts for raw `sin( cos( atan2( ... .angle( .rotated( .from_angle(` etc. outside presentation
+functions. `?selftest=hash` prints the DMath digest as its first line.
+
+**Result:** desktop vs Chrome wasm, **all 1162 lines identical** (the DMath digest + 1161
+checkpoints of `world_hash()` and the exact float state of every actor, guard, item, crate and
+camera, 27 scenarios).
+
+**Desktop rooms for browser friends.** Desktop Godot has no WebRTC of its own, so the game
+ships the official `godotengine/webrtc-native` GDExtension 1.2.2 (MIT, Windows x86_64 DLLs,
+~8 MB, committed; docs/ASSETS.md). The desktop **Play online** menu has a fourth row, **Room code
+(browser friends)**: Host a room / Join with code over `webrtc_transport.gd` with the same
+signalling server and codes as the browser (EOS room codes and Direct IP are unchanged).
+Without the DLL (or with no signalling server configured) the rows are greyed out with the reason.
+
+Online tests (local signalling server, scripted lockstep, 2 loops, `tools/web/xplay_net_test.mjs`):
 
 ```
-var k := 0.5 - 0.5 * cos(TAU * tick / float(c["period"]))
+node tools/web/xplay_net_test.mjs desk-desk crew=2                         # 2 desktop processes
+node tools/web/xplay_net_test.mjs desk-web  crew=2 http://127.0.0.1:8075/  # desktop hosts, browser joins
+node tools/web/xplay_net_test.mjs web-desk  crew=2 http://127.0.0.1:8075/  # browser hosts, desktop joins
 ```
 
-At tick 780 / period 300, `cos()` from the Windows C runtime and from Emscripten's musl differ in
-the last bit, so `cam["angle"]` is `1.2557943189268934` on desktop and `...932` in the browser.
-It is recomputed from `tick` every frame, so it heals on the next tick, but a player standing
-exactly on a cone's edge on that tick would be seen on one PC and not the other: a desync. The
-guards use the same libm functions (`sin`, `Vector2.from_angle`, `Vector2.angle()` = `atan2`), so
-the risk isn't limited to cameras. Making cross-play safe needs deterministic trig in the sim
-(e.g. a lookup table or fixed-point sweep for cameras and guard look-around) and a new golden
-for `tests/sim_hash_test.gd`; that is a sim change, so it was not done here. **Browser rooms
-are web <-> web only**; the desktop game keeps EOS room codes and Direct IP. The webrtc-native
-GDExtension was therefore not added (nothing third-party was downloaded).
+All pass (also `web-desk crew=3`: a browser host + 2 desktops, and `desk-web crew=4`: a desktop
+host + 3 browsers): every player ends with its own offline result, identical end hashes, no desync.
+
+Caveats: an Apple Silicon (arm64) build compiled with FMA contraction could still fuse
+multiply-adds inside engine C++ (`Vector2.lerp`, `move_toward`); re-run the hash check on
+any new platform (`tests/xplay_hash.gd` there vs `build/xplay_desktop.txt` here) before
+enabling it. Browser players run the demo build but the host deals the jobs, and nothing
+stops a full-game desktop host from dealing a non-demo job to browser friends (tested: the
+pinned Casing jobs only). Whether to gate that is a product decision.
 
 ## Limitations
 
@@ -172,4 +218,4 @@ GDExtension was therefore not added (nothing third-party was downloaded).
 - WebRTC notices a vanished peer more slowly than ENet (ICE consent, ~10-30 s); the host's
   staller kick (30 s) covers a frozen seat either way.
 - A browser tab in the background is throttled by the browser; the lockstep waits for it.
-- Web <-> web only (see cross-play above).
+- Desktop players need the webrtc-native DLL for browser rooms (shipped for Windows x86_64).
