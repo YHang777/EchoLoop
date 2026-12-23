@@ -208,8 +208,8 @@ func _lights() -> void:
 	# lounge: floor lamp + the string lights' glow
 	_omni(Vector3(0.75, 1.55, 10.55), WARM, 1.6, 4.5, true)
 	_omni(Vector3(2.6, 2.4, 9.0), Color(1.0, 0.7, 0.45), 0.8, 4.0)
-	# the neon over the boards
-	_omni(Vector3(8.0, 3.05, 0.5), Color(1.0, 0.45, 0.55), 0.9, 4.0)
+	# the neon on the steel beam
+	_omni(Vector3(8.0, 2.9, 5.35), Color(1.0, 0.45, 0.55), 0.9, 4.0)
 	# the fence's back room: a dim red bulb
 	_omni(Vector3(14.0, 2.2, 10.2), Color(1.0, 0.3, 0.35), 1.2, 4.0)
 
@@ -457,12 +457,11 @@ func _dressing(m: PropMesh, d: PropMesh) -> void:
 	d.col = PAPER
 	for k in 6:
 		d.box("matte", Vector3(0.28, 0.004, 0.4), Vector3(11.25 + sin(k * 1.1) * 0.02, 0.457 + k * 0.005, 0.26), 0.0, Vector3(0, k * 0.05, 0))
-	# --- the neon "THE PRINT SHOP" backing board over the boards
-	m.col = Color(0.08, 0.07, 0.07)
-	m.box("paint", Vector3(3.9, 0.5, 0.05), Vector3(8.0, 3.1, 0.03), 0.01)
+	# --- the neon "THE PRINT SHOP" rides the steel beam's entrance face (on the back wall the
+	# beam hid it from the door): thin glow tubes along the girder's flanges frame the letters
 	m.col = Color.WHITE
-	m.pipe("glow:ff6a8a:4.0", [Vector3(6.15, 2.9, 0.07), Vector3(9.85, 2.9, 0.07), Vector3(9.85, 3.3, 0.07), Vector3(6.15, 3.3, 0.07),
-		Vector3(6.15, 2.9, 0.07)], 0.012, 6)
+	for yy in [H - 0.42 - 0.13, H - 0.42 + 0.13]:
+		m.pipe("glow:ff6a8a:4.0", [Vector3(6.6, yy, 4.925), Vector3(9.4, yy, 4.925)], 0.01, 6)
 	# --- lounge (SW): rug, sofa, coffee table, record sideboard, floor lamp, plants, string lights
 	d.col = Color(0.42, 0.13, 0.12)
 	d.box("fabric", Vector3(3.2, 0.02, 2.3), Vector3(2.6, 0.01, 9.0))
@@ -850,7 +849,7 @@ func _corkboard(m: PropMesh, p: Vector3, yaw: float, sz: Vector2) -> void:
 
 func _station_nodes() -> void:
 	# neon signs: emissive text (rendered once into a texture), so the letters themselves glow
-	_neon_text("THE PRINT SHOP", Vector3(8.0, 3.1, 0.075), 0.0, 0.36, Color(1.0, 0.42, 0.55), 3.2)
+	_neon_text("THE PRINT SHOP", Vector3(8.0, R.y - 0.42, 4.93), 0.0, 0.22, Color(1.0, 0.42, 0.55), 2.4)
 	_neon_text("WE BUY", Vector3(13.4, 2.47, 10.04), PI, 0.34, Color(1.0, 0.3, 0.6), 3.2)
 	for st in ST.LIST:
 		var id: String = st["id"]

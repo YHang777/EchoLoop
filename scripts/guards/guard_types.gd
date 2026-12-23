@@ -120,9 +120,11 @@ static func ear(g: Dictionary) -> float:
 	var t := type_of(g)
 	if t == "drone":
 		return 0.0
+	# every guard with ears hears a sprint 4 tiles away (Level.SPRINT_NOISE); smart ones
+	# also come running at landing items within their own "hear"
 	if bool(g["smart"]) or t == "sleepy":
-		return float(g["hear"])
-	return 0.0
+		return maxf(float(g["hear"]), Level.SPRINT_NOISE)
+	return Level.SPRINT_NOISE
 
 
 ## Lure range multiplier (the radio lure device).
@@ -226,8 +228,9 @@ static func hear_wake(level: Level, g: Dictionary, heard: Array, actors: Array) 
 		if (p as Vector2).distance_to(g["pos"]) <= r:
 			wake(level, g)
 			return
+	var rs := Level.SPRINT_NOISE     # a sprint carries 4 tiles (design rule change)
 	for a in actors:
-		if a.sprinting and not a.cuffed and a.position.distance_to(g["pos"]) <= (level.gear.noise_range(a, r) if level.gear else r):
+		if a.sprinting and not a.cuffed and a.position.distance_to(g["pos"]) <= (level.gear.noise_range(a, rs) if level.gear else rs):
 			wake(level, g)
 			return
 

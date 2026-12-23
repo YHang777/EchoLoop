@@ -90,9 +90,27 @@ const ITEMS := {
 	"coin": {"weight": 1.0, "value": 10, "valuable": false, "name": "coin"},
 	"card": {"weight": 1.0, "value": 0, "valuable": false, "name": "keycard"},
 }
-const SUS_FILL := 1.0 / 24.0  # 0.4 s of being watched -> caught
+const SUS_FILL := 1.0 / 24.0  # fastest fill: 0.4 s of being watched point-blank -> caught
 const SUS_DECAY := 1.0 / 50.0
-const NOISE_RANGE := 1.5 * 32.0   # 3 m: guards hear anyone sprinting this close (with no wall between)
+# Detection (design rule change, docs/CHANGELOG_DESIGN.md): the meter fills in 0.4 s at one
+# tile and in 1.5 s at the edge of the watcher's range (sus_fill()). "?" while it fills, "!"
+# when it is full. At Casing / Pro (and in training) the first full meter each loop only
+# makes the watcher investigate ("grace" in the level dict, watch_stage()).
+const SUS_NEAR_S := 0.4
+const SUS_FAR_S := 1.5
+const SPOT_REFILL := 0.3      # a forgiven spot leaves the meter this full: stay in view and the next one is real
+const ALERT_TICKS := 90       # "!" shows this long after a spot (forgiven or not)
+const NOISE_RANGE := 1.5 * 32.0   # 3 m: a guard this close notices anyone sprinting (with no wall between)
+# Sprint noise (design rule change): any awake guard with ears hears a sprint within 4 tiles
+# (through walls only within 2): smart guards come to look, plain guards turn to stare.
+const SPRINT_NOISE := 4.0 * 32.0
+const SPRINT_WALL := 2.0 * 32.0
+const HEAVY := ["loot", "gold"]   # nobody sprints carrying these (design rule change)
+var grace_left := 0           # forgiven spots left this loop (def "grace"; Glass Cannon: none)
+var last_catch := {}          # fail feedback: the last cuff / bust this loop ({"cause", "by", "pos", "at", "tick", "tag"})
+var alarm_src := {}           # what called the police first this loop ({"cause", "pos", "tick", "tag"})
+var spots_forgiven := 0       # (stats / tests)
+var shuttle_last := {}        # shuttle switch group -> index of the switch pressed last (alternate presses)
 var _door_at := {}
 var _lock_at := {}
 ## Per-cell blocking flags (index y * w + x), built once the map is final (end of
@@ -217,6 +235,8 @@ func load_level(d: Dictionary) -> void:
 	dev.finish()              # seeded fuse patterns, the guards' keycards
 	if gear:
 		gear.apply_heat(self)   # progression hook: Heat modifiers
+		if gear.crew_has(Gear.C_TIP):
+			_hot_tip()
 	_build_blocks()
 	reset()
 
@@ -272,6 +292,38 @@ func _fill_spawns(rows: Array) -> void:
 			if hit:
 				break
 		spawns[p] = center(found)
+
+
+## Hot Tip (progression): one extra diamond on the first free floor next to the loot's safe
+## (fixed neighbour order: every PC puts it in the same place).
+func _hot_tip() -> void:
+	for it in items:
+		if it["kind"] != "loot":
+			continue
+		var c := cell_of(it["start"])
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var n: Vector2i = c + d
+			if tile_at(n) == FLOOR and not _door_at.has(n) and not _lock_at.has(n) and not _solid.has(n) and not mounted.has(n):
+				items.append(_make_item("gem", n))
+				return
+		return
+
+
+## Residual Copy (echo-tech): the game lists [seat, kind] for every live player who ended
+## the last loop holding a key or keycard; each such item reappears at that seat's spawn.
+var residual: Array = []
+
+
+func _place_residual() -> void:
+	items = items.filter(func(it): return not it.get("residual", false))
+	if gear == null or gear.echo_id() != "residual_copy":
+		return
+	for r in residual:
+		var c := cell_of(spawns.get(str(r[0]), center(Vector2i(1, 1))))
+		var it := _make_item(str(r[1]), c)
+		it["residual"] = true
+		it["got"] = -1
+		items.append(it)
 
 
 func _make_item(kind: String, cell: Vector2i) -> Dictionary:
@@ -377,7 +429,9 @@ func _add_legend(cell: Vector2i, info: Dictionary) -> void:
 		"plate":
 			plates.append({"cell": cell, "ch": ch})
 		"button":
-			buttons.append({"cell": cell, "ch": ch, "hold": int(float(info.get("seconds", 2.5)) * 60), "timer": 0})
+			# "shuttle": switches of one group must be pressed in turn (the same one twice does nothing)
+			buttons.append({"cell": cell, "ch": ch, "hold": int(float(info.get("seconds", 2.5)) * 60), "timer": 0,
+				"shuttle": int(info.get("shuttle", 0))})
 		"lever":
 			levers.append({"cell": cell, "ch": ch, "on": false, "spring": bool(info.get("hold", false))})
 		"door":
@@ -385,7 +439,8 @@ func _add_legend(cell: Vector2i, info: Dictionary) -> void:
 			doors.append(dr)
 			_door_at[cell] = dr
 		"laser":
-			lasers.append({"cell": cell, "ch": ch, "chs": chs, "active": true})
+			# "grid": a gate laser (a full-height mesh): no grapple over it, immune to EMP (gadgets.gd)
+			lasers.append({"cell": cell, "ch": ch, "chs": chs, "active": true, "grid": bool(info.get("grid", false))})
 		"dualkey":
 			dualkeys.append({"cell": cell, "ch": ch, "window": int(float(info.get("window", 0.5)) * 60), "last": -9999})
 			latch_chs[ch] = true
@@ -479,8 +534,14 @@ func reset() -> void:
 	theft_alarm = false
 	noises.clear()
 	reported.clear()
+	grace_left = grace_per_loop()
+	last_catch = {}
+	alarm_src = {}
+	spots_forgiven = 0
+	shuttle_last.clear()
 	for g in guards:
 		g["sus"] = 0.0
+		g["alert_t"] = 0
 		g["clock"] = 0
 		g["state"] = G_PATROL
 		g["timer"] = 0
@@ -504,6 +565,7 @@ func reset() -> void:
 		_crate_cells[cell_of(cr["pos"])] = true
 	for c in cams:
 		c["sus"] = 0.0
+		c["alert_t"] = 0
 	for b in buttons:
 		b["timer"] = 0
 	for l in levers:
@@ -540,6 +602,7 @@ func reset() -> void:
 		it["got"] = -1
 		it["locked"] = it["safe"]
 	dev.reset()
+	_place_residual()
 	if gear:
 		gear.reset(self)        # progression hook
 	_update_world([])
@@ -752,6 +815,8 @@ func speed_mult(a: Actor) -> float:
 	if crate_of(a) != null:
 		return k * CRATE_SPEED
 	if a.held == null:
+		if gear and gear.has_x(a.player, Gear.X_LIGHT):
+			k *= 1.05                    # progression hook: Light Feet
 		return k * (gear.speed_k(self, a) if gear else 1.0)   # progression hook: skates, box, goo
 	var w := float(ITEMS.get(a.held["kind"], {}).get("weight", 1.0))
 	return k * (gear.weight(a, w) if gear else w) * (gear.speed_k(self, a) if gear else 1.0)   # progression hook: Carry Harness
@@ -765,9 +830,37 @@ func crate_of(a: Actor) -> Variant:
 	return null
 
 
-## Can this actor sprint? (not while carrying a crate)
+## Can this actor sprint? (not while carrying a crate, the money bag or a gold bar)
 func can_sprint(a: Actor) -> bool:
+	if a.held != null and String(a.held["kind"]) in HEAVY:
+		return false
 	return crate_of(a) == null
+
+
+## Meter fill per tick for a watcher with range `rng` seeing someone `dist` px away:
+## 0.4 s to full at one tile, 1.5 s at the edge of the range (linear in between).
+static func sus_fill(dist: float, rng: float) -> float:
+	var k := clampf((dist - TILE) / maxf(rng - TILE, 1.0), 0.0, 1.0)
+	return 1.0 / (60.0 * lerpf(SUS_NEAR_S, SUS_FAR_S, k))
+
+
+## Readable detection stage of a guard or camera dict: 0 calm, 1 "?" (meter filling or
+## investigating), 2 "!" (just spotted someone). For the HUD and the 3D marks.
+static func watch_stage(d: Dictionary) -> int:
+	if int(d.get("alert_t", 0)) > 0:
+		return 2
+	if float(d.get("sus", 0.0)) > 0.0:
+		return 1
+	if d.has("state") and int(d["state"]) in [G_SUSPICIOUS, G_INVESTIGATE, G_LOOK]:
+		return 1
+	return 0
+
+
+## Forgiven spots per loop for this level (Casing / Pro / training: 1). Glass Cannon: none.
+func grace_per_loop() -> int:
+	if gear and gear.has_mod(Modes.M_GLASS):
+		return 0
+	return int(def.get("grace", 0))
 
 
 static func item_name(kind: String) -> String:
@@ -784,6 +877,7 @@ func _took(a: Actor, it: Dictionary) -> void:
 	if ITEMS.get(it["kind"], {}).get("valuable", false) and police_ticks < 0:
 		police_ticks = int(police_seconds() * 60)
 		theft_alarm = true
+		_alarm_from("theft", it["start"], a.tag)
 		events.append("ALARM! %s set off the alarm. Police on the way!" % a.tag)
 		sounds.append(["siren", a.position])
 
@@ -795,7 +889,7 @@ func spotter_for(a: Actor) -> Actor:
 		return null
 	for c in terminals:
 		for o in _actors:
-			if o != a and not o.cuffed and _near(o, c, 1.25):
+			if o != a and not o.cuffed and _near(o, c, 2.5 if gear and gear.has_x(o.player, Gear.X_EAR) else 1.25):   # progression hook: Spotter Earpiece
 				return o
 	return null
 
@@ -811,9 +905,14 @@ func _reach(p: Vector2, q: Vector2) -> bool:
 	return true
 
 
+## Quick Hands (perk): snatch and rescue reach +50%.
+func _reach_k(a: Actor) -> float:
+	return 1.5 if gear != null and gear.has_x(a.player, Gear.X_QUICK) else 1.0
+
+
 func _cuffed_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0 and _reach(a.position, o.position):
+		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0 * _reach_k(a) and _reach(a.position, o.position):
 			return o
 	return null
 
@@ -823,7 +922,7 @@ func _cuffed_near(a: Actor) -> Actor:
 ## "A grabbed it, B snatched it" in one frame (the first to act keeps it).
 func _holder_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.held != null and not o.cuffed and a.position.distance_to(o.position) < 40.0 \
+		if o != a and o.held != null and not o.cuffed and a.position.distance_to(o.position) < 40.0 * _reach_k(a) \
 				and int(o.held.get("got", -1)) != tick and _reach(a.position, o.position):
 			return o
 	return null
@@ -842,7 +941,9 @@ func _drop(a: Actor) -> void:
 
 ## Someone got caught: they're cuffed where they stand, drop what they carry,
 ## and the police are called (if they weren't already).
-func cuff(a: Actor, by: String) -> void:
+func cuff(a: Actor, by: String, at := Vector2.INF) -> void:
+	last_catch = {"cause": catch_cause(by), "by": by, "pos": a.position, "at": a.position if at == Vector2.INF else at,
+		"tick": tick, "tag": a.tag, "ghost": a.is_ghost}
 	a.cuffed = true
 	a.push = Vector2.ZERO
 	if by == "a laser":   # zapped back out of the beam, so you can be freed safely
@@ -857,8 +958,47 @@ func cuff(a: Actor, by: String) -> void:
 		events.append("Paradox Damper: %s's cuffs stayed quiet" % a.tag)
 	elif police_ticks < 0:
 		police_ticks = int(police_seconds() * 60)
+		_alarm_from(last_catch["cause"], last_catch["at"], a.tag)
 		events.append("ALARM! Police on the way!")
 		sounds.append(["siren", a.position])
+
+
+## Cause kind of a catch for the fail card: "laser", "camera", "guard" (any archetype), "police"...
+static func catch_cause(by: String) -> String:
+	if by == "a laser":
+		return "laser"
+	if by == "a camera":
+		return "camera"
+	if by == "police":
+		return "police"
+	return "guard"
+
+
+func _alarm_from(cause: String, pos: Vector2, tag: String) -> void:
+	if alarm_src.is_empty():
+		alarm_src = {"cause": cause, "pos": pos, "tick": tick, "tag": tag}
+
+
+## Thermal Drill (progression): holding E at a locked safe for 12 s opens it with no
+## lock-pick. Loud: every second it is a noise guards hear. Let go and it starts over.
+func _update_drills(actors: Array) -> void:
+	for a in actors:
+		if not gear.has_x(a.player, Gear.X_DRILL) or a.cuffed or not a.use_held or a.held != null:
+			a.drill_t = 0
+			continue
+		var it = locked_safe_near(a)
+		if it == null:
+			a.drill_t = 0
+			continue
+		a.drill_t += 1
+		if a.drill_t % 60 == 0:
+			noises.append(it["pos"])
+			sounds.append(["rattle", it["pos"]])
+		if a.drill_t >= Gear.DRILL_TICKS:
+			a.drill_t = 0
+			it["locked"] = false
+			events.append("%s drilled the safe open!" % a.tag)
+			sounds.append(["unlock", a.position])
 
 
 func locked_safe_near(a: Actor) -> Variant:
@@ -917,10 +1057,17 @@ func interact(a: Actor) -> String:
 				events.append("%s unlocked the door" % a.tag)
 				sounds.append(["unlock", center(lk["cell"])])
 				return "unlock"
-	for b in buttons:
+	for bi in buttons.size():
+		var b: Dictionary = buttons[bi]
 		if _near(a, b["cell"], 1.2):
+			var sg: int = b["shuttle"]
+			if sg != 0:
+				if int(shuttle_last.get(sg, -1)) == bi:
+					sounds.append(["rattle", center(b["cell"])])   # the other switch is next
+					return ""
+				shuttle_last[sg] = bi
 			b["timer"] = b["hold"]
-			events.append("%s pressed the button" % a.tag)
+			events.append("%s pressed the %s" % [a.tag, "shuttle switch" if sg != 0 else "button"])
 			sounds.append(["button", a.position])
 			return "button"
 	for l in levers:
@@ -1084,6 +1231,7 @@ func keypad_input(a: Actor, d: int) -> String:
 
 
 func _call_police(pos: Vector2, why: String) -> void:
+	_alarm_from("device", pos, "")
 	events.append("ALARM! " + why + " Police on the way!")
 	sounds.append(["alarm", pos])
 	if police_ticks < 0:
@@ -1201,9 +1349,10 @@ func throw(a: Actor) -> String:
 		return shove(a)
 	it["carrier"] = null
 	it["pos"] = a.position
-	it["vel"] = a.facing.normalized() * 7.0
-	it["fly"] = TILE * 6.0
-	it["fly_total"] = TILE * 6.0
+	var arm := 1.35 if gear != null and gear.has_x(a.player, Gear.X_BRACE) else 1.0   # progression hook: Pitching Arm Brace
+	it["vel"] = a.facing.normalized() * 7.0 * arm
+	it["fly"] = TILE * 6.0 * arm
+	it["fly_total"] = TILE * 6.0 * arm
 	it["thrower"] = a
 	a.held = null
 	events.append("%s threw the %s" % [a.tag, item_name(it["kind"])])
@@ -1224,12 +1373,13 @@ func shove(a: Actor) -> String:
 		if d < best_d and (d < 8.0 or to.normalized().dot(a.facing) > 0.45) and _reach(a.position, o.position):
 			best_d = d
 			best = o
-	a.shove_cd = 45
+	var pads: bool = gear != null and gear.has_x(a.player, Gear.X_PADS)   # progression hook: Shoulder Pads
+	a.shove_cd = 27 if pads else 45
 	if best == null:
 		return ""
 	var dir: Vector2 = (best.position - a.position)
 	dir = a.facing if dir.length() < 1.0 else dir.normalized()
-	best.push = dir * 5.0
+	best.push = dir * (6.5 if pads else 5.0)
 	var had = best.held
 	_drop(best)
 	events.append("%s shoved %s!%s" % [a.tag, best.tag, (" %s dropped the %s" % [best.tag, item_name(had["kind"])]) if had != null else ""])
@@ -1248,7 +1398,9 @@ func step(actors: Array) -> Dictionary:
 	var free_ones := actors.filter(func(a): return not a.cuffed)
 	var seen := _detect(free_ones)
 	if not seen.is_empty():
-		cuff(seen["actor"], seen["by"])
+		cuff(seen["actor"], seen["by"], seen.get("at", Vector2.INF))
+		if seen.has("type"):
+			last_catch["type"] = seen["type"]
 		if seen.has("guard"):
 			# the guard who cuffed you radios it in himself (that is the alarm cuff() raised)
 			reported[actors.find(seen["actor"])] = true
@@ -1264,6 +1416,9 @@ func step(actors: Array) -> Dictionary:
 		police_ticks -= 1
 		if police_ticks == 0:
 			seen = {"actor": null, "by": "police"}
+			last_catch = {"cause": "police", "by": "police", "pos": alarm_src.get("pos", Vector2.ZERO),
+				"at": alarm_src.get("pos", Vector2.ZERO), "tick": tick, "tag": alarm_src.get("tag", ""),
+				"alarm": alarm_src.get("cause", ""), "alarm_tick": int(alarm_src.get("tick", -1))}
 	tick += 1
 	return seen
 
@@ -1329,6 +1484,8 @@ func _update_world(actors: Array) -> void:
 	for it in items:
 		_update_item(it, actors)
 	dev.move_items()          # mail belts carry loose items
+	if gear:
+		_update_drills(actors)
 	_settle_props()
 
 
@@ -1463,8 +1620,9 @@ func hash_into(hv: int) -> int:
 		parts.append(b["timer"])
 	for dr in doors:
 		parts.append(int(dr["open"]))
+	parts.append(grace_left)
 	for a in _actors:
-		parts.append(a.climb * 2 + int(a.use_held))
+		parts.append(a.climb * 2 + int(a.use_held) + a.stamina * 4 + int(a.winded) * 4096)
 		parts.append(0 if a.held == null else items.find(a.held) + 1)
 	for g in guards:    # F-GUARD: the state machine is sim state
 		parts.append(int(g["clock"]) * 8 + int(g["state"]))
@@ -1634,7 +1792,14 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 	if not GuardTypes.can_hear(self, g):
 		GuardTypes.hear_wake(self, g, heard, actors)   # a napping Snoozer wakes on noise
 		return
+	var runner = _sprint_heard(g, actors)
 	if not g["smart"]:
+		if runner != null and int(g["state"]) == G_PATROL:
+			# a plain guard turns to stare at the footsteps (his patrol clock keeps running)
+			g["look_at"] = runner.position
+			if int(g.get("look_t", 0)) == 0:
+				sounds.append(["huh", g["pos"]])
+			g["look_t"] = maxi(int(g.get("look_t", 0)), 45)
 		return
 	for p in heard:
 		if (p as Vector2).distance_to(g["pos"]) <= g["hear"]:
@@ -1644,16 +1809,32 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 		if (lure[0] as Vector2).distance_to(g["pos"]) <= float(lure[1]) * GuardTypes.lure_k(g):   # the Radio Chief: x2
 			_investigate(g, lure[0])
 			return
+	if runner != null:
+		_investigate(g, runner.position)
+
+
+## The first actor (in actor order) whose sprint this guard hears: within SPRINT_NOISE
+## (only with a clear line beyond SPRINT_WALL); progression hooks shorten it.
+func _sprint_heard(g: Dictionary, actors: Array) -> Variant:
+	var gp: Vector2 = g["pos"]
+	var base: float = GuardTypes.ear(g)      # 4 tiles; a smart guard's own "hear" if longer
+	if base <= 0.0:
+		return null
 	for a in actors:
-		if a.sprinting and not a.cuffed and a.climb == 0 and not crawl.has(a.cell()) \
-				and a.position.distance_to(g["pos"]) <= (gear.noise_range(a, g["hear"]) if gear else g["hear"]):   # progression hook: Soft Step
-			_investigate(g, a.position)
-			return
+		if not a.sprinting or a.cuffed or a.climb != 0 or crawl.has(a.cell()):
+			continue
+		if a.is_ghost and gear and gear.has_x(a.player, Gear.X_WHISPER):
+			continue          # progression hook: Ghost Whisperer (your echoes run silent)
+		var r: float = gear.noise_range(a, base) if gear else base   # progression hook: Soft Step, Soft Soles
+		var d: float = a.position.distance_to(gp)
+		if d <= r and (d <= SPRINT_WALL * (r / base) or _clear_line(gp, a.position)):
+			return a
+	return null
 
 
-func _investigate(g: Dictionary, p: Vector2) -> void:
+func _investigate(g: Dictionary, p: Vector2, force := false) -> void:
 	var st: int = g["state"]
-	if not g["smart"] or st in [G_TALK, G_SUSPICIOUS, G_INVESTIGATE, GuardTypes.G_TRACK] or g["radio_t"] > 0 \
+	if (not g["smart"] and not force) or st in [G_TALK, G_SUSPICIOUS, G_INVESTIGATE, GuardTypes.G_TRACK] or g["radio_t"] > 0 \
 			or not GuardTypes.can_hear(self, g):
 		return
 	if st == G_PATROL:
@@ -1889,7 +2070,7 @@ func _detect(actors: Array) -> Dictionary:
 				if absi(lc.x - ac.x) > 1 or absi(lc.y - ac.y) > 1:
 					continue
 				if lz["active"] and a.overlaps_cell(lc):
-					return {"actor": a, "by": "a laser"}
+					return {"actor": a, "by": "a laser", "at": center(lc)}
 	var watchers: Array = []
 	for g in guards:
 		watchers.append([g, g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], GuardTypes.label(g),
@@ -1913,6 +2094,8 @@ func _detect(actors: Array) -> Dictionary:
 					continue
 				if a == talker or (gear and gear.hidden(self, a, nose)):   # progression hook: box, veil
 					continue
+				if not guard and a.is_ghost and gear and gear.echo_id() == "phase_coat":
+					continue      # progression hook: Phase Coat (cameras don't see echoes)
 				if (GuardTypes.sees(self, d, w[1], w[2], a.position) if guard else _sees(w[1], w[2], w[3], w[4], a.position)):
 					seen = a
 					break
@@ -1926,20 +2109,30 @@ func _detect(actors: Array) -> Dictionary:
 						break
 		var before: float = d["sus"]
 		d["watching"] = seen
+		if int(d.get("alert_t", 0)) > 0:
+			d["alert_t"] = int(d["alert_t"]) - 1
 		if seen != null:
 			if guard:
 				d["saw"] = true
 				d["last_seen"] = seen.position
-			d["sus"] = minf(1.0, before + SUS_FILL * (gear.sus_mult(seen) if gear else 1.0) \
+			var fill := sus_fill(seen.position.distance_to(w[1]), float(w[4]))
+			d["sus"] = minf(1.0, before + fill * (gear.sus_mult(seen) if gear else 1.0) \
 				* (GuardTypes.sus_k(self, d, seen, actors) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl
 			if before == 0.0:
 				sounds.append(["huh", w[1]])
 			if d["sus"] >= 1.0:
+				d["alert_t"] = ALERT_TICKS
+				if grace_left > 0:
+					_forgive(d, guard, seen, w)
+					continue
 				d["sus"] = 0.0
 				d["saw"] = false
-				var out := {"actor": seen, "by": w[5]}
+				var out := {"actor": seen, "by": w[5], "at": w[1]}
 				if guard:
 					out["guard"] = d
+					out["type"] = GuardTypes.type_of(d)
+				else:
+					out["type"] = "camera"
 				return out
 		else:
 			d["sus"] = maxf(0.0, before - SUS_DECAY)
@@ -1949,6 +2142,32 @@ func _detect(actors: Array) -> Dictionary:
 				if before >= 0.5:
 					_investigate(d, d["last_seen"])
 	return {}
+
+
+## Casing / Pro / training: the loop's first full meter is a near miss. The guard comes to
+## look where he saw you (any guard, smart or not); a camera sends the nearest guard who can
+## hear. The meter stays part full, so staying in view makes the next spot real.
+func _forgive(d: Dictionary, guard: bool, seen: Actor, w: Array) -> void:
+	grace_left -= 1
+	spots_forgiven += 1
+	d["sus"] = SPOT_REFILL
+	d["saw"] = false
+	sounds.append(["huh", w[1]])
+	events.append("%s was nearly spotted by %s! They're coming to look. Next time it's the cuffs" % [seen.tag, w[5]])
+	if guard:
+		_investigate(d, seen.position, true)
+		return
+	var best = null
+	var bd := INF
+	for g in guards:
+		if not GuardTypes.can_hear(self, g):
+			continue
+		var dd: float = (g["pos"] as Vector2).distance_to(seen.position)
+		if dd < bd:
+			bd = dd
+			best = g
+	if best != null:
+		_investigate(best, seen.position, true)
 
 
 func _sees(eye: Vector2, facing: float, fov: float, rng: float, p: Vector2) -> bool:

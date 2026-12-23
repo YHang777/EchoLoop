@@ -90,6 +90,13 @@ var gadget_aim := {}           # visual only: {slot, t0} while a thrown / aimed 
 var deferred_cmds: Array = []
 var caught_log: Array = []     # tags cuffed this loop (tests + end-of-loop recap)  # online commands waiting for this PC to finish the loop
 var recordings: Array = []     # {player, loop, frames, path, marks}
+# design pass 2 data hooks (scripts/onboarding.gd; the HUD draws them)
+var loop_note := ""            # "Loop 1 saved as Echo A1" / "That loop did nothing, so it wasn't kept"
+var loop_note_at := -10.0
+var idle_loop := false         # the loop that just ended did nothing: the briefing offers undo
+var fail_info := {}            # Onboarding.fail_info(): cause, title, advice, culprit pos for "show on map"
+var coach_cards: Array = []    # first-time coach cards for this briefing (Onboarding.new_cards)
+var _rewind_paths: Array = []  # every body's path of the loop that just ended (the rewind visual)
 var loop_no := 1
 var lives: Array = []          # live Actors, same order as players
 var ghosts: Array = []
@@ -205,6 +212,10 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
+	if not test_mode:
+		var dh := DesignHud.new()     # design pass 2 draw hooks: "?" / "!", sprint ring, stamina, tutorial
+		dh.game = self
+		layer.add_child(dh)
 	prog = Progression.new()      # progression hook
 	prog.game = self
 	prog.persist = persist_save
@@ -229,6 +240,13 @@ func _ready() -> void:
 	if not test_mode:
 		state = State.TITLE
 		_parse_net_args()
+		var st: Dictionary = load("res://scripts/web_selftest.gd").requested()
+		if not st.is_empty():
+			auto_net = "selftest"     # automated checks in a browser tab (docs/WEB_ONLINE.md): no intro
+			var node: Node = load("res://scripts/web_selftest.gd").new()
+			node.game = self
+			node.params = st
+			add_child.call_deferred(node)
 		# the story intro: once on first launch (never in tests / bots / headless), or `-- intro`
 		if "intro" in OS.get_cmdline_user_args():
 			play_intro(true)
@@ -424,7 +442,7 @@ func deal_arg(job: int) -> int:
 		return (lm & 255) | ((randi() % 32768) << 8)
 	var full := modes.cached_deal(t, sd, _crew_now()) if forced and deal_solves else -1
 	if full < 0:
-		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods())
+		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods(), 15 if forced else -1)   # (a mode's seed: every district)
 		if forced and deal_solves:
 			modes.cache_deal(t, sd, _crew_now(), full)
 	return (job & 255) | (full << 8)
@@ -625,7 +643,7 @@ func snapshot() -> PackedByteArray:
 		recs.append({"player": r["player"], "loop": r["loop"], "frames": r["frames"], "path": r["path"], "marks": r["marks"]})
 	var d := {"state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
 		"recordings": recs, "gear": level.gear.code if level.gear else 0, "mode": modes.code,   # progression hook: gear; game mode
-		"kit": level.gear.kits.duplicate() if level.gear else [0, 0, 0, 0]}
+		"kit": level.gear.kits.duplicate() if level.gear else [0, 0, 0, 0], "residual": level.residual.duplicate(true)}
 	var raw := var_to_bytes(d)
 	var out := PackedByteArray()
 	out.resize(4)
@@ -649,6 +667,11 @@ func apply_snapshot(bytes: PackedByteArray) -> bool:
 	load_level(int(d["level"]), int(d["crew"]))
 	recordings = d["recordings"]
 	loop_no = int(d["loop"])
+	var res = d.get("residual", [])     # Residual Copy items (sim state between loops)
+	if res is Array and res.size() <= 4:
+		for r in res:
+			if r is Array and r.size() == 2 and r[0] is String and Gfx.SEATS.has(r[0]) and String(r[1]) in ["key", "card"]:
+				level.residual.append([r[0], String(r[1])])
 	_show_briefing()
 	match String(d["state"]):
 		"LOBBY", "TITLE":
@@ -885,6 +908,10 @@ func load_level(i: int, crew := 0) -> void:
 	actor_layer = Node2D.new()
 	level.add_child(actor_layer)
 	loop_ticks = int(float(level.def["loop_seconds"]) * 60)
+	if level.gear and level.gear.crew_has(Gear.C_STRETCH):
+		loop_ticks += int(Gear.STRETCH_S * 60.0)     # progression hook: Loop Stretcher
+	level.residual = []
+	fail_info = {}
 	recordings.clear()
 	loop_no = 1
 	feed.clear()
@@ -967,6 +994,9 @@ func _spawn(p: String, tag: String, ghost: bool) -> Actor:
 
 func _show_briefing() -> void:
 	_prepare_loop()
+	coach_cards = Onboarding.new_cards(level.def, prog.coach_seen, prog.my_gadgets(), crew_lock)
+	if not coach_cards.is_empty():
+		prog.mark_coach(coach_cards)
 	state = State.BRIEFING
 	fx_card_at = Gfx.now()
 	message = "%s - loop %d - %d live - %d echo%s" % [level.def["name"], loop_no, lives.size(), ghosts.size(),
@@ -991,6 +1021,7 @@ func start_turn(delay := 0) -> void:
 
 
 func undo_turn() -> void:
+	idle_loop = false
 	if loop_no > 1:
 		loop_no -= 1
 		recordings = recordings.filter(func(r): return r["loop"] != loop_no)
@@ -1431,6 +1462,7 @@ func _fail(seen: Dictionary) -> void:
 	level.alarm = true
 	fx_spotted_at = Gfx.now()
 	fx_card_at = fx_spotted_at + 0.55
+	fail_info = Onboarding.fail_info(level.last_catch)
 	if spotted_actor == null:
 		_play("siren")
 		message = "BUSTED! The police arrived at %s." % fmt_time(tick)
@@ -1447,13 +1479,39 @@ func _fail(seen: Dictionary) -> void:
 func _end_loop() -> void:
 	lockpick = null
 	keypad_open = false
+	_rewind_paths = []
+	for r in recordings:
+		_rewind_paths.append(r["path"])
+	# Idle loops (design pass 2): every body is still recorded (echo order and the lockstep
+	# stay exactly as before), but a loop where nobody did anything (no action, never left
+	# the spawn) is flagged so the briefing offers to undo it instead of silently burning it.
+	var saved: Array = []
+	var idle := true
 	for i in lives.size():
+		_rewind_paths.append(cur[i]["path"])
 		recordings.append({"player": players[i], "loop": loop_no, "frames": cur[i]["frames"],
 			"path": cur[i]["path"], "marks": cur[i]["marks"]})
+		saved.append("Echo %s" % ghost_tag(recordings.back()))
+		if not Onboarding.is_idle(cur[i]["frames"], cur[i]["path"]):
+			idle = false
+	# Residual Copy: a key or keycard in a live player's hands reappears at their spawn
+	level.residual = []
+	for i in lives.size():
+		var h = lives[i].held
+		if h != null and String(h["kind"]) in ["key", "card"]:
+			level.residual.append([players[i], String(h["kind"])])
+	loop_note_at = Gfx.now()
+	idle_loop = idle
+	if idle:
+		loop_note = "Loop %d did nothing. Press %s in the briefing to undo it." % [loop_no, "Backspace"]
+	else:
+		loop_note = "Loop %d saved as %s" % [loop_no, ", ".join(PackedStringArray(saved))]
+	_push_feed(loop_note)
 	if loop_no >= max_loops() or recordings.size() > GHOST_CAP:   # next loop would exceed the ghost cap
 		state = State.OUT_OF_TURNS
 		fx_card_at = Gfx.now()
 		message = "OUT OF LOOPS"
+		fail_info = Onboarding.fail_info({}, "OUT_OF_TURNS")
 		return
 	loop_no += 1
 	if test_mode:
@@ -1470,8 +1528,8 @@ func _rewind_step() -> void:
 	var k := rewind_progress()
 	var e := k * k * (3.0 - 2.0 * k)
 	var all: Array = ghosts + lives
-	for i in mini(all.size(), recordings.size()):
-		var p: PackedVector2Array = recordings[i]["path"]
+	for i in mini(all.size(), _rewind_paths.size()):
+		var p: PackedVector2Array = _rewind_paths[i]
 		if p.is_empty():
 			continue
 		var idx := int((1.0 - e) * (p.size() - 1))

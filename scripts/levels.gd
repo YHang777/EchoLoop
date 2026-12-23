@@ -70,17 +70,18 @@ static func all() -> Array:
 	return [
 		{
 			"name": "1. Hold the Doors",
-			"hint": "Intel: the airlock door only opens for a beam of light, and mirrors don't hold themselves.\nThe vault scanner trusts one person only, and wants both of their hands at once. Bring yourself.\nThe safe's tumblers are a lot easier with someone in Security reading them out.\nThe silent alarm goes the moment anything valuable leaves its spot.",
+			"hint": "Intel: the airlock door only opens for a beam of light, and mirrors don't hold themselves.\nThe vault door is wired to a floor plate by the exit hall. Somebody has to stand on it. Somebody like you, earlier.\nThe safe's tumblers are a lot easier with someone in Security reading them out.\nThe silent alarm goes the moment anything valuable leaves its spot.",
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "bank",
 			"signs": ["TELLERS: CLOSED", "VAULT HOURS: NEVER", "PLEASE WAIT HERE", "SMILE! :)", "NO LOITERING", "FREE PENS (NOT REALLY)"],
-			"loop_seconds": 40,
-			"police_seconds": 19,
+			"loop_seconds": 46,
+			"police_seconds": 24,
 			"max_loops": 6,
+			"grace": 1,
 			"par": 2,
 			"par_solo": 3,
 			"map": [
-				"###a#b##########################",
+				"################################",
 				"#.......#.r........c..........s#",
 				"#.1.....#......................#",
 				"#.......#.....#########........#",
@@ -107,10 +108,8 @@ static func all() -> Array:
 				"R": {"type": "receiver", "ch": 1},
 				"d": {"type": "door", "ch": 1, "crew_ch": {"3": [1, 3]}},
 				"q": {"type": "plate", "ch": 2},
-				# twin palm scanner: the vault door also wants the same person at both palms at once
-				"a": {"type": "twin", "ch": 8, "window": 0.75},
-				"b": {"type": "twin", "ch": 8, "window": 0.75},
-				"e": {"type": "door", "ch": [2, 8], "crew_ch": {"4": [2, 4, 8]}},
+				# (the twin palm scanner moved out of heist 1: it is now a pure echo lesson, onboarding.gd)
+				"e": {"type": "door", "ch": 2, "crew_ch": {"4": [2, 4]}},
 				"r": {"type": "plate", "ch": 3, "crew": [3, 4]},
 				"s": {"type": "plate", "ch": 4, "crew": [4, 4]},
 			},
@@ -132,9 +131,10 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "docks",
 			"signs": ["MIND THE GAP", "DO NOT THROW KEYS", "FRAGILE", "THIS SIDE UP", "CAUTION: VERY DEEP HOLE", "DOCK 7"],
-			"loop_seconds": 50,
-			"police_seconds": 24,
+			"loop_seconds": 72,
+			"police_seconds": 32,
 			"max_loops": 6,
+			"grace": 1,
 			"par": 2,
 			"par_solo": 3,
 			"map": [
@@ -164,7 +164,7 @@ static func all() -> Array:
 				# keycard reader (hold mode): the laser is off while a live card is held to it. The card is
 				# on the patrolling guard's back: hold E right behind him to lift it.
 				"q": {"type": "reader", "ch": 2, "guard": 0, "hold": true, "valid": 55.0, "lift": 0.6},
-				"=": {"type": "laser", "ch": 2},
+				"=": {"type": "laser", "ch": 2, "grid": true},
 				"r": {"type": "plate", "ch": 3, "crew": [3, 4]},
 				"s": {"type": "plate", "ch": 4, "crew": [4, 4]},
 			},
@@ -189,9 +189,10 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "museum",
 			"signs": ["PLEASE DO NOT TOUCH", "MODERN ART (?)", "GIFT SHOP ->", "NO FLASH PHOTOGRAPHY", "PRICELESS. PROBABLY.", "QUIET PLEASE"],
-			"loop_seconds": 45,
-			"police_seconds": 21.5,
+			"loop_seconds": 56,
+			"police_seconds": 31,
 			"max_loops": 8,
+			"grace": 1,
 			"par": 2,
 			"par_solo": 3,
 			"map": [
@@ -219,7 +220,7 @@ static func all() -> Array:
 				# breaker: flip up the fuses the fuse map M lights: a 12 s power cut (laser off)
 				"f": {"type": "fuse", "group": "lights", "ch": 3, "cut": 14.0},
 				"M": {"type": "fusemap", "group": "lights"},
-				"=": {"type": "laser", "ch": 3, "crew_ch": {"4": [3, 6]}},
+				"=": {"type": "laser", "ch": 3, "crew_ch": {"4": [3, 6]}, "grid": true},
 				"r": {"type": "plate", "ch": 4},
 				"d": {"type": "door", "ch": 4, "crew_ch": {"3": [4, 5]}},
 				"t": {"type": "plate", "ch": 5, "crew": [3, 4]},
@@ -227,14 +228,14 @@ static func all() -> Array:
 			},
 			# the night guard is a smart one: he hears running within 3 tiles and walks over to look
 			"guards": [
-				{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0, "smart": true, "hear": 3.0},
+				{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 3.5, "fov": 70.0, "smart": true, "hear": 3.0},
 			],
 			"cameras": [
 				{"cell": [30, 7], "from": 150.0, "to": 210.0, "period": 5.0, "range": 7.0, "fov": 40.0, "ch": 2},
 			],
 			"variants": {
 				"vault": [[24, 3], [23, 3], [25, 3]],
-				"guards": [[{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0, "smart": true, "hear": 3.0}], [{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 4.0, "fov": 70.0, "smart": true, "hear": 3.0, "offset": 2.0}]],
+				"guards": [[{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 3.5, "fov": 70.0, "smart": true, "hear": 3.0}], [{"path": [[16, 7], [16, 10]], "speed": 1.2, "range": 3.5, "fov": 70.0, "smart": true, "hear": 3.0, "offset": 2.0}]],
 				"cameras": [
 					[{"cell": [30, 7], "from": 150.0, "to": 210.0, "period": 5.0, "range": 7.0, "fov": 40.0, "ch": 2}],
 					[{"cell": [30, 9], "from": 170.0, "to": 230.0, "period": 4.0, "range": 7.0, "fov": 40.0, "ch": 2}],
@@ -248,9 +249,10 @@ static func all() -> Array:
 			"theme": "bank",
 			"signs": ["TWO-PERSON RULE", "HARBOUR EXCHANGE EST. 1891", "NO BOATS IN THE LOBBY", "LOADING BAY ->",
 				"WET FLOOR (ALWAYS)", "QUEUE HERE", "BACK IN 5 MIN", "ROPE IS NOT A TOY"],
-			"loop_seconds": 64,
-			"police_seconds": 11,
+			"loop_seconds": 70,
+			"police_seconds": 12,
 			"max_loops": 6,
+			"grace": 1,
 			"par": 2,
 			"par_solo": 3,
 			"peak": {"1": 3, "2": 3, "3": 4, "4": 5},
@@ -278,12 +280,12 @@ static func all() -> Array:
 				"######.#######.....................#...............#",
 				"#...........############.#############vz#####.######",
 				"#...........##.....................#.....#.........#",
-				"#...........##.....................#...P.#...w.....#",
+				"#...........##.....................#.....#...w.....#",
 				"#...........##.....................#.....#..wOw....#",
 				"#.............................c....#.....#...w.....#",
 				"#...........##.....................s..$..###########",
-				"#........c..##.....................#.....D......G.J#",
-				"#...........##...................X.#....!#........c#",
+				"#........c..##.....................#............G.J#",
+				"#...........##...................X.#.....#........c#",
 				"#####################################h##############",
 			],
 			"legend": {
@@ -296,7 +298,6 @@ static func all() -> Array:
 				"y": {"type": "dualkey", "ch": 2, "window": 0.5},
 				"e": {"type": "door", "ch": 2, "latch": true},
 				"n": {"type": "talk", "guard": 1, "patience": 16},
-				"P": {"type": "crate", "value": 800},
 				"O": {"type": "wheel_hub", "ch": 3, "spin_s": 5.0, "hands": {"1": 2, "2": 2, "3": 3, "4": 4}},
 				"w": {"type": "wheel_spoke"},
 				"v": {"type": "door", "ch": [3, 8], "latch": true},
@@ -305,8 +306,6 @@ static func all() -> Array:
 				# tape loop for the key-room camera (also switched off by the crew plate q)
 				"t": {"type": "tape", "ch": 5, "hack": 2.0, "loop": 22.0},
 				"q": {"type": "plate", "ch": 5, "crew": [3, 4]},
-				"!": {"type": "deadman", "ch": 7, "grace": 0.2},
-				"D": {"type": "door", "ch": 7},
 				"s": {"type": "door", "ch": 6, "latch": true, "secret": true, "tell": "seam"},
 				"h": {"type": "button", "ch": 6, "seconds": 1.0, "secret": true, "tell": "scratch", "variant": [[37, 29], [39, 29]]},
 			},

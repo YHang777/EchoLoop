@@ -31,7 +31,34 @@ const T_MIC := 2
 const T_HARNESS := 4
 const T_SCANNER := 8
 const TOOL_IDS := {T_WRENCH: "tension_wrench", T_MIC: "contact_mic", T_HARNESS: "carry_harness", T_SCANNER: "police_scanner"}
-const ECHO_IDS := ["", "echo_trim", "delay_line", "paradox_damper"]
+const ECHO_IDS := ["", "echo_trim", "delay_line", "paradox_damper", "phase_coat", "residual_copy"]
+
+# ---- rank 10-30 unlocks (design pass 2): per-seat bits and crew-wide bits, carried in bits
+# X_SHIFT.. of each seat's "kit" command (kit codes have room; the loadout code is full).
+const X_SHIFT := 50
+const X_SOLES := 1            # Soft Soles: suspicion fills 25% slower on you
+const X_PADS := 2             # Shoulder Pads: shove cooldown -40%, impulse +30%
+const X_EAR := 4              # Spotter Earpiece: you spot the safe from twice as far from a terminal
+const X_DRILL := 8            # Thermal Drill: hold E at a safe 12 s to open it, loudly
+const X_BRACE := 16           # Pitching Arm Brace: throws carry 35% further
+const X_LIGHT := 32           # Light Feet (perk): +5% speed with empty hands
+const X_QUICK := 64           # Quick Hands (perk): snatch and rescue reach +50%
+const X_WHISPER := 128        # Ghost Whisperer (perk): your echoes' sprints make no noise
+const C_STRETCH := 256        # Loop Stretcher (consumable): +5 s of loop time this heist
+const C_BENT := 512           # Bent Cop (intel): police +8 s this contract
+const C_TIP := 1024           # Hot Tip (intel): one extra diamond by the safe
+const C_INSIDE := 2048        # Inside Man (intel): the door nearest the crew's spawn starts wedged
+const C_PARTIAL := 4096       # Partial Combination (intel): the safe's first pin is set
+const X_IDS := {X_SOLES: "soft_soles", X_PADS: "shoulder_pads", X_EAR: "spotter_earpiece", X_DRILL: "thermal_drill",
+	X_BRACE: "pitching_brace"}
+const XPERK_IDS := {X_LIGHT: "light_feet", X_QUICK: "quick_hands", X_WHISPER: "ghost_whisperer"}
+const C_IDS := {C_STRETCH: "loop_stretcher", C_BENT: "bent_cop", C_TIP: "hot_tip", C_INSIDE: "inside_man",
+	C_PARTIAL: "partial_combination"}
+const C_MASK := C_STRETCH | C_BENT | C_TIP | C_INSIDE | C_PARTIAL
+const SOLES_FILL := 0.75
+const STRETCH_S := 5.0
+const BENT_COP_S := 8.0
+const DRILL_TICKS := 12 * 60
 
 # ---- per-seat crew perk bits (Crew Board; 4 bits per seat from bit PERK_SHIFT of the code)
 const P_FINGERS := 1          # Quick Fingers: lock-pick sweet spot +15%
@@ -66,6 +93,8 @@ var echo := 0                    # index into ECHO_IDS (one crew echo slot)
 var cell := false                # Extra Loop Cell brought
 var heat := 0                    # 0-5
 var perks: Array = [0, 0, 0, 0]  # crew perk bits per seat
+var xbits: Array = [0, 0, 0, 0]  # rank 10-30 per-seat bits (X_*), from the kit codes
+var crew_x := 0                  # crew-wide bits (C_*): OR of every seat's kit code
 var mode_bits := 0               # game modes (modes.gd): contract modifiers | spree boons << 8. Set before the level loads.
 var bust_now := false            # Glass Cannon / Ghost: a cuff this tick is a bust (game.sim_tick calls the police)
 
@@ -88,7 +117,8 @@ static func encode(seats: Array, echo_i: int, has_cell: bool, heat_lv: int) -> i
 		v |= clampi(int(d.get("smoke", 0)), 0, 7) << 4
 		v |= clampi(int(d.get("wedge", 0)), 0, 7) << 7
 		c |= v << (s * SEAT_BITS)
-	c |= (clampi(echo_i, 0, 3)) << 40
+	c |= (clampi(echo_i, 0, 7) & 3) << 40
+	c |= ((clampi(echo_i, 0, 7) >> 2) & 1) << 62     # (echo-tech 4+ use the spare top bit)
 	c |= (1 << 42) if has_cell else 0
 	c |= clampi(heat_lv, 0, 5) << 43
 	for s in mini(seats.size(), 4):
@@ -97,8 +127,9 @@ static func encode(seats: Array, echo_i: int, has_cell: bool, heat_lv: int) -> i
 
 
 ## One seat's kit as the "kit" command argument: seat, 3 slots x (5-bit gadget, 3-bit charges), Mk II bits.
-static func encode_kit(seat: int, slots: Array, up_bits: int) -> int:
+static func encode_kit(seat: int, slots: Array, up_bits: int, x_bits := 0) -> int:
 	var c := (clampi(seat, 0, 3)) << 48
+	c |= (x_bits & 8191) << X_SHIFT
 	for k in mini(slots.size(), SLOTS):
 		var sl: Array = slots[k]
 		var g := clampi(int(sl[0]), 0, Gadgets.IDS.size() - 1)
@@ -130,7 +161,7 @@ func _init(c := 0, kit_codes: Array = []) -> void:
 		tools[s] = v & 15
 		smoke[s] = (v >> 4) & 7
 		wedge[s] = (v >> 7) & 7
-	echo = (c >> 40) & 3
+	echo = mini(((c >> 40) & 3) | (((c >> 62) & 1) << 2), ECHO_IDS.size() - 1)
 	cell = ((c >> 42) & 1) == 1
 	heat = mini((c >> 43) & 7, 5)
 	for s in 4:
@@ -145,6 +176,8 @@ func _init(c := 0, kit_codes: Array = []) -> void:
 			kit.append([[1, smoke[s]], [2, wedge[s]], [0, 0]])   # legacy code: smoke, wedge
 		if kc != 0:
 			upg |= (kc >> 24) & 0xFFFFFF
+		xbits[s] = (kc >> X_SHIFT) & 255
+		crew_x |= (kc >> X_SHIFT) & C_MASK
 
 
 ## Gadget id in a seat's slot ("" empty).
@@ -203,6 +236,14 @@ func has_perk(player: String, bit: int) -> bool:
 	return (int(perks[seat_of(player)]) & bit) != 0
 
 
+func has_x(player: String, bit: int) -> bool:
+	return (int(xbits[seat_of(player)]) & bit) != 0
+
+
+func crew_has(bit: int) -> bool:
+	return (crew_x & bit) != 0
+
+
 func any_tool(bit: int) -> bool:
 	for t in tools:
 		if int(t) & bit:
@@ -253,6 +294,18 @@ func reset(level: Level) -> void:
 	cuffs = 0
 	for dr in level.doors:
 		dr["wedged"] = false
+	if crew_has(C_INSIDE):
+		# Inside Man: the door nearest seat A's spawn (ties: the first in the list) starts wedged
+		var best = null
+		var bd := INF
+		var sp: Vector2 = level.spawns.get("A", Vector2.ZERO)
+		for dr in level.doors:
+			var dd := sp.distance_to(Level.center(dr["cell"]))
+			if dd < bd:
+				bd = dd
+				best = dr
+		if best != null:
+			best["wedged"] = true
 
 
 ## Police delay in seconds: Heat 1+ brings them 2 s sooner, a Police Scanner 4 s later.
@@ -266,6 +319,8 @@ func police_seconds(base: float) -> float:
 		s += Modes.BENT_COP_S
 	if has_boon(Modes.H_DRIVER):
 		s += Modes.DRIVER_S
+	if crew_has(C_BENT):
+		s += BENT_COP_S
 	return s
 
 
@@ -285,6 +340,8 @@ func sus_mult(a: Actor = null) -> float:
 	var k := 1.25 if heat >= 4 else 1.0
 	if a != null and has_perk(a.player, P_COOL):
 		k *= COOL_FILL
+	if a != null and has_x(a.player, X_SOLES):
+		k *= SOLES_FILL          # Soft Soles
 	if has_mod(Modes.M_GLASS):
 		k *= 2.0                 # Glass Cannon
 	if has_boon(Modes.H_LOOKOUT):
@@ -416,7 +473,7 @@ func hash_state(level: Level) -> int:
 	for t in tags:
 		h = (h * 31 + int(charges[t][0]) * 64 + int(charges[t][1]) * 8 + int(charges[t][2])) % 1000000007
 	for kc in kits:
-		h = (h * 31 + int(kc) % 1000000007) % 1000000007
+		h = (h * 31 + posmod(int(kc), 1000000007)) % 1000000007
 	h = (h * 31 + Gadgets.hash_fx(fx)) % 1000000007
 	var bt := buffs.keys()
 	bt.sort()

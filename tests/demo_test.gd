@@ -44,9 +44,11 @@ func _run() -> void:
 		and game.modes.start(Modes.SPREE) == DemoMode.MODES_MSG)
 	prog.rep = 0
 
-	# ---- title: no online entry points, locked tiers point at the full game
+	# ---- title: no online entry points on the desktop demo, locked tiers point at the full game
 	game.state = game.State.TITLE
 	_ok("online rows hidden", DemoMode.title_hidden(2) and DemoMode.title_hidden(3))
+	_ok("the browser keeps Play online (WebRTC rooms), not Direct IP / Quit", not DemoMode.title_hidden(2, true)
+		and DemoMode.title_hidden(3, true) and DemoMode.title_hidden(6, true))
 	_ok("menu skips the online rows", DemoMode.title_step(1, 1, game.TITLE_ITEMS) == 4 and DemoMode.title_step(4, -1, game.TITLE_ITEMS) == 1)
 	game.menu_sel = 1
 	_key(KEY_S)
@@ -66,15 +68,18 @@ func _run() -> void:
 	# ---- pinned Casing jobs: no solver in the browser, and they still prove here
 	var e: Dictionary = game.predeal.take(0, 1, 0)
 	_ok("a Casing deal comes from the pinned list", not e.is_empty() and int(e["full"]) in DemoMode.PINNED)
-	_ok("other tiers / crews get no pinned job", DemoMode.pinned(1, 1).is_empty() and DemoMode.pinned(0, 2).is_empty())
+	_ok("other tiers get no pinned job", DemoMode.pinned(1, 1).is_empty() and DemoMode.pinned(2, 2).is_empty())
+	var e2: Dictionary = game.predeal.take(0, 3, 0)
+	_ok("an online crew of 3 gets a Casing job pinned for 3 (no solver in the browser)", not e2.is_empty() and int(e2["full"]) in DemoMode.PINNED_CREW[3])
 	var bad: Array = []
-	for full in DemoMode.PINNED:
-		if LevelGen.landmark_for(0, full & LevelGen.SEED_MASK) >= 0:
-			bad.append(full)
-			continue
-		var r: Array = LevelGen.deal_ex(0, 1, full & LevelGen.SEED_MASK, true, 8, 0)
-		if int(r[0]) != full or not bool(r[1]):
-			bad.append(full)
+	for crew in [1, 2, 3, 4]:
+		for full in DemoMode.pinned_list(crew):
+			if LevelGen.landmark_for(0, full & LevelGen.SEED_MASK) >= 0:
+				bad.append(full)
+				continue
+			var r: Array = LevelGen.deal_ex(0, crew, full & LevelGen.SEED_MASK, true, 8, 0, 15)
+			if int(r[0]) != full or not bool(r[1]):
+				bad.append([crew, full])
 	_ok("every pinned Casing job still proves to the same seed (else: tools/demo_seeds.gd)", bad.is_empty(), str(bad))
 
 	# ---- CTA: one store URL, in the game and in the page
@@ -82,6 +87,9 @@ func _run() -> void:
 	_ok("STORE_URL is an https link", url.begins_with("https://"))
 	var shell := FileAccess.get_file_as_string("res://packaging/web/shell.html")
 	_ok("the HTML shell links the same store page", shell.contains('window.STORE_URL = "%s"' % DemoMode.STORE_URL))
+	_ok("until a store page exists: the repo page, labelled for updates (no dead store link)",
+		DemoMode.STORE_URL == "https://github.com/YHang777/EchoLoop" and shell.contains('window.CTA_LABEL = "%s"' % DemoMode.CTA_LABEL)
+		and not shell.contains("0000000"))
 	_ok("the HTML shell has the click-to-start splash and the WebGL 2 check", shell.contains('id="start"') and shell.contains("webgl2"))
 	var end = null
 	for c in game.get_children():
@@ -107,6 +115,23 @@ func _run() -> void:
 		_ok("ESC keeps playing", not end.is_open())
 		await _frames(2)
 		_ok("it doesn't come back", not end.is_open())
+
+	# ---- no secrets in any web export: the EOS credentials never ship
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var filters := Array(presets.split("\n")).filter(func(l: String) -> bool: return l.begins_with("exclude_filter="))
+	_ok("every export preset excludes eos_credentials*.cfg", not filters.is_empty()
+		and filters.all(func(l: String) -> bool: return l.contains("eos_credentials*.cfg")), str(filters.size()))
+	var pck := "res://build/web_demo/index.pck"
+	if FileAccess.file_exists(pck):
+		var needles := ["eos_credentials"]
+		var c: Dictionary = RoomCode.credentials()
+		needles.append("xyza" + (String(c["client_id"]).substr(4, 4) if String(c.get("client_id", "")).begins_with("xyza") else ""))
+		if String(c.get("client_secret", "")) != "":
+			needles.append(String(c["client_secret"]))
+		var found := _scan(pck, needles)
+		_ok("the exported web pck has no credentials file, client id or secret", found.is_empty(), str(found.size()))
+	else:
+		print("  (no web export at %s: pck scan skipped; export the Web Demo preset first)" % pck)
 
 	# ---- settings: browser rows hidden, audio / controls / quality kept
 	var gs := GameSettings.inst()
@@ -137,6 +162,8 @@ func _run() -> void:
 	# ---- off again: the full game is untouched
 	DemoMode.forced = 0
 	prog.rep = Progression.MAX_REP
+	for i in 4:
+		prog.clears[str(i)] = 1     # (design pass 2: Mastermind / Legend also wait for training)
 	_ok("without the demo tag every tier opens by rank", prog.tier_unlocked(1) and prog.tier_unlocked(3))
 	_ok("without the demo tag the online rows show", not DemoMode.title_hidden(2) and not DemoMode.title_hidden(3))
 	_ok("without the demo tag no pinned jobs", DemoMode.pinned(0, 1).is_empty())
@@ -144,6 +171,21 @@ func _run() -> void:
 	DemoMode.forced = -1
 	print("ALL DEMO TESTS PASSED" if failures == 0 else "%d DEMO TEST(S) FAILED" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+## Which of the needles appear in the file's bytes (read in overlapping 4 MB chunks).
+func _scan(path: String, needles: Array) -> Array:
+	var f := FileAccess.open(path, FileAccess.READ)
+	var hexes := needles.map(func(n: String) -> String: return n.to_utf8_buffer().hex_encode())
+	var found: Array = []
+	var tail := ""
+	while f.get_position() < f.get_length():
+		var chunk := tail + f.get_buffer(4 << 20).hex_encode()
+		for i in hexes.size():
+			if not found.has(needles[i]) and chunk.contains(hexes[i]):
+				found.append(needles[i])
+		tail = chunk.right(256)
+	return found
 
 
 func DemoEnd_KEY() -> String:
