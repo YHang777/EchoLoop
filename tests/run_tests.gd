@@ -1012,15 +1012,12 @@ func ref_plans(h: int, n: int) -> Dictionary:
 	var rob: Array = []
 	match h:
 		0:
-			# A palms the left scanner at 1.0 s, then holds the mirror that bends the beam to the airlock
-			var palm_a := [{"go": V(3, 1)}, {"until": 1.0}, {"use": 1}]
-			var palm_b := [{"go": V(5, 1)}, {"until": 1.0}, {"use": 1}]
-			holders.append(palm_a + [{"sneak": true}, {"go": V(2, 9)}, {"hold": true}])
-			holders.append((palm_b if n == 1 else []) + [{"sneak": true}, {"go": V(25, 13)}])
+			# A holds the mirror that bends the beam to the airlock; B stands on the vault plate
+			holders.append([{"sneak": true}, {"go": V(2, 9)}, {"hold": true}])
+			holders.append([{"sneak": true}, {"go": V(25, 13)}])
 			for c in [V(10, 1), V(30, 1)]:
 				holders.append([{"sneak": true}, {"go": c}])
-			# the robber (A again) palms the right scanner at the same moment as A's echo palms the left
-			rob = palm_b + [{"sneak": true}, {"go": V(14, 9)}, {"until_open": V(18, 8)}, {"until_open": V(18, 6)}, {"loot": 1},
+			rob = [{"sneak": true}, {"go": V(14, 9)}, {"until_open": V(18, 8)}, {"until_open": V(18, 6)}, {"loot": 1},
 				{"crack": 1}, {"use": 1}, {"go": V(19, 13)}]
 		1:
 			# the presser grabs the key, throws it over the water and presses the gate's second relay

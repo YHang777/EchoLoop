@@ -30,9 +30,10 @@ const TIERS := [
 		"cols": [2, 2], "depth": [[1, 1]], "gates": 2, "lobby_w": [8, 9], "col_w": [8, 10], "front_h": [5, 6],
 		"back_h": [5, 6], "ante_w": [6, 7], "strong_w": [6, 7],
 		"loops": 2, "solo_loops": 3, "spare": 3,
-		"guards": [0, 1], "room_guards": [0, 0], "smart": 0.0, "guard_speed": [11, 13], "cams": [1, 1], "cam_switch": 0.0,
-		"laser_rooms": [0, 0], "kinds": {"plate_door": 1.0}, "vaults": {"plate_vault": 1.0}, "talk": 0.0,
-		"crack": 15.0, "loop_pad": 6.0, "police_slack": 11.0, "loop_slack": 22.0, "police_min": 7.0,
+		"guards": [1, 1], "room_guards": [0, 0], "smart": 0.0, "guard_speed": [11, 13], "cams": [1, 1], "cam_switch": 0.0,
+		"laser_rooms": [0, 0], "kinds": {"plate_door": 1.0, "relay_door": 0.8, "shuttle_door": 0.8}, "vaults": {"plate_vault": 1.0}, "talk": 0.0,
+		"lesson": ["relay_door", "shuttle_door"], "grace": 1,
+		"crack": 17.0, "loop_pad": 2.5, "police_slack": 9.0, "loop_slack": 22.0, "police_min": 7.0,
 		"mult": 1.0, "gold": [1, 1], "gems": [0, 1], "coins": [6, 9], "crate": 0.0, "key_room": 0.0, "secret": 0.0,
 		"heat": 0},
 	{"id": "pro", "name": "PRO", "tag": "normal", "rank": 1, "crew_hint": "2-3", "threats": "Patrols, cameras, keypads", "blurb": "a proper job",
@@ -40,29 +41,29 @@ const TIERS := [
 		"back_h": [5, 6], "ante_w": [6, 8], "strong_w": [6, 7],
 		"loops": 2, "solo_loops": 3, "spare": 2,
 		"guards": [1, 1], "room_guards": [0, 1], "smart": 0.3, "guard_speed": [12, 14], "cams": [1, 2], "cam_switch": 0.5,
-		"laser_rooms": [0, 1], "kinds": {"plate_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.8, "relay_door": 0.7},
-		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.7, "plate_vault": 0.4}, "talk": 0.0,
-		"crack": 11.0, "loop_pad": 4.0, "police_slack": 7.5, "loop_slack": 15.0, "police_min": 5.0,
+		"laser_rooms": [0, 1], "kinds": {"plate_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.6, "relay_door": 0.8, "shuttle_door": 0.8},
+		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.7, "plate_vault": 0.4}, "talk": 0.0, "grace": 1,
+		"crack": 14.0, "loop_pad": 2.0, "police_slack": 6.5, "loop_slack": 15.0, "police_min": 5.0,
 		"mult": 1.6, "gold": [1, 2], "gems": [1, 1], "coins": [8, 12], "crate": 0.5, "key_room": 0.4, "secret": 0.5,
 		"heat": 0},
-	{"id": "mastermind", "name": "MASTERMIND", "tag": "hard", "rank": 1, "crew_hint": "3-4", "threats": "Sharp guards, lasers", "blurb": "tight",
+	{"id": "mastermind", "name": "MASTERMIND", "tag": "hard", "rank": 3, "training": 3, "crew_hint": "3-4", "threats": "Sharp guards, lasers", "blurb": "tight",
 		"cols": [4, 5], "depth": [[2, 1], [1, 2], [2, 2]], "gates": 4, "lobby_w": [9, 10], "col_w": [8, 11], "front_h": [5, 7],
 		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [6, 7],
 		"loops": 3, "solo_loops": 4, "spare": 1,
 		"guards": [1, 2], "room_guards": [1, 1], "smart": 0.6, "guard_speed": [12, 15], "cams": [2, 3], "cam_switch": 0.4,
-		"laser_rooms": [1, 1], "kinds": {"plate_door": 0.8, "laser_plate": 0.8, "keypad_door": 0.7, "deadman_door": 0.8, "vent_lever": 0.9, "relay_door": 0.8, "breaker_laser": 0.8},
+		"laser_rooms": [1, 1], "kinds": {"plate_door": 0.8, "laser_plate": 0.8, "keypad_door": 0.5, "deadman_door": 0.8, "vent_lever": 0.9, "relay_door": 0.8, "breaker_laser": 0.8, "shuttle_door": 0.8},
 		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.8}, "talk": 0.6,
-		"crack": 9.0, "loop_pad": 3.0, "police_slack": 5.5, "loop_slack": 11.0, "police_min": 3.5,
+		"crack": 11.0, "loop_pad": 1.5, "police_slack": 5.0, "loop_slack": 11.0, "police_min": 3.5,
 		"mult": 2.5, "gold": [2, 3], "gems": [1, 2], "coins": [10, 14], "crate": 0.6, "key_room": 0.5, "secret": 0.7,
 		"heat": 0},
-	{"id": "legend", "name": "LEGEND", "tag": "expert", "rank": 6, "crew_hint": "3-4", "threats": "Everything, wide awake", "blurb": "no slack",
+	{"id": "legend", "name": "LEGEND", "tag": "expert", "rank": 6, "training": 4, "crew_hint": "3-4", "threats": "Everything, wide awake", "blurb": "no slack",
 		"cols": [5, 6], "depth": [[2, 2]], "gates": 5, "lobby_w": [9, 11], "col_w": [8, 11], "front_h": [6, 7],
 		"back_h": [5, 6], "ante_w": [7, 8], "strong_w": [7, 7],
 		"loops": 3, "solo_loops": 5, "spare": 1,
 		"guards": [2, 3], "room_guards": [1, 2], "smart": 1.0, "guard_speed": [13, 16], "cams": [3, 4], "cam_switch": 0.3,
-		"laser_rooms": [1, 2], "kinds": {"deadman_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.6, "vent_lever": 1.0, "plate_door": 0.6, "relay_door": 0.9, "breaker_laser": 1.0},
+		"laser_rooms": [1, 2], "kinds": {"deadman_door": 1.0, "laser_plate": 0.8, "keypad_door": 0.4, "vent_lever": 1.0, "plate_door": 0.6, "relay_door": 0.9, "breaker_laser": 1.0, "shuttle_door": 0.8},
 		"vaults": {"wheel_vault": 1.0, "dualkey_vault": 0.6}, "talk": 0.9,
-		"crack": 7.5, "loop_pad": 2.0, "police_slack": 4.0, "loop_slack": 8.0, "police_min": 2.5,
+		"crack": 8.5, "loop_pad": 1.0, "police_slack": 3.5, "loop_slack": 8.0, "police_min": 2.5,
 		"mult": 4.0, "gold": [3, 4], "gems": [2, 3], "coins": [12, 16], "crate": 0.7, "key_room": 0.6, "secret": 0.8,
 		"heat": 1},
 ]
@@ -95,6 +96,33 @@ const STYLES := {
 		"rooms": ["warehouse", "warehouse", "office", "cold", "lounge"]},
 }
 const STYLE_ORDER := ["bank", "museum", "casino", "docks"]
+
+## Districts (design pass 2, docs/PROGRESSION.md "Districts"): every building style is a
+## district that opens with Crew Rank and has one signature rule from Pro up (the device is
+## forced into every job there). Casing keeps the lesson deck instead.
+const DISTRICTS := {
+	"bank": {"name": "Financial District", "rank": 1, "sig": "dualkey_vault",
+		"rule": "Two-person rule: every vault takes two keys turned at once."},
+	"museum": {"name": "Museum Quarter", "rank": 2, "sig": "scale_floor",
+		"rule": "Display floors: the strongroom floor weighs whoever walks on it."},
+	"docks": {"name": "The Docks", "rank": 4, "sig": "mail_chute",
+		"rule": "Old freight lines: a mail belt runs from the strongroom to the front, and the loading crew's door is always there."},
+	"casino": {"name": "Casino Strip", "rank": 6, "sig": "cryptex_vault",
+		"rule": "Roulette vaults: the vault door wears spinning rings, one echo per ring."},
+}
+## Districts the host deals from (bit i = STYLE_ORDER[i]); Progression sets it from the
+## Crew Rank. Seeds of other districts are skipped in deal() (no protocol change: clients
+## just rebuild the seed they are sent).
+static var district_mask := 15
+
+
+## The district (style) a layout seed lands in, without building it.
+static func style_of(t: int, sd: int) -> String:
+	return STYLE_ORDER[Level.h3(sd & SEED_MASK, "style", clampi(t, 0, TIER_COUNT - 1)) % STYLE_ORDER.size()]
+
+
+static func district_open(style_id: String, mask: int) -> bool:
+	return (mask >> maxi(STYLE_ORDER.find(style_id), 0)) & 1 == 1
 
 # map characters for legend entries (never the fixed ones: # . ~ X 1-4 K $ L c G J C)
 const POOL := "abdefghijkmnopqrstuvwxyzABDEFHIMNOPQRSTUVWYZ56789!=_@%&*+?^<>;:"
@@ -133,8 +161,13 @@ static func registry() -> Dictionary:
 			"place": "place_vent_lever", "solve": "solve_vent", "intel": "There's a control room nobody walks into. Nobody said anything about climbing."},
 		# co-op unlock devices (scripts/devices.gd, docs/DEVICES.md); the solver works them
 		# through Devices.plan_for
-		"relay_door": {"role": "gate", "min_tier": 1, "weight": 1.4, "hands": "var", "needs": ["gate_wall", "wall_spot"],
+		"relay_door": {"role": "gate", "min_tier": 0, "weight": 1.4, "hands": "var", "needs": ["gate_wall", "wall_spot"],
 			"place": "place_relay_door", "solve": "solve_relay", "intel": "A door on the spine answers to switches pressed in turn, far apart, quickly."},
+		# shuttle switches (design pass 2): two switches far from the gate, each holds it open a few
+		# seconds and they only work in turn, so one body (an echo) paces between them all loop
+		"shuttle_door": {"role": "gate", "min_tier": 0, "weight": 1.3, "hands": 1, "needs": ["gate_wall", "wall_spot"],
+			"place": "place_shuttle_door", "solve": "solve_shuttle", "move": true,
+			"intel": "One spine door runs on two timer switches that only work in turn. Somebody has to keep pacing between them."},
 		"breaker_laser": {"role": "gate", "min_tier": 2, "weight": 1.3, "hands": 1, "needs": ["gate_wall", "wall_spot"],
 			"place": "place_breaker_laser", "solve": "solve_breaker", "intel": "The beams share a breaker. Somebody pinned the fuse map up nowhere near the box."},
 		"tape_loop": {"role": "aid", "min_tier": 1, "weight": 0.6, "hands": 1, "needs": ["wall_spot"],
@@ -163,7 +196,7 @@ static func registry() -> Dictionary:
 			"place": "place_room_guard", "solve": "", "intel": ""},
 		# guard archetypes (guards/guard_types.gd): each turns one placed guard into its type,
 		# by a seeded roll per tier ("chance"); the solver reads them through GuardTypes
-		"sleepy_guard": {"role": "guard_type", "min_tier": 0, "max_tier": 1, "tier_chance": [0.7, 0.4, 0.0, 0.0], "weight": -0.3, "hands": 0,
+		"sleepy_guard": {"role": "guard_type", "min_tier": 0, "max_tier": 1, "tier_chance": [1.0, 0.4, 0.0, 0.0], "weight": -0.3, "hands": 0,
 			"needs": ["patrol"], "place": ["res://scripts/guards/guard_types.gd", "gen_assign"], "solve": "",
 			"intel": "One of the night patrol naps on his feet. Don't run past him."},
 		"drone_guard": {"role": "guard_type", "min_tier": 1, "tier_chance": [0.0, 0.35, 0.5, 0.6], "weight": 0.5, "hands": 0,
@@ -271,6 +304,7 @@ static var _cache := {}
 static var _lock := Mutex.new()     # (the host proves jobs on a worker thread)
 const SEED_BITS := 20
 const SEED_MASK := (1 << 20) - 1
+const TUNE_MASK := (1 << 14) - 1   # tuned clocks above the layout seed: loop 6 bits x 5 s, police 8 bits x 0.5 s
 static var debug := false
 var fail := ""
 var fail_kind := ""
@@ -288,11 +322,11 @@ static func generate(t: int, seed: int, crew: int) -> Dictionary:
 		return hit
 	var base := _generate_base(t, seed & SEED_MASK, crew)
 	var out := base
-	var tn := (seed >> SEED_BITS) & 4095
+	var tn := (seed >> SEED_BITS) & TUNE_MASK
 	if tn != 0 and base.has("gen"):
 		out = base.duplicate(true)
-		out["loop_seconds"] = (tn & 31) * 5
-		out["police_seconds"] = float((tn >> 5) & 127) * 0.5
+		out["loop_seconds"] = (tn & 63) * 5
+		out["police_seconds"] = float((tn >> 6) & 255) * 0.5
 		out["gen"]["timers"] = "tuned"
 		out["gen"]["seed"] = seed
 		out["hash"] = def_hash(out)
@@ -345,35 +379,43 @@ static func landmark_for(t: int, seed: int) -> int:
 
 
 ## The fairness gate. Runs the solver (levelgen_solver.gd) on the layout of `seed` with its
-## generous first-guess clocks; if the crew can win it within the loop budget, sets the
-## clocks from the solved run: loop = the bot's escape time (which already includes the
-## tier's safe-crack wait) + a pad, police = the bot's alarm-to-escape time + the tier's
-## police slack. Returns the full seed (layout | tuned clocks), or -1 if the job fails.
+## generous first-guess clocks, as the HUMAN-MODEL bot (walks near guards, a beat before each
+## device, cracks at a human's p90: design pass 2); if the crew can win it within the loop
+## budget, sets the clocks from the solved run: loop = the bot's escape time (which already
+## includes the tier's safe-crack wait) + 15 % of its moving time (human routes) + a pad,
+## police = the bot's alarm-to-escape time (+ 15 % of moving) + the tier's police slack.
+## Returns the full seed (layout | tuned clocks), or -1 if the job fails.
 ## mods: contract modifiers (Modes.M_*) the job will be played under: the bot plays with them.
-static func tune(t: int, seed: int, crew: int, report := {}, mods := 0) -> int:
+## human = false tunes against the old frame-perfect bot (design probe comparisons).
+static func tune(t: int, seed: int, crew: int, report := {}, mods := 0, human := true) -> int:
 	var s := seed & SEED_MASK
 	var d := generate(t, s, crew)
 	if not d.has("gen"):
 		return -1
-	var rep := LevelSolver.solve(d, crew, {"mods": mods} if mods != 0 else {})
+	var opts := {"human": human}
+	if mods != 0:
+		opts["mods"] = mods
+	var rep := LevelSolver.solve(d, crew, opts)
 	report.merge(rep, true)
 	if not rep.get("ok", false):
 		return -1
 	var T: Dictionary = tier_info(t)
-	var e := float(rep["escape_tick"]) / 60.0
-	var a := float(rep["alarm_tick"]) / 60.0
+	var route_k: float = LevelSolver.HUMAN_ROUTE if human else 0.0
+	var e := float(rep["escape_tick"]) / 60.0 + route_k * float(rep.get("move_ticks", 0)) / 60.0
+	var a := float(rep["alarm_tick"]) / 60.0 + route_k * float(int(rep.get("move_ticks", 0)) - int(rep.get("move_after", 0))) / 60.0
 	var loop_q := int(ceil((e + float(T["loop_pad"])) / 5.0))
 	var pol_q := int(ceil((e - a + float(T["police_slack"])) * 2.0))
-	if loop_q < 8 or loop_q > 31 or pol_q > 127:
+	if loop_q < 8 or loop_q > 63 or pol_q > 255:
 		report["ok"] = false
 		report["reason"] = "clocks out of range (loop %d s, police %.1f s)" % [loop_q * 5, pol_q * 0.5]
 		return -1
 	pol_q = maxi(pol_q, 16)
 	report["tuned_loop"] = loop_q * 5
 	report["tuned_police"] = pol_q * 0.5
-	report["tuned_crack_budget"] = float(rep.get("crack_budget", 0.0)) - float(rep["loop_ticks"]) / 60.0 + loop_q * 5
+	var crack_wait := float(rep.get("crack_budget", 0.0)) - (float(rep["loop_ticks"]) - float(rep["escape_tick"])) / 60.0
+	report["tuned_crack_budget"] = crack_wait + loop_q * 5 - e     # (the human route's 15 % is already spent)
 	report["tuned_police_slack"] = pol_q * 0.5 - (e - a)
-	return s | ((loop_q | (pol_q << 5)) << SEED_BITS)
+	return s | ((loop_q | (pol_q << 6)) << SEED_BITS)
 
 
 ## The host deals a job: the first layout seed from `seed` whose level passes the static
@@ -385,10 +427,16 @@ static func tune(t: int, seed: int, crew: int, report := {}, mods := 0) -> int:
 const DEAL_CAP := 64
 static var last_deal_proven := true
 static var prof = null      # (tests/playtest/deal_timing.gd: a Dictionary to fill; main thread only)
-static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0) -> int:
+static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0, districts := -1) -> int:
 	var s := seed & SEED_MASK
 	var first := s
-	for i in maxi(max_seeds, DEAL_CAP):
+	var mask := (district_mask if districts < 0 else districts) & 15
+	if mask == 0:
+		mask = 15
+	for i in maxi(max_seeds, DEAL_CAP) * (2 if mask != 15 else 1):
+		if not district_open(style_of(t, s), mask):
+			s = (s + 7919) & SEED_MASK      # (a district the crew hasn't opened yet)
+			continue
 		var u0 := Time.get_ticks_usec()
 		var d := generate(t, s, crew)
 		var u1 := Time.get_ticks_usec()
@@ -1094,7 +1142,8 @@ func _place_extras() -> void:
 		var sp: Dictionary = reg[k]
 		if not sp.has("chance") or int(sp.get("min_tier", 99)) > tier:
 			continue
-		if not chance(float(sp["chance"])):
+		var forced: bool = tier >= 1 and str(DISTRICTS.get(style, {}).get("sig", "")) == k
+		if not chance(1.0 if forced else float(sp["chance"])):
 			continue
 		var clash := false
 		for dv in devices:
@@ -1150,6 +1199,26 @@ func _place_devices() -> bool:
 		var wr: int = int(col_w[b]) if b < K else AW
 		if kinds[i] == "breaker_laser" and mini(wl, wr) < (3 if tier < 3 else 4) + 5:
 			kinds[i] = "laser_plate"
+	# Casing's lesson deck: at least one gate is a device training taught (not a plate)
+	var lesson: Array = T.get("lesson", [])
+	if not lesson.is_empty() and not kinds.any(func(k): return k in lesson):
+		kinds[r(kinds.size())] = lesson[r(lesson.size())]
+	# echo-work mix (design pass 2): at most half the gates are "stand on it" kinds; the rest
+	# become moving or timed echo work (shuttle switches, relays, twin scanners)
+	var standy := ["plate_door", "laser_plate", "deadman_door"]
+	var movers: Array = ["shuttle_door", "relay_door"] + (["twin_scanner"] if tier >= 1 else [])
+	var ns: int = kinds.filter(func(k): return k in standy).size()
+	var cap := int(ceil(kinds.size() / 2.0))
+	for i in kinds.size():
+		if ns <= cap:
+			break
+		if kinds[i] in standy:
+			kinds[i] = movers[r(movers.size())]
+			ns -= 1
+	# the district's signature vault (Pro and up)
+	var sig := str(DISTRICTS.get(style, {}).get("sig", ""))
+	if tier >= 1 and str(reg.get(sig, {}).get("role", "")) == "vault":
+		vk = sig
 	var need_wheel: int = maxi(2, crew)
 	var fixed := 0
 	var hands_of := func(k: String) -> int:
@@ -1182,7 +1251,13 @@ func _place_devices() -> bool:
 			if hands_of.call(kinds[i]) > 0 and (best < 0 or hands_of.call(kinds[i]) > hands_of.call(kinds[best])):
 				best = i
 		if best >= 0:
-			fixed -= hands_of.call(kinds[best])
+			var hb: int = hands_of.call(kinds[best])
+			if crew == 2 and hb > 1:
+				# duos: a timed one-body device that still needs an echo, not a keypad (design pass 2)
+				fixed -= hb - 1
+				kinds[best] = "shuttle_door"
+				continue
+			fixed -= hb
 			kinds[best] = "keypad_door" if tier >= 1 else "plate_door"
 			if kinds[best] == "plate_door":
 				vars += 1
@@ -1327,7 +1402,7 @@ func place_laser_plate(ctx: Dictionary) -> Dictionary:
 	if (pl[0] as Array).is_empty():
 		return {}
 	var gc := gate_cells(int(ctx["x"]))
-	var c := lg({"type": "laser", "ch": pl[1]})
+	var c := lg({"type": "laser", "ch": pl[1], "grid": true})
 	for cell in gc:
 		put(cell, c)
 	return {"lasers": gc, "posts": pl[0], "chs": pl[1]}
@@ -1430,6 +1505,75 @@ func place_relay_door(ctx: Dictionary) -> Dictionary:
 	return {"door": gate_cells(int(ctx["x"]))[1], "cells": cells, "fronts": fronts, "ch": c_, "gap": gap}
 
 
+## Shuttle switches (design pass 2, docs/DEVICES.md 11): two timer switches 4-9 tiles apart in
+## a room before the gate, each holding the gate open for `seconds`, pressable only in turn.
+## `seconds` covers the walk between them (so one pacing body keeps the gate open), but
+## nobody can press one and then reach the gate in time: an echo has to pace.
+func place_shuttle_door(ctx: Dictionary) -> Dictionary:
+	var x := int(ctx["x"])
+	var zb := int(ctx["zone_before"])
+	var gate_in := Vector2i(x - 1, yc0 + 1)
+	var to_gate := _bfs(gate_in)
+	var rooms: Array = shuffle(areas.filter(func(a): return a["type"] == "room" and int(a["zone"]) <= zb \
+		and not a.get("sealed", false) and not a.get("guard", false) and a != dock))
+	for a in rooms:
+		var spots := wall_spots(a, _device_cells())
+		for i in spots.size():
+			for j in range(i + 1, spots.size()):
+				var p: Array = spots[i]
+				var q: Array = spots[j]
+				var ab := absi(p[1].x - q[1].x) + absi(p[1].y - q[1].y)
+				if ab < 4 or ab > 9:
+					continue
+				var secs := snappedf(float(ab) / 2.0 + 1.5, 0.5)      # walking pace (2 tiles / s) + a beat
+				var reach := minf(secs, 3.0) * 3.0 + maxf(secs - 3.0, 0.0) * 2.0 + 3.0   # a sprint (3 s of stamina), then a walk
+				if float(to_gate.get(p[1], 0)) < reach or float(to_gate.get(q[1], 0)) < reach:
+					continue
+				var c_ := ch()
+				var cells: Array = []
+				var fronts: Array = []
+				for sp in [p, q]:
+					put(sp[0], lg({"type": "button", "ch": c_, "seconds": secs, "shuttle": c_}))
+					wallish[sp[0]] = true
+					reserved[sp[1]] = true
+					protect.append(sp[1])
+					cells.append(sp[0])
+					fronts.append(sp[1])
+				var gc := gate_cells(x)
+				put(gc[1], lg({"type": "door", "ch": c_}))
+				return {"door": gc[1], "cells": cells, "fronts": fronts, "ch": c_, "seconds": secs}
+	return {}
+
+
+## Every wall spot of a room (wall_spot()'s rules), in a seeded order.
+func wall_spots(a: Dictionary, avoid: Array = []) -> Array:
+	var out: Array = []
+	var cands: Array = []
+	for x in range(int(a["x0"]) + 1, int(a["x1"])):
+		cands.append([Vector2i(x, int(a["y0"]) - 1), Vector2i(0, 1)])
+		cands.append([Vector2i(x, int(a["y1"]) + 1), Vector2i(0, -1)])
+	for y in range(int(a["y0"]) + 1, int(a["y1"])):
+		cands.append([Vector2i(int(a["x0"]) - 1, y), Vector2i(1, 0)])
+		cands.append([Vector2i(int(a["x1"]) + 1, y), Vector2i(-1, 0)])
+	for cnd in shuffle(cands):
+		var c: Vector2i = cnd[0]
+		var d: Vector2i = cnd[1]
+		var side := Vector2i(d.y, d.x)
+		if at(c) != "#" or wallish.has(c) or at(c + side) != "#" or at(c - side) != "#":
+			continue
+		if wallish.has(c + side) or wallish.has(c - side):
+			continue
+		if not is_floor(c + d) or reserved.has(c + d) or at(c - d) == ".":
+			continue
+		var bad := false
+		for o in avoid:
+			if Vector2(o).distance_to(Vector2(c)) < 2.5:
+				bad = true
+		if not bad:
+			out.append([c, c + d])
+	return out
+
+
 ## Breaker (docs/DEVICES.md 6): lasers across the gate, a fuse bank in the spine wall
 ## just before it and the fuse map in a room further back. The right fuses give a power cut
 ## of `cut` s; whoever reaches the beams flips them (the map pattern comes from the seed).
@@ -1494,7 +1638,7 @@ func place_breaker_laser(ctx: Dictionary) -> Dictionary:
 			put(mc, lg({"type": "fusemap", "group": grp}))
 			wallish[mc] = true
 	var gc := gate_cells(x)
-	var lz := lg({"type": "laser", "ch": [c_], "invert": false})
+	var lz := lg({"type": "laser", "ch": [c_], "invert": false, "grid": true})
 	for cell in gc:
 		put(cell, lz)
 	return {"lasers": gc, "fuses": fuses, "fronts": fronts, "groups": groups, "ch": c_, "cut": cut}
@@ -2159,7 +2303,7 @@ func _place_loot() -> void:
 		call_hook(reg["crate"]["place"], self, [{}])
 	if chance(float(T["key_room"])):
 		call_hook(reg["key_room"]["place"], self, [{}])
-	if chance(float(T["secret"])):
+	if chance(1.0 if style == "docks" else float(T["secret"])):
 		call_hook(reg["secret_exit"]["place"], self, [{}])
 	if not dock.is_empty() and devices.filter(func(dv): return dv["kind"] == "secret_exit").is_empty():
 		open_between(dock, store)      # no hidden way out: just a back store
@@ -2617,7 +2761,8 @@ func _emit() -> Dictionary:
 	var d := {
 		"name": name, "hint": hint, "goal": GOAL, "theme": style, "signs": signs,
 		"loop_seconds": timers[0], "police_seconds": timers[1],
-		"max_loops": mini(par + int(T["spare"]), 1 + 12 / crew), "par": par, "par_solo": par,
+		"max_loops": mini(par + int(T["spare"]), 1 + 12 / crew), "par": par, "par_solo": par, "grace": int(T.get("grace", 0)),
+		"district": style,
 		"map": rows, "legend": legend, "guards": gl, "cameras": cameras, "decor": _decor_list(),
 		"gen": {"tier": tier, "seed": seed, "crew": crew, "loops": par, "devices": devices, "style": style,
 			"rooms": areas.filter(func(a): return a["type"] == "room").size() + 3, "crack": float(T["crack"]),
@@ -2727,6 +2872,7 @@ func _timers() -> Array:
 	for dv in devices:
 		match str(dv["kind"]):
 			"keypad_door": t += 4.0
+			"shuttle_door": t += 4.0
 			"twin_scanner": t += 6.0
 			"keycard_reader": t += 8.0
 			"mirror_relay": t += 2.0
@@ -2743,9 +2889,9 @@ func _timers() -> Array:
 	var crack := float(T["crack"])
 	var loop := t + crack + 2.0 + t_out
 	# (a generous first guess: the solver plays with these, then tune() sets the real clocks)
-	var loop_s := int(ceil((loop * 1.3 + float(T["loop_slack"])) / 5.0) * 5.0)
-	var police := snappedf(t_out * 1.6 + float(T["police_slack"]) + 6.0, 0.5)
-	return [clampi(loop_s, 40, 155), clampf(police, 10.0, 63.5)]
+	var loop_s := int(ceil((loop * 1.6 + float(T["loop_slack"])) / 5.0) * 5.0)    # (x1.6: the human-model bot walks a lot)
+	var police := snappedf(t_out * 2.0 + float(T["police_slack"]) + 8.0, 0.5)
+	return [clampi(loop_s, 40, 315), clampf(police, 10.0, 127.5)]
 
 
 ## Walking distance (tiles) from a cell to every reachable cell, all doors open.

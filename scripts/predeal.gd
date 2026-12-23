@@ -45,7 +45,7 @@ func running(t: int, crew: int, mods: int, sd := -1) -> Dictionary:
 func start(t: int, crew: int, sd: int, mods: int, forced: bool) -> Dictionary:
 	var out := [-1]
 	var tk := {"key": key(t, crew, mods), "t": t, "crew": crew, "sd": sd, "mods": mods, "forced": forced, "out": out}
-	tk["id"] = WorkerThreadPool.add_task(func() -> void: out[0] = LevelGen.deal(t, crew, sd, true, 8, mods), false, "deal")
+	tk["id"] = WorkerThreadPool.add_task(func() -> void: out[0] = LevelGen.deal(t, crew, sd, true, 8, mods, 15 if forced else -1), false, "deal")
 	tasks.append(tk)
 	return tk
 

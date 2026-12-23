@@ -388,7 +388,7 @@ func deal_arg(job: int) -> int:
 		return (lm & 255) | ((randi() % 32768) << 8)
 	var full := modes.cached_deal(t, sd, _crew_now()) if forced and deal_solves else -1
 	if full < 0:
-		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods())
+		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods(), 15 if forced else -1)   # (a mode's seed: every district)
 		if forced and deal_solves:
 			modes.cache_deal(t, sd, _crew_now(), full)
 	return (job & 255) | (full << 8)
