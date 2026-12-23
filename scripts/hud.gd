@@ -350,6 +350,10 @@ func _draw_pause(t: float) -> void:
 		if not ok:
 			Ui.lock(ci, Vector2(lx + 5, row.get_center().y - 1), 6, Color(Gfx.TEXT_DIM, 0.75 * a))
 			lx += 18
+		elif not Ui.lite:     # the row's icon, in the HUD's line style (the lite UI: words only)
+			Ui.glyph(ci, String(it[0]), Vector2(lx + 7, row.get_center().y), 14.0,
+				Color(Color(Gfx.TEXT_DIM, 0.75).lerp(Gfx.GOLD, k), a))
+			lx += 24
 		var sq := (1.0 + 0.08 * Ui.sel_bump(["pause", i], sel and ok)) * (Ui.press_k(Gfx.now() - _press_at) if sel else 1.0)
 		var psc := lerpf(0.96, 1.0, a)      # (inside the panel's own entrance scale)
 		var pc := r.get_center()
@@ -770,7 +774,7 @@ func _freed_fx(r: Rect2, fs: float, i: int) -> void:
 	# the pill: pops in, holds, fades
 	var pa := clampf(fs / 0.12, 0.0, 1.0) * clampf((1.5 - fs) / 0.35, 0.0, 1.0)
 	var ps := Ui.ease_out_back(clampf(fs / 0.3, 0.0, 1.0), 2.4) if not Ui.calm_motion else 1.0
-	var pc := Vector2(c.x, r.end.y + 20.0 - (0.0 if Ui.calm_motion else 4.0 * e))
+	var pc := Vector2(c.x, r.end.y + 46.0 - (0.0 if Ui.calm_motion else 4.0 * e))     # (under the compass strip)
 	var did := Ui.scale_at(ci, pc, maxf(ps, 0.01))
 	var tw := Gfx.text_w(Gfx.bold(), "Freed!", 12) + 16.0
 	Ui.rrect(ci, Rect2(pc - Vector2(tw / 2.0, 10), Vector2(tw, 20)), Color(Gfx.GOOD, 0.95 * pa), 10.0)
@@ -1794,9 +1798,34 @@ func _draw_lobby(t: float) -> void:
 	_draw_lobby_seats(r)
 
 
+var _seat_seen := [false, false, false, false]
+var _seat_at := [-10.0, -10.0, -10.0, -10.0]       # a player took the seat (its card flips in)
+var _ready_seen := [false, false, false, false]
+var _ready_at := [-10.0, -10.0, -10.0, -10.0]      # the seat readied up (the badge pops)
+var _lobby_drawn := -10.0
+
+
+## Lobby juice: notice joins and ready-ups (only changes seen while the lobby is up: opening
+## it on a full room flips nothing).
+func _lobby_watch(net: Net) -> void:
+	var now := Gfx.now()
+	var fresh := now - _lobby_drawn > 0.5
+	_lobby_drawn = now
+	for s in Net.MAX_SEATS:
+		var taken: bool = net.seat_peer[s] != 0
+		var rd: bool = taken and net.seat_ready[s]
+		if taken and not _seat_seen[s] and not fresh:
+			_seat_at[s] = now
+		if rd and not _ready_seen[s] and not fresh:
+			_ready_at[s] = now
+		_seat_seen[s] = taken
+		_ready_seen[s] = rd
+
+
 ## The crew lobby: 4 seats (shape, colour, name, ready, ping), the host's IP and the heist.
 func _draw_lobby_seats(r: Rect2) -> void:
 	var net: Net = game.net
+	_lobby_watch(net)
 	Ui.eyebrow(ci, r.position + Vector2(36, 42), "ONLINE  ·  %d / %d SEATS" % [net.occupied().size(), Net.MAX_SEATS],
 		Color(Gfx.GOLD, 0.85))
 	Ui.display(ci, r.position + Vector2(35, 76), "Crew lobby", 32, Gfx.TEXT)
@@ -1809,7 +1838,23 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		var row := Rect2(r.position.x + 28, r.position.y + 104 + s * 42, r.size.x - 56, 34)     # S5 under the title, S2 apart
 		var taken: bool = net.seat_peer[s] != 0
 		var me: bool = s == net.local_idx
+		# a join: the seat card flips over (a vertical squash through zero) to show the new face,
+		# washed in the player's colour for a moment
+		var js: float = Gfx.now() - _seat_at[s]
+		var flip := 1.0
+		if taken and js < 0.45 and not Ui.calm_motion:
+			flip = absf(cos(clampf(js / 0.32, 0.0, 1.0) * PI)) if js < 0.32 else 1.0 + 0.06 * sin((js - 0.32) / 0.13 * PI)
+			flip = maxf(flip, 0.04)
+		var fdid := false
+		if flip != 1.0:
+			var fc := row.get_center()
+			ci.draw_set_transform(Vector2(0, fc.y - fc.y * flip), 0.0, Vector2(1, flip))
+			fdid = true
+		if taken and js < 0.16 and not Ui.calm_motion:
+			taken = false      # (the back of the card: still the open seat until it turns)
 		Ui.rrect(ci, row, Color(1, 1, 1, 0.05 if taken else 0.018), 8, Color(1, 1, 1, 0.05) if not me else Color(0, 0, 0, 0), 1)
+		if taken and js < 1.0:
+			Ui.rrect(ci, row, Color(Gfx.PLAYER[p], 0.3 * (1.0 - clampf((js - 0.16) / 0.8, 0.0, 1.0))), 8)
 		if me:
 			Ui.focus_ring(ci, row, 8, 0.8, Gfx.PLAYER[p])
 		if taken:
@@ -1819,6 +1864,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		if not taken:
 			ci.draw_string(Gfx.font(), Vector2(row.position.x + 50, cy + 5), "Open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 				Color(Gfx.TEXT_DIM, 0.85))
+			if fdid:
+				ci.draw_set_transform(Vector2.ZERO)
 			continue
 		var nm: String = Ui.fit(Gfx.bold(), String(net.seat_name[s]), 14, 220.0)
 		ci.draw_string(Gfx.bold(), Vector2(row.position.x + 50, cy + 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
@@ -1829,9 +1876,19 @@ func _draw_lobby_seats(r: Rect2) -> void:
 			bx += bw + 6
 		var rd: bool = net.seat_ready[s]
 		var rs := "READY" if rd else "NOT READY"
-		var rb := Ui.badge(ci, Vector2(row.end.x - 16 - Ui.badge_w(rs, 11) / 2.0, cy), rs, Gfx.GOOD if rd else Gfx.TEXT_DIM, 11)
+		# ready: the badge pops, the tick draws itself in and a green ring pings out
+		var rsn: float = Gfx.now() - _ready_at[s]
+		var bc := Vector2(row.end.x - 16 - Ui.badge_w(rs, 11) / 2.0, cy)
+		var rdid := Ui.scale_at(ci, bc, 1.0 + 0.35 * Ui.bump(rsn, 0.36)) if rd and not fdid else false
+		var rb := Ui.badge(ci, bc, rs, Gfx.GOOD if rd else Gfx.TEXT_DIM, 11)
+		Ui.unscale(ci, rdid)
 		if rd:
-			Ui.check(ci, Vector2(rb.position.x - 12, cy), 3.5, Gfx.GOOD, 1.6)
+			var ck := Vector2(rb.position.x - 12, cy)
+			var cs := 3.5 * (1.0 + 0.5 * Ui.bump(rsn - 0.05, 0.36))
+			Ui.check(ci, ck, cs, Gfx.GOOD, 1.6)
+			if rsn < 0.5 and not Ui.lite:
+				var re := Ui.ease_out(rsn / 0.5)
+				ci.draw_arc(ck, 6.0 + 12.0 * re, 0, TAU, 20, Color(Gfx.GOOD, 0.7 * (1.0 - re)), 1.5, true)
 		if s > 0:     # ping: signal bars (1-3) plus the number, not colour alone
 			var pg: int = net.seat_ping[s]
 			var bars := 3 if pg < 60 else (2 if pg < 120 else 1)
@@ -1841,6 +1898,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 			ci.draw_string(Gfx.font(), Vector2(mx, cy + 5), ms, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.15))
 			for i in 3:
 				ci.draw_rect(Rect2(mx - 20 + i * 5, cy + 4 - (i + 1) * 3.5, 3, (i + 1) * 3.5), pc if i < bars else Color(1, 1, 1, 0.15))
+		if fdid:
+			ci.draw_set_transform(Vector2.ZERO)
 	var hy := r.position.y + 290
 	var cx_l := r.get_center().x
 	var picks: bool = game.get("lobby_mode") == Modes.STANDARD     # daily / weekly / spree set the job themselves
@@ -2289,6 +2348,10 @@ func _job_card(r: Rect2, job: int, sel: bool) -> void:
 
 
 static var _dbg_hide := PackedStringArray()     # (?stats&hide=...) browser perf probing
+var _kick_menu := -1
+var _kick_job := -999
+var _menu_kick_at := -10.0     # the title menu moved (the wordmark breathes, the row sweeps)
+var _job_kick_at := -10.0      # the job cards moved (the new one tilts)
 
 
 func _draw_title(t: float) -> void:
@@ -2300,6 +2363,15 @@ func _draw_title(t: float) -> void:
 	var full := Rect2(0, 0, W, H)
 	var since: float = t - _title_t0()
 	var a := Ui.ease_out(since / 0.6)
+	# the title's small life comes only after a move (and once on arrival): the wordmark breathes,
+	# the row you land on catches an amber sweep, the job card tilts. All of it settles inside the
+	# 0.9 s busy window of _title_changing, so the browser's still snapshot can take over again.
+	if game.menu_sel != _kick_menu:
+		_kick_menu = game.menu_sel
+		_menu_kick_at = Gfx.now() if since > 0.3 else -10.0
+	if title_sel != _kick_job:
+		_kick_job = title_sel
+		_job_kick_at = Gfx.now() if since > 0.3 else -10.0
 	if not "tbg" in _dbg_hide:
 		_title_backdrop(full)
 	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
@@ -2335,7 +2407,21 @@ func _title_word(t: float, a: float, L: float) -> void:
 	# the echoes: hollow outlines trailing behind, like the crew's past runs
 	Ui.light(ci, lp + Vector2(170 + drift * 6.0, -30), Vector2(300, 90), Color(Gfx.GHOST_TINT, 0.06 * a))
 	ci.draw_string(df, lp + Vector2(0, 4), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(0, 0, 0, 0.45 * a))
-	ci.draw_string(df, lp, "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(Color.WHITE, a))
+	# the letters breathe: a soft wave rises through them on arrival and after each menu move
+	var wt := minf(Gfx.now() - _menu_kick_at, (t - _title_t0()) - 0.45)
+	var word := "ECHO LOOP"
+	if wt < 0.0 or wt > 0.85 or Ui.calm_motion:
+		ci.draw_string(df, lp, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(Color.WHITE, a))
+	else:
+		for i in word.length():
+			var ch := word[i]
+			if ch == " ":
+				continue
+			var e := clampf((wt - i * 0.045) / 0.42, 0.0, 1.0)
+			var lift := sin(e * PI)
+			var lx := lp.x + Gfx.text_w(df, word.left(i), 86)
+			ci.draw_string(df, Vector2(lx, lp.y - 3.0 * lift), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 86,
+				Color(Color.WHITE.lerp(Color(1.0, 0.93, 0.78), 0.5 * lift), a))
 	Ui.glow(ci, Rect2(L, lp.y + 19, 44, 3), 1.5, Color(Gfx.GOLD, 0.5 * a), 8.0)
 	Ui.rrect(ci, Rect2(L, lp.y + 19, 44, 3), Color(Gfx.GOLD, a), 1.5)
 	ci.draw_string(Gfx.font(), Vector2(L + 56, lp.y + 25), "A co-op heist where your past selves join the crew",
@@ -2364,6 +2450,11 @@ func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 		if k > 0.01:     # a dark plate under the selected row: its text never sits on a bright tile
 			Ui.rrect(ci, row, Color(Ui.INK_1, 0.55 * k), Ui.R_SM + 2)
 		Ui.row_select(ci, row, k)
+		var sw := Gfx.now() - _menu_kick_at
+		if sel and sw < 0.6 and not Ui.lite and not Ui.calm_motion:     # a soft amber sweep along the new row
+			var se := Ui.ease_out(sw / 0.6)
+			Ui.light(ci, Vector2(row.position.x + 30 + (row.size.x - 60) * se, row.get_center().y), Vector2(110, row.size.y * 0.9),
+				Color(Gfx.GOLD, 0.26 * sin(se * PI)))
 		var label: String = TITLE_ITEMS[i][0]
 		# the row you land on gives a little hop; Enter squishes it
 		var lp := Vector2(row.position.x + 16 + 4 * k, row.get_center().y)
@@ -2395,7 +2486,11 @@ func _title_jobs(t: float, since: float, a: float, L: float, oy: float) -> void:
 		var ca := Ui.ease_out((since - 0.25 - i * 0.05) / 0.35)
 		var r := Rect2(L + i * (cw + gap), cy + (1.0 - ca) * 16.0, cw, 96)
 		jh.append([Rect2(L + i * (cw + gap), cy + oy, cw, 96), i])
+		# the card you move to tips up at a corner and settles (a wobble of under 2 degrees)
+		var tb := Ui.bump(Gfx.now() - _job_kick_at, 0.5) if sel else 0.0
+		var did := Ui.tilt_at(ci, r.get_center() + Vector2(0, 30), -0.03 * tb, 1.0 + 0.02 * tb, Vector2(0, oy))
 		_job_card(r, job, sel)
+		Ui.unscale(ci, did, Vector2(0, oy))
 	_mhits["jobs"] = jh
 
 
