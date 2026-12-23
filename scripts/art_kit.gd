@@ -35,27 +35,8 @@ const THEMES := {
 }
 
 
-## Direction B for the user to choose between (art=new artvar=warm): the same kit, a warm
-## "sodium night" palette: oxide-red steel over cream blocks, warm concrete, a dusky violet
-## fill instead of moonlight. Only the keys that differ from the district's direction A.
-const VARIANTS := {
-	"docks": {
-		"floor": [Color(0.54, 0.49, 0.42), Color(0.5, 0.455, 0.395)],
-		"carpet": [Color(0.47, 0.44, 0.4), Color(0.44, 0.415, 0.38)],
-		"wain": Color(0.6, 0.55, 0.46), "paper": [Color(0.4, 0.14, 0.09), Color(0.34, 0.12, 0.08)],
-		"top": Color(0.36, 0.3, 0.27), "ceiling": Color(0.32, 0.27, 0.26),
-		"light": Color(1.0, 0.66, 0.36), "ambient": Color(0.52, 0.45, 0.58), "amb_k": 0.85,
-		"moon": [Color(0.62, 0.66, 1.0), 0.25, -32.0], "fog": Color(0.09, 0.07, 0.08),
-		"haze": Color(0.95, 0.86, 0.8), "grade": "docks_warm",
-	},
-}
-
-
 static func theme(id: String) -> Dictionary:
-	var t: Dictionary = THEMES.get(id, {}).duplicate(true)
-	if Art.variant() == "warm" and VARIANTS.has(id):
-		t.merge(VARIANTS[id], true)
-	return t
+	return THEMES.get(id, {})
 
 
 # ---------------------------------------------------------------- surfaces

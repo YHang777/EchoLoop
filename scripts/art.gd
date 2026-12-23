@@ -1,16 +1,17 @@
 class_name Art
 ## Art-direction switch (docs/ART_BIBLE.md), render side only: nothing here is read by the
-## simulation. The "toy-heist diorama" look is being rolled out district by district; until
-## it is approved it sits behind this switch so before / after shots use the same build:
-##   godot --path . -- art=new        (or --art=new; art=old forces the shipped look)
-## Tests can call Art.force(true / false). Default: the shipped look.
+## simulation. The "toy-heist diorama" look is the default and is being rolled out district by
+## district (DISTRICTS); until the rollout ends the previous look stays reachable for
+## before / after shots:
+##   godot --path . -- art=old        (or --art=old; art=new is the default)
+## Tests can call Art.force(true / false).
 
 static var _on := -1
 
 
 static func new_look() -> bool:
 	if _on < 0:
-		_on = 0
+		_on = 1
 		for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
 			if a == "art=new" or a == "--art=new":
 				_on = 1
@@ -23,26 +24,28 @@ static func force(on: bool) -> void:
 	_on = 1 if on else 0
 
 
-static var _variant := "?"
 
-
-## Which palette direction of the converted districts: "" (A, moonlit) or "warm" (B,
-## sodium night): artvar=warm on the command line. Only for the Phase 1 review.
-static func variant() -> String:
-	if _variant == "?":
-		_variant = ""
-		for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
-			if a.begins_with("artvar=") or a.begins_with("--artvar="):
-				_variant = a.get_slice("=", 1)
-	return _variant
-
-
-## Districts already converted to the new look (the Phase 1 vertical slice: the docks).
+## Districts already converted to the new look (ArtKit.THEMES); the rest keep the previous
+## kit until their pass.
 const DISTRICTS := ["docks"]
 
 
 static func district(theme_id: String) -> bool:
-	return new_look() and theme_id in DISTRICTS
+	return new_look() and (theme_id in DISTRICTS or theme_id in _preview())
+
+
+static var _prev = null
+
+
+## Work in progress: artdistrict=bank,museum turns a district's new kit on before it ships
+## (review shots only).
+static func _preview() -> Array:
+	if _prev == null:
+		_prev = []
+		for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+			if a.begins_with("artdistrict="):
+				_prev = Array(a.get_slice("=", 1).split(","))
+	return _prev
 
 
 # ---------------------------------------------------------------- global tokens (ART_BIBLE.md)

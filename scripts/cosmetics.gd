@@ -104,14 +104,22 @@ static var seat_outfits := {}
 
 
 static func item(id: String) -> Dictionary:
+	if id == "mitt_classic" and Art.new_look():
+		return HEIST_GLOVES
 	for it in ITEMS:
 		if it["id"] == id:
 			return it
 	return {}
 
 
+## The starter mittens in the toy look (docs/ART_BIBLE.md "Crew"): graphite heist gloves,
+## the cuff in the crew colour. Same id, so saves and owned lists are untouched.
+const HEIST_GLOVES := {"id": "mitt_classic", "slot": "mitt", "name": "Heist Gloves", "price": 0, "kind": "mitt",
+	"col": Art.GRAPHITE, "desc": "Graphite heist gloves, cuffed in your crew colour."}
+
+
 static func items_in(slot: String) -> Array:
-	return ITEMS.filter(func(it): return it["slot"] == slot)
+	return ITEMS.filter(func(it): return it["slot"] == slot).map(func(it): return item(it["id"]))
 
 
 ## Purchasable items (the defaults are free and always owned).
