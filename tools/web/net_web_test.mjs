@@ -43,16 +43,19 @@ try {
 	const code = await js(tabs[0], 'window.echoSelftest.code');
 	if (!code) throw new Error('host failed: ' + JSON.stringify(await js(tabs[0], 'window.echoSelftest.lines')));
 	console.log('room code', code);
-	await Promise.all(tabs.slice(1).map((b) => startGame(b, `${base}?selftest=net&role=join&crew=${crew}&code=${code}&signal=${encodeURIComponent(signal)}`)));
+	for (const b of tabs.slice(1)) {          // one at a time: each boot downloads ~85 MB and compiles the wasm
+		const url = `${base}?selftest=net&role=join&crew=${crew}&code=${code}&signal=${encodeURIComponent(signal)}`;
+		if (!await startGame(b, url) && !await startGame(b, url)) throw new Error(`${b.name} did not start`);
+	}
 	console.log(`joiner tabs started (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-	await Promise.all(tabs.map((b) => waitFor(b, "window.echoSelftest && window.echoSelftest.state === 'playing' || window.echoSelftest.done", 300000)));
+	await Promise.all(tabs.map((b) => waitFor(b, "window.echoSelftest && (window.echoSelftest.state === 'playing' || window.echoSelftest.done)", 300000)));
 	await sleep(4000);
 	for (const b of tabs) await shot(b, join(shots, `net_${b.name}_playing.png`));
 	await Promise.all(tabs.map((b) => waitFor(b, 'window.echoSelftest && window.echoSelftest.done', 900000)));
 	for (const b of tabs) await shot(b, join(shots, `net_${b.name}_end.png`));
 	const res = [];
 	for (const b of tabs) {
-		const st = await js(b, 'window.echoSelftest');
+		const st = (await js(b, 'window.echoSelftest')) || { lines: ['(no self-test state)'], ok: false };
 		console.log(`== ${b.name}`);
 		for (const l of st.lines) console.log('   ' + l);
 		const online = (st.lines.find((l) => l.startsWith('ONLINE')) || '').replace(/\s+desync=.*/, '');

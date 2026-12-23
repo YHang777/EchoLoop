@@ -259,7 +259,7 @@ func _net_main() -> void:
 	var t0 := Time.get_ticks_msec()
 	if role == "host":
 		game.state = game.State.LOBBY
-		while game.net.seat_count() < crew and Time.get_ticks_msec() - t0 < 120000:
+		while game.net.seat_count() < crew and Time.get_ticks_msec() - t0 < 900000:     # (software-rendered tabs boot slowly)
 			await get_tree().process_frame
 		var tp := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - tp < 1500:
@@ -271,6 +271,8 @@ func _net_main() -> void:
 		_finish(false, "no connection (%d seats)" % game.net.seat_count())
 		return
 	_out("CONNECTED seat %s crew %s transport %s" % [Gfx.SEATS[game.net.local_idx], str(game.net.occupied()), game.net.transport])
+	if game.net.local_idx >= 2:
+		RenderingServer.render_loop_enabled = false     # seats C / D don't draw: four software-rendered tabs share one CPU
 	_state("playing")
 	if role == "host":
 		game.net.request("level", level_arg)
@@ -289,6 +291,7 @@ func _net_main() -> void:
 		if role == "host" and st == "BRIEFING" and started < game.loop_no and game.loop_no <= LOOPS and game.level_index == LevelGen.JOB0:
 			started = game.loop_no
 			game.net.request("start")
+			continue          # (the host runs it at once: look again next frame)
 		if game.net.epoch >= LOOPS and st != "PLAYING" and st != "REWIND" and game.level_index == LevelGen.JOB0:
 			break
 		if game.net.epoch >= 1 and st in ["WON", "FAILED", "OUT_OF_TURNS"]:
