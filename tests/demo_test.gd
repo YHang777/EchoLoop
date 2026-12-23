@@ -44,9 +44,11 @@ func _run() -> void:
 		and game.modes.start(Modes.SPREE) == DemoMode.MODES_MSG)
 	prog.rep = 0
 
-	# ---- title: no online entry points, locked tiers point at the full game
+	# ---- title: no online entry points on the desktop demo, locked tiers point at the full game
 	game.state = game.State.TITLE
 	_ok("online rows hidden", DemoMode.title_hidden(2) and DemoMode.title_hidden(3))
+	_ok("the browser keeps Play online (WebRTC rooms), not Direct IP / Quit", not DemoMode.title_hidden(2, true)
+		and DemoMode.title_hidden(3, true) and DemoMode.title_hidden(6, true))
 	_ok("menu skips the online rows", DemoMode.title_step(1, 1, game.TITLE_ITEMS) == 4 and DemoMode.title_step(4, -1, game.TITLE_ITEMS) == 1)
 	game.menu_sel = 1
 	_key(KEY_S)
@@ -66,15 +68,18 @@ func _run() -> void:
 	# ---- pinned Casing jobs: no solver in the browser, and they still prove here
 	var e: Dictionary = game.predeal.take(0, 1, 0)
 	_ok("a Casing deal comes from the pinned list", not e.is_empty() and int(e["full"]) in DemoMode.PINNED)
-	_ok("other tiers / crews get no pinned job", DemoMode.pinned(1, 1).is_empty() and DemoMode.pinned(0, 2).is_empty())
+	_ok("other tiers get no pinned job", DemoMode.pinned(1, 1).is_empty() and DemoMode.pinned(2, 2).is_empty())
+	var e2: Dictionary = game.predeal.take(0, 3, 0)
+	_ok("an online crew of 3 gets a Casing job pinned for 3 (no solver in the browser)", not e2.is_empty() and int(e2["full"]) in DemoMode.PINNED_CREW[3])
 	var bad: Array = []
-	for full in DemoMode.PINNED:
-		if LevelGen.landmark_for(0, full & LevelGen.SEED_MASK) >= 0:
-			bad.append(full)
-			continue
-		var r: Array = LevelGen.deal_ex(0, 1, full & LevelGen.SEED_MASK, true, 8, 0)
-		if int(r[0]) != full or not bool(r[1]):
-			bad.append(full)
+	for crew in [1, 2, 3, 4]:
+		for full in DemoMode.pinned_list(crew):
+			if LevelGen.landmark_for(0, full & LevelGen.SEED_MASK) >= 0:
+				bad.append(full)
+				continue
+			var r: Array = LevelGen.deal_ex(0, crew, full & LevelGen.SEED_MASK, true, 8, 0)
+			if int(r[0]) != full or not bool(r[1]):
+				bad.append([crew, full])
 	_ok("every pinned Casing job still proves to the same seed (else: tools/demo_seeds.gd)", bad.is_empty(), str(bad))
 
 	# ---- CTA: one store URL, in the game and in the page

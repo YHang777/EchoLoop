@@ -1,0 +1,33 @@
+# Echo Loop signalling server on Cloudflare Workers (free plan). docs/WEB_ONLINE.md
+#   cd tools/signal && npx wrangler login && npx wrangler deploy
+# Then put the printed wss:// URL in scripts/webrtc_transport.gd (SIGNAL_URL).
+name = "echoloop-signal"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# SQLite-backed Durable Objects are available on the free plan
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# Per-IP limits (Workers Rate Limiting): hosting 10 rooms / minute, 30 join attempts / minute
+[[ratelimits]]
+name = "HOST_LIMIT"
+namespace_id = "4801"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "JOIN_LIMIT"
+namespace_id = "4802"
+simple = { limit = 30, period = 60 }
+
+[vars]
+# ROOM_TTL_SECONDS = "21600"
+# Optional TURN (never commit secrets here; use `npx wrangler secret put NAME`):
+#   CF_TURN_KEY_ID + CF_TURN_API_TOKEN   Cloudflare Realtime TURN
+#   TURN_URLS + TURN_SECRET              any TURN server with a REST-API shared secret (coturn)
