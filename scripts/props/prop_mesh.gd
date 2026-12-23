@@ -63,6 +63,10 @@ var col := Color.WHITE
 ## Toy look ("every edge has a radius", docs/ART_BIBLE.md): a box asked for with no bevel
 ## gets this one (clamped to its size; slabs thinner than 16 mm stay crisp). 0 = off.
 var soft := 0.0
+## Toy look: bevels asked for are multiplied by this (chunkier, rounder silhouettes; the
+## bevelled box has the same triangles whatever its bevel). Capped at 45% of the thinnest
+## half-extent so slabs never turn into pillows. 1 = off.
+var round_k := 1.0
 var _stack: Array = []
 
 
@@ -249,6 +253,8 @@ func box(slot: String, size: Vector3, pos := Vector3.ZERO, bevel := 0.0, rot := 
 	var mh := minf(h.x, minf(h.y, h.z))
 	if bevel <= 0.0 and soft > 0.0 and mh > 0.008:
 		bevel = minf(soft, mh * 0.4)
+	elif bevel > 0.0 and round_k != 1.0:
+		bevel = maxf(bevel, minf(bevel * round_k, mh * 0.45))
 	var b := minf(bevel, mh * 0.95)
 	push_at(pos, rot)
 	if b <= 0.0005:
