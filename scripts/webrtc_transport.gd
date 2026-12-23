@@ -56,16 +56,13 @@ var failed_reason := ""           # joiner: why the link didn't come up (online_
 
 
 ## The signalling URL in use: SIGNAL_URL, or a local test server (`-- --signal=ws://127.0.0.1:8787`
-## on desktop, `?signal=ws://127.0.0.1:8787` on the web). Only localhost may override it, so a
+## on desktop, `?signal=ws://127.0.0.1:8787` on the web: the page passes it on). Only localhost may override it, so a
 ## crafted link can't point the game at someone else's server.
 static func signal_url() -> String:
 	var over := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--signal="):
 			over = a.trim_prefix("--signal=")
-	if over == "" and OS.has_feature("web"):
-		var q = JavaScriptBridge.eval("new URLSearchParams(location.search).get('signal') || ''", true)
-		over = str(q) if q != null else ""
 	if over.begins_with("ws://127.0.0.1:") or over.begins_with("ws://localhost:"):
 		return over.rstrip("/")
 	return SIGNAL_URL

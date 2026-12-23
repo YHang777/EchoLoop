@@ -87,6 +87,9 @@ func _run() -> void:
 	_ok("STORE_URL is an https link", url.begins_with("https://"))
 	var shell := FileAccess.get_file_as_string("res://packaging/web/shell.html")
 	_ok("the HTML shell links the same store page", shell.contains('window.STORE_URL = "%s"' % DemoMode.STORE_URL))
+	_ok("until a store page exists: the repo page, labelled for updates (no dead store link)",
+		DemoMode.STORE_URL == "https://github.com/YHang777/EchoLoop" and shell.contains('window.CTA_LABEL = "%s"' % DemoMode.CTA_LABEL)
+		and not shell.contains("0000000"))
 	_ok("the HTML shell has the click-to-start splash and the WebGL 2 check", shell.contains('id="start"') and shell.contains("webgl2"))
 	var end = null
 	for c in game.get_children():
@@ -112,6 +115,23 @@ func _run() -> void:
 		_ok("ESC keeps playing", not end.is_open())
 		await _frames(2)
 		_ok("it doesn't come back", not end.is_open())
+
+	# ---- no secrets in any web export: the EOS credentials never ship
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var filters := Array(presets.split("\n")).filter(func(l: String) -> bool: return l.begins_with("exclude_filter="))
+	_ok("every export preset excludes eos_credentials*.cfg", not filters.is_empty()
+		and filters.all(func(l: String) -> bool: return l.contains("eos_credentials*.cfg")), str(filters.size()))
+	var pck := "res://build/web_demo/index.pck"
+	if FileAccess.file_exists(pck):
+		var needles := ["eos_credentials"]
+		var c: Dictionary = RoomCode.credentials()
+		needles.append("xyza" + (String(c["client_id"]).substr(4, 4) if String(c.get("client_id", "")).begins_with("xyza") else ""))
+		if String(c.get("client_secret", "")) != "":
+			needles.append(String(c["client_secret"]))
+		var found := _scan(pck, needles)
+		_ok("the exported web pck has no credentials file, client id or secret", found.is_empty(), str(found.size()))
+	else:
+		print("  (no web export at %s: pck scan skipped; export the Web Demo preset first)" % pck)
 
 	# ---- settings: browser rows hidden, audio / controls / quality kept
 	var gs := GameSettings.inst()
@@ -149,6 +169,21 @@ func _run() -> void:
 	DemoMode.forced = -1
 	print("ALL DEMO TESTS PASSED" if failures == 0 else "%d DEMO TEST(S) FAILED" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+## Which of the needles appear in the file's bytes (read in overlapping 4 MB chunks).
+func _scan(path: String, needles: Array) -> Array:
+	var f := FileAccess.open(path, FileAccess.READ)
+	var hexes := needles.map(func(n: String) -> String: return n.to_utf8_buffer().hex_encode())
+	var found: Array = []
+	var tail := ""
+	while f.get_position() < f.get_length():
+		var chunk := tail + f.get_buffer(4 << 20).hex_encode()
+		for i in hexes.size():
+			if not found.has(needles[i]) and chunk.contains(hexes[i]):
+				found.append(needles[i])
+		tail = chunk.right(256)
+	return found
 
 
 func DemoEnd_KEY() -> String:

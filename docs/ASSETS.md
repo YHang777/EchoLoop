@@ -115,3 +115,11 @@ don't change width as they count.
 
 Use only Poly Haven, ambientCG, Kenney or Quaternius (all CC0). Prefer Poly Haven for props
 so the scanned look stays one family; keep 1k maps; add a row here in the same commit.
+
+## Online in the browser (docs/WEB_ONLINE.md)
+
+No third-party code was added. WebRTC is the Godot engine's own (built into the web export
+templates, MIT, same licence as the engine). The signalling server (`tools/signal/`) is written
+for this project and uses no packages; `npx wrangler` (Cloudflare's CLI, MIT / Apache-2.0) is
+only run by the owner to deploy it and is not part of the repo. The optional desktop
+webrtc-native GDExtension was not added (cross-play is off, see docs/WEB_ONLINE.md).

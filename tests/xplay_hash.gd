@@ -10,7 +10,7 @@ var game
 func _initialize() -> void:
 	DemoMode.forced = 1                 # the browser build is the demo (gating only; the sim is the same)
 	game = load("res://scenes/main.tscn").instantiate()
-	game.test_mode = true
+	game.test_mode = false               # start like the browser does (the self-test switches it on, as there)
 	root.add_child(game)
 	_go.call_deferred()
 

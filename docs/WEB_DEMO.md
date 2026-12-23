@@ -1,18 +1,20 @@
 # Web demo (free browser demo)
 
 A free "try before you buy" build that runs in a desktop browser: the four training heists
-plus Casing jobs, solo only, with a "Get the full game" call to action. Nothing here is
+plus Casing jobs, solo or online co-op with friends in their browsers (room codes over WebRTC,
+docs/WEB_ONLINE.md), with a "Get updates / wishlist soon" call to action. Nothing here is
 published automatically: hosting it (itch.io, GitHub Pages) needs the owner's go-ahead.
 
-## Fill in before publishing: STORE_URL
+## The call to action: STORE_URL and CTA_LABEL
 
-The store page every "Get the full game" button opens. It is a placeholder now
-(`https://store.steampowered.com/app/0000000/Echo_Loop/`). Change it in **both** places:
+Until a store page exists, every call-to-action button opens the GitHub repo page
+(`https://github.com/YHang777/EchoLoop`) and says **"Get updates / wishlist soon"** (no dead
+store link). When the Steam page is up, change both values in **both** places:
 
 | Where | What |
 |---|---|
-| `scripts/demo_mode.gd` | `const STORE_URL := "..."` (the in-game buttons; fallback) |
-| `packaging/web/shell.html` | `window.STORE_URL = "...";` near the top (the page's links; the game reads this one first on the web) |
+| `scripts/demo_mode.gd` | `const STORE_URL` / `const CTA_LABEL` (the in-game buttons; fallback) |
+| `packaging/web/shell.html` | `window.STORE_URL` / `window.CTA_LABEL` near the top (the page's links; the game reads STORE_URL from here first on the web) |
 
 `tests/demo_test.gd` fails if the two differ.
 
@@ -64,7 +66,9 @@ q3, or a custom web template built without unused engine modules (the stock `.wa
 ### What's excluded from the web pack
 
 - the EOS addon (`addons/epic-online-services-godot/*`) and `scripts/eos_transport.gd`: no
-  EOS, no room codes, no ENet (the web has no UDP; the online menu items are hidden anyway);
+  EOS, no ENet (the web has no UDP; Direct IP is hidden). Online rooms use WebRTC instead
+  (docs/WEB_ONLINE.md). `eos_credentials*.cfg` is excluded from every preset; tests/demo_test.gd
+  scans the exported pck for it and for the EOS client id;
 - `addons/echo_web_export/*`, tests, docs, tools, packaging, build output, `icon.ico`;
 - debug symbols: the release template carries none.
 - Pro / Mastermind / Legend content is not cut from the pack: the dealt heists share their
@@ -73,8 +77,10 @@ q3, or a custom web template built without unused engine modules (the stock `.wa
 
 ## Demo gating (`scripts/demo_mode.gd`, `scripts/demo_end.gd`)
 
-- Title: a "FREE DEMO" badge by the wordmark, a "Get the full game" chip bottom right; PLAY
-  ONLINE / DIRECT IP are hidden (and QUIT on the web: a tab can't quit).
+- Title: a "FREE DEMO" badge by the wordmark, a "Get updates / wishlist soon" chip bottom right;
+  PLAY ONLINE stays in the browser (WebRTC room codes, same content gating: the host picks,
+  Casing deals `DemoMode.PINNED_CREW` jobs for crews of 2-4); DIRECT IP is hidden (and QUIT on
+  the web: a tab can't quit). The desktop `--demo` hides both online rows.
 - Content: the training heists and Casing. Pro / Mastermind / Legend show a locked card
   ("Full game", "Get the full game"); choosing one says so (Job Board: Enter opens the store
   page). The Daily Job, Weekly Heist and Crime Spree say they're in the full game.
@@ -131,13 +137,14 @@ COOP/COEP headers, only needed if a threaded export is ever tried.
 3. Embed options: viewport 1280 x 760 (the game is 16:9 plus a 44 px bar) or "Click to launch
    in fullscreen"; tick **Fullscreen button**. Leave **SharedArrayBuffer support** off: the demo
    uses the no-threads template and doesn't need it.
-4. Set the store link (STORE_URL above) before zipping.
+4. Check the call-to-action link (STORE_URL above) before zipping.
 
 ### GitHub Pages
 
-1. Put the contents of `build/web_demo/` on the Pages branch / folder (e.g. a `gh-pages`
-   branch, or `docs/` on main in a separate repo). Files over 100 MB are refused by GitHub;
-   `index.pck` is 47 MB, fine.
+1. `.github/workflows/pages.yml` builds and deploys it on every push to main (official Godot
+   4.8 Linux binary + web templates, SHA-512 checked; docs/WEB_ONLINE.md). One-time: Settings >
+   Pages > Source = **GitHub Actions**. Files over 100 MB are refused by GitHub; `index.pck` is
+   ~52 MB, fine.
 2. No headers are needed for the no-threads build. (A threaded build would need COOP/COEP,
    which Pages can't set; the usual workaround is the MIT-licensed `coi-serviceworker` script
    (github.com/gzuidhof/coi-serviceworker). It is **not** included; only add it with its
@@ -147,7 +154,8 @@ COOP/COEP headers, only needed if a threaded export is ever tried.
 
 - First load is ~46 MB compressed (~80 MB raw); later loads come from the browser cache.
 - Software-rendered or old GPUs will be slow; the quality preset in Settings helps.
-- Solo only: no online co-op in the browser (no EOS, no UDP).
+- Online co-op is browser <-> browser only (WebRTC; see docs/WEB_ONLINE.md for why desktop
+  can't join browser rooms yet, and for the room server you deploy).
 - Compatibility renderer: no SSAO, volumetric fog, SSR or SDFGI; the heists keep their lights,
   shadows, glow and materials (see screenshots in build/web_shots after a local run).
 - Safari: WebGL 2 works on recent versions but it isn't tested; mobile isn't supported.

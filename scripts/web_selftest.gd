@@ -1,7 +1,7 @@
 extends Node
 ## Automated checks that run inside the real game, in a browser tab or a desktop process
 ## (docs/WEB_ONLINE.md). Added by game.gd only when asked for:
-##   web:     ?selftest=hash                         (the page's URL)
+##   web:     ?selftest=hash                         (the page's URL; the shell passes it on as -- --selftest=hash)
 ##            ?selftest=net&role=host&crew=4&signal=ws://127.0.0.1:8787
 ##            ?selftest=net&role=join&crew=4&code=K7Q4MX&signal=ws://127.0.0.1:8787
 ##   desktop: -- --selftest=hash   (tests/xplay_hash.gd runs it headless)
@@ -32,17 +32,10 @@ var _rtc: Node = null
 
 static func requested() -> Dictionary:
 	var p := {}
-	if OS.has_feature("web"):
-		var raw = JavaScriptBridge.eval("JSON.stringify(Object.fromEntries(new URLSearchParams(location.search)))", true)
-		var d = JSON.parse_string(str(raw)) if raw != null else null
-		if d is Dictionary:
-			for k in ["selftest", "role", "crew", "code", "signal"]:
-				if d.has(k):
-					p[k] = str(d[k]).left(64)
-	for a in OS.get_cmdline_user_args():
+	for a in OS.get_cmdline_user_args():     # (the web page's shell passes the URL's ?selftest=... as these)
 		for k in ["selftest", "role", "crew", "code"]:
 			if a.begins_with("--%s=" % k):
-				p[k] = a.get_slice("=", 1)
+				p[k] = a.get_slice("=", 1).left(64)
 	return p if p.get("selftest", "") in ["hash", "net"] else {}
 
 

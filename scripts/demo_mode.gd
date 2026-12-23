@@ -12,9 +12,12 @@ extends RefCounted
 ##   - after the training and CASING_JOBS Casing wins: the demo-end screen (demo_end.gd).
 ## Never touches the simulation: it only gates menus and picks which proven seed is dealt.
 
-## The store page every "Get the full game" button opens. FILL IN before publishing the demo
-## (also window.STORE_URL in packaging/web/shell.html; tests/demo_test.gd checks they match).
-const STORE_URL := "https://store.steampowered.com/app/0000000/Echo_Loop/"
+## Where every call-to-action button goes, and what it says. Until a store page exists it is
+## the GitHub repo page ("Get updates / wishlist soon"), not a dead store link; when the Steam
+## page is up, change both here AND window.STORE_URL / window.CTA_LABEL in
+## packaging/web/shell.html (tests/demo_test.gd checks they match).
+const STORE_URL := "https://github.com/YHang777/EchoLoop"
+const CTA_LABEL := "Get updates / wishlist soon"
 
 const TIERS := [0]              # difficulties the demo deals (0 = Casing)
 const CASING_JOBS := 3          # Casing wins after the training that finish the demo

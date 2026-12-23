@@ -282,7 +282,7 @@ func _activate(e: Dictionary) -> void:
 				return
 			if LevelGen.is_dealt(e["level"]) and not prog.tier_unlocked(LevelGen.tier_of(e["level"])):
 				if DemoMode.active():
-					toast(DemoMode.LOCKED_MSG + " Opening the store page.", true)
+					toast(DemoMode.LOCKED_MSG + " Opening the updates page.", true)
 					DemoMode.open_store()
 					return
 				toast("Legend jobs open at Crew Rank %d." % LevelGen.tier_info(3)["rank"], true)
@@ -683,7 +683,7 @@ func _contract_detail(r: Rect2, job: int) -> void:
 	if dealt and DemoMode.active() and not DemoMode.tier_ok(t):
 		Ui.lock(self, Vector2(rx + 8, y + 34), 10, Color(Gfx.TEXT_DIM, 0.8))
 		draw_string(Gfx.bold(), Vector2(rx + 26, y + 40), "In the full game", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
-		draw_multiline_string(Gfx.font(), Vector2(rx, y + 68), "%s. The free demo has the training and Casing jobs. ENTER: open the store page." % String(T["threats"]),
+		draw_multiline_string(Gfx.font(), Vector2(rx, y + 68), "%s. The free demo has the training and Casing jobs. ENTER: get updates." % String(T["threats"]),
 			HORIZONTAL_ALIGNMENT_LEFT, rw, 13, 3, Gfx.TEXT_DIM)
 		return
 	if dealt and not prog.tier_unlocked(t):
@@ -812,7 +812,7 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 		Ui.lock(self, Vector2(x + 6, y + 2), 8, Color(Gfx.TEXT_DIM, 0.8))
 		draw_string(Gfx.font(), Vector2(x + 20, y + 7), DemoMode.LOCK_LINE if DemoMode.active() else "Crew rank %d" % T["rank"], HORIZONTAL_ALIGNMENT_LEFT, cw - 50, 13, Gfx.TEXT_DIM)
 		if DemoMode.active():
-			Ui.badge(self, Vector2(x + 76, r.end.y - 40), "GET THE FULL GAME", Gfx.GOLD, 10)
+			Ui.badge(self, Vector2(x + 76, r.end.y - 40), DemoMode.CTA_LABEL.to_upper(), Gfx.GOLD, 10)
 		return
 	draw_string(Gfx.font(), Vector2(x, y + 6), String(T["threats"]), HORIZONTAL_ALIGNMENT_LEFT, cw - 48, 13, Color(Gfx.TEXT_DIM, 0.95))
 	var ni: int = prog.intel_for(job).size()
