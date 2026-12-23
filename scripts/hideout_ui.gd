@@ -1008,7 +1008,7 @@ func _draw_armory(es: Array) -> void:
 				var sl: Array = lo["kit"][int(kind.right(1))]
 				var id: String = sl[0]
 				var mk2: bool = id != "" and prog.owned.has(Gadgets.mk2_id(id))
-				_value_row(row, vx, id, Gadgets.def(id)["name"] if id != "" else "Empty slot", id == "", on, Gfx.GOLD if mk2 else Gfx.TEXT)
+				_value_row(row, vx, id, Gadgets.def(id).get("name", "Empty slot") if id != "" else "Empty slot", id == "", on, Gfx.GOLD if mk2 else Gfx.TEXT)
 				if id != "":
 					for k in Gear.SLOT_MAX:
 						var pc := Vector2(row.end.x - 22 - 6 - (Gear.SLOT_MAX - 1 - k) * 16, cy)     # right edge shared with the toggle

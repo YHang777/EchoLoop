@@ -12,6 +12,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
+& (Join-Path $root "tools/eos_guard.ps1")     # no EOS binaries here: keep its GDExtension errors out of the logs
 if (-not (Get-Command $Godot -ErrorAction SilentlyContinue)) {
     $Godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\godot_console.exe"
 }
