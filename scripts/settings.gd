@@ -301,6 +301,8 @@ func _build_schema() -> void:
 		"desc": "Recolours crew colours, guard vision cones and danger / safe signals. Only on your screen."})
 	_row("reduce_flashing", P, "ACCESSIBILITY", "Reduce flashing", "toggle", false,
 		{"desc": "Alarm lights and police lights pulse slowly instead of strobing, and the spotted flash is softer."})
+	_row("reduce_motion", P, "ACCESSIBILITY", "Reduce motion", "toggle", false,
+		{"desc": "Menus and the HUD fade instead of bouncing, shaking or sliding, and loot sparkles stay put."})
 	_row("upnp", P, "ONLINE", "Open port automatically (UPnP)", "toggle", true,
 		{"desc": "When you host by direct IP, ask your own router to open UDP port 24680, and close it again when you stop. Nothing is sent anywhere else."})
 
@@ -647,7 +649,7 @@ func _migrate_legacy() -> void:
 func apply_all(display := true) -> void:
 	if display:
 		_apply_display()
-	for id in ["vsync", "fps_limit", "colorblind", "reduce_flashing", "vol_master", "output_device"]:
+	for id in ["vsync", "fps_limit", "colorblind", "reduce_flashing", "reduce_motion", "vol_master", "output_device"]:
 		apply_key(id)
 	_apply_render_globals()
 	_apply_viewports()
@@ -693,6 +695,8 @@ func apply_key(id: String) -> void:
 			Gfx.THREAT = p["THREAT"].duplicate()
 		"reduce_flashing":
 			Gfx.calm_fx = get_b("reduce_flashing")
+		"reduce_motion":
+			Ui.calm_motion = get_b("reduce_motion")
 		"fps_counter":
 			if _fps_ui:
 				_fps_ui.queue_redraw()
