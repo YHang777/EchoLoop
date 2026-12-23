@@ -46,7 +46,10 @@ func _draw() -> void:
 	var st: String = g.state_name()
 	match st:
 		"TITLE":
-			if not g.settings_open:
+			# (not over a modal: the Quit confirm, Settings, Play online)
+			var cf = g.get("confirm")
+			var online = g.get("online_ui")
+			if not g.settings_open and (cf == null or cf.is_empty()) and not (online != null and online.visible):
 				_draw_title_chip()
 		"BRIEFING":
 			if not g.settings_open:
@@ -60,23 +63,43 @@ func _draw() -> void:
 		"FAILED":
 			if g.spotted_by == "police" and g.spotted_actor == null and Gfx.now() - g.fx_card_at > 0.3:
 				if prog.bust_sticks(g):
-					Gfx.pill(self, Vector2(W / 2.0, H - 96), "Walk away now and it counts as a bust: kit lost, Heat +2.   Retrying costs nothing.",
-						12, Color(0, 0, 0, 0.6), Color(Gfx.DANGER, 0.95), 10)
+					_note_plate(Vector2(W / 2.0, H - 104), ["Walk away now and it counts as a bust: kit lost, Heat +2.", "Retrying costs nothing."],
+						Gfx.DANGER.lightened(0.2))
 				else:
-					Gfx.pill(self, Vector2(W / 2.0, H - 96), "First loop: retrying or walking away costs no Heat.",
-						12, Color(0, 0, 0, 0.6), Color(Gfx.TEXT_DIM, 0.95), 10)
+					_note_plate(Vector2(W / 2.0, H - 96), ["First loop: retrying or walking away costs no Heat."], Gfx.TEXT_DIM.lightened(0.15))
+
+
+## A short note on a dark plate (at most 420 wide, one line per entry), centred on c.
+func _note_plate(c: Vector2, lines: Array, col: Color) -> void:
+	var w := 0.0
+	for l in lines:
+		w = maxf(w, Gfx.text_w(Gfx.font(), l, 12))
+	var h := 14.0 + lines.size() * 18.0
+	var r := Rect2(c.x - w / 2.0 - 16, c.y - h / 2.0, w + 32, h)
+	Ui.rrect(self, r, Color(Ui.INK_1, 0.88), Ui.R_MD, Color(col, 0.35), 1)
+	for i in lines.size():
+		Gfx.text_c(self, Gfx.font(), Vector2(c.x, r.position.y + 16 + i * 18), lines[i], 12, col if i == 0 else Gfx.TEXT_DIM.lightened(0.15))
 
 
 # ---------------------------------------------------------------- title
 
+## Where the title's hideout chip sits: the page's 64 px margin from the 16:9 design column's
+## right edge (on ultrawide it stays with the menu, not 1000 px away), its top level with the
+## wordmark's cap height.
+func title_chip_rect() -> Rect2:
+	var col_r := (W - Gfx.DESIGN.x) / 2.0 + Gfx.DESIGN.x
+	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
+	return Rect2(col_r - 64 - 308, oy + 40, 308, 74)
+
+
 func _draw_title_chip() -> void:
-	var r := Rect2(W - 330, 22, 308, 74)
+	var r := title_chip_rect()
 	Ui.panel(self, r, 1, 0.92, Color(0, 0, 0, 0), Ui.R_LG)
 	# on the title the gamepad opens the hideout with X (Progression._unhandled_input)
 	var gs := GameSettings.inst()
 	var key := gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "H"
-	var kw := Ui.keycap(self, r.position + Vector2(16, 27), key, 12)
-	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 27), "HIDEOUT", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT)
+	var kw := Ui.keycap_c(self, r.position.x + 16, r.position.y + 22, key, 12)
+	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 27), "Hideout", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
 	Ui.rule(self, r.position + Vector2(14, 38), r.size.x - 28, Color(1, 1, 1, 0.08))
 	# label -> value pairs, 8 px apart, 20 px between pairs
 	var x := r.position.x + 16
@@ -92,16 +115,9 @@ func _draw_title_chip() -> void:
 	x += Gfx.text_w(Gfx.display(), str(prog.rank()), 17) + 20
 	Ui.eyebrow(self, Vector2(x, y - 1), "HEAT", Gfx.TEXT_DIM)
 	x += Ui.eyebrow_w("HEAT") + 8
-	Ui.heat_pips(self, Vector2(x, y - 8), prog.heat, 9.0, 6.0, 2.0)
-
-
-func _heat_bars(p: Vector2, lv: int, w: float, h: float) -> void:
-	for i in 5:
-		var on := i < lv
-		var col := Color(1, 1, 1, 0.12)
-		if on:
-			col = Gfx.GOLD.lerp(Gfx.DANGER, float(i) / 4.0)
-		draw_rect(Rect2(p + Vector2(i * (w + 2), 0), Vector2(w, h)), col)
+	Ui.display(self, Vector2(x, y + 1), str(prog.heat), 17, Gfx.TEXT if prog.heat == 0 else Gfx.GOLD.lerp(Gfx.DANGER, prog.heat / 5.0))
+	x += Gfx.text_w(Gfx.display(), str(prog.heat), 17) + 6
+	Ui.heat_pips(self, Vector2(x, y - 8), prog.heat, 0.8)
 
 
 # ---------------------------------------------------------------- briefing
@@ -113,13 +129,17 @@ func _draw_loadout_card() -> void:
 		return
 	var shown := mini(g.players.size(), 4)     # every crew seat (A-D)
 	var hgt := 108.0 + shown * 22.0
-	var r := Rect2(W - 24 - 318, H - 50 - hgt, 318, hgt)
+	var r := Rect2(W - Hud.EDGE - 318, H - 50 - hgt, 318, hgt)
 	Ui.panel(self, r, 1, 1.0, Gfx.GOLD)
 	var x := r.position.x + 16
 	var y := r.position.y + 24
 	Ui.eyebrow(self, Vector2(x, y), "LOADOUT", Color(Gfx.GOLD, 0.85))
-	Ui.eyebrow(self, Vector2(r.end.x - 104, y), "HEAT", Gfx.TEXT_DIM)
-	Ui.heat_pips(self, Vector2(r.end.x - 66, y - 7), gear.heat, 8.0, 6.0, 2.0)
+	var hpw := Ui.heat_pips_w()
+	var hs := str(gear.heat)
+	var hx := r.end.x - 16 - hpw
+	Ui.heat_pips(self, Vector2(hx, y - 8), gear.heat)
+	draw_string(Gfx.bold(), Vector2(hx - 8 - Gfx.text_w(Gfx.bold(), hs, 12), y), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
+	Ui.eyebrow(self, Vector2(hx - 16 - Gfx.text_w(Gfx.bold(), hs, 12) - Ui.eyebrow_w("HEAT"), y), "HEAT", Gfx.TEXT_DIM)
 	y += 10
 	for i in mini(g.players.size(), 4):
 		var p: String = g.players[i]
@@ -226,12 +246,13 @@ func _draw_editor() -> void:
 	var g = _g()
 	var trim: bool = g.level.gear.echo_id() == "echo_trim"
 	var n: int = g.recordings.size()
-	var r := Rect2(W / 2.0 - 160, 96, 600, 120 + n * 30)
+	var x0 := 24.0 + 390.0 + 16.0     # beside the briefing card (hud.gd _draw_briefing), never under it
+	var r := Rect2(x0, 96, minf(600.0, W - x0 - 24.0), 120 + n * 30)
 	Ui.scrim(self, Rect2(-W, -H, W * 3, H * 3), 0.7)
 	Ui.panel(self, r, 1, 1.0, Gfx.GHOST_TINT)
 	var x := r.position.x + 22
 	ItemIcons.draw(self, "echo_trim" if trim else "delay_line", Vector2(x + 10, r.position.y + 30), 22, Gfx.GHOST_TINT)
-	draw_string(Gfx.heading(), Vector2(x + 30, r.position.y + 38), "ECHO TRIM" if trim else "DELAY LINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT)
+	draw_string(Gfx.heading(), Vector2(x + 30, r.position.y + 38), "Echo Trim" if trim else "Delay Line", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT)
 	draw_string(Gfx.font(), Vector2(x + 170, r.position.y + 37),
 		"Cut an echo's tail: it stands still from there." if trim else "Start an echo later (up to 3 s in total).",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
@@ -270,10 +291,10 @@ func _draw_editor() -> void:
 				draw_string(Gfx.bold(), Vector2(sx + 4, bar.position.y - 5), "+%s" % _secs(edit_ticks), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GHOST_TINT)
 	var ky := r.end.y - 20
 	var kx := r.position.x + 22
-	kx += Ui.key_hint(self, Vector2(kx, ky), "W / S", "echo", 12) + 12
-	kx += Ui.key_hint(self, Vector2(kx, ky), "A / D", "Move cut" if trim else "delay", 12) + 12
-	kx += Ui.key_hint(self, Vector2(kx, ky), "ENTER", "apply", 12) + 12
-	Ui.key_hint(self, Vector2(kx, ky), "ESC", "close", 12)
+	kx += Ui.key_hint(self, Vector2(kx, ky), "W / S", "Echo", 12) + 12
+	kx += Ui.key_hint(self, Vector2(kx, ky), "A / D", "Move cut" if trim else "Delay", 12) + 12
+	kx += Ui.key_hint(self, Vector2(kx, ky), "ENTER", "Apply", 12) + 12
+	Ui.key_hint(self, Vector2(kx, ky), "ESC", "Close", 12)
 
 
 func _secs(ticks: int) -> String:
