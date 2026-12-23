@@ -155,7 +155,7 @@ func _process_body(delta: float) -> void:
 	_update_blur(st)
 	fx.observe(game, delta)
 	var animating: bool = Gfx.now() - game.fx_card_at < 2.4 or st == "TITLE" or st == "LOBBY" or settings_open() \
-		or game.get("pause_open") == true or (st == "PLAYING" and fx.slow_hot())
+		or game.get("pause_open") == true or (st == "PLAYING" and (fx.slow_hot() or _heart_hot()))
 	if animating and st == "TITLE" and OS.has_feature("web") and not settings_open() and game.get("pause_open") != true:
 		animating = _title_changing()
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
@@ -551,6 +551,9 @@ func _draw_top_bar(t: float) -> void:
 		Ui.meter(ci, Rect2(x, vy - 6, rw - pad * 2, 4), clampf(since / 1.6, 0.0, 1.0), Gfx.GHOST_TINT, Color(1, 1, 1, 0.08))
 	else:
 		_bar_plate(rp, danger_c if urgent or police > 0 else (Gfx.GOLD if amber else Color(0, 0, 0, 0)))
+		var hb := heartbeat(remaining) if urgent else 0.0
+		if hb > 0.0 and not Gfx.calm_fx:     # the heartbeat: the plate flushes red on each beat
+			Ui.rrect(ci, rp, Color(danger_c, 0.16 * hb), Ui.R_LG, Color(danger_c.lightened(0.2), 0.5 * hb), 1)
 		Ui.eyebrow(ci, Vector2(x, ey), "HAUL", dim, 11)
 		# loot in: the banked figure counts up and squashes; what you carry lands with a pop
 		fx.haul_anchor = Vector2(x + 16, vy - 8)
@@ -583,9 +586,15 @@ func _draw_top_bar(t: float) -> void:
 			x += pw + pad
 			_bar_sep(x, top)
 			x += pad
-		var tcol: Color = danger_c if urgent else (Gfx.GOLD if amber else Gfx.TEXT)
+		# the last 20 s: amber; the last 10: it warms through to red and the plate beats like a
+		# heart (lub-dub on every second, stronger towards zero). Reduce motion: no size change;
+		# Reduce flashing: no plate pulse (the colours still say it).
+		var tcol: Color = Gfx.GOLD.lerp(danger_c, clampf((600.0 - remaining) / 150.0, 0.0, 1.0)) if urgent \
+			else (Gfx.GOLD if amber else Gfx.TEXT)
 		Ui.eyebrow(ci, Vector2(x, ey), "TIME LEFT", Color(danger_c, 0.95) if urgent else dim, 11)
-		Ui.display(ci, Vector2(x, vy + 1), clock, 26, tcol, true)
+		var tdid := Ui.scale_at(ci, Vector2(x + tw * 0.5, vy - 9), 1.0 + (0.0 if Ui.calm_motion else 0.13 * hb))
+		Ui.display(ci, Vector2(x, vy + 1), clock, 26, tcol.lerp(Color(1, 0.9, 0.88), 0.35 * hb), true)
+		Ui.unscale(ci, tdid)
 		var frac := 1.0 - float(game.tick) / maxf(game.loop_ticks, 1)
 		Ui.meter(ci, Rect2(rp.position.x + 14, rp.end.y - 6, rp.size.x - 28, 2), frac,
 			danger_c if urgent else Color(Gfx.GOLD, 0.8), Color(1, 1, 1, 0.06))
@@ -667,6 +676,32 @@ func _draw_top_bar(t: float) -> void:
 var _police_at := -1.0
 
 
+## The TIME LEFT plate's heartbeat in the last 10 s, 0..1: a lub as each second ticks over
+## and a softer dub just after, both stronger as the clock runs out. Render-only.
+func heartbeat(remaining: int) -> float:
+	if remaining >= 600 or remaining <= 0:
+		return 0.0
+	var ph := float(59 - (remaining + 59) % 60) / 60.0      # 0 the moment the shown second changes
+	var lub := maxf(0.0, 1.0 - ph / 0.13)
+	var dub := maxf(0.0, 1.0 - absf(ph - 0.24) / 0.1) * 0.6 if ph > 0.14 else 0.0
+	return clampf(maxf(lub, dub) * lerpf(0.55, 1.0, 1.0 - remaining / 600.0), 0.0, 1.0)
+
+
+## The top bar redraws every frame while the last-10-s heartbeat runs (unless both
+## Reduce motion and Reduce flashing leave nothing to move).
+func _heart_hot() -> bool:
+	var remaining: int = game.loop_ticks - game.tick
+	return remaining > 0 and remaining < 600 and not (Ui.calm_motion and Gfx.calm_fx)
+
+
+## The crew colours at the table, in seat order (the dossier tabs' stripes).
+func crew_cols() -> Array:
+	var out: Array = []
+	for p in game.players:
+		out.append(Gfx.PLAYER.get(String(p), Gfx.TEXT))
+	return out
+
+
 ## The value of what the local player is carrying (not in the haul until it's out).
 func _carried_value() -> int:
 	var a: Actor = game.local_view().actor if game.local_view() != null else null
@@ -693,6 +728,11 @@ func _draw_crew_row(p: Vector2, s := 22.0, gap := 6.0) -> float:
 	for i in game.lives.size():
 		var a: Actor = game.lives[i]
 		var is_gone: bool = i < game.gone.size() and game.gone[i]
+		# caught: the chip shakes once; freed: it pops, the cuffs snap apart and fly off
+		var cs := fx.since("cuffed%d" % i)
+		var fs := fx.since("freed%d" % i)
+		var shake := sin(cs * 50.0) * 3.0 * (1.0 - cs / 0.4) if cs < 0.4 and not Ui.calm_motion else 0.0
+		var did := Ui.scale_at(ci, p, 1.0 + 0.4 * Ui.bump(fs, 0.42), Vector2(shake, 0))
 		var r := Ui.crew_chip(ci, p, a.player, s, "gone" if is_gone else "live", 0.55 if a.cuffed else 1.0)
 		if a.cuffed:     # not colour alone: a ring plus a cuff glyph (two linked rings) on the chip
 			Ui.rrect(ci, r.grow(2.0), Color(0, 0, 0, 0), s * 0.36, Gfx.DANGER.lightened(0.15), 2)
@@ -700,6 +740,9 @@ func _draw_crew_row(p: Vector2, s := 22.0, gap := 6.0) -> float:
 			ci.draw_circle(cc, 6.0, Color(0.04, 0.05, 0.07))
 			ci.draw_arc(cc + Vector2(-1.8, 0), 2.2, 0, TAU, 12, Color.WHITE, 1.2, true)
 			ci.draw_arc(cc + Vector2(1.8, 0), 2.2, 0, TAU, 12, Color.WHITE, 1.2, true)
+		Ui.unscale(ci, did)
+		if fs < 1.5 and not a.cuffed:
+			_freed_fx(r, fs, i)
 		if playing and i < game.done.size() and game.done[i]:
 			var bc := r.end - Vector2(4, 4)
 			ci.draw_circle(bc, 5.0, Color(0.04, 0.05, 0.07))
@@ -707,6 +750,32 @@ func _draw_crew_row(p: Vector2, s := 22.0, gap := 6.0) -> float:
 			Ui.check(ci, bc, 2.0, Color(0.04, 0.05, 0.07), 1.4)
 		p.x += s + gap
 	return p.x
+
+
+## A crewmate freed, on their crew chip: a green ring bursts out, the two cuff rings break
+## and fly apart, sparkles, and a "Freed!" pill pops under the chip (ART_BIBLE §9).
+func _freed_fx(r: Rect2, fs: float, i: int) -> void:
+	var c := r.get_center()
+	var e := Ui.ease_out(clampf(fs / 0.5, 0.0, 1.0))
+	if fs < 0.5:
+		ci.draw_arc(c, r.size.x * 0.6 + 14.0 * e, 0, TAU, 28, Color(Gfx.GOOD.lightened(0.2), 0.8 * (1.0 - e)), 2.0, true)
+		var cc := r.position + Vector2(r.size.x - 3, 3)
+		var fly := 0.0 if Ui.calm_motion else 12.0 * e
+		for side in [-1.0, 1.0]:      # each half of the cuffs: an open ring spinning away
+			var hc: Vector2 = cc + Vector2(side * (1.8 + fly), -fly * 0.6 + (fly * fly) * 0.04)
+			var rot: float = side * e * 2.4
+			ci.draw_arc(hc, 2.4, rot + 0.6, rot + TAU - 0.6, 10, Color(1, 1, 1, 1.0 - e), 1.3, true)
+	if fx.once(["freed", i, fx.at("freed%d" % i)]):
+		fx.burst(c, 8, Gfx.GOOD.lightened(0.3), 120.0)
+	# the pill: pops in, holds, fades
+	var pa := clampf(fs / 0.12, 0.0, 1.0) * clampf((1.5 - fs) / 0.35, 0.0, 1.0)
+	var ps := Ui.ease_out_back(clampf(fs / 0.3, 0.0, 1.0), 2.4) if not Ui.calm_motion else 1.0
+	var pc := Vector2(c.x, r.end.y + 20.0 - (0.0 if Ui.calm_motion else 4.0 * e))
+	var did := Ui.scale_at(ci, pc, maxf(ps, 0.01))
+	var tw := Gfx.text_w(Gfx.bold(), "Freed!", 12) + 16.0
+	Ui.rrect(ci, Rect2(pc - Vector2(tw / 2.0, 10), Vector2(tw, 20)), Color(Gfx.GOOD, 0.95 * pa), 10.0)
+	Gfx.text_c(ci, Gfx.bold(), pc + Vector2(0, -0.5), "Freed!", 12, Color(0.03, 0.08, 0.05, pa))
+	Ui.unscale(ci, did)
 
 
 ## "End loop" vote during a loop: how many live players pressed Enter.
@@ -1952,6 +2021,7 @@ func _draw_briefing(t: float) -> void:
 	var e := Ui.ease_out(since / 0.3)
 	var r := Rect2(24 - (1.0 - e) * 30.0, 20, 390, 584)
 	Ui.panel(ci, r, 1, e, Gfx.GOLD)
+	Ui.dossier_tab(ci, r, e, crew_cols(), Gfx.GOLD)     # the job's folder, a stripe per seat at the table
 	var x := r.position.x + 28
 	var y := r.position.y + 38
 	var mode := "SOLO" if game.is_solo() else "CREW OF %d" % game.players.size()

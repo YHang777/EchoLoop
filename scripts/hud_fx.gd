@@ -33,6 +33,11 @@ func since(name: String) -> float:
 	return Gfx.now() - float(_ev.get(name, -100.0))
 
 
+## When a moment last happened (Gfx.now() then; -100 when never): a stable key for once().
+func at(name: String) -> float:
+	return float(_ev.get(name, -100.0))
+
+
 func value(name: String, default = 0):
 	return _val.get(name, default)
 
@@ -56,7 +61,8 @@ func once(key) -> bool:
 
 ## The slow layer (top bar) redraws every frame while one of its effects is moving.
 func slow_hot() -> bool:
-	return since("haul") < 1.0 or since("carry_land") < 0.5 or since("echoes") < 1.6 or not _flyers.is_empty()
+	return since("haul") < 1.0 or since("carry_land") < 0.5 or since("echoes") < 1.6 or not _flyers.is_empty() \
+		or since("freed") < 1.5 or since("cuffed") < 0.5
 
 
 ## 0 (no sparkles: Settings > Particle density Low), 0.6 (Medium) or 1 (High).
@@ -133,6 +139,16 @@ func observe(game, delta: float) -> void:
 			fire("kp_bad")
 	_last["kp"] = ks
 	_last["kp_cell"] = kp.get("cell")
+	# ---- cuffs: a crewmate caught (their chip shakes) or freed (the cuffs break: sparkles, "Freed!")
+	for i in game.lives.size():
+		var cf: bool = game.lives[i].cuffed
+		var ck := "cuff%d" % i
+		if st == "PLAYING" and prev_st == "PLAYING" and not fresh and _last.has(ck) and cf != bool(_last[ck]):
+			fire("cuffed%d" % i if cf else "freed%d" % i)
+			fire("cuffed" if cf else "freed")
+			if not cf and me != null and game.lives[i] == me:     # you: the cuffs break at your mittens
+				burst(Vector2(Hud.W / 2.0, Hud.H * 0.74), 12, Gfx.GOOD.lightened(0.3), 170.0)
+		_last[ck] = cf
 	step(delta)
 
 
