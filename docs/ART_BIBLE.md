@@ -56,7 +56,7 @@ Per district (60 / 30 / 10: dominant / secondary / accent):
 |---|---|---|---|---|
 | **Docks** - moonlit harbour warehouse | deep teal painted steel, slate concrete | warm sodium pools, putty-grey block | safety yellow (bumpers, keep-clear lines) | **slice done** |
 | Bank - after-hours marble hall | bottle green, walnut | cream marble, warm brass light | brass | **done** |
-| Museum - closed gallery | oxblood, warm stone | soft gallery spots on cream walls | gilt frames, cool vitrine light | Phase 2 |
+| Museum - closed gallery | oxblood, warm stone | warm gallery spots, honey oak | gilt, cool moonlit skylights | **done** |
 | Casino - back of house | aubergine, black lacquer | warm tungsten | neon magenta / cyan signage | Phase 2 |
 | Hideout - The Print Shop loft | ink blue, paper white | warm desk lamps | crew colours on posters | Phase 2 |
 
@@ -109,7 +109,21 @@ for every district; the warm "sodium night" alternative was rejected and removed
   grade, cold marble); the carpet lattice at full brass was the loudest thing in frame and
   is now a 35 % faded thread.
 
-Museum / casino recipes: Phase 2 (same structure: warm key, cool fill, rim, grade).
+**Museum (`ArtKit.THEMES["museum"]`), "closed gallery":**
+- Surfaces: a warm sandstone ashlar dado (`lo` 2: 1.2 x 0.45 m courses, fine joint) under
+  oxblood bays with a raised moulding and a gilt crown (`up` 1); honey-oak basket-weave
+  parquet with a walnut border band (`floor` 3); a deep oxblood lattice carpet with a dull
+  gold thread (`carpet` 2).
+- Kit: a gilt rail, sandstone pilasters with gilt feet, black gallery track spots
+  (`lamp` "track"), a coffered ceiling with every other bay a moonlit skylight (`sky`):
+  the cool counterpoint to the warm spot pools.
+- Key `#FFD6A3`; fill `#80859E` x0.75; rim moonlight `#8CB3FF` 0.42 pitched -40 deg (it falls
+  through the skylights); fog `#0F0F14`; grade `museum_toy`.
+- Iteration notes: the first carpet was bright orange-red with a loud gold thread (now deep
+  oxblood, a dull thread); the skylights were a touch strong; the parquet read pink under
+  the cool fill and was warmed.
+
+Casino recipe: Phase 2 (same structure: warm key, cool fill, rim, grade).
 
 ## 6. Materials
 

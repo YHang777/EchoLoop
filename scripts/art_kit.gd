@@ -57,6 +57,31 @@ const THEMES := {
 		"amb_k": 0.72, "moon": [Color(0.6, 0.74, 1.0), 0.34, -32.0], "fog": Color(0.06, 0.08, 0.08),
 		"haze": Color(0.78, 0.86, 0.95), "grade": "bank_toy",
 	},
+	# Closed gallery: oxblood bays over a warm sandstone dado, honey oak parquet, gilt rails
+	# and crown; warm gallery spots in pools, moonlit skylights as the cool counterpoint.
+	"museum": {
+		"floor": [Color(0.62, 0.44, 0.24), Color(0.53, 0.37, 0.19)], "floor_mode": 2,
+		"carpet": [Color(0.25, 0.07, 0.075), Color(0.21, 0.06, 0.065)], "carpet_mode": 3,
+		"tex": {"floor": ["parquet", 0.42, 1.0, 0.55, 0.0], "carpet": ["carpet", 1.4, 0.55, 0.0, 0.92],
+			"lo": ["wood", Vector2(0.6, 0.6)], "up": ["damask", Vector2(1.6, 1.05)], "ceil": ["plaster", 0.35]},
+		"wain": Color(0.62, 0.55, 0.45), "paper": [Color(0.38, 0.1, 0.1), Color(0.33, 0.09, 0.09)],
+		"trim": Color(0.85, 0.66, 0.32), "top": Color(0.5, 0.46, 0.4), "ceiling": Color(0.3, 0.29, 0.31),
+		"light": Color(1.0, 0.84, 0.64), "ambient": Color(0.5, 0.52, 0.62), "wall_mode": 0, "ceil_mode": 0, "bounce": 0.07,
+		"props": ["painting", "exhibit", "pedestal", "painting", "plant", "sign", "cabinet", "bench", "painting", "pedestal", "extinguisher"],
+		"toy": {
+			"line": Color(0.27, 0.16, 0.09),          # a walnut border band in the parquet
+			"skirt": Color(0.2, 0.06, 0.06),
+			"bumper": Color(0.85, 0.66, 0.32),        # gilt: rail, pilaster feet
+			"bumper_dark": Color(0.6, 0.54, 0.44),    # sandstone pilasters
+			"cap": Color(0.55, 0.5, 0.44),
+			"beam": Color(0.42, 0.39, 0.36), "thread": Color(0.4, 0.28, 0.13),
+			"sky": Color(0.11, 0.17, 0.27),           # moonlit skylight bays
+			"lamp": "track", "lamp_y": 0.33, "rail": "brass", "post": "pilaster", "coffer": true,
+			"lo": 2, "up": 1, "floor": 3, "carpet": 2,
+		},
+		"amb_k": 0.75, "moon": [Color(0.55, 0.7, 1.0), 0.42, -40.0], "fog": Color(0.06, 0.06, 0.08),
+		"haze": Color(0.8, 0.85, 0.95), "grade": "museum_toy",
+	},
 }
 
 
@@ -79,7 +104,7 @@ uniform vec3 skirt_col : source_color;
 uniform vec3 top_col : source_color;
 uniform float wall_h = 2.3;
 uniform float dado_h = 0.9;
-uniform int lo_mode = 0;      // 0 pillowed blocks (docks), 1 raised wood panels (bank)
+uniform int lo_mode = 0;      // 0 pillowed blocks (docks), 1 raised wood panels (bank), 2 dressed stone ashlar (museum)
 uniform int up_mode = 0;      // 0 corrugated steel (docks), 1 panelled plaster with mouldings (bank)
 uniform vec3 trim_col : source_color = vec3(0.9, 0.85, 0.75);
 uniform vec3 bounce_col : source_color = vec3(1.0);
@@ -114,6 +139,20 @@ void fragment() {
 		c *= 0.96 + 0.06 * noise(vec2(u * 0.7, y * 9.0));      // a whisper of grain, very low contrast
 		h = field * 0.008 + step(0.0, inset) * 0.004;
 		rough = 0.42;
+	} else if (y < dado_h && lo_mode == 2) {
+		// dressed stone: 1.2 x 0.45 m ashlar courses with a fine recessed joint and a soft
+		// arris, one warm tone per stone, a moulded plinth course at the top
+		float row = floor(y / 0.45);
+		float bu = u / 1.2 + 0.5 * mod(row, 2.0);
+		vec2 f = vec2(fract(bu), fract(y / 0.45));
+		vec2 e = min(f, 1.0 - f) * vec2(1.2, 0.45);
+		float d = min(e.x, e.y);
+		float arris = smoothstep(0.0, 0.015, d);
+		float id = hash(vec2(floor(bu), row + 11.0));
+		c = lo_col * (0.93 + 0.1 * id) * mix(0.62, 1.0, arris);
+		c *= 0.97 + 0.05 * noise(vec2(u, y) * 1.3 + id * 7.0);
+		h = arris * 0.006;
+		rough = 0.72;
 	} else if (y < dado_h) {
 		// running-bond blocks 0.6 x 0.3 m, pillowed: a 4 cm rounded bevel into a dark joint
 		float row = floor(y / 0.3);
@@ -188,7 +227,7 @@ uniform vec3 col_a : source_color = vec3(0.5);
 uniform vec3 col_b : source_color = vec3(0.45);
 uniform vec3 line_col : source_color = vec3(1.0, 0.7, 0.1);
 uniform float line_k = 1.0;
-uniform int pattern = 0;      // 0 concrete slabs (docks), 1 marble tiles + inset keystones (bank), 2 plush carpet
+uniform int pattern = 0;      // 0 concrete slabs (docks), 1 marble tiles + inset keystones (bank), 2 plush carpet, 3 basket-weave oak parquet (museum)
 uniform vec3 inset_col : source_color = vec3(0.1, 0.25, 0.2);
 uniform sampler2D occ_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec2 occ_size = vec2(1.0);
@@ -227,6 +266,25 @@ void fragment() {
 		c = mix(c * (1.0 - tj * 0.3), inset_col, key);
 		rough = mix(0.2, 0.32, key) + 0.04 * noise(p * 0.5);
 		h = smoothstep(0.0, 0.02, td) * 0.003;
+	} else if (pattern == 3) {
+		// basket-weave oak parquet: 0.6 m squares of three 0.2 m slats, alternate squares
+		// turned 90 deg, honey tones per slat, a fine dark joint that fades with distance (no
+		// shimmer), satin lacquer
+		vec2 sq = floor(p / 0.6);
+		vec2 sf = fract(p / 0.6);
+		float turn = mod(sq.x + sq.y, 2.0);
+		vec2 l = turn > 0.5 ? sf.yx : sf;             // slats run along l.x
+		float slat = floor(l.y * 3.0);
+		float sy = fract(l.y * 3.0);
+		vec2 se = vec2(min(l.x, 1.0 - l.x) * 0.6, min(sy, 1.0 - sy) * 0.2);
+		float bd = min(se.x, se.y);
+		float fade = 1.0 - smoothstep(0.004, 0.02, aa);
+		float jn = (1.0 - smoothstep(0.003, 0.003 + aa * 1.5, bd)) * fade;
+		float id = hash(sq * 3.0 + vec2(slat, turn * 7.0));
+		c = mix(col_a, col_b, id) * (0.96 + 0.06 * noise((turn > 0.5 ? p.yx : p) * vec2(0.8, 7.0) + id * 5.0));
+		c *= 1.0 - jn * 0.4;
+		rough = 0.36 + 0.06 * id;
+		h = smoothstep(0.0, 0.008, bd) * 0.002;
 	} else if (pattern == 2) {
 		// plush carpet: a 1 m diamond lattice, two close tones and a thin faded gold thread
 		// (low contrast: it reads as rich, not busy), soft pile mottling, matte
@@ -432,6 +490,14 @@ static func lamp_mesh(kind: String) -> Mesh:
 		c.radial_segments = 20
 		c.rings = 1
 		return c
+	if kind == "track":
+		var t := CylinderMesh.new()      # a gallery spot's glowing lens (the can is in build_ceiling)
+		t.top_radius = 0.07
+		t.bottom_radius = 0.07
+		t.height = 0.02
+		t.radial_segments = 16
+		t.rings = 1
+		return t
 	if kind == "globe":
 		var sp := SphereMesh.new()
 		sp.radius = 0.2
@@ -470,6 +536,20 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 		var brass := Cute.pbr(toy["bumper"], 0.3, 0.9)
 		_mm(parent, rose, brass, xs, false)
 		_mm(parent, rod, brass, rods, false)
+	elif toy.get("lamp", "") == "track":
+		# gallery track: a slim bar across the bay with a black spot can on it
+		var can := CylinderMesh.new()
+		can.top_radius = 0.06
+		can.bottom_radius = 0.085
+		can.height = 0.2
+		can.radial_segments = 16
+		can.rings = 1
+		var bars: Array = []
+		for c in lamp_cells:
+			xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.22)))
+			bars.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.1)))
+		_mm(parent, can, Cute.pbr(Color(0.08, 0.08, 0.09), 0.35, 0.3), xs, false)
+		_mm(parent, Cute.box(Vector3(1.6, 0.04, 0.05)), Cute.pbr(Color(0.08, 0.08, 0.09), 0.4, 0.3), bars, false)
 	else:
 		var shade := CylinderMesh.new()
 		shade.top_radius = 0.1
@@ -490,6 +570,22 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 		for x in range(4, lv.w * 2, 4):
 			beams.append(Transform3D(Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3(lv.h * 2.0, 1, 1)), Vector3(x, top + 0.1 - bh * 0.5, lv.h)))
 	var beam_col: Color = toy.get("beam", (t["top"] as Color).darkened(0.2))
+	if toy.has("sky"):
+		# moonlit skylights: every other coffer bay glows a soft cool blue (unshaded, no light:
+		# the moonlight itself is the directional light)
+		var lights: Array = []
+		for z in range(2, lv.h * 2, 8):
+			for x in range(2, lv.w * 2, 8):
+				var cell := Vector2i(int(x / 2), int(z / 2))
+				if lv.tile_at(cell) != Level.WALL:
+					lights.append(Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(x, Heist3D.WALL_H - 0.005, z)))
+		var sky := StandardMaterial3D.new()
+		sky.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sky.albedo_color = toy["sky"]
+		sky.disable_fog = true
+		var q := QuadMesh.new()
+		q.size = Vector2(3.6, 3.6)
+		_mm(parent, q, sky, lights, false)
 	_mm(parent, Cute.box(Vector3(1.0, bh, 0.16)), Cute.pbr(beam_col, 0.5, 0.0 if toy.get("coffer", false) else 0.5), beams, false)
 
 
