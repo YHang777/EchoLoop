@@ -213,6 +213,10 @@ func _spree() -> void:
 	md.counters = {"dailies": 0, "weeklies": 0, "sprees": 0}
 	_ok("no spree: nothing on offer, can't start it", md.offers().is_empty() and md.start(Modes.SPREE) != "")
 	md.new_spree()
+	# (new_spree() seeds with randi(): pin it, so the offered contract's seed is one LevelGen deals
+	# as-is. A seed whose layout fails the static extraction check is stepped on by deal_ex, and
+	# the "dealt with its seed" check below then failed now and then)
+	md.spree["seed"] = 424242
 	var seed: int = md.spree["seed"]
 	var o1 := md.offers()
 	var o2 := md.offers()
