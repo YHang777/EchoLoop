@@ -182,6 +182,21 @@ treatment in Phase 2):
   (slit height) as well as hue.
 - ~1.5 m: a head taller than the crew, square silhouette, never towering.
 
+**The other guard types** keep their characters (Snoozer dormouse, Sniffer robot pup, Radio
+Chief walrus, Lamp Drone, Night Owl: non-human, expressive eyes) and all wear the same
+security language (`Cute.threat_band` / `Cute.threat_update`):
+- a black glass visor band with two LED pills: the Snoozer's is a sleep mask pushed up on its
+  forehead, the Sniffer and the Owl wear it across the brow, the Chief under his cap; the
+  Drone's own eyes become the pills;
+- a siren bulb where the type already had a light: the Snoozer's pompom, the Sniffer's tail
+  tip, the Chief's backpack blink;
+- calm / curious / alarm exactly as the Watchman (colour + pill height, bulb flash on alarm).
+
+**Vision cones** use the same ramp (`Art.threat`): ice-blue at rest, amber when curious, red
+on alarm, for guards and cameras. The ramp lives in `Gfx.THREAT` and each colour-blind
+palette swaps it (protan / deutan: sky blue, yellow, orange; tritan: white, pink, red).
+Review sheet: `tests/playtest/guard_lineup.gd` (every type, three states).
+
 ## 9. VFX language
 
 - Soft, round, additive; no sparks or debris (toy world). Loot: pulsing gold halo with a

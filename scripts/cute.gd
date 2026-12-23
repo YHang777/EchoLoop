@@ -856,6 +856,60 @@ static func guard() -> Dictionary:
 		"rhand": rhand, "lhand": lhand, "radio": radio, "donut": radio, "phase": 0.0}
 
 
+# ---------------------------------------------------------------- threat lights (ART_BIBLE.md "Guards")
+
+## Two emissive materials for a guard's threat lights: [LED pills, siren bulb]. Each guard
+## owns its own (threat_update recolours them).
+static func threat_mats() -> Array:
+	var led := StandardMaterial3D.new()
+	led.albedo_color = Color(0.05, 0.05, 0.06)
+	led.emission_enabled = true
+	led.emission = Art.THREAT_CALM
+	led.emission_energy_multiplier = 2.6
+	var bulb := led.duplicate() as StandardMaterial3D
+	bulb.albedo_color = Color(0.3, 0.3, 0.32)
+	bulb.emission_energy_multiplier = 1.6
+	return [led, bulb]
+
+
+## A black glass visor band with two LED pills (every guard type wears one in the toy look):
+## the pills carry the threat colour and shape. Fills c["threat"], c["pills"], c["threat_col"].
+static func threat_band(c: Dictionary, parent: Node3D, pos: Vector3, w: float, bulb: Material = null) -> void:
+	if not c.has("threat"):
+		var tm := threat_mats()
+		c["threat"] = [tm[0]] if bulb == null else [tm[0], bulb]
+		c["pills"] = []
+		c["threat_col"] = Art.THREAT_CALM
+	var glass := satin(Color(0.025, 0.03, 0.04), 0.05, Color.WHITE, 0.0, 0.0, 0.0, 0.35, 1.0)
+	_mi(ArtKit.squircle(0.5, 5.0), glass, parent, pos, Vector3(w, 0.13, 0.08))
+	for x in [-w * 0.24, w * 0.24]:
+		var pill := _joint(parent, pos + Vector3(x, 0.0, -0.042))
+		_mi(capsule(0.03, 0.11), c["threat"][0], pill, Vector3.ZERO, Vector3(1, 1, 0.4), Vector3(0, 0, PI / 2))
+		c["pills"].append(pill)
+
+
+## Recolours a guard's threat lights toward Art.threat(sus, alarm); the bulb flashes on alarm;
+## the pills open with suspicion and blink.
+static func threat_update(c: Dictionary, delta: float, t: float, alarm: bool, sus: float, blink: bool) -> void:
+	if not c.has("threat"):
+		return
+	var open := 1.0 if alarm else clampf(sus * 1.5, 0.0, 1.0)
+	var want := Art.threat(sus, alarm)
+	var cur: Color = c["threat_col"]
+	if not cur.is_equal_approx(want):
+		cur = cur.lerp(want, minf(1.0, delta * 8.0))
+		c["threat_col"] = cur
+		for m: StandardMaterial3D in c["threat"]:
+			m.emission = cur
+	var flash := 0.6 + 0.4 * absf(sin(t * 9.0)) if alarm else 1.0
+	if c["threat"].size() > 1:
+		(c["threat"][1] as StandardMaterial3D).emission_energy_multiplier = (1.0 + 2.4 * open) * flash
+	var sh := 0.12 if blink else 0.42 + 0.58 * open
+	for p: Node3D in c["pills"]:
+		p.scale = Vector3(1.0 + 0.15 * open, sh, 1.0)
+
+
+
 ## The toy look's night watchman (docs/ART_BIBLE.md "Guards"): not a person. A stout stack
 ## of rounded cubes (square = authority, against the crew's round eggs) in navy vinyl with a
 ## reflective hi-vis band, a peaked cap with a siren bulb, and a black glass visor where the
@@ -874,14 +928,9 @@ static func watchman() -> Dictionary:
 	var glove := satin(Color(0.12, 0.13, 0.16), 0.45, Color.WHITE, 0.0, 0.0, 0.04, 0.25, 0.55)
 	var gold := pbr(Color(1.0, 0.78, 0.3), 0.25, 0.85)
 	# threat lights: own materials per guard (animate_guard recolours them)
-	var led := StandardMaterial3D.new()
-	led.albedo_color = Color(0.05, 0.05, 0.06)
-	led.emission_enabled = true
-	led.emission = Art.THREAT_CALM
-	led.emission_energy_multiplier = 2.6
-	var bulb := led.duplicate() as StandardMaterial3D
-	bulb.albedo_color = Color(0.3, 0.3, 0.32)
-	bulb.emission_energy_multiplier = 1.6
+	var tm := threat_mats()
+	var led: StandardMaterial3D = tm[0]
+	var bulb: StandardMaterial3D = tm[1]
 	# body: one big rounded cube, a hi-vis band, a belt with a buckle, a shield badge
 	_mi(ArtKit.squircle(0.5, 3.4), navy, pivot, Vector3(0, 0.74, 0), Vector3(1.14, 1.12, 0.92))
 	_mi(ArtKit.squircle(0.5, 3.4), hivis, pivot, Vector3(0, 0.9, 0), Vector3(1.155, 0.1, 0.935))
@@ -1091,17 +1140,4 @@ static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, su
 	var talk := alarm or (fmod(t, 6.0) > 5.0 and sus == 0.0)
 	var lh: Node3D = c["lhand"]
 	lh.position = lh.position.lerp(Vector3(-0.3, 1.32, -0.35) if talk else Vector3(-0.58, 0.75, -0.15), minf(1.0, delta * 10.0))
-	if c.has("threat"):
-		# watchman (toy look): the visor slits and the siren bulb carry the threat colour + shape
-		var want := Art.threat(sus, alarm)
-		var cur: Color = c["threat_col"]
-		if not cur.is_equal_approx(want):
-			cur = cur.lerp(want, minf(1.0, delta * 8.0))
-			c["threat_col"] = cur
-			for m: StandardMaterial3D in c["threat"]:
-				m.emission = cur
-		var flash := 0.6 + 0.4 * absf(sin(t * 9.0)) if alarm else 1.0
-		(c["threat"][1] as StandardMaterial3D).emission_energy_multiplier = (1.0 + 2.4 * open) * flash
-		var sh := 0.12 if blink else 0.42 + 0.58 * open
-		for p: Node3D in c["pills"]:
-			p.scale = Vector3(1.0 + 0.15 * open, sh, 1.0)
+	threat_update(c, delta, t, alarm, sus, blink)

@@ -28,6 +28,9 @@ static var PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3),
 	"C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)}
 static var CONE_CALM := Color(1, 0.85, 0.3)      # guard / camera vision cone: calm .. alert
 static var CONE_ALERT := Color(1, 0.15, 0.1)
+## Toy look (docs/ART_BIBLE.md): the threat ramp calm -> curious -> alarm of the guards'
+## visor lights and the vision cones (Art.threat); the colour-blind palettes swap it too.
+static var THREAT := [Color(0.62, 0.86, 1.0), Color(1.0, 0.68, 0.18), Color(1.0, 0.2, 0.22)]
 static var calm_fx := false                      # "Reduce flashing": alarm / police lights pulse slowly
 const SEATS := ["A", "B", "C", "D"]          # seat 0 = host
 ## Colour-blind friendly marker per player: A circle, B triangle, C square, D diamond.

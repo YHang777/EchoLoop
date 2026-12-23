@@ -98,7 +98,11 @@ static func _sleepy() -> Dictionary:
 	cap.rotation = Vector3(0.15, 0, -0.5)
 	var capm := Cute.satin(Color(0.3, 0.42, 0.85), 0.55, Color(0.95, 0.95, 1.0), 6.0)
 	Cute._mi(Cute.cyl(0.02, 0.5, 0.33), capm, cap, Vector3(0, 0.22, 0))
-	Cute._mi(Cute.csphere(0.09), Cute.satin(Color(0.98, 0.98, 1.0), 0.7), cap, Vector3(0, 0.49, 0))
+	var pom_mat: Material = Cute.satin(Color(0.98, 0.98, 1.0), 0.7)
+	if Art.new_look():
+		pom_mat = Cute.threat_mats()[1]        # the pompom is its siren bulb
+		Cute.threat_band(c, head, Vector3(0, 0.19, -0.31), 0.42, pom_mat)   # a sleep mask pushed up
+	Cute._mi(Cute.csphere(0.09), pom_mat, cap, Vector3(0, 0.49, 0))
 	c["cap"] = cap
 	var lhand := _hand(pivot, Vector3(-0.58, 0.72, -0.15), Color(0.7, 0.62, 0.9))
 	var rhand := _hand(pivot, Vector3(0.58, 0.82, -0.2), Color(0.7, 0.62, 0.9))
@@ -131,7 +135,10 @@ static func _hound() -> Dictionary:
 	# antenna tail with a blinking tip
 	var tail := Cute._joint(pivot, Vector3(0, 0.7, 0.62))
 	Cute._mi(Cute.cyl(0.02, 0.35), dark, tail, Vector3(0, 0.15, 0.05), Vector3.ONE, Vector3(-0.5, 0, 0))
-	Cute._mi(Cute.csphere(0.05), Heist3D.glow_mat(Color(1.0, 0.4, 0.3), 3.0), tail, Vector3(0, 0.31, 0.14))
+	var tip: Material = Heist3D.glow_mat(Color(1.0, 0.4, 0.3), 3.0)
+	if Art.new_look():
+		tip = Cute.threat_mats()[1]
+	Cute._mi(Cute.csphere(0.05), tip, tail, Vector3(0, 0.31, 0.14))
 	c["tail"] = tail
 	var head := Cute._joint(pivot, Vector3(0, 0.85, -0.48))
 	Cute._mi(Cute.csphere(0.32), teal, head, Vector3.ZERO, Vector3(1.0, 0.9, 1.0))
@@ -147,6 +154,8 @@ static func _hound() -> Dictionary:
 		ears.append(ear)
 	c["ears"] = ears
 	_eyes(c, head, [-0.13, 0.13], 0.08, -0.27, 0.055, Color(0.2, 0.72, 0.72))
+	if Art.new_look():
+		Cute.threat_band(c, head, Vector3(0, 0.25, -0.22), 0.34, tip)
 	# collar with the lamp
 	Cute._mi(Cute.torus(0.2, 0.26), Cute.satin(Color(0.95, 0.35, 0.3), 0.4), pivot, Vector3(0, 0.72, -0.35), Vector3(1, 1, 1), Vector3(1.2, 0, 0))
 	var lamp := Cute._joint(pivot, Vector3(0, 0.66, -0.58))
@@ -188,7 +197,10 @@ static func _chief() -> Dictionary:
 	var pack := Cute._joint(pivot, Vector3(0, 0.95, 0.6))
 	Cute._mi(Cute.box(Vector3(0.5, 0.55, 0.25)), Cute.satin(Color(0.24, 0.3, 0.22), 0.5), pack, Vector3.ZERO)
 	Cute._mi(Cute.cyl(0.012, 0.9), Cute.satin(Color(0.1, 0.1, 0.12), 0.3), pack, Vector3(0.17, 0.7, 0.05))
-	var blink := Cute._mi(Cute.csphere(0.04), Heist3D.glow_mat(Color(1.0, 0.3, 0.25), 4.0), pack, Vector3(0.17, 1.15, 0.05))
+	var blink_mat: Material = Heist3D.glow_mat(Color(1.0, 0.3, 0.25), 4.0)
+	if Art.new_look():
+		blink_mat = Cute.threat_mats()[1]
+	var blink := Cute._mi(Cute.csphere(0.04), blink_mat, pack, Vector3(0.17, 1.15, 0.05))
 	c["blink"] = blink
 	var head := Cute._joint(pivot, Vector3(0, 1.48, -0.04))
 	Cute._mi(Cute.csphere(0.4), hide, head, Vector3.ZERO, Vector3(1.1, 0.95, 1.0))
@@ -199,6 +211,8 @@ static func _chief() -> Dictionary:
 	for x in [-0.1, 0.1]:
 		Cute._mi(Cute.cyl(0.03, 0.26, 0.012), ivory, head, Vector3(x, -0.32, -0.38), Vector3.ONE, Vector3(0.15, 0, 0))
 	_eyes(c, head, [-0.15, 0.15], 0.1, -0.34, 0.055, Color(0.62, 0.45, 0.36))
+	if Art.new_look():
+		Cute.threat_band(c, head, Vector3(0, 0.2, -0.35), 0.4, blink_mat)
 	# peaked cap with gold braid
 	Cute._mi(Cute.cyl(0.33, 0.22, 0.36), uni, head, Vector3(0, 0.33, 0))
 	Cute._mi(Cute.cyl(0.37, 0.05), gold, head, Vector3(0, 0.24, 0))
@@ -235,9 +249,20 @@ static func _drone() -> Dictionary:
 	Cute._mi(Cute.csphere(0.2), dark, head, Vector3.ZERO, Vector3(1.5, 0.7, 0.6))
 	var eyes: Array = []
 	var lids: Array = []
+	var eye_m: Material = Cute.eye_mat(Color(0.4, 0.9, 1.0), 3.0)
+	if Art.new_look():
+		eye_m = Cute.threat_mats()[0]
+		c["threat"] = [eye_m]
+		c["pills"] = []
+		c["threat_col"] = Art.THREAT_CALM
 	for x in [-0.1, 0.1]:
 		var e := Cute._joint(head, Vector3(x, 0.01, -0.1))
-		Cute._mi(Cute.csphere(0.04), Cute.eye_mat(Color(0.4, 0.9, 1.0), 3.0), e, Vector3.ZERO, Vector3(1, 0.8, 0.5))
+		var pill := Cute._joint(e, Vector3.ZERO)
+		if Art.new_look():
+			Cute._mi(Cute.capsule(0.03, 0.11), eye_m, pill, Vector3.ZERO, Vector3(1, 1, 0.4), Vector3(0, 0, PI / 2))
+			c["pills"].append(pill)
+		else:
+			Cute._mi(Cute.csphere(0.04), eye_m, pill, Vector3.ZERO, Vector3(1, 0.8, 0.5))
 		eyes.append(e)
 		lids.append(Cute._mi(Cute.csphere(0.01), dark, head, Vector3(x, 0.2, 0)))
 	c["eyes"] = eyes
@@ -288,7 +313,11 @@ static func _owl() -> Dictionary:
 	Cute._mi(Cute.csphere(0.44), brown, head, Vector3.ZERO, Vector3(1.15, 0.9, 1.0))
 	# facial disc + huge eyes
 	Cute._mi(Cute.csphere(0.36), Cute.satin(Color(0.9, 0.82, 0.68), 0.6), head, Vector3(0, -0.02, -0.18), Vector3(1.25, 0.95, 0.6))
-	_eyes(c, head, [-0.17, 0.17], 0.02, -0.38, 0.09, Color(0.5, 0.36, 0.24), Color(1.0, 0.68, 0.12))
+	# toy look: pale lemon irises (amber is the "curious" threat colour, ART_BIBLE.md)
+	_eyes(c, head, [-0.17, 0.17], 0.02, -0.38, 0.09, Color(0.5, 0.36, 0.24),
+		Color(0.98, 0.92, 0.52) if Art.new_look() else Color(1.0, 0.68, 0.12))
+	if Art.new_look():
+		Cute.threat_band(c, head, Vector3(0, 0.25, -0.34), 0.46)
 	Cute._mi(Cute.cyl(0.0, 0.14, 0.06), horn, head, Vector3(0, -0.13, -0.44), Vector3.ONE, Vector3(PI * 0.9, 0, 0))
 	# ear tufts
 	for x in [-0.3, 0.3]:
@@ -400,6 +429,8 @@ static func animate(n: Dictionary, g: Dictionary, delta: float, t: float, sus: f
 					(e as Node3D).scale = Vector3.ONE * 1.4
 			if out:
 				head.rotation = Vector3(0.3, 0, 0.3)
+	# toy look: the visor pills and siren bulb carry the threat colour (ART_BIBLE.md "Guards")
+	Cute.threat_update(n, delta, t, sus >= 0.999, 0.0 if out else sus, blink or out)
 	if int(g.get("stuck_t", 0)) > 0:
 		pivot.rotation.z = sin(t * 22.0) * 0.08                    # wriggling in the goo
 	if st == Level.G_SUSPICIOUS:

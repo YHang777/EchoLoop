@@ -61,9 +61,11 @@ const INTERACT := Color(0.42, 1.0, 0.82)
 const GRAPHITE := Color(0.16, 0.165, 0.19)
 
 
+## The threat ramp of the current colour-blind palette (Gfx.THREAT: calm, curious, alarm).
 static func threat(sus: float, alarm: bool) -> Color:
+	var r: Array = Gfx.THREAT
 	if alarm:
-		return THREAT_ALARM
+		return r[2]
 	if sus < 0.5:
-		return THREAT_CALM.lerp(THREAT_CURIOUS, smoothstep(0.05, 0.5, sus))
-	return THREAT_CURIOUS.lerp(THREAT_ALARM, smoothstep(0.6, 1.0, sus))
+		return (r[0] as Color).lerp(r[1], smoothstep(0.05, 0.5, sus))
+	return (r[1] as Color).lerp(r[2], smoothstep(0.6, 1.0, sus))

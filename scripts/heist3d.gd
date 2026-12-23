@@ -2885,12 +2885,19 @@ func _cone_params(k: int) -> Array:
 	if k >= 0:
 		var g: Dictionary = level.guards[k]
 		var sus: float = g.get("sus", 0.0)
+		if Art.new_look():     # the threat ramp of the guards' visor lights (ART_BIBLE.md)
+			var tc := Art.threat(sus, level.alarm)
+			if GuardTypes.type_of(g) == "drone":
+				return [g["pos"] + (g["dir"] as Vector2) * float(g["ahead"]), 0.0, TAU, g["range"], tc, 0.22 + sus * 0.15]
+			return [g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"], tc, 0.22 + sus * 0.15]
 		if GuardTypes.type_of(g) == "drone":     # a lamp drone: its pool of light just ahead
 			return [g["pos"] + (g["dir"] as Vector2) * float(g["ahead"]), 0.0, TAU, g["range"],
 				Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15]
 		return [g["pos"], (g["dir"] as Vector2).angle(), g["fov"], g["range"],
 			Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, maxf(sus, 1.0 if level.alarm else 0.0)), 0.22 + sus * 0.15]
 	var c: Dictionary = level.cams[-1 - k]
+	if Art.new_look():
+		return [c["pos"], c["angle"], c["fov"], c["range"], Art.threat(c.get("sus", 0.0), false), 0.18]
 	return [c["pos"], c["angle"], c["fov"], c["range"], Gfx.CONE_CALM.lerp(Gfx.CONE_ALERT, c.get("sus", 0.0)), 0.18]
 
 

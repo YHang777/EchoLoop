@@ -185,7 +185,13 @@ func _job(name: String, arg: int) -> void:
 		var perp := Vector3(-look_d.z, 0, look_d.x)
 		_cam(gp + look_d * 2.4 + perp * 0.6 + Vector3(0, 1.0, 0), gp + Vector3(0, 0.7, 0), 40.0)
 		await _g(name + "_guard", true)
+		# its vision cone: from high behind the guard, along its gaze
+		var gaze := Vector3(gd.x, 0, gd.y).normalized()
+		_cam(gp - gaze * 2.0 + Vector3(0, 1.95, 0), gp + gaze * 3.5, 62.0)
+		await _g(name + "_cone", true)
 		lv.alarm = true
+		await _g(name + "_cone_alarm", true)
+		_cam(gp + look_d * 2.4 + perp * 0.6 + Vector3(0, 1.0, 0), gp + Vector3(0, 0.7, 0), 40.0)
 		await _g(name + "_guard_alarm", true)
 		lv.alarm = false
 	pin.on = false
