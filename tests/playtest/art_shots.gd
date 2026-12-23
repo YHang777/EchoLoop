@@ -10,6 +10,7 @@ extends "res://tests/shots.gd"
 
 var tag := "before"
 var only: Array = []
+var ov_only := false     # ov_only: just the title + briefing overviews (a short batch)
 var pin: ArtPin
 
 
@@ -51,6 +52,8 @@ func _shots() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("tag="):
 			tag = a.substr(4)
+		elif a == "ov_only":
+			ov_only = true
 		elif a.begins_with("only="):
 			only = Array(a.substr(5).split(","))
 		elif a.begins_with("quality="):
@@ -132,6 +135,8 @@ func _job(name: String, arg: int) -> void:
 	else:
 		game.load_level(arg)
 	await _g(name + "_overview")
+	if ov_only:
+		return
 	game.start_turn()
 	game.freeze_ticks = 0
 	for i in 30:

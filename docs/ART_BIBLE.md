@@ -144,7 +144,9 @@ for every district; the warm "sodium night" alternative was rejected and removed
   softens normals x0.45). Large surfaces use procedural, low-frequency patterns only:
   pillowed blocks, trapezoid corrugation, slab joints with a bevel.
 - **Every edge has a radius.** Kit: hazard corner bumpers on convex wall corners, a rounded
-  kick rail at dado height on every exposed face, bevelled wall caps for the overview.
+  kick rail at dado height on every exposed face; seamless matte wall caps with a light
+  "cut line" along every edge that faces a room (an architect's model cut through the
+  walls: from above, rooms read as clean outlines, not a quilt of cushions).
 - **Decals / trims as geometry or shader, not Decal nodes** (Compatibility has no
   decals): the keep-clear line is traced from the contact-shadow map, stripes are shader
   bands.
@@ -213,6 +215,13 @@ Review sheet: `tests/playtest/guard_lineup.gd` (every type, three states).
 - LUT per district (`Look.GRADES`), alarm and police grades as before.
 - **DOF / tilt-shift only in menus, the title, the hideout preview and the briefing
   overview** (sells the miniature from above); never in play (readability).
+- **The diorama from above (title + briefing overview):** the whole map stands on a dark
+  lacquered plinth with a brass band under its top edge, on a dark table with a soft pool
+  of the district's shade colour round it (`ArtKit.build_plinth`, unshaded: no shadow
+  breakup, cheap; shown only by `Heist3D.set_overhead`). Unscouted cells are a dark felt
+  dust sheet, softly quilted per cell, with a fine ice-blue frontier line (the calm
+  threat colour) where it meets what the crew has seen; it gives nothing away about what
+  is under it. Thin lines are at least ~2 px at 1080p so they hold up without MSAA.
 
 ## 11. Do / don't
 

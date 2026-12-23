@@ -391,6 +391,34 @@ void fragment() {
 	ALBEDO = c;
 }
 """
+## Toy look (ART_BIBLE.md): the unscouted map under a dark felt dust sheet with a fine weave;
+## a soft ice-blue frontier line where it meets what the crew has seen (INSTANCE_CUSTOM:
+## -x, +x, -z, +z neighbour seen). Gives nothing away about what is under it.
+const FOG_TOY_SHADER := """
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 base_col : source_color;
+uniform vec3 edge_col : source_color;
+varying vec3 wpos;
+varying float top;
+varying vec4 nb;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; top = step(0.5, NORMAL.y); nb = INSTANCE_CUSTOM; }
+void fragment() {
+	vec2 u = fract(wpos.xz * 0.5);
+	// a soft quilted dip per cell (reads from high up without aliasing like a fine weave)
+	vec2 qc = u - 0.5;
+	float quilt = 1.0 - dot(qc, qc) * 0.5;
+	vec3 c = base_col * quilt * mix(0.55, 1.0, top);
+	float d = 9.0;
+	d = min(d, mix(9.0, u.x, nb.x));
+	d = min(d, mix(9.0, 1.0 - u.x, nb.y));
+	d = min(d, mix(9.0, u.y, nb.z));
+	d = min(d, mix(9.0, 1.0 - u.y, nb.w));
+	float line = (1.0 - smoothstep(0.03, 0.06, d)) * top;
+	float glow = (1.0 - smoothstep(0.0, 0.4, d)) * top;
+	ALBEDO = c + edge_col * (line * 0.6 + glow * 0.1);
+}
+"""
 const WALL_BOUNCE := 0.07     # walls' fake bounce light (WALL_SHADER), theme "bounce" overrides
 const PLAY_AMBIENT := 0.66    # lifts the shadows: rooms read clearly, the lamps still pool
 const FOG_PLAY := 0.014       # volumetric fog density while playing
@@ -587,6 +615,7 @@ func build(lv: Level) -> void:
 	_fan_epoch += 1
 	_sight_dirty = true
 	_fog_mi = null
+	_plinth = null
 	_fog_v = -1
 	_fog_was_on = true
 	_warm = null
@@ -765,10 +794,15 @@ func _grade_id() -> String:
 
 
 var _overhead := false
+var _overhead_on := false     # the last set_overhead (also in headless runs)
+var _plinth: Node3D           # toy look: the diorama plinth (overview / title only)
 var _shadowed: Array = []     # lights that cast shadows in play (switched off in the overview)
 
 
 func set_overhead(on: bool) -> void:
+	_overhead_on = on
+	if _plinth != null:
+		_plinth.visible = on
 	if _env_node == null:
 		return
 	var env := _env_node.environment
@@ -907,6 +941,8 @@ func _build_geometry() -> void:
 	_multimesh(_box(Vector3(2, WALL_H, 2)), wm, wall_cells, WALL_H / 2.0)
 	if not toy.is_empty():
 		ArtKit.build_kit(self, wall_cells, theme)
+		_plinth = ArtKit.build_plinth(self, theme)
+		_plinth.visible = _overhead_on
 	_build_occluder(wall_cells)
 
 	_ceiling_root = Node3D.new()
@@ -2594,18 +2630,32 @@ func _update_fog() -> void:
 			for x in level.w:
 				if not fog.is_seen(Vector2i(x, y)):
 					cells.append(Vector2i(x, y))
+		var toy_fog: bool = theme.has("toy")
 		if _fog_mi == null:
 			_fog_mi = MultiMeshInstance3D.new()
 			_fog_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_fog_mi.material_override = _shader_mat(FOG_SHADER)
+			if toy_fog:
+				var fm := _shader_mat(FOG_TOY_SHADER)
+				fm.set_shader_parameter("base_col", (theme.get("fog", Color(0.05, 0.06, 0.08)) as Color).lerp(Color(0.13, 0.15, 0.18), 0.6))
+				fm.set_shader_parameter("edge_col", Art.THREAT_CALM)
+				_fog_mi.material_override = fm
+			else:
+				_fog_mi.material_override = _shader_mat(FOG_SHADER)
 			add_child(_fog_mi)
-		var hgt := WALL_H + 0.4
+		var hgt := WALL_H + (0.25 if toy_fog else 0.4)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _box(Vector3(2.02, hgt, 2.02))
+		mm.use_custom_data = toy_fog
+		mm.mesh = _box(Vector3(2.01 if toy_fog else 2.02, hgt, 2.01 if toy_fog else 2.02))   # a hair over the wall faces (no z-fight)
 		mm.instance_count = cells.size()
+		var seen := func(c: Vector2i) -> float:
+			return 1.0 if c.x >= 0 and c.y >= 0 and c.x < level.w and c.y < level.h and fog.is_seen(c) else 0.0
 		for i in cells.size():
-			mm.set_instance_transform(i, Transform3D(Basis(), c3(cells[i], hgt / 2.0)))
+			var cc: Vector2i = cells[i]
+			mm.set_instance_transform(i, Transform3D(Basis(), c3(cc, hgt / 2.0)))
+			if toy_fog:
+				mm.set_instance_custom_data(i, Color(seen.call(cc + Vector2i(-1, 0)), seen.call(cc + Vector2i(1, 0)),
+					seen.call(cc + Vector2i(0, -1)), seen.call(cc + Vector2i(0, 1))))
 		_fog_mi.multimesh = mm
 	if _fog_mi != null:
 		_fog_mi.visible = on

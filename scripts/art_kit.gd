@@ -26,7 +26,7 @@ const THEMES := {
 			"skirt": Color(0.1, 0.12, 0.15),
 			"bumper": Color(1.0, 0.76, 0.16),         # kick rail + corner bumpers (safety yellow)
 			"bumper_dark": Color(0.1, 0.11, 0.13),   # the hazard stripes on the corner bumpers
-			"cap": Color(0.26, 0.3, 0.35),
+			"cap": Color(0.19, 0.22, 0.25),
 			"lamp": "highbay",
 		},
 		"amb_k": 0.8, "moon": [Color(0.5, 0.68, 1.0), 0.42, -32.0], "fog": Color(0.05, 0.085, 0.12),
@@ -48,7 +48,7 @@ const THEMES := {
 			"skirt": Color(0.13, 0.08, 0.06),
 			"bumper": Color(0.92, 0.7, 0.36),        # brass: chair rail, pilaster feet, lamp fittings
 			"bumper_dark": Color(0.3, 0.18, 0.11),   # walnut pilasters
-			"cap": Color(0.52, 0.49, 0.44),
+			"cap": Color(0.24, 0.25, 0.23),
 			"inset": Color(0.08, 0.22, 0.17),        # bottle-green keystones in the marble
 			"beam": Color(0.42, 0.4, 0.35), "thread": Color(0.5, 0.42, 0.24),
 			"lamp": "globe", "lamp_y": 0.5, "rail": "brass", "post": "pilaster", "coffer": true,
@@ -73,7 +73,7 @@ const THEMES := {
 			"skirt": Color(0.2, 0.06, 0.06),
 			"bumper": Color(0.85, 0.66, 0.32),        # gilt: rail, pilaster feet
 			"bumper_dark": Color(0.6, 0.54, 0.44),    # sandstone pilasters
-			"cap": Color(0.55, 0.5, 0.44),
+			"cap": Color(0.26, 0.24, 0.21),
 			"beam": Color(0.42, 0.39, 0.36), "thread": Color(0.4, 0.28, 0.13),
 			"sky": Color(0.11, 0.17, 0.27),           # moonlit skylight bays
 			"lamp": "track", "lamp_y": 0.33, "rail": "brass", "post": "pilaster", "coffer": true,
@@ -100,7 +100,7 @@ const THEMES := {
 			"bumper": Color(0.86, 0.32, 1.0),         # the neon strip (magenta-violet)
 			"bumper_dark": Color(0.08, 0.07, 0.09),   # black lacquer pilasters
 			"foot": Color(0.8, 0.68, 0.46),           # champagne metal: pilaster feet, lamp fittings
-			"cap": Color(0.34, 0.3, 0.33),
+			"cap": Color(0.19, 0.16, 0.19),
 			"inset": Color(0.2, 0.08, 0.19), "thread": Color(0.42, 0.3, 0.24),
 			"lamp": "drum", "lamp_y": 0.5, "rail": "neon", "post": "pilaster",
 			"lo": 1, "up": 1, "floor": 1, "carpet": 4,
@@ -416,6 +416,113 @@ static func rail_mesh(length: float, h: float, depth: float) -> Mesh:
 # ---------------------------------------------------------------- the kit
 
 ## Hazard-striped corner bumper (vertical): yellow / black bands, glossy rubber.
+## The diorama plinth and the soft pool on the table round it, under the whole map (shown in
+## the briefing overview and on the title only: Heist3D.set_overhead).
+static func build_plinth(h: Heist3D, t: Dictionary) -> Node3D:
+	var lv: Level = h.level
+	var toy: Dictionary = t["toy"]
+	var root := Node3D.new()
+	var half := Vector2(lv.w + 1.2, lv.h + 1.2)
+	var holes := Image.create(lv.w, lv.h, false, Image.FORMAT_L8)
+	for y in lv.h:
+		for x in lv.w:
+			if lv.grid[y][x] == Level.CHASM:
+				holes.set_pixel(x, y, Color.WHITE)
+	var pm := h._shader_mat(PLINTH_SHADER)
+	pm.set_shader_parameter("col", toy.get("plinth", Color(0.075, 0.08, 0.095)))
+	pm.set_shader_parameter("edge", toy.get("plinth_edge", Color(0.78, 0.64, 0.42)))
+	pm.set_shader_parameter("half_size", half)
+	pm.set_shader_parameter("holes", ImageTexture.create_from_image(holes))
+	pm.set_shader_parameter("cells", Vector2(lv.w, lv.h))
+	var slab := MeshInstance3D.new()
+	slab.mesh = h._box(Vector3(half.x * 2.0, 0.6, half.y * 2.0))
+	slab.material_override = pm
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	slab.position = h.center3() + Vector3(0, -0.42, 0)       # top 0.12 m under the floor tiles
+	root.add_child(slab)
+	var table := MeshInstance3D.new()
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(half.x, half.y) * 6.0
+	table.mesh = pl
+	var tm := h._shader_mat(TABLE_SHADER)
+	tm.set_shader_parameter("col", (t.get("fog", Color(0.05, 0.06, 0.08)) as Color).lightened(0.06))
+	tm.set_shader_parameter("half_size", Vector2(half.x, half.y) * 3.0)
+	table.material_override = tm
+	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	table.position = h.center3() + Vector3(0, -0.75, 0)
+	root.add_child(table)
+	h.add_child(root)
+	return root
+
+
+## Wall caps (build_kit): matte top, a light cut line on the sides that face a room
+## (INSTANCE_CUSTOM: -x, +x, -z, +z open), the slab's own sides a shade darker.
+const CAP_SHADER := """
+shader_type spatial;
+uniform vec3 col : source_color;
+uniform vec3 cut : source_color;
+varying vec3 lp;
+varying vec4 open;
+varying float top;
+void vertex() { lp = VERTEX; open = INSTANCE_CUSTOM; top = step(0.5, NORMAL.y); }
+void fragment() {
+	vec2 u = lp.xz + 1.0;      // 0..2 across the cell
+	float d = 9.0;
+	d = min(d, mix(9.0, u.x, open.x));
+	d = min(d, mix(9.0, 2.0 - u.x, open.y));
+	d = min(d, mix(9.0, u.y, open.z));
+	d = min(d, mix(9.0, 2.0 - u.y, open.w));
+	float line = (1.0 - smoothstep(0.045, 0.075, d)) * top;
+	ALBEDO = mix(col * mix(0.7, 1.0, top), cut, line);
+	ROUGHNESS = mix(0.85, 0.4, line);
+	EMISSION = cut * line * 0.18;      // the cut line holds up in the dark shade from far away
+}
+"""
+
+## The diorama plinth under the map (Heist3D overview and title only): a lacquered slab, its
+## top edge a fine champagne line, and a soft pool on the dark table round it.
+const PLINTH_SHADER := """
+shader_type spatial;
+render_mode unshaded;      // baked shading: no moon-shadow breakup along the edge, and cheap
+uniform vec3 col : source_color;
+uniform vec3 edge : source_color;
+uniform vec2 half_size = vec2(10.0, 10.0);
+uniform sampler2D holes : filter_nearest;    // 1 = a chasm cell: the pit shows through the top
+uniform vec2 cells = vec2(1.0, 1.0);
+varying vec3 lp;
+varying vec3 wp;
+varying vec3 nrm;
+void vertex() { lp = VERTEX; nrm = NORMAL; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float side = 1.0 - step(0.5, nrm.y);
+	vec2 cuv = wp.xz / (cells * 2.0);
+	if (side < 0.5 && cuv.x > 0.0 && cuv.y > 0.0 && cuv.x < 1.0 && cuv.y < 1.0 && texture(holes, cuv).r > 0.5) {
+		discard;
+	}
+	float lip = side * (1.0 - smoothstep(0.08, 0.12, abs(lp.y - 0.15)));     // a brass band under the top (wide enough not to break up without MSAA)
+	vec2 q = abs(lp.xz) / half_size;
+	float glow = 1.0 - smoothstep(0.3, 1.05, max(q.x, q.y));
+	// top: lacquer catching the room light near the map; sides: darker, lit from the front
+	float face = mix(1.0 + 0.5 * glow, 0.55 + 0.25 * max(nrm.z, 0.0), side);
+	float sheen = side * smoothstep(-0.3, 0.3, lp.y) * 0.25;
+	ALBEDO = mix(col * face + col * sheen, edge, lip);
+}
+"""
+const TABLE_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
+uniform vec3 col : source_color;
+uniform vec2 half_size = vec2(10.0, 10.0);
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+void fragment() {
+	vec2 q = lp.xz / half_size;
+	float r = length(q);
+	ALBEDO = col;
+	ALPHA = (1.0 - smoothstep(0.25, 1.0, r)) * 0.85;
+}
+"""
+
 const BUMPER := """
 shader_type spatial;
 uniform vec3 col_a : source_color;
@@ -449,9 +556,12 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 	var walls := {}
 	for c in wall_cells:
 		walls[c] = true
+	var cap_open: Array = []    # per cap: which sides face open floor (the cut line)
 	for c: Vector2i in wall_cells:
 		var ctr := Heist3D.c3(c)
-		caps.append(Transform3D(Basis(), ctr + Vector3(0, Heist3D.WALL_H + 0.0, 0)))
+		caps.append(Transform3D(Basis(), ctr + Vector3(0, Heist3D.WALL_H + 0.025, 0)))
+		cap_open.append(Color(0.0 if solid.call(c + Vector2i(-1, 0)) else 1.0, 0.0 if solid.call(c + Vector2i(1, 0)) else 1.0,
+			0.0 if solid.call(c + Vector2i(0, -1)) else 1.0, 0.0 if solid.call(c + Vector2i(0, 1)) else 1.0))
 		for d: Vector2i in dirs:
 			var n: Vector2i = c + d
 			if solid.call(n):
@@ -501,21 +611,28 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 		post.radial_segments = 16
 		post.rings = 1
 		_mm(h, post, post_mat, posts, true)
-	# wall caps: a slab a hair proud of the wall with a soft rounded edge (the overview reads
-	# chunky, bevelled walls instead of knife-edged boxes)
-	_mm(h, squircle(1.0, 8.0, 16), Cute.pbr(toy["cap"], 0.55), caps, false, Vector3(1.04, 0.05, 1.04))
+	# wall caps: one seamless slab per wall cell (an architect's model cut through the walls),
+	# a matte dark top with a crisp light cut line along every edge that faces a room, so the
+	# overview and the title read room outlines rather than a quilt of separate cushions
+	var cap_mat := h._shader_mat(CAP_SHADER)
+	cap_mat.set_shader_parameter("col", toy["cap"])
+	cap_mat.set_shader_parameter("cut", toy.get("cut", (toy["cap"] as Color).lightened(0.45)))
+	_mm(h, h._box(Vector3(2.0, 0.05, 2.0)), cap_mat, caps, false, Vector3.ONE, cap_open)
 
 
-static func _mm(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool, scl := Vector3.ONE) -> void:
+static func _mm(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool, scl := Vector3.ONE, custom: Array = []) -> void:
 	if xfs.is_empty():
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = not custom.is_empty()
 	mm.mesh = mesh
 	mm.instance_count = xfs.size()
 	for i in xfs.size():
 		var x: Transform3D = xfs[i]
 		mm.set_instance_transform(i, Transform3D(x.basis.scaled(scl), x.origin))
+		if not custom.is_empty():
+			mm.set_instance_custom_data(i, custom[i])
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = mat
