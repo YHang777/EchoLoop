@@ -341,7 +341,7 @@ func _draw_footer(p: Dictionary, r: Rect2, x0: float, x1: float) -> void:
 	var dtxt := "No change" if delta == 0 else ("%+d" % delta)
 	draw_string(Gfx.display(), Vector2(hx + 44, y + 7), dtxt.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 		Gfx.TEXT_DIM if delta == 0 else (Gfx.GOOD if delta < 0 else Gfx.DANGER))
-	Ui.heat_pips(self, Vector2(hx, y + 22), ha, 17.0, 8.0, 3.0, hb)
+	Ui.heat_pips(self, Vector2(hx, y + 22), ha, 1.4, hb)
 	if delta != 0:     # what Heat does now, only when it moved
 		draw_string(Gfx.font(), Vector2(hx, y + 50), Progression.HEAT_RULES[ha], HORIZONTAL_ALIGNMENT_LEFT, x1 - hx, 12, Gfx.TEXT_DIM)
 	if p["result"] == "won":

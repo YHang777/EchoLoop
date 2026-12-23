@@ -469,12 +469,12 @@ func _chip_heat(right: float, lv: int) -> float:
 	var w := 5 * 15.0
 	var x := right - w
 	Ui.eyebrow(self, Vector2(x, 34), "HEAT")
-	_heat_bars(Vector2(x, 48), lv, 12.0, 12.0)
+	Ui.heat_pips(self, Vector2(x, 48 + 3), lv, 1.0)
 	return x - 40
 
 
-func _heat_bars(p: Vector2, lv: int, w: float, h: float) -> void:
-	Ui.heat_pips(self, p, lv, w, h, 3.0)
+func _heat_bars(p: Vector2, lv: int, scale: float) -> void:
+	Ui.heat_pips(self, p, lv, scale)
 
 
 func _draw_tabs() -> void:
@@ -829,7 +829,7 @@ func _draw_status(r: Rect2) -> void:
 	draw_string(Gfx.heading(), Vector2(x, y + 6), str(prog.heat), HORIZONTAL_ALIGNMENT_LEFT, -1, 40,
 		Gfx.GOLD.lerp(Gfx.DANGER, prog.heat / 5.0) if prog.heat > 0 else Gfx.TEXT)
 	var hx := x + 44
-	_heat_bars(Vector2(hx, y - 22), prog.heat, 16.0, 6.0)
+	_heat_bars(Vector2(hx, y - 22), prog.heat, 1.3)
 	draw_string(Gfx.font(), Vector2(hx, y + 4), "Payout ×%.1f" % (1.0 + 0.1 * prog.heat), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.GOLD)
 	var nxt := "Next: " + String(Progression.HEAT_RULES[prog.heat + 1]) if prog.heat < 5 else "Maximum Heat"
 	draw_string(Gfx.font(), Vector2(x, y + 32), nxt, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 48, 12, Color(Gfx.TEXT_DIM, 0.85))
@@ -1230,7 +1230,7 @@ func _draw_fence(es: Array) -> void:
 		Gfx.rrect(self, br, Color(1, 1, 1, 0.05), 5, Color(Gfx.GOLD, 0.8), 1)
 	var x := br.position.x + 16
 	Ui.eyebrow(self, Vector2(x, br.position.y + 26), "HEAT NOW", Gfx.TEXT_DIM)
-	_heat_bars(Vector2(x, br.position.y + 38), prog.heat, 30.0, 16.0)
+	_heat_bars(Vector2(x, br.position.y + 38), prog.heat, 2.4)
 	draw_string(Gfx.font(), Vector2(x, br.position.y + 84), Progression.HEAT_RULES[prog.heat], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 	draw_string(Gfx.font(), Vector2(x, br.position.y + 104), "Payout ×%.1f at this Heat. Some crews keep it high on purpose." % (1.0 + 0.1 * prog.heat),
 		HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 32, 11, Gfx.TEXT_DIM)
@@ -1263,7 +1263,7 @@ func _draw_fence(es: Array) -> void:
 		var amt := Progression.money(int(h["net"])) if res == "won" else "—"
 		draw_string(Gfx.heading(), Vector2(hr.end.x - 100 - Gfx.text_w(Gfx.heading(), amt, 14), hy + 2), amt, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			14, Gfx.GOLD if res == "won" else Gfx.TEXT_DIM)
-		_heat_bars(Vector2(hr.end.x - 84, hy - 7), int(h["heat"]), 10.0, 8.0)
+		_heat_bars(Vector2(hr.end.x - 84, hy - 6), int(h["heat"]), 1.0)
 		hy += 30
 		if hy > hr.end.y - 10:
 			break
