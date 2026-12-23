@@ -1,0 +1,58 @@
+== Echo Loop bench [bank_new_t3]  2026-12-23T20:20:27
+   window (1920, 1080)  vsync off  adapter NVIDIA GeForce GTX 1660 Ti with Max-Q Design (1.4.357)  driver vulkan forward_plus  ["NVIDIA", "32.0.16.2114"]
+   cpu Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz x12  screen 180 Hz  quality preset 2
+== LEGEND JOB: The Brightwater Savings & Loan  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg  100.2 fps | 1%   60.8 | 0.1%   56.5 | p50  9.81 p95 14.02 p99 15.52 max  17.69 ms | script 2.16 p99 3.16 ms (n=300)  gpu 3.12 | process 18.99 physics 0.07 render-cpu 2.28 ms | draws 1119
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 300 frames: dt 9.98 (p99 15.52) script 2.16 sim 0.00 ms   
+  flythrough                     avg  135.5 fps | 1%   87.5 | 0.1%   79.8 | p50  7.23 p95  9.67 p99 10.96 max  12.80 ms | script 2.31 p99 3.41 ms (n=1219)  gpu 4.64 | process 15.44 physics 0.18 render-cpu 1.60 ms | draws 463
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 1219 frames: dt 7.38 (p99 10.96) script 2.31 sim 0.00 ms   
+  live FP (16 bodies)            avg  127.7 fps | 1%   69.1 | 0.1%   43.4 | p50  7.54 p95 11.02 p99 12.57 max  23.06 ms | script 2.44 p99 4.42 ms (n=957)  gpu 4.15 | process 12.76 physics 2.21 render-cpu 1.32 ms | draws 344
+                                 tick 450 frames: dt 8.08 (p99 12.54) script 2.29 sim 1.30 ms   no-tick 507 frames: dt 7.61 (p99 12.57) script 2.57 sim 0.00 ms   
+  live TP                        avg  138.9 fps | 1%   87.3 | 0.1%   81.8 | p50  6.90 p95  9.45 p99 10.86 max  12.48 ms | script 2.51 p99 4.62 ms (n=1042)  gpu 4.97 | process 10.89 physics 1.90 render-cpu 1.28 ms | draws 343
+                                 tick 450 frames: dt 6.90 (p99 10.39) script 2.15 sim 0.96 ms   no-tick 592 frames: dt 7.43 (p99 11.01) script 2.79 sim 0.00 ms   
+  tablet up                      avg  154.0 fps | 1%   90.8 | 0.1%   87.4 | p50  6.20 p95  8.40 p99 10.43 max  11.45 ms | script 1.94 p99 2.95 ms (n=462)  gpu 3.85 | process 10.85 physics 1.91 render-cpu 0.98 ms | draws 258
+                                 tick 180 frames: dt 5.88 (p99 8.21) script 1.76 sim 0.89 ms   no-tick 282 frames: dt 6.89 (p99 11.02) script 2.05 sim 0.00 ms   
+  smoke (first)                  avg  153.4 fps | 1%   95.9 | 0.1%   77.1 | p50  6.29 p95  8.41 p99  9.63 max  12.96 ms | script 2.33 p99 3.97 ms (n=460)  gpu 3.97 | process 11.13 physics 1.54 render-cpu 0.99 ms | draws 192
+                                 tick 179 frames: dt 6.21 (p99 8.51) script 1.92 sim 0.93 ms   no-tick 281 frames: dt 6.71 (p99 9.88) script 2.60 sim 0.00 ms   
+  police lights                  avg  147.1 fps | 1%   91.1 | 0.1%   83.7 | p50  6.48 p95  9.03 p99 10.30 max  11.94 ms | script 2.47 p99 4.28 ms (n=441)  gpu 3.93 | process 10.76 physics 1.57 render-cpu 1.01 ms | draws 200
+                                 tick 181 frames: dt 6.38 (p99 10.57) script 2.01 sim 0.91 ms   no-tick 260 frames: dt 7.09 (p99 10.30) script 2.79 sim 0.00 ms   
+  alarm                          avg  145.5 fps | 1%   86.5 | 0.1%   70.7 | p50  6.61 p95  9.13 p99 10.29 max  14.14 ms | script 2.42 p99 4.06 ms (n=436)  gpu 3.95 | process 11.75 physics 1.59 render-cpu 1.00 ms | draws 201
+                                 tick 180 frames: dt 6.42 (p99 9.82) script 1.96 sim 0.86 ms   no-tick 256 frames: dt 7.19 (p99 10.99) script 2.75 sim 0.00 ms   
+
+== Summary [bank_new_t3]
+  LEGEND JOB The Brightwater Savings & Loan (crew 4) avg  136.4 fps | 1%   72.7 | 0.1%   58.3 | p50  6.96 p95 10.29 p99 12.48 max  23.06 ms | script 2.36 p99 4.17 ms (n=5317)
+  ALL                            avg  136.4 fps | 1%   72.7 | 0.1%   58.3 | p50  6.96 p95 10.29 p99 12.48 max  23.06 ms | script 2.36 p99 4.17 ms (n=5317)
+
+== Worst frames (cause = what happened that frame)
+   23.06 ms  gpu  5.73  rcpu  2.90  script 14.95  sim  1.25 (1 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.20s PLAYING] 
+   17.69 ms  gpu  3.62  rcpu  2.44  script  2.78  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.37s BRIEFING] 
+   16.12 ms  gpu  3.31  rcpu  2.01  script  2.41  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.57s BRIEFING] 
+   15.52 ms  gpu  2.82  rcpu  2.37  script  3.05  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @2.84s BRIEFING] 
+   15.31 ms  gpu  5.72  rcpu  2.85  script  3.69  sim  1.11 (1 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.22s PLAYING] 
+   15.13 ms  gpu  4.10  rcpu  1.72  script  2.01  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.08s BRIEFING] 
+   15.08 ms  gpu  3.62  rcpu  2.98  script  1.98  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.39s BRIEFING] 
+   15.08 ms  gpu  2.83  rcpu  3.26  script  2.89  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @2.62s BRIEFING] 
+   14.73 ms  gpu  2.83  rcpu  1.97  script  3.00  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.71s BRIEFING] 
+   14.55 ms  gpu  3.39  rcpu  2.26  script  2.47  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.52s BRIEFING] 
+   14.54 ms  gpu  4.23  rcpu  2.48  script  2.76  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.20s BRIEFING] 
+   14.43 ms  gpu  4.58  rcpu  2.00  script  5.31  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.67s PLAYING] 
+   14.24 ms  gpu  4.13  rcpu  1.70  script  1.89  sim  0.00 (0 ticks)  pipelines+5  nodes+0  [briefing overview @0.17s BRIEFING] 
+   14.21 ms  gpu  3.30  rcpu  1.96  script  3.05  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.99s BRIEFING] 
+   14.16 ms  gpu  3.30  rcpu  2.15  script  2.18  sim  0.00 (0 ticks)  pipelines+2  nodes+0  [briefing overview @0.66s BRIEFING] 
+   14.14 ms  gpu  3.86  rcpu  1.15  script  7.49  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [alarm @0.56s PLAYING] 
+   14.12 ms  gpu  3.43  rcpu  2.00  script  2.47  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.13s BRIEFING] 
+   14.06 ms  gpu  3.28  rcpu  1.96  script  2.12  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.75s BRIEFING] 
+   14.02 ms  gpu  3.34  rcpu  2.03  script  2.88  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.49s BRIEFING] 
+   13.84 ms  gpu  5.76  rcpu  3.15  script  4.18  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.26s PLAYING] 
+   13.55 ms  gpu  2.85  rcpu  2.78  script  2.91  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @2.96s BRIEFING] 
+   13.54 ms  gpu  3.32  rcpu  2.45  script  2.08  sim  0.00 (0 ticks)  pipelines+1  nodes+0  [briefing overview @0.47s BRIEFING] 
+   13.45 ms  gpu  2.85  rcpu  2.49  script  2.93  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @2.89s BRIEFING] 
+   13.43 ms  gpu  3.31  rcpu  2.00  script  2.23  sim  0.00 (0 ticks)  pipelines+1  nodes+0  [briefing overview @1.01s BRIEFING] 
+   13.37 ms  gpu  4.14  rcpu  1.57  script  2.82  sim  0.00 (0 ticks)  pipelines+1  nodes+0  [briefing overview @0.05s BRIEFING] 
+   13.34 ms  gpu  2.98  rcpu  2.06  script  5.15  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.41s BRIEFING] 
+   13.31 ms  gpu  4.69  rcpu  1.56  script  6.04  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @2.24s PLAYING] 
+   13.31 ms  gpu  5.86  rcpu  2.79  script  3.90  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.18s PLAYING] 
+   13.20 ms  gpu  4.22  rcpu  2.59  script  3.14  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.21s BRIEFING] 
+   13.17 ms  gpu  5.79  rcpu  2.91  script  2.96  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.04s PLAYING] 
+  game.sim_tick: 1.025 ms avg over 1625 ticks (60 Hz, on the main thread)
+  pipeline compilations during measured frames: 25

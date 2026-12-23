@@ -72,15 +72,18 @@ const RESERVED_KEYS := [KEY_ESCAPE]
 const PALETTES := [
 	{"PLAYER": {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3), "C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)},
 		"DANGER": Color(0.94, 0.3, 0.3), "GOOD": Color(0.38, 0.86, 0.6),
-		"CONE_CALM": Color(1, 0.85, 0.3), "CONE_ALERT": Color(1, 0.15, 0.1)},
+		"CONE_CALM": Color(1, 0.85, 0.3), "CONE_ALERT": Color(1, 0.15, 0.1),
+		"THREAT": [Color(0.62, 0.86, 1.0), Color(1.0, 0.68, 0.18), Color(1.0, 0.2, 0.22)]},
 	# protanopia / deuteranopia (Okabe-Ito): blue vs orange instead of green vs red
 	{"PLAYER": {"A": Color(0.34, 0.71, 0.91), "B": Color(0.9, 0.62, 0.0), "C": Color(0.94, 0.89, 0.26), "D": Color(0.8, 0.47, 0.65)},
 		"DANGER": Color(0.95, 0.45, 0.05), "GOOD": Color(0.3, 0.62, 1.0),
-		"CONE_CALM": Color(0.55, 0.82, 1.0), "CONE_ALERT": Color(1.0, 0.45, 0.0)},
+		"CONE_CALM": Color(0.55, 0.82, 1.0), "CONE_ALERT": Color(1.0, 0.45, 0.0),
+		"THREAT": [Color(0.55, 0.82, 1.0), Color(0.94, 0.89, 0.26), Color(1.0, 0.45, 0.0)]},
 	# tritanopia: red / cyan / white / magenta, no blue vs yellow
 	{"PLAYER": {"A": Color(0.3, 0.82, 0.9), "B": Color(0.95, 0.38, 0.32), "C": Color(0.9, 0.9, 0.9), "D": Color(0.88, 0.3, 0.75)},
 		"DANGER": Color(0.95, 0.2, 0.25), "GOOD": Color(0.3, 0.85, 0.9),
-		"CONE_CALM": Color(1.0, 0.86, 0.9), "CONE_ALERT": Color(1.0, 0.12, 0.2)},
+		"CONE_CALM": Color(1.0, 0.86, 0.9), "CONE_ALERT": Color(1.0, 0.12, 0.2),
+		"THREAT": [Color(0.9, 0.92, 0.95), Color(1.0, 0.55, 0.78), Color(1.0, 0.12, 0.2)]},
 ]
 
 static var _inst: GameSettings
@@ -664,6 +667,7 @@ func apply_key(id: String) -> void:
 			Gfx.GOOD = p["GOOD"]
 			Gfx.CONE_CALM = p["CONE_CALM"]
 			Gfx.CONE_ALERT = p["CONE_ALERT"]
+			Gfx.THREAT = p["THREAT"].duplicate()
 		"reduce_flashing":
 			Gfx.calm_fx = get_b("reduce_flashing")
 		"fps_counter":

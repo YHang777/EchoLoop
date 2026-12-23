@@ -1,0 +1,264 @@
+# Echo Loop: art bible
+
+Status: **Phase 2 rollout.** Approved: palette A, the Night Watchman guard. The new look is
+the default (crew, guards, loot glow, props, converted districts in `Art.DISTRICTS`); the
+previous look stays reachable with `art=old` until the rollout ends. Nothing here touches the simulation: every
+piece is built from the same Level grid, and colliders, the grid and sim_hash are unchanged.
+
+Code: `scripts/art.gd` (switch + global colour tokens), `scripts/art_kit.gd` (district kit,
+surfaces, lighting recipe, loot halo), `scripts/cute.gd` (crew refinements, `watchman()`
+guard), `scripts/props/prop_models.gd` / `prop_mesh.gd` (no photo albedo on props).
+Shots: `tests/playtest/art_shots.gd` (same cameras before / after; see the bottom of this file).
+
+---
+
+## 1. The pitch
+
+**"A toy heist diorama at night."** Small, chunky designer-toy thieves sneaking through a
+lovingly built miniature of a real building after hours. Real light, not cartoon light: cool
+moonlit shade, warm practical pools, one saturated accent per building. Everything looks
+like it could be picked up: rounded edges, satin paint, no grime, no photo textures. The
+crew are cute; the world around them is calm, expensive-looking and a little bit dangerous.
+
+Three words for every decision: **chunky, lit, readable.**
+
+## 2. Shape language
+
+| Who / what | Shape | Why |
+|---|---|---|
+| Crew | **Circles / eggs.** Round bodies, round mitts, round eyes. | Friendly, ours. Never changes (see `character-art-direction`: no humanising). |
+| Guards | **Rounded squares.** Stacked soft cubes, flat tops, square shoulders, a visor slab. | Authority, stability, "the system". Reads as *not crew* at any distance, even in silhouette. |
+| Security tech (cameras, lasers, sensors) | **Wedges and triangles.** Pointed hoods, sharp cones, thin beams. | Danger; the only sharp things in the world. |
+| Loot | **Faceted / glowing.** Gems, bars, bags with a warm halo. | Desire; the brightest warm thing in any room. |
+| Architecture | **Bevelled boxes.** Every edge has a visible radius (bumpers, caps, pillowed blocks). | Toy scale; light catches edges, so shapes read without textures. |
+
+## 3. Palette
+
+Global tokens (`Art.*`, same meaning in every district):
+
+| Token | Colour | Use |
+|---|---|---|
+| `THREAT_CALM` | ice blue `#9EDBFF` | guard visor at rest, cones at rest |
+| `THREAT_CURIOUS` | amber `#FFAD2E` | suspicion rising |
+| `THREAT_ALARM` | red `#FF3338` | alarm, spotted |
+| `LOOT` | warm gold `#FFC74D` | loot halo, valuables, payout |
+| `INTERACT` | mint `#6BFFD1` | co-op devices, plates, switches (Phase 2: unify the device lights on it) |
+| `GRAPHITE` | `#292A30` | the crew's heist kit: gloves, soles |
+| Crew colours | `Gfx.PLAYER` (blue / orange / green / pink) | stripes, beanie, glove cuffs, toe caps, iris tint |
+
+Rule: **red, amber and ice-blue are reserved for threat.** No red props in the playable
+space unless they are danger (fire extinguishers are allowed: small, wall-mounted). Gold is
+reserved for loot and the UI's money.
+
+Per district (60 / 30 / 10: dominant / secondary / accent):
+
+| District | Dominant (shade) | Secondary (light) | Accent | Status |
+|---|---|---|---|---|
+| **Docks** - moonlit harbour warehouse | deep teal painted steel, slate concrete | warm sodium pools, putty-grey block | safety yellow (bumpers, keep-clear lines) | **slice done** |
+| Bank - after-hours marble hall | bottle green, walnut | cream marble, warm brass light | brass | **done** |
+| Museum - closed gallery | oxblood, warm stone | warm gallery spots, honey oak | gilt, cool moonlit skylights | **done** |
+| Casino - back of house | aubergine, black lacquer | warm tungsten, taupe marble | one magenta-violet neon | **done** |
+| Hideout - The Print Shop loft | ink blue, paper white | warm desk lamps | crew colours on posters | Phase 2 |
+
+## 4. Value and contrast (readability rules)
+
+1. **Value groups, not textures, carry the room:** floor = lightest mid value, lower walls =
+   mid, upper walls = mid-dark, ceiling = darkest (but never black: the beams must read).
+2. **Characters sit one value step off their background** and always get the cool rim
+   (`SATIN rim_add`), so a crew member reads against a warm wall and a cool one.
+3. **Interactables pop by colour, loot pops by light:** devices use the mint accent
+   emissive; loot has the gold halo (`ArtKit.loot_glow`) plus its own small light.
+4. **Threat is the only red** and the only thing that flashes (alarm bulb, visor).
+5. **No high-frequency detail on anything smaller than a crew member** (it shimmers in
+   motion and reads as noise at 1080p). Detail frequency: ~0.15 m minimum (corrugation),
+   0.3 m blocks, 2 m slabs.
+6. Squint test: blur a gameplay shot to 64 px wide. You must still see the crew, the
+   guard (and its eye colour), the exit and the loot.
+
+## 5. Lighting recipes
+
+All districts: Forward+ AgX tonemap, `Look` LUT per district, glow threshold 1.35 (emissives
+bloom, lit bodies don't), SSAO on High+, volumetric fog on High+ only, no SDFGI / VoxelGI
+in play (cost, leaks on thin generated walls); lightmaps are impossible on dealt maps.
+"Baked-feeling" light is faked: floor contact-shadow map (`occ_map`), wall bounce emission,
+soft AO bands at the wall foot and head.
+
+**Docks (implemented, `ArtKit.THEMES["docks"]`):**
+- Key: ceiling high-bay sodium spots `#FFB36B`, energy 7.2, 5 shadowed.
+- Fill: ambient `#6688B8` x0.8 of the base play ambient (cool shade, not black).
+- Rim: moonlight directional `#80ADFF`, 0.42, pitched -32 deg (rims the crew's tops and
+  catches the corrugation).
+- Fog: depth fog `#0D1620` (blue-black), volumetric albedo `#BDD6FF`.
+- Grade: `docks_toy` (teal shadows, warm highlights, contrast 1.1, saturation 1.02).
+- Compatibility: same recipe; the existing COMPAT ambient / exposure lift applies.
+
+**Decided (Phase 1 review):** palette A (moonlit teal / slate with warm pools) is the template
+for every district; the warm "sodium night" alternative was rejected and removed.
+
+**Bank (`ArtKit.THEMES["bank"]`), "after-hours marble hall":**
+- Surfaces: walnut raised-panel wainscot (`lo` 1) under bottle-green plaster bays framed by
+  a raised moulding with a cream crown band (`up` 1); cream / pale-sage marble in 1 m tiles
+  with bottle-green keystones and a brass inlay line (`floor` 1); bottle-green carpet with a
+  low-contrast 1.4 m diamond lattice and a faded gold thread (`carpet` 2).
+- Kit: a polished brass chair rail, rounded walnut pilasters with brass feet on convex
+  corners, a coffered ceiling (beams both ways), brass pendant globes.
+- Key: globes `#FFC280`, the same lamp rig as docks. Fill: ambient `#7A8C99` x0.72.
+  Rim: moonlight `#99BDFF` 0.34. Fog `#0F1414`. Grade `bank_toy` (slight teal shadows,
+  warm highlights, contrast 1.08, saturation 1.04).
+- Iteration notes: the first pass read teal-monochrome (too much blue in the fill and the
+  grade, cold marble); the carpet lattice at full brass was the loudest thing in frame and
+  is now a 35 % faded thread.
+
+**Museum (`ArtKit.THEMES["museum"]`), "closed gallery":**
+- Surfaces: a warm sandstone ashlar dado (`lo` 2: 1.2 x 0.45 m courses, fine joint) under
+  oxblood bays with a raised moulding and a gilt crown (`up` 1); honey-oak basket-weave
+  parquet with a walnut border band (`floor` 3); a deep oxblood lattice carpet with a dull
+  gold thread (`carpet` 2).
+- Kit: a gilt rail, sandstone pilasters with gilt feet, black gallery track spots
+  (`lamp` "track"), a coffered ceiling with every other bay a moonlit skylight (`sky`):
+  the cool counterpoint to the warm spot pools.
+- Key `#FFD6A3`; fill `#80859E` x0.75; rim moonlight `#8CB3FF` 0.42 pitched -40 deg (it falls
+  through the skylights); fog `#0F0F14`; grade `museum_toy`.
+- Iteration notes: the first carpet was bright orange-red with a loud gold thread (now deep
+  oxblood, a dull thread); the skylights were a touch strong; the parquet read pink under
+  the cool fill and was warmed.
+
+**Casino (`ArtKit.THEMES["casino"]`), "back of house after the floor closes":**
+- Surfaces: deep plum-black lacquer raised panels (`lo` 1) under aubergine bays with a
+  champagne crown (`up` 1); warm taupe marble tiles with plum keystones and a champagne
+  inlay line (`floor` 1); a plum ring-and-dot carpet with a dull thread (`carpet` 4).
+- Kit: one neon accent: a slim magenta-violet tube along every wall (`rail` "neon",
+  unshaded, it blooms; no light of its own); black lacquer pilasters with champagne feet;
+  warm tungsten drum pendants (`lamp` "drum").
+- Never red: the old casino was red damask on red carpet; red is reserved for threat.
+- Key `#FFBD7A`; fill `#85789E` x0.75; rim `#9EA8FF` 0.3; fog `#120F17`; grade `casino_toy`.
+- Iteration notes: the first pass read near-black (lacquer and aubergine too dark) with loud
+  gold carpet rings and cold marble; walls lifted, rings quietened to 24 %, marble warmed.
+
+## 6. Materials
+
+- **Stylised PBR, not toon.** Satin paint and vinyl, roughness 0.3-0.7, metals 0.3-0.6 with
+  broad highlights. No cel bands, no ink outlines (outlines fight the lighting and look
+  retro).
+- **No photo albedo on small props** (new look strips scan albedo to one painted colour,
+  softens normals x0.45). Large surfaces use procedural, low-frequency patterns only:
+  pillowed blocks, trapezoid corrugation, slab joints with a bevel.
+- **Every edge has a radius.** Kit: hazard corner bumpers on convex wall corners, a rounded
+  kick rail at dado height on every exposed face, bevelled wall caps for the overview.
+- **Decals / trims as geometry or shader, not Decal nodes** (Compatibility has no
+  decals): the keep-clear line is traced from the contact-shadow map, stripes are shader
+  bands.
+- Glass / water / neon (Phase 2): glass = dark tint + one bright fresnel edge, no refraction;
+  water = flat deep colour + scrolling soft caustic bands + rim foam; neon = emissive tube
+  + matching small light, never more than one neon colour per room.
+
+## 7. Crew spec (refinement, never a redesign)
+
+- Proportions unchanged: egg body 0.84 m wide, ~1.29 m to the pompom; world and camera are
+  scaled to them (`Heist3D.WALL_H` 2.3, `PROP_K` 0.72).
+- Body: satin vinyl, crisp painted stripes in the crew colour (stitch relief removed: it
+  shimmered at a distance). Roughness 0.4.
+- Eyes: glossy whites, **iris tinted with the crew colour**, deep pupil, a big key glint and
+  a small bounce glint. Blinks, look-around, moods as before.
+- Kit: graphite heist gloves with a crew-colour cuff (third and first person: FP hands now
+  read on bright floors and look like gear, not cotton balls), graphite sneakers with a
+  cream sole and a crew-colour toe cap, mask band, knit beanie with pompom, earpiece.
+- Wardrobe items keep working; they inherit the new materials.
+- Emotes (Phase 2): wave, thumbs-up mitt, "shh" (mitt to mask), victory hop, slumped
+  "busted"; each 0.6-1.2 s, squash-and-stretch first, then secondary motion on the pompom and
+  mask tails.
+
+## 8. Guard spec
+
+**The Night Watchman** (`Cute.watchman()`, replaces the human-faced round guard in the new
+look; the other archetypes keep their animal / robot models and get the same visor-light
+treatment in Phase 2):
+- Stacked rounded cubes (superellipsoid "squircles"), navy vinyl `#1C2445`, a reflective hi-vis
+  band, belt + buckle, a shield badge, chunky graphite boots and gloves, flashlight and
+  walkie-talkie (same rig keys as before: every pose and animation still drives it).
+- **No face.** A black glass visor with two LED eye-slits. Slit shape and colour are the
+  state: calm = ice-blue, half-closed slits; curious = amber, opening; alarm = red, wide,
+  and the **siren bulb** on the cap flashes. Readable at 30 m, colour-blind safe through shape
+  (slit height) as well as hue.
+- ~1.5 m: a head taller than the crew, square silhouette, never towering.
+
+**The other guard types** keep their characters (Snoozer dormouse, Sniffer robot pup, Radio
+Chief walrus, Lamp Drone, Night Owl: non-human, expressive eyes) and all wear the same
+security language (`Cute.threat_band` / `Cute.threat_update`):
+- a black glass visor band with two LED pills: the Snoozer's is a sleep mask pushed up on its
+  forehead, the Sniffer and the Owl wear it across the brow, the Chief under his cap; the
+  Drone's own eyes become the pills;
+- a siren bulb where the type already had a light: the Snoozer's pompom, the Sniffer's tail
+  tip, the Chief's backpack blink;
+- calm / curious / alarm exactly as the Watchman (colour + pill height, bulb flash on alarm).
+
+**Vision cones** use the same ramp (`Art.threat`): ice-blue at rest, amber when curious, red
+on alarm, for guards and cameras. The ramp lives in `Gfx.THREAT` and each colour-blind
+palette swaps it (protan / deutan: sky blue, yellow, orange; tritan: white, pink, red).
+Review sheet: `tests/playtest/guard_lineup.gd` (every type, three states).
+
+## 9. VFX language
+
+- Soft, round, additive; no sparks or debris (toy world). Loot: pulsing gold halo with a
+  slow four-point twinkle. Threat: hard-edged, flat-coloured cones and beams (the only
+  sharp VFX). Gadgets (Phase 2): each gadget gets one signature colour from the token table
+  and one shape (smoke = soft spheres, EMP = expanding ring, decoy = bouncing hologram egg).
+- Every VFX must work unshaded / additive so it is identical under Compatibility.
+
+## 10. Camera and post
+
+- FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's
+  face height (`TP_PIVOT` 0.85 m): the world is seen at toy scale.
+- Bloom threshold 1.35, intensity 0.6: emissives only. Vignette + fine grain stay as is.
+- LUT per district (`Look.GRADES`), alarm and police grades as before.
+- **DOF / tilt-shift only in menus, the title, the hideout preview and the briefing
+  overview** (sells the miniature from above); never in play (readability).
+
+## 11. Do / don't
+
+| Do | Don't |
+|---|---|
+| Round every edge you can see | Knife-edged boxes and flat untextured planes |
+| Low-frequency procedural patterns | Photo-scanned albedo on small props, grime overlays, noise speckle |
+| Cool shade + warm pools + one accent | A single colour cast over the whole room (the old orange docks) |
+| Reserve red / amber / ice-blue for threat | Red decoration in playable space |
+| Keep the crew round, small and non-human | Humanise them, scale them up, add arms or faces |
+| Squint-test every shot | Judge a room from a still with no characters in it |
+| Geometry or shader trims | Decal nodes (no Compatibility support) |
+| Lights: few, shadowed keys + cheap fills | SDFGI / VoxelGI / extra shadowed lights in play |
+
+## 12. Research notes (techniques, no copied art)
+
+- Valve, *Illustrative Rendering in Team Fortress 2* (Mitchell, Francke, Eng, NPAR 2007) and
+  *Stylization with a Purpose* (GDC 2008): readability in three tiers (colour grouping,
+  silhouette, detail where the eye goes), a view-dependent rim term on characters, warm / cool
+  world split. Basis for the crew rim and the shape table.
+  <https://www.advances.realtimerendering.com/s2007/Mitchell-IllustrativeRenderingInTF2(Siggraph07%20Course%20Notes).pdf>,
+  <https://cdn.fastly.steamstatic.com/apps/valve/2008/GDC2008_StylizationWithAPurpose_TF2.pdf>
+- GDC Art Direction Bootcamp, *Building Worlds Through Shape Language*: abstract shape
+  families per faction. <https://www.gdcvault.com/play/1025897>
+- GDC 2017, *Art Directing VFX for Stylized Games*: VFX pillars per game (our §9).
+  <https://gdcvault.com/play/1024715/Art-Directing-VFX-for-Stylized>
+- Godotfest 2025, *Art Direction Crash Course (for non-artists)*: palette limits, value
+  first. <https://media.ccc.de/v/godotfest2025-art-direction-crash-course-for-non-artists>
+- Godot docs, *Introduction to global illumination*: LightmapGI cheapest but static (dealt
+  maps rule it out), SDFGI / VoxelGI real-time but costly and leaky on thin walls.
+  <https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/introduction_to_global_illumination.html>
+- Trim sheets / modular kits: Roblox environment-art curriculum and polycount: chunkier
+  bevels for stylised hard surfaces, reuse over unique detail.
+  <https://create.roblox.com/docs/tutorials/curriculums/environmental-art/develop-polished-assets>,
+  <https://polycount.com/discussions/tagged/trim-sheet>
+- Miniature faking / tilt-shift: blur bands and a high camera read as "toy"; reserve it
+  for overview / menu cameras. <https://en.wikipedia.org/wiki/Diorama_effect>;
+  stronger ambient for a "figure-like" feel (Unity blog on a diorama-style RPG):
+  <https://unity.com/blog/games/ambitious-art-how-mistwalker-fulfilled-their-magnificent-vision-for-fantasian>
+
+## 13. Review shots
+
+```
+godot --path . --resolution 1920x1080 --script res://tests/playtest/art_shots.gd -- --no-save tag=before art=old only=docks,h2
+godot --path . --resolution 1920x1080 --script res://tests/playtest/art_shots.gd -- --no-save tag=after only=docks,h2
+# web demo renderer: add --rendering-method gl_compatibility
+```
+Views per job: `_overview` (briefing), `_fp`, `_tp`, `_room` (eye level, free camera),
+`_crew` (close-up), `_guard`, `_guard_alarm`.

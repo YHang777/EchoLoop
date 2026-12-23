@@ -1,0 +1,58 @@
+== Echo Loop bench [art_old2_t3]  2026-12-23T17:47:52
+   window (1920, 1080)  vsync off  adapter NVIDIA GeForce GTX 1660 Ti with Max-Q Design (1.4.357)  driver vulkan forward_plus  ["NVIDIA", "32.0.16.2114"]
+   cpu Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz x12  screen 180 Hz  quality preset 2
+== LEGEND JOB: The Anchor Row Customs House  (4 players, 12 echoes, loop 4/4)
+  briefing overview              avg   75.6 fps | 1%   47.9 | 0.1%   45.1 | p50 12.21 p95 17.67 p99 20.10 max  22.16 ms | script 2.98 p99 3.35 ms (n=226)  gpu 4.17 | process 34.49 physics 0.15 render-cpu 2.91 ms | draws 1163
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 226 frames: dt 13.22 (p99 20.10) script 2.98 sim 0.00 ms   
+  flythrough                     avg  122.5 fps | 1%   89.4 | 0.1%   82.9 | p50  8.19 p95  9.93 p99 10.80 max  12.43 ms | script 2.84 p99 3.63 ms (n=1101)  gpu 4.02 | process 24.20 physics 0.12 render-cpu 1.50 ms | draws 377
+                                 tick 0 frames: dt 0.00 (p99 0.00) script 0.00 sim 0.00 ms   no-tick 1101 frames: dt 8.17 (p99 10.80) script 2.84 sim 0.00 ms   
+  live FP (16 bodies)            avg  100.1 fps | 1%   61.3 | 0.1%   33.4 | p50  9.83 p95 12.63 p99 13.61 max  29.91 ms | script 3.34 p99 5.23 ms (n=751)  gpu 4.09 | process 14.03 physics 2.14 render-cpu 1.60 ms | draws 367
+                                 tick 449 frames: dt 10.46 (p99 13.89) script 3.36 sim 1.61 ms   no-tick 302 frames: dt 9.28 (p99 12.95) script 3.32 sim 0.00 ms   
+  live TP                        avg   99.7 fps | 1%   63.0 | 0.1%   50.5 | p50  9.75 p95 12.98 p99 14.86 max  19.79 ms | script 3.66 p99 5.80 ms (n=747)  gpu 4.29 | process 12.88 physics 3.49 render-cpu 1.46 ms | draws 344
+                                 tick 450 frames: dt 10.46 (p99 15.24) script 3.72 sim 1.43 ms   no-tick 297 frames: dt 9.37 (p99 12.64) script 3.57 sim 0.00 ms   
+  tablet up                      avg  107.5 fps | 1%   73.2 | 0.1%   69.7 | p50  8.88 p95 12.19 p99 13.41 max  14.34 ms | script 2.94 p99 4.54 ms (n=321)  gpu 3.92 | process 15.30 physics 1.88 render-cpu 1.23 ms | draws 312
+                                 tick 180 frames: dt 8.60 (p99 13.46) script 2.79 sim 1.34 ms   no-tick 141 frames: dt 10.20 (p99 13.41) script 3.13 sim 0.00 ms   
+  smoke (first)                  avg  106.6 fps | 1%   82.4 | 0.1%   80.0 | p50  9.22 p95 10.82 p99 11.77 max  12.50 ms | script 3.21 p99 4.71 ms (n=319)  gpu 4.54 | process 12.17 physics 1.72 render-cpu 1.66 ms | draws 420
+                                 tick 180 frames: dt 9.17 (p99 12.47) script 2.93 sim 1.30 ms   no-tick 139 frames: dt 9.66 (p99 11.09) script 3.57 sim 0.00 ms   
+  police lights                  avg  106.0 fps | 1%   83.5 | 0.1%   82.2 | p50  9.18 p95 11.03 p99 11.85 max  12.16 ms | script 3.23 p99 4.64 ms (n=317)  gpu 4.54 | process 13.12 physics 1.79 render-cpu 1.68 ms | draws 429
+                                 tick 180 frames: dt 9.08 (p99 11.51) script 2.88 sim 1.28 ms   no-tick 137 frames: dt 9.89 (p99 11.94) script 3.68 sim 0.00 ms   
+  alarm                          avg  103.3 fps | 1%   81.4 | 0.1%   77.5 | p50  9.53 p95 11.09 p99 11.85 max  12.90 ms | script 3.21 p99 4.30 ms (n=309)  gpu 4.64 | process 12.73 physics 1.91 render-cpu 1.71 ms | draws 432
+                                 tick 180 frames: dt 9.39 (p99 11.85) script 2.92 sim 1.22 ms   no-tick 129 frames: dt 10.08 (p99 12.18) script 3.61 sim 0.00 ms   
+
+== Summary [art_old2_t3]
+  LEGEND JOB The Anchor Row Customs House (crew 4) avg  105.1 fps | 1%   56.3 | 0.1%   44.4 | p50  9.19 p95 12.63 p99 15.89 max  29.91 ms | script 3.18 p99 5.14 ms (n=4091)
+  ALL                            avg  105.1 fps | 1%   56.3 | 0.1%   44.4 | p50  9.19 p95 12.63 p99 15.89 max  29.91 ms | script 3.18 p99 5.14 ms (n=4091)
+
+== Worst frames (cause = what happened that frame)
+   29.91 ms  gpu  5.26  rcpu  2.82  script 21.56  sim  1.61 (1 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.21s PLAYING] 
+   22.16 ms  gpu  4.50  rcpu  2.92  script  3.00  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.92s BRIEFING] 
+   20.36 ms  gpu  4.61  rcpu  3.07  script  3.07  sim  0.00 (0 ticks)  pipelines+4  nodes+0  [briefing overview @0.12s BRIEFING] 
+   20.10 ms  gpu  4.54  rcpu  2.86  script  3.35  sim  0.00 (0 ticks)  pipelines+4  nodes+0  [briefing overview @0.65s BRIEFING] 
+   20.02 ms  gpu  4.71  rcpu  2.99  script  3.24  sim  0.00 (0 ticks)  pipelines+1  nodes+0  [briefing overview @0.25s BRIEFING] 
+   19.94 ms  gpu  4.55  rcpu  2.89  script  2.90  sim  0.00 (0 ticks)  pipelines+2  nodes+0  [briefing overview @0.39s BRIEFING] 
+   19.79 ms  gpu  4.02  rcpu  1.38  script  3.25  sim 12.05 (1 ticks)  pipelines+0  nodes+0  [live TP @3.19s PLAYING] [0:10] C pocketed a coin
+   19.04 ms  gpu  4.54  rcpu  2.82  script  2.83  sim  0.00 (0 ticks)  pipelines+5  nodes+0  [briefing overview @0.52s BRIEFING] 
+   18.94 ms  gpu  4.53  rcpu  2.89  script  3.12  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.80s BRIEFING] 
+   18.84 ms  gpu  4.73  rcpu  2.93  script  2.94  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.27s BRIEFING] 
+   18.57 ms  gpu  4.52  rcpu  2.87  script  2.90  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.78s BRIEFING] 
+   18.34 ms  gpu  4.56  rcpu  2.75  script  2.90  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.54s BRIEFING] 
+   17.71 ms  gpu  4.55  rcpu  2.75  script  3.05  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.67s BRIEFING] 
+   17.67 ms  gpu  4.54  rcpu  3.24  script  3.12  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.06s BRIEFING] 
+   17.60 ms  gpu  4.55  rcpu  2.88  script  3.03  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.41s BRIEFING] 
+   17.34 ms  gpu  4.01  rcpu  2.84  script  3.00  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.61s BRIEFING] 
+   17.23 ms  gpu  5.22  rcpu  2.82  script  5.63  sim  3.78 (2 ticks)  pipelines+0  nodes+0  [live FP (16 bodies) @0.22s PLAYING] 
+   17.23 ms  gpu  4.61  rcpu  3.11  script  3.00  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.14s BRIEFING] 
+   17.14 ms  gpu  3.95  rcpu  2.83  script  2.97  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @2.92s BRIEFING] 
+   16.98 ms  gpu  4.77  rcpu  3.25  script  3.26  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.03s BRIEFING] 
+   16.98 ms  gpu  4.61  rcpu  3.05  script  3.46  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.10s BRIEFING] 
+   16.95 ms  gpu  4.57  rcpu  3.08  script  3.03  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.34s BRIEFING] 
+   16.91 ms  gpu  4.58  rcpu  2.97  script  3.31  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.30s BRIEFING] 
+   16.87 ms  gpu  4.53  rcpu  2.87  script  2.87  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @1.12s BRIEFING] 
+   16.53 ms  gpu  4.57  rcpu  2.98  script  3.35  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.35s BRIEFING] 
+   16.49 ms  gpu  4.76  rcpu  3.22  script  3.29  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.05s BRIEFING] 
+   16.45 ms  gpu  4.56  rcpu  2.77  script  3.21  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.46s BRIEFING] 
+   16.43 ms  gpu  4.72  rcpu  2.90  script  3.07  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.23s BRIEFING] 
+   16.41 ms  gpu  4.57  rcpu  3.04  script  3.13  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.32s BRIEFING] 
+   16.38 ms  gpu  4.60  rcpu  2.89  script  3.24  sim  0.00 (0 ticks)  pipelines+0  nodes+0  [briefing overview @0.15s BRIEFING] 
+  game.sim_tick: 1.416 ms avg over 1627 ticks (60 Hz, on the main thread)
+  pipeline compilations during measured frames: 26
