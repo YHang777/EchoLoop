@@ -112,6 +112,7 @@ var _dash_cache := {}          # echo tag|path size -> the tablet's dashed path 
 var intro: Cinematic          # the story intro while it plays (first launch, or STORY on the title)
 var modes := Modes.new()       # game modes: daily / weekly / crime spree / modifiers (scripts/modes.gd)
 var online: OnlineHelp        # direct IP (LAN / advanced) helpers and the online guide
+var hideout_world: HideoutWorld   # the walkable hideout (scripts/hideout_world.gd), presentation only
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
 var _intro_quit := false
 var fog := Fog.new()           # tablet fog of war: remembered for the attempt (visual only)
@@ -219,6 +220,9 @@ func _ready() -> void:
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
 		add_child(curtain)
+	hideout_world = HideoutWorld.new()   # last child: first to see input while you walk the hideout
+	hideout_world.game = self
+	add_child(hideout_world)
 	if not test_mode:
 		state = State.TITLE
 		_parse_net_args()
@@ -1934,9 +1938,12 @@ func _process(delta: float) -> void:
 		return
 	var playing := state == State.PLAYING
 	var menu_up := pause_open or settings_open or not confirm.is_empty()
-	var want_mouse := Input.MOUSE_MODE_CAPTURED if playing and not menu_up else Input.MOUSE_MODE_VISIBLE
+	var walk_hideout := hideout_world != null and hideout_world.walking()
+	var want_mouse := Input.MOUSE_MODE_CAPTURED if (playing or walk_hideout) and not menu_up else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != want_mouse and DisplayServer.window_is_focused() and not bot_driven:
 		Input.mouse_mode = want_mouse
+	if hideout_world != null and hideout_world.covers():
+		return      # the walkable hideout covers the screen: the heist under it neither updates nor renders
 	_turn_input(delta)
 	# a co-op device that needs more hands: a dull rattle the moment you try it short-handed
 	var need_me: Actor = local_view().actor
@@ -2026,7 +2033,8 @@ func _layout_views() -> void:
 		var want := Vector2i((v.rect.size * scale).round())
 		if v.vp.size != want:
 			v.vp.size = want
-		var mode := SubViewport.UPDATE_ALWAYS if v.active else SubViewport.UPDATE_DISABLED
+		var mode := SubViewport.UPDATE_ALWAYS if v.active and not (hideout_world != null and hideout_world.covers()) \
+			else SubViewport.UPDATE_DISABLED     # the walkable hideout covers the screen: no heist render
 		if v.vp.render_target_update_mode != mode:
 			v.vp.render_target_update_mode = mode
 

@@ -149,6 +149,8 @@ func activate(e: Dictionary) -> void:
 		"contracts":
 			ui._set_tab(ui.T_CONTRACTS)
 		"play":
+			if g.get("hideout_world") != null:
+				g.hideout_world.note_start()
 			var why := md.start(int(e["m"]))
 			if why != "":
 				ui.toast(why, true)

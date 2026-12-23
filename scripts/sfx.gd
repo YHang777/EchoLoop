@@ -793,7 +793,7 @@ func _want_cue(st: int) -> String:
 	if not _music_on or game.intro != null:
 		return ""
 	var prog = game.prog if _full else null
-	if prog != null and prog.hideout != null and prog.hideout.visible:
+	if prog != null and prog.hideout != null and (prog.hideout.visible or (game.get("hideout_world") != null and game.hideout_world.active)):
 		return "lounge"
 	match st:
 		S_TITLE, S_LOBBY:
@@ -1323,7 +1323,7 @@ func _update_beds(delta: float, st: int) -> void:
 	var heist := game.level != null and st in [S_BRIEFING, S_PLAYING, S_REWIND, S_FAILED, S_WON, S_OUT]
 	var want := ""
 	var prog = game.prog if _full else null
-	if prog != null and prog.hideout != null and prog.hideout.visible:
+	if prog != null and prog.hideout != null and (prog.hideout.visible or (game.get("hideout_world") != null and game.hideout_world.active)):
 		want = "amb/amb_hideout"
 	elif heist and game.intro == null:
 		want = "amb/amb_vent" if _in_vent and st == S_PLAYING else "amb/amb_" + (_theme if _theme in THEMES else "bank")
