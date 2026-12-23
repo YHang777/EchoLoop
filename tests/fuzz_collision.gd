@@ -952,15 +952,29 @@ func _edge_tests() -> void:
 	_tick([Actor.encode_axes(0, 0, Actor.yaw_to_q(-PI / 2), true, false, false), N])
 	_ok("a door shutting on a dropped gold bar pushes it out of the doorway, where it can be picked up",
 		not dr["open"] and Level.cell_of(g2["pos"]) == Vector2i(18, 9) and a.held == g2, "%s %s" % [g2["pos"], game.last_event])
-	_load(3, 2, {"vault": 0, "guards": 0, "cameras": 0}, 0)
-	lv = game.level
-	var dd: Dictionary = lv._door_at[Vector2i(41, 27)]
-	dd["open"] = true
-	var cr: Dictionary = lv.crates[0]
-	cr["pos"] = Level.center(Vector2i(41, 27)) + Vector2(-4, 0)
-	for t in 3:
-		_tick([N, N])
-	_ok("...and a crate left in a doorway", not dd["open"] and Level.cell_of(cr["pos"]) == Vector2i(40, 27), str(cr["pos"]))
+	# a heist with a crate and a door in an east-west passage (layouts get retuned: don't pin cells)
+	var dc := Vector2i(-1, -1)
+	# (the training heists dropped their crate: the dealt Pro jobs still carry one)
+	for k in 16:
+		_load(LevelGen.JOB0 + 2, 2, {"vault": 0, "guards": 0, "cameras": 0}, 4100 + k)
+		lv = game.level
+		if lv.crates.is_empty():
+			continue
+		for c in lv._door_at.keys():
+			if lv.tile_at(c + Vector2i(-1, 0)) == Level.FLOOR and lv.tile_at(c + Vector2i(1, 0)) == Level.FLOOR:
+				dc = c
+				break
+		if dc.x >= 0:
+			break
+	_ok("a dealt job has a crate and a door in an east-west passage", dc.x >= 0)
+	if dc.x >= 0:
+		var dd: Dictionary = lv._door_at[dc]
+		dd["open"] = true
+		var cr: Dictionary = lv.crates[0]
+		cr["pos"] = Level.center(dc) + Vector2(-4, 0)
+		for t in 3:
+			_tick([N, N])
+		_ok("...and a crate left in a doorway", not dd["open"] and Level.cell_of(cr["pos"]) == dc + Vector2i(-1, 0), "%s door %s" % [cr["pos"], dc])
 
 
 ## The same seeded fuzz twice must give bit-identical worlds (lockstep / ghost replay).
