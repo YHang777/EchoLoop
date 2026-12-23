@@ -206,6 +206,14 @@ Review sheet: `tests/playtest/guard_lineup.gd` (every type, three states).
   sharp VFX). Gadgets (Phase 2): each gadget gets one signature colour from the token table
   and one shape (smoke = soft spheres, EMP = expanding ring, decoy = bouncing hologram egg).
 - Every VFX must work unshaded / additive so it is identical under Compatibility.
+- **HUD game feel** (`scripts/hud_fx.gd`, render only: it watches state, never writes it):
+  loot = gold four-point twinkles and a `+$` chip that flies to the haul, which squashes;
+  echoes = ghost-tint chips that pop in (rewind, the frozen LOOP N banner); threat = edge
+  pulses (spotted: one hard red beat and a `!`; police: red / blue at 1.25 Hz for 3 s, then
+  a slow red breath), never a full-screen strobe; success = mint / green rings. Sparkles are
+  one polygon each, at most 28, none on Particle density Low. Reduce flashing (`Gfx.calm_fx`)
+  keeps every wash faint; Reduce motion (`Ui.calm_motion`) turns squash, shake, hops and
+  flying chips into fades. Review sheet: `tests/playtest/fx_shots.gd` (`calm`, `lite` args).
 
 ## 10. Camera and post
 
