@@ -18,7 +18,7 @@ func _snap_fx(name: String, settle := 0.0) -> void:
 	var dir := "res://build/fx/%s" % tag
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, name])
-	print("shot fx %s/%s" % [tag, name])
+	print("shot fx %s/%s  draws %d" % [tag, name, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 
 
 ## Set an effect's start a little in the past, then grab the very next frame.
