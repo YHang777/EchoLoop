@@ -149,6 +149,42 @@ static func unscale(ci: CanvasItem, did: bool, base := Vector2.ZERO) -> void:
 		ci.draw_set_transform(base)
 
 
+## Draw rotated by `rot` (radians) and scaled by `s` about `c` (pair with unscale). False at rest.
+static func tilt_at(ci: CanvasItem, c: Vector2, rot: float, s := 1.0, base := Vector2.ZERO) -> bool:
+	if absf(rot) < 0.0005 and absf(s - 1.0) < 0.0005:
+		return false
+	ci.draw_set_transform(base + c - (c * s).rotated(rot), rot, Vector2(s, s))
+	return true
+
+
+## A room code printed like a ticket stub: a warm stub on the left (perforated, notched, an
+## echo mark and "ADMIT CREW"), the code on the body. `since` = seconds since the code came up
+## (it slides out of its slot). The lite UI gets the plain dark box (no extra draws).
+static func ticket(ci: CanvasItem, r: Rect2, code: String, fs: int, a := 1.0, since := 10.0, notch_col := INK_1) -> void:
+	var k := 1.0 if calm_motion else ease_out_back(clampf(since / 0.4, 0.0, 1.0), 1.6)
+	r.position.y += (1.0 - k) * -10.0
+	var ka := clampf(since / 0.15, 0.0, 1.0) * a
+	if lite:
+		rrect(ci, r, Color(0, 0, 0, 0.42 * ka), R_MD, Color(Gfx.GOLD, 0.35 * ka), 1)
+		Ui.display_c(ci, r.get_center(), code, fs, Color(Gfx.GOLD, ka))
+		return
+	var stub := minf(r.size.x * 0.24, 120.0)
+	var px := r.position.x + stub
+	rrect(ci, r, Color(0.085, 0.072, 0.05, 0.96 * ka), R_MD, Color(Gfx.GOLD, 0.45 * ka), 1)
+	rrect(ci, Rect2(r.position, Vector2(stub, r.size.y)), Color(Gfx.GOLD, 0.1 * ka), R_MD)
+	var d := r.position.y + 10.0
+	while d < r.end.y - 10.0:      # the perforation
+		ci.draw_rect(Rect2(px - 0.75, d, 1.5, 4.0), Color(Gfx.GOLD, 0.4 * ka))
+		d += 8.0
+	ci.draw_circle(Vector2(px, r.position.y), 8.0, Color(notch_col, ka))     # notches bitten out of both edges
+	ci.draw_circle(Vector2(px, r.end.y), 8.0, Color(notch_col, ka))
+	var sc := Vector2(r.position.x + stub / 2.0, r.get_center().y)
+	echo_glyph(ci, sc + Vector2(0, -9), 18, Color(Gfx.GOLD, 0.85 * ka))
+	Gfx.text_c(ci, Gfx.caps(), sc + Vector2(0, 16), "ADMIT CREW", 9, Color(Gfx.GOLD, 0.75 * ka))
+	Ui.display_c(ci, Vector2((px + r.end.x) / 2.0, r.get_center().y), code, fs, Color(Gfx.GOLD.lerp(Color(1, 0.95, 0.82),
+		clampf(1.0 - (since - 0.2) / 0.5, 0.0, 1.0) if since > 0.2 else 0.0), ka))
+
+
 ## A soft four-point twinkle (the loot language, ART_BIBLE §9): one polygon.
 static func sparkle(ci: CanvasItem, c: Vector2, r: float, col: Color, rot := 0.0) -> void:
 	if r < 0.3 or col.a <= 0.01:
@@ -741,7 +777,7 @@ static func hint_baseline(cy: float, size := 12) -> float:
 ## Tabs with a sliding amber underline (glides between tabs) and the shoulder-button
 ## keycaps at both ends. Returns each tab's hit rect. `key` names the underline's motion.
 static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, key: String, locked: Array = [],
-		full_w := 0.0, bleed := Rect2(), lockable: Array = []) -> Array:
+		full_w := 0.0, bleed := Rect2(), lockable: Array = [], icons := false) -> Array:
 	var hits: Array = []
 	var f := Gfx.heading()
 	var fs := 15
@@ -752,19 +788,24 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 		var on := i == sel
 		var label: String = labels[i]
 		var w := Gfx.text_w(f, label, fs)
-		var r := Rect2(x - 12, y - 22, w + 24, 34)
+		var ic := icon_for(label) if icons and not lite else ""     # (the lite UI: labels only, no extra draws)
+		var iw := 20.0 if ic != "" else 0.0
+		var r := Rect2(x - 12, y - 22, w + iw + 24, 34)
 		hits.append(r)
 		var lk: bool = i in locked
 		var hk := glide([key, "hover", i], 1.0 if on else 0.0, 20.0)
 		if hk > 0.01:
 			rrect(ci, Rect2(r.position + Vector2(0, 2), r.size - Vector2(0, 4)), Color(1, 1, 1, 0.045 * hk), R_SM + 2)
-		ci.draw_string(f, Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-			Color(Gfx.TEXT, 1.0).lerp(Color(Gfx.TEXT_DIM, 0.5 if lk else 0.9), 1.0 - hk))
+		var tc := Color(Gfx.TEXT, 1.0).lerp(Color(Gfx.TEXT_DIM, 0.5 if lk else 0.9), 1.0 - hk)
+		if ic != "":
+			glyph(ci, ic, Vector2(x + 7, y - 4), 14.0, Color(tc.lerp(ACCENT, 0.6 * hk), tc.a * (0.85 + 0.15 * hk)))
+			x += iw
+		ci.draw_string(f, Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 		if lk:
 			lock(ci, Vector2(x + w + 10, y - 5), 7, Color(Gfx.TEXT_DIM, 0.8))
 		if on:
-			sx = x - 6
-			sw = w + 12
+			sx = x - 6 - iw
+			sw = w + 12 + iw
 		x += w + 32.0 + (16.0 if i in lockable else 0.0)     # lockable tabs keep the lock's room: no jump on unlock
 	keycap_c(ci, x - 20 + S3, y - 5, GameSettings.inst().menu_glyph("TAB_NEXT"), 11, 0.8)     # S3 clear of the last pill
 	# the underline glides to the selected tab
@@ -916,8 +957,134 @@ static func glyph(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) 
 		"gold":      # a bar
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.9, u * 0.5), c + Vector2(-u * 0.5, -u * 0.35),
 				c + Vector2(u * 0.5, -u * 0.35), c + Vector2(u * 0.9, u * 0.5)]), col)
+		# ---- interface icons (menus, settings, pause): the same line weight as the mechanics above
+		"display", "graphics":     # a monitor on a stand
+			rrect(ci, Rect2(c + Vector2(-u * 0.9, -u * 0.75), Vector2(u * 1.8, u * 1.15)), Color(0, 0, 0, 0), 2, col, w)
+			ci.draw_line(c + Vector2(0, u * 0.4), c + Vector2(0, u * 0.75), col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.45, u * 0.8), c + Vector2(u * 0.45, u * 0.8), col, w, true)
+		"quality":   # a four-point sparkle
+			sparkle(ci, c, u * 1.15, col)
+			sparkle(ci, c + Vector2(u * 0.75, -u * 0.7), u * 0.4, col)
+		"volume", "audio", "device":   # a speaker and its waves
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.9, -u * 0.3), c + Vector2(-u * 0.5, -u * 0.3),
+				c + Vector2(-u * 0.05, -u * 0.75), c + Vector2(-u * 0.05, u * 0.75), c + Vector2(-u * 0.5, u * 0.3),
+				c + Vector2(-u * 0.9, u * 0.3)]), col)
+			ci.draw_arc(c + Vector2(-u * 0.05, 0), u * 0.5, -0.8, 0.8, 8, col, w, true)
+			if id != "device":
+				ci.draw_arc(c + Vector2(-u * 0.05, 0), u * 0.9, -0.8, 0.8, 10, col, w, true)
+		"music":     # a quaver
+			ci.draw_circle(c + Vector2(-u * 0.35, u * 0.55), u * 0.32, col)
+			ci.draw_line(c + Vector2(-u * 0.06, u * 0.55), c + Vector2(-u * 0.06, -u * 0.85), col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.06, -u * 0.85), c + Vector2(u * 0.6, -u * 0.45), col, w, true)
+		"controls", "gamepad":     # a pad: body, a cross, two buttons
+			rrect(ci, Rect2(c + Vector2(-u, -u * 0.55), Vector2(u * 2.0, u * 1.1)), Color(0, 0, 0, 0), u * 0.5, col, w)
+			ci.draw_line(c + Vector2(-u * 0.62, 0), c + Vector2(-u * 0.22, 0), col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.42, -u * 0.2), c + Vector2(-u * 0.42, u * 0.2), col, w, true)
+			ci.draw_circle(c + Vector2(u * 0.35, u * 0.1), u * 0.12, col)
+			ci.draw_circle(c + Vector2(u * 0.6, -u * 0.12), u * 0.12, col)
+		"mouse":
+			rrect(ci, Rect2(c + Vector2(-u * 0.5, -u * 0.85), Vector2(u * 1.0, u * 1.7)), Color(0, 0, 0, 0), u * 0.5, col, w)
+			ci.draw_line(c + Vector2(0, -u * 0.6), c + Vector2(0, -u * 0.25), col, w, true)
+		"keys", "keyboard":        # a keycap
+			rrect(ci, Rect2(c + Vector2(-u * 0.8, -u * 0.7), Vector2(u * 1.6, u * 1.4)), Color(0, 0, 0, 0), 3, col, w)
+			ci.draw_line(c + Vector2(-u * 0.4, u * 0.3), c + Vector2(u * 0.4, u * 0.3), col, w, true)
+		"toggle":    # a switch, on
+			rrect(ci, Rect2(c + Vector2(-u * 0.95, -u * 0.5), Vector2(u * 1.9, u * 1.0)), Color(0, 0, 0, 0), u * 0.5, col, w)
+			ci.draw_circle(c + Vector2(u * 0.45, 0), u * 0.3, col)
+		"interface", "gameplay":   # three sliders
+			for i in 3:
+				var yy := (i - 1) * u * 0.6
+				ci.draw_line(c + Vector2(-u * 0.9, yy), c + Vector2(u * 0.9, yy), col, w * 0.8, true)
+				ci.draw_circle(c + Vector2([-0.35, 0.45, -0.05][i] * u, yy), u * 0.2, col)
+		"accessibility", "intel":  # an eye
+			var eye := PackedVector2Array()
+			for i in 13:
+				var t := PI * i / 12.0
+				eye.append(c + Vector2(-cos(t) * u * 0.95, -sin(t) * u * 0.55))
+			for i in range(11, 0, -1):
+				var t := PI * i / 12.0
+				eye.append(c + Vector2(-cos(t) * u * 0.95, sin(t) * u * 0.55))
+			eye.append(eye[0])
+			ci.draw_polyline(eye, col, w, true)
+			ci.draw_circle(c, u * 0.26, col)
+		"captions":  # a speech bubble with lines
+			rrect(ci, Rect2(c - Vector2(u * 0.9, u * 0.7), Vector2(u * 1.8, u * 1.15)), Color(0, 0, 0, 0), 3, col, w)
+			ci.draw_line(c + Vector2(-u * 0.5, -u * 0.25), c + Vector2(u * 0.5, -u * 0.25), col, w * 0.8, true)
+			ci.draw_line(c + Vector2(-u * 0.5, u * 0.1), c + Vector2(u * 0.2, u * 0.1), col, w * 0.8, true)
+		"online":    # a globe
+			ci.draw_arc(c, u * 0.85, 0, TAU, 20, col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.85, 0), c + Vector2(u * 0.85, 0), col, w * 0.8, true)
+			draw_ellipse_arc(ci, c, Vector2(u * 0.38, u * 0.85), col, w * 0.8)
+		"play", "resume":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.5, -u * 0.75), c + Vector2(u * 0.8, 0), c + Vector2(-u * 0.5, u * 0.75)]), col)
+		"settings", "gear":        # a cog: a ring and six teeth
+			ci.draw_arc(c, u * 0.5, 0, TAU, 16, col, w * 1.3, true)
+			for i in 6:
+				var d := Vector2.from_angle(i * TAU / 6.0)
+				ci.draw_line(c + d * u * 0.6, c + d * u * 0.95, col, w * 1.8, false)
+		"hideout", "house":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-u * 0.95, -u * 0.05), c + Vector2(0, -u * 0.85), c + Vector2(u * 0.95, -u * 0.05)]), col, w, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-u * 0.65, -u * 0.25), c + Vector2(-u * 0.65, u * 0.8), c + Vector2(u * 0.65, u * 0.8),
+				c + Vector2(u * 0.65, -u * 0.25)]), col, w, true)
+			ci.draw_rect(Rect2(c + Vector2(-u * 0.18, u * 0.25), Vector2(u * 0.36, u * 0.55)), col)
+		"restart", "loop":         # an arrow round a circle
+			ci.draw_arc(c, u * 0.7, -PI * 0.35, PI * 1.45, 18, col, w * 1.2, true)
+			arrow_head(ci, c + Vector2.from_angle(-PI * 0.35) * u * 0.7, -PI * 0.35 + PI / 2.0, u * 0.42, col)
+		"title", "leave", "door":  # a door, ajar
+			ci.draw_polyline(PackedVector2Array([c + Vector2(u * 0.2, -u * 0.9), c + Vector2(-u * 0.7, -u * 0.9), c + Vector2(-u * 0.7, u * 0.9),
+				c + Vector2(u * 0.2, u * 0.9)]), col, w, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.25, -u * 0.75), c + Vector2(u * 0.75, -u * 0.95),
+				c + Vector2(u * 0.75, u * 0.95), c + Vector2(-u * 0.25, u * 0.75)]), col)
+		"contracts", "folder":
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-u * 0.95, u * 0.75), c + Vector2(-u * 0.95, -u * 0.75), c + Vector2(-u * 0.3, -u * 0.75),
+				c + Vector2(-u * 0.1, -u * 0.5), c + Vector2(u * 0.95, -u * 0.5), c + Vector2(u * 0.95, u * 0.75), c + Vector2(-u * 0.95, u * 0.75)]), col, w, true)
+		"armory", "bag":           # a duffel with its handle
+			rrect(ci, Rect2(c + Vector2(-u * 0.95, -u * 0.3), Vector2(u * 1.9, u * 1.05)), Color(0, 0, 0, 0), u * 0.4, col, w)
+			ci.draw_arc(c + Vector2(0, -u * 0.3), u * 0.45, PI, TAU, 10, col, w, true)
+		"workshop", "wrench":
+			ci.draw_line(c + Vector2(-u * 0.7, u * 0.7), c + Vector2(u * 0.25, -u * 0.25), col, w * 1.6, true)
+			ci.draw_arc(c + Vector2(u * 0.45, -u * 0.45), u * 0.38, PI * 0.95, PI * 2.55, 12, col, w * 1.4, true)
+		"echo_lab", "echo":       # a body and its echo
+			ci.draw_arc(c + Vector2(u * 0.25, 0), u * 0.6, 0, TAU, 16, Color(col, col.a * 0.55), w, true)
+			ci.draw_circle(c + Vector2(-u * 0.2, 0), u * 0.55, col)
+		"crew":      # two heads
+			ci.draw_circle(c + Vector2(-u * 0.4, -u * 0.35), u * 0.28, col)
+			ci.draw_circle(c + Vector2(u * 0.4, -u * 0.35), u * 0.28, col)
+			ci.draw_arc(c + Vector2(-u * 0.4, u * 0.7), u * 0.5, PI * 1.05, PI * 1.95, 10, col, w * 1.5, true)
+			ci.draw_arc(c + Vector2(u * 0.4, u * 0.7), u * 0.5, PI * 1.05, PI * 1.95, 10, col, w * 1.5, true)
+		"wardrobe", "hanger":
+			ci.draw_arc(c + Vector2(0, -u * 0.6), u * 0.22, PI, TAU * 1.1, 8, col, w, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(0, -u * 0.35), c + Vector2(u * 0.95, u * 0.55), c + Vector2(-u * 0.95, u * 0.55),
+				c + Vector2(0, -u * 0.35)]), col, w, true)
+		"fence", "coins":          # a stack of coins
+			for i in 3:
+				rrect(ci, Rect2(c + Vector2(-u * 0.75, u * 0.45 - i * u * 0.45), Vector2(u * 1.5, u * 0.36)), col, u * 0.18)
+		"jobs", "board":           # a clipboard
+			rrect(ci, Rect2(c + Vector2(-u * 0.75, -u * 0.75), Vector2(u * 1.5, u * 1.7)), Color(0, 0, 0, 0), 2, col, w)
+			ci.draw_rect(Rect2(c + Vector2(-u * 0.35, -u * 0.95), Vector2(u * 0.7, u * 0.35)), col)
+			ci.draw_line(c + Vector2(-u * 0.4, -u * 0.05), c + Vector2(u * 0.4, -u * 0.05), col, w * 0.8, true)
+			ci.draw_line(c + Vector2(-u * 0.4, u * 0.4), c + Vector2(u * 0.2, u * 0.4), col, w * 0.8, true)
 		_:
 			ci.draw_circle(c, u * 0.35, col)
+
+
+## An ellipse outline (the globe's meridian).
+static func draw_ellipse_arc(ci: CanvasItem, c: Vector2, r: Vector2, col: Color, w: float) -> void:
+	var pts := PackedVector2Array()
+	for i in 17:
+		var t := TAU * i / 16.0
+		pts.append(c + Vector2(cos(t) * r.x, sin(t) * r.y))
+	ci.draw_polyline(pts, col, w, true)
+
+
+## The icon id for a settings section, a settings tab or a hideout tab ("" = none).
+static func icon_for(label: String) -> String:
+	return {"DISPLAY": "display", "QUALITY": "quality", "CAMERA": "camera", "VOLUME": "volume", "MUSIC": "music",
+		"DEVICE": "device", "HOLD OR TOGGLE": "toggle", "MOUSE": "mouse", "GAMEPAD": "gamepad", "KEY BINDINGS": "keys",
+		"INTERFACE": "interface", "ACCESSIBILITY": "accessibility", "CAPTIONS": "captions", "ONLINE": "online",
+		"GRAPHICS": "graphics", "AUDIO": "audio", "CONTROLS": "controls", "GAMEPLAY": "gameplay",
+		"Contracts": "contracts", "Intel": "intel", "Armory": "armory", "Workshop": "workshop", "Echo Lab": "echo_lab",
+		"Crew": "crew", "Wardrobe": "wardrobe", "Fence": "fence", "Jobs": "jobs"}.get(label, "")
 
 
 # ================================================================ heist thumbnails
