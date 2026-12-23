@@ -160,9 +160,9 @@ built only from `+ - * /`, `sqrt` and `floor`, which IEEE 754 rounds exactly on 
 - `atan2`: octant reduction, `atan(t) = pi/4 + atan((t-1)/(t+1))` above tan(pi/8), one
   half-angle step (|u| <= tan(pi/16)) and a 10-term series. Max error 4.4e-16.
 - `angle(v)`, `rotated(v, a)`, `angle_difference(a, b)` (floor-based wrap), `atan(x)`.
-- Speed: ~0.45 µs (`sin`), ~0.7 µs (`from_angle`), ~0.6 µs (`atan2`) a call in GDScript vs ~0.07 µs
-  for libm, but the sim makes few calls per tick: `tests/xplay_hash.gd` (27 scenarios) takes the
-  same 42 s as before and `sim_hash_test` the same time within noise.
+- Speed: ~0.45 µs (`sin`), ~0.65 µs (`from_angle`), ~0.6 µs (`atan2`) a call in GDScript vs
+  ~0.07 µs for libm, but the sim makes few calls per tick: `tests/xplay_hash.gd` (27 scenarios)
+  takes the same ~42 s as before and `sim_hash_test` the same time within noise.
 - Careful inside `dmath.gd`: an unqualified `atan2()` / `sin()` call there is the engine's, not
   DMath's (GDScript resolves built-ins first), so internal calls are written `DMath.atan2(...)`;
   the test checks it.
@@ -202,7 +202,8 @@ node tools/web/xplay_net_test.mjs desk-web  crew=2 http://127.0.0.1:8075/  # des
 node tools/web/xplay_net_test.mjs web-desk  crew=2 http://127.0.0.1:8075/  # browser hosts, desktop joins
 ```
 
-All three pass: every player ends with its own offline result, identical end hashes, no desync.
+All pass (also `web-desk crew=3`: a browser host + 2 desktops, and `desk-web crew=4`: a desktop
+host + 3 browsers): every player ends with its own offline result, identical end hashes, no desync.
 
 Caveats: an Apple Silicon (arm64) build compiled with FMA contraction could still fuse
 multiply-adds inside engine C++ (`Vector2.lerp`, `move_toward`); re-run the hash check on
