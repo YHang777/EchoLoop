@@ -392,6 +392,20 @@ static func torus(inner: float, outer: float) -> TorusMesh:
 	return _meshes[key]
 
 
+## The mitten as ONE mesh (one surface, one draw): a round palm and a stubby thumb that
+## stands up on the inner side, so a thumbs-up reads (`side` -1 left, 1 right). Cached.
+static func mitt_mesh(side: float) -> Mesh:
+	var key := ["mitt2", side]
+	if not _meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.append_from(csphere(0.095), 0, Transform3D(Basis.from_scale(Vector3(0.9, 1.05, 0.88)), Vector3.ZERO))
+		var tb := Basis.from_euler(Vector3(-0.25, 0.0, 0.42 * side)) * Basis.from_scale(Vector3(0.82, 1.65, 0.82))
+		st.append_from(csphere(0.046), 0, Transform3D(tb, Vector3(-0.058 * side, 0.072, -0.045)))
+		_meshes[key] = st.commit()
+	return _meshes[key]
+
+
 static func _mi(mesh: Mesh, mat: Material, parent: Node3D, pos: Vector3, scl := Vector3.ONE, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -592,8 +606,7 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 	var hands: Array = []
 	for sx in [-1.0, 1.0]:
 		var h := _joint(pivot, Vector3(0.45 * sx, 0.47, 0))
-		_mi(csphere(0.095), mitt_mat, h, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
-		_mi(csphere(0.042), mitt_mat, h, Vector3(-0.05 * sx, 0.035, -0.06), Vector3(1, 1.2, 1))
+		_mi(mitt_mesh(sx), mitt_mat, h, Vector3.ZERO)          # palm + thumb: one draw
 		if cuff_mat:
 			_mi(cyl(0.062, 0.05, 0.07), cuff_mat, h, Vector3(0, -0.085, 0.0))
 		elif jet_cuff:
@@ -998,8 +1011,7 @@ static func fp_mitt(col: Color, side: float) -> Node3D:
 	if toy:
 		# graphite heist glove, a crew-colour cuff (same as the figure's): reads on any floor
 		mitt = on_top(satin(Art.GRAPHITE.lightened(0.08), 0.42, Color.WHITE, 0.0, 0.0, 0.06, 0.45, 0.6))
-	_mi(csphere(0.095), mitt, sq, Vector3.ZERO, Vector3(0.9, 1.05, 0.88))
-	_mi(csphere(0.042), mitt, sq, Vector3(-0.05 * side, 0.035, -0.06), Vector3(1, 1.2, 1))
+	_mi(mitt_mesh(side), mitt, sq, Vector3.ZERO)
 	if toy:
 		_mi(torus(0.052, 0.088), on_top(satin(col, 0.45, Color.WHITE, 0.0, 0.0, 0.1, 0.3, 0.5)), sq,
 			Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))
@@ -1034,7 +1046,8 @@ static func fp_belly(col: Color) -> Node3D:
 ## animate_thief starts the ones it can see from its own inputs (walk start / stop, spotted,
 ## loot grabbed); Heist3D starts the rest from sim state it only reads (jump, land, shove,
 ## toss, bump, echo pop-in). Absent = long ago. Never written back to the sim.
-const RX := ["spot", "loot", "pop", "start", "stop", "jump", "land", "shove", "toss", "bump", "huh", "startle", "em"]
+const RX := ["spot", "loot", "pop", "start", "stop", "jump", "land", "shove", "toss", "bump", "huh", "startle", "em",
+	"yawn", "scratch"]
 ## Emotes (docs/ART_BIBLE.md section 7): kind -> seconds. "busted" is held instead (set_slump).
 const EMOTES := {"wave": 1.3, "thumbs": 1.0, "shh": 1.3, "victory": 1.1}
 
@@ -1050,6 +1063,12 @@ static func emote(c: Dictionary, kind: String) -> void:
 ## True while an emote is playing.
 static func emoting(c: Dictionary) -> bool:
 	return c.has("em") and _rx(c, "em") < float(EMOTES.get(c["em"], 0.0))
+
+
+## Sitting (the hideout sofa): held while `on`; the body sits `lift` m up, feet dangling.
+static func set_sit(c: Dictionary, on: bool, lift := 0.4) -> void:
+	c["sit"] = on
+	c["sit_lift"] = lift
 
 
 ## The slumped "busted" pose, held while `on` (the fail card); eases in and out.
@@ -1236,9 +1255,12 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 			2:
 				sy += 0.12 * fenv
 			3:
-				var hp := absf(sin(fx / 1.6 * TAU))
-				rhop += 0.1 * hp * fenv
-				sy += -0.08 * pow(1.0 - hp, 6.0) * fenv
+				if c.get("sit", false):
+					pass                     # seated: a foot swing instead (feet, below)
+				else:
+					var hp := absf(sin(fx / 1.6 * TAU))
+					rhop += 0.1 * hp * fenv
+					sy += -0.08 * pow(1.0 - hp, 6.0) * fenv
 	# --- emotes (wave, thumbs-up, shh, victory hop) and the held "busted" slump
 	var em: String = c.get("em", "")
 	var ex := _rx(c, "em")
@@ -1248,7 +1270,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		eenv = smoothstep(0.0, 0.15, ex) * (1.0 - smoothstep(edur - 0.25, edur, ex))
 		match em:
 			"wave":
-				rot.z += -0.08 * eenv
+				rot.z += -0.08 * eenv + 0.05 * sin(ex * 7.0) * eenv     # sway with the wave
 				sy += 0.04 * eenv
 			"thumbs":
 				sy += -0.08 * _bump(ex, 0.12) + 0.08 * _kick(ex - 0.1, 0.7, 2.0)
@@ -1268,7 +1290,13 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		sy += (-0.13 + 0.02 * sin(t * 1.3 + seed)) * slump_k        # a slow sigh
 		rot.x += -0.3 * slump_k
 		rot.z += (0.1 + 0.05 * sin(t * 0.9 + seed)) * slump_k       # a sulky tilt
-	pivot.position.y = hop + rhop
+	var sit_k: float = move_toward(float(c.get("sit_k", 0.0)), 1.0 if c.get("sit", false) else 0.0, maxf(delta, 0.0) * 3.0)
+	c["sit_k"] = sit_k
+	var sit_y := float(c.get("sit_lift", 0.4)) / THIEF_SCALE * smoothstep(0.0, 1.0, sit_k)
+	if sit_k > 0.0:
+		rot.x += 0.14 * sit_k                     # leaning back into the cushions
+		sy += -0.05 * sit_k
+	pivot.position.y = hop + rhop + sit_y
 	pivot.scale = Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy))
 	pivot.rotation = rot
 	# echo spawn: a soft pop-in with a little overshoot
@@ -1289,6 +1317,10 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		f.rotation.x = maxf(0.0, sw) * 0.35 * amp
 		if fid == 1 and i == 0:
 			f.rotation.x += absf(sin(fx * 9.0)) * 0.3 * fenv      # a toe tap while wobbling
+		if sit_k > 0.0:       # seated: feet out in front, dangling (a little swing now and then)
+			var swing := sin(t * 5.0 + i * PI) * 0.06 * (fenv if fid == 3 else 0.15)
+			f.position = f.position.lerp(Vector3(f.position.x, sit_y + 0.02, -0.36 + swing), sit_k)
+			f.rotation.x = lerpf(f.rotation.x, -0.5, sit_k)
 	var hands: Array = c["hands"]
 	var cheer := _bump(_rx(c, "loot"), 0.7) + _bump(_rx(c, "spot"), 0.5) * 0.6
 	var shove_k := _bump(_rx(c, "shove") - 0.05, 0.26)
@@ -1310,10 +1342,10 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 			match em:
 				"wave":
 					if i == 1:
-						p = p.lerp(Vector3(0.52 + 0.07 * sin(ex * 16.0), 1.02, -0.12), eenv)
+						p = p.lerp(Vector3(0.56 + 0.11 * sin(ex * 14.0), 1.12, -0.12), eenv)
 				"thumbs":
 					if i == 1:
-						p = p.lerp(Vector3(0.42, 0.58 + 0.05 * _kick(ex - 0.1, 0.7, 2.0), -0.36), eenv)
+						p = p.lerp(Vector3(0.5, 0.62 + 0.05 * _kick(ex - 0.1, 0.7, 2.0), -0.3), eenv)
 				"shh":
 					if i == 1:
 						p = p.lerp(Vector3(0.06, 0.66, -0.47), eenv)
@@ -1321,16 +1353,19 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 					p = p.lerp(Vector3(0.42 * sx, 1.08, -0.05), eenv)
 		if slump_k > 0.0:
 			p = p.lerp(Vector3(0.4 * sx, 0.3, -0.08), slump_k)       # arms hang
+		if sit_k > 0.0 and eenv <= 0.0 and fid != 2:
+			p = p.lerp(Vector3(0.42 * sx, 0.4, -0.12), sit_k * 0.7)  # mitts resting on the seat
 		if i == 1 and toss_x < 0.35:                               # wind up back, then fling forward
 			p = p.lerp(Vector3(0.38, 0.85, 0.25), _bump(toss_x, 0.1))
 			p = p.lerp(Vector3(0.3, 0.7, -0.5), _bump(toss_x - 0.08, 0.25))
 		hands[i].position = p
 		hands[i].rotation = Vector3(0.0, 0.0, -0.4 * sx * maxf(ak, cheer))
+		hands[i].scale = Vector3.ONE * (1.0 + 0.3 * eenv if i == 1 and (em == "wave" or em == "thumbs") else 1.0)
 		if i == 1 and eenv > 0.0:
 			if em == "wave":
 				hands[i].rotation.z += (0.5 * sin(ex * 16.0) - 0.3) * eenv
 			elif em == "thumbs":
-				hands[i].rotation = hands[i].rotation.lerp(Vector3(0.0, 0.0, -PI / 2.0), eenv)
+				hands[i].rotation = hands[i].rotation.lerp(Vector3(-0.1, 0.25, -0.45), eenv)   # thumb straight up
 	# eyes: blink, squint when focused, squash then pop wide when startled, happy arcs on
 	# loot, dizzy when cuffed; the pupils lead into a turn
 	var bt := fposmod(t + seed * 1.37, 3.4)
@@ -1444,7 +1479,18 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 	var was: int = n.get("rx_lvl", lvl)
 	if lvl > was:
 		trigger(n, "startle" if lvl == 2 else "huh")
+	elif was == 1 and lvl == 0 and not out:
+		trigger(n, "scratch")             # "huh?" timed out: a puzzled head-scratch
 	n["rx_lvl"] = lvl
+	# a calm patrol yawns and stretches now and then (rarely: every 25-50 s, per guard)
+	var calm_t: float = n.get("calm_t", 0.0)
+	calm_t = calm_t + delta if lvl == 0 and not out else 0.0
+	var gseed: float = n.get("seed", 0.0)
+	if calm_t > 25.0 + fposmod(gseed * 37.0 + float(n.get("yawns", 0)) * 11.0, 25.0):
+		trigger(n, "yawn")
+		n["yawns"] = int(n.get("yawns", 0)) + 1
+		calm_t = 0.0
+	n["calm_t"] = calm_t
 	# on the model node (no type animates it): set absolutely from its rest scale each frame
 	var model: Node3D = n["model"]
 	if not n.has("rx_scale"):
@@ -1460,6 +1506,43 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 	var st := 1.0 + 0.14 * _bump(x, 0.16) - 0.13 * _bump(x - 0.27, 0.13) + 0.04 * _kick(x - 0.38, 0.4, 2.0)
 	var lean: float = lerpf(float(n.get("rx_lean", 0.0)), -0.09 if lvl == 2 else 0.0, minf(1.0, delta * 6.0))
 	n["rx_lean"] = lean
+	# emotes on the free (left) hand, the head and the body; the right hand holds the
+	# flashlight and is never moved. Render only: what a guard sees comes from the sim.
+	var hand_t := Vector3.ZERO
+	var hand_k := 0.0
+	var ax := x - 0.22                                # "aha!": point at who it spotted
+	if ax > 0.0 and ax < 1.3:
+		hand_k = smoothstep(0.0, 0.15, ax) * (1.0 - smoothstep(1.0, 1.3, ax))
+		hand_t = Vector3(-0.3, 1.25 + 0.03 * _kick(ax, 0.5, 2.0), -0.8)
+	x = _rx(n, "scratch")                             # puzzled head-scratch
+	if x < 1.6:
+		var k := smoothstep(0.0, 0.25, x) * (1.0 - smoothstep(1.3, 1.6, x))
+		if k > hand_k:
+			hand_k = k
+			hand_t = Vector3(-0.26 + 0.05 * sin(x * 22.0), 1.86, -0.02)
+		if head != null:
+			head.rotation.z += 0.18 * k
+			head.rotation.x += 0.08 * k
+	x = _rx(n, "yawn")                                # yawn: mitt to the mouth, head back, a stretch
+	if x < 2.2:
+		var k := smoothstep(0.0, 0.3, x) * (1.0 - smoothstep(1.7, 2.2, x))
+		if k > hand_k:
+			hand_k = k
+			hand_t = Vector3(-0.16, 1.38, -0.42)
+		if head != null:
+			head.rotation.x += -0.3 * k
+		st *= 1.0 + 0.07 * _bump(x - 0.2, 1.4)
+		lean += 0.05 * k
+		if k > 0.5 and n.has("lids") and not n.has("lid_y"):       # the Night Watchman's visor: eyes shut
+			for l in n["lids"]:
+				(l as Node3D).position.y = 0.035
+	var lh: Node3D = n.get("lhand")
+	if lh != null:
+		var last: Vector3 = n.get("lh_off", Vector3.ZERO)
+		var base := lh.position - last
+		var off := (hand_t - base) * hand_k
+		lh.position = base + off
+		n["lh_off"] = off
 	model.position.y = y
 	model.rotation.x = lean
 	model.scale = (n["rx_scale"] as Vector3) * Vector3(1.0 / sqrt(st), st, 1.0 / sqrt(st))
