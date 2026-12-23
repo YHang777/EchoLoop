@@ -1,0 +1,11 @@
+# Godot writes its text files with LF line endings on every platform. Telling git the same
+# keeps a Windows checkout (core.autocrlf) from showing every reimported .import file as
+# modified when nothing in it changed.
+*.import   text eol=lf
+*.godot    text eol=lf
+*.uid      text eol=lf
+*.gd       text eol=lf
+*.gdshader text eol=lf
+*.tscn     text eol=lf
+*.tres     text eol=lf
+*.cfg      text eol=lf

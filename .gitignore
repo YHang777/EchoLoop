@@ -18,3 +18,7 @@ eos_credentials.cfg
 
 # Epic's EOS SDK and plugin binaries: kept locally, not in the public repo (see docs/EOS_PLAN.md)
 addons/epic-online-services-godot/bin/
+
+# local tool output
+tests/playtest/bench_run.txt
+tools/signal/.wrangler/
