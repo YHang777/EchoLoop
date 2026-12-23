@@ -23,15 +23,21 @@ static func draw_top(ci: CanvasItem, g, t: float) -> void:
 	var m: int = g.modes.mode()
 	var info: Dictionary = Modes.MODE_INFO[m]
 	var x := 22.0
-	var y := 80.0
+	var y := 78.0
 	var label := String(info["name"])
 	if m == Modes.SPREE:
 		label += "  ·  JOB %d / %d" % [Modes.stage_of(g.modes.code) + 1, Modes.SPREE_LEN]
 	var r := Ui.badge(ci, Vector2(x + Ui.eyebrow_w(label) / 2.0 + 8, y), label, info["col"])
 	x = r.end.x + 10
+	# each modifier's name for the first 6 s of a loop (icon + name), then just the icon
+	var named: bool = g.state_name() == "PLAYING" and g.tick < 360
 	for mm in Modes.mod_list(_bits(g) & Modes.MOD_MASK):
 		BoardUi.draw_mod_icon(ci, Vector2(x + 9, y), mm, 9.0)
 		x += 22
+		if named:
+			var nm := String(mm["name"])
+			Gfx.pill(ci, Vector2(x + Gfx.text_w(Gfx.bold(), nm, 12) / 2.0 + 6, y), nm, 12, Color(Ui.INK_1, 0.75), Gfx.TEXT, 6)
+			x += Gfx.text_w(Gfx.bold(), nm, 12) + 22
 	# speedrun: the run clock against the target
 	if _bits(g) & Modes.M_SPEED and g.state_name() in ["PLAYING", "BRIEFING", "FAILED", "WON"]:
 		var used := Modes.run_ticks(g)
@@ -39,7 +45,9 @@ static func draw_top(ci: CanvasItem, g, t: float) -> void:
 		var over := used > target
 		var s := "RUN %s / %s" % [g.fmt_time(used), g.fmt_time(target)]
 		x += 8
-		Ui.badge(ci, Vector2(x + Ui.eyebrow_w(s) / 2.0 + 8, y), s, Gfx.DANGER if over else Gfx.GOOD)
+		# a fixed width (the widest clock), so the badge never shifts as the seconds tick
+		var bw := maxf(Ui.badge_w("RUN 88:88 / 88:88"), Ui.badge_w(s))
+		Ui.badge(ci, Vector2(x + bw / 2.0, y), s, Gfx.DANGER if over else Gfx.GOOD)
 
 
 ## Briefing: a panel on the right with the mode, its modifiers and boons, and this job's
@@ -60,7 +68,7 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	if plain:
 		h = 116.0
 	var W: float = Hud.W
-	var r := Rect2(W - 24 - 360 + (1.0 - e) * 30.0, 72, 360, h)
+	var r := Rect2(W - Hud.EDGE - 360 + (1.0 - e) * 30.0, 72, 360, h)
 	var acc: Color = Modes.MODE_INFO[m]["col"]
 	Ui.panel(ci, r, 1, e, acc)
 	var x := r.position.x + 24
@@ -74,7 +82,7 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	if m == Modes.DAILY:
 		title += "  " + Modes.date_text(Modes.day_of(md.code))
 	elif m == Modes.SPREE:
-		title = "SPREE  ·  JOB %d OF %d" % [Modes.stage_of(md.code) + 1, Modes.SPREE_LEN]
+		title = "Spree  ·  Job %d of %d" % [Modes.stage_of(md.code) + 1, Modes.SPREE_LEN]
 	Ui.display(ci, Vector2(x, y + 30), title, 20, Color(Gfx.TEXT, e))
 	y += 52
 	if ml.is_empty():
@@ -87,7 +95,7 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 			BoardUi.draw_mod_icon(ci, Vector2(x + 10, y + 10), mm, 10.0)
 			ci.draw_string(Gfx.bold(), Vector2(x + 28, y + 8), String(mm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, e))
 			ci.draw_multiline_string(Gfx.font(), Vector2(x + 28, y + 23), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 11,
-				2, Color(Gfx.TEXT_DIM, e))
+				2, Color(Gfx.TEXT_DIM.lightened(0.12), e))
 			y += 54
 	if not bl.is_empty():
 		Ui.eyebrow(ci, Vector2(x, y + 6), "ON YOUR SIDE", Color(Gfx.GOOD, 0.85 * e))
@@ -103,9 +111,9 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	_draw_mastery(ci, g, md, x, y, r, e)
 	if m in [Modes.DAILY, Modes.WEEKLY]:
 		var best := md.best_for(m)
-		var bs := ("Your best: %d" % int(best["score"])) if not best.is_empty() else "First clear pays a bonus"
-		ci.draw_string(Gfx.bold(), Vector2(r.end.x - 24 - Gfx.text_w(Gfx.bold(), bs, 12), r.position.y + 30), bs,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(acc, e))
+		var bs := ("Your best: %s" % Ui.num(int(best["score"]))) if not best.is_empty() else "First clear pays a bonus"
+		ci.draw_string(Gfx.font(), Vector2(r.position.x + 24, r.position.y + 76), bs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			Color(Gfx.TEXT_DIM.lightened(0.12), e))
 
 
 static func _draw_mastery(ci: CanvasItem, g, md, x: float, y: float, r: Rect2, e: float) -> void:
@@ -124,7 +132,7 @@ static func _draw_mastery(ci: CanvasItem, g, md, x: float, y: float, r: Rect2, e
 		ci.draw_string(Gfx.bold(), Vector2(x + 16, y), String(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Color(Gfx.GOOD if done else Gfx.TEXT, e))
 		ci.draw_string(Gfx.font(), Vector2(x + 118, y), String(c["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 142, 11,
-			Color(Gfx.TEXT_DIM, e))
+			Color(Gfx.TEXT_DIM.lightened(0.12), e))
 
 
 ## Over the win card: the run summary (time, loops, loot, stealth, score) and mastery.
@@ -143,7 +151,7 @@ static func draw_won(ci: CanvasItem, g, t: float, card: Rect2) -> void:
 	var x := r.position.x + 22
 	Ui.eyebrow(ci, Vector2(x, r.position.y + 26), "RUN SUMMARY  ·  %s" % Modes.MODE_INFO[m]["name"], Color(acc, 0.9 * a))
 	var stats := [["TIME", g.fmt_time(int(run["ticks"]))], ["LOOPS", "%d / par %d" % [run["loops"], run["par"]]],
-		["TAKE", Progression.money(int(run["loot"]))], ["STEALTH", String(run["stealth"])], ["SCORE", str(run["score"])]]
+		["TAKE", Progression.money(int(run["loot"]))], ["STEALTH", String(run["stealth"])], ["SCORE", Ui.num(int(run["score"]))]]
 	var cw := (r.size.x - 44) / stats.size()
 	for i in stats.size():
 		var sx := x + i * cw
@@ -160,27 +168,29 @@ static func draw_won(ci: CanvasItem, g, t: float, card: Rect2) -> void:
 		else:
 			ci.draw_arc(Vector2(cx + 5, y - 4), 4.5, 0, TAU, 12, Color(Gfx.TEXT_DIM, 0.5 * a), 1.2)
 		ci.draw_string(Gfx.bold(), Vector2(cx + 15, y), String(c["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
-			Color(Gfx.GOOD if ok else Gfx.TEXT_DIM, a))
+			Color(Gfx.GOOD if ok else Gfx.TEXT_DIM.lightened(0.12), a))
 		cx += 30 + Gfx.text_w(Gfx.bold(), String(c["name"]), 11)
 	var note := ""
 	if run.get("spree_paid", 0) > 0:
-		note = "SPREE COMPLETE: the bag pays %s" % Progression.money(int(run["spree_paid"]))
+		note = "Spree complete: the bag pays %s" % Progression.money(int(run["spree_paid"]))
 	elif not (run.get("unlocked", []) as Array).is_empty():
-		note = "UNLOCKED: " + ", ".join((run["unlocked"] as Array).map(func(id): return Cosmetics.item(id).get("name", id)))
+		note = "Unlocked: " + ", ".join((run["unlocked"] as Array).map(func(id): return Cosmetics.item(id).get("name", id)))
 	elif m in [Modes.DAILY, Modes.WEEKLY]:
 		var best: Dictionary = g.modes.best_for(m)
-		note = "NEW BEST!" if not best.is_empty() and int(best["score"]) == int(run["score"]) else ""
+		note = "New best" if not best.is_empty() and int(best["score"]) == int(run["score"]) else ""
 	if note != "":
 		ci.draw_string(Gfx.bold(), Vector2(r.end.x - 22 - Gfx.text_w(Gfx.bold(), note, 11), y), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Color(Gfx.GOLD, a))
 
 
 ## The lobby: which mode the host picked (everyone sees it).
-static func draw_lobby_mode(ci: CanvasItem, g, c: Vector2) -> void:
+static func draw_lobby_mode(ci: CanvasItem, g, c: Vector2, right_edge := false) -> void:
 	var m: int = g.modes.mode() if not g.net.is_host else g.lobby_mode
 	var info: Dictionary = Modes.MODE_INFO[m]
 	var mods := Modes.mods_of(g.modes.code) if not g.net.is_host else Modes.mods_of(g.modes.code_for(m))
-	var s := "MODE: %s%s" % [info["name"], ("  ·  " + Modes.mod_names(mods).to_upper()) if mods else ""]
+	var s := "%s%s" % [String(info["name"]).to_upper(), ("  ·  " + Modes.mod_names(mods).to_upper()) if mods else ""]
+	if right_edge:     # c is the badge's right end
+		c.x -= Ui.badge_w(s, 11, 12.0) / 2.0
 	Ui.badge(ci, c, s, info["col"], 11, 12.0)
 
 

@@ -75,6 +75,7 @@ var auto_net := ""             # command line: "host" / "join" (several copies o
 var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
 var lobby_mode := 0             # host: the game mode picked in the lobby (W / S): Modes.STANDARD..SPREE
+var _web_locked := false       # web: the browser granted pointer lock (scripts/demo_mode.gd, docs/WEB_DEMO.md)
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 quit
 const TITLE_ITEMS := 7
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
@@ -149,7 +150,7 @@ func _ready() -> void:
 		if icon != null:
 			DisplayServer.set_icon(icon.get_image())
 	# crash-safe launch: after a crash, restart once in safe mode (Compatibility, low)
-	if not test_mode and not bot_driven and DisplayServer.get_name() != "headless" \
+	if not test_mode and not bot_driven and DisplayServer.get_name() != "headless" and not OS.has_feature("web") \
 			and not ("--no-save" in OS.get_cmdline_user_args() or "--no-safe-mode" in OS.get_cmdline_user_args()):
 		if Gfx.boot(get_tree()):
 			set_process(false)
@@ -228,6 +229,8 @@ func _ready() -> void:
 	online.game = self
 	add_child(online)
 	load_level(0)
+	if DemoMode.active():
+		add_child(load("res://scripts/demo_end.gd").new())     # the browser demo's end screen + CTA
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
 		add_child(curtain)
@@ -316,7 +319,7 @@ func _make_view(i: int) -> PlayerView:
 	v.vp.msaa_3d = Viewport.MSAA_4X
 	v.vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	v.vp.use_occlusion_culling = true      # walls hide what is behind them (Heist3D._build_occluder)
+	v.vp.use_occlusion_culling = not OS.has_feature("web")     # walls hide what is behind them (Heist3D._build_occluder)
 	add_child(v.vp)
 	v.cam = Camera3D.new()
 	v.cam.fov = fov
@@ -947,6 +950,24 @@ func _prepare_loop() -> void:
 	fog.reveal(ghosts + lives)
 
 
+## Feed wording (render only): seat letters read as English articles ("A set off the alarm"),
+## so a live player is "Player A" and an echo "Echo A1"; "ALARM! ... Police on the way!" is
+## written as a plain sentence (the red dot is the cue).
+static var _re_echo: RegEx
+static var _re_seat: RegEx
+
+
+static func _feed_words(text: String) -> String:
+	if _re_echo == null:
+		_re_echo = RegEx.create_from_string("(?<![\\w'])([A-D])(\\d+)(?![\\w])")
+		_re_seat = RegEx.create_from_string("(?<![\\w'(])(?<!Seat )([A-D])(?=[\\s'!.,:]|$)")
+	text = _re_echo.sub(text, "Echo $1$2", true)
+	text = _re_seat.sub(text, "Player $1", true)
+	if text.begins_with("ALARM! "):
+		text = "Alarm: " + text.substr(7)
+	return text.replace("Police on the way!", "Police are on the way.")
+
+
 static func ghost_tag(rec: Dictionary) -> String:
 	return "%s%d" % [rec["player"], rec["loop"]]
 
@@ -1377,10 +1398,11 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 func _push_feed(text: String) -> void:
 	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key
 	var col: Color = Gfx.PLAYER.get(text.left(1), Gfx.TEXT)
-	if text.begins_with("ALARM!"):
+	text = _feed_words(text)
+	if text.begins_with("Alarm:"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
 		for e in feed:
-			if String(e["text"]).begins_with("ALARM!") and Gfx.now() - float(e["time"]) < 6.0:
+			if String(e["text"]).begins_with("Alarm:") and Gfx.now() - float(e["time"]) < 6.0:
 				return
 		col = Gfx.DANGER
 	feed.push_front({"text": text, "time": Gfx.now(), "color": col})
@@ -1617,16 +1639,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif k in [KEY_D, KEY_RIGHT]:
 				hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
 			elif k in [KEY_W, KEY_UP]:
-				menu_sel = posmod(menu_sel - 1, TITLE_ITEMS)
+				menu_sel = DemoMode.title_step(menu_sel, -1, TITLE_ITEMS)    # (online / quit rows hidden in the web demo)
 			elif k in [KEY_S, KEY_DOWN]:
-				menu_sel = posmod(menu_sel + 1, TITLE_ITEMS)
+				menu_sel = DemoMode.title_step(menu_sel, 1, TITLE_ITEMS)
 			elif k == KEY_ESCAPE:
 				_ask_quit()
 			elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 				title_msg = ""
+				if DemoMode.title_hidden(menu_sel):
+					return
 				match menu_sel:
 					0:
 						var job := choice_job(hud.title_sel)
+						if LevelGen.is_dealt(job) and not DemoMode.tier_ok(LevelGen.tier_of(job)):
+							title_msg = DemoMode.LOCKED_MSG
+							return
 						if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
 							title_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 							return
@@ -1665,7 +1692,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 					var job := choice_job(hud.title_sel)
 					if lobby_mode == Modes.STANDARD and LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
-						lobby_msg = "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
+						lobby_msg = DemoMode.LOCKED_MSG if DemoMode.active() else "Legend jobs open at Crew Rank %d." % LevelGen.tier_info(LevelGen.tier_of(job))["rank"]
 					elif lobby_mode != Modes.STANDARD:
 						var why := modes.start(lobby_mode)     # daily / weekly / spree, chosen with W / S
 						if why != "":
@@ -1893,7 +1920,7 @@ func _pause_pick(id: String) -> void:
 			pause_open = false
 			prog.open_hideout(-1 if state == State.BRIEFING else 0)
 		"restart":
-			ask_confirm("RESTART THIS LOOP?", ("The whole crew goes back to the briefing." if net.active
+			ask_confirm("Restart this loop?", ("The whole crew goes back to the briefing." if net.active
 				else "Back to the briefing.") + " This loop's moves are thrown away.", "restart",
 				func() -> void:
 					pause_open = false
@@ -1903,7 +1930,7 @@ func _pause_pick(id: String) -> void:
 			var note: String = prog.walk_away_note(self)
 			if note != "":
 				body += "\n" + note
-			ask_confirm("LEAVE TO THE TITLE?", body, "leave", _leave_to_title)
+			ask_confirm("Leave to the title?", body, "leave", _leave_to_title)
 
 
 func _leave_to_title() -> void:
@@ -1920,7 +1947,7 @@ func _leave_to_title() -> void:
 
 ## Title: QUIT (or Esc / gamepad B) asks first, then closes the game.
 func _ask_quit() -> void:
-	ask_confirm("QUIT ECHO LOOP?", "Your crew, cash and unlocks are saved.", "quit", quit_game)
+	ask_confirm("Quit Echo Loop?", "Your crew, cash and unlocks are saved.", "quit", quit_game)
 
 
 func ask_confirm(title: String, body: String, yes: String, action: Callable) -> void:
@@ -1955,7 +1982,7 @@ func _switch_heist(i: int) -> void:
 	if note == "":
 		go.call()
 	else:
-		ask_confirm("LEAVE THIS ATTEMPT?", note, "leave", go)
+		ask_confirm("Leave this attempt?", note, "leave", go)
 
 
 # ---------------------------------------------------------------- views & cameras
@@ -1972,6 +1999,16 @@ func _process(delta: float) -> void:
 	var menu_up := pause_open or settings_open or not confirm.is_empty()
 	var walk_hideout := hideout_world != null and hideout_world.walking()
 	var want_mouse := Input.MOUSE_MODE_CAPTURED if (playing or walk_hideout) and not menu_up else Input.MOUSE_MODE_VISIBLE
+	if OS.has_feature("web") and want_mouse == Input.MOUSE_MODE_CAPTURED and Input.mouse_mode != want_mouse:
+		# a browser only grants pointer lock on a click (game input: a click recaptures it); when
+		# Esc gives the pointer back to the page mid-heist, pause instead of asking again
+		# (walking the hideout: just wait for the next click)
+		if _web_locked and not bot_driven and playing:
+			open_pause()
+		_web_locked = false
+		want_mouse = Input.mouse_mode
+	elif OS.has_feature("web"):
+		_web_locked = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if Input.mouse_mode != want_mouse and DisplayServer.window_is_focused() and not bot_driven:
 		Input.mouse_mode = want_mouse
 	if hideout_world != null and hideout_world.covers():
@@ -2505,7 +2542,7 @@ func interact_prompt(v: PlayerView) -> String:
 
 ## Where this player should head next: the loot, or the exit once someone has it.
 ## Per viewer, render only (never read by the sim). The loot marker and compass diamond
-## appear once someone (live or ghost) has seen the loot; until then: "FIND THE VAULT",
+## appear once someone (live or ghost) has seen the loot; until then: "Find the vault",
 ## no direction. With the loot it points at the nearest exit the crew knows about.
 func objective(v: PlayerView) -> Dictionary:
 	for it in level.items:
@@ -2513,8 +2550,8 @@ func objective(v: PlayerView) -> Dictionary:
 			continue
 		if it["carrier"] == null:
 			if fog != null and not fog.is_seen(Level.cell_of(it["pos"])):
-				return {"label": "FIND THE VAULT", "col": Gfx.GOLD, "search": true}
-			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "LOOT", "col": Gfx.GOLD}
+				return {"label": "Find the vault", "col": Gfx.GOLD, "search": true}
+			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "Loot", "col": Gfx.GOLD}
 		var from: Vector2 = v.actor.position if v.actor != null else it["carrier"].position
 		var c := Vector2.INF
 		for e in level.exit_cells:
@@ -2525,7 +2562,7 @@ func objective(v: PlayerView) -> Dictionary:
 		if c == Vector2.INF:
 			c = Level.center(level.exit_cells[0])
 		var mine: bool = it["carrier"] == v.actor
-		return {"pos": Heist3D.p3(c, 1.4), "p2": c, "label": "EXIT" if mine else "EXIT (with loot)", "col": Gfx.GOOD}
+		return {"pos": Heist3D.p3(c, 1.4), "p2": c, "label": "Exit" if mine else "Exit with the loot", "col": Gfx.GOOD}
 	return {}
 
 

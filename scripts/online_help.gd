@@ -1,10 +1,14 @@
 class_name OnlineHelp
 extends CanvasLayer
 ## Direct IP play (LAN / advanced), self-contained so a room-code flow can sit above it:
-##  - UPnP: when you host, a worker thread asks YOUR router to open UDP Net.PORT and tells
-##    us the router's external address. Never the main thread, never a third-party service,
-##    skipped in tests / bots / headless / `-- --no-upnp` / Settings > Gameplay > Online.
-##    The mapping is removed when hosting ends (and on quit).
+##  - Port mapping: when you host, a worker thread asks YOUR router to open UDP Net.PORT
+##    (UPnP, then PCP, then NAT-PMP: NetCheck) and tells us the router's external address.
+##    Never the main thread; skipped in tests / bots / headless / `-- --no-upnp` /
+##    Settings > Gameplay > Online. The mapping is renewed while hosting, removed when
+##    hosting ends (and on quit).
+##  - The connection check ("can friends reach me?"): one STUN request for the public
+##    address, CGNAT detection and a hairpin probe, then one verdict with one fix
+##    (NetCheck.verdict). Same skips, plus `-- --no-netcheck`.
 ##  - The host lobby's "Invite your crew" card: Same Wi-Fi + Internet addresses, copy invite,
 ##    hide the public address (streamers). The public address is only ever drawn on the
 ##    host's own screen and only put on the clipboard when the host asks.
@@ -13,7 +17,7 @@ extends CanvasLayer
 ## Nothing here touches the simulation, the handshake or the anti-cheat in net.gd.
 
 const INVITE := "Join my Echo Loop crew: %s"
-const UPNP_TIMEOUT := 9.0        # s: after this the lobby says "needs port forwarding" (a late answer still upgrades it)
+const UPNP_TIMEOUT := 14.0       # s: UPnP + PCP + NAT-PMP; after this the lobby says "needs port forwarding" (a late answer still upgrades it)
 const JOIN_TIMEOUT := 15.0       # s: a join that never connects gives up with a friendly reason
 const CARD_W := 264.0
 const GAP := 16.0
@@ -23,11 +27,15 @@ var help_open := false
 var help_sel := 0
 var hide_public := false
 var upnp_state := "idle"         # idle, off, disabled, checking, ready, manual, cgnat
-var public_ip := ""              # from the router (UPnP query_external_address) only
-var _upnp: UPNP
+var public_ip := ""              # from the router (UPnP / PCP / NAT-PMP), else from STUN
+var net_state := "idle"          # idle, off, checking, done: the connection check
+var net_sig := {}                # NetCheck.check() signals
+var net_verdict := {}            # NetCheck.verdict(): {id, title, fix}
+var _map := {}                   # NetCheck.open_port() result: method, gateway, lease
+var _map_t := 0.0                # when the PCP / NAT-PMP lease was last granted
 var _mapped := false
 var _thread: Thread
-var _job := ""                   # "open" / "close": what the worker thread is doing
+var _job := ""                   # "open" / "check" / "renew" / "close": what the worker thread is doing
 var _want_close := false
 var _was_hosting := false
 var _check_t0 := 0.0
@@ -161,27 +169,58 @@ func _upnp_allowed() -> bool:
 	return not ("--no-upnp" in OS.get_cmdline_user_args())
 
 
+func _netcheck_allowed() -> bool:
+	return _upnp_allowed() and not ("--no-netcheck" in OS.get_cmdline_user_args())
+
+
 func _start_upnp() -> void:
 	public_ip = ""
+	net_sig = {}
+	net_verdict = {}
+	net_state = "idle"
 	_want_close = false
 	if not _upnp_allowed():
 		upnp_state = "off"
+		net_state = "off"
 		return
 	if not GameSettings.inst().get_b("upnp"):
 		upnp_state = "disabled"
+		_start_check()
 		return
 	upnp_state = "checking"
+	net_state = "checking" if _netcheck_allowed() else "off"
 	_check_t0 = Gfx.now()
 	if _thread == null:
-		_run("open", _upnp_open.bind(Net.PORT))
+		_run("open", NetCheck.open_port.bind(Net.PORT))
+
+
+## The "can friends reach me?" check (after the router answered, or with auto setup off).
+func _start_check() -> void:
+	if not _netcheck_allowed():
+		net_state = "off"
+		return
+	net_state = "checking"
+	if _thread == null:
+		_run("check", NetCheck.check.bind(_map, Net.PORT, upnp_state == "disabled"))
+
+
+## "Check again": retry the router if it said no, then the check.
+func recheck() -> void:
+	if not _was_hosting or _thread != null or upnp_state in ["off", "checking"]:
+		return
+	if not _mapped and upnp_state != "disabled":
+		_start_upnp()
+	else:
+		_start_check()
 
 
 func _stop_upnp() -> void:
 	upnp_state = "idle"
+	net_state = "idle"
 	public_ip = ""
 	_want_close = true
 	if _thread == null and _mapped:
-		_run("close", _upnp_close.bind(_upnp, Net.PORT))
+		_run("close", NetCheck.refresh.bind(_map, Net.PORT, 0))
 
 
 func _run(job: String, fn: Callable) -> void:
@@ -190,49 +229,48 @@ func _run(job: String, fn: Callable) -> void:
 	_thread.start(fn, Thread.PRIORITY_LOW)
 
 
-## Worker thread: find the router, ask for its external address, open the port.
-static func _upnp_open(port: int) -> Dictionary:
-	var u := UPNP.new()
-	if u.discover(1500, 2, "") != UPNP.UPNP_RESULT_SUCCESS or u.get_gateway() == null or not u.get_gateway().is_valid_gateway():
-		return {"ok": false, "ext": "", "upnp": null}
-	var ext := u.query_external_address()
-	var m := u.add_port_mapping(port, port, "Echo Loop", "UDP", 0)
-	if m != UPNP.UPNP_RESULT_SUCCESS:
-		m = u.add_port_mapping(port, port, "Echo Loop", "UDP", 4 * 3600)     # routers that refuse a permanent lease
-	return {"ok": m == UPNP.UPNP_RESULT_SUCCESS, "ext": ext, "upnp": u}
-
-
-static func _upnp_close(u: UPNP, port: int) -> Dictionary:
-	if u != null:
-		u.delete_port_mapping(port, "UDP")
-	return {}
-
-
 func _finish_thread() -> void:
 	var r: Dictionary = _thread.wait_to_finish()
 	_thread = null
-	if _job == "open":
-		_upnp = r.get("upnp")
-		_mapped = bool(r.get("ok", false))
-		var ext := String(r.get("ext", ""))
-		if not _want_close:
-			public_ip = ext if ext.is_valid_ip_address() and not is_unreachable_ip(ext) else ""
-			if ext.is_valid_ip_address() and is_unreachable_ip(ext):
-				upnp_state = "cgnat"
-			else:
-				upnp_state = "ready" if _mapped else "manual"
-		if _want_close and _mapped:
-			_run("close", _upnp_close.bind(_upnp, Net.PORT))
-	else:
-		_mapped = false
+	match _job:
+		"open":
+			if _mapped:                                # a "Check again" re-open: drop the old lease
+				NetCheck.delete_now(_map, Net.PORT)
+			_map = r
+			_mapped = bool(r.get("ok", false))
+			_map_t = Gfx.now()
+			var ext := String(r.get("ext", ""))
+			if not _want_close:
+				public_ip = ext if ext.is_valid_ip_address() and not is_unreachable_ip(ext) else ""
+				if ext.is_valid_ip_address() and is_unreachable_ip(ext):
+					upnp_state = "cgnat"
+				else:
+					upnp_state = "ready" if _mapped else "manual"
+				_start_check()
+		"check":
+			if not _want_close:
+				net_sig = r
+				net_verdict = NetCheck.verdict(r)
+				net_state = "done"
+				var s := String(r.get("stun_ip", ""))
+				if public_ip == "" and _mapped and s.is_valid_ip_address() and not NetCheck.is_cgnat(String(r.get("router_ext", "")), s):
+					public_ip = s                      # the router opened the port but didn't say its address
+		"renew":
+			if r.get("ok", false):
+				_map_t = Gfx.now()
+				_map["lifetime"] = int(r.get("lifetime", _map.get("lifetime", 0)))
+		"close":
+			_mapped = false
+	if _want_close and _mapped and _thread == null:
+		_run("close", NetCheck.refresh.bind(_map, Net.PORT, 0))
 
 
 func _exit_tree() -> void:
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
-	if _mapped and _upnp != null:
-		_upnp.delete_port_mapping(Net.PORT, "UDP")     # quitting while hosting
+	if _mapped:
+		NetCheck.delete_now(_map, Net.PORT)          # quitting while hosting
 		_mapped = false
 
 
@@ -251,6 +289,12 @@ func _process(_d: float) -> void:
 		_finish_thread()
 	if upnp_state == "checking" and Gfx.now() - _check_t0 > UPNP_TIMEOUT:
 		upnp_state = "manual"
+	# PCP / NAT-PMP leases: renew at half-life while hosting
+	var life := int(_map.get("lifetime", 0))
+	if hosting and _mapped and _thread == null and String(_map.get("method", "")) in ["pcp", "natpmp"] \
+			and life > 0 and Gfx.now() - _map_t > life / 2.0:
+		_map_t = Gfx.now()
+		_run("renew", NetCheck.refresh.bind(_map, Net.PORT, NetCheck.LEASE))
 	# a join that never connects (no answer at all) gives up with a reason, not an endless spinner
 	var joining: bool = game.state_name() == "LOBBY" and not game.typing_ip and not game.net.active
 	if joining and _join_t0 < 0.0:
@@ -341,6 +385,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_copy(public_ip, "Internet invite copied")
 	elif kc == KEY_P or jb == JOY_BUTTON_LEFT_SHOULDER:
 		hide_public = not hide_public
+	elif (kc == KEY_K or jb == JOY_BUTTON_RIGHT_STICK) and net_state in ["done", "idle"] and upnp_state != "off":
+		recheck()
+		_say("Checking again")
 	else:
 		return
 	_ui_sound()
@@ -441,14 +488,17 @@ func _hint_centre(c: Vector2, keys: Array) -> void:
 func _draw_title_hint(_W: float, H: float) -> void:
 	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
 	var y: float = oy + 196.0 + float(game.menu_sel) * 34.0 + 15.0
-	Ui.key_hint(_c, Vector2(64.0 + 440.0 - 14.0 + Ui.S4, Ui.hint_baseline(y)), _k("F1", JOY_BUTTON_Y), "Guide", 12, 0.9)
+	var w := Ui.key_hint_w(_k("F1", JOY_BUTTON_Y), "Guide", 12)
+	Ui.key_hint(_c, Vector2(64.0 - 14.0 + 440.0 - 12.0 - w, Ui.hint_baseline(y)), _k("F1", JOY_BUTTON_Y), "Guide", 12, 0.9)     # inside the row
 
 
 func _draw_join_extras(W: float, H: float) -> void:
-	var top := H / 2.0 + 176.0      # under the join panel (hud.gd: 600 x 356 centred, 4 px up)
+	# under the join panel (hud.gd _draw_lobby: 600 wide, from H/2 - 180, sized to its message)
+	var msg: String = game.lobby_msg
+	var top := H / 2.0 - 180.0 + 262.0 + (Gfx.font().get_multiline_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, 528, 13).y + 8.0 if msg != "" else 0.0) - 4.0
 	Gfx.text_c(_c, Gfx.font(), Vector2(W / 2.0, top + 30), "Type or paste the host's address, like 192.168.1.20 or 203.0.113.7:%d" % Net.PORT,
 		13, Gfx.TEXT_DIM)
-	_hint_centre(Vector2(W / 2.0, top + 64), [[_k("Ctrl+V", JOY_BUTTON_RIGHT_SHOULDER), "Paste"],
+	_hint_centre(Vector2(W / 2.0, top + 64), [[_k("CTRL+V", JOY_BUTTON_RIGHT_SHOULDER), "Paste"],
 		[_k("F1", JOY_BUTTON_Y), "How to play online"]])
 
 
@@ -457,10 +507,21 @@ func status_text() -> Array:
 		"checking": return ["Checking your router…", Gfx.TEXT_DIM]
 		"ready": return ["Ready: port opened automatically", Gfx.GOOD]
 		"manual": return ["Needs port forwarding (UDP %d)" % Net.PORT, Gfx.GOLD]
-		"cgnat": return ["Your provider blocks direct hosting", Gfx.DANGER]
+		"cgnat": return ["Your provider blocks direct hosting", Gfx.DANGER.lightened(0.15)]
 		"disabled": return ["Automatic setup is off", Gfx.TEXT_DIM]
 		"off": return ["Automatic setup skipped", Gfx.TEXT_DIM]
 	return ["", Gfx.TEXT_DIM]
+
+
+## The connection check's verdict once it's done, else the router status: [text, colour, fix].
+func verdict_text() -> Array:
+	if net_state == "done" and not net_verdict.is_empty():
+		var col: Color = {"join": Gfx.GOOD, "probably": Gfx.GOLD, "blocked": Gfx.DANGER}.get(net_verdict["id"], Gfx.TEXT_DIM)
+		return [net_verdict["title"], col, net_verdict["fix"]]
+	var stt := status_text()
+	if net_state == "checking" and upnp_state != "checking":
+		stt = ["Checking if friends can reach you…", Gfx.TEXT_DIM]
+	return [stt[0], stt[1], ""]
 
 
 ## The room code while hosting a room-code (EOS) session, else "".
@@ -471,42 +532,53 @@ func _room() -> String:
 
 func _draw_invite_card(W: float, H: float, t: float) -> void:
 	var r := Rect2(W / 2.0 - 300.0 - lobby_shift(game) + 600.0 + GAP, H / 2.0 - 180.0, CARD_W, 356.0)
-	Ui.panel(_c, r, 1, 1.0, Gfx.GHOST_TINT)
+	Ui.panel(_c, r, 1, 1.0, Gfx.GOLD)
 	var x := r.position.x + Ui.S5
 	var w := r.size.x - Ui.S5 * 2.0
 	if _room() != "":
 		_draw_room_card(r, x, w)
 		return
-	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GHOST_TINT, 0.85))
+	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GOLD, 0.85))
 	# ---- same Wi-Fi
 	var y := r.position.y + 78.0
 	_c.draw_string(Gfx.bold(), Vector2(x, y), "Same Wi-Fi", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 	var lan := lan_ips()
 	var lan_ip: String = lan[0] if not lan.is_empty() else "127.0.0.1"
-	Ui.display(_c, Vector2(x, y + 30), lan_ip, 22, Gfx.TEXT)
+	_c.draw_string(Gfx.bold(), Vector2(x, y + 30), lan_ip, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT)
 	if lan.size() > 1:
-		_c.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.display(), lan_ip, 22) + 10, y + 29), "+%d more" % (lan.size() - 1),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.TEXT_DIM)
+		_c.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.bold(), lan_ip, 22) + 10, y + 29), "+%d more" % (lan.size() - 1),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 	Ui.key_hint(_c, Vector2(x, y + 60), _k("C", JOY_BUTTON_X), "Copy invite", 12)
 	Ui.rule(_c, Vector2(x, y + 84), w, Ui.LINE)
 	# ---- direct IP over the internet (advanced)
 	y += 116.0
 	_c.draw_string(Gfx.bold(), Vector2(x, y), "Internet", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
-	Ui.badge(_c, Vector2(r.end.x - Ui.S5 - Ui.eyebrow_w("ADVANCED", 9) / 2.0 - 7.0, y - 4), "ADVANCED", Gfx.TEXT_DIM, 9, 7.0)
-	var stt := status_text()
+	var badge := "ADVANCED"                           # once the port is open: how (UPnP / PCP / NAT-PMP)
+	if net_state == "done" and String(net_verdict.get("how", "")) != "":
+		badge = String(net_verdict["how"]).to_upper()
+	Ui.badge(_c, Vector2(r.end.x - Ui.S5 - Ui.badge_w(badge, 11) / 2.0, y - 4), badge, Gfx.TEXT_DIM, 11)
+	var stt := verdict_text()
 	var dot_c: Color = stt[1]
-	if upnp_state == "checking":
+	if upnp_state == "checking" or net_state == "checking":
 		dot_c = Color(dot_c, 0.4 + 0.6 * absf(sin(t * 3.0)))
 	_c.draw_circle(Vector2(x + 4, y + 18), 3.5, dot_c)
 	_c.draw_string(Gfx.font(), Vector2(x + 14, y + 23), stt[0], HORIZONTAL_ALIGNMENT_LEFT, w - 14, 12, stt[1])
 	var ny := y + 52.0
+	if stt[2] != "":                                  # the one fix (one line when the address shows below)
+		_c.draw_multiline_string(Gfx.font(), Vector2(x + 14, y + 40), stt[2], HORIZONTAL_ALIGNMENT_LEFT, w - 14, 11,
+			1 if public_ip != "" else 4, Color(Gfx.TEXT_DIM.lightened(0.1), 1.0))
+		ny += 16.0
 	if public_ip != "":
-		var shown := public_ip if not hide_public else "Hidden"
-		Ui.display(_c, Vector2(x, ny), shown, 22, Gfx.TEXT if not hide_public else Gfx.TEXT_DIM)
+		if hide_public:
+			_c.draw_string(Gfx.bold(), Vector2(x, ny), "••••••••••", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Gfx.TEXT_DIM.lightened(0.1))
+			_c.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.bold(), "••••••••••", 20) + 10, ny - 2), "Hidden for streaming",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
+		else:
+			_c.draw_string(Gfx.bold(), Vector2(x, ny), public_ip, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT)
 		var kx := x
-		kx += Ui.key_hint(_c, Vector2(kx, ny + 30), _k("I", JOY_BUTTON_RIGHT_SHOULDER), "Copy", 12) + Ui.S5
+		kx += Ui.key_hint(_c, Vector2(kx, ny + 30), _k("I", JOY_BUTTON_RIGHT_SHOULDER), "Copy invite", 12) + Ui.S5
 		Ui.key_hint(_c, Vector2(kx, ny + 30), _k("P", JOY_BUTTON_LEFT_SHOULDER), "Show" if hide_public else "Hide", 12)
-	else:
+	elif stt[2] == "":
 		var note := ""
 		match upnp_state:
 			"checking": note = "Asking your router to open the port. Same Wi-Fi works already."
@@ -523,12 +595,15 @@ func _draw_invite_card(W: float, H: float, t: float) -> void:
 		Ui.check(_c, Vector2(r.get_center().x - Gfx.text_w(Gfx.font(), _toast, 12) / 2.0 - 12, fr.get_center().y), 5, Gfx.GOOD)
 		Gfx.text_c(_c, Gfx.font(), fr.get_center() + Vector2(6, 0), _toast, 12, Gfx.GOOD)
 	else:
-		Ui.footer(_c, fr, [[_k("F1", JOY_BUTTON_Y), "How to play online"]])
+		var keys := [[_k("F1", JOY_BUTTON_Y), "Guide" if net_state == "done" else "How to play online"]]
+		if net_state == "done":
+			keys.append([_k("K", JOY_BUTTON_RIGHT_STICK), "Check again"])
+		Ui.footer(_c, fr, keys)
 
 
 ## Room-code session: the code is all the crew needs (no addresses, no router).
 func _draw_room_card(r: Rect2, x: float, w: float) -> void:
-	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GHOST_TINT, 0.85))
+	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GOLD, 0.85))
 	_c.draw_string(Gfx.bold(), Vector2(x, r.position.y + 82), "Room code", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 	var box := Rect2(x, r.position.y + 98, w, 64)
 	Ui.rrect(_c, box, Color(0, 0, 0, 0.42), Ui.R_MD, Color(Gfx.GOLD, 0.35), 1)
@@ -545,15 +620,15 @@ func _draw_room_card(r: Rect2, x: float, w: float) -> void:
 
 const TOPICS := [
 	{"title": "Same Wi-Fi", "art": "lan", "steps": [
-		"The host picks Host online. Their lobby shows a Same Wi-Fi address, like 192.168.1.20.",
-		"The host presses C to copy an invite and sends it, or just reads the address out.",
-		"Friends pick Join online, paste or type the address, and press Enter. That's it."]},
+		"The host picks Play online › Direct IP › Host by IP. The lobby shows a Same Wi-Fi address (like 192.168.1.20).",
+		"The host copies the invite (C) and sends it, or reads the address out.",
+		"Friends pick Join by IP, paste or type the address and press Enter. That's it."]},
 	{"title": "Over the internet", "art": "internet", "steps": [
-		"Direct IP is the advanced way. When you host, Echo Loop asks your router to open UDP port 24680 for you.",
-		"If the lobby says Ready, press I to copy the Internet invite and send it to friends you trust.",
-		"Your public address comes from your own router and is only shown on your screen. Press P to hide it while streaming."]},
+		"Direct IP is the advanced way. When you host, Echo Loop asks your router to open UDP port 24680 (UPnP, PCP or NAT-PMP).",
+		"If the lobby says Friends can join, press I to copy the Internet invite and send it to friends you trust.",
+		"Your public address comes from your router or a public STUN server and is only shown on your screen. Press P to hide it."]},
 	{"title": "Port forwarding", "art": "forward", "steps": [
-		"If the lobby says Needs port forwarding, turn on UPnP in your router's settings and host again.",
+		"If the lobby says Friends can't reach you, use a room code. Or turn on UPnP in your router's settings and host again.",
 		"Or open your router's settings page and forward UDP port 24680 to your Same Wi-Fi address.",
 		"Router pages differ by brand: search \"port forwarding\" with your router's name."]},
 	{"title": "Virtual LAN", "art": "vlan", "steps": [
@@ -574,7 +649,7 @@ func _draw_help(W: float, H: float, t: float) -> void:
 	Ui.rrect(_c, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque: nothing of the lobby shows through
 	Ui.panel(_c, r, 1, a, Gfx.GOLD)
 	var L := r.position.x + Ui.S6
-	Ui.eyebrow(_c, Vector2(L, r.position.y + 42), "DIRECT IP  ·  LAN / ADVANCED", Color(Gfx.GOLD, 0.85 * a))
+	Ui.eyebrow(_c, Vector2(L, r.position.y + 42), "PLAY ONLINE  ·  DIRECT IP", Color(Gfx.GOLD, 0.85 * a))
 	Ui.display(_c, Vector2(L - 1, r.position.y + 78), "How to play online", 32, Color(Gfx.TEXT, a))
 	# ---- topics
 	var ny := r.position.y + 112.0
@@ -624,7 +699,7 @@ func _draw_art(kind: String, r: Rect2, t: float, a: float) -> void:
 			for p in [[Vector2(x0 + w * 0.18, cy + 26), A, "Host"], [Vector2(x0 + w * 0.82, cy + 26), B, "Friend"]]:
 				_link(p[0] + Vector2(0, -16), rt + Vector2(0, 8), t, a, Gfx.GHOST_TINT)
 				_laptop(p[0], p[1], p[2], a)
-			_label(Vector2(rt.x, r.end.y - 14), "One home network", a)
+			_label(Vector2(rt.x, cy + 60), "One home network", a)     # on the laptops' name baseline
 		"internet":
 			var g := Vector2(x0 + w * 0.5, cy - 4)
 			var r1 := Vector2(x0 + w * 0.3, cy + 4)
@@ -640,7 +715,7 @@ func _draw_art(kind: String, r: Rect2, t: float, a: float) -> void:
 			_router(r2, a)
 			_laptop(h, A, "Host", a)
 			_laptop(fr, B, "Friend", a)
-			_label(Vector2(r1.x, r.end.y - 14), "Port 24680 open", a)
+			_label(Vector2((r1.x + g.x) / 2.0, cy + 60), "Port 24680 open", a)
 		"forward":
 			var rt := Vector2(x0 + w * 0.5, cy - 4)
 			var h := Vector2(x0 + w * 0.82, cy + 26)
@@ -652,30 +727,30 @@ func _draw_art(kind: String, r: Rect2, t: float, a: float) -> void:
 			_label(Vector2(rt.x, r.end.y - 14), "UDP 24680  →  this PC", a)
 		"vlan":
 			var c := Vector2(x0 + w * 0.5, cy - 2)
-			var pts := [Vector2(c.x - w * 0.24, cy + 10), Vector2(c.x, cy - 22), Vector2(c.x + w * 0.24, cy + 10)]
+			var pts := [Vector2(c.x - w * 0.24, cy + 10), Vector2(c.x, cy - 12), Vector2(c.x + w * 0.24, cy + 10)]
 			_dashed_ellipse(c + Vector2(0, -4), Vector2(w * 0.38, 44), Color(Gfx.GHOST_TINT, 0.5 * a), t)
 			for i in 3:
 				_link(pts[i], pts[(i + 1) % 3], t + i * 0.3, a * 0.8, Gfx.GHOST_TINT)
 			_laptop(pts[0], A, "Host", a)
-			_laptop(pts[1], B, "", a)
-			_laptop(pts[2], C, "", a)
-			_label(Vector2(c.x, r.end.y - 14), "One virtual network over the internet", a)
+			_laptop(pts[1], B, "Friend", a)
+			_laptop(pts[2], C, "Friend", a)
+			_label(Vector2(c.x, r.end.y - 8), "One virtual network over the internet", a)
 		"fix":
-			var c := Vector2(x0 + w * 0.36, cy - 2)
+			var c := Vector2(x0 + w * 0.5 - 44, cy - 2)
 			_laptop(c + Vector2(0, 14), A, "", a)
-			# a shield with a tick: the firewall prompt
-			var s := Vector2(x0 + w * 0.62, cy - 6)
-			var shield := PackedVector2Array([s + Vector2(-22, -26), s + Vector2(22, -26), s + Vector2(22, 0), s + Vector2(0, 26),
-				s + Vector2(-22, 0)])
+			# a shield with a tick: the firewall prompt (about the laptop's height, the pair centred)
+			var s := Vector2(x0 + w * 0.5 + 44, cy + 8)
+			var shield := PackedVector2Array([s + Vector2(-16, -19), s + Vector2(16, -19), s + Vector2(16, 0), s + Vector2(0, 19),
+				s + Vector2(-16, 0)])
 			_c.draw_colored_polygon(shield, Color(Gfx.GOOD, 0.16 * a))
 			shield.append(shield[0])
 			_c.draw_polyline(shield, Color(Gfx.GOOD, 0.9 * a), 2.0, true)
-			Ui.check(_c, s + Vector2(0, -2), 8, Color(Gfx.GOOD, a), 2.5)
+			Ui.check(_c, s + Vector2(0, -2), 6, Color(Gfx.GOOD, a), 2.2)
 			_label(Vector2(r.get_center().x, r.end.y - 14), "Allow Echo Loop  ·  Same version", a)
 
 
 func _label(c: Vector2, s: String, a: float) -> void:
-	Gfx.text_c(_c, Gfx.font(), c, s, 11, Color(Gfx.TEXT_DIM, a))
+	Gfx.text_c(_c, Gfx.font(), c, s, 12, Color(Gfx.TEXT_DIM.lightened(0.12), a))
 
 
 func _laptop(c: Vector2, col: Color, name: String, a: float) -> void:
@@ -685,7 +760,7 @@ func _laptop(c: Vector2, col: Color, name: String, a: float) -> void:
 	_c.draw_colored_polygon(PackedVector2Array([c + Vector2(-26, 11), c + Vector2(26, 11), c + Vector2(22, 16), c + Vector2(-22, 16)]),
 		Color(col.darkened(0.25), a))
 	if name != "":
-		Gfx.text_c(_c, Gfx.bold(), c + Vector2(0, 34), name, 11, Color(col.lightened(0.2), a))
+		Gfx.text_c(_c, Gfx.bold(), c + Vector2(0, 34), name, 12, Color(col.lightened(0.2), a))
 
 
 func _router(c: Vector2, a: float, open := false) -> void:

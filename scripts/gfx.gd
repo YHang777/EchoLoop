@@ -42,64 +42,81 @@ static var _caps: Font
 static var _boxes := {}
 
 
-## Clean sans-serif UI fonts from the OS (no bundled files); Godot's default font if missing.
-static func _sys(names: Array, weight: int, stretch := 100) -> Font:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(names)
-	f.font_weight = weight
-	f.font_stretch = stretch
-	f.fallbacks = [ThemeDB.fallback_font]
-	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-	f.hinting = TextServer.HINTING_LIGHT
-	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+## The bundled UI fonts (assets/fonts, SIL OFL 1.1; see docs/ASSETS.md): the same type on
+## Windows, Linux and Steam Deck. A system font (then Godot's own) covers any glyph they lack.
+const FONT_DIR := "res://assets/fonts/"
+static var _fallback: Font
+
+
+static func _fallback_font() -> Font:
+	if _fallback == null:
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(["Segoe UI Symbol", "Segoe UI", "Noto Sans Symbols 2", "Noto Sans", "DejaVu Sans", "Arial"])
+		f.fallbacks = [ThemeDB.fallback_font]
+		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		_fallback = f
+	return _fallback
+
+
+static func _file(name: String, more: Array = []) -> Font:
+	var f: Font = load(FONT_DIR + name) if ResourceLoader.exists(FONT_DIR + name) else null
+	if f == null:
+		return _fallback_font()
+	if f is FontFile:
+		var ff := f as FontFile
+		ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		ff.hinting = TextServer.HINTING_LIGHT
+		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+		ff.generate_mipmaps = true
+	f.fallbacks = more + [_fallback_font()]
 	return f
 
 
-## Type system (see ui.gd for the scale): Segoe UI Variable for text, Bahnschrift (a DIN)
-## for headings, Bahnschrift Bold Condensed for display type and big numbers, and a
-## tracked variant of the bold face for small capitals labels.
+## Tabular figures on every face: clocks, money and counters never change width as they count.
+static func _var(base: Font, glyph_spacing := 0, top := 0, bottom := 0) -> FontVariation:
+	var v := FontVariation.new()
+	v.base_font = base
+	v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+	v.spacing_glyph = glyph_spacing
+	v.spacing_top = top
+	v.spacing_bottom = bottom
+	return v
+
+
+## Type system (see ui.gd for the scale): Inter for text and labels, Barlow Condensed
+## SemiBold for headings, Barlow Condensed Bold for display type and big numbers, and a
+## tracked Inter SemiBold for small capitals labels (eyebrows).
 static func bold() -> Font:
 	if _bold == null:
-		_bold = _sys(["Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 600)
+		_bold = _var(_file("Inter-SemiBold.ttf"))
 	return _bold
 
 
 ## Body text. Its line box is opened up (+3 px) so wrapped text reads at ~1.45x the size.
 static func font() -> Font:
 	if _regular == null:
-		var v := FontVariation.new()
-		v.base_font = _sys(["Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica Neue", "Arial"], 400)
-		v.spacing_top = 1
-		v.spacing_bottom = 2
-		_regular = v
+		_regular = _var(_file("Inter-Regular.ttf"), 0, 1, 2)
 	return _regular
 
 
-## Condensed display face for titles and big numbers.
+## Condensed face for headings, tabs and row labels.
 static func heading() -> Font:
 	if _heading == null:
-		_heading = _sys(["Bahnschrift", "DIN Alternate", "Roboto Condensed", "Segoe UI Semibold", "Arial"], 600)
+		_heading = _var(_file("BarlowCondensed-SemiBold.ttf", [_file("Inter-SemiBold.ttf")]))
 	return _heading
 
 
 ## Bold condensed display face: screen titles, the logo, big figures.
 static func display() -> Font:
 	if _display == null:
-		var base := _sys(["Bahnschrift", "Barlow Condensed", "Roboto Condensed", "DIN Condensed", "Arial Narrow", "Arial"], 700, 75)
-		var v := FontVariation.new()     # (Bahnschrift's condensed kerning splits "TT": kerning off)
-		v.base_font = base
-		v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("kern"): 0}
-		_display = v
+		_display = _var(_file("BarlowCondensed-Bold.ttf", [_file("Inter-Bold.ttf")]))
 	return _display
 
 
 ## Small tracked capitals for labels.
 static func caps() -> Font:
 	if _caps == null:
-		var v := FontVariation.new()
-		v.base_font = bold()
-		v.spacing_glyph = 2     # tracked: small capitals need air between letters
-		_caps = v
+		_caps = _var(_file("Inter-SemiBold.ttf"), 1)     # tracked: small capitals need air between letters
 	return _caps
 
 

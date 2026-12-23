@@ -32,7 +32,7 @@ func _cam() -> Camera3D:
 func _draw() -> void:
 	var lv: Level = game.level
 	var cam := _cam()
-	var font := get_theme_default_font()
+	var font := Gfx.font()
 	if game.state_name() == "PLAYING" and cam != null:
 		# sprint noise rings (floor circles, projected)
 		for a in game.ghosts + game.lives:
@@ -64,7 +64,7 @@ func _draw() -> void:
 			var txt := "!" if st == 2 else "?"
 			var col := Gfx.DANGER if st == 2 else Color(1.0, 0.82, 0.3)
 			var fill := clampf(float(w[0].get("sus", 0.0)), 0.0, 1.0)
-			draw_circle(sp, 15.0, Color(0.05, 0.05, 0.08, 0.7))
+			draw_circle(sp, 15.0, Color(Ui.INK_1, 0.8))
 			if st == 1 and fill > 0.0:
 				draw_arc(sp, 15.0, -PI / 2, -PI / 2 + TAU * fill, 24, col, 3.0, true)
 			draw_string(font, sp + Vector2(-6, 8), txt, HORIZONTAL_ALIGNMENT_CENTER, 12, 22, col)
@@ -86,6 +86,6 @@ func _draw() -> void:
 	for t in lines:
 		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var r2 := Rect2(size.x * 0.5 - tw * 0.5 - 16.0, y - 24.0, tw + 32.0, 36.0)
-		draw_rect(r2, Color(0.04, 0.05, 0.08, 0.78))
+		Ui.panel(self, r2, 1, 0.92, Ui.ACCENT)
 		draw_string(font, Vector2(r2.position.x + 16.0, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.95))
 		y += 44.0

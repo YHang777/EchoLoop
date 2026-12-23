@@ -59,6 +59,9 @@ func _initialize() -> void:
 	await process_frame
 	await process_frame
 	_ok("upnp skipped in tests", game.online.upnp_state == "off" and game.online._thread == null)
+	_ok("connection check (STUN) skipped in tests", game.online.net_state == "off" and game.online.net_verdict.is_empty())
+	game.online.recheck()
+	_ok("check again does nothing in tests", game.online._thread == null and game.online.net_state == "off")
 	game.net.leave()
 	await process_frame
 	_ok("idle after hosting", game.online.upnp_state == "idle")
