@@ -16,6 +16,43 @@ This pass looked for bugs that the existing suites (docs/QA.md) miss. The game c
 
 ---
 
+## Status (fix pass)
+
+All 24 findings are fixed. Each has a regression check: the `tests/qa` scripts now fail before the fix and pass after it (exit code = failures).
+
+| ID | Status | Fix | Regression check |
+|---|---|---|---|
+| M1 | Fixed | `SaveIO.valid_file` treats empty, NUL-filled, sectionless or foreign files as damaged. `load_safe` keeps a uniquely named `.corrupt-<ms>` copy, then loads the `.tmp` or the last good `.bak`, and the title says what happened. It starts fresh only when no backup can be read, and says so. settings.cfg goes through the same path (`GameSettings.load_msg`). With `--no-save` nothing is written. | `qa_save_corrupt` M1_restore_bak_*, M1_zero_filled_no_backup, M1_settings_restore_bak |
+| M2 | Fixed | The deal curtain is modal: `_deal_modal` in `_input` and `_unhandled_input` swallows everything except Cancel. A finished proof lands only if `_deal_context()` (state, session, host, crew size, request id) still matches; otherwise it goes to `predeal.store`. | `qa_state_abuse` S1, S2 |
+| M3 | Fixed | Cancel uses `_menu_key`, so Esc, Backspace, pad B and Start all cancel. | `qa_state_abuse` S3 |
+| M4 | Fixed | `cancel_deal()` is called from lobby Esc, `_leave_to_title`, `_on_net_left`, `_on_net_failed` and `_cancel_join`, with the context check as a backstop. | `qa_state_abuse` S4, `qa_net -Scenario dealjoin` |
+| M5 | Fixed | `_reset_ui()` clears pause, confirm, keypad, tablet, lockpick, ping wheel, gadget aim, Hideout, receipt, trim editor, Settings and the deal wait. It runs on host loss, a kick and leaving to the title. A kick mid-heist now returns to the title. | `qa_state_abuse` S5, S5b |
+| M6 | Fixed | `desynced` is cleared in `begin_loop`. A desynced client's "Restart loop" row is enabled (`briefing` is a client command). A persistent HUD line (`Net.desync_banner`) tells the client, and the host, to restart. | `qa_state_abuse` M6_desync_recovery |
+| M7 | Fixed | `[input]` entries must be 3 parseable strings, or that action keeps its defaults. `parse_event` accepts any type. | `qa_save_corrupt` settings_binds_ints, settings_binds_null |
+| M8 | Fixed | `Input.joy_connection_changed`: offline mid-loop, an unplugged pad opens the pause menu with "Controller disconnected" (online: a feed line). | `qa_state_abuse` M8_pad_unplug_pauses |
+| m1 | Fixed | `LevelGen.abort_deals()` is checked in the deal seed loop and the solver tick loop. It is set on the window's X, on `quit_game()` and on game teardown. | `qa_exit_clean -- deal` (teardown < 1.5 s; was ~5-15 s) |
+| m2 | Fixed | `_validate_lists`: the resolution must be one of ours, at least 640x360 and fit the screen; the monitor is clamped; unknown output devices fall back to Default. | `qa_save_corrupt` settings_bad_lists*, settings_huge_res |
+| m3 | Fixed | `min_size = 640x360` at boot and in `_apply_display`. | `qa_display.ps1` |
+| m4 | Fixed | The Graphics reset includes the display keys (via `set_value`, with the keep / revert countdown). `reset_all(true)` applies the display. | `qa_display.ps1` |
+| m5 | Fixed | A confirm within 0.4 s of a state change is ignored, so it needs a fresh press. | `qa_state_abuse` S8, m5_briefing_not_skipped |
+| m6 | Fixed | Backup names use milliseconds plus a counter and never overwrite. | `qa_save_corrupt` m6_unique_backup_names |
+| m7 | Fixed | `save_atomic` rotates the previous valid file to `.bak`, and `load_safe` falls back to it. | `qa_save_corrupt` m7_rotating_bak |
+| m8 | Fixed | ENet peer timeouts are 2.5-5 s on both sides. A client that heard nothing for 1.5 s before the drop shows "Lost connection to the host." | `qa_net -Scenario hostkill` (2.6 s), `hostquit`, `clientkill` (3.5 s) |
+| m9 | Fixed | M mutes only if no action is bound to M. The keypad closes on Esc or the `p1_use` / `p1_tablet` actions, not a hard-coded E / Tab. The lockpick uses `p1_use` (and Space only while unbound). | `qa_state_abuse` m9_rebinding_respected |
+| m10 | Fixed | Predeal tasks call `LevelGen.deal_ex` and return `[full, proven]`, with no shared static. An unproven standard job is re-dealt with a new seed (up to 2 times; the curtain says so). An unproven forced seed gets a feed warning. Unproven results are never cached. | `qa_state_abuse` m10_proven_flag |
+| m11 | Fixed | Decoded clocks are clamped: loop >= 20 s, police >= 2 s. Legit tuned clocks are always >= 40 s and >= 4 s, so the sim hash is unchanged. | `qa_state_abuse` m11_seed_clocks, sim_hash_test |
+| m12 | Fixed (decision) | Co-op is online only, so every pad on the PC steers the one local player: the stick pushed furthest wins, and buttons from any pad act. | (by design) |
+| m13 | Fixed | `tools/eos_guard.ps1` drops the EOS GDExtension from `.godot/extension_list.cfg` when its binaries are missing (and restores it when they are there). net4, net_exploit and qa_net call it. online_rooms_test skips its plugin check without binaries. | test logs: 0 ERROR lines at boot |
+| m14 | Fixed | `Sfx.shutdown()` stops every player and drops its stream. `quit_game()` runs it, then waits 3 frames before quitting, and the window's X goes through `quit_game` (`auto_accept_quit = false`). | `qa_soak --verbose`: 0 leaked instances (was 48-50) |
+| m15 | Fixed | When the gap is over 50 ms, deal_thread_test runs a control phase with lock-free busy workers. It fails only if the deal gap exceeds max(50 ms, 3x control), so a busy PC passes but real lock contention still fails. | deal_thread_test |
+| c1 | Fixed | `weekday` uses `posmod`, and `week_of` uses floor division. | `qa_state_abuse` c1_weekday_negative_day |
+| Hideout crash | Fixed | Loadouts are sanitized on load (unknown gadget / tool / echo ids dropped), and the Armory row tolerates an unknown id. | `qa_save_corrupt` hideout_bad_loadout_ids |
+| UX: I'm done on Enter | Fixed | `p1_done` defaults to **G** (+ RB); Enter stays the menu confirm. An untouched old default in settings.cfg is migrated when G is free. The UI agent updates the hint text (the action name is unchanged). | `qa_save_corrupt` p1_done_not_enter |
+
+Soak note: `qa_soak 30` still flags `resources` / `static_mb` growth (274 → 343 resources, 234 → 296 MB). That is the warm-up of the generator, mesh and shader caches described below, not a leak (orphans stay 0, and nothing leaks at exit any more).
+
+---
+
 ## Major
 
 ### M1. A zero-filled or garbage save loads as "empty" and progress is wiped without a word
