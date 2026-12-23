@@ -256,6 +256,8 @@ func _build_schema() -> void:
 	# ---- gameplay / accessibility
 	_row("hud_scale", P, "INTERFACE", "HUD size", "slider", 100.0, {"min": 75.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "Shrinks the in-heist HUD towards the centre of the screen (a safe area for TVs and wide screens)."})
+	_row("hideout_mode", P, "INTERFACE", "Hideout", "choice", 0, {"opts": ["Walkable", "Menu"],
+		"desc": "Walk around the Print Shop and use its stations, or open the hideout straight as a menu. Tab opens the menu from the walkable hideout too."})
 	_row("guided_labels", P, "INTERFACE", "Guided labels", "toggle", false,
 		{"desc": "Spell actions out (\"open the door\") instead of showing a key and an icon."})
 	_row("third_person", P, "CAMERA", "Start in third person", "toggle", false,
