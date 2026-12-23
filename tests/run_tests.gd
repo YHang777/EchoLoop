@@ -915,7 +915,7 @@ func _coop_tests() -> void:
 	game.levels.pop_back()
 
 	# ---- fog of war: scouting is remembered across loops, cleared on restart (H4, no guards)
-	_room(game.levels[H4], 2, {"guards": [], "cameras": []})
+	_room(game.levels[H4], 2, {"guards": [], "cameras": [], "variants": {}})
 	var far := Vector2i(30, 12)
 	var fog: Fog = game.fog
 	var unseen_at_start := not fog.is_seen(far)
