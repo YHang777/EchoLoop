@@ -114,6 +114,7 @@ static func hud_zones(size: Vector2, o: Dictionary, insets: Array = []) -> Dicti
 	z["kit"] = kit
 	z["objective"] = Rect2(W / 2.0 - OBJ_W / 2.0, 88, OBJ_W, 38)
 	z["vote"] = Rect2(W / 2.0 - 130, 140, 260, 34)
+	z["guide"] = z["vote"]      # the guide's Skip tutorial pill and step dots (tutorial.gd): solo, so never with a vote
 	z["prompt"] = Rect2(W / 2.0 - 160, H - 70, 320, 38)
 	z["timeline"] = Rect2(0, H - 30, W, 30)
 	var carry := Rect2(sr.position.x + EDGE, sr.end.y - 112, 250, 66)

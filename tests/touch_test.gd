@@ -82,6 +82,16 @@ func _layout_tests() -> void:
 				for zn in TouchLayout.hud_zones(sz, o):
 					if stick == 1 and TouchLayout._circle_hits(st[0], st[1], TouchLayout.hud_zones(sz, o)[zn]):
 						bad.append("stick on the HUD " + zn)
+				# the guide's Skip tutorial pill and step dots (tutorial.gd): off the stick's ring
+				# (the floating stick's resting ring too), the buttons (problems) and the other HUD text
+				var gz: Rect2 = TouchLayout.hud_zones(sz, o)["guide"]
+				if not gz.grow(0.5).encloses(game.guide.zone_row(gz, 6)[0]):
+					bad.append("the guide row overflows its zone (%s in %s)" % [game.guide.zone_row(gz, 6)[0], gz])
+				if TouchLayout._circle_hits(st[0], st[1] + 8.0, gz):
+					bad.append("stick on the guide pill")
+				for zn in ["top", "kit", "objective", "prompt", "timeline", "carry"]:
+					if gz.intersects(TouchLayout.hud_zones(sz, o)[zn]):
+						bad.append("guide pill on the HUD " + zn)
 				if not bad.is_empty():
 					all_ok = false
 					info += " %s %s: %s" % [px, TouchLayout.PRESETS[p], bad]
@@ -95,7 +105,7 @@ func _layout_tests() -> void:
 			if not TouchLayout.problems(lay2, sz, o2, ins).is_empty():
 				notch_ok = false
 				info += " notch %s %s: %s" % [px, TouchLayout.PRESETS[p], TouchLayout.problems(lay2, sz, o2, ins)]
-	_ok("touch layout: no button on another, off screen, or on the HUD's text (3 presets, floating and fixed stick, 4 screens)", all_ok, info)
+	_ok("touch layout: no button on another, off screen, or on the HUD's text or the guide pill (3 presets, floating and fixed stick, 4 screens)", all_ok, info)
 	_ok("touch layout: Use at least 64 px, the arc buttons at least 48 px (every preset, every screen)", sizes_ok, info)
 	_ok("touch layout: clear of the notch and the home bar (safe-area insets)", notch_ok, info)
 	# left-handed: the same buttons mirrored, the stick on the right
