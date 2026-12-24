@@ -1,0 +1,161 @@
+// The web demo on an emulated phone (docs/WEB_DEMO.md): headless Chrome as an iPhone-sized
+// landscape touch screen (844 x 390 CSS px at 2x, touch events, a phone user agent, optional
+// CPU throttling). Taps start the game, holds a finger to skip the intro, taps into the first
+// training heist, then plays it by touch only (the move stick, drag to look, the Use button),
+// logging the game's [stats] fps lines and the peak memory (WebAssembly heap + JS heap).
+//   python tools/web/serve.py build/web_phone 8061     (in another shell)
+//   node tools/web/phone_check.mjs [out_dir] [cpu_throttle] [url]
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { launch, send, js, waitFor, sleep, close } from './cdp.mjs';
+
+const out = process.argv[2] || 'build/phone_web';
+const throttle = Number(process.argv[3] || 1);
+const base = process.argv[4] || 'http://127.0.0.1:8061/';
+mkdirSync(out, { recursive: true });
+const W = 844, H = 390;
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
+const b = await launch(9341, 'phone');
+const shot = async (name) => {
+	const r = await send(b, 'Page.captureScreenshot', { format: 'png' });
+	if (r.result?.data) writeFileSync(join(out, name + '.png'), Buffer.from(r.result.data, 'base64'));
+	console.log('shot', name);
+};
+const touch = async (type, pts) => send(b, 'Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+const tap = async (x, y, hold = 90) => { await touch('touchStart', [[x, y]]); await sleep(hold); await touch('touchEnd', []); await sleep(400); };
+// the game's UI space (1152 x 648, wider here) -> CSS px: the height fits 390 px
+const K = H / 648;
+const uiR = (x, y) => [W - x * K, y * K];        // from the right edge
+
+// the game's [stats] lines name its state ("[stats] TITLE fps 5 ..."): wait for one
+const lastState = () => { const l = b.logs.filter((x) => x.includes('[stats]') && x.includes(' fps ')).pop() || ''; return (l.match(/\[stats\] (\w+) fps/) || [])[1] || ''; };
+async function waitState(st, ms) {
+	const t0 = Date.now();
+	while (Date.now() - t0 < ms) { if (lastState() === st) return true; await sleep(1000); }
+	console.log(`timeout waiting for ${st} (now ${lastState()})`);
+	return false;
+}
+// the briefing's go: the card's "Start loop" button (bottom of the left card); tap until playing
+async function tapState(st, ms, x = 131, y = H - 65) {
+	const t0 = Date.now();
+	while (Date.now() - t0 < ms && lastState() !== st) { await tap(x, y); await sleep(4000); }
+	console.log('state:', lastState());
+	return lastState() === st;
+}
+let peak = { wasm: 0, js: 0 };
+const mem = async () => {
+	const m = await js(b, '({w: window.__wasmMem ? window.__wasmMem.buffer.byteLength : 0, j: performance.memory ? performance.memory.usedJSHeapSize : 0})');
+	if (m) { peak.wasm = Math.max(peak.wasm, m.w); peak.js = Math.max(peak.js, m.j); }
+	return m;
+};
+
+try {
+	await send(b, 'Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true,
+		screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+	await send(b, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+	await send(b, 'Emulation.setUserAgentOverride', { userAgent: UA, platform: 'iPhone' });
+	if (throttle > 1) await send(b, 'Emulation.setCPUThrottlingRate', { rate: throttle });
+	// the WebAssembly memory, for the heap size (the engine keeps it to itself)
+	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+		const keep = (r) => { try { const i = r.instance || r; for (const k in i.exports) if (i.exports[k] instanceof WebAssembly.Memory) window.__wasmMem = i.exports[k]; } catch (e) {} return r; };
+		const a = WebAssembly.instantiate, s = WebAssembly.instantiateStreaming;
+		WebAssembly.instantiate = function () { return a.apply(this, arguments).then(keep); };
+		if (s) WebAssembly.instantiateStreaming = function () { return s.apply(this, arguments).then(keep); };
+	})();` });
+	await send(b, 'Page.navigate', { url: base + '?stats' });
+	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
+	console.log('page: touch class', await js(b, "document.body.classList.contains('touch')"), '| start label:', await js(b, "document.getElementById('start').textContent"),
+		'| iOS hint shown:', await js(b, "getComputedStyle(document.getElementById('ios')).display"));
+	await shot('00_splash');
+	const r = await js(b, "(()=>{const e=document.getElementById('start').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2]})()");
+	await tap(r[0], r[1]);
+	const t0 = Date.now();
+	if (!await waitFor(b, "!document.getElementById('status')", 240000)) throw new Error('the game never showed');
+	console.log(`game up in ${((Date.now() - t0) / 1000).toFixed(1)} s`, await mem());
+	await sleep(8000);
+	await shot('01_intro');
+	await touch('touchStart', [[W / 2, H / 2]]);      // hold a finger: skip the intro
+	await sleep(4000);
+	await touch('touchEnd', []);
+	await sleep(6000);
+	await shot('02_title');
+	await mem();
+	// "Solo" (the title's first row: 50, 127 CSS px on an 844 x 390 screen) starts the selected
+	// training heist; wait for the briefing rather than a fixed time
+	await tap(50, 127);
+	await waitState('BRIEFING', 90000);
+	await shot('03_briefing');
+	await mem();
+	// the briefing's go button: bottom-right of the card; tap the card's Enter hint, else the screen
+	await shot('04_briefing_settled');
+	await tapState('PLAYING', 60000);
+	await sleep(3000);
+	await shot('05_heist');
+	// touch play: stick forward 4 s while dragging to look, then press Use
+	const sx = 275 * 1.2 * K, sy = H - 150 * 1.2 * K;
+	await touch('touchStart', [[sx, sy]]);
+	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40]]); await sleep(250); }
+	await touch('touchStart', [[sx + 4, sy - 40], [W * 0.7, H * 0.4]]);
+	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40], [W * 0.7 + i * 6, H * 0.4]]); await sleep(250); }
+	await shot('06_stick_and_look');
+	await touch('touchEnd', []);
+	await tap(...uiR(118 * 1.2, 648 - 152 * 1.2));     // Use
+	await sleep(1500);
+	await shot('07_after_use');
+	// hold Ping and slide left: the wheel
+	const [px, py] = uiR(124 * 1.2, 648 - 280 * 1.2);
+	await touch('touchStart', [[px, py]]);
+	await sleep(700);
+	await touch('touchMove', [[px - 40, py]]);
+	await sleep(500);
+	await shot('08_ping_wheel');
+	await touch('touchEnd', []);
+	await sleep(1000);
+	const [ex, ey] = uiR(222 * 1.2, 648 - 316 * 1.2);
+	await touch('touchStart', [[ex, ey]]);
+	await sleep(300);
+	await touch('touchMove', [[ex, ey - 40]]);
+	await sleep(500);
+	await shot('09_emote_wheel');
+	await touch('touchEnd', []);
+	await sleep(2500);
+	await shot('10_emote_played');
+	// steady play for the frame rate
+	await sleep(20000);
+	await mem();
+	await tap(...uiR(44 * 1.2, 648 - 404 * 1.2));      // Menu: the pause menu
+	await sleep(1500);
+	await shot('11_pause');
+	await mem();
+	await tap(40 * 1.2 * K, H - 26 * 1.2 * K);        // the Back chip: closes the pause menu
+	await sleep(1500);
+	await shot('12_resumed');
+	// hold Use for 1.5 s (a hold action: the ring fills when there is something to hold)
+	const [ux, uy] = uiR(118 * 1.2, 648 - 152 * 1.2);
+	await touch('touchStart', [[ux, uy]]);
+	await sleep(1500);
+	await shot('13_use_held');
+	await touch('touchEnd', []);
+	// Done: this loop ends (solo: the rewind), the next loop starts with the echo
+	await tap(...uiR(44 * 1.2, 648 - 236 * 1.2));
+	await sleep(6000);
+	await shot('14_after_done');
+	console.log('state after Done:', lastState());
+	await tapState('PLAYING', 60000);
+	await sleep(3000);
+	await shot('15_loop2');
+	console.log(b.logs.filter((l) => l.includes('[stats] memory')).slice(-3).join('\n'));
+	const stats = b.logs.filter((l) => l.includes('[stats]') && l.includes(' fps '));
+	console.log(stats.slice(-14).join('\n'));
+	const errs = b.logs.filter((l) => /error|exception/i.test(l) && !/eosg|gdextension/i.test(l));
+	console.log('errors:', errs.length ? errs.slice(0, 10).join('\n') : 'none');
+	console.log(`peak memory: wasm heap ${(peak.wasm / 1048576).toFixed(0)} MB, JS heap ${(peak.js / 1048576).toFixed(0)} MB, CPU throttle ${throttle}x`);
+	console.log('renderer:', await js(b, "(()=>{const g=document.createElement('canvas').getContext('webgl2');const d=g&&g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):''})()"));
+} catch (e) {
+	console.log('FAILED', e.message);
+	console.log(b.logs.slice(-30).join('\n'));
+} finally {
+	close(b);
+	setTimeout(() => process.exit(0), 2000);
+}
