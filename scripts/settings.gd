@@ -49,7 +49,7 @@ const RESOLUTIONS := [Vector2i(1152, 648), Vector2i(1280, 720), Vector2i(1280, 8
 const ACTIONS := [
 	["p1_up", "Move forward"], ["p1_down", "Move back"], ["p1_left", "Strafe left"], ["p1_right", "Strafe right"],
 	["p1_sprint", "Sprint"], ["p1_use", "Use / interact"], ["p1_throw", "Throw / shove"],
-	["p1_ping", "Ping (hold: wheel)"], ["p1_emote", "Emote (hold: wheel)"], ["p1_tablet", "Planning tablet"], ["p1_done", "I'm done (end loop)"],
+	["p1_ping", "Ping (hold: wheel)"], ["p1_note", "Echo note (hold: pick)"], ["p1_emote", "Emote (hold: wheel)"], ["p1_tablet", "Planning tablet"], ["p1_done", "I'm done (end loop)"],
 	["p1_camera", "Switch camera view"], ["p1_gadget1", "Gadget: kit slot 1"], ["p1_gadget2", "Gadget: kit slot 2"],
 	["p1_gadget3", "Gadget: kit slot 3"],
 ]
@@ -58,7 +58,9 @@ const DEFAULT_BINDS := {
 	"p1_left": ["k:%d" % KEY_A, "k:%d" % KEY_LEFT, ""], "p1_right": ["k:%d" % KEY_D, "k:%d" % KEY_RIGHT, ""],
 	"p1_sprint": ["k:%d" % KEY_SHIFT, "", "ja:%d:1" % JOY_AXIS_TRIGGER_LEFT],
 	"p1_use": ["k:%d" % KEY_E, "", "jb:%d" % JOY_BUTTON_A], "p1_throw": ["k:%d" % KEY_F, "", "jb:%d" % JOY_BUTTON_X],
-	"p1_ping": ["k:%d" % KEY_Q, "", "jb:%d" % JOY_BUTTON_Y],
+	"p1_ping": ["k:%d" % KEY_Q, "m:%d" % MOUSE_BUTTON_MIDDLE, "jb:%d" % JOY_BUTTON_Y],
+	# an echo note for your next loops (scripts/echo_marks.gd): LB is free in a loop (the briefing uses it for tabs)
+	"p1_note": ["k:%d" % KEY_Z, "", "jb:%d" % JOY_BUTTON_LEFT_SHOULDER],
 	# D-pad up is gadget slot 1, so the emote wheel's pad button is D-pad left (free in a loop)
 	"p1_emote": ["k:%d" % KEY_T, "", "jb:%d" % JOY_BUTTON_DPAD_LEFT],
 	"p1_tablet": ["k:%d" % KEY_TAB, "", "jb:%d" % JOY_BUTTON_BACK],

@@ -509,9 +509,20 @@ func play_at(name: String, pos: Vector2, vol_db := 0.0, pitch := 1.0) -> void:
 	_fire(name, pos, vol_db, pitch)
 
 
+## The local player's footstep by the floor under them (carpet, metal, tile, wood, concrete:
+## StealthFx.floor_kind), or the heist's usual floor.
+func _surface_here() -> String:
+	var h = game.get("heist") if game != null else null
+	if h != null and h.get("stealth_fx") != null and h.stealth_fx != null and game.has_method("local_view"):
+		var me = game.local_view().actor
+		if me != null:
+			return h.stealth_fx.step_sound(me.position)
+	return SURFACE.get(_theme, "step_wood")
+
+
 func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 	if name == "step":
-		name = "step_metal" if _in_vent else SURFACE.get(_theme, "step_wood")
+		name = "step_metal" if _in_vent else _surface_here()
 		if _heavy:          # the loot's weight: a deeper, heavier step with a thud under it
 			pitch *= 0.93
 			vol_db += 2.0
