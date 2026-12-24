@@ -49,6 +49,9 @@ const uiR = (x, y) => [W - x * K, y * K];        // from the right edge
 const USE = [W - 100, H - 100];
 const arc = (deg) => [USE[0] + Math.cos(deg * Math.PI / 180) * 112, USE[1] + Math.sin(deg * Math.PI / 180) * 112];
 const rare = (col, row) => [W - 36 - col * 70, 38 + row * 70];
+// the move stick's resting centre (TouchLayout.stick: 12 + 28 + R from the left, 124 + R up
+// from the bottom, R 56): a drag from there works with the fixed and the floating stick
+const STICK = [12 + 28 + 56, H - 124 - 56];
 
 // the game's [stats] lines name its state ("[stats] TITLE fps 5 ..."): wait for one
 const lastState = () => { const l = b.logs.filter((x) => x.includes('[stats]') && x.includes(' fps ')).pop() || ''; return (l.match(/\[stats\] (\w+) fps/) || [])[1] || ''; };
@@ -122,9 +125,9 @@ try {
 			reached.push('PLAYING (the guide)');
 			await sleep(3000);
 			await shot('04_guide_step1');
-			const sx = W * 0.3, sy = H * 0.6;      // step 1 is moving: push the stick a little
+			const [sx, sy] = STICK;      // step 1 is moving: push the stick forward for 3 s
 			await touch('touchStart', [[sx, sy]]);
-			for (let i = 0; i < 10; i++) { await touch('touchMove', [[sx + 4, sy - 40]]); await sleep(250); }
+			for (let i = 0; i < 12; i++) { await touch('touchMove', [[sx + 4, sy - 45]]); await sleep(250); }
 			await touch('touchEnd', []);
 			await sleep(2000);
 			await shot('05_guide_moved');
@@ -145,7 +148,7 @@ try {
 	await sleep(3000);
 	await shot('05_heist');
 	// touch play: stick forward 4 s while dragging to look, then press Use
-	const sx = W * 0.3, sy = H * 0.6;
+	const [sx, sy] = STICK;
 	await touch('touchStart', [[sx, sy]]);
 	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40]]); await sleep(250); }
 	await touch('touchStart', [[sx + 4, sy - 40], [W * 0.7, H * 0.4]]);
