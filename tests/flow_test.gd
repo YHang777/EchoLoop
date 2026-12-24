@@ -136,6 +136,8 @@ func _loop_choice_tests() -> void:
 	_ok("choice: not on the first briefing", not lc.is_open())
 	game.start_turn()
 	_end_loop_by_vote()
+	_ok("choice: the HUD keeps the Mastery card out from under the panel", game.loop_choice_up())
+	_ok("choice: tips move down under the panel", lc.tip_push() > 0.0)
 	_ok("choice: a loop ended by the vote opens it", game.state_name() == "BRIEFING" and lc.mode() == LoopChoice.CHOICE
 		and is_equal_approx(float(lc.st["left"]), 3.0), "%s mode %d" % [game.state_name(), lc.mode()])
 	_ok("choice: the last loop was tracked", (lc.last["bodies"] as Array).size() == 1 and (lc.last["bodies"][0]["path"] as PackedVector2Array).size() > 30)
@@ -147,6 +149,7 @@ func _loop_choice_tests() -> void:
 	_ok("choice: offline, the Esc menu holds the countdown", game.state_name() == "BRIEFING")
 	game.pause_open = false
 	lc.update(1.05)
+	_ok("online help: the F1 hint follows the title rows", is_equal_approx(Hud.TITLE_RH, 33.0))
 	_ok("choice: nobody chose: the loop starts itself at 3 s", game.state_name() == "PLAYING" and game.loop_no == 2 and lc.stats["auto"] == 1
 		and not lc.is_open())
 	# Rewind replay
@@ -320,6 +323,17 @@ func _recap_and_pop_tests() -> void:
 	_ok("recap: the police after the loot alarm", Results.recap(game) == "Loot alarm at 0:42, the police got there at 1:06", Results.recap(game))
 	game.level.last_catch = {"cause": "police", "by": "police", "tick": 66 * 60, "tag": "A", "alarm": "guard", "alarm_tick": 42 * 60}
 	_ok("recap: the police after a guard", Results.recap(game, {"by": "the Snoozer"}) == "Spotted by the Snoozer at 0:42, police at 1:06", Results.recap(game, {"by": "the Snoozer"}))
+	_ok("recap: a camera's cuff doesn't lend its name to the guard alarm",
+		Results.recap(game, {"cause": "camera", "by": "a camera"}) == "Spotted by a guard at 0:42, police at 1:06", Results.recap(game, {"cause": "camera", "by": "a camera"}))
+	# the named guard is remembered from this loop's cuff (the police then overwrite last_catch)
+	var police_catch: Dictionary = game.level.last_catch
+	game.results._process(0.0)
+	game.level.last_catch = {"cause": "guard", "by": "the Snoozer", "tick": 42 * 60, "tag": "A"}
+	game.results._process(0.0)
+	game.level.last_catch = police_catch
+	game.results._process(0.0)
+	_ok("recap: the guard's own name comes from this loop's cuff", Results.recap(game, game.results._cuff) == "Spotted by the Snoozer at 0:42, police at 1:06",
+		Results.recap(game, game.results._cuff))
 	var info := Onboarding.fail_info(game.level.last_catch)
 	_ok("recap: fail_info still gives advice and a map spot", String(info["advice"]) != "" and info.has("pos"))
 	game.level.last_catch = {}

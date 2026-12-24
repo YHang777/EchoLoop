@@ -115,6 +115,9 @@ func _rest() -> void:
 	game.sim_tick([Actor.NEUTRAL])
 	if game.state_name() == "REWIND":
 		game._show_briefing()
+	while game.curtain != null and game.curtain.is_up():
+		await process_frame
+	await _secs(0.5)
 	lc.auto = false
 	lc.st["left"] = 2.4
 	await shot("%02d_choice_countdown" % n)
@@ -157,7 +160,8 @@ func _rest() -> void:
 	game.level.alarm_src = {"cause": "guard", "pos": gp, "tick": 42 * 60, "tag": "A"}
 	game.level.last_catch = {"cause": "police", "by": "police", "pos": gp, "at": gp, "tick": 66 * 60, "tag": "A",
 		"alarm": "guard", "alarm_tick": 42 * 60}
-	game.results._cuff = {"by": "the Snoozer"}
+	await _wait(2)      # (results.gd notices the new level first, then keeps this loop's cuff)
+	game.results._cuff = {"cause": "guard", "by": "the Snoozer"}
 	game.tick = 66 * 60
 	game._fail({"actor": null, "by": "police"})
 	await _wait(20)

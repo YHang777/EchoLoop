@@ -281,7 +281,7 @@ func _draw_slow2(t: float) -> void:
 		"BRIEFING":
 			if not game.replay_on():     # (Rewind replay plays over the map: loop_choice.gd)
 				_draw_briefing(t)
-				if not Ui.compact or brief_tab == 1:
+				if (not Ui.compact or brief_tab == 1) and not game.loop_choice_up():     # (the choice panel sits there)
 					ModesHud.draw_briefing(ci, game, t)
 		"FAILED":
 			_draw_failed(t)
@@ -2955,11 +2955,15 @@ func _title_word(t: float, a: float, L: float) -> void:
 		Ui.badge(ci, Vector2(lp.x + Gfx.text_w(df, "ECHO LOOP", 86) + 62, lp.y - 30), "FREE DEMO", Gfx.GOLD, 11, 12.0, a)
 
 
+## The title menu's row pitch (online_help.gd puts its F1 hint inside the selected row).
+const TITLE_RH := 33.0
+
+
 func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 	var row_i := 0
 	# ---- menu: one clean list; the selected row says what it does
 	var y := 196.0
-	var rh := 33.0       # (8 rows: the last one clears the job cards' heading)
+	var rh := TITLE_RH   # (8 rows: the last one clears the job cards' heading)
 	var hits: Array = []
 	var guide_w := Ui.key_hint_w("F1", "Guide", 12) + 12.0 if game.menu_sel in [2, 3] else 0.0
 	for i in TITLE_ITEMS.size():

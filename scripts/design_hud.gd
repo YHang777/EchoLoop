@@ -164,6 +164,9 @@ func _collect(now: float) -> void:
 	if game.get("pause_open") == true or game.get("settings_open") == true:
 		_prompt_memo.clear()      # (keys may be rebound in there)
 		return
+	var cu = game.get("curtain")
+	if cu != null and cu.is_up():
+		return      # (the load curtain shows its own tip: one tip on screen at a time)
 	var beat := Onboarding.tutorial_beat(game)
 	if not beat.is_empty():
 		if String(beat["id"]) != _beat_id:
@@ -229,6 +232,12 @@ func _draw_tips() -> void:
 		maxw = clampf(size.x - 560.0, 240.0, 420.0)
 		y = 196.0
 	y += _tip_push()
+	var lc = game.get("loop_choice") if game != null else null
+	if lc != null:
+		var area: Vector2 = lc.tip_area(size)
+		if area.x > 0.0:
+			cx = area.x
+			maxw = minf(maxw, area.y)
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]

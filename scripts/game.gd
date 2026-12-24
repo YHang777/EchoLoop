@@ -1169,6 +1169,11 @@ func replay_on() -> bool:
 	return loop_choice != null and loop_choice.replaying()
 
 
+## The "Rewind replay / Start" panel is up (the HUD keeps the Mastery card out from under it).
+func loop_choice_up() -> bool:
+	return loop_choice != null and loop_choice.mode() == LoopChoice.CHOICE
+
+
 func is_playing() -> bool:
 	return state == State.PLAYING
 

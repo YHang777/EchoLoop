@@ -75,6 +75,15 @@ func is_open() -> bool:
 	return mode() != CLOSED
 
 
+## (design_hud.gd) while the choice panel is up, the tip cards sit in the map area beside the
+## briefing card (x centre, max width), under the panel: clear of the card and of each other.
+func tip_area(sz: Vector2) -> Vector2:
+	if mode() != CHOICE:
+		return Vector2(-1, -1)
+	var x0 := _card_right(sz) + 20.0
+	return Vector2((x0 + sz.x - 20.0) / 2.0, minf(680.0, sz.x - 20.0 - x0 - 40.0))
+
+
 ## (design_hud.gd) how far the tip cards move down to sit under the choice panel.
 func tip_push() -> float:
 	if mode() != CHOICE:
@@ -311,12 +320,22 @@ func hold() -> bool:
 	return game.prog != null and game.prog.ui_blocking()
 
 
+## The level-load curtain (load_curtain.gd) is still over the screen.
+func _curtain_up() -> bool:
+	var cu = game.get("curtain")
+	return cu != null and cu.is_up()
+
+
 func update(delta: float) -> void:
 	if mode() == CLOSED:
 		return
 	if game.state_name() != "BRIEFING":
 		close()
 		return
+	if _curtain_up() and mode() == CHOICE:
+		_opened_at = Gfx.now()      # (the panel fades in once the load curtain is off)
+		if not game.net.active:
+			return                  # offline the 3 s start counting then, too
 	var authority: bool = not game.net.active or game.net.is_host
 	var r := core_step(st, delta, authority, hold())
 	if r == "start":
@@ -439,7 +458,7 @@ func _pick(what: String) -> void:
 
 func _draw_ui() -> void:
 	_hits.clear()
-	if not _visible():
+	if not _visible() or _curtain_up():
 		return
 	if replaying():
 		_draw_replay(_ui)
@@ -496,7 +515,8 @@ func _draw_choice(c: Control) -> void:
 	var w := minf(500.0, sz.x - x0 - 20.0)
 	var h := 150.0 if not Ui.compact else 158.0
 	var r := Rect2(x0 + (sz.x - x0 - 20.0 - w) / 2.0, (74.0 if not Ui.compact else 64.0) + (1.0 - a) * -10.0, w, h)
-	Ui.panel(c, r, 1, 0.97 * a, Gfx.GHOST_TINT)
+	Ui.rrect(c, r, Color(Ui.INK_1.darkened(0.12), a), Ui.R_LG)      # solid: nothing behind shows through
+	Ui.panel(c, r, 1, a, Gfx.GHOST_TINT)
 	var x := r.position.x + 22
 	var loop_no: int = game.loop_no
 	Ui.eyebrow(c, Vector2(x, r.position.y + 28), "LOOP %d SAVED  ·  WHAT NEXT?" % int(last.get("loop", loop_no - 1)), Color(Gfx.GHOST_TINT, a))

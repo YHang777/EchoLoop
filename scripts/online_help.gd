@@ -488,7 +488,7 @@ func _hint_centre(c: Vector2, keys: Array) -> void:
 
 func _draw_title_hint(_W: float, H: float) -> void:
 	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
-	var y: float = oy + 196.0 + float(game.menu_sel) * 34.0 + 15.0
+	var y: float = oy + 196.0 + float(game.menu_sel) * Hud.TITLE_RH + (Hud.TITLE_RH - 4.0) / 2.0
 	var w := Ui.key_hint_w(_k("F1", JOY_BUTTON_Y), "Guide", 12)
 	Ui.key_hint(_c, Vector2(64.0 - 14.0 + 440.0 - 12.0 - w, Ui.hint_baseline(y)), _k("F1", JOY_BUTTON_Y), "Guide", 12, 0.9)     # inside the row
 

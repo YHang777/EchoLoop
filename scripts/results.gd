@@ -163,7 +163,9 @@ static func recap(g, cuff := {}) -> String:
 			"theft":
 				s = "Loot alarm at %s, the police got there at %s" % [when, police]
 			"guard":
-				var by := String(cuff.get("by", "a guard")) if not cuff.is_empty() else "a guard"
+				var by := "a guard"
+				if String(cuff.get("cause", "guard")) == "guard" and cuff.has("by"):
+					by = String(cuff["by"])      # the guard who cuffed someone this loop, by name
 				s = "Spotted by %s at %s, police at %s" % [by, when, police]
 			"camera":
 				s = "Seen by a camera at %s, police at %s" % [when, police]
