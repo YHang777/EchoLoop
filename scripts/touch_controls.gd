@@ -131,6 +131,9 @@ func _local(p: Vector2) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if not Touch.on or game == null:
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		Touch.note(event)       # (handled here, a finger never reaches the Settings node: note it first,
+								# else the key a button sends would count as a keyboard)
 	var play := _play_mode()
 	# the mouse events a browser makes from a touch: in a heist the fingers are handled here
 	# (else a tap on a button would also click, and a lock-pick tap count twice)

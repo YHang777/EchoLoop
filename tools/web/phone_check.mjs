@@ -79,7 +79,9 @@ try {
 	console.log(`game up in ${((Date.now() - t0) / 1000).toFixed(1)} s`, await mem());
 	await sleep(8000);
 	await shot('01_intro');
-	await touch('touchStart', [[W / 2, H / 2]]);      // hold a finger: skip the intro
+	// hold a finger to skip the intro, where the title has nothing to tap (the browser's mouse
+	// events for the finger land on the title once it is up: over a card they would pick it)
+	await touch('touchStart', [[380, 20]]);
 	await sleep(4000);
 	await touch('touchEnd', []);
 	await sleep(6000);
@@ -88,6 +90,8 @@ try {
 	// "Solo" (the title's first row: 60, 100 CSS px on an 844 x 390 screen) starts the selected
 	// training heist; wait for the briefing rather than a fixed time
 	await tap(60, 100);
+	await sleep(1500);
+	await shot('02b_after_tap');
 	await waitState('BRIEFING', 90000);
 	await shot('03_briefing');
 	await mem();

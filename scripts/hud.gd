@@ -568,6 +568,8 @@ func _input(event: InputEvent) -> void:
 	_set_hand(over != null)
 	if over == null:
 		return
+	if Touch.on and event is InputEventMouseMotion:
+		return      # (a finger has no hover: a drag or a held finger never moves the selection, only a tap)
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	match scr:
 		"title":
