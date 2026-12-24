@@ -2,9 +2,9 @@ class_name TouchControls
 extends Node2D
 ## On-screen controls for phones and tablets (Touch.on: the browser page's "--web-touch").
 ## Left thumb: a floating move stick wherever it lands. Right half: drag to look. Buttons:
-## Use (hold works), Run, Throw / shove, Ping and Emote (press and slide to the wheel, let go
-## to pick), Tablet, Done, Camera, the kit slots you own, and Menu. Lock picking: tap anywhere;
-## the keypad: tap its keys. Everything goes through the same input actions as the keyboard
+## Use (hold works), Run, Throw / shove, Ping, Emote and Note (press and slide to the wheel,
+## let go to pick; a quick tap on Note drops "Wait here"), Tablet, Done, Camera, the kit slots
+## you own, and Menu. Lock picking: tap anywhere; the keypad: tap its keys. Everything goes through the same input actions as the keyboard
 ## (Input.parse_input_event with an InputEventAction, the game's own key handlers), so the
 ## input frames, the echoes and cross-play are exactly those of a keyboard player.
 ## Drawn only when something changes (a signature of what's on screen), a few flat shapes per
@@ -217,7 +217,7 @@ func _drag(i: int, p: Vector2, rel: Vector2) -> void:
 		"stick":
 			_stick(i)
 		"look":
-			if game.ping_wheel or game.emote_wheel:
+			if game.ping_wheel or game.emote_wheel or game.note_wheel:
 				game.ping_aim = (game.ping_aim + rel).limit_length(90.0)
 			elif _play_mode() and game.lockpick == null:
 				var v = game.local_view()
@@ -225,7 +225,7 @@ func _drag(i: int, p: Vector2, rel: Vector2) -> void:
 				v.yaw = wrapf(v.yaw + rel.x * k, -PI, PI)
 				v.pitch = game._clamp_pitch(v.pitch - rel.y * k * (-1.0 if game.invert_y else 1.0))
 		"btn":
-			if f["id"] in ["p1_ping", "p1_emote"]:
+			if f["id"] in ["p1_ping", "p1_emote", "p1_note"]:
 				game.ping_aim = ((p - f["c"]) * 1.4).limit_length(90.0)    # slide from the button towards a wedge
 	get_viewport().set_input_as_handled()
 

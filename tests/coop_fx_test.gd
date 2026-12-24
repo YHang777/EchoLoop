@@ -9,6 +9,9 @@ extends "res://tests/run_tests.gd"
 ##   Stealth: the noise ring's radius is the sim's hearing radius; the cone fill follows the
 ##     guard's suspicion in the colour of his sign; floors by cell.
 ##   Notes: dropping, showing from the next loop, the crew copy, the wheel.
+##   Label layout: labels never overlap or cover the HUD's rects (nudged, else an icon, else
+##     left out), a name tag under a label fades, the pinger's name only on a fresh pin, the
+##     warning's words only in its last 0.6 s, close warnings merged into one ring.
 ## Run:  godot --headless --path . --script res://tests/coop_fx_test.gd -- --no-save
 
 
@@ -40,6 +43,7 @@ func _run() -> void:
 	_stealth_tests(h)
 	await _echo_tests(h)
 	_note_tests(h)
+	_layout_tests(h)
 	print("coop_fx_test: %d failures, %.1f s" % [failures, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if failures > 0 else 0)
 
@@ -308,16 +312,16 @@ func _echo_tests(h: Heist3D) -> void:
 	_ok("the warning is drawn at the action's spot", not wd.is_empty() and wd["root"].visible
 		and (wd["root"].position as Vector3).is_equal_approx(Heist3D.p3(item_pos)))
 	var bd: Dictionary = ef._badges.get(g.get_instance_id(), {})
-	_ok("the echo wears its loop number", not bd.is_empty() and bd["num"].text == "1" and EchoMarks.badge_text(g) == "1", str(bd))
+	_ok("the echo wears its loop number", not bd.is_empty() and bd["text"] == "1" and EchoMarks.badge_text(g) == "1", str(bd))
 	_ok("nothing spoiled: no paradox", not ef.blocked(g, up["mark"], int(up["eta"])))
 	var was := g.position
 	g.position += Vector2(30, 0)
 	_ok("knocked off its path: paradox ahead", ef.blocked(g, up["mark"], int(up["eta"])))
 	h.update(0.016, game.ghosts + game.lives, [], true)
-	_ok("... it wobbles with a red !", bd["num"].text == "!" and ef._wobbling.has(g.get_instance_id()))
+	_ok("... it wobbles with a red !", bd["text"] == "!" and ef._wobbling.has(g.get_instance_id()))
 	g.position = was
 	h.update(0.016, game.ghosts + game.lives, [], true)
-	_ok("... and stops when it's back on track", bd["num"].text == "1" and absf((ef.heist._chars[g.get_instance_id()]["root"] as Node3D).rotation.z) < 0.001)
+	_ok("... and stops when it's back on track", bd["text"] == "1" and absf((ef.heist._chars[g.get_instance_id()]["root"] as Node3D).rotation.z) < 0.001)
 	_ok("an unlock with no key in hand is spoiled", ef.blocked(g, {"tick": 0, "pos": g.position, "text": "unlock"}, 10)
 		or g.held != null)
 
@@ -347,3 +351,85 @@ func _note_tests(h: Heist3D) -> void:
 		and EchoMarks.note_choice(Vector2(0, 60)) == 2 and EchoMarks.note_choice(Vector2(-60, 0)) == 3 and EchoMarks.note_choice(Vector2(5, 5)) == -1)
 	_ok("note words start with a capital", EchoMarks.NOTES.all(func(s): return s.left(1) == s.left(1).to_upper()))
 	_ok("the note key is bound", InputMap.has_action("p1_note"))
+
+
+func _req(kind: String, at: Vector2, text: String, o := {}) -> Dictionary:
+	var r := o.duplicate()
+	r["kind"] = kind
+	r["at"] = at
+	r["text"] = text
+	r["prio"] = int(LabelLayout.PRIO[kind])
+	return r
+
+
+func _overlaps(out: Array) -> String:
+	var bad := ""
+	for i in out.size():
+		if int(out[i]["mode"]) == LabelLayout.HIDDEN or String(out[i]["kind"]) == "tag":
+			continue
+		for j in range(i + 1, out.size()):
+			if int(out[j]["mode"]) == LabelLayout.HIDDEN or String(out[j]["kind"]) == "tag":
+				continue
+			if (out[i]["rect"] as Rect2).intersects(out[j]["rect"]):
+				bad += " %s/%s" % [out[i]["text"], out[j]["text"]]
+	return bad
+
+
+func _layout_tests(h: Heist3D) -> void:
+	var bounds := Rect2(0, 0, 1152, 648)
+	var pill := Rect2(480, 96, 192, 30)
+	# three labels on nearly the same spot, under the objective pill: all shown, none overlapping, none on the pill
+	var list := [_req("pin", Vector2(560, 150), "Here!", {"dot": Color.RED, "sub": "Player B"}),
+		_req("pin", Vector2(566, 152), "Door!", {"dot": Color.RED, "sub": "Player B"}),
+		_req("warn", Vector2(572, 148), "Grab 0.6", {"icon": "!"}),
+		_req("badge", Vector2(590, 160), "2", {"size": 15.0})]
+	var out := LabelLayout.solve(list, [pill], bounds)
+	var on_pill := false
+	var all_shown := true
+	for r in out:
+		all_shown = all_shown and int(r["mode"]) != LabelLayout.HIDDEN
+		if int(r["mode"]) != LabelLayout.HIDDEN and (r["rect"] as Rect2).intersects(pill):
+			on_pill = true
+	_ok("label layout: crowded labels are nudged apart (no two overlap)", _overlaps(out) == "", _overlaps(out))
+	_ok("label layout: nothing covers the objective pill", not on_pill)
+	_ok("label layout: all four still shown (nudged, not dropped)", all_shown)
+	_ok("label layout: the warning is placed first (highest priority)", String(out[0]["kind"]) == "warn")
+	# a label with no room left: drops to its icon
+	var tight := Rect2(500, 100, 40, 60)
+	var blocks: Array = [Rect2(0, 0, 1152, 100), Rect2(0, 160, 1152, 500), Rect2(0, 0, 500, 648), Rect2(540, 0, 700, 648)]
+	var lone := LabelLayout.solve([_req("pin", Vector2(520, 150), "Guard!", {"icon": "!"})], blocks, bounds)
+	_ok("label layout: no room for the words: the icon alone", int(lone[0]["mode"]) == LabelLayout.ICON, str(lone[0].get("rect")))
+	var none := LabelLayout.solve([_req("pin", Vector2(520, 150), "Guard!")], blocks + [tight], bounds)
+	_ok("label layout: no room at all: left out", int(none[0]["mode"]) == LabelLayout.HIDDEN)
+	# a name tag under a warning: fades, doesn't move it
+	var tg := LabelLayout.solve([_req("warn", Vector2(300, 300), "Press 0.4"), _req("tag", Vector2(300, 300), "Player B", {"size": 12})], [], bounds)
+	var tag: Dictionary = tg[1] if String(tg[1]["kind"]) == "tag" else tg[0]
+	_ok("label layout: a name tag under a warning fades", float(tag["fade"]) < 0.5)
+	var tg2 := LabelLayout.solve([_req("tag", Vector2(300, 300), "Player B", {"size": 12})], [], bounds)
+	_ok("label layout: a name tag on its own is solid", is_equal_approx(float(tg2[0]["fade"]), 1.0))
+	# the pinger's name: only on a fresh pin
+	var m_fresh: Array = LabelLayout.measure(_req("pin", Vector2.ZERO, "Here!", {"dot": Color.RED, "sub": "Player B", "sub_a": 1.0}))
+	var m_old: Array = LabelLayout.measure(_req("pin", Vector2.ZERO, "Here!", {"dot": Color.RED, "sub": "Player B", "sub_a": 0.0}))
+	_ok("pins: the pinger's name shows only while fresh (one line after %.1f s)" % CrewPings.WHO_FRESH, m_fresh[0].y > m_old[0].y)
+	# the live HUD's rects: the top bar, objective band and bottom bar are always blocked
+	var hb: Array = h.pings_fx.labels.hud_blocks(Rect2(0, 0, Hud.W, Hud.H))
+	var has_mid := false
+	var has_bottom := false
+	for b: Rect2 in hb:
+		has_mid = has_mid or b.has_point(Vector2(Hud.W / 2.0, h.game.hud._top_stack_y() + 32.0))
+		has_bottom = has_bottom or b.has_point(Vector2(Hud.W / 2.0, Hud.H - 40.0))
+	_ok("label layout: keeps off the objective pill and the key-hint bar / timeline", has_mid and has_bottom)
+	# echo warnings: the words only in the last 0.6 s, the ring alone before
+	_ok("warnings: no words a second out (ring only)", EchoMarks.warn_text("Grab", 60, false) == "" and EchoMarks.warn_text("Grab", 37, false) == "")
+	_ok("warnings: words and countdown in the last 0.6 s", EchoMarks.warn_text("Grab", 36, false) == "Grab 0.6" and EchoMarks.warn_text("Grab", 12, true) == "! Grab")
+	var ef: EchoMarks = h.echo_fx
+	var p0 := Vector2(400, 400)
+	var cands := [["a", {"mark": {"pos": p0, "text": "grab"}, "eta": 40}, false, {}],
+		["b", {"mark": {"pos": p0 + Vector2(10, 0), "text": "button"}, "eta": 20}, false, {}],
+		["c", {"mark": {"pos": p0 + Vector2(400, 0), "text": "lever"}, "eta": 30}, false, {}]]
+	var groups := ef.merge_warnings(cands)
+	var ok := groups.size() == 2
+	for grp in groups:
+		if grp.size() == 2:
+			ok = ok and String(grp[0][0]) == "b"
+	_ok("warnings: two within a metre share one ring, the soonest leads", ok, str(groups.size()))

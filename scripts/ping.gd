@@ -28,9 +28,10 @@ const LOOT_R := 0.6
 const DEVICE_R := 0.85
 const PIN_Y := 1.45            # m: the pin floats over the floor (over a guard's head: GUARD_PIN_Y)
 const GUARD_PIN_Y := 2.15
-const TAG_Y := 1.95            # m: crewmates' name tags
+const TAG_Y := 1.45            # m: crewmates' name tags, just over the hat
 const TAG_NEAR := Vector2(2.2, 4.5)   # m: a tag fades out this close (gone .. solid)
 const TAG_WALL := 0.3          # a crewmate behind a wall: the tag at this alpha
+const WHO_FRESH := 1.5         # s: the pinger's name shows under a fresh pin this long
 
 enum { CTX_HERE, CTX_GUARD, CTX_LOOT, CTX_DOOR }
 const CTX_WORDS := ["Here!", "Guard!", "Loot!", "Door!"]
@@ -44,7 +45,8 @@ var _seen := {}           # sim ping key -> true (already a pin)
 var _pending := {}        # player letter -> [{pos, ctx, ref, t, tick}] aims that came before their sim ping
 var _aim_log := {}        # recording tag ("A1") -> {tick: [pos, ctx, ref]}: where that loop's pings were aimed
 var _cand := {}           # the local aim taken when the ping key was let go
-var _tags := {}           # player letter -> Label3D
+var _tags := {}           # player letter -> {"alpha"}: the name tags handed to the label layout this frame
+var labels: LabelLayout   # the one screen-space layout of every world label (pins, tags, echo badges, warnings)
 var _overlay: Control
 var _layer: CanvasLayer
 var _loop_seen := -1
@@ -67,6 +69,12 @@ func setup(h) -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_overlay)
+	labels = LabelLayout.new()
+	labels.name = "WorldLabels"
+	labels.fx = self
+	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	labels.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(labels)
 	if game != null and game.get("net") != null and game.net.has_signal("crew_mark"):
 		game.net.crew_mark.connect(on_crew_mark)
 
@@ -79,6 +87,9 @@ func now() -> float:
 
 func update(delta: float, sim_pings: Array) -> void:
 	_t += delta
+	if labels != null:
+		labels.clear()      # (this runs first each frame; echo_marks.gd adds its labels after)
+		labels.queue_redraw()
 	if game == null or level == null:
 		return
 	var loop: int = game.loop_no
@@ -102,6 +113,7 @@ func update(delta: float, sim_pings: Array) -> void:
 			_seen.erase(k)
 	_update_pins()
 	_update_tags()
+	_quiet_pinned_guards()
 	if _overlay != null:
 		_overlay.queue_redraw()
 
@@ -285,39 +297,6 @@ func _rebuild(p: Dictionary) -> void:
 	pin.add_child(tip)
 	for m in [head, dot, shine, tip]:
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# the words, over the pin
-	var who := String(p["tag"])
-	who = ("Echo " + who) if who.length() > 1 else _name_of(p["player"])
-	var lb := Label3D.new()
-	lb.name = "label"
-	lb.text = words(int(p["ctx"]), int(p["kind"]))
-	lb.font = Gfx.bold()
-	lb.font_size = 40
-	lb.outline_size = 12
-	lb.outline_modulate = Color(col.darkened(0.75), 0.9)
-	lb.modulate = kc.lerp(Color.WHITE, 0.2)
-	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lb.no_depth_test = true
-	lb.fixed_size = true
-	lb.pixel_size = 0.0011
-	lb.position.y = y + 0.42
-	lb.offset = Vector2(0, 16)       # (px: fixed-size labels keep their gap at any distance)
-	root.add_child(lb)
-	var sub := Label3D.new()
-	sub.name = "who"
-	sub.text = who
-	sub.font = Gfx.font()
-	sub.font_size = 24
-	sub.outline_size = 8
-	sub.outline_modulate = Color(0, 0, 0, 0.8)
-	sub.modulate = col.lerp(Color.WHITE, 0.25)
-	sub.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sub.no_depth_test = true
-	sub.fixed_size = true
-	sub.pixel_size = 0.0011
-	sub.position.y = y + 0.42
-	sub.offset = Vector2(0, -12)
-	root.add_child(sub)
 	root.scale = Vector3.ONE * 0.01
 
 
@@ -365,11 +344,46 @@ func _update_pins() -> void:
 			if m is GeometryInstance3D:
 				var base := 0.45 if m.name == "stem" else 0.0
 				(m as GeometryInstance3D).transparency = 1.0 - (1.0 - base) * fade * near * (1.0 - u * 0.7 if m.name == "ring" else 1.0)
-			elif m is Label3D:
-				(m as Label3D).modulate.a = fade * smoothstep(1.0, 2.2, d)
-				(m as Label3D).outline_modulate.a = 0.9 * fade * smoothstep(1.0, 2.2, d)
 		for m in pin.get_children():
 			(m as GeometryInstance3D).transparency = 1.0 - fade
+		_pin_label(p, root, pin, age, fade * smoothstep(1.0, 2.2, d))
+
+
+## A pinned guard keeps his idle chatter to himself (the pin speaks for him; his alert lines
+## still show). Runs after heist3d has set this frame's speech bubbles.
+func _quiet_pinned_guards() -> void:
+	if not ("_guards" in heist):
+		return
+	for p in pins:
+		var ref: int = p.get("ref", -1)
+		if int(p["ctx"]) != CTX_GUARD or ref < 0 or ref >= heist._guards.size():
+			continue
+		var b = heist._guards[ref].get("bubble")
+		if b != null and is_instance_valid(b) and (b as Label3D).text in Heist3D.GUARD_LINES:
+			(b as Label3D).text = ""
+
+
+## A pin's words for the label layout: "Guard!" with a dot in the pinger's colour; the
+## pinger's name, small, under it only while the pin is fresh (WHO_FRESH).
+func _pin_label(p: Dictionary, root: Node3D, pin: Node3D, age: float, a: float) -> void:
+	if labels == null or a <= 0.01:
+		return
+	var v = game.local_view()
+	if v != null and v.cam != null and v.cam.is_inside_tree() and not arrow_for(p, v, Rect2(Vector2.ZERO, Vector2(Hud.W, Hud.H))).is_empty():
+		return      # at the screen's edge the edge arrow says it (no second label)
+	var col: Color = p["color"]
+	var kc := accent(int(p["ctx"]), int(p["kind"]), col)
+	var who := String(p["tag"])
+	who = ("Echo " + who) if who.length() > 1 else _name_of(p["player"])
+	var wp := root.global_position + Vector3(0, (pin.position.y + 0.42) * root.scale.y, 0)
+	labels.add("pin", wp, words(int(p["ctx"]), int(p["kind"])), {"col": kc.lerp(Color.WHITE, 0.3), "alpha": a,
+		"ink": col.darkened(0.78), "dot": col, "sub": who, "sub_a": 1.0 - smoothstep(WHO_FRESH - 0.3, WHO_FRESH, age),
+		"sub_col": col.lerp(Color.WHITE, 0.35), "icon": glyph(int(p["ctx"]), int(p["kind"])), "size": 13, "lift": 2.0})
+
+
+## The one-character glyph of a ping (the edge arrow's bubble, a pin label dropped to its icon).
+static func glyph(ctx: int, kind: int) -> String:
+	return ["v", "!", "$", ">"][ctx] if ctx != CTX_HERE else ["v", "!", "II"][kind]
 
 
 static var _rmesh: TorusMesh
@@ -519,40 +533,17 @@ func _name_of(player: String) -> String:
 func _update_tags() -> void:
 	var playing: bool = game.state == game.State.PLAYING and not heist.hide_all_actors
 	var me = heist.viewer
-	var seen := {}
+	_tags.clear()
 	for a in (game.lives if playing else []):
 		if a == null or not is_instance_valid(a) or a == me:
 			continue
-		seen[a.player] = true
-		var lv = _tags.get(a.player)
-		var l: Label3D = lv if lv != null and is_instance_valid(lv) else null
-		if l == null:
-			l = Label3D.new()
-			l.font = Gfx.bold()
-			l.font_size = 30
-			l.outline_size = 10
-			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			l.no_depth_test = true
-			l.fixed_size = true
-			l.pixel_size = 0.0011
-			add_child(l)
-			_tags[a.player] = l
 		var col: Color = a.color
-		var txt := _name_of(a.player)
-		if l.text != txt:
-			l.text = txt
 		var wp := Heist3D.p3(heist.render_pos(a), TAG_Y + (0.25 if a.cuffed else 0.0))
-		l.position = wp
-		l.visible = true
-		l.set_meta("alpha", tag_alpha(heist.view_pos, wp, me, a))
-		var k: float = l.get_meta("alpha")
-		l.modulate = Color(col.lerp(Color.WHITE, 0.2), k)
-		l.outline_modulate = Color(col.darkened(0.8), 0.85 * k)
-	for p in _tags.keys():
-		if not is_instance_valid(_tags[p]):
-			_tags.erase(p)
-		elif not seen.has(p):
-			_tags[p].visible = false
+		var k := tag_alpha(heist.view_pos, wp, me, a)
+		_tags[a.player] = {"alpha": k}
+		if labels != null and k > 0.01:
+			labels.add("tag", wp, _name_of(a.player), {"col": col.lerp(Color.WHITE, 0.25), "alpha": k,
+				"ink": col.darkened(0.8), "size": 12, "lift": 0.0})
 
 
 ## A name tag's alpha: gone right next to the camera, solid from TAG_NEAR.y, TAG_WALL when a
@@ -609,8 +600,7 @@ class _Arrows extends Control:
 			draw_circle(at, r + 3.0, Color(col.darkened(0.6), 0.85 * fade))
 			draw_circle(at, r, Color(col, 0.95 * fade))
 			draw_circle(at, r * 0.55, Color(kc.lerp(Color.WHITE, 0.5), fade))
-			var glyph: String = ["v", "!", "$", ">"][int(p["ctx"])] if int(p["ctx"]) != CrewPings.CTX_HERE else ["v", "!", "II"][int(p["kind"])]
-			Gfx.text_c(self, Gfx.bold(), at + Vector2(0, 1), glyph, 14, Color(col.darkened(0.5), fade))
+			Gfx.text_c(self, Gfx.bold(), at + Vector2(0, 1), CrewPings.glyph(int(p["ctx"]), int(p["kind"])), 14, Color(col.darkened(0.5), fade))
 			var dist := int(round(float(info["m"])))
 			var label := "%s %d m" % [CrewPings.words(int(p["ctx"]), int(p["kind"])), dist]
 			var lp := (at - dir * (r + 16.0)).clamp(inner.position, inner.end)

@@ -3,10 +3,12 @@ extends Node3D
 ## Echo clarity and echo notes (presentation only: derived from the recordings and the sim
 ## state, never written back).
 ##   Badges: every echo wears a small round badge with its loop's number ("1", "2", "3") in
-##     its loop's tint (the hologram ladder of Cute HOLO / Heist3D._echo_trail).
+##     its loop's tint (the hologram ladder of Cute HOLO / Heist3D._echo_trail), just over
+##     its hat (drawn by the shared label layout, scripts/label_layout.gd).
 ##   Action warnings: about a second before an echo opens, presses, grabs or unlocks
 ##     something (the "marks" its recording kept: Game.cur[i]["marks"]), a ring closes in on
-##     the spot with a word ("Grab", "Press") and a countdown over it.
+##     the spot; in the last 0.6 s a word and a countdown ("Grab 0.6") show over it. Warnings
+##     close together share one ring, the soonest action's.
 ##   Paradox wobble: when the live crew have already spoiled what an echo is about to do
 ##     (the loot it reaches for is in someone else's hands, it has been knocked off its
 ##     recorded path, it has no key for the door it will unlock), the echo wobbles with a
@@ -20,7 +22,11 @@ const WARN_TICKS := 60         # warn this long before an echo's action (1 s)
 const PARADOX_TICKS := 75      # look for a spoiled action this far ahead
 const OFF_PX := 10.0           # an echo this far off its recorded path has been knocked off it
 const NEAR_ITEM := 1.6 * Level.TILE
-const BADGE_Y := 1.88
+const HAT_Y := 1.42            # m over an echo's feet: just over its hat (the badge sits here)
+const BADGE_PX := 15.0         # the badge disc, HUD px across
+const WARN_LABEL_TICKS := 36   # the warning's words show this close to the action (0.6 s); the ring alone before
+const WARN_MERGE_M := 1.0      # warnings this close (m) share one ring
+const WARN_MERGE_PX := 60.0    # ... or this close on screen (HUD px; at least 1.2 m across the screen there)
 const BADGE_VIEW := 18.0       # m
 const MK_NOTE := 2             # crew mark kind: [MK_NOTE, x, y, preset, loop, tick]
 const NOTE_HOLD := 0.22        # s: a tap drops "Wait here", a hold opens the wheel
@@ -36,8 +42,8 @@ var heist
 var game
 var level: Level
 var notes: Array = []          # {player, pos, preset, loop, tick, mine, node, born}
-var _badges := {}              # char id -> {root, disc, num, col}
-var _warns := {}               # char id -> {root, ring, inner, label, mat, mat2, col}
+var _badges := {}              # char id -> {text, col, bad, shown}: the badge handed to the label layout
+var _warns := {}               # lead char id -> {root, ring, inner, mat, mat2, col, text}
 var _recs := {}                # echo tag -> recording
 var _recs_loop := -1
 var _loop_seen := -1
@@ -156,6 +162,8 @@ static func badge_text(a: Actor) -> String:
 func _update_echoes(playing: bool) -> void:
 	var alive := {}
 	var in_loop: bool = playing and game.state == game.State.PLAYING
+	var labels: LabelLayout = heist.pings_fx.labels if heist.get("pings_fx") != null else null
+	var cands: Array = []          # [char id, upcoming, spoiled, char]
 	for id in heist._chars:
 		var c: Dictionary = heist._chars[id]
 		var a = c.get("actor")
@@ -167,22 +175,15 @@ func _update_echoes(playing: bool) -> void:
 		if b.is_empty():
 			b = _make_badge(c, a)
 			_badges[id] = b
-		var d: float = root.position.distance_to(heist.view_pos)
+		var d: float = root.global_position.distance_to(heist.view_pos)
 		var show: bool = root.visible and float(c.get("fade", 1.0)) > 0.5 and d < BADGE_VIEW and not heist.hide_all_actors
-		b["root"].visible = show
 		# the action warning and the paradox check
 		var up := upcoming(a, PARADOX_TICKS) if in_loop else {}
 		var bad := false
 		if not up.is_empty():
 			bad = blocked(a, up["mark"], int(up["eta"]))
-		var w: Dictionary = _warns.get(id, {})
 		if not up.is_empty() and (int(up["eta"]) <= WARN_TICKS or bad):
-			if w.is_empty():
-				w = _make_warn(c)
-				_warns[id] = w
-			_show_warn(w, up, bad)
-		elif not w.is_empty():
-			w["root"].visible = false
+			cands.append([id, up, bad, c])
 		# the wobble and the red "!"
 		if bad:
 			root.rotation.z = sin(_t * 26.0) * 0.16
@@ -195,55 +196,81 @@ func _update_echoes(playing: bool) -> void:
 		elif _wobbling.has(id):
 			root.rotation.z = 0.0
 			_wobbling.erase(id)
-		var txt := "!" if bad else badge_text(a)
-		if b["num"].text != txt:
-			b["num"].text = txt
-		b["disc"].modulate = Gfx.DANGER if bad else b["col"]
-		var k := 1.0 if bad else 0.0
-		b["root"].scale = Vector3.ONE * (1.0 + 0.18 * absf(sin(_t * 9.0)) * k)
-		b["root"].position.y = BADGE_Y + 0.08 * sin(_t * 12.0) * k
-	for id in _badges.keys():
-		if not alive.has(id):
-			if is_instance_valid(_badges[id]["root"]):
-				_badges[id]["root"].queue_free()
-			_badges.erase(id)
+		b["text"] = "!" if bad else badge_text(a)
+		b["bad"] = bad
+		b["shown"] = show
+		# the badge: a small disc just over the echo's hat, in the shared label layout
+		if show and labels != null:
+			var pulse := 1.0 + 0.18 * absf(sin(_t * 9.0)) if bad else 1.0
+			labels.add("badge", root.global_transform * Vector3(0, HAT_Y, 0), b["text"], {"col": Gfx.DANGER if bad else b["col"],
+				"size": BADGE_PX * pulse, "alpha": smoothstep(BADGE_VIEW, BADGE_VIEW - 3.0, d), "lift": 1.0})
+	# warnings close together (1 m in the world, or WARN_MERGE_PX on screen) share one ring: the soonest
+	var shown := {}
+	for grp in merge_warnings(cands):
+		var lead: Array = grp[0]
+		var id = lead[0]
+		var w: Dictionary = _warns.get(id, {})
+		if w.is_empty():
+			w = _make_warn(lead[3])
+			_warns[id] = w
+		_show_warn(w, lead[1], lead[2], grp.size(), labels)
+		shown[id] = true
 	for id in _warns.keys():
 		if not alive.has(id):
 			if is_instance_valid(_warns[id]["root"]):
 				_warns[id]["root"].queue_free()
 			_warns.erase(id)
+		elif not shown.has(id):
+			_warns[id]["root"].visible = false
+	for id in _badges.keys():
+		if not alive.has(id):
+			_badges.erase(id)
 	for id in _wobbling.keys():
 		if not alive.has(id):
 			_wobbling.erase(id)
 
 
+## Groups the warnings (each [id, upcoming, spoiled, char]) whose spots are within a metre of
+## each other in the world or WARN_MERGE_PX on the local screen; each group soonest first.
+func merge_warnings(cands: Array) -> Array:
+	var order := cands.duplicate()
+	order.sort_custom(func(x, y): return int(x[1]["eta"]) < int(y[1]["eta"]))
+	var v = game.local_view() if game != null else null
+	var groups: Array = []
+	for c in order:
+		var pos: Vector2 = c[1]["mark"]["pos"]
+		var into := -1
+		for gi in groups.size():
+			var lp: Vector2 = groups[gi][0][1]["mark"]["pos"]
+			if lp.distance_to(pos) <= WARN_MERGE_M * Level.TILE / 2.0 or _screen_near(v, lp, pos):
+				into = gi
+				break
+		if into < 0:
+			groups.append([c])
+		else:
+			groups[into].append(c)
+	return groups
+
+
+func _screen_near(v, a: Vector2, b: Vector2) -> bool:
+	if v == null or v.cam == null or not v.cam.is_inside_tree():
+		return false
+	var wa := Heist3D.p3(a)
+	var sa: Vector3 = v.to_screen(wa)
+	var sb: Vector3 = v.to_screen(Heist3D.p3(b))
+	if sa.z < 0.0 or sb.z < 0.0:
+		return false
+	# a metre across the screen at that spot (never under WARN_MERGE_PX)
+	var s1: Vector3 = v.to_screen(wa + v.cam.global_transform.basis.x * WARN_MERGE_M)
+	var metre := Vector2(sa.x, sa.y).distance_to(Vector2(s1.x, s1.y))
+	return Vector2(sa.x, sa.y).distance_to(Vector2(sb.x, sb.y)) < maxf(WARN_MERGE_PX, metre * 1.2)
+
+
 func _make_badge(c: Dictionary, a: Actor) -> Dictionary:
-	var root := Node3D.new()
-	root.name = "badge"
-	root.position.y = BADGE_Y
-	c["root"].add_child(root)
 	var col: Color = c.get("trail_col", Gfx.GHOST_TINT)
 	col = col.lerp(Color.WHITE, 0.15)
 	col.a = 1.0
-	var disc := Sprite3D.new()
-	disc.texture = circle_tex()
-	disc.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	disc.pixel_size = 0.0042
-	disc.modulate = col
-	disc.render_priority = 1
-	disc.shaded = false
-	root.add_child(disc)
-	var num := Label3D.new()
-	num.text = badge_text(a)
-	num.font = Gfx.bold()
-	num.font_size = 44
-	num.outline_size = 8
-	num.outline_modulate = Color(0.05, 0.08, 0.14, 0.9)
-	num.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	num.pixel_size = 0.0042
-	num.render_priority = 2
-	root.add_child(num)
-	return {"root": root, "disc": disc, "num": num, "col": col}
+	return {"text": badge_text(a), "col": col, "bad": false, "shown": false}
 
 
 func _make_warn(c: Dictionary) -> Dictionary:
@@ -268,17 +295,7 @@ func _make_warn(c: Dictionary) -> Dictionary:
 	inner.position.y = 0.05
 	inner.scale = Vector3.ONE * 0.32
 	root.add_child(inner)
-	var lb := Label3D.new()
-	lb.font = Gfx.bold()
-	lb.font_size = 30
-	lb.outline_size = 9
-	lb.outline_modulate = Color(0, 0, 0, 0.8)
-	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lb.fixed_size = true
-	lb.pixel_size = 0.0011
-	lb.position.y = 0.55
-	root.add_child(lb)
-	return {"root": root, "ring": ring, "inner": inner, "label": lb, "mat": mat, "mat2": mat2,
+	return {"root": root, "ring": ring, "inner": inner, "mat": mat, "mat2": mat2, "text": "",
 		"col": c.get("trail_col", Gfx.GHOST_TINT)}
 
 
@@ -287,7 +304,15 @@ static func warn_scale(eta: int) -> float:
 	return lerpf(0.34, 1.1, clampf(float(eta) / float(WARN_TICKS), 0.0, 1.0))
 
 
-func _show_warn(w: Dictionary, up: Dictionary, bad: bool) -> void:
+## The words over a warning ring: none until WARN_LABEL_TICKS before the action (the ring
+## alone says "soon"), then "Grab 0.6" (or "! Grab" when it's spoiled).
+static func warn_text(word: String, eta: int, bad: bool) -> String:
+	if eta > WARN_LABEL_TICKS:
+		return ""
+	return ("! " + word) if bad else "%s %.1f" % [word, float(eta) / 60.0]
+
+
+func _show_warn(w: Dictionary, up: Dictionary, bad: bool, merged: int, labels: LabelLayout) -> void:
 	var m: Dictionary = up["mark"]
 	var eta: int = up["eta"]
 	var root: Node3D = w["root"]
@@ -295,17 +320,16 @@ func _show_warn(w: Dictionary, up: Dictionary, bad: bool) -> void:
 	root.position = Heist3D.p3(m["pos"])
 	var u := clampf(float(eta) / float(WARN_TICKS), 0.0, 1.0)     # 1 a second out .. 0 now
 	var col: Color = Gfx.DANGER if bad else (w["col"] as Color).lerp(Color.WHITE, 0.2)
-	w["ring"].scale = Vector3.ONE * warn_scale(eta)
+	w["ring"].scale = Vector3.ONE * warn_scale(eta) * (1.15 if merged > 1 else 1.0)
 	(w["mat"] as StandardMaterial3D).albedo_color = Color(col, 0.35 + 0.5 * (1.0 - u))
 	(w["mat2"] as StandardMaterial3D).albedo_color = Color(col, 0.55)
 	var word: String = WARN_WORDS.get(String(m["text"]), "")
-	var lb: Label3D = w["label"]
-	var txt := ("! " + word) if bad else "%s %.1f" % [word, float(eta) / 60.0]
-	if lb.text != txt:
-		lb.text = txt
-	lb.modulate = col.lerp(Color.WHITE, 0.25)
-	var d: float = root.position.distance_to(heist.view_pos)
-	lb.visible = d > 1.6 and d < BADGE_VIEW
+	w["text"] = warn_text(word, eta, bad)
+	var d: float = root.global_position.distance_to(heist.view_pos)
+	if labels != null and w["text"] != "" and root.visible and d > 1.6 and d < BADGE_VIEW:
+		labels.add("warn", root.global_position + Vector3(0, 0.3, 0), w["text"], {"col": col.lerp(Color.WHITE, 0.3),
+			"ink": col.darkened(0.8), "size": 12, "icon": "!" if bad else "%.1f" % (float(eta) / 60.0),
+			"lift": 6.0})
 
 
 # ---------------------------------------------------------------- notes
@@ -505,15 +529,7 @@ func _make_note(n: Dictionary) -> Node3D:
 
 # ---------------------------------------------------------------- textures
 
-static var _circle: ImageTexture
 static var _card: ImageTexture
-
-
-## A soft white disc (badges), 64 px.
-static func circle_tex() -> ImageTexture:
-	if _circle == null:
-		_circle = ImageTexture.create_from_image(_rrect_img(64, 64, 32.0))
-	return _circle
 
 
 ## A white rounded card (notes), 192 x 76 px.

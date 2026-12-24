@@ -60,6 +60,7 @@ func _main() -> void:
 	_pin("A", spot + dir * 110.0 + perp * 60.0, CrewPings.CTX_LOOT)
 	_pin("B", spot + dir * 95.0 - perp * 75.0, CrewPings.CTX_DOOR)
 	_pin("B", spot - dir * 120.0, CrewPings.CTX_HERE, Actor.PING_DANGER)     # behind you: the edge arrow
+	game.fx_turn_start = -10.0      # (the GO banner has gone)
 	await _wait(25)
 	await snap("coop_pings_tags")
 	h.pings_fx._new_loop()
@@ -130,8 +131,19 @@ func _main() -> void:
 			break
 	_put_at(game.lives[1], live.position + Vector2(0, 40), Vector2.RIGHT)
 	look(0.0, -0.05)
+	game.fx_turn_start = -10.0
 	await _wait(25)
 	await snap_now("coop_echo_badges_warning")
+	# ---- the busy case: three pings, the echoes' warnings and a crewmate's name tag at once
+	var gs: Array = game.ghosts
+	_pin("A", gs[0].position + Vector2(18, -14), CrewPings.CTX_HERE)
+	_pin("B", gs[mini(1, gs.size() - 1)].position + Vector2(10, 16), CrewPings.CTX_DOOR)
+	_pin("B", live.position + Vector2(95, 24), CrewPings.CTX_LOOT)
+	_put_at(game.lives[1], gs[mini(1, gs.size() - 1)].position + Vector2(-10, -34), Vector2.RIGHT)
+	await _wait(12)
+	await snap_now("coop_busy")
+	h.pings_fx._new_loop()
+	_put_at(game.lives[1], live.position + Vector2(0, 40), Vector2.RIGHT)
 	for g in game.ghosts:
 		if g.tag == "B2" or g.tag == "A2":
 			g.position += Vector2(0, 26)
