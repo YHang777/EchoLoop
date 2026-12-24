@@ -327,7 +327,11 @@ func _draw_fast(t: float) -> void:
 			_draw_ping_wheel(t)
 		elif now - _wheel_shut_at < SHUT and not Ui.calm_motion:
 			_draw_ping_wheel(t, 1.0 - Ui.ease_out((now - _wheel_shut_at) / SHUT))
-	elif st == "REWIND":
+	if st != "PLAYING":     # (leaving play with the tablet or wheel up: no exit flash on the way back)
+		_tab_was = false
+		_wheel_was = false
+		_modal_t0("tablet", false)
+	if st == "REWIND":
 		_draw_rewind(t)
 	_draw_spotted(t)
 	_draw_transition(t)
