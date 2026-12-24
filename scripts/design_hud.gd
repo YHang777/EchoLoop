@@ -313,8 +313,8 @@ func _bubble(p: Vector2, st: int, fill: float, s: float, rot: float) -> void:
 	var ink := Color(Ui.INK_1, 0.92)
 	if alarm:
 		# a ten-point burst: dark rim, red face (one polygon each, same cost as the circles)
-		draw_colored_polygon(_burst(rr + 4.0, rr - 1.0), ink)
-		draw_colored_polygon(_burst(rr + 1.5, rr - 3.5), col)
+		draw_colored_polygon(Ui.burst_pts(rr + 4.0, rr - 1.0), ink)
+		draw_colored_polygon(Ui.burst_pts(rr + 1.5, rr - 3.5), col)
 		draw_colored_polygon(PackedVector2Array([Vector2(-5, rr - 2), Vector2(5, rr - 2), Vector2(0, rr + 8)]), ink)
 	else:
 		# the tail points down at the watcher
@@ -326,22 +326,6 @@ func _bubble(p: Vector2, st: int, fill: float, s: float, rot: float) -> void:
 	var txt := "!" if alarm else "?"
 	Gfx.text_c(self, Gfx.display(), Vector2(0, 0.5), txt, 22, Color.WHITE if alarm else col)
 	draw_set_transform(Vector2.ZERO)
-
-
-static var _burst_cache := {}
-
-
-## A star-burst outline (points alternate between the two radii), cached per size.
-static func _burst(ro: float, ri: float) -> PackedVector2Array:
-	var key := Vector2(ro, ri)
-	if _burst_cache.has(key):
-		return _burst_cache[key]
-	var pts := PackedVector2Array()
-	for i in 20:
-		var a := -PI / 2 + TAU * i / 20.0
-		pts.append(Vector2.from_angle(a) * (ro if i % 2 == 0 else ri))
-	_burst_cache[key] = pts
-	return pts
 
 
 ## Where the "Here" marker goes: [point, off screen, direction from the view centre], the

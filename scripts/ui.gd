@@ -1099,6 +1099,28 @@ static func glyph(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) 
 			ci.draw_circle(c, u * 0.35, col)
 
 
+## A ten-point star burst around the origin (points alternate between the two radii), cached
+## per size: the alarm shape ("!" bubbles, the spotted pop), jagged where "?" is round, so the
+## stages never rest on red vs amber alone.
+static func burst_pts(ro: float, ri: float, at := Vector2.ZERO) -> PackedVector2Array:
+	var key := Vector2(ro, ri)
+	if not _burst_cache.has(key):
+		var pts := PackedVector2Array()
+		for i in 20:
+			pts.append(Vector2.from_angle(-PI / 2 + TAU * i / 20.0) * (ro if i % 2 == 0 else ri))
+		_burst_cache[key] = pts
+	var out: PackedVector2Array = _burst_cache[key]
+	if at == Vector2.ZERO:
+		return out
+	var moved := PackedVector2Array(out)
+	for i in moved.size():
+		moved[i] += at
+	return moved
+
+
+static var _burst_cache := {}
+
+
 ## An ellipse outline (the globe's meridian).
 static func draw_ellipse_arc(ci: CanvasItem, c: Vector2, r: Vector2, col: Color, w: float) -> void:
 	var pts := PackedVector2Array()

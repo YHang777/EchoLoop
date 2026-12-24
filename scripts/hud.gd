@@ -1690,9 +1690,10 @@ func _draw_spotted(t: float) -> void:
 	var a := clampf((0.55 - since) / 0.12, 0.0, 1.0)
 	var s := 1.0 if Ui.calm_motion else lerpf(0.35, 1.0, Ui.ease_out_back(since / 0.2, 3.0))
 	Ui.scale_at(ci, c, s)
-	ci.draw_circle(c + Vector2(0, 2), 25, Color(0, 0, 0, 0.35 * a))
-	ci.draw_circle(c, 24, Color(Gfx.DANGER, a))
-	ci.draw_arc(c, 24, 0, TAU, 32, Color(1, 1, 1, 0.9 * a), 2.5, true)
+	# the alarm burst (jagged, like the guards' "!" bubbles: a shape cue, not only red)
+	ci.draw_colored_polygon(Ui.burst_pts(30.0, 23.0, c + Vector2(0, 2)), Color(0, 0, 0, 0.35 * a))
+	ci.draw_colored_polygon(Ui.burst_pts(29.0, 22.0, c), Color(1, 1, 1, 0.9 * a))
+	ci.draw_colored_polygon(Ui.burst_pts(26.0, 19.5, c), Color(Gfx.DANGER, a))
 	Ui.display_c(ci, c + Vector2(0, 1), "!", 34, Color(1, 1, 1, a))
 	ci.draw_set_transform(Vector2.ZERO)
 
