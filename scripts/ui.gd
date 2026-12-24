@@ -793,7 +793,7 @@ static func hint_baseline(cy: float, size := 12) -> float:
 ## Tabs with a sliding amber underline (glides between tabs) and the shoulder-button
 ## keycaps at both ends. Returns each tab's hit rect. `key` names the underline's motion.
 static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, key: String, locked: Array = [],
-		full_w := 0.0, bleed := Rect2(), lockable: Array = [], icons := false) -> Array:
+		full_w := 0.0, bleed := Rect2(), lockable: Array = [], icons := false, nudge: Array = []) -> Array:
 	var hits: Array = []
 	var f := Gfx.heading()
 	var fs := 15
@@ -819,6 +819,9 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 		ci.draw_string(f, Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 		if lk:
 			lock(ci, Vector2(x + w + 10, y - 5), 7, Color(Gfx.TEXT_DIM, 0.8))
+		elif i in nudge and not on:     # "something to do here": a small amber dot that breathes
+			var br := 0.0 if calm_motion or lite else 0.5 + 0.5 * sin(Gfx.now() * 3.0)
+			ci.draw_circle(Vector2(x + w + 6, y - 12), 3.0 + br * 0.8, Color(ACCENT, 0.8 + 0.2 * br))
 		if on:
 			sx = x - 6 - iw
 			sw = w + 12 + iw
