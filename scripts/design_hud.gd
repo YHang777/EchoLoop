@@ -69,15 +69,16 @@ func _process(_d: float) -> void:
 		_tip_sig = 0
 	if not on or not visible:
 		return
-	_collect(Gfx.now())
 	_odd = not _odd
-	var web_skip := OS.has_feature("web") and _odd      # browser: at most 30 Hz
+	if OS.has_feature("web") and _odd:      # browser: worked out (and redrawn) at most 30 times a second
+		return
+	_collect(Gfx.now())
 	var s := hash([_rings, _bubbles, _pill, _here_at, size])
-	if s != _sig and not web_skip:
+	if s != _sig:
 		_sig = s
 		queue_redraw()
 	var ts := hash([_tips, size])
-	if ts != _tip_sig and not web_skip:
+	if ts != _tip_sig:
 		_tip_sig = ts
 		_tip_layer.queue_redraw()
 
@@ -161,6 +162,7 @@ func _collect(now: float) -> void:
 	# tutorial beat (training heist 1) and first-sight tips: tip cards under the top bar
 	# (not over the pause menu or settings: the tips wait underneath)
 	if game.get("pause_open") == true or game.get("settings_open") == true:
+		_prompt_memo.clear()      # (keys may be rebound in there)
 		return
 	var beat := Onboarding.tutorial_beat(game)
 	if not beat.is_empty():
@@ -189,7 +191,13 @@ func _tip_line(tag: String, txt: String, at: float, until: float, now: float) ->
 	if a <= 0.0:
 		return
 	var dy := 0.0 if Ui.calm_motion else roundf((1.0 - a) * -10.0 * 2.0) / 2.0
-	_tips.append([tag, Ui.prompt(txt), _qa(a), dy])     # (keys follow the bindings and the last device)
+	var key := txt + ("|pad" if GameSettings.inst().using_pad else "")
+	if not _prompt_memo.has(key):
+		_prompt_memo[key] = Ui.prompt(txt)
+	_tips.append([tag, _prompt_memo[key], _qa(a), dy])     # (keys follow the bindings and the last device)
+
+
+var _prompt_memo := {}
 
 
 func _draw() -> void:
