@@ -839,7 +839,7 @@ func _cue_stream(cue: String) -> AudioStream:
 
 
 ## Score level under the effects (the files are -16 LUFS); heist stems default to -5 dB.
-const CUE_DB := {"title": -5.0, "lounge": -6.0, "briefing": -6.0}
+const CUE_DB := {"title": -7.0, "lounge": -6.0, "briefing": -6.0}
 
 
 func _update_music(delta: float, st: int) -> void:
