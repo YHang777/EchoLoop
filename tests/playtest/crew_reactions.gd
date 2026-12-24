@@ -75,6 +75,8 @@ func _row(specs: Array) -> Image:
 				"scratch_w": "guard", "yawn_w": "guard"}[kind]
 			c = Cute.watchman() if gk == "guard" else GuardModels.make(gk)
 			c["kind"] = gk
+			if not old:
+				Cute.guard_rim(c["root"])
 		elif kind.begins_with("echo"):
 			# the echo tint ladder (heist3d _make_character): one player's echoes from loops 1..4
 			c = Cute.thief(COLS[0], true, {})
@@ -147,15 +149,22 @@ func _step(figs: Array, dt: float, tt: float, since: float) -> void:
 					Cute.animate_guard(c, dt, tt, kind == "startle" and on, sus)
 				Cute.guard_react(c, dt, sus, kind == "startle" and on, false)
 			_:
-				var walking := (kind == "start" and since >= 0.0) or (kind == "stop" and since < 0.0) or kind == "walk"
+				var walking := (kind == "start" and since >= 0.0) or (kind == "stop" and since < 0.0) or kind in ["walk", "turn", "carry"]
 				var alert := kind == "spot" and since >= 0.0
-				var loot := kind == "loot" and since >= 0.0
+				var loot := (kind == "loot" and since >= 0.0) or kind == "carry"
+				if kind in ["turn", "carry"]:     # a quick zig-zag: the soft bits lag and swing out
+					(c["root"] as Node3D).rotation.y = PI + 0.3 + sin(maxf(since, 0.0) * 7.0) * 0.9
 				var cuffed := kind == "cuffed"
 				Cute.animate_thief(c, dt, tt, walking, alert or cuffed, loot, false, cuffed)
 
 
+var old := false    # old: the "before" (no secondary motion, no guard rim)
+
+
 func _run() -> void:
 	var tag := "r1"
+	old = "old" in OS.get_cmdline_user_args()
+	Cute.secondary = not old
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("tag="):
 			tag = a.substr(4)
@@ -163,7 +172,8 @@ func _run() -> void:
 		"crew3": ["fidget", "start", "stop", "bump"], "guards": ["startle", "huh"],
 		"emotes1": ["wave", "thumbs", "shh", "victory"], "emotes2": ["busted", "loot", "pop"],
 		"gemotes1": ["startle", "scratch_w", "yawn_w"], "gemotes2": ["scratch", "yawn", "huh"],
-		"echoes": ["echo0", "echo1", "echo2", "echo3"]}
+		"echoes": ["echo0", "echo1", "echo2", "echo3"], "overlap": ["turn", "carry", "turn", "carry"],
+		"gsil": ["startle", "scratch", "yawn", "huh"]}
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="):

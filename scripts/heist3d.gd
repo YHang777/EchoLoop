@@ -358,6 +358,14 @@ var _conduits := {}       # channel -> Array of conduit ShaderMaterials (pulse w
 var _icon_mats := {}      # channel -> engraved-icon material (brighter while on)
 var _door_lamps: Array = []   # [material, channel] lamps over door frames
 var _coop: Array = []     # per-frame updaters for the co-op props: Callable(delta)
+
+# ---- world puffs (render only, docs/ART_BIBLE.md "Small life"): dust on sprint footfalls and
+# landings, the vault-door sparkle burst. One pooled MultiMesh for the whole heist (one draw,
+# additive, unshaded); never built in the browser (web_lite): there `puff` does nothing.
+const PUFF_N := 40
+var _puffs: MultiMeshInstance3D
+var _puff: Array = []       # [pos, vel, age, life, col, size]
+const DUST := Color(0.3, 0.29, 0.31)
 var _tells: Array = []    # [cell, kind, next_time]: secret tells that click / hum when you're close
 var _wall_mat: ShaderMaterial
 var _holds := {}          # Actor instance id -> ring under someone holding E
@@ -677,6 +685,8 @@ func build(lv: Level) -> void:
 	_sight_dirty = true
 	_fog_mi = null
 	_plinth = null
+	_puffs = null
+	_puff.clear()
 	_fog_v = -1
 	_fog_was_on = true
 	_warm = null
@@ -2419,6 +2429,8 @@ func _make_guard(kind := "guard") -> Dictionary:
 	c["spot"] = spot
 	c["sign"] = _label("", 80, Gfx.GOLD, c["root"], Vector3(0, 2.0, 0))
 	c["bubble"] = _label("", 26, Color(0.9, 0.92, 0.95), c["root"], Vector3(0, 1.75, 0))
+	if Art.new_look():
+		Cute.guard_rim(c["root"])
 	if kind == "drone":
 		c["sign"].position.y = 2.55
 		c["bubble"].position.y = 2.25
@@ -2453,9 +2465,146 @@ func _guard_pose(n: Dictionary, g: Dictionary, st: int, delta: float) -> void:
 			head.rotation.z = sin(_t * 2.2) * 0.12
 			rh.position = rh.position.lerp(Vector3(0.5, 0.95 + 0.12 * sin(_t * 3.0), -0.3), k)
 		_:
-			pivot.rotation.x = lerpf(pivot.rotation.x, 0.0, k)
+			# patrol strut: chest out, a touch leaned back (the crew hunch forward and hop)
+			pivot.rotation.x = lerpf(pivot.rotation.x, 0.05 if Art.new_look() else 0.0, k)
 			rh.rotation.y = lerpf(rh.rotation.y, 0.0, k)
 			rh.position = rh.position.lerp(Vector3(0.58, 0.85, -0.2), k)
+
+
+const SENSE_R := 2.6                         # tiles: an echo this close makes a calm guard glance round
+
+
+## A calm guard "feels" an echo he can't see: the head turns slowly towards it, holds, and
+## when it has gone he gives a puzzled head-scratch. Render only: it reads the actors and
+## the guard and writes nothing but the figure (applied right after the animators set the head).
+func _echo_sense(n: Dictionary, g: Dictionary, dt: float, calm: bool) -> void:
+	var best := SENSE_R * Level.TILE
+	var target := Vector2.INF
+	if calm:
+		for a: Actor in level._actors:
+			if a.is_ghost and not a.cuffed:
+				var d := a.position.distance_to(g["pos"])
+				if d < best:
+					best = d
+					target = a.position
+	var k: float = n.get("es_k", 0.0)
+	k = move_toward(k, 1.0 if target != Vector2.INF else 0.0, dt * (1.2 if target != Vector2.INF else 0.8))
+	if k < float(n.get("es_k", 0.0)) and float(n.get("es_k", 0.0)) > 0.85 and float(n.get("es_cd", 0.0)) <= 0.0:
+		Cute.trigger(n, "scratch")       # "...must be the draught"
+		n["es_cd"] = 12.0
+	n["es_cd"] = float(n.get("es_cd", 0.0)) - dt
+	n["es_k"] = k
+	if target != Vector2.INF:
+		n["es_to"] = target
+	if k <= 0.001 or not n.has("es_to"):
+		return
+	var root: Node3D = n["root"]
+	var d3: Vector3 = root.basis.inverse() * (p3(n["es_to"]) - root.position)
+	var yaw := clampf(atan2(-d3.x, -d3.z), -0.9, 0.9)
+	var e := k * k * (3.0 - 2.0 * k)
+	var head: Node3D = n["head"]
+	head.rotation.y = lerpf(head.rotation.y, yaw, e * 0.8)
+	head.rotation.x += 0.06 * e                          # a slight chin-down "hm?"
+
+
+## Spawn one world puff (render only). No-op in the browser.
+func puff(pos: Vector3, vel: Vector3, col: Color, size: float, life: float) -> void:
+	if web_lite or HudFx.density() <= 0.0:     # none in the browser or on Particle density Low
+		return
+	if _puffs == null or not is_instance_valid(_puffs):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = Cute.csphere(0.5)
+		mm.instance_count = PUFF_N
+		mm.visible_instance_count = 0
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.vertex_color_use_as_albedo = true
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_puffs = MultiMeshInstance3D.new()
+		_puffs.multimesh = mm
+		_puffs.material_override = mat
+		_puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_puffs.custom_aabb = AABB(Vector3(-500, -10, -500), Vector3(1000, 30, 1000))
+		add_child(_puffs)
+	if _puff.size() >= PUFF_N:
+		_puff.pop_front()
+	_puff.append([pos, vel, 0.0, life, col, size])
+
+
+## A soft ring of `n` dust puffs at a crew member's feet (landing / sprint step).
+func _dust_ring(at: Vector3, n: int, k: float) -> void:
+	for i in n:
+		var a := TAU * (float(i) + 0.5 * fposmod(sin(float(i) * 12.9898 + _t * 78.233) * 43758.5453, 1.0)) / float(n)   # (no global RNG: never touch the sim's)
+		puff(at + Vector3(cos(a), 0.0, sin(a)) * 0.12 + Vector3(0, 0.06, 0), Vector3(cos(a) * 0.9, 0.35, sin(a) * 0.9) * k,
+			DUST, 0.16 * k + 0.05, 0.45)
+
+
+func _update_puffs(delta: float) -> void:
+	if _puffs == null or not is_instance_valid(_puffs):
+		return
+	var mm := _puffs.multimesh
+	var i := 0
+	while i < _puff.size():
+		var p: Array = _puff[i]
+		p[2] = float(p[2]) + delta
+		if float(p[2]) >= float(p[3]):
+			_puff.remove_at(i)
+			continue
+		var v: Vector3 = p[1]
+		p[0] = (p[0] as Vector3) + v * delta
+		p[1] = v * maxf(0.0, 1.0 - delta * 3.5) + Vector3(0, -0.4 * delta, 0)
+		i += 1
+	mm.visible_instance_count = _puff.size()
+	_puffs.visible = not _puff.is_empty()
+	for j in _puff.size():
+		var p: Array = _puff[j]
+		var u := float(p[2]) / float(p[3])
+		var s := float(p[5]) * (0.6 + 0.8 * sqrt(u))           # it billows out ...
+		mm.set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * s), p[0]))
+		mm.set_instance_color(j, (p[4] as Color) * (1.0 - u) * (1.0 - u))   # ... and fades
+
+
+## Doors with life (render only): an ordinary door stretches as it whooshes up and lands
+## with a squash; the vault door rumbles for a heavy start, then bursts a ring of gold
+## sparkles as it clears the frame.
+func _door_life(d: Dictionary, was: float, delta: float) -> void:
+	var slab: Node3D = d["slab"]
+	var now: float = d["open"]
+	var moving := absf(now - was) > 0.0001
+	if not moving and d.get("sq_rest", true):
+		return                                   # idle door: nothing to write
+	if not d["lock"]:
+		var t: float = d.get("sq_t", 9.0)
+		t = 0.0 if moving else t + delta
+		d["sq_t"] = t
+		d["sq_rest"] = not moving and t >= 0.28
+		if d["sq_rest"]:
+			slab.scale = Vector3.ONE
+			return
+		var str_k := 1.0 if moving else 0.0
+		var land := sin(minf(t / 0.28, 1.0) * PI) * exp(-t * 6.0) if t < 0.28 and was > 0.0 else 0.0
+		var sy := 1.0 + 0.05 * str_k - 0.1 * land
+		slab.scale = Vector3(1.0 / sqrt(sy), sy, 1.0)
+		return
+	d["sq_rest"] = not moving
+	if moving and now > was:
+		var rumble := (1.0 - now) * clampf(now * 8.0, 0.0, 1.0)
+		slab.position.x = sin(_t * 47.0) * 0.012 * rumble
+		if was < 0.35 and now >= 0.35 and not d.get("burst", false):
+			d["burst"] = true
+			var root := slab.get_parent() as Node3D
+			for i in 14:
+				var a := TAU * float(i) / 14.0
+				var dir := root.basis * Vector3(cos(a) * 1.0, sin(a) * 0.8 + 0.4, 0.0)
+				puff(root.position + Vector3(0, 1.2, 0) + root.basis.z * 0.3 * (1.0 if i % 2 == 0 else -1.0), dir * 1.8,
+					Gfx.GOLD * 1.3, 0.07, 0.8)
+	else:
+		slab.position.x = 0.0
+	if now < 0.01:
+		d["burst"] = false
 
 
 func _make_camera(c: Dictionary) -> Dictionary:
@@ -2646,11 +2795,15 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			open = level._lock_at[d["cell"]]["open"]
 		else:
 			open = level._door_at[d["cell"]]["open"]
+		var was: float = d["open"]
 		d["open"] = move_toward(d["open"], 1.0 if open else 0.0, delta * (5.0 if not d["lock"] else 1.8))
 		var e: float = d["open"] * d["open"] * (3.0 - 2.0 * d["open"])
 		d["slab"].position.y = e * (WALL_H - 0.15)
 		if d.has("wheel"):
 			d["wheel"].rotation.z = e * TAU
+		if Art.new_look() and not web_lite:
+			_door_life(d, was, delta)
+	_update_puffs(delta)
 
 	for p in _plates:
 		var on: bool = level.channels.get(p["p"]["ch"], false)
@@ -2785,6 +2938,8 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 						l.position.y = 0.035
 			# "huh?" double take, startled jump on alert, an alert forward lean (render-only)
 			Cute.guard_react(n, adt, 1.0 if level.alarm else maxf(sus, 0.6 if curious else 0.0), level.alarm, out)
+			if not web_lite:
+				_echo_sense(n, g, adt, not curious and not out and not level.alarm and sus < 0.05)
 			gdt = 0.0
 		n["anim_dt"] = gdt
 		n["spot"].visible = not out
@@ -3065,7 +3220,17 @@ func _crew_edges(a: Actor, c: Dictionary) -> void:
 	var climbing := a.climb > 0
 	if climbing != c.get("e_climb", climbing):
 		Cute.trigger(c, "jump" if climbing else "land")
+		if not climbing:
+			_dust_ring(c["root"].position, 5, 1.0)      # a landing: a soft ring of dust
 	c["e_climb"] = climbing
+	# sprint footfalls: a small puff behind each step (the walk cycle's phase crossing)
+	if a.sprinting and a.walking and not a.is_ghost and not web_lite:
+		var ph := int(floor(float(c.get("phase", 0.0)) / PI))
+		if ph != int(c.get("e_step", ph)):
+			var root: Node3D = c["root"]
+			var back := root.basis.z * 0.25
+			_dust_ring(root.position + back + root.basis.x * (0.15 if ph % 2 == 0 else -0.15), 2, 0.6)
+		c["e_step"] = ph
 	if a.shove_cd > int(c.get("e_shove", a.shove_cd)):
 		Cute.trigger(c, "shove")
 	c["e_shove"] = a.shove_cd
@@ -3875,8 +4040,12 @@ func _build_coop() -> void:
 			var frame := _add(PropLib.bevel_box(Vector3(0.78, 0.5, 0.05)), Cute.toon(Color(0.42, 0.44, 0.48), Color.WHITE, 0.0, 0.7), n, Vector3(0, 1.32, 0.02))
 			frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_add(PropLib.bevel_box(Vector3(0.7, 0.42, 0.02)), Cute.pbr(Color(0.03, 0.03, 0.035), 0.9), n, Vector3(0, 1.32, 0.04))
+			var gr := Node3D.new()       # the slats on their own pivot: they squash when someone climbs through
+			gr.name = "grille"
+			gr.position = Vector3(0, 1.32, 0.055)
+			n.add_child(gr)
 			for i in 5:
-				_add(PropLib.bevel_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), n, Vector3(0, 1.15 + i * 0.085, 0.055))
+				_add(PropLib.bevel_box(Vector3(0.68, 0.025, 0.03)), Cute.toon(Color(0.55, 0.57, 0.6), Color.WHITE, 0.0, 0.8), gr, Vector3(0, -0.17 + i * 0.085, 0.0))
 		# the tell: a poster whose corner flaps in the draft
 		var poster := _add(PropLib.bevel_box(Vector3(0.5, 0.66, 0.008)), Cute.toon(Color(0.9, 0.55, 0.35), Color.WHITE, 0.0, 0.1), n, Vector3(0.75, 1.25, 0.02))
 		var txt := _label("HARBOUR\nREGATTA", 30, Color(0.2, 0.1, 0.05), n, Vector3(0.75, 1.32, 0.026), false)
@@ -3887,8 +4056,19 @@ func _build_coop() -> void:
 		n.add_child(flap)
 		_add(PropLib.bevel_box(Vector3(0.14, 0.14, 0.006)), Cute.toon(Color(0.96, 0.92, 0.86), Color.WHITE, 0.0, 0.1), flap, Vector3(-0.07, 0.07, 0))
 		var vd: Dictionary = v
-		_coop.append(func(_delta):
-			flap.rotation.y = -0.35 - 0.3 * sin(_t * 7.0) * (0.6 + 0.4 * sin(_t * 1.3)))
+		var grille: Node3D = n.get_node_or_null("grille")
+		var vent_px := Level.center(v["cell"])
+		var vs := [9.0]        # seconds since someone last went through (render only)
+		_coop.append(func(delta):
+			flap.rotation.y = -0.35 - 0.3 * sin(_t * 7.0) * (0.6 + 0.4 * sin(_t * 1.3))
+			if grille == null or web_lite or not Art.new_look():
+				return
+			for a: Actor in level._actors:
+				if a.climb > 0 and (a.climb_from.distance_to(vent_px) < Level.TILE * 1.5 or a.climb_to.distance_to(vent_px) < Level.TILE * 1.5):
+					vs[0] = 0.0 if vs[0] > 0.6 else vs[0]
+			vs[0] += delta
+			var w: float = sin(minf(vs[0] / 0.5, 1.0) * PI * 2.0) * exp(-vs[0] * 5.0) if vs[0] < 0.5 else 0.0
+			grille.scale = Vector3(1.0 + 0.08 * w, 1.0 - 0.14 * w, 1.0 + 0.6 * absf(w)))
 		_draft(n.position + Vector3(d.x, 0, d.y) * 0.9 + Vector3(0, vent_y, 0), -Vector3(d.x, 0, d.y))
 		if level.secrets.has(v["cell"]):
 			_tells.append([v["front"], "hum", 0.0, v["cell"]])
@@ -4034,6 +4214,7 @@ func _build_phase2() -> void:
 				b.visible = not talking and not g.is_empty() and g["bored"]
 				b.text = "BACK TO WORK"
 				b.modulate = Color(0.75, 0.78, 0.85))
+		# TODO(UI round 4): build this prompt with Ui.prompt() (key / pad aware) instead of a fixed "[hold E]"
 		_hint(self, c3(tk["cell"], 2.3), Color(0.95, 0.85, 0.5), func(): return "CHAT UP THE GUARD [hold E]")
 	for cr in level.crates:
 		var root := Node3D.new()

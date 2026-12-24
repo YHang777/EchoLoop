@@ -60,6 +60,7 @@ uniform float knit = 0.0;            // > 0: knitted stitch relief, rows per met
 uniform float fuzz = 0.0;            // fabric: soft sheen at grazing angles instead of a plastic shine
 instance uniform float fade = 1.0;   // < 1: screen-door dither (crew close to / in front of a camera)
 uniform vec3 rim_add = vec3(0.0);    // toy look (Art.new_look): a cool moonlight rim that cuts figures out of warm rooms
+instance uniform vec3 rim_tint = vec3(0.0);   // per figure: guards get a warm "opposition" rim (Heist3D._make_guard)
 varying vec3 lpos;
 void vertex() { lpos = VERTEX; }
 float hash3(vec3 p) {
@@ -145,7 +146,7 @@ void fragment() {
 	RIM = 0.25 + fuzz * 0.5;
 	RIM_TINT = 0.4 + fuzz * 0.3;
 	BACKLIGHT = c * 0.18 * fuzz;
-	EMISSION = c * (lift + fres * rim_glow * (1.0 - fuzz * 0.5)) + rim_add * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	EMISSION = c * (lift + fres * rim_glow * (1.0 - fuzz * 0.5)) + (rim_add + rim_tint) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 }
 // Lambert wrap + a normalised Blinn-Phong lobe + a soft rim, like the built-in shading, but
 // every light's intensity passes a soft knee first: a white hat right under a ceiling lamp
@@ -962,7 +963,8 @@ static func watchman() -> Dictionary:
 	_mi(ArtKit.squircle(0.5, 3.4), dark, pivot, Vector3(0, 0.46, 0), Vector3(1.165, 0.1, 0.945))
 	_mi(ArtKit.squircle(0.06, 3.0), gold, pivot, Vector3(0, 0.46, -0.47), Vector3(1.3, 0.9, 0.5))
 	_mi(ArtKit.squircle(0.07, 2.6), gold, pivot, Vector3(-0.24, 1.05, -0.45), Vector3(0.9, 1.1, 0.35))
-	_mi(ArtKit.squircle(0.32, 3.0), dark, pivot, Vector3(0, 1.26, -0.01), Vector3(1.05, 0.2, 0.95))
+	# shoulder pads: wider than the body, so the outline is a "top-heavy" uniform, never an egg
+	_mi(ArtKit.squircle(0.32, 3.0), dark, pivot, Vector3(0, 1.26, -0.01), Vector3(1.28, 0.22, 1.0) if Art.new_look() else Vector3(1.05, 0.2, 0.95))
 	# head: a smaller rounded cube with the visor, the cap and the siren bulb
 	var head := _joint(pivot, Vector3(0, 1.5, -0.02))
 	_mi(ArtKit.squircle(0.31, 3.6), navy2, head, Vector3.ZERO, Vector3(1.06, 0.92, 0.96))
@@ -979,9 +981,12 @@ static func watchman() -> Dictionary:
 	for l in lids:
 		head.add_child(l)
 	var cap := _joint(head, Vector3(0, 0.23, 0.0))
-	_mi(ArtKit.squircle(0.31, 3.0), navy, cap, Vector3(0, 0.06, 0.02), Vector3(1.06, 0.42, 1.06))
+	var tall := Art.new_look()    # the peaked-cap silhouette: a flat crown wider than the head, a long peak
+	_mi(ArtKit.squircle(0.31, 3.0), navy, cap, Vector3(0, 0.09, 0.03) if tall else Vector3(0, 0.06, 0.02),
+		Vector3(1.2, 0.5, 1.16) if tall else Vector3(1.06, 0.42, 1.06))
 	_mi(ArtKit.squircle(0.31, 3.0), dark, cap, Vector3(0, -0.02, 0.0), Vector3(1.09, 0.12, 1.09))
-	_mi(ArtKit.squircle(0.27, 3.0), glass, cap, Vector3(0, -0.05, -0.29), Vector3(1.0, 0.1, 0.55))
+	_mi(ArtKit.squircle(0.27, 3.0), glass, cap, Vector3(0, -0.05, -0.32) if tall else Vector3(0, -0.05, -0.29),
+		Vector3(1.04, 0.1, 0.75) if tall else Vector3(1.0, 0.1, 0.55))
 	_mi(ArtKit.squircle(0.05, 2.6), gold, cap, Vector3(0, 0.06, -0.33), Vector3(1, 1.1, 0.4))
 	_mi(cyl(0.012, 0.16), dark, cap, Vector3(0.12, 0.23, 0.08))
 	_mi(csphere(0.05), bulb, cap, Vector3(0.12, 0.33, 0.08))
@@ -1500,11 +1505,70 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	c["hat"].rotation = Vector3(0.1 + 0.04 * land + 0.12 * _bump(spot_x, 0.4), 0.0, -sin(ph) * 0.05 * amp)
 	c["pom"].position.y = 0.26 - 0.03 * land + 0.015 * s * amp
 	var tails: Array = c["tails"]
+	var springs := secondary and not lite
+	var sp := _overlap(c, delta, hop, amp) if springs else Vector3.ZERO
 	for i in 2:
-		tails[i].rotation.x = -0.5 - 0.35 * amp - 0.1 * s * amp + 0.06 * sin(t * 9.0 + i) * amp
+		tails[i].rotation.x = -0.5 - 0.35 * amp - 0.1 * s * amp + 0.06 * sin(t * 9.0 + i) * amp - 2.5 * sp.y
+		if springs:
+			tails[i].rotation.z = clampf(sp.x * 8.0, -0.8, 0.8)       # the mask tails swing out on a turn
+	if springs:
+		var pom: Node3D = c["pom"]
+		if not c.has("pom_xz"):
+			c["pom_xz"] = Vector2(pom.position.x, pom.position.z)
+		var pxz: Vector2 = c["pom_xz"]
+		pom.position = Vector3(pxz.x + sp.x, pom.position.y + sp.y, pxz.y + sp.z)
+		var bag: Node3D = c["bag"]
+		if carrying_loot:
+			if not c.has("bag_rot"):
+				c["bag_rot"] = bag.rotation
+			var br: Vector3 = c["bag_rot"]
+			# the haul sways with the waddle, lags a turn and thumps after each hop
+			bag.rotation = br + Vector3(-0.2 * s * amp + 4.0 * sp.y, 0.0, sin(ph) * 0.22 * amp + sp.x * 5.0)
 	c["bag"].visible = carrying_loot
 	if c.get("back") != null:
 		c["back"].visible = not carrying_loot
+
+
+const GUARD_RIM := Color(0.34, 0.14, 0.08)   # guards' warm rim (SATIN rim_tint); the crew's is cool (RIM_TOY)
+
+
+## The opposition reads at a glance in the dark: a warm coral rim on every satin part of a
+## guard, against the crew's cool one. An instance uniform: no new draw, no new material.
+static func guard_rim(root: Node3D, on := true) -> void:
+	var v := Vector3(GUARD_RIM.r, GUARD_RIM.g, GUARD_RIM.b) if on else Vector3.ZERO
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader == _satin_shader:
+			m.set_instance_shader_parameter("rim_tint", v)
+
+
+## Secondary motion on/off (the review sheets render a "before" with it off). Render only.
+static var secondary := true
+## The browser build: per-frame extras (the overlap springs) are skipped there (CPU budget).
+static var lite := OS.has_feature("web")
+
+
+## Overlapping action for the crew's soft bits: one damped spring, driven by turning (the
+## pompom and the mask tails swing out the other way) and by the hop (they lag, then catch up).
+## Returns the spring's offset (m, model space). Gentler under Reduce motion. Render only.
+static func _overlap(c: Dictionary, delta: float, hop: float, amp: float) -> Vector3:
+	if delta <= 0.0:
+		return c.get("ov_x", Vector3.ZERO)
+	var root: Node3D = c["root"]
+	var yaw := root.rotation.y
+	var yaw_rate := wrapf(yaw - float(c.get("ov_yaw", yaw)), -PI, PI) / delta
+	c["ov_yaw"] = yaw
+	var hop_v := (hop - float(c.get("ov_hop", hop))) / delta
+	c["ov_hop"] = hop
+	var calm := 0.4 if Ui.calm_motion else 1.0
+	var target := Vector3(clampf(-yaw_rate * 0.03, -0.14, 0.14), clampf(-hop_v * 0.02, -0.07, 0.07), 0.04 * amp) * calm
+	var x: Vector3 = c.get("ov_x", Vector3.ZERO)
+	var v: Vector3 = c.get("ov_v", Vector3.ZERO)
+	var dt := minf(delta, 1.0 / 30.0)
+	v += ((target - x) * 140.0 - v * 11.0) * dt          # stiff enough to be springy, damped so it settles
+	x += v * dt
+	c["ov_x"] = x
+	c["ov_v"] = v
+	return x
 
 
 ## Guards' reactions to their own state (render-only, after the type's animation): a "huh?"
