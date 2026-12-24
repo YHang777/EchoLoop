@@ -171,7 +171,8 @@ var _snap_rect: TextureRect
 func _title_idle_web() -> bool:
 	return heist.web_lite and state == State.TITLE and _still_frames > 8 and not settings_open and confirm.is_empty() \
 		and intro == null and prog != null and not prog.hideout.visible \
-		and dealing == "" and not (online_ui != null and online_ui.visible) and not hud._title_changing_peek()
+		and dealing == "" and not (online_ui != null and online_ui.visible) and not hud._title_changing_peek() \
+		and not (guide != null and guide.asking)     # (the guide question takes the taps before _input: keep it live)
 
 
 func _web_title_snapshot(delta: float) -> void:
@@ -197,6 +198,10 @@ func _web_title_snapshot(delta: float) -> void:
 			_snap_rect = TextureRect.new()
 			_snap_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_snap_rect.stretch_mode = TextureRect.STRETCH_SCALE
+			# the shot is in window pixels; the UI canvas is smaller on a phone (2x: compact,
+			# Touch.compact_size) or in a stretched window: fit the screen, never the shot's own size
+			# (EXPAND_KEEP_SIZE grew the rect to the shot's pixel size: a 2x zoom from the top-left)
+			_snap_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			_snap_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			_snap_layer.add_child(_snap_rect)
 			get_viewport().size_changed.connect(func(): if _snap_on: _snap_off())
@@ -204,6 +209,11 @@ func _web_title_snapshot(delta: float) -> void:
 		_snap_layer.visible = true
 		hud.visible = false
 		_snap_on = true
+		if _web_stats:     # (phone_check.mjs: the shot must cover exactly the UI canvas)
+			await get_tree().process_frame
+			if _snap_rect != null:
+				print("[stats] still shot %dx%d on canvas %dx%d" % [_snap_rect.size.x, _snap_rect.size.y,
+					get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y])
 
 
 func _snap_off() -> void:

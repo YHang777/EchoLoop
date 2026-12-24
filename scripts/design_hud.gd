@@ -231,6 +231,9 @@ func _draw_tips() -> void:
 	if Ui.compact:      # a phone: narrower, three lines, under the crew vote, clear of the corner buttons
 		maxw = clampf(size.x - 560.0, 240.0, 420.0)
 		y = 196.0
+		var gd = game.get("guide") if game != null else null
+		if gd != null and gd.active and game.state_name() != "BRIEFING":
+			y += 8.0      # (a little room under the guide's Skip pill in the vote zone, tutorial.gd)
 	y += _tip_push()
 	var lc = game.get("loop_choice") if game != null else null
 	if lc != null:

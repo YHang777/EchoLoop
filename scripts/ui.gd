@@ -731,6 +731,8 @@ static func prompt(s: String) -> String:
 	s = _prompt_re.sub(s, "$1 " + gs.hint("p1_use"), true)
 	s = s.replace("press Enter to rewind", "press %s to rewind" % gs.hint("p1_done"))
 	if Touch.on and Touch.last:      # a phone: "Tap USE to open", "tap DONE to rewind", "tap to go on"
+		s = s.replace("Press Enter to start the loop", "Tap Start to begin the loop").replace("Press Enter to start", "Tap Start") \
+			.replace("Press Enter", "Tap the screen")      # (the briefing's go is its Start button)
 		s = s.replace("Press " + gs.hint("p1_use"), "Tap " + gs.hint("p1_use")).replace("press ", "tap ")
 		return s.replace("tap Enter", "tap the screen")
 	return s.replace("press Enter", "press " + gs.menu_glyph("ENTER"))

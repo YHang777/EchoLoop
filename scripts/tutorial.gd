@@ -74,6 +74,7 @@ var _reached := {}              # step id -> true (once done, never asked again 
 var _asked_session := false
 var _ask_sel := 0               # 0 play, 1 skip
 var _ask_at := -10.0
+var _swallow_until := -10.0     # after a tap answers the question: its trailing mouse events stay here
 var _layer: CanvasLayer
 var _ui: Control
 var _pill := Rect2()
@@ -281,6 +282,10 @@ func open_ask() -> void:
 
 func _answer(play: bool) -> void:
 	asking = false
+	# the finger's own release, Godot's mouse copy of it and the browser's compatibility
+	# mouse events (sent after touchend) would land on the title row or job card under the
+	# button once the question is gone: Skip picked a locked card, and Solo then did nothing
+	_swallow_until = Gfx.now() + 0.6
 	game._play_ui("button", -9.0, 1.3 if play else 0.8)
 	if play:
 		start()
@@ -324,6 +329,10 @@ func _input(event: InputEvent) -> void:
 	if asking:
 		_ask_input(event)
 		vpt.set_input_as_handled()      # the question is modal
+		return
+	if Gfx.now() < _swallow_until and (event is InputEventMouse or (event is InputEventScreenTouch and not event.pressed)
+			or event is InputEventScreenDrag):
+		vpt.set_input_as_handled()
 		return
 	if not active or _modal():
 		return
@@ -398,32 +407,67 @@ func _draw_ui() -> void:
 	var key := "" if Touch.on and Touch.last else GameSettings.inst().menu_glyph("ESC")
 	var kw := (Ui.keycap_w(key, 11) + 8.0) if key != "" else 0.0
 	var step_s := ("Guide  ·  Step %d of %d" % [b, STEPS.size()]) if b > 0 else "Guide"
-	var sw := Gfx.text_w(Gfx.font(), step_s, 12)
 	var w := 24.0 + kw + Gfx.text_w(f, cap, 14) + 24.0
+	var h := 44.0
 	var y := 72.0
 	var x := 20.0
+	var briefing: bool = game.state_name() == "BRIEFING"
+	# a phone in play: the touch layout's guide zone (the crew vote's place: the guide is solo),
+	# clear of the stick, the buttons and the HUD's text (TouchLayout.hud_zones, touch_test)
+	var zone: Rect2 = game.hud.touch_zones().get("guide", Rect2()) if Ui.compact and game.hud != null else Rect2()
+	var stacked := false      # the counter as two short lines (step, dots) beside the pill
 	if Ui.compact:
 		y = 126.0
 		x = 12.0 + Touch.insets()[0]
-	if game.state_name() == "BRIEFING":
+	if briefing:
 		y = sz.y - 60.0 if not Ui.compact else 12.0
 		x = sz.x - w - (20.0 if not Ui.compact else 210.0)     # (a phone: left of the haul box)
-	_pill = Rect2(x, y, w, 44)
-	Ui.rrect(c, _pill, Color(Ui.INK_1, 0.88), 22, Color(1, 1, 1, 0.18), 1.0)
-	var tx := _pill.position.x + 18
+	elif zone.size.x > 0.0:
+		step_s = ("Step %d of %d" % [b, STEPS.size()]) if b > 0 else "Guide"
+		var row := zone_row(zone, b, kw)
+		w = row[1].size.x
+		h = row[1].size.y
+		x = row[1].position.x
+		y = row[1].position.y
+		stacked = true
+	_pill = Rect2(x, y, w, h)
+	Ui.rrect(c, _pill, Color(Ui.INK_1, 0.88), h / 2.0, Color(1, 1, 1, 0.18), 1.0)
+	var tx := _pill.position.x + 18.0
 	if key != "":
 		Ui.keycap(c, Vector2(tx, _pill.get_center().y + 5), key, 11, 0.95)
 		tx += kw
 	c.draw_string(f, Vector2(tx, _pill.get_center().y + 5), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
 	# the step counter beside it: where you are in the guide
+	if stacked:
+		var sx := _pill.end.x + 12.0
+		c.draw_string(Gfx.font(), Vector2(sx, _pill.position.y + 13), step_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Gfx.TEXT, 0.9))
+		for i in STEPS.size():
+			c.draw_circle(Vector2(sx + 3.5 + i * 10, _pill.position.y + 25), 3.5 if i == b - 1 else 3.0,
+				Color(Gfx.GOLD, 0.95) if i < b else Color(1, 1, 1, 0.22))
+		return
+	var sw := Gfx.text_w(Gfx.font(), step_s, 12)
 	var dots_x := _pill.end.x + 14
-	if game.state_name() == "BRIEFING":
+	var dots_y := _pill.get_center().y
+	if briefing:
 		dots_x = _pill.position.x - sw - 18 - STEPS.size() * 12
-	c.draw_string(Gfx.font(), Vector2(dots_x, _pill.get_center().y + 4), step_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, 0.9))
+		if Ui.compact:      # a phone: under the pill, clear of the briefing card (its stars)
+			dots_x = _pill.position.x
+			dots_y = _pill.end.y + 14.0
+	c.draw_string(Gfx.font(), Vector2(dots_x, dots_y + 4), step_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, 0.9))
 	for i in STEPS.size():
-		var dc := Vector2(dots_x + sw + 12 + i * 12, _pill.get_center().y)
+		var dc := Vector2(dots_x + sw + 12 + i * 12, dots_y)
 		var on := i < b
 		c.draw_circle(dc, 3.5 if i == b - 1 else 3.0, Color(Gfx.GOLD, 0.95) if on else Color(1, 1, 1, 0.22))
+
+
+## A phone in play: the guide's row in its touch zone, [the whole row, the Skip pill]: the pill,
+## then the step and its dots as two short lines. `kw`: a keycap's width before the caption.
+func zone_row(zone: Rect2, b: int, kw := 0.0) -> Array:
+	var step_s := ("Step %d of %d" % [b, STEPS.size()]) if b > 0 else "Guide"
+	var w := 18.0 + kw + Gfx.text_w(Gfx.bold(), "Skip tutorial", 14) + 18.0
+	var total := w + 12.0 + maxf(Gfx.text_w(Gfx.font(), step_s, 11), STEPS.size() * 10.0)
+	var x := roundf(zone.get_center().x - total / 2.0)
+	return [Rect2(x, zone.position.y, total, zone.size.y), Rect2(x, zone.position.y, w, zone.size.y)]
 
 
 func _last_beat_step() -> int:

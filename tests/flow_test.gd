@@ -48,6 +48,24 @@ func _guide_tests() -> void:
 	_ok("guide: first launch asks Play the guide / Skip", gd.asking)
 	gd._answer(false)
 	_ok("guide: Skip is remembered (state 1)", prog.guide_state == 1 and not gd.active and game.state_name() == "TITLE")
+	# the answering tap's trailing mouse events (Godot's copy, the browser's compatibility
+	# click) never reach the title row under the button: a phone's Skip picked a locked card
+	var sel0: int = game.menu_sel
+	var rows: Array = game.hud._mhits.get("title", [])
+	var at := Vector2(60, 100)
+	for h in rows:
+		if int(h[1]) != sel0:
+			at = game.hud.get_global_transform_with_canvas() * (h[0] as Rect2).get_center()
+			break
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = true
+	mb.position = at
+	mb.global_position = at
+	game.get_viewport().push_input(mb)
+	_ok("guide: the answering tap's trailing click stays on the question", game.menu_sel == sel0 and game.state_name() == "TITLE"
+		and not game.settings_open and gd._swallow_until > Gfx.now(), "%d rows, sel %d -> %d" % [rows.size(), sel0, game.menu_sel])
+	gd._swallow_until = -10.0
 	gd._process(0.0)
 	_ok("guide: asked once per session", not gd.asking)
 	gd.forced_ask = false
