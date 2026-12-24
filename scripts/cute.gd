@@ -1074,7 +1074,7 @@ static func emote(c: Dictionary, kind: String) -> void:
 	if not EMOTES.has(kind):
 		return
 	c["em"] = kind
-	c["rx_em"] = 0.0
+	trigger(c, "em")
 
 
 ## True while an emote is playing.
@@ -1094,18 +1094,43 @@ static func set_slump(c: Dictionary, on: bool) -> void:
 
 
 static func trigger(c: Dictionary, kind: String) -> void:
-	c["rx_" + kind] = 0.0
+	c[_key(kind)] = 0.0
+	c["rx_live"] = true
+
+
+## "rx_<kind>", built once per kind (the per-frame paths used to build ~40 strings per figure).
+static var _rx_keys := {}
+static func _key(kind: String) -> String:
+	var k = _rx_keys.get(kind)
+	if k == null:
+		k = "rx_" + kind
+		_rx_keys[kind] = k
+	return k
 
 
 static func _rx(c: Dictionary, kind: String) -> float:
-	return float(c.get("rx_" + kind, 99.0))
+	return float(c.get(_key(kind), 99.0))
 
 
+const RX_EXPIRE := 5.0    # s: every reaction is over by then (the longest, the yawn, is 2.2 s)
+
+
+## Advance the reaction timers. A timer past RX_EXPIRE is dropped (reads as "long ago", 99),
+## so an idle figure with nothing playing costs one lookup here.
 static func _tick_rx(c: Dictionary, delta: float) -> void:
+	if not c.get("rx_live", false):
+		return
+	var any := false
 	for k: String in RX:
-		var key := "rx_" + k
-		if c.has(key) and float(c[key]) < 99.0:
-			c[key] = minf(float(c[key]) + delta, 99.0)
+		var key := _key(k)
+		if c.has(key):
+			var t: float = float(c[key]) + delta
+			if t > RX_EXPIRE:
+				c.erase(key)
+			else:
+				c[key] = t
+				any = true
+	c["rx_live"] = any
 
 
 ## 0 -> 1 -> 0 over `dur` seconds (a smooth bump), 0 outside.
@@ -1480,12 +1505,13 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	c["hat"].rotation = Vector3(0.1 + 0.04 * land + 0.12 * _bump(spot_x, 0.4), 0.0, -sin(ph) * 0.05 * amp)
 	c["pom"].position.y = 0.26 - 0.03 * land + 0.015 * s * amp
 	var tails: Array = c["tails"]
-	var sp := _overlap(c, delta, hop, amp) if secondary else Vector3.ZERO
+	var springs := secondary and not lite
+	var sp := _overlap(c, delta, hop, amp) if springs else Vector3.ZERO
 	for i in 2:
 		tails[i].rotation.x = -0.5 - 0.35 * amp - 0.1 * s * amp + 0.06 * sin(t * 9.0 + i) * amp - 2.5 * sp.y
-		if secondary:
+		if springs:
 			tails[i].rotation.z = clampf(sp.x * 6.0, -0.5, 0.5)       # the mask tails swing out on a turn
-	if secondary:
+	if springs:
 		var pom: Node3D = c["pom"]
 		if not c.has("pom_xz"):
 			c["pom_xz"] = Vector2(pom.position.x, pom.position.z)
@@ -1517,6 +1543,8 @@ static func guard_rim(root: Node3D, on := true) -> void:
 
 ## Secondary motion on/off (the review sheets render a "before" with it off). Render only.
 static var secondary := true
+## The browser build: per-frame extras (the overlap springs) are skipped there (CPU budget).
+static var lite := OS.has_feature("web")
 
 
 ## Overlapping action for the crew's soft bits: one damped spring, driven by turning (the
@@ -1564,6 +1592,9 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 		n["yawns"] = int(n.get("yawns", 0)) + 1
 		calm_t = 0.0
 	n["calm_t"] = calm_t
+	# idle early-out: nothing playing, calm, and the figure already back at rest
+	if lvl == 0 and not n.get("rx_live", false) and n.get("rx_rest", false):
+		return
 	# on the model node (no type animates it): set absolutely from its rest scale each frame
 	var model: Node3D = n["model"]
 	if not n.has("rx_scale"):
@@ -1619,6 +1650,7 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 	model.position.y = y
 	model.rotation.x = lean
 	model.scale = (n["rx_scale"] as Vector3) * Vector3(1.0 / sqrt(st), st, 1.0 / sqrt(st))
+	n["rx_rest"] = lvl == 0 and hand_k == 0.0 and absf(lean) < 0.0005 and absf(y) < 0.0001 and absf(st - 1.0) < 0.0001
 
 
 static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, sus: float) -> void:

@@ -2574,15 +2574,22 @@ func _door_life(d: Dictionary, was: float, delta: float) -> void:
 	var slab: Node3D = d["slab"]
 	var now: float = d["open"]
 	var moving := absf(now - was) > 0.0001
+	if not moving and d.get("sq_rest", true):
+		return                                   # idle door: nothing to write
 	if not d["lock"]:
 		var t: float = d.get("sq_t", 9.0)
 		t = 0.0 if moving else t + delta
 		d["sq_t"] = t
+		d["sq_rest"] = not moving and t >= 0.28
+		if d["sq_rest"]:
+			slab.scale = Vector3.ONE
+			return
 		var str_k := 1.0 if moving else 0.0
 		var land := sin(minf(t / 0.28, 1.0) * PI) * exp(-t * 6.0) if t < 0.28 and was > 0.0 else 0.0
 		var sy := 1.0 + 0.05 * str_k - 0.1 * land
 		slab.scale = Vector3(1.0 / sqrt(sy), sy, 1.0)
 		return
+	d["sq_rest"] = not moving
 	if moving and now > was:
 		var rumble := (1.0 - now) * clampf(now * 8.0, 0.0, 1.0)
 		slab.position.x = sin(_t * 47.0) * 0.012 * rumble
@@ -2694,24 +2701,27 @@ func _update_trail(c: Dictionary, delta: float, moving: bool) -> void:
 	var pts: Array = c["trail_pts"]
 	c["trail_t"] = float(c["trail_t"]) + delta
 	var root: Node3D = c["root"]
+	var changed := false
 	if float(c["trail_t"]) >= TRAIL_EVERY:
 		c["trail_t"] = 0.0
 		if moving and root.visible:
 			pts.push_front(root.position + Vector3(0, 0.42, 0))
+			changed = true
 		elif not pts.is_empty():
 			pts.pop_back()               # standing still: the trail drains away
+			changed = true
 		while pts.size() > TRAIL_N:
 			pts.pop_back()
 	var mm := mmi.multimesh
 	mmi.visible = root.visible and not pts.is_empty()
-	if not mmi.visible:
-		return
+	if not mmi.visible or not changed:
+		return                           # (rewritten only when a wisp is added or drained)
 	var col: Color = c["trail_col"]
 	mm.visible_instance_count = pts.size()
 	for i in pts.size():
 		var u := float(i + 1) / float(TRAIL_N + 1)
 		var s := (1.0 - u) * 1.1
-		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * s), pts[i] + Vector3(0, 0.05 * sin(_t * 3.0 + i), 0)))
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * s), pts[i] + Vector3(0, 0.04 * sin(float(i) * 1.7), 0)))
 		mm.set_instance_color(i, col * (0.55 * (1.0 - u)))
 
 
@@ -2791,7 +2801,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		d["slab"].position.y = e * (WALL_H - 0.15)
 		if d.has("wheel"):
 			d["wheel"].rotation.z = e * TAU
-		if Art.new_look():
+		if Art.new_look() and not web_lite:
 			_door_life(d, was, delta)
 	_update_puffs(delta)
 
@@ -3149,7 +3159,10 @@ func _crew_moments(pings: Array) -> void:
 	var won: bool = st == game.State.WON
 	var failed: bool = st == game.State.FAILED or st == game.State.OUT_OF_TURNS
 	_won_t = _won_t + get_process_delta_time() if won else 0.0
-	for id in _chars:
+	# idle path: in play nobody slumps or hops, so skip the per-figure loop once it is undone
+	var busy := won or failed or _slumped
+	_slumped = failed
+	for id in (_chars if busy else {}):
 		var c: Dictionary = _chars[id]
 		var a = c.get("actor")
 		Cute.set_slump(c, failed and a != null and not a.is_ghost)
@@ -3159,6 +3172,15 @@ func _crew_moments(pings: Array) -> void:
 			if due < 0.1 and _won_t > 0.3:
 				Cute.emote(c, "victory" if fposmod(float(c.get("seed", 0.0)) * 5.0, 2.0) < 1.4 else "thumbs")
 	# a ping: whoever sent it waves
+	if not (pings.is_empty() and _seen_pings.is_empty()):
+		_ping_waves(pings)
+	_loop_pops()
+
+
+var _slumped := false
+
+
+func _ping_waves(pings: Array) -> void:
 	var live := {}
 	for p in pings:
 		var key := "%s|%d" % [p.get("tag", ""), int(p.get("until", 0))]
@@ -3175,7 +3197,10 @@ func _crew_moments(pings: Array) -> void:
 	for k in _seen_pings.keys():
 		if not live.has(k):
 			_seen_pings.erase(k)
-	# a loop starting (hud_fx "loop_start"): echoes that are already standing pop in again
+
+
+## A loop starting (hud_fx "loop_start"): echoes that are already standing pop in again.
+func _loop_pops() -> void:
 	var hud = game.get("hud")
 	if hud != null and hud.get("fx") != null:
 		var mark: float = Gfx.now() - hud.fx.since("loop_start")
@@ -4036,7 +4061,7 @@ func _build_coop() -> void:
 		var vs := [9.0]        # seconds since someone last went through (render only)
 		_coop.append(func(delta):
 			flap.rotation.y = -0.35 - 0.3 * sin(_t * 7.0) * (0.6 + 0.4 * sin(_t * 1.3))
-			if grille == null or not Art.new_look():
+			if grille == null or web_lite or not Art.new_look():
 				return
 			for a: Actor in level._actors:
 				if a.climb > 0 and (a.climb_from.distance_to(vent_px) < Level.TILE * 1.5 or a.climb_to.distance_to(vent_px) < Level.TILE * 1.5):
