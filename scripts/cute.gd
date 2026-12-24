@@ -1094,7 +1094,7 @@ static func fp_belly(col: Color, look := {}) -> Node3D:
 ## loot grabbed); Heist3D starts the rest from sim state it only reads (jump, land, shove,
 ## toss, bump, echo pop-in). Absent = long ago. Never written back to the sim.
 const RX := ["spot", "loot", "pop", "start", "stop", "jump", "land", "shove", "toss", "bump", "huh", "startle", "em",
-	"yawn", "scratch", "caught", "gotcha", "bonked"]
+	"yawn", "scratch", "caught", "gotcha", "bonked", "high5", "meet", "dizzy", "watch", "stretch"]
 ## Emotes (docs/ART_BIBLE.md section 7): kind -> seconds. "busted" is held instead (set_slump).
 ## The last eight are the emote wheel's (hold T), in wheel order (WHEEL; Actor.emote_bits).
 const EMOTES := {"wave": 1.3, "thumbs": 1.0, "shh": 1.3, "victory": 1.1,
@@ -1488,6 +1488,23 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 				sy += -0.17 * eenv + 0.03 * sin(ex * 14.0) * eenv
 				rot.x += 0.1 * eenv
 				rhop += 0.08 * _bump(ex, 0.22)
+		# every wheel emote: a small anticipation squash going in and a springy settle coming out
+		if em in ["twirl", "flex", "slide", "sideeye", "bonk"]:
+			sy += -0.07 * _bump(ex, 0.1)
+		if em in WHEEL_BODY or em in ["twirl", "flex", "party", "sideeye", "bonk"]:
+			sy += 0.05 * _kick(ex - (edur - 0.28), 0.45, 2.0)
+	x = _rx(c, "loot") - 0.5                      # ...then a proud chest-out for a second
+	rot.x += 0.12 * _bump(x, 1.1)
+	sy += 0.04 * _bump(x, 1.1)
+	x = _rx(c, "meet")                            # an echo bumping into its own player: "eep!"
+	rhop += 0.22 * _bump(x, 0.3)
+	sy += 0.12 * _bump(x, 0.14) - 0.14 * _bump(x - 0.28, 0.14)
+	rot.x += 0.12 * _bump(x, 0.4)
+	x = _rx(c, "dizzy")                           # the rewind: a woozy wobble
+	rot.z += 0.16 * sin(x * 11.0) * _bump(x, 1.4)
+	x = _rx(c, "high5")                           # high five: lean in towards the partner
+	rot.z += -0.24 * float(c.get("h5_side", 1.0)) * _bump(x, 0.7)
+	sy += -0.12 * _bump(x - 0.28, 0.12) + 0.05 * _kick(x - 0.36, 0.4, 2.0)
 	x = _rx(c, "bonked") - 0.33                   # bonked by a crewmate: squashed flat, a dizzy wobble
 	sy += -0.3 * _bump(x, 0.16) + 0.1 * _kick(x - 0.14, 0.6, 3.0)
 	rot.z += 0.22 * _kick(x - 0.1, 0.9, 3.5)
@@ -1605,6 +1622,11 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 				"flex":        # arms bent at the shoulders, mitts pumping in turn
 					var pump := maxf(0.0, sin(ex * 7.0 + (0.0 if i == 0 else PI)))
 					p = p.lerp(Vector3(0.6 * sx, 0.74 + 0.07 * pump, 0.02 - 0.04 * pump), eenv)
+		var h5x := _rx(c, "high5")
+		if h5x < 0.75 and sx == float(c.get("h5_side", 1.0)):        # the slap: up, out, smack
+			p = p.lerp(Vector3(0.95 * sx, 1.02, -0.08), _bump(h5x, 0.75))
+		elif h5x < 0.75:                                             # the other mitt: a fist pump
+			p = p.lerp(Vector3(0.3 * sx, 0.78, -0.3), _bump(h5x, 0.75))
 		if slump_k > 0.0:
 			p = p.lerp(Vector3(0.4 * sx, 0.3, -0.08), slump_k)       # arms hang
 		if sit_k > 0.0 and eenv <= 0.0 and fid != 2:
@@ -1688,6 +1710,19 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		off.y -= 0.01 * eenv
 	if c.get("pose", "") == "feed":
 		off.y -= 0.02                                               # watching the fish
+	if c.has("glance_t") and delta > 0.0:                          # a glance at a crewmate nearby
+		c["glance"] = lerpf(float(c.get("glance", 0.0)), float(c["glance_t"]), minf(1.0, delta * 6.0))
+	var glc: float = c.get("glance", 0.0)
+	if absf(glc) > 0.01 and not focus and not cuffed:
+		off.x += 0.035 * glc
+		(c["pivot"] as Node3D).rotation.y -= 0.2 * glc
+	var dz := _bump(_rx(c, "dizzy"), 1.4)
+	if dz > 0.0:                                                  # pupils spin, then a slow blink
+		off = off.lerp(Vector2(cos(t * 9.0), sin(t * 9.0)) * 0.024, dz)
+		open *= 1.0 - 0.8 * _bump(_rx(c, "dizzy") - 1.0, 0.3)
+	var mt := _bump(_rx(c, "meet"), 0.6)
+	if mt > 0.0:
+		big *= 1.0 + 0.3 * mt
 	var bonked := _bump(_rx(c, "bonked") - 0.33, 0.9)
 	var bonk_stars := bonked > 0.0 and not lite      # (the browser keeps the squash, not the extra stars)
 	if bonked > 0.0:
@@ -1833,12 +1868,13 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 	elif was == 1 and lvl == 0 and not out:
 		trigger(n, "scratch")             # "huh?" timed out: a puzzled head-scratch
 	n["rx_lvl"] = lvl
-	# a calm patrol yawns and stretches now and then (rarely: every 25-50 s, per guard)
+	# a calm patrol fidgets now and then (every 14-30 s, per guard): a yawn, a look at the
+	# watch, a big stretch, in turn
 	var calm_t: float = n.get("calm_t", 0.0)
 	calm_t = calm_t + delta if lvl == 0 and not out else 0.0
 	var gseed: float = n.get("seed", 0.0)
-	if calm_t > 25.0 + fposmod(gseed * 37.0 + float(n.get("yawns", 0)) * 11.0, 25.0):
-		trigger(n, "yawn")
+	if calm_t > 14.0 + fposmod(gseed * 37.0 + float(n.get("yawns", 0)) * 11.0, 16.0):
+		trigger(n, ["yawn", "watch", "stretch"][(int(n.get("yawns", 0)) + int(gseed * 3.0)) % 3])
 		n["yawns"] = int(n.get("yawns", 0)) + 1
 		calm_t = 0.0
 	n["calm_t"] = calm_t
@@ -1900,6 +1936,28 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 		if k > 0.5 and n.has("lids") and not n.has("lid_y"):       # the Night Watchman's visor: eyes shut
 			for l in n["lids"]:
 				(l as Node3D).position.y = 0.035
+	x = _rx(n, "watch")                               # a look at the watch: wrist up, head down, a tap
+	if x < 2.0:
+		var k := smoothstep(0.0, 0.3, x) * (1.0 - smoothstep(1.6, 2.0, x))
+		if k > hand_k:
+			hand_k = k
+			hand_t = Vector3(-0.1, 1.22 + 0.015 * _bump(fposmod(x, 0.5), 0.12), -0.5)
+		if head != null:
+			head.rotation.x += 0.28 * k
+			head.rotation.y += 0.2 * k
+	x = _rx(n, "stretch")                             # a big stretch up on tiptoe, then a shake out
+	if x < 2.0:
+		var k := smoothstep(0.0, 0.4, x) * (1.0 - smoothstep(1.3, 1.7, x))
+		if k > hand_k:
+			hand_k = k
+			hand_t = Vector3(-0.32, 2.05, 0.05)
+		st *= 1.0 + 0.1 * k
+		y += 0.06 * k
+		lean += 0.08 * k + 0.05 * _kick(x - 1.4, 0.6, 3.0)
+	var spin := 0.0                                   # "gotcha!" ends in a smug little twirl
+	x = _rx(n, "gotcha")
+	if x < 1.1:
+		spin = TAU * smoothstep(0.4, 0.85, x)
 	var lh: Node3D = n.get("lhand")
 	if lh != null:
 		var last: Vector3 = n.get("lh_off", Vector3.ZERO)
@@ -1909,8 +1967,10 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 		n["lh_off"] = off
 	model.position.y = y
 	model.rotation.x = lean
+	model.rotation.y = spin
 	model.scale = (n["rx_scale"] as Vector3) * Vector3(1.0 / sqrt(st), st, 1.0 / sqrt(st))
-	n["rx_rest"] = lvl == 0 and hand_k == 0.0 and absf(lean) < 0.0005 and absf(y) < 0.0001 and absf(st - 1.0) < 0.0001
+	n["rx_rest"] = lvl == 0 and hand_k == 0.0 and absf(lean) < 0.0005 and absf(y) < 0.0001 and absf(st - 1.0) < 0.0001 \
+		and spin == 0.0
 
 
 static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, sus: float) -> void:
