@@ -1,0 +1,13 @@
+// Echo Loop mapping of VCSL samples (CC0; github.com/sgossner/VCSL). Written for this project.
+// The WAVs live in tools/audio/samples/VCSL/ (not committed), under their VCSL paths.
+// small shaker: 70 a forward shake (4 round robins), 71 the back shake, 72 a slap
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Down_rr1.wav lokey=70 hikey=70 pitch_keycenter=70 lovel=0 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerLowFaster_Down_rr1.wav lokey=70 hikey=70 pitch_keycenter=70 lovel=0 hivel=127 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Down_rr2.wav lokey=70 hikey=70 pitch_keycenter=70 lovel=0 hivel=127 seq_position=3 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerLowFaster_Down_rr2.wav lokey=70 hikey=70 pitch_keycenter=70 lovel=0 hivel=127 seq_position=4 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Up_rr1.wav lokey=71 hikey=71 pitch_keycenter=71 lovel=0 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerLowFaster_Up_rr1.wav lokey=71 hikey=71 pitch_keycenter=71 lovel=0 hivel=127 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Up_rr2.wav lokey=71 hikey=71 pitch_keycenter=71 lovel=0 hivel=127 seq_position=3 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerLowFaster_Up_rr2.wav lokey=71 hikey=71 pitch_keycenter=71 lovel=0 hivel=127 seq_position=4 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_Shaker_Slap_rr1.wav lokey=72 hikey=72 pitch_keycenter=72 lovel=0 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Shaker, Small/Mid_Shaker_Slap_rr2.wav lokey=72 hikey=72 pitch_keycenter=72 lovel=0 hivel=127 seq_position=2 volume=0
