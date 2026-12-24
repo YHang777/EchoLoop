@@ -3,7 +3,8 @@
 #   powershell -ExecutionPolicy Bypass -File tools\trailer\render.ps1 -SkipVideo # music + encode only
 # 1. Movie Maker renders the bot-driven picture frame-exact at 1920x1080/60 (takes ~15-20 min;
 #    the window runs slower than real time while it renders, the file is exactly 60 fps).
-# 2. music.gd synthesises the score + game SFX offline (48 kHz stereo), the beat grid and the .srt.
+# 2. tools/audio/trailer_score.py renders the score on recorded CC0 samples; music.gd lays the game's
+#    sounds on top (48 kHz stereo) and writes the beat grid and the .srt.
 # 3. ffmpeg trims the warm-up frames, lays the score under the picture and encodes the deliverables.
 # The user's save is never touched (--no-save; the trailer also turns persistence off).
 param([switch]$SkipVideo, [switch]$SkipMusic)
@@ -49,7 +50,9 @@ movie_writer/mjpeg_quality=0.95
 }
 
 if (-not $SkipMusic) {
-    Write-Host "Synthesising the score..."
+    Write-Host "Rendering the score (recorded CC0 instruments) and laying the game sounds..."
+    & python (Join-Path $Root "tools\audio\trailer_score.py")
+    if ($LASTEXITCODE -ne 0) { throw "trailer_score.py failed (are the samples fetched? see docs/ASSETS.md)" }
     & $Godot --headless --path $Root --script res://tools/trailer/music.gd -- --no-save 2>&1 | Out-File -Encoding utf8 (Join-Path $Work "music.log")
     if (-not (Test-Path $Wav)) { throw "music.gd wrote no WAV (see work\music.log)" }
     Get-Content (Join-Path $Work "music_report.txt")
