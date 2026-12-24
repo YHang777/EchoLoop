@@ -324,7 +324,8 @@ func _visible_now() -> bool:
 
 
 func _host_lobby() -> bool:
-	return game.state_name() == "LOBBY" and not game.typing_ip and game.net.active and game.net.is_host
+	return game.state_name() == "LOBBY" and not game.typing_ip and game.net.active and game.net.is_host \
+		and not (game.hideout_world != null and game.hideout_world.covers())   # (the walkable lobby: its corner card, no address)
 
 
 ## How far the HUD moves the lobby panel left so the invite card fits beside it (hud.gd hook).

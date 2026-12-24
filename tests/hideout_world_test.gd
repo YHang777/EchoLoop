@@ -27,6 +27,8 @@ func _run_all() -> void:
 	var bad := HideoutWorld._clean(PackedFloat32Array([7.0, NAN, 1e9, INF, -3.0]))
 	_ok("packet sanitiser clamps and drops NaN / INF", bad[0] == 1.0 and bad[1] == 0.0 and bad[2] == ST.ROOM.z and bad[3] == 0.0
 		and bad[4] == 0.0, str(bad))
+	print("== waiting lobby: the ready mat, spawn spots, emotes")
+	_lobby_bits()
 	print("ALL HIDEOUT WORLD TESTS PASSED" if failures == 0 else "%d HIDEOUT WORLD TEST(S) FAILED" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -125,6 +127,40 @@ func _stations() -> void:
 	_ok("the door starts the contract", hw.use_station(hw.focus))
 	_tick(2)
 	_ok("the heist loaded and the hideout left", not hw.active and game.state == game.State.BRIEFING, game.state_name())
+
+
+## The ready mat (scripts/lobby_ready.gd) sits on free, reachable floor clear of the door's
+## use ring and the spawn row; the presence packet carries the emote tag (sanitised); a
+## hideout emote bumps the tag and a crewmate's new tag plays on their egg.
+func _lobby_bits() -> void:
+	var LR := preload("res://scripts/lobby_ready.gd")
+	var free := func(p: Vector2) -> bool: return ST.collide(p).distance_to(p) < 0.001
+	var ok := true
+	for i in 16:
+		var p: Vector2 = LR.MAT + Vector2.from_angle(TAU * i / 16.0) * (LR.MAT_R - 0.3)
+		ok = ok and free.call(p)
+	_ok("the ready mat is open floor", ok and free.call(LR.MAT))
+	_ok("the mat is off the door's use ring", LR.MAT.distance_to(ST.by_id("exit")["use"]) > ST.USE_RANGE + LR.MAT_R * 0.5)
+	_ok("no station's use point is on the mat", ST.nearest(LR.MAT).is_empty())
+	_ok("the mat is a short walk from the spawn", ST.SPAWN.distance_to(LR.MAT) / HideoutWorld.WALK < 1.5)
+	var q := HideoutWorld._clean(PackedFloat32Array([1, 8, 8, 0, 0, 1e9]))
+	_ok("packet: the emote tag is clamped", q.size() == HideoutWorld.NET_SIZE and q[5] == 8000.0, str(q))
+	q = HideoutWorld._clean(PackedFloat32Array([1, 8, 8, 0, 0, -5]))
+	_ok("packet: a negative tag is 0", q[5] == 0.0)
+	var t0 := hw.emote_tag
+	hw.play_emote(3)
+	_ok("an emote bumps the tag (kind in the low 3 bits)", hw.emote_tag != t0 and hw.emote_tag % 8 == 3 and hw.emote_tag > 0)
+	hw.play_emote(99)
+	_ok("an unknown emote is ignored", hw.emote_tag % 8 == 3)
+	_ok("the hideout packet carries it", hw._my_packet()[5] == float(hw.emote_tag))
+	var lr: LobbyReady = hw.lobby
+	_ok("the wheel: up is the first emote, right the third", _pick(lr, Vector2(0, -80)) == 0 and _pick(lr, Vector2(80, 0)) == 2
+		and _pick(lr, Vector2(3, 3)) == -1)
+
+
+func _pick(lr: LobbyReady, aim: Vector2) -> int:
+	lr._aim = aim
+	return lr.wheel_choice()
 
 
 func HideoutUi_T_LAB() -> int:
