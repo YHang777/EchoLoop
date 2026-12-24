@@ -492,7 +492,45 @@ func _heat_bars(p: Vector2, lv: int, scale: float) -> void:
 
 func _draw_tabs() -> void:
 	var locked: Array = [T_LAB] if prog.rank() < Progression.LAB_RANK else []
-	_tab_hits = Ui.tabs(self, 32.0, 108.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true)
+	_tab_hits = Ui.tabs(self, 32.0, 108.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true, _nudges())
+
+
+## "What do I do next": tabs with something waiting get a small dot (an empty kit with money
+## to spend, unspent crew perk points). Display only.
+func _nudges() -> Array:
+	var out: Array = []
+	if _kit_empty() and prog.crew_fund > 0:
+		out.append(T_ARMORY)
+	if prog.perk_points() > prog.perk_spent():
+		for it in Progression.items_in("perk"):     # (only when a perk can actually be switched on)
+			if not prog.perks.has(it["id"]) and prog.perk_reason(it["id"]) == "":
+				out.append(T_CREW)
+				break
+	return out
+
+
+func _kit_empty() -> bool:
+	for s in _crew_seats():
+		var lo: Dictionary = prog.loadout["seats"][s]
+		if not (lo["tools"] as Array).is_empty():
+			return false
+		for sl in lo["kit"]:
+			if sl[0] != "" and int(sl[1]) > 0:
+				return false
+	return prog.loadout["echo"] == ""
+
+
+## The contract card the crew should look at next: the next training heist while training
+## lasts, then the hardest difficulty open to them. -1 when nothing is open.
+func _next_pick(es: Array) -> int:
+	var best := -1
+	for i in es.size():
+		var job: int = es[i]["level"]
+		if not LevelGen.is_dealt(job):
+			return i
+		if prog.tier_unlocked(LevelGen.tier_of(job)):
+			best = i
+	return best
 
 
 func _draw_footer() -> void:
@@ -580,6 +618,7 @@ const C_CARD_H := 206.0       # contract cards; the focused one's details sit in
 
 func _draw_contracts(es: Array) -> void:
 	var n := es.size()
+	var nxt := _next_pick(es)
 	var gap := Ui.S4
 	var cw := (W - 64 - gap * (n - 1)) / n
 	for i in n:
@@ -591,6 +630,8 @@ func _draw_contracts(es: Array) -> void:
 			_difficulty_card(r, job, on)
 		else:
 			_training_card(r, job, on)
+		if i == nxt:
+			_next_ribbon(r, on, Gfx.GOOD if not LevelGen.is_dealt(job) else LevelGen.tier_color(LevelGen.tier_of(job)))
 	# one detail panel for the focused card, Heat + kit summary beside it
 	var y0 := TOP + 8 + C_CARD_H + Ui.S5
 	var side := 360.0
@@ -825,6 +866,7 @@ func _difficulty_card(r: Rect2, job: int, on: bool) -> void:
 	if ni > 0:
 		Ui.badge(self, Vector2(r.end.x - 50, r.end.y - 84), "INTEL ×%d" % ni, Gfx.GOOD, 10)
 	y = r.end.y - 52
+	_risk(Vector2(r.end.x - 24, y + 6), t + 1, accent)
 	var hm: float = 1.0 + 0.1 * prog.heat
 	var lo := roundi(1000 * mult * hm)
 	var hi := roundi((1000 + LevelGen.extra_take(t)) * mult * hm * 1.5)
@@ -862,6 +904,7 @@ func _training_card(r: Rect2, i: int, on: bool) -> void:
 	y += 34
 	draw_string(Gfx.font(), Vector2(x, y + 6), sub, HORIZONTAL_ALIGNMENT_LEFT, cw - 48, 13, Color(Gfx.TEXT_DIM, 0.95))
 	y = r.end.y - 52
+	_risk(Vector2(r.end.x - 24, y + 6), 1, Gfx.GOOD)
 	Ui.eyebrow(self, Vector2(x, y + 6), "TAKE", Gfx.TEXT_DIM)
 	var est := roundi(1000 * Progression.contract_mult(i) * (1.0 + 0.1 * prog.heat))
 	Ui.display(self, Vector2(x, y + 34), Progression.money(est), 24, Gfx.GOLD)
@@ -905,7 +948,8 @@ func _draw_status(r: Rect2) -> void:
 	var ix := x
 	var iy := ky + 58
 	if order.is_empty():
-		draw_string(Gfx.font(), Vector2(ix, iy + 5), "Empty kit. Pack it in the Armory.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.85))
+		Ui.glyph(self, "armory", Vector2(ix + 10, iy), 16.0, Color(Gfx.TEXT_DIM, 0.8))
+		draw_string(Gfx.font(), Vector2(ix + 26, iy + 5), "Empty kit. Pack it in the Armory.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.85))
 	for oi in order.size():
 		var id: String = order[oi]
 		if ix > r.end.x - 60 - 36:     # out of room: a "+N" chip for the rest
@@ -1084,7 +1128,7 @@ func _draw_armory(es: Array) -> void:
 				Ui.rrect(self, Rect2(kx + k * 14, dr.position.y + 13, 10, 6), Gfx.GOLD, 2)
 		var gd := Gadgets.def(did)
 		var ty := 38.0
-		var body: String = it["desc"]
+		var body: String = Ui.prompt(it["desc"])     # ("Hold E": the bound key, or the pad button)
 		# as many lines as fit above the COUNTER / MK II lines (they never overlap)
 		var nl := 3 if gd.is_empty() else clampi(int((dr.size.y - 84.0) / 16.0) + 1, 1, 3)
 		draw_multiline_string(Gfx.font(), dr.position + Vector2(14, ty), body, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 28, 12, nl, Gfx.TEXT_DIM)
@@ -1247,7 +1291,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 		var it := Progression.item(e["id"])
 		ItemIcons.draw(self, e["id"], dr.position + Vector2(40, my), 30, accent)
 		draw_string(Gfx.heading(), dr.position + Vector2(76, my - 5), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Gfx.TEXT)
-		var desc: String = String(it["desc"]).replace(".  ", ". ")
+		var desc: String = Ui.prompt(String(it["desc"]).replace(".  ", ". "))
 		var dw := dr.size.x - 340
 		if e["id"] in ["echo_trim", "delay_line"]:     # the briefing key, as a keycap
 			var kc := GameSettings.inst().menu_glyph("T")
@@ -1301,7 +1345,7 @@ func _draw_fence(es: Array) -> void:
 	var y := lr.position.y + 44
 	var nsell := es.size() - 1
 	if nsell == 0:
-		_empty_state(lr.get_center(), "Nothing to sell yet", "Buy kit in the Armory, sell the spares here.")
+		_empty_state(lr.get_center(), "Nothing to sell yet", "Buy kit in the Armory, sell the spares here.", "fence")
 	# a scrolling window that keeps the selection in view (a late save sells ~30 items)
 	var vis := int((lr.end.y - 40 - y) / 36.0)
 	var first := clampi(_fence_first, 0, maxi(0, nsell - vis))     # (the Cleaner focused: keep the list where it was)
@@ -1363,7 +1407,7 @@ func _draw_fence(es: Array) -> void:
 	_panel(hr, "RECENT JOBS", "The fence takes %d%% of every gross" % roundi(Progression.FENCE_CUT * 100))
 	var hy := hr.position.y + 52
 	if prog.history.is_empty():
-		_empty_state(hr.get_center() + Vector2(0, 12), "No jobs yet", "Pick a contract: every payout shows up here.")
+		_empty_state(hr.get_center() + Vector2(0, 12), "No jobs yet", "Pick a contract: every payout shows up here.", "jobs")
 	for h in prog.history:
 		var res: String = h["result"]
 		var col: Color = Gfx.GOOD if res == "won" else (Gfx.DANGER if res == "busted" else Gfx.TEXT_DIM)
@@ -1383,12 +1427,58 @@ func _draw_fence(es: Array) -> void:
 			break
 
 
-## An empty list: a soft glyph, the state and one line saying what to do.
-func _empty_state(c: Vector2, title: String, action: String) -> void:
-	draw_arc(c + Vector2(0, -34), 14, 0, TAU, 32, Color(Gfx.TEXT_DIM, 0.5), 1.5, true)
-	draw_line(c + Vector2(-6, -34), c + Vector2(6, -34), Color(Gfx.TEXT_DIM, 0.5), 1.5)
-	Gfx.text_c(self, Gfx.bold(), c, title, 14, Gfx.TEXT)
+## The "next up" ribbon: a tab on the card's top edge, and (until the card has focus) a slow
+## breathing outline, so the eye finds the next step without being pushed.
+func _next_ribbon(r: Rect2, on: bool, col: Color) -> void:
+	var lr := Rect2(r.position + Vector2(0, -4.0 if on else 0.0), r.size)
+	if not on and not Ui.lite:
+		var br := 0.5 if Ui.calm_motion else 0.5 + 0.5 * sin(Gfx.now() * 2.4)
+		draw_style_box(Ui.box(Color(0, 0, 0, 0), Ui.R_LG + 3, Color(col, 0.18 + 0.3 * br), 1.5), lr.grow(3.0))
+	Ui.badge(self, Vector2(lr.get_center().x, lr.position.y), "NEXT UP", col, 10)
+
+
+## "RISK" and its pips, right-aligned to `right` on the eyebrow baseline (beside TAKE).
+func _risk(right: Vector2, n: int, col: Color) -> void:
+	if Ui.lite:     # (built-in GPUs: one line of text, not eight pips)
+		var s := "RISK %d/4" % n
+		Ui.eyebrow(self, Vector2(right.x - Ui.eyebrow_w(s), right.y), s, Color(col, 0.9))
+		return
+	var pw := 3 * 11.0 + 8.0
+	_diff_pips(Vector2(right.x - pw + 4.0, right.y - 4.0), n, col)
+	var ew := Ui.eyebrow_w("RISK")
+	Ui.eyebrow(self, Vector2(right.x - pw - 10.0 - ew, right.y), "RISK", Gfx.TEXT_DIM)
+
+
+## Difficulty at a glance: four pips, `n` lit (training is 1, then one per difficulty).
+func _diff_pips(p: Vector2, n: int, col: Color) -> void:
+	for i in 4:
+		var c := p + Vector2(i * 11.0, 0)
+		if i < n:
+			draw_circle(c, 3.6, col)
+		else:
+			draw_arc(c, 3.2, 0, TAU, 12, Color(col, 0.45), 1.2, not Ui.lite)
+
+
+## An empty list: the tab's icon on a soft disc with a dashed ring, the state, and one line
+## saying what to do (and, with `key`, the key that does it).
+func _empty_state(c: Vector2, title: String, action: String, icon := "", key := "", key_cap := "") -> void:
+	var gc := c + Vector2(0, -44)
+	draw_circle(gc, 26, Color(1, 1, 1, 0.04))
+	if Ui.lite:
+		draw_arc(gc, 26, 0, TAU, 32, Color(Gfx.TEXT_DIM, 0.35), 1.5, false)
+	else:
+		for i in 12:     # a dashed ring: "nothing here yet", not "broken"
+			var a0 := TAU * i / 12.0
+			draw_arc(gc, 26, a0, a0 + TAU / 24.0, 3, Color(Gfx.TEXT_DIM, 0.45), 1.5, true)
+	if icon != "":
+		Ui.glyph(self, icon, gc, 24.0, Color(Gfx.TEXT_DIM, 0.8))
+	else:
+		draw_line(gc + Vector2(-7, 0), gc + Vector2(7, 0), Color(Gfx.TEXT_DIM, 0.6), 1.5)
+	Gfx.text_c(self, Gfx.bold(), c, title, 15, Gfx.TEXT)
 	Gfx.text_c(self, Gfx.font(), c + Vector2(0, 22), action, 12, Gfx.TEXT_DIM.lightened(0.1))
+	if key != "":
+		var kw := Ui.key_hint_w(key, key_cap, 12)
+		Ui.key_hint(self, Vector2(c.x - kw / 2.0, c.y + 50), key, key_cap, 12)
 
 
 func card(r: Rect2, on: bool, accent: Color, key, dim := false, marked := false) -> Rect2:

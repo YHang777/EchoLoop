@@ -713,7 +713,23 @@ static func arrow_head(ci: CanvasItem, c: Vector2, ang: float, s: float, col: Co
 	ci.draw_colored_polygon(PackedVector2Array([c + d * s, c - d * s * 0.7 + o * s * 0.85, c - d * s * 0.7 - o * s * 0.85]), col)
 
 
-## Keycap + caption from a left point. Returns the width used.
+## Free text that names a key ("hold E", "press E", "press Enter to rewind") written for the
+## default keyboard: the key follows the player's bindings and the last device used (the pad
+## button after a gamepad input). Display only; cheap enough to call per redraw of a menu.
+static func prompt(s: String) -> String:
+	if s.find(" E") < 0 and s.find("Enter") < 0:
+		return s
+	if _prompt_re == null:
+		_prompt_re = RegEx.create_from_string("\\b([Hh]old|[Pp]ress) E\\b")
+	var gs := GameSettings.inst()
+	s = _prompt_re.sub(s, "$1 " + gs.hint("p1_use"), true)
+	s = s.replace("press Enter to rewind", "press %s to rewind" % gs.hint("p1_done"))
+	return s.replace("press Enter", "press " + gs.menu_glyph("ENTER"))
+
+
+static var _prompt_re: RegEx
+
+
 ## Sentence case for captions and descriptions: the first letter capitalised, the rest kept.
 static func cap(s: String) -> String:
 	for i in s.length():
@@ -777,7 +793,7 @@ static func hint_baseline(cy: float, size := 12) -> float:
 ## Tabs with a sliding amber underline (glides between tabs) and the shoulder-button
 ## keycaps at both ends. Returns each tab's hit rect. `key` names the underline's motion.
 static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, key: String, locked: Array = [],
-		full_w := 0.0, bleed := Rect2(), lockable: Array = [], icons := false) -> Array:
+		full_w := 0.0, bleed := Rect2(), lockable: Array = [], icons := false, nudge: Array = []) -> Array:
 	var hits: Array = []
 	var f := Gfx.heading()
 	var fs := 15
@@ -803,6 +819,9 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 		ci.draw_string(f, Vector2(x, y + 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 		if lk:
 			lock(ci, Vector2(x + w + 10, y - 5), 7, Color(Gfx.TEXT_DIM, 0.8))
+		elif i in nudge and not on:     # "something to do here": a small amber dot that breathes
+			var br := 0.0 if calm_motion or lite else 0.5 + 0.5 * sin(Gfx.now() * 3.0)
+			ci.draw_circle(Vector2(x + w + 6, y - 12), 3.0 + br * 0.8, Color(ACCENT, 0.8 + 0.2 * br))
 		if on:
 			sx = x - 6 - iw
 			sw = w + 12 + iw
@@ -1064,8 +1083,42 @@ static func glyph(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) 
 			ci.draw_rect(Rect2(c + Vector2(-u * 0.35, -u * 0.95), Vector2(u * 0.7, u * 0.35)), col)
 			ci.draw_line(c + Vector2(-u * 0.4, -u * 0.05), c + Vector2(u * 0.4, -u * 0.05), col, w * 0.8, true)
 			ci.draw_line(c + Vector2(-u * 0.4, u * 0.4), c + Vector2(u * 0.2, u * 0.4), col, w * 0.8, true)
+		"ping_go", "pin":          # a map pin
+			ci.draw_circle(c + Vector2(0, -u * 0.3), u * 0.55, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.48, -u * 0.05), c + Vector2(u * 0.48, -u * 0.05), c + Vector2(0, u * 0.95)]), col)
+			ci.draw_circle(c + Vector2(0, -u * 0.3), u * 0.22, Color(0, 0, 0, 0.55))
+		"ping_danger", "danger":   # a warning triangle, its mark cut out
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -u * 0.95), c + Vector2(u, u * 0.8), c + Vector2(-u, u * 0.8)]), col)
+			ci.draw_line(c + Vector2(0, -u * 0.35), c + Vector2(0, u * 0.25), Color(0, 0, 0, 0.6), w * 1.3)
+			ci.draw_circle(c + Vector2(0, u * 0.52), w * 0.7, Color(0, 0, 0, 0.6))
+		"ping_wait", "wait":       # a stopwatch
+			ci.draw_arc(c + Vector2(0, u * 0.12), u * 0.8, 0, TAU, 20, col, w * 1.2, true)
+			ci.draw_rect(Rect2(c + Vector2(-u * 0.22, -u * 1.0), Vector2(u * 0.44, u * 0.22)), col)
+			ci.draw_line(c + Vector2(0, u * 0.12), c + Vector2(u * 0.32, -u * 0.25), col, w * 1.2, true)
 		_:
 			ci.draw_circle(c, u * 0.35, col)
+
+
+## A ten-point star burst around the origin (points alternate between the two radii), cached
+## per size: the alarm shape ("!" bubbles, the spotted pop), jagged where "?" is round, so the
+## stages never rest on red vs amber alone.
+static func burst_pts(ro: float, ri: float, at := Vector2.ZERO) -> PackedVector2Array:
+	var key := Vector2(ro, ri)
+	if not _burst_cache.has(key):
+		var pts := PackedVector2Array()
+		for i in 20:
+			pts.append(Vector2.from_angle(-PI / 2 + TAU * i / 20.0) * (ro if i % 2 == 0 else ri))
+		_burst_cache[key] = pts
+	var out: PackedVector2Array = _burst_cache[key]
+	if at == Vector2.ZERO:
+		return out
+	var moved := PackedVector2Array(out)
+	for i in moved.size():
+		moved[i] += at
+	return moved
+
+
+static var _burst_cache := {}
 
 
 ## An ellipse outline (the globe's meridian).

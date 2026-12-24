@@ -4,6 +4,7 @@ extends "res://tests/playtest/ui_shots.gd"
 ## the menus they sit in. -> build/fx/<tag>/<name>.png. Needs a GPU; never writes the save:
 ##   godot --path . --script res://tests/playtest/fx_shots.gd -- --no-save <tag> [WxH] [only=<prefix>] [calm] [lite]
 ## `calm` turns on Reduce flashing + Reduce motion, `lite` the browser's built-in-GPU UI (Ui.lite).
+## Shots 90+ (round 4) start with only=9 / only=10.
 
 var calm := false
 
@@ -389,6 +390,116 @@ func _round3() -> void:
 	await _snap_fx("79_failed_beat_1.0", 1.0)
 	await _snap_fx("80_failed_card_after_beat", 1.4)
 	game.state = game.State.PLAYING
+	await _round4()
+
+
+## Turn the local view toward a world point (24 headings, the nearest to the centre).
+func _face_at(wp: Vector2, h: float) -> void:
+	var v = game.local_view()
+	var w3 := Heist3D.p3(wp, h)
+	var by := 0.0
+	var bd := INF
+	for i in 24:
+		v.yaw = TAU * i / 24.0
+		v.pitch = -0.05
+		await process_frame
+		var s: Vector3 = v.to_screen(w3)
+		var d := Vector2(s.x, s.y).distance_to(v.rect.get_center()) if s.z > 0.0 else INF
+		if d < bd:
+			bd = d
+			by = v.yaw
+	v.yaw = by
+
+
+## Round 4 moments: the tablet and the ping wheel (open, hover, shut), the guards' ? / !
+## bubbles, the spotted burst, the hideout's next step, empty states, the loading beat, and
+## pad prompts (a gamepad as the last input).
+func _round4() -> void:
+	var prog = game.prog
+	var gs := GameSettings.inst()
+	game.state = game.State.PLAYING
+	game.freeze_ticks = 0
+	game.fx_card_at = -10.0
+	await _wait(10)
+	# ---- tablet: opening, open, shutting
+	game.tablet_up = true
+	await _snap_fx("90_tablet_open_0.06", 0.05)
+	await _snap_fx("91_tablet", 0.6)
+	game.tablet_up = false
+	await _snap_fx("92_tablet_shut_0.05", 0.03)
+	await _wait(10)
+	# ---- ping wheel: opening, a hovered wedge, settled
+	game.ping_aim = Vector2(0, -70)
+	game.ping_wheel = true
+	await _snap_fx("93_wheel_open_0.06", 0.05)
+	await _snap_fx("94_wheel_go", 0.5)
+	game.ping_aim = Vector2(66, 34)
+	await _snap_fx("95_wheel_hover_0.08", 0.07)
+	await _snap_fx("96_wheel_danger", 0.5)
+	game.ping_wheel = false
+	game.ping_aim = Vector2.ZERO
+	await _wait(10)
+	# ---- the guards' bubbles: "?" filling, then "!" (frozen so the sim leaves them be)
+	var lv: Level = game.level
+	if not lv.guards.is_empty():
+		var g: Dictionary = lv.guards[0]
+		var me: Actor = game.lives[0]
+		game.freeze_ticks = 100000
+		_put(me, Vector2i(floori(g["pos"].x / Level.TILE), floori(g["pos"].y / Level.TILE)) + Vector2i(0, 3))
+		await _face_at(g["pos"], 1.8)
+		g["sus"] = 0.55
+		await _snap_fx("97_bubble_sus", 0.5)
+		g["alert_t"] = 30
+		await _snap_fx("98_bubble_alarm_0.12", 0.1)
+		await _snap_fx("99_bubble_alarm", 0.6)
+		g["alert_t"] = 0
+		g["sus"] = 0.0
+		game.freeze_ticks = 0
+	await _at("100_spotted_0.12", func(t): game.fx_spotted_at = t, 0.12)
+	game.fx_spotted_at = -10.0
+	# ---- training heist 1 with a pad as the last input: the tip names the pad button
+	game.set_players(1)
+	game.load_level(0)
+	await _curtain()
+	game.prog.payout_ui.visible = false
+	game.start_turn()
+	game.freeze_ticks = 0
+	_put(game.lives[0], Onboarding.T_PLATE)
+	_look(0.0, -0.08)
+	gs.using_pad = true
+	await _wait(20)
+	await _snap_fx("101_tip_pad", 0.8)
+	gs.using_pad = false
+	await _snap_fx("102_tip_keys", 0.3)
+	# ---- the loading beat (the cover card) and the casing wait panel
+	game.curtain.cover()
+	await _snap_fx("103_loading_cover")
+	await _curtain()
+	game.curtain.wait("Casing the building")
+	await _snap_fx("104_loading_wait", 0.5)
+	game.curtain.unwait()
+	await _wait(30)
+	# ---- the hideout: the next step, empty states, pad prompts
+	game.state = game.State.TITLE
+	prog.hideout.open(0)
+	prog.hideout.sel[0] = prog.hideout.entries(0).size() - 1
+	await _snap_fx("105_hideout_next_up", 1.0)
+	var owned_was: Dictionary = prog.owned
+	var stock_was: Dictionary = prog.stock
+	var hist_was: Array = prog.history
+	prog.owned = {}
+	prog.stock = {}
+	prog.history = []
+	prog.hideout.open(prog.hideout.T_FENCE)
+	await _snap_fx("106_fence_empty", 0.8)
+	prog.owned = owned_was
+	prog.stock = stock_was
+	prog.history = hist_was
+	gs.using_pad = true
+	prog.hideout.open(prog.hideout.T_ARMORY)
+	await _snap_fx("107_armory_pad", 0.8)
+	gs.using_pad = false
+	prog.hideout.close()
 
 
 func _shots() -> void:

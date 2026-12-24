@@ -32,22 +32,208 @@ var _sight_next := 0.0
 var _sight_level := 0
 
 
+## Redraw budget (the browser on built-in GPUs): everything this layer shows is worked out in
+## _process into small draw lists; the canvas is re-recorded only when one of them changes
+## (a signature of rounded positions and alphas), never on a still frame. The tip card sits on
+## its own child layer, so its text and panel are recorded once per tip, plus its 0.25 s fades.
+var _tip_layer: Control
+var _active := false
+var _sig := 0
+var _tip_sig := 0
+var _rings: Array = []       # [PackedVector2Array, alpha]
+var _bubbles: Array = []     # [screen point, stage, fill, scale, rot]
+var _pill: Array = []        # [] or [rect, fill width, colour]
+var _here_at: Array = []     # [] or [point, off screen, direction]
+var _tips: Array = []        # [tag, text, alpha, y offset]
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)     # (anchors alone left it 0 x 0: the tip card sat off screen)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip_layer = Control.new()
+	_tip_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tip_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip_layer.draw.connect(_draw_tips)
+	add_child(_tip_layer)
 
 
 var _odd := false
 
 
 func _process(_d: float) -> void:
-	if game != null and game.level != null and game.state_name() in ["PLAYING", "BRIEFING", "REWIND"]:
-		visible = true
-		_odd = not _odd
-		if not (OS.has_feature("web") and _odd):     # browser: 30 Hz (each redraw rebuilds GPU buffers)
-			queue_redraw()
+	var on: bool = game != null and game.level != null and game.state_name() in ["PLAYING", "BRIEFING", "REWIND"]
+	if on != _active:      # (only on a change: a debug hide while active stays hidden)
+		_active = on
+		visible = on
+		_sig = 0
+		_tip_sig = 0
+	if not on or not visible:
+		return
+	_odd = not _odd
+	if OS.has_feature("web") and _odd:      # browser: worked out (and redrawn) at most 30 times a second
+		return
+	_collect(Gfx.now())
+	var s := hash([_rings, _bubbles, _pill, _here_at, size])
+	if s != _sig:
+		_sig = s
+		queue_redraw()
+	var ts := hash([_tips, size])
+	if ts != _tip_sig:
+		_tip_sig = ts
+		_tip_layer.queue_redraw()
+
+
+## Rounded for the signature: half a pixel, 1/64 of alpha (a still scene hashes the same).
+static func _q2(p: Vector2) -> Vector2:
+	return (p * 2.0).round() / 2.0
+
+
+static func _qa(a: float) -> float:
+	return roundf(a * 64.0) / 64.0
+
+
+## Works out what to draw this frame (read-only on the game, like the drawing).
+func _collect(now: float) -> void:
+	_rings.clear()
+	_bubbles.clear()
+	_pill = []
+	_here_at = []
+	_tips.clear()
+	var lv: Level = game.level
+	var v = _view()
+	var playing: bool = game.state_name() == "PLAYING"
+	if playing and v != null and v.get("cam") != null:
+		var cam: Camera3D = v.cam
+		# sprint noise rings (floor circles, projected); a steady alpha on built-in GPUs
+		for a in game.ghosts + game.lives:
+			if not a.sprinting:
+				continue
+			var pts := PackedVector2Array()
+			var ok := true
+			for i in 33:
+				var ang := TAU * i / 32.0
+				var w3 := Heist3D.p3(a.position + Vector2.from_angle(ang) * Level.SPRINT_NOISE, 0.05)
+				if cam.is_position_behind(w3):
+					ok = false
+					break
+				pts.append(_q2(_screen(v, w3)))
+			if ok:
+				var k := 0.5 if Ui.lite else 0.5 + 0.5 * sin(now * 9.0)
+				_rings.append([pts, _qa(0.25 + 0.2 * k)])
+		# "?" / "!" bubbles over watchers
+		var watchers: Array = []
+		for i in lv.guards.size():
+			watchers.append(["g%d" % i, lv.guards[i], Heist3D.p3(lv.guards[i]["pos"], 2.3)])
+		for i in lv.cams.size():
+			watchers.append(["c%d" % i, lv.cams[i], Heist3D.p3(lv.cams[i]["pos"], 2.0)])
+		for w in watchers:
+			var st := Level.watch_stage(w[1])
+			var rec: Array = _stage_at.get(w[0], [0, -10.0])
+			if st != int(rec[0]):
+				rec = [st, now]
+				_stage_at[w[0]] = rec
+			if st == 0:
+				continue
+			var sp = _screen(v, w[2])
+			if sp == null:
+				continue
+			var age := now - float(rec[1])
+			var alarm := st == 2
+			var s := 1.0
+			var rot := 0.0
+			if not Ui.calm_motion:
+				s = lerpf(0.4, 1.0, Ui.ease_out_back(age / 0.22, 3.0))
+				if alarm and age < 0.5:
+					rot = sin(age * 40.0) * 0.18 * (1.0 - age / 0.5)
+				elif not alarm and not Ui.lite:
+					sp.y += sin(now * 4.0) * 1.5      # a little bob while it wonders
+			var fill := clampf(float(w[1].get("sus", 0.0)), 0.0, 1.0)
+			_bubbles.append([_q2(sp), st, roundf(fill * 48.0) / 48.0, _qa(s), roundf(rot * 200.0) / 200.0])
+		# stamina pill
+		var me: Actor = v.actor
+		if me != null and me.stamina < Actor.STAMINA_MAX:
+			var c: Vector2 = v.rect.get_center()
+			var r := Rect2(c.x - 50.0, c.y + 44.0, 100.0, 8.0)
+			var fw := roundf(maxf(r.size.x * me.stamina_k(), 8.0))
+			var col: Color = Gfx.DANGER.lightened(0.1) if me.winded else Color(0.95, 0.95, 0.9, 0.92)
+			if me.winded and not Gfx.calm_fx:
+				col.a = _qa(0.65 + 0.35 * sin(now * 10.0))      # winded: it blinks until you can sprint again
+			_pill = [r, fw, col]
+	# tutorial beat (training heist 1) and first-sight tips: tip cards under the top bar
+	# (not over the pause menu or settings: the tips wait underneath)
+	if game.get("pause_open") == true or game.get("settings_open") == true:
+		_prompt_memo.clear()      # (keys may be rebound in there)
+		return
+	var beat := Onboarding.tutorial_beat(game)
+	if not beat.is_empty():
+		if String(beat["id"]) != _beat_id:
+			_beat_id = String(beat["id"])
+			_beat_at = now
+		_tip_line("TIP", String(beat["text"]), _beat_at, INF, now)
+		var cell: Vector2i = beat.get("cell", Vector2i(-1, -1))
+		if cell.x >= 0 and playing and v != null:
+			_here_at = _here_pos(v, cell, now)
 	else:
-		visible = false
+		_beat_id = ""
+		if playing and v != null and v.get("cam") != null:
+			_sight_check(v, now)
+		if _sight_kind != "" and now - _sight_at < SIGHT_S:
+			_tip_line("TIP", String(SIGHT_TIPS[_sight_kind]), _sight_at, _sight_at + SIGHT_S, now)
+			if playing and v != null and now - _sight_at < SIGHT_S - 0.4:
+				_here_at = _here_pos(v, _sight_cell, now)
+	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
+
+
+func _tip_line(tag: String, txt: String, at: float, until: float, now: float) -> void:
+	var a := Ui.ease_out((now - at) / 0.25)
+	if until < INF:      # a timed tip fades out at its end
+		a *= clampf((until - now) / 0.4, 0.0, 1.0)
+	if a <= 0.0:
+		return
+	var dy := 0.0 if Ui.calm_motion else roundf((1.0 - a) * -10.0 * 2.0) / 2.0
+	var key := txt + ("|pad" if GameSettings.inst().using_pad else "")
+	if not _prompt_memo.has(key):
+		_prompt_memo[key] = Ui.prompt(txt)
+	_tips.append([tag, _prompt_memo[key], _qa(a), dy])     # (keys follow the bindings and the last device)
+
+
+var _prompt_memo := {}
+
+
+func _draw() -> void:
+	for rg in _rings:
+		draw_polyline(rg[0], Color(1.0, 0.85, 0.4, rg[1]), 2.0, not Ui.lite)
+	for b in _bubbles:
+		_bubble(b[0], b[1], b[2], b[3], b[4])
+	if not _pill.is_empty():
+		var r: Rect2 = _pill[0]
+		Ui.rrect(self, r.grow(2.0), Color(Ui.INK_1, 0.75), 6.0)
+		Ui.rrect(self, Rect2(r.position, Vector2(_pill[1], r.size.y)), _pill[2], 4.0)
+	if not _here_at.is_empty():
+		_here(_here_at[0], _here_at[1], _here_at[2])
+
+
+## The tip cards (their own layer: recorded once per tip and during its fades).
+func _draw_tips() -> void:
+	var font := Gfx.font()
+	var y := 152.0     # (under the top bar and the objective plate)
+	var maxw := minf(680.0, size.x - 240.0)
+	for ln in _tips:
+		var txt: String = ln[1]
+		var a: float = ln[2]
+		var one := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var tw := minf(one, maxw)
+		var two := one > maxw            # a long tip wraps onto a second line (never clipped)
+		var ew := Ui.eyebrow_w(ln[0])
+		var h := 58.0 if two else 38.0
+		var r2 := Rect2(size.x * 0.5 - (tw + ew + 50.0) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0, h)
+		Ui.rrect(_tip_layer, r2, Color(Ui.INK_1, 0.9 * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
+		var tag := Rect2(r2.position + Vector2(8, 8), Vector2(ew + 16.0, 22.0))
+		Ui.rrect(_tip_layer, tag, Color(Ui.ACCENT if ln[0] == "TIP" else Gfx.GHOST_TINT, 0.95 * a), 11.0)
+		Ui.eyebrow(_tip_layer, tag.position + Vector2(8, 15.5), ln[0], Color(Ui.ACCENT_INK, a))
+		_tip_layer.draw_multiline_string(font, Vector2(tag.end.x + 12.0, r2.position.y + 24.5), txt, HORIZONTAL_ALIGNMENT_LEFT,
+			tw + 2.0, 15, 2, Color(1, 1, 1, 0.96 * a))
+		y += h + 8.0
 
 
 ## True when nothing that blocks sight (a wall, a shut door, a crate) lies on the straight
@@ -76,105 +262,6 @@ func _screen(v, w3: Vector3):
 	if s.z < 0.0:
 		return null
 	return Vector2(s.x, s.y)
-
-
-func _draw() -> void:
-	var lv: Level = game.level
-	var v = _view()
-	var font := Gfx.font()
-	var now := Gfx.now()
-	if game.state_name() == "PLAYING" and v != null and v.get("cam") != null:
-		var cam: Camera3D = v.cam
-		# sprint noise rings (floor circles, projected)
-		for a in game.ghosts + game.lives:
-			if not a.sprinting:
-				continue
-			var pts := PackedVector2Array()
-			var ok := true
-			for i in 33:
-				var ang := TAU * i / 32.0
-				var w3 := Heist3D.p3(a.position + Vector2.from_angle(ang) * Level.SPRINT_NOISE, 0.05)
-				if cam.is_position_behind(w3):
-					ok = false
-					break
-				var sp = _screen(v, w3)
-				pts.append(sp)
-			if ok:
-				var k := 0.5 + 0.5 * sin(now * 9.0)
-				draw_polyline(pts, Color(1.0, 0.85, 0.4, 0.25 + 0.2 * k), 2.0, true)
-		# "?" / "!" bubbles over watchers
-		var watchers: Array = []
-		for i in lv.guards.size():
-			watchers.append(["g%d" % i, lv.guards[i], Heist3D.p3(lv.guards[i]["pos"], 2.3)])
-		for i in lv.cams.size():
-			watchers.append(["c%d" % i, lv.cams[i], Heist3D.p3(lv.cams[i]["pos"], 2.0)])
-		for w in watchers:
-			var st := Level.watch_stage(w[1])
-			var rec: Array = _stage_at.get(w[0], [0, -10.0])
-			if st != int(rec[0]):
-				rec = [st, now]
-				_stage_at[w[0]] = rec
-			if st == 0:
-				continue
-			var sp = _screen(v, w[2])
-			if sp == null:
-				continue
-			_bubble(sp, st, clampf(float(w[1].get("sus", 0.0)), 0.0, 1.0), now - float(rec[1]), now)
-		# stamina pill
-		var me: Actor = v.actor
-		if me != null and me.stamina < Actor.STAMINA_MAX:
-			var c: Vector2 = v.rect.get_center()
-			var r := Rect2(c.x - 50.0, c.y + 44.0, 100.0, 8.0)
-			Ui.rrect(self, r.grow(2.0), Color(Ui.INK_1, 0.75), 6.0)
-			var fw := maxf(r.size.x * me.stamina_k(), 8.0)
-			var col: Color = Gfx.DANGER.lightened(0.1) if me.winded else Color(0.95, 0.95, 0.9, 0.92)
-			if me.winded and not Gfx.calm_fx:
-				col.a = 0.65 + 0.35 * sin(now * 10.0)      # winded: it blinks until you can sprint again
-			Ui.rrect(self, Rect2(r.position, Vector2(fw, r.size.y)), col, 4.0)
-	# tutorial beat (training heist 1) and the loop note: tip cards under the top bar
-	# (not over the pause menu or settings: the tips wait underneath)
-	if game.get("pause_open") == true or game.get("settings_open") == true:
-		return
-	var lines: Array = []
-	var beat := Onboarding.tutorial_beat(game)
-	if not beat.is_empty():
-		if String(beat["id"]) != _beat_id:
-			_beat_id = String(beat["id"])
-			_beat_at = now
-		lines.append(["TIP", String(beat["text"]), _beat_at])
-		var cell: Vector2i = beat.get("cell", Vector2i(-1, -1))
-		if cell.x >= 0 and game.state_name() == "PLAYING" and v != null:
-			_here(v, cell, now)
-	else:
-		_beat_id = ""
-		if game.state_name() == "PLAYING" and v != null and v.get("cam") != null:
-			_sight_check(v, now)
-		if _sight_kind != "" and now - _sight_at < SIGHT_S:
-			lines.append(["TIP", String(SIGHT_TIPS[_sight_kind]), _sight_at, _sight_at + SIGHT_S])
-			if game.state_name() == "PLAYING" and v != null and now - _sight_at < SIGHT_S - 0.4:
-				_here(v, _sight_cell, now)
-	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
-	var y := 152.0     # (under the top bar and the objective plate)
-	var maxw := minf(680.0, size.x - 240.0)
-	for ln in lines:
-		var txt: String = ln[1]
-		var age: float = now - float(ln[2])
-		var a := Ui.ease_out(age / 0.25)
-		if ln.size() > 3:      # a timed tip fades out at its end
-			a *= clampf((float(ln[3]) - now) / 0.4, 0.0, 1.0)
-		var one := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		var tw := minf(one, maxw)
-		var two := one > maxw            # a long tip wraps onto a second line (never clipped)
-		var ew := Ui.eyebrow_w(ln[0])
-		var h := 58.0 if two else 38.0
-		var r2 := Rect2(size.x * 0.5 - (tw + ew + 50.0) * 0.5, y - 20.0 + (0.0 if Ui.calm_motion else (1.0 - a) * -10.0), tw + ew + 50.0, h)
-		Ui.rrect(self, r2, Color(Ui.INK_1, 0.9 * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
-		var tag := Rect2(r2.position + Vector2(8, 8), Vector2(ew + 16.0, 22.0))
-		Ui.rrect(self, tag, Color(Ui.ACCENT if ln[0] == "TIP" else Gfx.GHOST_TINT, 0.95 * a), 11.0)
-		Ui.eyebrow(self, tag.position + Vector2(8, 15.5), ln[0], Color(Ui.ACCENT_INK, a))
-		draw_multiline_string(font, Vector2(tag.end.x + 12.0, r2.position.y + 24.5), txt, HORIZONTAL_ALIGNMENT_LEFT, tw + 2.0, 15, 2,
-			Color(1, 1, 1, 0.96 * a))
-		y += h + 8.0
 
 
 ## Dealt jobs: the first laser, camera or keypad that comes into clear sight (near, on
@@ -223,36 +310,35 @@ func _sight_check(v, now: float) -> void:
 			return
 
 
-## A speech bubble over a watcher: "?" (amber, fills with suspicion) or "!" (red, shakes).
-func _bubble(p: Vector2, st: int, fill: float, age: float, now: float) -> void:
+## A speech bubble over a watcher: "?" (amber, round, fills with suspicion) or "!" (red, a
+## spiky burst that shakes). The shape tells them apart as well as the colour and the mark
+## (colour-blind players: a round thought vs a jagged shout).
+func _bubble(p: Vector2, st: int, fill: float, s: float, rot: float) -> void:
 	var alarm := st == 2
 	var col: Color = Gfx.DANGER if alarm else Color(1.0, 0.82, 0.3)
-	var s := 1.0
-	var rot := 0.0
-	if not Ui.calm_motion:
-		s = lerpf(0.4, 1.0, Ui.ease_out_back(age / 0.22, 3.0))
-		if alarm and age < 0.5:
-			rot = sin(age * 40.0) * 0.18 * (1.0 - age / 0.5)
-		elif not alarm:
-			p.y += sin(now * 4.0) * 1.5      # a little bob while it wonders
 	draw_set_transform(p, rot, Vector2(s, s))
 	var rr := 15.0
-	# the tail points down at the watcher
-	draw_colored_polygon(PackedVector2Array([Vector2(-6, rr - 4), Vector2(6, rr - 4), Vector2(0, rr + 7)]), Color(Ui.INK_1, 0.92))
-	draw_circle(Vector2.ZERO, rr, Color(Ui.INK_1, 0.92))
+	var ink := Color(Ui.INK_1, 0.92)
 	if alarm:
-		draw_circle(Vector2.ZERO, rr - 2.5, col)
-	elif fill > 0.0:
-		draw_arc(Vector2.ZERO, rr - 1.5, -PI / 2, -PI / 2 + TAU * fill, 24, col, 3.0, true)
-	draw_arc(Vector2.ZERO, rr, 0, TAU, 28, Color(col, 0.55), 1.2, true)
+		# a ten-point burst: dark rim, red face (one polygon each, same cost as the circles)
+		draw_colored_polygon(Ui.burst_pts(rr + 4.0, rr - 1.0), ink)
+		draw_colored_polygon(Ui.burst_pts(rr + 1.5, rr - 3.5), col)
+		draw_colored_polygon(PackedVector2Array([Vector2(-5, rr - 2), Vector2(5, rr - 2), Vector2(0, rr + 8)]), ink)
+	else:
+		# the tail points down at the watcher
+		draw_colored_polygon(PackedVector2Array([Vector2(-6, rr - 4), Vector2(6, rr - 4), Vector2(0, rr + 7)]), ink)
+		draw_circle(Vector2.ZERO, rr, ink)
+		if fill > 0.0:
+			draw_arc(Vector2.ZERO, rr - 1.5, -PI / 2, -PI / 2 + TAU * fill, 24, col, 3.0, not Ui.lite)
+		draw_arc(Vector2.ZERO, rr, 0, TAU, 28, Color(col, 0.55), 1.2, not Ui.lite)
 	var txt := "!" if alarm else "?"
 	Gfx.text_c(self, Gfx.display(), Vector2(0, 0.5), txt, 22, Color.WHITE if alarm else col)
 	draw_set_transform(Vector2.ZERO)
 
 
-## The tutorial's "Here" marker: a mint chevron bouncing over the cell the tip talks about
-## (clamped inside the view when it is off screen or behind you).
-func _here(v, cell: Vector2i, now: float) -> void:
+## Where the "Here" marker goes: [point, off screen, direction from the view centre], the
+## point clamped inside the view when the spot is off screen or behind you.
+func _here_pos(v, cell: Vector2i, now: float) -> Array:
 	var w3 := Heist3D.p3(Level.center(cell), 1.3)
 	var s: Vector3 = v.to_screen(w3)
 	var vr: Rect2 = v.rect
@@ -267,15 +353,21 @@ func _here(v, cell: Vector2i, now: float) -> void:
 		var d := p - inner.get_center()
 		var k := minf(absf(inner.size.x / 2.0 / maxf(absf(d.x), 0.001)), absf(inner.size.y / 2.0 / maxf(absf(d.y), 0.001)))
 		p = inner.get_center() + d * minf(k, 1.0)
+	var dir := (p - vr.get_center()).normalized()
+	if not off and not Ui.calm_motion and not Ui.lite:     # (built-in GPUs: still, so a still view never redraws)
+		p.y += absf(sin(now * 3.2)) * -8.0
+	return [_q2(p), off, (dir * 64.0).round() / 64.0]
+
+
+## The tutorial's "Here" marker: a mint chevron bouncing over the cell the tip talks about.
+func _here(p: Vector2, off: bool, dir: Vector2) -> void:
 	var col := Color(0.42, 1.0, 0.82)        # Art.INTERACT (mint): co-op devices and plates
-	var bob := 0.0 if Ui.calm_motion else absf(sin(now * 3.2)) * -8.0
-	var q := p + Vector2(0, bob)
 	if off:
-		var dir := (p - vr.get_center()).normalized()
 		Ui.arrow_head(self, p + dir * 4.0, dir.angle(), 9.0, col)
 		Ui.rrect(self, Rect2(p - dir * 28.0 - Vector2(24, 11), Vector2(48, 22)), Color(Ui.INK_1, 0.85), 11.0, Color(col, 0.6), 1.0)
 		Gfx.text_c(self, Gfx.bold(), p - dir * 28.0, "Here", 12, col)
 		return
+	var q := p
 	draw_colored_polygon(PackedVector2Array([q + Vector2(-11, -12), q + Vector2(11, -12), q]), Color(0, 0, 0, 0.35))
 	draw_colored_polygon(PackedVector2Array([q + Vector2(-10, -14), q + Vector2(10, -14), q + Vector2(0, -2)]), col)
 	var lr := Rect2(q + Vector2(-24, -40), Vector2(48, 22))

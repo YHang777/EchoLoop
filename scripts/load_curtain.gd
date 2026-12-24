@@ -32,6 +32,19 @@ var _panel_on := false      # the wait panel (spinner, text, cancel hint)
 const WAIT_ALPHA := 0.9
 const COVER_TEXT := "Casing the joint…"
 var _cover_text := COVER_TEXT
+# one tip per load, in turn (a counter, not the RNG); keys follow the bindings (Ui.prompt and
+# GameSettings.hint at draw time). Shown while the build runs, so they cost no extra time.
+const TIPS := [
+	"Every loop you play becomes an echo. Plan the setup first and save the last loop for the job.",
+	"Hold E on a plate or a switch until the loop ends: next loop, your echo keeps holding it.",
+	"Guards hear a sprint four tiles away. Walk near them and keep the stamina for the getaway.",
+	"The tablet ({tablet}) keeps everything you've scouted, from one loop to the next.",
+	"Ping with {ping}. Hold it for the wheel: Go here, Danger or Wait.",
+	"Heat raises every payout, and how hard the guards look. The Cleaner at the fence brings it down.",
+	"A loop where you did nothing isn't kept, so a quick look around costs you nothing.",
+]
+static var _tip_n := -1
+var _tip := ""
 
 
 func _ready() -> void:
@@ -56,6 +69,7 @@ func _ready() -> void:
 ## Covers the screen right now (presents one frame with the curtain) before a heavy build.
 func cover(text := COVER_TEXT) -> void:
 	_cover_text = text
+	_tip = _next_tip()
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
 	_frames = HOLD_FRAMES
@@ -76,6 +90,7 @@ func wait(text: String) -> void:
 		return
 	_wait = true
 	_wait_text = text.rstrip(".…") + "…"     # a static ellipsis: the centred line never shifts
+	_tip = _next_tip()
 	_wait_t = 0.0
 	_rect.visible = true
 	_panel_on = true
@@ -150,6 +165,34 @@ func _draw_card() -> void:
 		var kw := Ui.key_hint_w("ESC", "Cancel", 12)
 		Ui.key_hint(_card, Vector2(-kw / 2.0, 36), "ESC", "Cancel", 12)
 		Gfx.text_c(_card, Gfx.font(), Vector2(0, 56), "The fence keeps working on it", 12, Color(Gfx.TEXT_DIM, 0.85))
+		_draw_tip(Vector2(0, 118))
 	elif _text_on:
-		Gfx.text_c(_card, Gfx.heading(), Vector2(0, 0), _cover_text, 20, Color(Gfx.GOLD, 0.85))
+		# the branded beat: the loop mark, the name, what's happening, and a tip
+		Ui.glyph(_card, "loop", Vector2(0, -66), 26.0, Color(Gfx.GOLD, 0.9))
+		Gfx.text_c(_card, Gfx.display(), Vector2(0, -28), "ECHO LOOP", 26, Color(Gfx.TEXT, 0.92))
+		Ui.rule(_card, Vector2(-60, -8), 120, Color(Gfx.GOLD, 0.35))
+		Gfx.text_c(_card, Gfx.heading(), Vector2(0, 16), _cover_text, 18, Color(Gfx.GOLD, 0.85))
+		_draw_tip(Vector2(0, 76))
 	_card.draw_set_transform(Vector2.ZERO)
+
+
+func _next_tip() -> String:
+	_tip_n = (_tip_n + 1) % TIPS.size()
+	return String(TIPS[_tip_n])
+
+
+## The tip line: a TIP tag and one sentence (two lines at most), centred under the card.
+func _draw_tip(c: Vector2) -> void:
+	if _tip == "":
+		return
+	var gs := GameSettings.inst()
+	var txt := Ui.prompt(_tip.replace("{tablet}", gs.hint("p1_tablet")).replace("{ping}", gs.hint("p1_ping")))
+	var font := Gfx.font()
+	var maxw := 520.0
+	var tw := minf(font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, maxw)
+	var ew := Ui.eyebrow_w("TIP") + 16.0
+	var x0 := c.x - (tw + ew + 12.0) / 2.0
+	Ui.rrect(_card, Rect2(x0, c.y - 15, ew, 22), Color(Ui.ACCENT, 0.9), 11.0)
+	Ui.eyebrow(_card, Vector2(x0 + 8, c.y + 0.5), "TIP", Ui.ACCENT_INK)
+	_card.draw_multiline_string(font, Vector2(x0 + ew + 12.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, tw + 2.0, 14, 2,
+		Color(Gfx.TEXT, 0.82))
