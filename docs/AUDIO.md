@@ -75,8 +75,8 @@ Soft and warm for the menus; the tension and chase layers are urgent but stay mu
   woodblock clock and a staccato bassoon; marimba eighths under a clarinet; held strings, harp
   climbs and a glock line over a timpani roll; walking pizzicato with bassoon and clarinet in
   octaves.
-* **Story intro** (`scripts/cinematic.gd`; 76 bpm, A minor, 8 bars, 25.3 s, seamless loop): the
-  old synth loop's shape and level (Am9 - Fmaj7 - Cmaj7 - Em7, two bars each, -19.4 LUFS) so the
+* **Story intro** (`scripts/cinematic.gd`; 76 bpm, E minor (written in A minor, played a fourth lower), 8 bars, 25.3 s, seamless loop): the
+  old synth loop's shape and level (Am9 - Fmaj7 - Cmaj7 - Em7 as written, two bars each, -19.4 LUFS) so the
   film's per-shot mix holds, now on upright piano, held violas and celli, harp, vibes and
   pizzicato bass: low piano in 3+3+2 / harp rolling eighths / piano on 1 and 2& over a walking
   bass with a vibes echo of the tune / piano triplets under a string swell. The film's musical
@@ -85,7 +85,7 @@ Soft and warm for the menus; the tension and chase layers are urgent but stay mu
   the device clamp (vibes rising), the tape rewind (a reversed piano swell into a cymbal) and
   the title boom (timpani, bass drum, low strings and a vibes A chord). `Sfx` loads them over
   the runtime-built foley (rain, drone, sirens, glass, whoosh, paper, TV).
-* **Trailer** (`tools/audio/trailer_score.py`, 112.5 bpm, D minor, 164 beats = 87.47 s): an
+* **Trailer** (`tools/audio/trailer_score.py`, 112.5 bpm, B minor (written in D minor, played a minor third lower), 164 beats = 87.47 s): an
   original caper written against the cue sheet (`tools/trailer/sheet.gd`), one rhythm per
   section: held strings and a lone piano for the cold open; a timpani, bass drum and horn title
   hit; a tiptoe verse on pizzicato bass and marimba; a reversed piano swell for the rewind; a
@@ -157,7 +157,7 @@ the synth versions (`ECHOLOOP_SYNTH_SFX=1` brings those back for comparison).
 | ui_confirm, ui_toast, ui_on / off, hold_done / cancel, gadget_ready, ui_count / count_end | sine chimes | vibes arpeggios, glock answers, marimba pairs, a glock ding and tambourine |
 | clock_tick / tock (last ten seconds) | sine marimba + noise | woodblock high / low |
 | key_0 .. 9 | DTMF sine pairs | marimba double-stops |
-| beep, code_ok, code_bad | sine beep, chimes, a square-wave buzz | glock, marimba run, a comic bassoon "uh-uh" |
+| beep, code_ok, code_bad | sine beep, chimes, a square-wave buzz | glock, marimba run, a soft falling bassoon "uh-oh" (2 dB under the others) |
 | alarm | a resonant-filter bell ringer | xylophone and glock ringing in alternation over a snare roll, 2.4 s |
 | ping, grab, unlock, ring, palm, chute, scale_tip | sine chimes | glockenspiel |
 | echo_spawn, paradox | sine arpeggio, wobbling sines | harp and glock with an echo, a wavering vibes chord |

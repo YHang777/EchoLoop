@@ -70,7 +70,7 @@ def job_sfx(name):
     files = []
     for v in range(nv):
         x = fn(v)
-        x = dsp.normalise(x, SFX_TARGET, short=True, ceiling=-1.0)
+        x = dsp.normalise(x, SFX_TARGET + sfx_rec.LEVEL.get(name, 0.0), short=True, ceiling=-1.0)
         p = os.path.join(OUT, "sfx", "%s_%d.ogg" % (name, v + 1) if nv > 1 else name + ".ogg")
         dsp.write_ogg(p, x, TMP, q=5)
         files.append(os.path.relpath(p, ROOT).replace("\\", "/"))

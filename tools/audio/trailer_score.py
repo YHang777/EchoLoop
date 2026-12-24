@@ -1,5 +1,5 @@
 """The trailer's score on recorded CC0 instruments (tools/audio/sampler.py): an original caper in
-D minor at 112.5 bpm, written note by note against the cue sheet (tools/trailer/sheet.gd), so
+D minor at 112.5 bpm, written note by note (in D minor, sounding a minor third lower in B minor) against the cue sheet (tools/trailer/sheet.gd), so
 every section change and hit lands on the picture's cuts (one beat = 32 frames at 60 fps).
 
     python tools/audio/trailer_score.py      (needs the sample sets, numpy, scipy)
@@ -38,6 +38,7 @@ import sampler  # noqa: E402
 from dsp import SR, lp  # noqa: E402
 
 BPM = 112.5
+SHIFT = -3               # the whole score sounds a minor third below where it is written
 BARS = 41
 OUT = os.path.abspath(os.path.join(HERE, "..", "..", "packaging", "trailer", "work", "score_music.f32"))
 TARGET = -14.5           # the score alone; music.gd adds the game's sounds and limits to -1.6 dBFS
@@ -65,7 +66,8 @@ END_TUNE = "A4/1 D5/1 F5/1 E5/1  D5/2 A4/2  Bb4/1 D5/1 G5/2  E5/3 r/1  D5/4"
 def compose():
     s = M.Song(BPM, BARS, [(50, "m9")], key=62)
     M.rooms()
-    bass, keys, lead, color, strings, drums, perc = (B.Part(s) for _ in range(7))
+    # written in D minor, played a minor third lower (B minor), with no octave-up doublings
+    bass, keys, lead, color, strings, drums, perc = (B.Moved(s, SHIFT) for _ in range(7))
     for bar, nm in enumerate(CHORDS):
         lo, v = V[nm]
         b = bar * 4
@@ -90,7 +92,7 @@ def compose():
                     strings.play("horn", m, b, 3.5, 0.5, p=0.1 * (m % 3), release=0.8)
                 for m in v:
                     strings.play("celli" if m < 55 else "violas", m, b, 7.5, 0.42, p=-0.15, release=1.0)
-            for k, m in enumerate((86, 89, 93, 98)):
+            for k, m in enumerate((74, 77, 81, 86)):
                 color.play("glock", m, b + 1 + k * 0.5 + (bar - 5) * 0.25, 1.0, 0.2, p=0.35, ring=True, cap=2.0)
             if bar == 6:
                 for k, m in enumerate((v[0] + 12, v[1] + 12, v[2] + 12)):
@@ -159,7 +161,7 @@ def compose():
                 rows = {"kick": "x.......x.......", "snare": "....x.......x...", "hat": "x.x.x.x.x.x.x.x.",
                         "shake": "..x...x...x...x."}
                 for k, m in enumerate(v + [v[1] + 12]):
-                    color.play("glock", m + 24, b + k * 0.5, 0.5, 0.18, p=0.35, ring=True, cap=1.5)
+                    color.play("glock", m + 12, b + k * 0.5, 0.5, 0.18, p=0.35, ring=True, cap=1.5)
                 for m in v:
                     strings.play("violins", m + 12, b, 4.0, 0.3, p=0.25, release=0.6)
                     keys.piano(m, b + 0.5, 1.0, 0.26, p=0.2)
@@ -217,15 +219,15 @@ def compose():
         lead.piano(m, bt, d, 0.38, p=0.1)
     for m, bt, d, acc in B.tune(HOOK, 44):                  # drop 1: clarinet and xylophone
         lead.play("clarinet_stac" if d <= 0.5 else "clarinet", m, bt, d * 0.9, 0.5, p=-0.1, release=0.12)
-        lead.play("xylo", m + 12, bt, d, 0.28, p=0.3, ring=True, cap=0.8)
+        lead.play("xylo", m, bt, d, 0.28, p=0.3, ring=True, cap=0.8)
     for m, bt, d, acc in B.tune(HOOK, 60):                  # montage: marimba hook, then the flute answers
-        lead.play("marimba", m + 12, bt, d, 0.48, p=-0.1, ring=True, cap=1.0)
+        lead.play("marimba", m, bt, d, 0.48, p=-0.1, ring=True, cap=1.0)
     for m, bt, d, acc in B.tune(ANSWER, 76):
         lead.play("flute_stac" if d <= 0.5 else "flute", m, bt, d * 0.9, 0.5, p=-0.1, release=0.15)
         lead.play("marimba", m, bt, d, 0.26, p=0.3, ring=True, cap=0.8)
     for m, bt, d, acc in B.tune(HOOK, 108):                 # escape: the hook up high
-        lead.play("flute_stac" if d <= 0.5 else "flute", m + 12, bt, d * 0.9, 0.52, p=-0.1, release=0.1)
-        lead.play("xylo", m + 12, bt, d, 0.36, p=0.3, ring=True, cap=0.8)
+        lead.play("flute_stac" if d <= 0.5 else "flute", m + 12, bt, d * 0.9, 0.46, p=-0.1, release=0.1)
+        lead.play("xylo", m, bt, d, 0.36, p=0.3, ring=True, cap=0.8)
         lead.play("clarinet_stac" if d <= 0.5 else "clarinet", m, bt, d * 0.9, 0.38, p=-0.25, release=0.1)
     hide = "F5/1.5 E5/.5 D5/1 A4/1  Bb4/.5 D5/.5 F5/1 A5/2  G5/1 E5/1 C#5/1 r/1"
     for m, bt, d, acc in B.tune(hide, 124):                 # hideout: vibes
@@ -238,7 +240,7 @@ def compose():
     n = len(lead.buf)
     rw = np.zeros((int(4 * s.beat * SR) + SR, 2))
     for k, m in enumerate((74, 69, 65, 62, 57, 53, 50, 38)):
-        x = sampler.piano(m, 0.35, 0.5, release=0.8) * B._piano_norm()
+        x = sampler.piano(m + SHIFT, 0.35, 0.5, release=0.8) * B._piano_norm()
         dsp.add(rw, x, int(k * 0.22 * SR))
     rw = dsp.reverb(rw, M.ROOM_HALL, 0.8)[:len(rw)][::-1]
     rw *= np.linspace(0.15, 1.0, len(rw))[:, None] ** 1.5
