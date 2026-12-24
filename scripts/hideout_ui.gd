@@ -1084,7 +1084,7 @@ func _draw_armory(es: Array) -> void:
 				Ui.rrect(self, Rect2(kx + k * 14, dr.position.y + 13, 10, 6), Gfx.GOLD, 2)
 		var gd := Gadgets.def(did)
 		var ty := 38.0
-		var body: String = it["desc"]
+		var body: String = Ui.prompt(it["desc"])     # ("Hold E": the bound key, or the pad button)
 		# as many lines as fit above the COUNTER / MK II lines (they never overlap)
 		var nl := 3 if gd.is_empty() else clampi(int((dr.size.y - 84.0) / 16.0) + 1, 1, 3)
 		draw_multiline_string(Gfx.font(), dr.position + Vector2(14, ty), body, HORIZONTAL_ALIGNMENT_LEFT, dr.size.x - 28, 12, nl, Gfx.TEXT_DIM)
@@ -1247,7 +1247,7 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 		var it := Progression.item(e["id"])
 		ItemIcons.draw(self, e["id"], dr.position + Vector2(40, my), 30, accent)
 		draw_string(Gfx.heading(), dr.position + Vector2(76, my - 5), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Gfx.TEXT)
-		var desc: String = String(it["desc"]).replace(".  ", ". ")
+		var desc: String = Ui.prompt(String(it["desc"]).replace(".  ", ". "))
 		var dw := dr.size.x - 340
 		if e["id"] in ["echo_trim", "delay_line"]:     # the briefing key, as a keycap
 			var kc := GameSettings.inst().menu_glyph("T")

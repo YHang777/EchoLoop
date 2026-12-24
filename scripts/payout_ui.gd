@@ -198,10 +198,11 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		var sc := Color(0.42, 0.78, 1.0) if cs == "UNSEEN" else Gfx.GOOD.lightened(0.15)
 		Ui.stamp(self, Vector2(r.position.x + 92, r.position.y + 80), cs, sc, since - 1.6, 20, -0.16)
 		if since > 1.78 and _fx.once(["clean", _t0]):
-			_fx.burst(Vector2(r.position.x + 92, r.position.y + 80), 5, sc, 140.0)
+			if not Ui.lite:     # (built-in GPU in the browser: the stamp lands without sparkles)
+				_fx.burst(Vector2(r.position.x + 92, r.position.y + 80), 5, sc, 140.0)
 			if prog.game != null:
 				prog.game._play_ui("ui_stamp", -4.0, 1.15)
-	if since > 1.38 and _fx.once(["paid", _t0]):
+	if since > 1.38 and _fx.once(["paid", _t0]) and not Ui.lite:
 		_fx.burst(Vector2(r.end.x - 86, r.position.y + 78), 7, Gfx.GOOD, 110.0)
 	var y := r.position.y + 140
 	var i := 0

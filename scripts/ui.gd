@@ -713,7 +713,23 @@ static func arrow_head(ci: CanvasItem, c: Vector2, ang: float, s: float, col: Co
 	ci.draw_colored_polygon(PackedVector2Array([c + d * s, c - d * s * 0.7 + o * s * 0.85, c - d * s * 0.7 - o * s * 0.85]), col)
 
 
-## Keycap + caption from a left point. Returns the width used.
+## Free text that names a key ("hold E", "press E", "press Enter to rewind") written for the
+## default keyboard: the key follows the player's bindings and the last device used (the pad
+## button after a gamepad input). Display only; cheap enough to call per redraw of a menu.
+static func prompt(s: String) -> String:
+	if s.find(" E") < 0 and s.find("Enter") < 0:
+		return s
+	if _prompt_re == null:
+		_prompt_re = RegEx.create_from_string("\\b([Hh]old|[Pp]ress) E\\b")
+	var gs := GameSettings.inst()
+	s = _prompt_re.sub(s, "$1 " + gs.hint("p1_use"), true)
+	s = s.replace("press Enter to rewind", "press %s to rewind" % gs.hint("p1_done"))
+	return s.replace("press Enter", "press " + gs.menu_glyph("ENTER"))
+
+
+static var _prompt_re: RegEx
+
+
 ## Sentence case for captions and descriptions: the first letter capitalised, the rest kept.
 static func cap(s: String) -> String:
 	for i in s.length():
