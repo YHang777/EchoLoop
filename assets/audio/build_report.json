@@ -638,9 +638,9 @@
  ],
  "title": {
   "bars": 32,
-  "bpm": 80,
-  "len": 96.0,
-  "lufs": -16.999999999999996
+  "bpm": 94,
+  "len": 81.70213151927437,
+  "lufs": -17.0
  },
  "ui_back": [
   "assets/audio/sfx/ui_back_1.ogg",
