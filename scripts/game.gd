@@ -2692,6 +2692,14 @@ const FP_BELLY_SCALE := 0.62
 ## First-person view of your own figure: the crew's two floating round mittens (no arms)
 ## beside a hint of the round striped belly along the bottom edge. Same hop / squash
 ## language as the third-person animation, synced to the footsteps (v.bob).
+## First-person mitt reactions, per local view: {held, alert, scd, grab, spot, shove} (render only).
+var _fp_fx := {}
+
+
+static func _fp_bump(x: float, d: float) -> float:
+	return sin(x / d * PI) if x > 0.0 and x < d else 0.0
+
+
 func _update_fp_arms(v: PlayerView) -> void:
 	var show := state == State.PLAYING and v.actor != null and v.active and not third_person and not v.actor.cuffed
 	v.arms.visible = show
@@ -2736,20 +2744,25 @@ func _update_fp_arms(v: PlayerView) -> void:
 	# reactions the figure has in third person, in first person too (render only: read off
 	# the actor): a squish on a grab, a flinch when spotted, both mittens lunge on a shove
 	var a0: Actor = v.actor
-	var had: bool = v.get_meta("fx_held", a0.held != null)
-	if a0.held != null and not had:
-		v.set_meta("fx_grab", now)
-	v.set_meta("fx_held", a0.held != null)
-	if a0.alert and not a0.cuffed and not v.get_meta("fx_alert", true):
-		v.set_meta("fx_spot", now)
-	v.set_meta("fx_alert", a0.alert and not a0.cuffed)
-	if a0.shove_cd > int(v.get_meta("fx_scd", a0.shove_cd)) and a0.held == null:
-		v.set_meta("fx_shove", now)
-	v.set_meta("fx_scd", a0.shove_cd)
-	var _b := func(x: float, d: float) -> float: return sin(x / d * PI) if x > 0.0 and x < d else 0.0
-	var grab_k: float = _b.call(now - float(v.get_meta("fx_grab", -9.0)), 0.3) * calm
-	var spot_k: float = _b.call(now - float(v.get_meta("fx_spot", -9.0)), 0.45) * calm
-	var shove_k: float = _b.call(now - float(v.get_meta("fx_shove", -9.0)) - 0.04, 0.3) * calm
+	var fx: Dictionary = _fp_fx.get(v, {})
+	if fx.is_empty():
+		if _fp_fx.size() > 8:
+			_fp_fx.clear()            # views are rebuilt per heist: drop the stale ones
+		fx = {"held": a0.held != null, "alert": true, "scd": a0.shove_cd, "grab": -9.0, "spot": -9.0, "shove": -9.0}
+		_fp_fx[v] = fx
+	var spotted := a0.alert and not a0.cuffed
+	if a0.held != null and not fx["held"]:
+		fx["grab"] = now
+	if spotted and not fx["alert"]:
+		fx["spot"] = now
+	if a0.shove_cd > int(fx["scd"]) and a0.held == null:
+		fx["shove"] = now
+	fx["held"] = a0.held != null
+	fx["alert"] = spotted
+	fx["scd"] = a0.shove_cd
+	var grab_k := _fp_bump(now - float(fx["grab"]), 0.3) * calm
+	var spot_k := _fp_bump(now - float(fx["spot"]), 0.45) * calm
+	var shove_k := _fp_bump(now - float(fx["shove"]) - 0.04, 0.3) * calm
 	var land := pow(1.0 - s, 6.0) * walk          # squash right at touchdown
 	var breathe := sin(now * 2.2) * (1.0 - walk)
 	# use: a quick squash (first third) then a reach toward the crosshair, 0.34 s
