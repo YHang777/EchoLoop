@@ -32,6 +32,9 @@ const T_BODY := 13
 const T_SMALL := 12
 const T_EYEBROW := 11
 const T_MIN := 11              # the smallest text anywhere (12 px at 1280 x 720)
+## The smallest text now: T_MIN, or 12 on a phone's compact canvas (12 CSS px).
+static func tmin() -> int:
+	return 12 if compact else T_MIN
 
 # ---------------------------------------------------------------- spacing + radii
 const S1 := 4.0
@@ -240,6 +243,9 @@ static func box(col: Color, radius := R_MD, border := Color(0, 0, 0, 0), bw := 0
 ## The browser build on a built-in GPU skips soft shadows / glows and box anti-aliasing: every
 ## one was its own draw in the Compatibility renderer (Chrome's Direct3D path made each slow).
 static var lite := false
+## A phone (Touch.on): the UI canvas is the screen's own small size (Touch.compact_size), so
+## text and buttons come out readable; screens lay out to Hud.W / Hud.H instead of 1152 x 648.
+static var compact := false
 
 
 static func shadow(ci: CanvasItem, r: Rect2, radius := R_LG, size := 22.0, alpha := 0.45, off := Vector2(0, 8)) -> void:
@@ -478,11 +484,11 @@ static func blueprint(ci: CanvasItem, r: Rect2, a: float) -> void:
 ## Small tracked capitals for labels ("CREW FUND").
 ## (Never smaller than T_MIN: 11 on the 1152 x 648 canvas is 12 px at 1280 x 720.)
 static func eyebrow(ci: CanvasItem, p: Vector2, s: String, col := Gfx.TEXT_DIM, size := T_EYEBROW, w := -1.0) -> void:
-	ci.draw_string(Gfx.caps(), p, s, HORIZONTAL_ALIGNMENT_LEFT, w, maxi(size, T_MIN), col)
+	ci.draw_string(Gfx.caps(), p, s, HORIZONTAL_ALIGNMENT_LEFT, w, maxi(size, tmin()), col)
 
 
 static func eyebrow_w(s: String, size := T_EYEBROW) -> float:
-	return Gfx.text_w(Gfx.caps(), s, maxi(size, T_MIN))
+	return Gfx.text_w(Gfx.caps(), s, maxi(size, tmin()))
 
 
 ## An eyebrow with a 1 px dark shadow, for labels drawn straight over the 3D view.
@@ -523,7 +529,7 @@ static func stat(ci: CanvasItem, right: float, y: float, label: String, value: S
 
 ## A tinted pill badge (status, multipliers). Returns its rect.
 static func badge(ci: CanvasItem, c: Vector2, s: String, col: Color, size := T_EYEBROW, pad := 8.0, alpha := 1.0) -> Rect2:
-	size = maxi(size, T_MIN)
+	size = maxi(size, tmin())
 	var w := Gfx.text_w(Gfx.caps(), s, size) + pad * 2.0
 	var h := size + 9.0
 	var r := Rect2(c - Vector2(w, h) / 2.0, Vector2(w, h))
@@ -534,7 +540,7 @@ static func badge(ci: CanvasItem, c: Vector2, s: String, col: Color, size := T_E
 
 
 static func badge_w(s: String, size := T_EYEBROW, pad := 8.0) -> float:
-	return Gfx.text_w(Gfx.caps(), s, maxi(size, T_MIN)) + pad * 2.0
+	return Gfx.text_w(Gfx.caps(), s, maxi(size, tmin())) + pad * 2.0
 
 
 ## A rounded progress bar on a track.
@@ -746,6 +752,10 @@ static func cap(s: String) -> String:
 static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String, size := 13, alpha := 1.0, danger := false) -> float:
 	caption = cap(caption)
 	key = GameSettings.inst().menu_glyph(key)     # keyboard menu keys -> gamepad buttons
+	if _bare(key) and caption != "":      # a phone: a key the screen hasn't got: the words only
+		ci.draw_string(Gfx.font(), left + Vector2(0, size * 0.36 - 1.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
+			Color(Gfx.DANGER.lightened(0.25) if danger else Gfx.TEXT_DIM.lightened(0.1), alpha))
+		return Gfx.text_w(Gfx.font(), caption, size)
 	var kw := keycap(ci, left, key, size, alpha, Color(Gfx.DANGER, 0.7) if danger else Color(1, 1, 1, 0.16))
 	if caption == "":
 		return kw
@@ -757,7 +767,14 @@ static func key_hint(ci: CanvasItem, left: Vector2, key: String, caption: String
 static func key_hint_w(key: String, caption: String, size := 13) -> float:
 	caption = cap(caption)
 	key = GameSettings.inst().menu_glyph(key)
+	if _bare(key) and caption != "":
+		return Gfx.text_w(Gfx.font(), caption, size)
 	return keycap_w(key, size) + (15.0 + Gfx.text_w(Gfx.font(), caption, size) if caption != "" else 0.0)
+
+
+## Touch is the last input and `key` is a keyboard key (not an on-screen button's name).
+static func _bare(key: String) -> bool:
+	return Touch.on and Touch.last and not (key in Touch.LABELS.values() or key in ["STICK", "DRAG", "TOUCH", "TAP"])
 
 
 ## A row of key hints centred in [x, x + width] on the baseline y. Returns each hint's
@@ -780,6 +797,7 @@ static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Arr
 				kept.append(keys[i])
 		keys = kept
 		danger = nd
+		return _pill_row(ci, x, y, width, keys, alpha, danger)
 	var total := -gap
 	for k in keys:
 		total += key_hint_w(k[0], k[1], size) + gap
@@ -789,6 +807,29 @@ static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Arr
 		var k: Array = keys[i]
 		var w := key_hint(ci, Vector2(px, y), k[0], k[1], size, alpha, i == danger)
 		hits.append([Rect2(px - 6, y - size - 8, w + 12, size + 16), k[0]])
+		px += w + gap
+	return hits
+
+
+## A phone's hint row: each action a caption-only button (no key glyph), centred on the
+## row's baseline, 32 px tall with a 44 px tap area. Returns [rect, key] hits like hint_row.
+static func _pill_row(ci: CanvasItem, x: float, y: float, width: float, keys: Array, alpha: float, danger: int) -> Array:
+	var fs := 13
+	var gap := 10.0
+	var total := -gap
+	for k in keys:
+		total += Gfx.text_w(Gfx.bold(), cap(String(k[1])), fs) + 28.0 + gap
+	var px := x + (width - total) / 2.0
+	var hits: Array = []
+	for i in keys.size():
+		var k: Array = keys[i]
+		var label := cap(String(k[1]))
+		var w := Gfx.text_w(Gfx.bold(), label, fs) + 28.0
+		var r := Rect2(px, y - 20, w, 32)
+		var col := Gfx.DANGER if i == danger else Gfx.TEXT
+		rrect(ci, r, Color(INK_2, 0.92 * alpha), 10, Color(col, 0.28 * alpha), 1)
+		Gfx.text_c(ci, Gfx.bold(), r.get_center(), label, fs, Color(col, alpha))
+		hits.append([Rect2(px - gap / 2.0, r.get_center().y - 22, w + gap, 44), k[0]])
 		px += w + gap
 	return hits
 
@@ -815,7 +856,8 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 	var hits: Array = []
 	var f := Gfx.heading()
 	var fs := 15
-	x += keycap_c(ci, x, y - 5, GameSettings.inst().menu_glyph("TAB_PREV"), 11, 0.8) + S5     # centred on the 15 px labels
+	if not Touch.on:      # (a phone taps the tabs: no Q / E caps)
+		x += keycap_c(ci, x, y - 5, GameSettings.inst().menu_glyph("TAB_PREV"), 11, 0.8) + S5     # centred on the 15 px labels
 	var sx := 0.0
 	var sw := 0.0
 	for i in labels.size():
@@ -844,7 +886,8 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 			sx = x - 6 - iw
 			sw = w + 12 + iw
 		x += w + 32.0 + (16.0 if i in lockable else 0.0)     # lockable tabs keep the lock's room: no jump on unlock
-	keycap_c(ci, x - 20 + S3, y - 5, GameSettings.inst().menu_glyph("TAB_NEXT"), 11, 0.8)     # S3 clear of the last pill
+	if not Touch.on:
+		keycap_c(ci, x - 20 + S3, y - 5, GameSettings.inst().menu_glyph("TAB_NEXT"), 11, 0.8)     # S3 clear of the last pill
 	# the underline glides to the selected tab
 	var ux := glide([key, "ux"], sx, 18.0)
 	var uw := glide([key, "uw"], sw, 18.0)

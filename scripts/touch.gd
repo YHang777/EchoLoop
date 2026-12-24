@@ -43,3 +43,23 @@ static func note(e: InputEvent) -> void:
 
 
 static var _touch_at := -100000
+
+
+## The phone's UI scale (Ui.compact): the UI canvas is 1 logical px per CSS px of the
+## screen's height, so a 12 px label is 12 CSS px; the width follows the screen's
+## aspect. The canvas's pixels per CSS px come from the page (--web-dpr; 1 elsewhere).
+const CSS_K := 1.0
+
+
+static func dpr() -> float:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--web-dpr="):
+			return clampf(float(a.get_slice("=", 1)), 1.0, 4.0)
+	return 1.0
+
+
+## The compact UI canvas for a window of `px` pixels: [content_scale_size, logical size].
+static func compact_size(px: Vector2i) -> Vector2i:
+	var css := Vector2(px) / dpr()
+	var h := maxf(css.y * CSS_K, 300.0)
+	return Vector2i(roundi(h * css.x / maxf(css.y, 1.0)), roundi(h))

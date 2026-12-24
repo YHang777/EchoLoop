@@ -235,6 +235,10 @@ func _title_still() -> bool:
 func _ready() -> void:
 	WebBoot.step("engine")
 	Ui.lite = Touch.on or (OS.has_feature("web") and "--web-gpu=integrated" in OS.get_cmdline_user_args())     # flatter UI, far fewer draws
+	if Touch.on and not test_mode:
+		Ui.compact = true     # a phone: the UI canvas is the screen's size (scripts/touch.gd)
+		_fit_compact()
+		get_viewport().size_changed.connect(_fit_compact)
 	# The window and taskbar always show the egg icon, also when the project runs through the
 	# Godot engine binary (bench/demo runs) rather than the exported exe.
 	if DisplayServer.get_name() != "headless":
@@ -1234,6 +1238,13 @@ func _pad_stick(axis_x: JoyAxis, axis_y: JoyAxis) -> Vector2:
 
 func _deadzone() -> float:
 	return GameSettings.inst().get_f("deadzone") / 100.0
+
+
+## A phone: the UI canvas follows the window (Touch.compact_size), readable at phone size.
+func _fit_compact() -> void:
+	var want := Touch.compact_size(get_tree().root.size)
+	if get_tree().root.content_scale_size != want:
+		get_tree().root.content_scale_size = want
 
 
 ## The on-screen move stick on a phone (scripts/touch_controls.gd), -1..1 per axis, y down.

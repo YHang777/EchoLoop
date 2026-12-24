@@ -139,6 +139,8 @@ const DESIGN := Vector2(1152, 648)
 ## The UI canvas size (>= DESIGN on both axes).
 static func ui_size(ci: CanvasItem) -> Vector2:
 	var s := ci.get_viewport_rect().size
+	if Ui.compact:
+		return s          # a phone (Ui.compact): the canvas is the screen, smaller than the design
 	return Vector2(maxf(s.x, DESIGN.x), maxf(s.y, DESIGN.y))
 
 
@@ -146,8 +148,12 @@ static func ui_size(ci: CanvasItem) -> Vector2:
 static func keep_centered(c: Control) -> void:
 	var fit := func() -> void:
 		c.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		c.size = DESIGN
-		c.position = ((ui_size(c) - DESIGN) / 2.0).floor()
+		if Ui.compact:      # a phone: the menu gets the whole (smaller) screen and lays out to it
+			c.size = ui_size(c)
+			c.position = Vector2.ZERO
+		else:
+			c.size = DESIGN
+			c.position = ((ui_size(c) - DESIGN) / 2.0).floor()
 		c.queue_redraw()
 	fit.call()
 	c.get_viewport().size_changed.connect(fit)
@@ -163,7 +169,8 @@ static func bleed(c: Control, r: Rect2) -> Rect2:
 		out.position.x = lo.x
 	if r.position.y <= 0.0:
 		out.position.y = lo.y
-	out.end = Vector2(hi.x if r.end.x >= DESIGN.x else r.end.x, hi.y if r.end.y >= DESIGN.y else r.end.y)
+	var d := c.size if Ui.compact else DESIGN
+	out.end = Vector2(hi.x if r.end.x >= d.x else r.end.x, hi.y if r.end.y >= d.y else r.end.y)
 	return out
 
 

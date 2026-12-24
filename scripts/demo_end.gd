@@ -129,6 +129,8 @@ func _draw_chip() -> void:
 	var w := Ui.eyebrow_w(s, 10) + 26.0
 	var right := W - 64 + floorf((Gfx.ui_size(_c).x - W) / 2.0)     # the cards' right edge on wide windows too
 	var r := Rect2(right - w, 451, w, 22)
+	if Ui.compact:      # a phone: the top-right corner, above the job grid
+		r = Rect2(_c.size.x - 24 - w, 14, w, 26)
 	var k := Ui.glide(["demo_chip"], 1.0 if _hover == "chip" else 0.0, 18.0)
 	Ui.rrect(_c, r, Color(Gfx.GOLD, 0.04 + 0.12 * k), 6, Color(Gfx.GOLD, 0.3 + 0.45 * k), 1.0)
 	Gfx.text_c(_c, Gfx.caps(), r.get_center() + Vector2(0, 1), s, 10, Color(Gfx.GOLD, 0.7 + 0.3 * k))

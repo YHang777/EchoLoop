@@ -27,7 +27,9 @@ func _ready() -> void:
 
 
 func _s() -> float:
-	return GameSettings.inst().get_f("touch_size") / 100.0 * 1.2
+	# a phone's compact canvas is about one UI px per CSS px: the buttons at their phone size
+	# (Use about 80 px across, the smallest about 40 px with 8 px of slack around each)
+	return GameSettings.inst().get_f("touch_size") / 100.0 * (0.8 if Ui.compact else 1.2)
 
 
 func _W() -> float:
@@ -59,8 +61,8 @@ func _chip() -> String:
 		return "Back"
 	if game.state == game.State.PLAYING:
 		return ""         # (the heist's own Menu button)
-	if game.state == game.State.TITLE:
-		return ""
+	if game.state == game.State.TITLE or (Ui.compact and game.state == game.State.BRIEFING):
+		return ""         # (the title is a menu; a phone's briefing has its own Menu button)
 	return "Menu"
 
 
@@ -94,6 +96,13 @@ func _buttons() -> Array:
 	out.append(["esc", Vector2(W - 44 * s, H - 404 * s), 24.0 * s, "MENU"])
 	var gear = game.level.gear
 	var me = game.local_view().actor
+	if Ui.compact and game.prog != null:
+		# a phone: the HUD's own kit tiles (bottom left: icon, charges) are the kit buttons
+		var tr: Dictionary = game.prog.gear_hud.tile_rects
+		for k in tr:
+			var rr: Rect2 = tr[k]
+			out.append(["p1_gadget%d" % (k + 1), rr.get_center(), maxf(rr.size.x, rr.size.y) / 2.0, "", true])
+		gear = null
 	if gear != null and me != null:
 		var seat := Gear.seat_of(me.player)
 		var owned: Array = []
@@ -295,6 +304,10 @@ func _draw() -> void:
 		if id == "p1_done":
 			lit = lit or (game._pending_bits & Actor.END) != 0
 		var hot: bool = id == "p1_use" and _use_hot
+		if b.size() > 4:
+			if on:      # (a kit tile: the HUD draws it; a pressed ring only)
+				draw_arc(c, r + 3.0, 0, TAU, 32, Color(Ui.ACCENT, 0.9), 3.0, true)
+			continue
 		_button(c, r, String(b[3]), on, lit, hot, s)
 	if not _play_mode() or game.lockpick != null or game.keypad_open:
 		return
@@ -306,9 +319,11 @@ func _draw() -> void:
 	var R := STICK_R * s
 	if stick == null:
 		var home := Vector2(275 * s, _H() - 150 * s)     # (clear of the kit tiles and the carried-item card)
+		if Ui.compact:
+			home = Vector2(_W() * 0.30, _H() * 0.56)
 		draw_arc(home, R, 0, TAU, 40, Color(1, 1, 1, 0.16), 2.0, true)
 		draw_circle(home, R * 0.42, Color(1, 1, 1, 0.08))
-		Gfx.text_c(self, Gfx.caps(), home + Vector2(0, R + 18 * s), "MOVE", int(12 * s), Color(1, 1, 1, 0.38))
+		Gfx.text_c(self, Gfx.caps(), home + Vector2(0, R + 18 * s), "MOVE", maxi(int(12 * s), Ui.tmin()), Color(1, 1, 1, 0.38))
 	else:
 		var c: Vector2 = stick["c"]
 		var k: Vector2 = c + (stick["p"] - c).limit_length(R)
@@ -326,5 +341,6 @@ func _button(c: Vector2, r: float, label: String, pressed: bool, lit: bool, hot:
 	var size := int(clampf(r * 0.36, 11.0 * s, 16.0 * s))
 	if label.length() > 5:
 		size = int(size * 0.85)
+	size = maxi(size, Ui.tmin())      # (a phone: never under 12 CSS px)
 	var col := Ui.ACCENT_INK if pressed else (Ui.ACCENT_HI if hot else Gfx.TEXT)
 	Gfx.text_c(self, Gfx.caps(), c, label.to_upper(), size, col)

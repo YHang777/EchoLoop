@@ -7,13 +7,14 @@ extends Control
 ## Mouse: hover, click, drag sliders, wheel scrolls. Changes apply at once; display
 ## changes ask "Keep these settings?" and revert after 15 s.
 
-const W := 1152.0
-const H := 648.0
-const LIST := Rect2(32, 136, 712, 448)
-const SIDE := Rect2(760, 136, 360, 448)
-const ROW_H := 38.0           # ~63 px at 1080p: rows breathe; the focused row's detail is on the right
+# (vars, not consts: a phone's compact canvas re-lays them out to its own size, _fit_compact)
+var W := 1152.0
+var H := 648.0
+var LIST := Rect2(32, 136, 712, 448)
+var SIDE := Rect2(760, 136, 360, 448)
+var ROW_H := 38.0             # ~63 px at 1080p: rows breathe; the focused row's detail is on the right
 const SEC_H := 34.0
-const CTRL_X := 384.0          # widget column (list-local x)
+var CTRL_X := 384.0            # widget column (list-local x)
 const CTRL_W := 304.0
 const CHIP_W := 96.0
 const CHIP_GAP := 8.0
@@ -113,10 +114,29 @@ func close() -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	_fit_compact()
 	scroll = lerpf(scroll, _scroll_to, 1.0 - exp(-delta * 18.0))
 	queue_redraw()
 	_list.queue_redraw()
 	_top.queue_redraw()
+
+
+## A phone (Ui.compact): the menu fills the small screen: one full-width list of 46 px rows
+## under a short header, the focused row's description in the header, no side panel.
+func _fit_compact() -> void:
+	if not Ui.compact or (W == size.x and H == size.y):
+		return
+	W = size.x
+	H = size.y
+	LIST = Rect2(10, 84, W - 20, H - 84 - 52)
+	SIDE = Rect2()
+	ROW_H = 46.0
+	CTRL_X = LIST.size.x - CTRL_W - 26.0
+	_list.position = LIST.position
+	_list.size = LIST.size
+
+
+var _press_at := Vector2.INF     # a phone: where a row tap began (a drag scrolls instead)
 
 
 func _rows() -> Array:
@@ -136,7 +156,7 @@ func _layout() -> Array:
 	var out: Array = []
 	var y := 0.0
 	var last := ""
-	if tab == 0 and Ui.lite:      # the browser on built-in graphics: how to get the fast GPU, first
+	if tab == 0 and Ui.lite and not Touch.on:      # the browser on built-in graphics: how to get the fast GPU, first
 		out.append([y, "notice", null])
 		y += NOTICE_H
 	for r in _rows():
@@ -207,6 +227,14 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if _drag != "":
 			_drag_to(_drag, event.position.x)
+			return
+		if Ui.compact:      # a phone: a finger dragging the list scrolls it (no hover)
+			if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) and _press_at != Vector2.INF:
+				var maxs := maxf(_content_h() - LIST.size.y, 0.0)
+				_scroll_to = clampf(_scroll_to - event.relative.y, 0.0, maxs)
+				scroll = _scroll_to
+				if event.position.distance_to(_press_at) > 12.0:
+					_press_at = Vector2(-1e9, -1e9)     # (a drag: no tap on release)
 			return
 		for h in _hits:
 			if h[1] in ["row", "chip"] and (h[0] as Rect2).has_point(event.position):
@@ -348,7 +376,12 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 		if e.button_index == MOUSE_BUTTON_LEFT and _drag != "":
 			_drag = ""
 			settings.save_file()
+		elif Ui.compact and e.button_index == MOUSE_BUTTON_LEFT and _press_at.x > -1e8 and _press_at != Vector2.INF:
+			_tap_row(_press_at)       # a phone: a row acts on release, unless the finger dragged
+		_press_at = Vector2.INF
 		return
+	if Ui.compact and e.button_index == MOUSE_BUTTON_LEFT:
+		_press_at = e.position
 	if e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		if LIST.has_point(e.position):
 			var maxs := maxf(_content_h() - LIST.size.y, 0.0)
@@ -384,11 +417,24 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 				_change(h[2]["id"], h[2]["dir"])
 				return
 			"row":
+				if Ui.compact:
+					return        # (on release: _tap_row)
 				_select(h[2]["i"])
 				var c := _cur()
 				if c["type"] in ["toggle", "button"]:
 					_activate(c)
 				return
+
+
+func _tap_row(p: Vector2) -> void:
+	for j in range(_hits.size() - 1, -1, -1):
+		var h: Array = _hits[j]
+		if h[1] == "row" and (h[0] as Rect2).has_point(p):
+			_select(h[2]["i"])
+			var c := _cur()
+			if c["type"] in ["toggle", "button"]:
+				_activate(c)
+			return
 
 
 func _drag_to(id: String, x: float) -> void:
@@ -496,11 +542,15 @@ func _draw() -> void:
 		Ui.vfade(self, Rect2(full.position.x, full.end.y - 90, full.size.x, 90), Color(Ui.INK_0, 0.9), true)
 	else:
 		Ui.backdrop(self, full)
-	_draw_header()
+	if Ui.compact:
+		_draw_header_compact()
+	else:
+		_draw_header()
 	_draw_tabs()
 	Ui.panel(self, LIST, 1, 1.0, Color(0, 0, 0, 0), Ui.R_LG)
 	draw_set_transform(Vector2(0, (1.0 - a) * 8.0))
-	_draw_side(a)
+	if not Ui.compact:
+		_draw_side(a)
 	draw_set_transform(Vector2.ZERO)
 	_draw_scrollbar()
 	_draw_footer()
@@ -514,6 +564,22 @@ func _draw_top() -> void:
 			Gfx.now() - _toast_t, 2.8)
 	if settings.revert_until >= 0.0:
 		_draw_revert(_top)
+
+
+## A phone's header: the title and the close button in one short row, the focused row's
+## description beside the title (the desktop's side panel).
+func _draw_header_compact() -> void:
+	Ui.display(self, Vector2(16, 36), "Settings", 26, Gfx.TEXT)
+	var close_r := Rect2(W - 54, 8, 44, 44)
+	_hits.append([close_r, "close", null])
+	Ui.rrect(self, close_r.grow(-4), Color(1, 1, 1, 0.06), 18, Color(1, 1, 1, 0.16), 1)
+	draw_line(close_r.get_center() + Vector2(-6, -6), close_r.get_center() + Vector2(6, 6), Gfx.TEXT, 1.8, true)
+	draw_line(close_r.get_center() + Vector2(6, -6), close_r.get_center() + Vector2(-6, 6), Gfx.TEXT, 1.8, true)
+	var c := _cur()
+	if not c.is_empty():
+		var x := 150.0
+		var desc := String(c.get("desc", ""))
+		draw_multiline_string(Gfx.font(), Vector2(x, 22), desc, HORIZONTAL_ALIGNMENT_LEFT, W - 70 - x, 12, 2, Gfx.TEXT_DIM.lightened(0.15))
 
 
 func _draw_header() -> void:
@@ -554,7 +620,7 @@ func _api_name() -> String:
 
 
 func _draw_tabs() -> void:
-	var hits := Ui.tabs(self, 32.0, 108.0, settings.TABS, tab, "settings_tabs", [], 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true)
+	var hits := Ui.tabs(self, 16.0 if Ui.compact else 32.0, 70.0 if Ui.compact else 108.0, settings.TABS, tab, "settings_tabs", [], 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true)
 	for i in hits.size():
 		_hits.append([hits[i], "tab", i])
 
@@ -1055,7 +1121,7 @@ func _draw_footer() -> void:
 		if c.get("type") == "bind":
 			keys.append(["BACKSPACE", "Clear"])
 		keys.append_array([["R", "Reset tab"], ["ESC", "Back"]])
-	Ui.footer(self, Rect2(0, 592, W, 52), keys)
+	Ui.footer(self, Rect2(0, H - 52 if Ui.compact else 592.0, W, 52), keys)
 
 
 func _draw_revert(ci: CanvasItem) -> void:

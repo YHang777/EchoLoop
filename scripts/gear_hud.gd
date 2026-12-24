@@ -58,15 +58,17 @@ func _draw() -> void:
 			# (not over a modal: the Quit confirm, Settings, Play online)
 			var cf = g.get("confirm")
 			var online = g.get("online_ui")
-			if not g.settings_open and (cf == null or cf.is_empty()) and not (online != null and online.visible):
-				_draw_title_chip()
+			if not g.settings_open and (cf == null or cf.is_empty()) and not (online != null and online.visible) and not Ui.compact:
+				_draw_title_chip()      # (a phone: the hideout is the menu's "Jobs & hideout")
 		"BRIEFING":
-			if not g.settings_open:
+			if not g.settings_open and (not Ui.compact or g.hud.brief_tab == 2):     # (a phone: its Loadout tab)
 				_draw_loadout_card()
 				if editing:
 					_draw_editor()
 		"PLAYING":
-			if g.get("tablet_up") != true:     # hidden under the planning tablet, like the feed
+			if Ui.compact and g.pause_open:      # (a phone: the pause card covers this corner)
+				tile_rects.clear()
+			elif g.get("tablet_up") != true:     # hidden under the planning tablet, like the feed
 				_draw_gadgets()
 				_draw_scanner()
 		"FAILED":
@@ -138,7 +140,7 @@ func _draw_loadout_card() -> void:
 		return
 	var shown := mini(g.players.size(), 4)     # every crew seat (A-D)
 	var hgt := 108.0 + shown * 22.0
-	var r := Rect2(W - Hud.EDGE - 318, H - 50 - hgt, 318, hgt)
+	var r := Rect2(W - Hud.EDGE - 318, H - (66.0 if Ui.compact else 50.0) - hgt, 318, hgt)     # (a phone: above its tabs)
 	Ui.panel(self, r, 1, 1.0, Gfx.GOLD)
 	var x := r.position.x + 16
 	var y := r.position.y + 24
@@ -320,7 +322,12 @@ var _seen_n := {}            # slot -> charges last frame (a drop = just used: f
 var _used_at := {}           # slot -> Gfx.now() of that use
 
 
+## The kit tiles drawn this frame, slot -> rect (UI space): the phone's on-screen kit buttons.
+var tile_rects := {}
+
+
 func _draw_gadgets() -> void:
+	tile_rects.clear()
 	var g = _g()
 	var gear: Gear = g.level.gear
 	var me: Actor = g.local_view().actor
@@ -350,6 +357,7 @@ func _draw_gadgets() -> void:
 		if not dud.is_empty() and dud["id"] == id and now - float(dud["at"]) < 0.35:
 			shake = sin((now - float(dud["at"])) * 60.0) * 4.0 * (1.0 - (now - float(dud["at"])) / 0.35)
 		var r := Rect2(x + shake, y, 58 + hw, 50)
+		tile_rects[k] = Rect2(x, y, 58 + hw, 50)     # (a phone taps the tile: scripts/touch_controls.gd)
 		Ui.rrect(self, r, Color(Ui.INK_1, 0.8), Ui.R_MD, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.08), 1)
 		if hot:
 			Ui.glow(self, r, Ui.R_MD, Color(Gfx.GOLD, 0.22 + 0.16 * sin(_t * 6.0)), 8)
