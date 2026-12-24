@@ -724,6 +724,9 @@ static func prompt(s: String) -> String:
 	var gs := GameSettings.inst()
 	s = _prompt_re.sub(s, "$1 " + gs.hint("p1_use"), true)
 	s = s.replace("press Enter to rewind", "press %s to rewind" % gs.hint("p1_done"))
+	if Touch.on and Touch.last:      # a phone: "Tap USE to open", "tap DONE to rewind", "tap to go on"
+		s = s.replace("Press " + gs.hint("p1_use"), "Tap " + gs.hint("p1_use")).replace("press ", "tap ")
+		return s.replace("tap Enter", "tap the screen")
 	return s.replace("press Enter", "press " + gs.menu_glyph("ENTER"))
 
 
@@ -760,8 +763,23 @@ static func key_hint_w(key: String, caption: String, size := 13) -> float:
 ## A row of key hints centred in [x, x + width] on the baseline y. Returns each hint's
 ## clickable rect: [[Rect2, key], ...] (mouse support for footers). `danger` = the index of
 ## a destructive action.
+## Key hints that mean nothing on a touch screen (tapping the item does the same): hidden
+## from hint rows and footers while touch is the last input (scripts/touch.gd).
+const TOUCH_HIDDEN_KEYS := ["W / S", "A / D", "Q / E", "W A S D", "[ ]", "0-9", "CTRL+V", "TAB_PREV", "TAB_NEXT"]
+
+
 static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Array, size := 12, gap := 22.0, alpha := 1.0,
 		danger := -1) -> Array:
+	if Touch.on and Touch.last:      # a phone: no keyboard-only hints (arrows, letter pairs, paste)
+		var kept: Array = []
+		var nd := -1
+		for i in keys.size():
+			if not String(keys[i][0]) in TOUCH_HIDDEN_KEYS:
+				if i == danger:
+					nd = kept.size()
+				kept.append(keys[i])
+		keys = kept
+		danger = nd
 	var total := -gap
 	for k in keys:
 		total += key_hint_w(k[0], k[1], size) + gap

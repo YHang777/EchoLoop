@@ -185,6 +185,13 @@ const WEB_DEFAULTS := {"fps_limit": 1, "preset": 1, "aa": 1}
 ## Settings choices are kept.
 const WEB_INTEGRATED := {"fps_limit": 1, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
 	"particles": 0, "reflections": 0, "render_scale": 60.0}
+## ...and on a phone or tablet (--web-touch, scripts/touch.gd): the built-in GPU level with the
+## 3D view at half resolution (the HUD stays sharp) and the frame rate capped at 30 fps, the
+## pace a phone holds steadily without heating up (Settings can raise it to 60). The hideout
+## opens as the tap-friendly menu rather than the walkable room.
+const WEB_TOUCH := {"fps_limit": 0, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
+	"particles": 0, "reflections": 0, "render_scale": 50.0, "hideout_mode": 1,
+	"sprint_mode": 1, "tablet_mode": 1}
 
 
 func _row(id: String, tab: int, section: String, label: String, type: String, def, extra := {}) -> void:
@@ -194,6 +201,8 @@ func _row(id: String, tab: int, section: String, label: String, type: String, de
 		def = WEB_DEFAULTS[id]
 	if OS.has_feature("web") and "--web-gpu=integrated" in OS.get_cmdline_user_args() and WEB_INTEGRATED.has(id):
 		def = WEB_INTEGRATED[id]
+	if Touch.on and WEB_TOUCH.has(id):
+		def = WEB_TOUCH[id]
 	var r := {"id": id, "tab": tab, "section": section, "label": label, "type": type, "default": def}
 	r.merge(extra)
 	schema.append(r)
@@ -284,6 +293,10 @@ func _build_schema() -> void:
 	_row("mouse_sens", C, "MOUSE", "Mouse sensitivity", "slider", 1.0, {"min": 0.1, "max": 3.0, "step": 0.05, "fmt": "%.2f×",
 		"desc": "How far the camera turns per mouse movement."})
 	_row("mouse_invert", C, "MOUSE", "Invert mouse Y", "toggle", false, {"desc": "Push the mouse forward to look down."})
+	_row("touch_sens", C, "TOUCH", "Touch look speed", "slider", 1.0, {"min": 0.3, "max": 3.0, "step": 0.1, "fmt": "%.1f×",
+		"desc": "How far the camera turns when you drag on the right half of the screen."})
+	_row("touch_size", C, "TOUCH", "Button size", "slider", 100.0, {"min": 80.0, "max": 130.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "The size of the on-screen buttons and the move stick."})
 	_row("pad_sens", C, "GAMEPAD", "Look sensitivity", "slider", 1.0, {"min": 0.2, "max": 3.0, "step": 0.1, "fmt": "%.2f×",
 		"desc": "Right stick turning speed. The left stick moves."})
 	_row("pad_invert", C, "GAMEPAD", "Invert stick Y", "toggle", false, {"desc": "Push the right stick up to look down."})
@@ -333,6 +346,10 @@ const FORWARD_ONLY := ["ssao", "vol_fog", "reflections", "gi"]
 func visible_row(r: Dictionary) -> bool:
 	if (OS.has_feature("web") or DemoMode.active()) and r["id"] in WEB_HIDDEN:
 		return false
+	if r["id"] in ["touch_sens", "touch_size"] and not Touch.on:
+		return false      # the on-screen controls exist on a phone or tablet only
+	if Touch.on and (r["type"] == "bind" or r["id"] in ["reset_binds", "mouse_sens", "mouse_invert"]):
+		return false      # a phone: no keys or mouse to set up (the Touch and Gamepad rows stay)
 	if r["id"] in FORWARD_ONLY and RenderingServer.get_current_rendering_method() == "gl_compatibility" \
 			and DisplayServer.get_name() != "headless":
 		return false
@@ -1049,6 +1066,15 @@ func held(action: String) -> bool:
 	return _toggled.get(action, false)
 
 
+## Whether a hold-or-toggle action is on now, without counting a press (the on-screen Run
+## button lights while sprinting is toggled on).
+func held_state(action: String) -> bool:
+	var mode_key: String = {"p1_sprint": "sprint_mode", "p1_tablet": "tablet_mode"}.get(action, "")
+	if mode_key != "" and get_i(mode_key) != 0:
+		return _toggled.get(action, false)
+	return Input.is_action_pressed(action)
+
+
 func clear_toggles() -> void:
 	_toggled.clear()
 
@@ -1108,6 +1134,8 @@ func code_label(c: String) -> String:
 ## The key / button to show in a HUD hint for an action (follows the bindings and
 ## the last device used).
 func hint(action: String) -> String:
+	if Touch.label(action) != "":
+		return Touch.label(action)      # a phone: the on-screen button's name (scripts/touch.gd)
 	var b: Array = binds.get(action, ["", "", ""])
 	if using_pad and b[2] != "":
 		return code_label(b[2])
@@ -1115,6 +1143,8 @@ func hint(action: String) -> String:
 
 
 func move_hint() -> String:
+	if Touch.on and Touch.last:
+		return "STICK"
 	if using_pad:
 		return "L-STICK" if not playstation() else "L STICK"
 	var parts: Array = []
@@ -1125,6 +1155,8 @@ func move_hint() -> String:
 
 
 func look_hint() -> String:
+	if Touch.on and Touch.last:
+		return "DRAG"
 	return ("R STICK" if playstation() else "R-STICK") if using_pad else "MOUSE"
 
 
@@ -1133,6 +1165,8 @@ func look_hint() -> String:
 ## and hideout menus): A confirm, B back, X clear / undo, Y reset / restart, LB / RB tabs,
 ## the D-pad to move, MENU for the pause menu (which holds Settings and the Hideout).
 func menu_glyph(key: String) -> String:
+	if Touch.on and Touch.last and key in ["ENTER", "SPACE"]:
+		return "TAP"
 	if not using_pad:
 		return {"TAB_PREV": "Q", "TAB_NEXT": "E"}.get(key, key)
 	var b := JOY_BUTTON_A
@@ -1154,6 +1188,9 @@ func menu_glyph(key: String) -> String:
 
 
 func _input(e: InputEvent) -> void:
+	Touch.note(e)
+	if e is InputEventScreenTouch:
+		using_pad = false
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
 		using_pad = true
 	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 4.0):
