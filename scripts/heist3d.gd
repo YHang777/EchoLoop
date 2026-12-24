@@ -737,10 +737,114 @@ func build(lv: Level) -> void:
 	_fan_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	add_child(_fan)
 	_build_warmup()
+	_build_ambience()
 	if OS.has_feature("web"):
 		_log_lights.call_deferred()
 		_debug_hide.call_deferred()
 		_web_decor_range.call_deferred(not _overhead)
+
+
+## Each district's signature ambient detail (render only, desktop only: the browser and phones
+## and Particle density Low get nothing). One MultiMesh of soft additive specks, placed once
+## over the floor and animated wholly in the vertex shader, so it costs one draw and no CPU:
+##   museum  warm dust motes drifting slowly through the lamp light
+##   bank    cool, fine dust under the strip lights, barely moving
+##   casino  chip-colour sparkles that wink on and off low in the room
+##   docks   pale teal sea spray carried sideways on the night wind
+const AMBIENCE := {
+	"museum": {"col": Color(1.0, 0.82, 0.55), "k": 1.6, "size": 0.05, "y": [0.4, 2.6], "drift": Vector3(0.18, 0.12, 0.18), "speed": 0.25, "wink": 0.0, "wind": 0.0},
+	"bank": {"col": Color(0.75, 0.88, 1.0), "k": 1.0, "size": 0.035, "y": [0.5, 2.5], "drift": Vector3(0.08, 0.06, 0.08), "speed": 0.18, "wink": 0.0, "wind": 0.0},
+	"casino": {"col": Color(1.0, 0.75, 0.35), "k": 3.0, "size": 0.045, "y": [0.6, 1.7], "drift": Vector3(0.04, 0.03, 0.04), "speed": 0.3, "wink": 1.0, "wind": 0.0},
+	"docks": {"col": Color(0.6, 0.95, 0.95), "k": 1.3, "size": 0.045, "y": [0.2, 1.8], "drift": Vector3(0.1, 0.08, 0.1), "speed": 0.4, "wink": 0.0, "wind": 0.6},
+}
+const _AMB_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 drift = vec3(0.1);
+uniform float speed = 0.3;
+uniform float size = 0.03;
+uniform float wink = 0.0;
+uniform float wind = 0.0;
+uniform float span = 6.0;
+varying float glow;
+void vertex() {
+	vec4 cd = INSTANCE_CUSTOM;              // x phase, y speed scale, z brightness
+	float t = TIME * speed * (0.6 + 0.8 * cd.y) + cd.x * 6.2831;
+	vec3 base = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 off = vec3(sin(t), sin(t * 0.73 + 1.7), cos(t * 0.91)) * drift;
+	off.x += wind * (mod(TIME * 0.35 * (0.7 + 0.6 * cd.y) + cd.x * span, span) - span * 0.5);
+	vec3 p = base + off;
+	glow = cd.z * mix(1.0, pow(max(0.0, sin(TIME * (2.0 + 3.0 * cd.y) + cd.x * 40.0)), 6.0), wink);
+	if (wind > 0.0) {                      // fade at the ends of the gust so nothing pops
+		float u = mod(TIME * 0.35 * (0.7 + 0.6 * cd.y) + cd.x * span, span) / span;
+		glow *= smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.85, 1.0, u));
+	}
+	float cam_d = distance(p, INV_VIEW_MATRIX[3].xyz);
+	glow *= smoothstep(0.8, 2.5, cam_d) * (1.0 - smoothstep(18.0, 26.0, cam_d));   // no bokeh blobs up close
+	vec3 r = INV_VIEW_MATRIX[0].xyz;
+	vec3 u2 = INV_VIEW_MATRIX[1].xyz;
+	vec3 w = p + (r * VERTEX.x + u2 * VERTEX.y) * size;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);
+}
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	float a = (1.0 - smoothstep(0.0, 1.0, d));
+	ALBEDO = COLOR.rgb * a * a * glow;
+}
+"""
+
+
+func _build_ambience() -> void:
+	var th: String = level.def.get("theme", "bank")
+	if web_lite or OS.has_feature("web") or HudFx.density() <= 0.0 or not AMBIENCE.has(th):
+		return
+	var spec: Dictionary = AMBIENCE[th]
+	var cells: Array = []
+	for y in level.h:
+		for x in level.w:
+			var c := Vector2i(x, y)
+			if level.tile_at(c) == Level.FLOOR and (x * 7 + y * 13) % 2 == 0:
+				cells.append(c)
+	if cells.is_empty():
+		return
+	var n := clampi(cells.size() * 2, 32, 320)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	var q := QuadMesh.new()
+	q.size = Vector2(2, 2)
+	mm.mesh = q
+	mm.instance_count = n
+	var h := func(i: int, k: int) -> float:      # (no global RNG: never touch the sim's)
+		return fposmod(sin(float(i) * 12.9898 + float(k) * 78.233) * 43758.5453, 1.0)
+	var y0: float = spec["y"][0]
+	var y1: float = spec["y"][1]
+	for i in n:
+		var c: Vector2i = cells[int(h.call(i, 1) * cells.size()) % cells.size()]
+		var p := c3(c, lerpf(y0, y1, h.call(i, 2))) + Vector3(h.call(i, 3) - 0.5, 0, h.call(i, 4) - 0.5) * S * Level.TILE
+		mm.set_instance_transform(i, Transform3D(Basis(), p))
+		var col: Color = spec["col"]
+		if th == "casino":                      # chip colours: gold, red, magenta, cream
+			col = [Color(1.0, 0.78, 0.3), Color(1.0, 0.3, 0.3), Color(1.0, 0.4, 0.85), Color(1.0, 0.95, 0.85)][i % 4]
+		mm.set_instance_color(i, col * float(spec["k"]))
+		mm.set_instance_custom_data(i, Color(h.call(i, 5), h.call(i, 6), 0.6 + 0.4 * h.call(i, 7), 0))
+	var sh := Shader.new()
+	sh.code = _AMB_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("drift", spec["drift"])
+	mat.set_shader_parameter("speed", spec["speed"])
+	mat.set_shader_parameter("size", spec["size"])
+	mat.set_shader_parameter("wink", spec["wink"])
+	mat.set_shader_parameter("wind", spec["wind"])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Ambience"
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-5, -1, -5), Vector3(level.w * S * Level.TILE + 10, 6, level.h * S * Level.TILE + 10))
+	add_child(mi)
 
 
 ## Browser perf probing (?stats&hide=props,pools,...): hides whole groups of the level.
@@ -3079,15 +3183,27 @@ func _update_fog() -> void:
 		n.set_meta("fogged", hide)
 
 
+## The guard's sign builds up: a small gold "?" that grows, warms and trembles faster as
+## suspicion rises, "?!" when it is nearly sure, then a red "!" that pops in with an
+## overshoot before it settles into its pulse.
 func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
 	if alarm:
+		var t0: float = l.get_meta("al_t", -1.0)
+		if t0 < 0.0:
+			t0 = _t
+			l.set_meta("al_t", t0)
+		var u := _t - t0
 		l.text = "!"
 		l.modulate = Gfx.DANGER
-		l.scale = Vector3.ONE * (1.3 + 0.2 * sin(_t * 20.0))
-	elif sus > 0.0:
-		l.text = "?"
-		l.modulate = Gfx.GOLD.lerp(Gfx.DANGER, sus)
-		l.scale = Vector3.ONE * (0.7 + sus * 0.8)
+		l.scale = Vector3.ONE * (1.3 + 0.9 * Cute._bump(u, 0.22) + 0.2 * sin(_t * 20.0) * minf(u / 0.3, 1.0))
+		return
+	if l.has_meta("al_t"):
+		l.remove_meta("al_t")
+	if sus > 0.0:
+		l.text = "?!" if sus > 0.72 else "?"
+		l.modulate = Gfx.GOLD.lerp(Color(1.0, 0.55, 0.2), smoothstep(0.0, 0.5, sus)).lerp(Gfx.DANGER, smoothstep(0.5, 1.0, sus))
+		var tremble := 0.07 * sus * sin(_t * (5.0 + 20.0 * sus))
+		l.scale = Vector3.ONE * (0.7 + sus * 0.8 + tremble)
 	else:
 		l.text = ""
 
@@ -3175,6 +3291,70 @@ func _crew_moments(pings: Array) -> void:
 	if not (pings.is_empty() and _seen_pings.is_empty()):
 		_ping_waves(pings)
 	_loop_pops()
+	_crew_social(st)
+
+
+## Little moments between the crew and their echoes (render only, read off the sim):
+## neighbours glance at each other, an echo that bumps into its own player startles, the
+## whole crew jumps at the alarm, and the rewind leaves everyone dizzy. Every 6th frame;
+## the pair loop is at most 8 figures.
+var _social_n := 0
+var _alarm_was := false
+var _rewind_was := false
+func _crew_social(st: int) -> void:
+	var alarm: bool = level != null and level.alarm
+	var rewind: bool = st == game.State.REWIND
+	if alarm and not _alarm_was and st == game.State.PLAYING:
+		for id in _chars:
+			var c: Dictionary = _chars[id]
+			var a = c.get("actor")
+			if a != null and not a.is_ghost and not a.cuffed and Cute._rx(c, "spot") > 1.0:
+				Cute.trigger(c, "spot")          # a startled hop and the sweat drop
+	if rewind and not _rewind_was:
+		for id in _chars:
+			Cute.trigger(_chars[id], "dizzy")
+	_alarm_was = alarm
+	_rewind_was = rewind
+	_social_n += 1
+	if _social_n % 6 != 0 or st != game.State.PLAYING:
+		return
+	var ids := _chars.keys()
+	for i in ids.size():
+		var c: Dictionary = _chars[ids[i]]
+		var a = c.get("actor")
+		if a == null or a.cuffed:
+			continue
+		var root: Node3D = c["root"]
+		var best := -1
+		var bd := 2.6
+		var bl := 0.0
+		for j in ids.size():
+			if j == i:
+				continue
+			var o: Dictionary = _chars[ids[j]]
+			var b = o.get("actor")
+			if b == null:
+				continue
+			var d: Vector3 = (o["root"] as Node3D).position - root.position
+			d.y = 0.0
+			var dl := d.length()
+			# an echo walking into its own live player: "eep!" (once per meeting)
+			if a.is_ghost and not b.is_ghost and b.player == a.player:
+				var near := dl < 0.75
+				if near and not c.get("e_meet", false) and game.tick > 90:   # (not at the spawn)
+					Cute.trigger(c, "meet")
+				c["e_meet"] = near
+			if dl < bd and dl > 0.05:
+				bd = dl
+				best = j
+				bl = (root.basis.inverse() * d).normalized().x
+		# a new neighbour gets a glance for a moment, then eyes front again
+		if best != int(c.get("gl_id", -1)):
+			c["gl_id"] = best
+			c["gl_until"] = _t + 1.6
+		c["glance_t"] = clampf(bl * 1.4, -1.0, 1.0) if best >= 0 and _t < float(c.get("gl_until", 0.0)) else 0.0
+		if c["glance_t"] != 0.0 or absf(float(c.get("glance", 0.0))) > 0.01:
+			c["rx_live"] = true
 
 
 var _slumped := false
@@ -3240,6 +3420,7 @@ func emote(a: Actor, kind: String) -> void:
 		if not best.is_empty():
 			Cute.trigger(best, "bonked")      # (its own curve waits for the mitt to land)
 	elif kind == "party":
+		_high_five(a, c)
 		var cols := [Gfx.GOLD, Color(1.0, 0.45, 0.6), Color(0.4, 0.8, 1.0), Color(0.55, 0.95, 0.55), Color(1.0, 0.7, 0.3)]
 		for i in 16:
 			var h := fposmod(sin(float(i) * 12.9898 + _t * 78.233) * 43758.5453, 1.0)   # (no global RNG)
@@ -3247,6 +3428,35 @@ func emote(a: Actor, kind: String) -> void:
 			var up := 0.9 + 0.7 * h
 			puff(root.position + Vector3(0, 1.1, 0), Vector3(cos(ang) * (0.8 + 0.6 * h), up, sin(ang) * (0.8 + 0.6 * h)),
 				(cols[i % cols.size()] as Color) * 1.6, 0.032 + 0.018 * h, 0.8 + 0.3 * h)
+
+
+## Two crew partying side by side (one starts Party while the other's is still going, within
+## 1.8 m) slap a high five: each leans in and swings the near mitt, with a clap and a
+## spark of gold at the middle (the spark is desktop only).
+func _high_five(a: Actor, c: Dictionary) -> void:
+	var root: Node3D = c["root"]
+	for id in _chars:
+		if id == a.get_instance_id():
+			continue
+		var o: Dictionary = _chars[id]
+		if String(o.get("em", "")) != "party" or Cute._rx(o, "em") > 1.0 or Cute._rx(o, "high5") < 1.0:
+			continue
+		var orr: Node3D = o["root"]
+		var d: Vector3 = orr.position - root.position
+		d.y = 0.0
+		if d.length() > 1.8:
+			continue
+		c["h5_side"] = 1.0 if (root.basis.inverse() * d).x >= 0.0 else -1.0
+		o["h5_side"] = 1.0 if (orr.basis.inverse() * -d).x >= 0.0 else -1.0
+		Cute.trigger(c, "high5")
+		Cute.trigger(o, "high5")
+		var mid := (root.position + orr.position) * 0.5 + Vector3(0, 1.25, 0)
+		if game != null and game.sfx:
+			game.sfx.play("crew_high5", -4.0)
+		for i in 8:
+			var ang := TAU * float(i) / 8.0
+			puff(mid, Vector3(cos(ang), sin(ang) * 0.6 + 0.3, sin(ang * 1.7)) * 1.2, Gfx.GOLD * 1.8, 0.03, 0.45)
+		return
 
 
 func _crew_edges(a: Actor, c: Dictionary) -> void:

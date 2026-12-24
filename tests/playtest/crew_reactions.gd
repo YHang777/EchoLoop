@@ -70,9 +70,10 @@ func _row(specs: Array, moments: Array = MOMENTS, yaw := PI + 0.3) -> Image:
 	for i in n:
 		var kind: String = specs[i]
 		var c: Dictionary
-		if kind in ["startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w", "gotcha", "gotcha_c"]:
+		if kind in GUARD_KINDS:
 			var gk: String = {"startle": "guard", "huh": "hound", "scratch": "chief", "yawn": "sleepy",
-				"scratch_w": "guard", "yawn_w": "guard", "gotcha": "guard", "gotcha_c": "chief"}[kind]
+				"scratch_w": "guard", "yawn_w": "guard", "gotcha": "guard", "gotcha_c": "chief",
+				"watch_w": "guard", "stretch_w": "guard", "watch_c": "chief"}[kind]
 			c = Cute.watchman() if gk == "guard" else GuardModels.make(gk)
 			c["kind"] = gk
 			if not old:
@@ -108,6 +109,14 @@ func _row(specs: Array, moments: Array = MOMENTS, yaw := PI + 0.3) -> Image:
 				Cute.trigger(c, "gotcha")
 			"yawn", "yawn_w":
 				Cute.trigger(c, "yawn")
+			"watch_w", "watch_c":
+				Cute.trigger(c, "watch")
+			"stretch_w":
+				Cute.trigger(c, "stretch")
+			"high5":
+				c["h5_side"] = 1.0 if figs.find(c) % 2 == 0 else -1.0
+				Cute.emote(c, "party")
+				Cute.trigger(c, "high5")
 			"cuffed", "echo0", "echo1", "echo2", "echo3":
 				pass
 			"wave", "thumbs", "shh", "victory", "faint", "twirl", "bonk", "sideeye", "roll", "slide", "party", "flex":
@@ -138,12 +147,12 @@ func _step(figs: Array, dt: float, tt: float, since: float) -> void:
 	for c: Dictionary in figs:
 		var kind: String = c["rx"]
 		match kind:
-			"startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w", "gotcha", "gotcha_c":
+			"startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w", "gotcha", "gotcha_c", "watch_w", "stretch_w", "watch_c":
 				var on := since >= 0.0
 				var sus := (1.0 if kind == "startle" else 0.6) if on else 0.0
 				if kind.begins_with("scratch"):
 					sus = 0.0 if on else 0.6
-				elif kind.begins_with("yawn") or kind.begins_with("gotcha"):
+				elif kind.begins_with("yawn") or kind.begins_with("gotcha") or kind.begins_with("watch") or kind.begins_with("stretch"):
 					sus = 0.0
 				if c.has("kind") and GuardModels.has_model(String(c["kind"])):
 					GuardModels.animate(c, {}, dt, tt, sus, false, false)
@@ -160,6 +169,8 @@ func _step(figs: Array, dt: float, tt: float, since: float) -> void:
 				Cute.animate_thief(c, dt, tt, walking, alert or cuffed, loot, false, cuffed)
 
 
+const GUARD_KINDS := ["startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w", "gotcha", "gotcha_c", "watch_w",
+	"stretch_w", "watch_c"]
 var old := false    # old: the "before" (no secondary motion, no guard rim)
 
 
@@ -176,7 +187,8 @@ func _run() -> void:
 		"gemotes1": ["startle", "scratch_w", "yawn_w"], "gemotes2": ["scratch", "yawn", "huh"],
 		"echoes": ["echo0", "echo1", "echo2", "echo3"], "overlap": ["turn", "carry", "turn", "carry"],
 		"gsil": ["startle", "scratch", "yawn", "huh"], "caught": ["caught", "gotcha", "caught", "gotcha_c"],
-		"wheel1": ["party", "twirl", "flex", "slide"], "wheel2": ["faint", "roll", "sideeye", "bonk", "bonked"]}
+		"wheel1": ["party", "twirl", "flex", "slide"], "wheel2": ["faint", "roll", "sideeye", "bonk", "bonked"],
+		"social": ["high5", "high5", "meet", "dizzy", "loot"], "gfid": ["watch_w", "stretch_w", "gotcha", "watch_c"]}
 	const WHEEL_AT := [0.15, 0.35, 0.6, 0.9, 1.3, 1.9]
 	var only := ""
 	for a in OS.get_cmdline_user_args():
@@ -188,7 +200,7 @@ func _run() -> void:
 		var im: Image
 		if k == "wheel2":
 			im = await _row(rows[k], WHEEL_AT, PI + 1.1)     # side on: the faint and the roll read in profile
-		elif k.begins_with("wheel"):
+		elif k.begins_with("wheel") or k == "social" or k == "gfid":
 			im = await _row(rows[k], WHEEL_AT)
 		else:
 			im = await _row(rows[k])

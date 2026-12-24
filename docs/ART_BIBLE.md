@@ -315,6 +315,27 @@ Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd on
 - **First-person mitts** react like the third-person crew: a squish on a grab, a flinch up and
   out when spotted, a lunge on a shove, plus the walk bob. All are scaled to 30% under Reduce motion.
 
+### Round 8: social moments, guard fidgets, emote sounds, district ambience
+- **Crew and echoes** (`Heist3D._crew_social`, every 6th frame, render only): each figure gives
+  its nearest neighbour (within 2.6 m) a 1.6 s glance (pupils plus a small head turn). An echo
+  meeting its own live player gets a startled hop with wide eyes ("meet"). The alarm edge makes
+  the live crew hop with the sweat drop. The rewind makes everyone dizzy: spinning pupils, a
+  woozy wobble and a slow blink. Loot pick-up adds a proud chest-out after the twinkle.
+- **High five:** a Party within 1.8 m of a crewmate's running Party. Both lean in and slap with
+  the near mitt while the other mitt fist-pumps, with `crew_high5` and a gold spark (the spark
+  is desktop only).
+- **Guards:** calm fidgets every 14–30 s rotate yawn, watch check (wrist up, head down, taps)
+  and stretch (tiptoe, arms up, shake out). "Gotcha" ends in a smug twirl. The sign builds from
+  a gold "?" that warms and trembles faster, to "?!" above 0.72, to a red "!" that pops in
+  with an overshoot.
+- **Emotes:** an anticipation squash and a springy settle on each. Each emote has a short
+  piano gesture on the score's recorded piano (`tools/audio/emote_sfx.py` writes
+  `sfx/emote_<kind>.ogg`). A quiet crew voice sits under Party, Flex, Faint and Side-eye.
+- **District ambience** (`Heist3D._build_ambience`): one additive MultiMesh of 32–320 specks,
+  shader-animated with no CPU. Museum: warm dust. Bank: fine cool dust. Casino: chip-colour
+  winks. Docks: teal spray on the wind. Specks fade out within 2.5 m of the camera.
+  **Desktop only:** none in the browser, on phones or at Particle density 0.
+
 ## 10. Camera and post
 
 - FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's

@@ -1621,16 +1621,21 @@ func _apply(a: Actor, f: int) -> void:
 
 ## An emote-wheel pick (live crew or an echo replaying one): the figure plays it, with a
 ## little sound at its spot. Never touches sim state.
-const EMOTE_SFX := {"party": ["crew_yay", 0.0, 1.05], "twirl": ["swipe", -6.0, 1.25], "flex": ["crew_huff", -2.0, 0.9],
-	"slide": ["skates", -6.0, 1.15], "faint": ["crew_oops", -1.0, 0.85], "roll": ["land_soft", -3.0, 1.2],
-	"sideeye": ["crew_hmm", -2.0, 1.0], "bonk": ["clunk", -8.0, 1.6]}
+## Each emote: its piano gesture (sfx/emote_<kind>, tools/audio/emote_sfx.py, on the score's
+## recorded piano) and, for some, a quiet crew voice or a soft impact under it.
+const EMOTE_SFX := {"party": ["crew_yay", -4.0, 1.05], "twirl": ["", 0.0, 1.0], "flex": ["crew_huff", -5.0, 0.9],
+	"slide": ["", 0.0, 1.0], "faint": ["crew_oops", -4.0, 0.85], "roll": ["", 0.0, 1.0],
+	"sideeye": ["crew_hmm", -5.0, 1.0], "bonk": ["clunk", -12.0, 1.6]}
 func _on_emote(a: Actor, k: int) -> void:
 	if k < 0 or k >= Cute.WHEEL.size():
 		return
 	var kind: String = Cute.WHEEL[k][0]
 	var s: Array = EMOTE_SFX[kind]
 	if sfx:
-		sfx.play_at(String(s[0]), a.position, float(s[1]) - (6.0 if a.is_ghost else 0.0), float(s[2]))
+		var quiet := 6.0 if a.is_ghost else 0.0
+		sfx.play_at("emote_" + kind, a.position, -quiet)
+		if String(s[0]) != "":
+			sfx.play_at(String(s[0]), a.position, float(s[1]) - quiet, float(s[2]))
 	if heist:
 		heist.emote(a, kind)
 	for v in views:          # first person: your own emote shows on your mitts
