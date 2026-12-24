@@ -500,6 +500,43 @@ func _round4() -> void:
 	await _snap_fx("107_armory_pad", 0.8)
 	gs.using_pad = false
 	prog.hideout.close()
+	await _round5()
+
+
+## Round 5 moments: a brand-new crew's title (START HERE), sound captions in a heist, the
+## title's disconnect notice, the Here marker kept clear of the tip card.
+func _round5() -> void:
+	var prog = game.prog
+	var gs := GameSettings.inst()
+	var clears_was: Dictionary = prog.clears.duplicate()
+	prog.clears.clear()
+	game.state = game.State.TITLE
+	game.menu_sel = 0
+	game.hud.title_sel = 0
+	await _snap_fx("110_title_fresh", 2.5)
+	game.title_msg = "Lost connection to the host. Your progress is saved: join again from Play online."
+	await _snap_fx("111_title_disconnect", 0.6)
+	game.title_msg = ""
+	# training heist 1 again (fresh): the tip and the Here marker; then sound captions
+	game.set_players(1)
+	game.load_level(0)
+	await _curtain()
+	game.prog.payout_ui.visible = false
+	game.start_turn()
+	game.freeze_ticks = 0
+	_look(PI * 0.5, -0.02)
+	await _wait(20)
+	await _snap_fx("112_here_under_tip", 0.6)
+	var was_caps: bool = gs.values.get("sound_captions", false)
+	gs.set_value("sound_captions", true, false)
+	var me: Actor = game.lives[0]
+	if game.hud.has_method("sound_caption"):     # (round 5: absent from the "before" build)
+		game.hud.sound_caption("door", me.position + Vector2(-200, 0))
+		game.hud.sound_caption("code_bad", me.position + Vector2(0, 300))
+		game.hud.sound_caption("alarm")
+	await _snap_fx("113_sound_captions", 0.3)
+	gs.set_value("sound_captions", was_caps, false)
+	prog.clears = clears_was
 
 
 func _shots() -> void:

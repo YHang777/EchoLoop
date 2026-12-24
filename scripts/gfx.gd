@@ -249,6 +249,10 @@ static func player_shape(ci: CanvasItem, player: String, c: Vector2, r: float, c
 
 
 static func star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	# a star popping in starts at (near) zero size: its points collapse onto one pixel and the
+	# polygon can't be triangulated (an engine error, nothing drawn); skip it until visible
+	if r < 0.75 or col.a <= 0.0:
+		return
 	var pts := PackedVector2Array()
 	for i in 10:
 		var a := -PI / 2 + TAU * i / 10.0
