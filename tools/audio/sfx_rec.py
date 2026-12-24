@@ -173,8 +173,10 @@ def world(kind, v):
         for k, m in enumerate((86, 91, 96)):
             put(x, "marimba", m, k * 0.08, 0.45, cap=0.35)
         add(x, burst(0.1, 300, 2000, 0.02, 0.4), int(0.28 * SR))
-    elif kind == "code_bad":                               # a gentle, falling bassoon "uh-oh"
-        x = code_bad(CODE_BAD_PICK)
+    elif kind == "code_bad":                               # a comic low "uh-uh" on the bassoon
+        x = buf(0.6)
+        put(x, "bassoon_stac", 46, 0, 0.55, cap=0.2)
+        put(x, "bassoon_stac", 45, 0.2, 0.55, cap=0.25)
     elif kind == "beep":                                   # a device's soft confirm
         x = buf(0.25)
         put(x, "glock", 93, 0, 0.3, cap=0.18)
@@ -263,24 +265,6 @@ def world(kind, v):
     return _fin(x)
 
 
-CODE_BAD_PICK = 1
-# (first note, second note, held s each, gap s, velocity): soft legato bassoon, a fade-in on each note
-CODE_BAD = {1: (50, 46, 0.11, 0.16, 0.38),        # D3 down to Bb2, a major third: the plain "uh-oh"
-            2: (48, 43, 0.10, 0.15, 0.36),        # C3 down to G2, a fourth: lower and rounder
-            3: (46, 45, 0.12, 0.17, 0.4)}         # Bb2 to A2, the old half-step, just softened
-
-
-def code_bad(pick):
-    a, b, held, gap, vel = CODE_BAD[pick]
-    x = buf(0.5)
-    for t, m, v in ((0.0, a, vel), (gap, b, vel * 0.85)):
-        y = _m(sampler.note("bassoon", m, held, v, 0.12, pick=m, cap=0.3))
-        k = int(0.025 * SR)                               # a 25 ms swell instead of the tongued attack
-        y[:k] *= np.linspace(0, 1, k) ** 1.5
-        add(x, y, int(t * SR))
-    return x
-
-
 def keytone(d):
     """Keypad keys: a marimba double-stop per digit (D major pentatonic) and the button press."""
     pent = [74, 76, 78, 81, 83, 86, 88, 90, 93, 95]
@@ -349,8 +333,5 @@ def intro(kind):
 
 
 INTRO = {k: (lambda k=k: intro(k)) for k in ("stinger", "shimmer", "boom", "clamp", "rewind_long")}
-# a little quieter than the -20 LUFS of the other one-shots (dB offset)
-LEVEL = {"code_bad": -2.0}
-
 # short-term loudness of the synth versions they replace, so the film's mix table still holds
 INTRO_LEVEL = {"stinger": -16.0, "shimmer": -20.3, "boom": -5.5, "clamp": -12.8, "rewind_long": -15.6}

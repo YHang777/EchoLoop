@@ -292,14 +292,11 @@ def lounge():
     return M.master(lp(mix, 11000), MUSIC_LUFS - 1.0), s
 
 
-INTRO_SHIFT = -5
-
-
 def intro():
     """The story intro (scripts/cinematic.gd): a quiet, moody night-time theme on recorded
     instruments (upright piano, soft held strings, harp, soft-mallet vibraphone, pizzicato double
     bass; CC0, tools/audio/sampler.py). It keeps the old synth loop's shape so the film's mix
-    is unchanged: written in A minor and played a fourth lower (E minor), 76 bpm, 8 bars (25.26 s), Am9 - Fmaj7 - Cmaj7 - Em7, two bars each,
+    is unchanged: A minor, 76 bpm, 8 bars (25.26 s), Am9 - Fmaj7 - Cmaj7 - Em7, two bars each,
     looping seamlessly under the shots. Every two bars have their own rhythm:
       Am9    low piano in 3+3+2, the bass on 1 and the "and" of 2; the tune enters
       Fmaj7  harp rolling eighths up and down, the bass in half notes
@@ -308,8 +305,7 @@ def intro():
     import band as B
     s = M.Song(76, 8, [(57, "m7")], key=57)
     M.rooms()
-    # written in A minor, played a fourth lower (E minor): warm and mid-low like the title waltz
-    bass, keys, lead, color, pad = (B.Moved(s, INTRO_SHIFT) for _ in range(5))
+    bass, keys, lead, color, pad = (B.Part(s) for _ in range(5))
     CH = [("Am9", [57, 60, 64, 67, 71], 33), ("Fmaj7", [53, 57, 60, 64], 41), ("Cmaj7", [48, 55, 59, 64], 36),
           ("Em7", [52, 55, 59, 62], 40)]
     TUNE = ("E5/1.5 D5/.5 C5/1 B4/1  C5/3 r/1  A4/1 C5/1 E5/1.5 G5/.5  F5/2 E5/1 C5/1 "

@@ -75,8 +75,8 @@ Soft and warm for the menus; the tension and chase layers are urgent but stay mu
   woodblock clock and a staccato bassoon; marimba eighths under a clarinet; held strings, harp
   climbs and a glock line over a timpani roll; walking pizzicato with bassoon and clarinet in
   octaves.
-* **Story intro** (`scripts/cinematic.gd`; 76 bpm, E minor (written in A minor, played a fourth lower), 8 bars, 25.3 s, seamless loop): the
-  old synth loop's shape and level (Am9 - Fmaj7 - Cmaj7 - Em7 as written, two bars each, -19.4 LUFS) so the
+* **Story intro** (`scripts/cinematic.gd`; 76 bpm, A minor, 8 bars, 25.3 s, seamless loop): the
+  old synth loop's shape and level (Am9 - Fmaj7 - Cmaj7 - Em7, two bars each, -19.4 LUFS) so the
   film's per-shot mix holds, now on upright piano, held violas and celli, harp, vibes and
   pizzicato bass: low piano in 3+3+2 / harp rolling eighths / piano on 1 and 2& over a walking
   bass with a vibes echo of the tune / piano triplets under a string swell. The film's musical
@@ -157,7 +157,7 @@ the synth versions (`ECHOLOOP_SYNTH_SFX=1` brings those back for comparison).
 | ui_confirm, ui_toast, ui_on / off, hold_done / cancel, gadget_ready, ui_count / count_end | sine chimes | vibes arpeggios, glock answers, marimba pairs, a glock ding and tambourine |
 | clock_tick / tock (last ten seconds) | sine marimba + noise | woodblock high / low |
 | key_0 .. 9 | DTMF sine pairs | marimba double-stops |
-| beep, code_ok, code_bad | sine beep, chimes, a square-wave buzz | glock, marimba run, a soft falling bassoon "uh-oh" (2 dB under the others) |
+| beep, code_ok, code_bad | sine beep, chimes, a square-wave buzz | glock, marimba run, a comic bassoon "uh-uh" |
 | alarm | a resonant-filter bell ringer | xylophone and glock ringing in alternation over a snare roll, 2.4 s |
 | ping, grab, unlock, ring, palm, chute, scale_tip | sine chimes | glockenspiel |
 | echo_spawn, paradox | sine arpeggio, wobbling sines | harp and glock with an echo, a wavering vibes chord |
