@@ -1687,8 +1687,8 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 func control_keys() -> Array:
 	var gs := GameSettings.inst()
 	return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"],
-		[gs.hint("p1_throw"), "Throw / shove"], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_tablet"), "Tablet"],
-		[gs.hint("p1_camera"), "Camera"]]
+		[gs.hint("p1_throw"), "Throw / shove"], [gs.hint("p1_ping"), "Ping (hold: wheel)"],
+		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_tablet"), "Tablet"], [gs.hint("p1_camera"), "Camera"]]
 
 
 ## The first-loop controls bar above the timeline (empty once it has faded out).

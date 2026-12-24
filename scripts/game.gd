@@ -1617,6 +1617,10 @@ func _on_emote(a: Actor, k: int) -> void:
 		sfx.play_at(String(s[0]), a.position, float(s[1]) - (6.0 if a.is_ghost else 0.0), float(s[2]))
 	if heist:
 		heist.emote(a, kind)
+	for v in views:          # first person: your own emote shows on your mitts
+		if v.actor == a and _fp_fx.has(v):
+			_fp_fx[v]["em"] = kind
+			_fp_fx[v]["em_t"] = Gfx.now()
 
 
 func _fail(seen: Dictionary) -> void:
@@ -2818,6 +2822,13 @@ func _update_fp_arms(v: PlayerView) -> void:
 	fx["held"] = a0.held != null
 	fx["alert"] = spotted
 	fx["scd"] = a0.shove_cd
+	# your own emote in first person: a mitts gesture (the body is never in view)
+	var em: String = fx.get("em", "")
+	var ex := now - float(fx.get("em_t", -99.0))
+	var edur: float = Cute.EMOTES.get(em, 0.0)
+	var ek := 0.0
+	if ex < edur and not picking and kind == "":
+		ek = smoothstep(0.0, 0.12, ex) * (1.0 - smoothstep(edur - 0.25, edur, ex)) * (0.5 if Ui.calm_motion else 1.0)
 	var grab_k := _fp_bump(now - float(fx["grab"]), 0.3) * calm
 	var spot_k := _fp_bump(now - float(fx["spot"]), 0.45) * calm
 	var shove_k := _fp_bump(now - float(fx["shove"]) - 0.04, 0.3) * calm
@@ -2900,6 +2911,11 @@ func _update_fp_arms(v: PlayerView) -> void:
 		pos.x = clampf(pos.x * side, -0.02, 0.3) * side
 		pos.y = clampf(pos.y, -0.27, -0.05)
 		pos.z = clampf(pos.z, -0.6, -0.33)
+		if ek > 0.0:
+			var g := _fp_emote_pose(em, ex, side, now)
+			pos = pos.lerp(g[0], ek)
+			rot = rot.lerp(g[1], ek)
+			sq = sq.lerp(g[2], ek)
 		var k := 1.0 - exp(-dt * 16.0)
 		if not m.visible:
 			m.position = pos + Vector3(0, -0.12, 0.04)  # float up from below
@@ -2920,6 +2936,36 @@ func _update_fp_arms(v: PlayerView) -> void:
 	belly.position = Basis(Vector3.RIGHT, -tilt) * body
 	belly.rotation = Vector3(-tilt, 0.0, sin(v.bob) * 0.05 * walk)
 	belly.get_node("squash").scale = Vector3(1.0 / sqrt(bsy), bsy, 1.0 / sqrt(bsy))
+
+
+## First-person mitts for your own emote: [position, rotation, squash] for one mitten.
+func _fp_emote_pose(em: String, ex: float, side: float, now: float) -> Array:
+	var right := side > 0.0
+	match em:
+		"party":       # both mitts thrown up, shaking (the confetti is in the world around you)
+			return [Vector3(0.2 * side, 0.02 + 0.015 * sin(now * 26.0 + side), -0.45), Vector3(0.4, 0.3 * side, -0.4 * side), Vector3.ONE * 1.1]
+		"twirl":       # the view stays put; the mitts sweep round as if spinning
+			var a := ex * TAU * 1.6 + (0.0 if right else PI)
+			return [Vector3(0.16 * cos(a), -0.12 + 0.05 * sin(a), -0.42), Vector3(-0.1, 0.5 * side, a * 0.2), Vector3.ONE]
+		"flex":        # mitts up at the sides, pumping in turn
+			var pump := maxf(0.0, sin(ex * 7.0 + (0.0 if right else PI)))
+			return [Vector3(0.27 * side, -0.06 + 0.035 * pump, -0.37), Vector3(0.3, 0.6 * side, -0.6 * side), Vector3.ONE * (1.2 + 0.15 * pump)]
+		"slide":       # low, smug, swinging
+			return [Vector3(0.2 * side, -0.18 + 0.015 * sin(ex * 9.0 + side), -0.42 + 0.03 * sin(ex * 9.0 + side)), Vector3(-0.3, 0.6 * side, -0.35 * side), Vector3.ONE]
+		"faint":       # the mitts flop down and wobble, a woozy sway
+			var w := sin(now * 5.0 + side) * 0.03
+			return [Vector3(0.22 * side + w, -0.2 + 0.5 * w * side, -0.42), Vector3(0.5, 0.3 * side, (0.7 + 3.0 * w) * side), Vector3(1.0, 0.9, 1.0)]
+		"roll":        # tuck in, then a ta-da
+			var out := smoothstep(0.85, 1.0, ex)
+			return [Vector3((0.08 + 0.16 * out) * side, -0.16 + 0.1 * out, -0.38), Vector3(-0.2, 0.8 * side, 0.0), Vector3.ONE]
+		"sideeye":     # mitts together in front, fingertips tapping: scheming
+			return [Vector3(0.045 * side, -0.15 + 0.008 * absf(sin(now * 9.0 + side)), -0.44), Vector3(-0.2, 1.1 * side, 0.1 * side), Vector3.ONE]
+		"bonk":        # the right mitt up, then down in front; the left stays put
+			if right:
+				var up := Cute._bump(ex, 0.34)
+				var down := Cute._bump(ex - 0.28, 0.5)
+				return [Vector3(0.15, -0.1 + 0.14 * up - 0.02 * down, -0.42 - 0.12 * down), Vector3(0.6 * up - 0.7 * down, 0.4, -0.2), Vector3.ONE * (1.0 + 0.3 * down)]
+	return [Vector3(0.25 * side, -0.15, -0.42), Vector3(-0.15, 0.5 * side, -0.2 * side), Vector3.ONE]
 
 
 func _update_held_view(v: PlayerView) -> void:

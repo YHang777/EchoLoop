@@ -1114,9 +1114,10 @@ static func emote(c: Dictionary, kind: String) -> void:
 	trigger(c, "em")
 
 
-## Which way the faint keels over (+1: onto its left side, as the model's +x rises).
-static func _faint_side(c: Dictionary) -> float:
-	return 1.0 if float(c.get("seed", 0.0)) < 0.5 else -1.0
+## Which way the faint keels over: always away from the third-person camera, which sits
+## over the right shoulder (+1 swung the body into the camera).
+static func _faint_side(_c: Dictionary) -> float:
+	return -1.0
 
 
 ## The faint's keel-over, 0 standing .. 1 flat on its side.
@@ -1187,6 +1188,7 @@ static func _soul(c: Dictionary) -> Node3D:
 		var e := _mi(csphere(0.016), eye_m, j, Vector3(sx, 0.02, -0.095), Vector3(1.0, 1.4, 0.5))
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	j.visible = false
+	_same_layer(c, j)
 	c["soul"] = j
 	return j
 
@@ -1291,7 +1293,19 @@ static func _fx_parts(c: Dictionary) -> Dictionary:
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tw.visible = false
 	c["fx"] = {"drop": drop, "stars": ring, "twinkle": tw}
+	_same_layer(c, drop)
+	_same_layer(c, ring)
+	_same_layer(c, tw)
 	return c["fx"]
+
+
+## Parts made after the figure got its render layer (Heist3D sets c["layer"]: your own body is
+## on a layer your first-person camera never draws) join that layer too, so a sweat drop,
+## dizzy stars or the faint's ghost puff never float in your own first-person view.
+static func _same_layer(c: Dictionary, n: Node) -> void:
+	var lay: int = c.get("layer", 1)
+	if lay != 1:
+		Heist3D.set_layers(n, lay)
 
 
 ## The echo's "materialise" ring: a thin ghost-tinted ring on the floor that spreads and
