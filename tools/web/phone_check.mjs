@@ -27,6 +27,10 @@ const tap = async (x, y, hold = 90) => { await touch('touchStart', [[x, y]]); aw
 // the game's UI space (1152 x 648, wider here) -> CSS px: the height fits 390 px
 const K = H / 648;
 const uiR = (x, y) => [W - x * K, y * K];        // from the right edge
+// the phone's compact canvas (scripts/touch.gd): one UI px per CSS px, the touch buttons at
+// scale 0.8 (touch_controls.gd _s), placed from the bottom-right corner
+const S = 0.8;
+const btn = (x, y) => [W - x * S, H - y * S];
 
 // the game's [stats] lines name its state ("[stats] TITLE fps 5 ..."): wait for one
 const lastState = () => { const l = b.logs.filter((x) => x.includes('[stats]') && x.includes(' fps ')).pop() || ''; return (l.match(/\[stats\] (\w+) fps/) || [])[1] || ''; };
@@ -37,7 +41,7 @@ async function waitState(st, ms) {
 	return false;
 }
 // the briefing's go: the card's "Start loop" button (bottom of the left card); tap until playing
-async function tapState(st, ms, x = 131, y = H - 65) {
+async function tapState(st, ms, x = 210, y = H - 83) {      // the briefing's Start button
 	const t0 = Date.now();
 	while (Date.now() - t0 < ms && lastState() !== st) { await tap(x, y); await sleep(4000); }
 	console.log('state:', lastState());
@@ -81,9 +85,9 @@ try {
 	await sleep(6000);
 	await shot('02_title');
 	await mem();
-	// "Solo" (the title's first row: 50, 127 CSS px on an 844 x 390 screen) starts the selected
+	// "Solo" (the title's first row: 60, 100 CSS px on an 844 x 390 screen) starts the selected
 	// training heist; wait for the briefing rather than a fixed time
-	await tap(50, 127);
+	await tap(60, 100);
 	await waitState('BRIEFING', 90000);
 	await shot('03_briefing');
 	await mem();
@@ -93,18 +97,18 @@ try {
 	await sleep(3000);
 	await shot('05_heist');
 	// touch play: stick forward 4 s while dragging to look, then press Use
-	const sx = 275 * 1.2 * K, sy = H - 150 * 1.2 * K;
+	const sx = W * 0.3, sy = H * 0.6;
 	await touch('touchStart', [[sx, sy]]);
 	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40]]); await sleep(250); }
 	await touch('touchStart', [[sx + 4, sy - 40], [W * 0.7, H * 0.4]]);
 	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40], [W * 0.7 + i * 6, H * 0.4]]); await sleep(250); }
 	await shot('06_stick_and_look');
 	await touch('touchEnd', []);
-	await tap(...uiR(118 * 1.2, 648 - 152 * 1.2));     // Use
+	await tap(...btn(118, 152));     // Use
 	await sleep(1500);
 	await shot('07_after_use');
 	// hold Ping and slide left: the wheel
-	const [px, py] = uiR(124 * 1.2, 648 - 280 * 1.2);
+	const [px, py] = btn(124, 280);
 	await touch('touchStart', [[px, py]]);
 	await sleep(700);
 	await touch('touchMove', [[px - 40, py]]);
@@ -112,7 +116,7 @@ try {
 	await shot('08_ping_wheel');
 	await touch('touchEnd', []);
 	await sleep(1000);
-	const [ex, ey] = uiR(222 * 1.2, 648 - 316 * 1.2);
+	const [ex, ey] = btn(222, 316);
 	await touch('touchStart', [[ex, ey]]);
 	await sleep(300);
 	await touch('touchMove', [[ex, ey - 40]]);
@@ -124,21 +128,21 @@ try {
 	// steady play for the frame rate
 	await sleep(20000);
 	await mem();
-	await tap(...uiR(44 * 1.2, 648 - 404 * 1.2));      // Menu: the pause menu
+	await tap(...btn(44, 404));      // Menu: the pause menu
 	await sleep(1500);
 	await shot('11_pause');
 	await mem();
-	await tap(40 * 1.2 * K, H - 26 * 1.2 * K);        // the Back chip: closes the pause menu
+	await tap(40 * S, H - 26 * S);        // the Back chip: closes the pause menu
 	await sleep(1500);
 	await shot('12_resumed');
 	// hold Use for 1.5 s (a hold action: the ring fills when there is something to hold)
-	const [ux, uy] = uiR(118 * 1.2, 648 - 152 * 1.2);
+	const [ux, uy] = btn(118, 152);
 	await touch('touchStart', [[ux, uy]]);
 	await sleep(1500);
 	await shot('13_use_held');
 	await touch('touchEnd', []);
 	// Done: this loop ends (solo: the rewind), the next loop starts with the echo
-	await tap(...uiR(44 * 1.2, 648 - 236 * 1.2));
+	await tap(...btn(44, 236));
 	await sleep(6000);
 	await shot('14_after_done');
 	console.log('state after Done:', lastState());
