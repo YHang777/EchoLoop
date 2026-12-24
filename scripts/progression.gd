@@ -184,6 +184,8 @@ var intel := {}                   # "level index" -> [intel ids] bought for that
 var save_edited := false          # the save's integrity signature didn't match (noted, never punished)
 var coach_seen := {}              # coach card id -> true (Onboarding: shown once, the first time it appears)
 var records := {}                 # local leaderboards: key -> {"ticks", "loops", "haul", "runs", "crew"} (record_run)
+var star_goals := {}              # "job id" -> bitmask of the heist's 3 star goals ever met (results.gd)
+var guide_state := 0              # the guided first heist (tutorial.gd): 0 never asked, 1 skipped, 2 finished
 
 # ---- session
 var synced_code := 0              # the loadout every PC simulates with (set by the "loadout" command)
@@ -327,6 +329,8 @@ func reset_state() -> void:
 	intel = {}
 	coach_seen = {}
 	records = {}
+	star_goals = {}
+	guide_state = 0
 	synced_code = 0
 	attempt = {}
 	last_payout = {}
@@ -447,6 +451,15 @@ func load_from(c: ConfigFile) -> void:
 				records[k] = {"ticks": SaveIO.num(e.get("ticks", 0), 0, 0, 1 << 30), "loops": SaveIO.num(e.get("loops", 0), 0, 0, 99),
 					"haul": SaveIO.num(e.get("haul", 0), 0, 0, MAX_MONEY), "runs": SaveIO.num(e.get("runs", 0), 0, 0, MAX_CLEARS),
 					"crew": SaveIO.num(e.get("crew", 1), 1, 1, 4)}
+	var sg = c.get_value(SECTION, "star_goals", {})
+	star_goals = {}
+	if sg is Dictionary:
+		for k in sg:
+			if str(k).is_valid_int() and int(str(k)) >= 0 and int(str(k)) < 64:
+				var m := SaveIO.num(sg[k], 0, 0, 7)
+				if m > 0:
+					star_goals[str(int(str(k)))] = m
+	guide_state = SaveIO.num(c.get_value(SECTION, "guide", 0), 0, 0, 2)
 	LevelGen.district_mask = district_mask()
 	if is_inside_tree():
 		push_profile()
@@ -469,6 +482,8 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "intel", intel)
 	c.set_value(SECTION, "coach_seen", coach_seen)
 	c.set_value(SECTION, "records", records)
+	c.set_value(SECTION, "star_goals", star_goals)
+	c.set_value(SECTION, "guide", guide_state)
 	if game != null and game.get("modes") != null:
 		game.modes.save_to(c)            # game modes (modes.gd): boards, mastery, spree, modifiers
 
@@ -1509,13 +1524,16 @@ func _settle_won(g) -> void:
 	var mk := ""
 	if g.modes.mode() in [Modes.DAILY, Modes.WEEKLY]:
 		mk = "%s:%d" % ["daily" if g.modes.mode() == Modes.DAILY else "weekly", g.modes.day_of(g.modes.code)]
-	var news := record_run(record_key(g.level_index, g.players.size(), mk), Modes.run_ticks(g), g.loop_no, haul + loot, g.players.size())
+	var rkey := record_key(g.level_index, g.players.size(), mk)
+	var had_record: bool = records.has(rkey)
+	var news := record_run(rkey, Modes.run_ticks(g), g.loop_no, haul + loot, g.players.size())
 	clears[str(g.level_index)] = int(clears.get(str(g.level_index), 0)) + 1
 	last_payout = {"result": "won", "level": String(lv["name"]), "level_index": g.level_index, "loops": g.loop_no,
 		"stars": g.last_stars,
 		"par": g.par(), "d": d, "p": p, "rep": rep_gain, "first": first, "rank_before": rank_of(rep - rep_gain),
 		"rep_before": rep - rep_gain, "heat_before": heat_before, "heat_after": clampi(heat_before + heat_delta, 0, 5),
 		"lost": lost, "crew": g.players.size(), "boss": is_boss(), "records": news,
+		"time": Modes.run_ticks(g), "best": int(records.get(rkey, {}).get("ticks", 0)), "had_record": had_record,
 		"unlocked": _unlocked_between(rank_of(rep - rep_gain), rank())}
 	g.modes.on_won(g, last_payout)     # game modes: mastery, boards, spree, earned looks
 	_finish(g)

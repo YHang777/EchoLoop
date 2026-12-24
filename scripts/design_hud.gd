@@ -77,7 +77,7 @@ func _process(_d: float) -> void:
 	if s != _sig:
 		_sig = s
 		queue_redraw()
-	var ts := hash([_tips, size])
+	var ts := hash([_tips, size, _tip_push()])
 	if ts != _tip_sig:
 		_tip_sig = ts
 		_tip_layer.queue_redraw()
@@ -164,6 +164,9 @@ func _collect(now: float) -> void:
 	if game.get("pause_open") == true or game.get("settings_open") == true:
 		_prompt_memo.clear()      # (keys may be rebound in there)
 		return
+	var cu = game.get("curtain")
+	if cu != null and cu.is_up():
+		return      # (the load curtain shows its own tip: one tip on screen at a time)
 	var beat := Onboarding.tutorial_beat(game)
 	if not beat.is_empty():
 		if String(beat["id"]) != _beat_id:
@@ -213,6 +216,12 @@ func _draw() -> void:
 		_here(_here_at[0], _here_at[1], _here_at[2])
 
 
+## Pixels to push the tip cards down by: under the "Rewind replay / Start" panel while it's up.
+func _tip_push() -> float:
+	var lc = game.get("loop_choice") if game != null else null
+	return lc.tip_push() if lc != null else 0.0
+
+
 ## The tip cards (their own layer: recorded once per tip and during its fades).
 func _draw_tips() -> void:
 	var font := Gfx.font()
@@ -222,6 +231,13 @@ func _draw_tips() -> void:
 	if Ui.compact:      # a phone: narrower, three lines, under the crew vote, clear of the corner buttons
 		maxw = clampf(size.x - 560.0, 240.0, 420.0)
 		y = 196.0
+	y += _tip_push()
+	var lc = game.get("loop_choice") if game != null else null
+	if lc != null:
+		var area: Vector2 = lc.tip_area(size)
+		if area.x > 0.0:
+			cx = area.x
+			maxw = minf(maxw, area.y)
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]

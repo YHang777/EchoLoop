@@ -76,8 +76,8 @@ var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
 var lobby_mode := 0             # host: the game mode picked in the lobby (W / S): Modes.STANDARD..SPREE
 var _web_locked := false       # web: the browser granted pointer lock (scripts/demo_mode.gd, docs/WEB_DEMO.md)
-var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 quit
-const TITLE_ITEMS := 7
+var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit
+const TITLE_ITEMS := 8
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
 var join_ip := "127.0.0.1"
 var typing_ip := false
@@ -122,6 +122,9 @@ var modes := Modes.new()       # game modes: daily / weekly / crime spree / modi
 var online: OnlineHelp        # direct IP (LAN / advanced) helpers and the online guide
 var hideout_world: HideoutWorld   # the walkable hideout (scripts/hideout_world.gd), presentation only
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
+var guide: Tutorial           # the guided first heist (scripts/tutorial.gd)
+var loop_choice: LoopChoice   # between loops: "Rewind replay" or "Start" (scripts/loop_choice.gd)
+var results: Results          # star goals, the fail recap, loot pop-ups (scripts/results.gd)
 var _intro_quit := false
 var fog := Fog.new()           # tablet fog of war: remembered for the attempt (visual only)
 var level_seed := 0            # seed of the current attempt (keypad codes, variants): sent with "level"
@@ -348,6 +351,15 @@ func _ready() -> void:
 	hideout_world = HideoutWorld.new()   # last child: first to see input while you walk the hideout
 	hideout_world.game = self
 	add_child(hideout_world)
+	results = Results.new()       # new-player and end-of-loop flow (display only)
+	results.game = self
+	add_child(results)
+	loop_choice = LoopChoice.new()
+	loop_choice.game = self
+	add_child(loop_choice)
+	guide = Tutorial.new()        # (last: its first-launch question sees input first)
+	guide.game = self
+	add_child(guide)
 	WebBoot.step("hideout")
 	if not test_mode:
 		state = State.TITLE
@@ -523,6 +535,8 @@ func run_cmd(cmd: String, arg: int) -> void:
 			undo_turn()
 		"briefing":
 			_show_briefing()
+		"replay":
+			loop_choice.start_replay(arg)   # between loops: the crew watches the last loop again
 		_:
 			prog.run_cmd(self, cmd, arg)   # progression hook: "loadout", "trim", "delay"
 
@@ -706,6 +720,8 @@ func _crew_now() -> int:
 
 ## The level dict of a job: a hand-made heist, or the dealt heist of (tier, seed, crew).
 func def_for(job: int, sd: int, crew: int) -> Dictionary:
+	if job == 0 and guide != null and guide.active:
+		return Tutorial.DEF             # the guide's practice map (tutorial.gd)
 	if LevelGen.is_dealt(job) and job >= levels.size():     # (tests append custom maps after the four)
 		return LevelGen.generate(LevelGen.tier_of(job), sd, crew)
 	return levels[clampi(job, 0, levels.size() - 1)]
@@ -1033,6 +1049,8 @@ func load_level(i: int, crew := 0) -> void:
 	feed.clear()
 	if hud:
 		hud.confetti.clear()
+	if guide != null:
+		guide.on_loaded()
 	_show_briefing()
 
 
@@ -1117,6 +1135,8 @@ func _show_briefing() -> void:
 	fx_card_at = Gfx.now()
 	message = "%s - loop %d - %d live - %d echo%s" % [level.def["name"], loop_no, lives.size(), ghosts.size(),
 		"" if ghosts.size() == 1 else "es"]
+	if loop_choice != null:
+		loop_choice.on_briefing()     # after a loop: "Rewind replay" or "Start" (3 s countdown)
 
 
 func start_turn(delay := 0) -> void:
@@ -1144,6 +1164,16 @@ func undo_turn() -> void:
 	_show_briefing()
 
 
+## "Rewind replay" is playing over the briefing (the HUD hides the briefing card meanwhile).
+func replay_on() -> bool:
+	return loop_choice != null and loop_choice.replaying()
+
+
+## The "Rewind replay / Start" panel is up (the HUD keeps the Mastery card out from under it).
+func loop_choice_up() -> bool:
+	return loop_choice != null and loop_choice.mode() == LoopChoice.CHOICE
+
+
 func is_playing() -> bool:
 	return state == State.PLAYING
 
@@ -1157,7 +1187,7 @@ func rewind_progress() -> float:
 
 
 func best_stars(i: int) -> int:
-	return SaveIO.num(_save.get_value("stars", str(i), 0), 0, 0, 3)
+	return Results.best(self, i)
 
 
 func fmt_time(ticks: int) -> String:
@@ -1471,9 +1501,13 @@ func sim_tick(inputs: Array) -> void:
 		cur[i]["path"].append(lives[i].position)
 	var seen := level.step(ghosts + lives)
 	_mode_alarms(police0)
+	if loop_choice != null:
+		loop_choice.track(tick, ghosts, lives)     # (the replay's routes: read only)
 	if tick % 6 == 0:
 		fog.reveal(ghosts + lives)     # visual only: the tablet's scouted map
 	for e in level.take_events():
+		if loop_choice != null:
+			loop_choice.note(tick, e)
 		if " got cuffed by " in e:
 			caught_log.append(e.get_slice(" ", 0))
 			if e.get_slice(" ", 0).length() > 1:
@@ -1683,6 +1717,8 @@ func _fail(seen: Dictionary) -> void:
 func _end_loop() -> void:
 	lockpick = null
 	keypad_open = false
+	if loop_choice != null:
+		loop_choice.loop_ended()      # keep this loop for "Rewind replay" (display only)
 	_rewind_paths = []
 	for r in recordings:
 		_rewind_paths.append(r["path"])
@@ -1801,12 +1837,11 @@ func _win() -> void:
 	keypad_open = false
 	fx_card_at = Gfx.now() + _crew_beat()
 	_play("win")
-	var p := par()
-	last_stars = 3 if loop_no <= p else (2 if loop_no <= p + 1 else 1)
+	last_stars = int(Results.on_win(self)["stars"])    # the heist's 3 star goals (results.gd), saved
 	message = "HEIST COMPLETE in loop %d (%d stars)" % [loop_no, last_stars]
-	if not test_mode and last_stars > best_stars(level_index):
-		_save.set_value("stars", str(level_index), last_stars)
-		_write_save()
+	if guide != null and guide.active:
+		guide.on_win()                # the guide: remembered as done, never paid
+		return
 	prog.on_result(self, "won")   # progression hook: payout
 
 
@@ -1933,6 +1968,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					5:
 						play_intro()
 					6:
+						guide.start()
+					7:
 						_ask_quit()
 			return
 		State.LOBBY:
@@ -2548,7 +2585,7 @@ func _fit_tablet() -> void:
 
 func _overhead_xform() -> Transform3D:
 	var c := heist.center3()
-	if state == State.BRIEFING:
+	if state == State.BRIEFING and not replay_on():
 		return _briefing_xform()
 	var zoom := maxf(1.0, maxf(level.w / 32.0, level.h / 17.0) * 0.92)   # bigger maps: pull back
 	var t := Transform3D(Basis(), c + Vector3(0, 38 * zoom, 24 * zoom))
