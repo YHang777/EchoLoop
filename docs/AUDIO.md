@@ -50,8 +50,11 @@ stingers, 32 one-shots, the hold tone and four room beds); `build.py` renders th
 * **Echo motif**: a falling minor phrase (`MOTIF` in `tools/audio/music.py`) answered by its own
   dotted-eighth echo. Every cue quotes it (vibes in the title, celesta in the briefing, brass in
   chases, reversed in the rewind sting), so the whole game sounds like one score.
-* **Title** (116 bpm swing, D minor): ride, walking bass, piano comping, vibes then harmon
-  trumpet on the motif, brass shout chorus. **Hideout lounge** (92 bpm bossa, F): nylon guitar,
+* **Title and online lobby** (80 bpm lo-fi caper, D minor, 32 bars, about 96 s): a lazy swung
+  boom-bap kit, warm upright on root and fifth, soft Rhodes chords (m9 / maj9 / sus only, no
+  altered chords), the vibes motif twice, tiptoeing pizzicato in the quieter B section, faint
+  vinyl crackle. It replaced a busy 116 bpm swing cue with horns (kept as `cues.title_swing()`),
+  which grated over the minutes a crew spends waiting in the lobby. **Hideout lounge** (92 bpm bossa, F): nylon guitar,
   Rhodes, rim clave, harmon melody. **Briefing** (100 bpm): clock-tick rims, sub pulses, pads,
   celesta motif.
 * **Heists**: each theme has its own band and key, three stems of equal length played in sync

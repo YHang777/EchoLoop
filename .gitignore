@@ -22,3 +22,4 @@ addons/epic-online-services-godot/bin/
 # local tool output
 tests/playtest/bench_run.txt
 tools/signal/.wrangler/
+__pycache__/

@@ -637,10 +637,10 @@
   "assets/audio/sfx/throw_3.ogg"
  ],
  "title": {
-  "bars": 16,
-  "bpm": 116,
-  "len": 33.10344671201814,
-  "lufs": -16.000279489497988
+  "bars": 32,
+  "bpm": 80,
+  "len": 96.0,
+  "lufs": -16.999999999999996
  },
  "ui_back": [
   "assets/audio/sfx/ui_back_1.ogg",

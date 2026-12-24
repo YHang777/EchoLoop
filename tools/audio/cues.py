@@ -17,6 +17,61 @@ def _echo(song, x, wet=0.28):
 # ------------------------------------------------------------------ menus
 
 def title():
+    """Title and online lobby: a chill lo-fi caper players can sit in for minutes while the crew
+    joins. Slow and lazy (80 bpm, swung), soft chords only (no altered or b5 chords), no horns,
+    a 32-bar loop (about 96 s) with a quieter second half, and the echo motif only twice."""
+    a = [(50, "m9"), (55, "m9"), (46, "maj9"), (45, "m7")]               # Dm9  Gm9  Bbmaj9  Am7
+    b = [(55, "m9"), (48, "sus"), (53, "maj9"), (46, "maj9"),            # Gm9  Csus Fmaj9 Bbmaj9
+         (55, "m9"), (45, "sus"), (50, "m9"), (45, "sus")]               # Gm9  Asus Dm9   Asus
+    s = M.Song(80, 32, a * 4 + b + a * 2, key=62, swing=0.38)
+    M.rooms()
+    drums, bass, keys, lead, tex = (M.Track(s) for _ in range(5))
+    quiet = set(range(16, 24))                                             # the B section: a softer lift
+    for bar in range(32):
+        q = 0.7 if bar in quiet else 1.0
+        drop = bar in (15, 31)                                             # a breath before the turn
+        if not drop:
+            drums.hit(I.kick, bar * 4, 0.55 * q, tight=True)
+            drums.hit(I.kick, bar * 4 + 2.5, 0.42 * q, tight=True)
+            if bar % 4 == 3:
+                drums.hit(I.kick, bar * 4 + 1.75, 0.3 * q, tight=True)
+        for bt in (1, 3):
+            if drop and bt == 3:
+                drums.hit(I.rim, bar * 4 + bt, 0.45, p=-0.1)
+            else:
+                drums.hit(I.snare, bar * 4 + bt, 0.42 * q, p=0.05, human=0.012)
+        for h in range(8):                                                 # lazy swung hats
+            drums.hit(I.hat, bar * 4 + h * 0.5, (0.32 if h % 2 == 0 else 0.2) * q, p=0.3, human=0.008)
+        r, _ = s.chord(bar)
+        root = r
+        while root > 43:
+            root -= 12
+        bass.note(I.upright, root, bar * 4, 1.6, 0.8 * q)                  # warm root, then the fifth
+        bass.note(I.upright, root + 7, bar * 4 + 2.5, 1.2, 0.6 * q)
+    M.comp(keys, s, range(32), I.epiano, ((0, 2.2), (2.75, 1.1)), 0.42, low=53, high=69, p=-0.15)
+    for bar in (8, 24):                                                    # the echo motif, soft vibes
+        M.motif(lead, s, bar, I.vibes, 0, 0.42, p=0.3)
+    tiptoe = [(0, 0.0), (7, 0.5), (12, 1.5), (10, 2.5), (7, 3.0)]          # the caper: plucks tiptoeing
+    for bar in (17, 19, 21):
+        r, _ = s.chord(bar)
+        for iv, bt in tiptoe:
+            lead.note(I.pizz, r + 12 + iv, bar * 4 + bt, 0.3, 0.38, p=-0.35)
+    # vinyl: sparse soft crackle and a very quiet hiss bed
+    rng = np.random.default_rng(80)
+    n = s.n
+    crackle = np.zeros(n)
+    for at in rng.integers(0, n - 200, 900):
+        crackle[at:at + 40] += rng.uniform(-1, 1) * np.exp(-np.arange(40) / 6.0) * rng.uniform(0.2, 1.0)
+    hiss = hp(rng.uniform(-1, 1, n), 4000) * 0.04
+    tex.buf[:n] += stereo(hp(crackle * 0.05 + hiss, 900))
+    mix = (lp(drums.loop(M.ROOM_CLUB, 0.12), 5500) * 0.9 + lp(bass.loop(M.ROOM_CLUB, 0.08), 1400) * 1.05
+           + lp(keys.loop(M.ROOM_CLUB, 0.3), 3600) + _echo(s, lp(lead.loop(M.ROOM_HALL, 0.35), 5000)) * 0.9
+           + tex.loop(M.ROOM_CLUB, 0.0) * 0.6)
+    return M.master(mix, MUSIC_LUFS - 1.0), s
+
+
+def title_swing():
+    """The first title cue (busy swing, 116 bpm, 16 bars): kept for reference."""
     s = M.Song(116, 16, [(50, "mM7"), (50, "m7"), (46, "maj7"), (45, "7alt")] * 2
                + [(43, "m9"), (48, "7"), (41, "maj7"), (40, "m7b5"), (43, "m9"), (45, "7b9"), (50, "m9"), (45, "7alt")],
                key=62, swing=0.3)
