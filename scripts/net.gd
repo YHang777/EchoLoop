@@ -52,7 +52,7 @@ const MAX_DELAY := 10
 const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
-const PROTOCOL := 4              # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag)
+const PROTOCOL := 5              # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd)
 const AUTH_MAGIC := "ECHOLOOP"
 const AUTH_TIMEOUT := 5.0        # s: a connection that doesn't complete the handshake is dropped
 const MAX_NAME := 16
@@ -63,7 +63,7 @@ const FUTURE_CAP := 4096         # host/clients: early messages kept for the nex
 const HASH_KEEP := 8             # desync checks remembered
 const HITCH_MS := 250            # host: a gap this long between two physics frames is our own hitch
 const STALL_KICK_MS := 30000     # host: a seat that sends no input for this long is dropped
-const CLIENT_CMDS := ["start", "undo", "level", "briefing", "trim", "delay"]   # never "loadout" / "seats"
+const CLIENT_CMDS := ["start", "undo", "level", "briefing", "trim", "delay", "replay"]   # never "loadout" / "seats"
 
 var game
 var active := false              # in an online session (hosting, or welcomed by a host)

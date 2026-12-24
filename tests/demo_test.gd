@@ -56,7 +56,7 @@ func _run() -> void:
 	game.state = game.State.TITLE
 	_ok("online rows hidden", DemoMode.title_hidden(2) and DemoMode.title_hidden(3))
 	_ok("the browser keeps Play online (WebRTC rooms), not Direct IP / Quit", not DemoMode.title_hidden(2, true)
-		and DemoMode.title_hidden(3, true) and DemoMode.title_hidden(6, true))
+		and DemoMode.title_hidden(3, true) and DemoMode.title_hidden(7, true) and not DemoMode.title_hidden(6, true))
 	_ok("menu skips the online rows", DemoMode.title_step(1, 1, game.TITLE_ITEMS) == 4 and DemoMode.title_step(4, -1, game.TITLE_ITEMS) == 1)
 	game.menu_sel = 1
 	_key(KEY_S)

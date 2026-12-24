@@ -77,7 +77,7 @@ func _process(_d: float) -> void:
 	if s != _sig:
 		_sig = s
 		queue_redraw()
-	var ts := hash([_tips, size])
+	var ts := hash([_tips, size, _tip_push()])
 	if ts != _tip_sig:
 		_tip_sig = ts
 		_tip_layer.queue_redraw()
@@ -213,6 +213,12 @@ func _draw() -> void:
 		_here(_here_at[0], _here_at[1], _here_at[2])
 
 
+## Pixels to push the tip cards down by: under the "Rewind replay / Start" panel while it's up.
+func _tip_push() -> float:
+	var lc = game.get("loop_choice") if game != null else null
+	return lc.tip_push() if lc != null else 0.0
+
+
 ## The tip cards (their own layer: recorded once per tip and during its fades).
 func _draw_tips() -> void:
 	var font := Gfx.font()
@@ -222,6 +228,7 @@ func _draw_tips() -> void:
 	if Ui.compact:      # a phone: narrower, three lines, under the crew vote, clear of the corner buttons
 		maxw = clampf(size.x - 560.0, 240.0, 420.0)
 		y = 196.0
+	y += _tip_push()
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]

@@ -33,7 +33,7 @@ var _compass := {}             # PlayerView -> {yaw, pos, at}: the compass shows
 const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout", "Daily job, weekly heist, crime spree"],
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
-	["Quit", "Close the game"]]
+	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"]]
 const EDGE := 20.0             # the HUD's right / left inset: top-bar plates and the briefing panels
 var _title_msg := ""
 var _title_msg_at := -10.0
@@ -279,14 +279,15 @@ func _draw_slow2(t: float) -> void:
 		_draw_desync(desync_msg)
 	match st:
 		"BRIEFING":
-			_draw_briefing(t)
-			if not Ui.compact or brief_tab == 1:
-				ModesHud.draw_briefing(ci, game, t)
+			if not game.replay_on():     # (Rewind replay plays over the map: loop_choice.gd)
+				_draw_briefing(t)
+				if not Ui.compact or brief_tab == 1:
+					ModesHud.draw_briefing(ci, game, t)
 		"FAILED":
 			_draw_failed(t)
 		"WON":
 			_draw_won(t)
-			ModesHud.draw_won(ci, game, t, _card_rect(t, 260))
+			ModesHud.draw_won(ci, game, t, Results.card_rect(self, t))
 		"OUT_OF_TURNS":
 			_draw_card(t, "OUT OF LOOPS", Gfx.DANGER, "The heist took too many loops.\nUndo a loop and try a tighter plan.",
 				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])
@@ -2614,6 +2615,9 @@ func _paras_h(paras: PackedStringArray, w: float, fs: int) -> float:
 func _draw_failed(t: float) -> void:
 	if t - game.fx_spotted_at < 0.55 or t < game.fx_card_at:     # (the crew-framing beat first)
 		return
+	if game.get("results") != null:
+		Results.draw_fail(self, t)     # the recap line, advice and map pin (results.gd)
+		return
 	var a: Actor = game.spotted_actor
 	if a == null and game.spotted_by == "police":
 		_draw_card(t, "BUSTED", Gfx.DANGER, "The police arrived at %s.\nOnce you take something valuable, you have %d seconds to get the loot out." % [
@@ -2650,6 +2654,9 @@ func _draw_won(t: float) -> void:
 	if t < game.fx_card_at:
 		_draw_tally(t)
 		return     # the crew's scene: the card waits until it's over (or skipped)
+	if game.get("results") != null:
+		Results.draw_won(self, t)      # the star goals, best time, "New record!" (results.gd)
+		return
 	var r := _card_rect(t, 266)
 	var a := _card_frame(t, r, Gfx.GOLD)
 	var cx := r.get_center().x
@@ -2952,7 +2959,7 @@ func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 	var row_i := 0
 	# ---- menu: one clean list; the selected row says what it does
 	var y := 196.0
-	var rh := 34.0
+	var rh := 33.0       # (8 rows: the last one clears the job cards' heading)
 	var hits: Array = []
 	var guide_w := Ui.key_hint_w("F1", "Guide", 12) + 12.0 if game.menu_sel in [2, 3] else 0.0
 	for i in TITLE_ITEMS.size():
@@ -3020,7 +3027,7 @@ func _title_foot(a: float, L: float, oy: float) -> void:
 	# ---- footer: keys left
 	var fy := 622.0
 	var kx := L
-	var go: String = ["Play", "Open", "Open", "Open", "Open", "Play", "Quit"][clampi(game.menu_sel, 0, 6)]
+	var go: String = ["Play", "Open", "Open", "Open", "Open", "Play", "Play", "Quit"][clampi(game.menu_sel, 0, 7)]
 	var fk: Array = []
 	for k in [["W / S", "Menu"], ["A / D", "Job"], ["ENTER", go]]:
 		var w := Ui.key_hint(ci, Vector2(kx, fy), k[0], k[1], 12, a)

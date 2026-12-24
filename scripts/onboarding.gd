@@ -162,6 +162,8 @@ const T_AIRLOCK := Vector2i(18, 8)
 
 
 static func tutorial_beat(g) -> Dictionary:
+	if g != null and g.get("guide") != null and g.guide.active:
+		return g.guide.beat()           # the guided first heist (tutorial.gd) has its own steps
 	if g == null or g.level == null or g.level_index != 0 or g.levels.is_empty():
 		return {}
 	var lv: Level = g.level

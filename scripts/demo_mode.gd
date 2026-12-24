@@ -63,7 +63,7 @@ static func tier_ok(t: int) -> bool:
 ## WebRTC rooms), Direct IP in the demo and the browser (no UDP), Quit in the browser (a tab
 ## has no quit).
 static func title_hidden(i: int, in_browser := web()) -> bool:
-	return (i == 2 and active() and not in_browser) or (i == 3 and (active() or in_browser)) or (i == 6 and in_browser)
+	return (i == 2 and active() and not in_browser) or (i == 3 and (active() or in_browser)) or (i == 7 and in_browser)
 
 
 ## The next title row that's shown, moving dir (+1 / -1) from i.
