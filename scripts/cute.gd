@@ -1019,7 +1019,7 @@ static func watchman() -> Dictionary:
 ## Children: "squash" (scaled for squash & stretch) holding the mitten, and "pick", a
 ## small lock pick (hidden) for the lock-picking pose. A little extra self-light keeps
 ## it readable in dark rooms.
-static func fp_mitt(col: Color, side: float) -> Node3D:
+static func fp_mitt(col: Color, side: float, look := {}) -> Node3D:
 	var root := Node3D.new()
 	var sq := _joint(root, Vector3.ZERO)
 	sq.name = "squash"
@@ -1028,10 +1028,30 @@ static func fp_mitt(col: Color, side: float) -> Node3D:
 	if toy:
 		# graphite heist glove, a crew-colour cuff (same as the figure's): reads on any floor
 		mitt = on_top(satin(Art.GRAPHITE.lightened(0.08), 0.42, Color.WHITE, 0.0, 0.0, 0.06, 0.45, 0.6))
+	# the wardrobe (Cosmetics.look_of): the same mitts the figure wears, so what you bought shows
+	# where you see it most. A little more self-light than the figure's, for dark rooms.
+	var kind: String = look.get("mitt", "mitt")
+	var mc: Color = look.get("mitt_col", Color(0, 0, 0, 0))
+	var cuff: Material = on_top(satin(col, 0.45, Color.WHITE, 0.0, 0.0, 0.1, 0.3, 0.5)) if toy else null
+	var knit_cuff := false
+	match kind:
+		"jet":
+			mitt = on_top(satin(look.get("mitt_col", Color(0.035, 0.035, 0.045)), 0.1, Color.WHITE, 0.0, 0.0, 0.05, 0.14, 0.9))
+			cuff = on_top(satin(look.get("mitt_col2", Color(0.95, 0.74, 0.34)), 0.28, Color.WHITE, 0.0, 0.0, 0.12, 0.3, 0.8))
+		"knit":
+			var kc: Color = look.get("mitt_col", Color(0.86, 0.3, 0.32))
+			mitt = on_top(satin(kc, 0.8, kc.darkened(0.16), 0.0, 22.0, 0.1, 0.2, 0.3, 120.0, 0.9))
+			cuff = on_top(satin(look.get("mitt_col2", CREAM), 0.8, CREAM.darkened(0.1), 0.0, 40.0, 0.1, 0.2, 0.3, 120.0, 0.9))
+			knit_cuff = true
+		_:
+			if mc.a > 0.0 and not (toy and mc.is_equal_approx(Art.GRAPHITE)):
+				mitt = on_top(satin(mc, 0.78, Color.WHITE, 0.0, 0.0, 0.1, 0.22, 0.3, 0.0, 0.9))
+				cuff = null        # (as on the figure: a coloured mitt has no crew cuff)
 	_mi(mitt_mesh(side), mitt, sq, Vector3.ZERO)
-	if toy:
-		_mi(torus(0.052, 0.088), on_top(satin(col, 0.45, Color.WHITE, 0.0, 0.0, 0.1, 0.3, 0.5)), sq,
-			Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))
+	if cuff != null and knit_cuff:
+		_mi(cyl(0.062, 0.05, 0.07), cuff, sq, Vector3(0, -0.085, 0.0))
+	elif cuff != null:
+		_mi(torus(0.052, 0.088), cuff, sq, Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))
 	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))
 	pick.name = "pick"
 	pick.rotation = Vector3(-PI / 2 + 0.7, 0.0, 0.5 * side)
@@ -1045,12 +1065,22 @@ static func fp_mitt(col: Color, side: float) -> Node3D:
 
 ## First-person hint of your own round striped body along the bottom of the screen
 ## (the same striped satin as the figure's egg body). Built at model scale.
-static func fp_belly(col: Color) -> Node3D:
+static func fp_belly(col: Color, look := {}) -> Node3D:
 	var root := Node3D.new()
 	var m := _thief_palette(col, false)
 	var sq := _joint(root, Vector3.ZERO)
 	sq.name = "squash"
-	_mi(csphere(0.42), on_top(m["body"]), sq, Vector3.ZERO, Vector3(1.0, 1.12, 0.95))
+	var body: ShaderMaterial = m["body"]
+	match look.get("body", "stripes"):      # the wardrobe's body pattern, as on the figure
+		"pinstripe":
+			body = satin(col, 0.72, CREAM, 13.0, 0.0, 0.05, 0.22, 0.32, 64.0, 0.8)
+		"solid":
+			body = satin(col, 0.32, CREAM, 0.0, 0.0, 0.05, 0.35, 0.65)
+		"dots":
+			body = satin_pattern(col, 1, CREAM, Color.WHITE, 5.2, 13.0, 0.5, 0.05)
+		"camo":
+			body = satin_pattern(col, 2, col.darkened(0.42), col.lerp(Color(0.95, 0.92, 0.8), 0.35), 4.6, 14.0, 0.62, 0.05)
+	_mi(csphere(0.42), on_top(body), sq, Vector3.ZERO, Vector3(1.0, 1.12, 0.95))
 	return root
 
 

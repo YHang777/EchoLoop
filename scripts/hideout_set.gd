@@ -34,6 +34,8 @@ var _font_b: Font
 var hint_on := false
 var hint_target := Vector3(6.2, 2.26, 0.12)   # the first-visit arrow points here (the contracts tag)
 var _hint: Node3D
+var _life := {}             # cosy details (desktop only): mug steam, fish
+const TANK := Vector3(4.45, 0, 10.62)    # the fish tank stand, east of the sofa
 
 
 ## `paint`: the new look's colour for it (docs/ART_BIBLE.md "Materials": no photo albedo; the
@@ -79,6 +81,7 @@ func build() -> void:
 	_commit(d, false, "Detail")
 	_station_nodes()
 	_hint = _make_hint()
+	_cosy()
 
 
 func _commit(pm: PropMesh, shadows: bool, nm: String) -> MeshInstance3D:
@@ -1199,6 +1202,96 @@ func animate(delta: float) -> void:
 	if _hint != null and _hint.visible:
 		_hint.position = hint_target + Vector3(0, 0.08 * sin(_t * 4.0), 0)
 		_hint.rotation.y = _t * 1.5
+	if not _life.is_empty():
+		_animate_cosy()
+
+
+# ---------------------------------------------------------------- cosy details (render only)
+
+## Small life in the crew's home: a mug on the coffee table steams, three fish potter about
+## a lit tank. A handful of draws, all on desktop; the
+## browser build gets none (no draws, no per-frame work).
+func _cosy() -> void:
+	if OS.has_feature("web") or not Art.new_look():
+		return
+	# mug steam: six soft wisps rising and fading (additive)
+	_life["steam"] = _wisps(6, Vector3(3.05, 0.53, 8.55))
+	# the fish tank: a walnut stand, a frame, a lit back panel, gravel and weed (one merged mesh)
+	var m := PropMesh.new()
+	m.push_at(TANK, Vector3(0, PI, 0))
+	m.col = WALNUT
+	m.box("wood", Vector3(0.62, 0.56, 0.34), Vector3(0, 0.28, 0), 0.015)
+	m.col = Color(0.1, 0.11, 0.12)
+	m.box("metal", Vector3(0.6, 0.03, 0.3), Vector3(0, 0.575, 0), 0.006)
+	m.box("metal", Vector3(0.6, 0.03, 0.3), Vector3(0, 0.95, 0), 0.006)
+	for x in [-0.29, 0.29]:
+		m.box("metal", Vector3(0.025, 0.36, 0.025), Vector3(x, 0.765, 0.135))
+		m.box("metal", Vector3(0.025, 0.36, 0.025), Vector3(x, 0.765, -0.135))
+	m.col = Color.WHITE
+	m.box("glow:2f9fb0:1.1", Vector3(0.56, 0.34, 0.01), Vector3(0, 0.765, -0.14))
+	m.col = Color(0.82, 0.74, 0.55)
+	m.box("matte", Vector3(0.56, 0.04, 0.27), Vector3(0, 0.61, 0), 0.01)
+	m.col = Color(0.25, 0.6, 0.35)
+	for k in 4:
+		m.cyl("matte", 0.012, 0.16 + 0.05 * (k % 2), Vector3(-0.2 + k * 0.12, 0.7, -0.08 + 0.03 * (k % 2)), 6)
+	m.pop()
+	_commit(m, false, "Tank")
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = Cute.csphere(0.5)
+	mm.instance_count = 3
+	var fm := StandardMaterial3D.new()
+	fm.vertex_color_use_as_albedo = true
+	fm.roughness = 0.35
+	fm.emission_enabled = true
+	fm.emission = Color(0.12, 0.08, 0.04)
+	var fish := MultiMeshInstance3D.new()
+	fish.multimesh = mm
+	fish.material_override = fm
+	fish.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fish)
+	for i in 3:
+		mm.set_instance_color(i, [Color(1.0, 0.5, 0.15), Color(1.0, 0.85, 0.25), Color(0.35, 0.6, 1.0)][i])
+	_life["fish"] = fish
+
+
+func _wisps(n: int, at: Vector3) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = Cute.csphere(0.5)
+	mm.instance_count = n
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = at
+	add_child(mi)
+	return mi
+
+
+func _animate_cosy() -> void:
+	var steam: MultiMeshInstance3D = _life["steam"]
+	var mm := steam.multimesh
+	for i in mm.instance_count:
+		var u := fmod(_t * 0.32 + float(i) / mm.instance_count, 1.0)
+		var p := Vector3(sin(u * 6.0 + i * 1.7) * 0.025, u * 0.3, cos(u * 5.0 + i) * 0.015)
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1.0, 1.6, 1.0) * (0.018 + 0.03 * u)), p))
+		mm.set_instance_color(i, Color(0.9, 0.9, 0.95) * 0.09 * (1.0 - u) * smoothstep(0.0, 0.2, u))
+	var fmm := (_life["fish"] as MultiMeshInstance3D).multimesh
+	for i in 3:
+		var sp := 0.5 + 0.17 * i
+		var a := _t * sp + i * 2.1
+		var x := sin(a) * 0.2
+		var p := TANK + Vector3(-x, 0.7 + 0.05 * i + 0.02 * sin(_t * 2.3 + i), 0.02 - 0.05 * i)
+		var b := Basis.from_scale(Vector3(0.065, 0.032, 0.03))     # a plump little fish swimming along x
+		fmm.set_instance_transform(i, Transform3D(b, p))
 
 
 # ---------------------------------------------------------------- what the crew owns, in the world
