@@ -25,7 +25,7 @@ const EYE := 1.0
 const SELF_BIT := 2             # render layer of your own body (hidden in first person)
 const EASE := 0.42              # s: the camera's ease onto a station
 const NET_HZ := 10.0
-const NET_SIZE := 5             # per seat: in, x, z, yaw, walking
+const NET_SIZE := 6             # per seat: in, x, z, yaw, walking, emote tag (scripts/lobby_ready.gd)
 const IDLE_SPOTS := [Vector2(2.15, 10.2), Vector2(3.15, 10.2), Vector2(3.9, 8.0), Vector2(1.6, 8.1)]
 ## Idle spots that are sofa seats (the crew sits there, render only): spot index -> seat height
 const SOFA_SEATS := {0: 0.4, 1: 0.4}
@@ -84,12 +84,18 @@ var _warm_spin := 0
 var _rate := {}                 # host: peer id -> [window start ms, count]
 var stats := {"sim_writes": 0}  # tests
 var shot_cam = null             # screenshots: a fixed camera Transform3D instead of the player's
+var lobby: LobbyReady           # the waiting lobby's ready mat, countdown and emote wheel
+var emote_tag := 0              # your last hideout emote: count * 8 + Cute.WHEEL index (0 = none yet)
 
 
 # ---------------------------------------------------------------- flow
 
 func _ready() -> void:
 	name = "HideoutWorld"
+	lobby = LobbyReady.new()
+	lobby.game = game
+	lobby.hw = self
+	add_child(lobby)
 	if game != null and game._save != null:
 		visited = bool(game._save.get_value("progress", "hideout_walked", false))
 
@@ -185,6 +191,7 @@ func _ensure_built() -> void:
 	room = HideoutSet.new()
 	vp.add_child(room)
 	room.build()
+	lobby.build_mat(room)
 	_warm_spin = 4
 	cam = Camera3D.new()
 	cam.near = 0.03
@@ -515,18 +522,32 @@ func open_menu(tab: int, ease: bool) -> void:
 	mode = "ease_in"
 
 
+## Why the picked contract can't start now ("" = it can).
+func start_block() -> String:
+	var prog = game.prog
+	var es: Array = prog.hideout.entries(HideoutUi.T_CONTRACTS)
+	if es.is_empty():
+		return "No contract to start"
+	var job: int = es[clampi(int(prog.hideout.sel[0]), 0, es.size() - 1)]["level"]
+	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
+		return "Pick a contract at the board first."
+	return ""
+
+
 func _start_heist() -> bool:
 	var prog = game.prog
 	if not prog.is_boss():
 		toast("The host starts the heist from the door.", true)
 		return false
+	if game.net.active and game.state == game.State.LOBBY and not game.net.all_ready():
+		toast("Waiting for everyone to be ready.", true)
+		return false
+	var why := start_block()
+	if why != "":
+		toast(why, true)
+		return false
 	var es: Array = prog.hideout.entries(HideoutUi.T_CONTRACTS)
-	if es.is_empty():
-		return false
 	var job: int = es[clampi(int(prog.hideout.sel[0]), 0, es.size() - 1)]["level"]
-	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
-		toast("Pick a contract at the board first.", true)
-		return false
 	game._play_ui("door", -6.0, 0.9)
 	note_start()
 	prog.start_contract(job)
@@ -543,11 +564,17 @@ func toast(s: String, bad := false) -> void:
 # ---------------------------------------------------------------- co-op presence (presentation only)
 
 func _my_packet() -> PackedFloat32Array:
-	return PackedFloat32Array([1.0 if active else 0.0, pos.x, pos.y, yaw, 1.0 if vel.length() > 0.2 else 0.0])
+	return PackedFloat32Array([1.0 if active else 0.0, pos.x, pos.y, yaw, 1.0 if vel.length() > 0.2 else 0.0, float(emote_tag)])
+
+
+static func _empty() -> PackedFloat32Array:
+	var o := PackedFloat32Array()
+	o.resize(NET_SIZE)
+	return o
 
 
 static func _clean(d: PackedFloat32Array) -> PackedFloat32Array:
-	var o := PackedFloat32Array([0, ST.SPAWN.x, ST.SPAWN.y, 0, 0])
+	var o := PackedFloat32Array([0, ST.SPAWN.x, ST.SPAWN.y, 0, 0, 0])
 	for i in mini(d.size(), NET_SIZE):
 		o[i] = d[i] if is_finite(d[i]) else 0.0
 	o[0] = 1.0 if o[0] > 0.5 else 0.0
@@ -555,7 +582,32 @@ static func _clean(d: PackedFloat32Array) -> PackedFloat32Array:
 	o[2] = clampf(o[2], 0.0, R.z)
 	o[3] = wrapf(o[3], -PI, PI)
 	o[4] = 1.0 if o[4] > 0.5 else 0.0
+	o[5] = floorf(clampf(o[5], 0.0, 8000.0))
 	return o
+
+
+## A hideout emote (the wheel in scripts/lobby_ready.gd): you play it, the crew sees it in
+## your next presence packet. Render and sound only.
+func play_emote(k: int) -> void:
+	if k < 0 or k >= Cute.WHEEL.size():
+		return
+	var kind: String = Cute.WHEEL[k][0]
+	if not me.is_empty():
+		Cute.emote(me, kind)
+	_emote_sound(kind)
+	emote_tag = (emote_tag / 8 + 1) % 1000 * 8 + k
+	if emote_tag == 0:
+		emote_tag = 8 + k
+
+
+func _emote_sound(kind: String) -> void:
+	if game.sfx == null:
+		return
+	game.sfx.play("emote_" + kind, -3.0)
+	var tab: Dictionary = game.get_script().get_script_constant_map().get("EMOTE_SFX", {})
+	var s: Array = tab.get(kind, ["", 0.0, 1.0])
+	if String(s[0]) != "":
+		game.sfx.play(String(s[0]), float(s[1]) - 2.0, float(s[2]))
 
 
 func _net_tick(delta: float) -> void:
@@ -571,9 +623,9 @@ func _net_tick(delta: float) -> void:
 	if net.is_host:
 		var all := PackedFloat32Array()
 		for s in 4:
-			var d: PackedFloat32Array = _my_packet() if s == 0 else _net_in.get(s, PackedFloat32Array([0, 0, 0, 0, 0]))
+			var d: PackedFloat32Array = _my_packet() if s == 0 else _net_in.get(s, _empty())
 			if s > 0 and net.seat_peer[s] == 0:
-				d = PackedFloat32Array([0, 0, 0, 0, 0])
+				d = _empty()
 				_net_in.erase(s)
 			all.append_array(d)
 		all.append(float(_pick_job()))
@@ -631,6 +683,10 @@ func _apply_all(d: PackedFloat32Array) -> void:
 		e["target"] = Vector2(p[1], p[2]) if e["in"] else IDLE_SPOTS[s % IDLE_SPOTS.size()]
 		e["tyaw"] = p[3] if e["in"] else 0.0
 		e["walk"] = p[4] > 0.5
+		var tag := int(p[5])
+		if e.has("em_tag") and tag != int(e["em_tag"]) and tag > 0:
+			e["em_new"] = tag % 8          # a new emote: played once their egg is up
+		e["em_tag"] = tag
 		peers[s] = e
 	var j := int(d[d.size() - 1])
 	host_pick = j if j >= 0 and j < LevelGen.JOB0 + LevelGen.TIER_COUNT else -1
@@ -654,6 +710,13 @@ func _update_peers(delta: float) -> void:
 				Cute.emote(e["fig"], "wave")
 				if not me.is_empty():
 					Cute.emote(me, "wave")
+				lobby.spawn_fx(e["fig"], Vector3(e["pos"].x, 0, e["pos"].y))   # ...popping in with a hop and a puff
+		if int(e.get("em_new", -1)) >= 0:
+			var k: int = e["em_new"]
+			e["em_new"] = -1
+			if k < Cute.WHEEL.size():
+				Cute.emote(e["fig"], Cute.WHEEL[k][0])
+				_emote_sound(Cute.WHEEL[k][0])
 		var tgt: Vector2 = e.get("target", e["pos"])
 		var before: Vector2 = e["pos"]
 		e["pos"] = before.lerp(tgt, 1.0 - exp(-10.0 * delta)) if before.distance_to(tgt) < 4.0 else tgt
@@ -905,7 +968,9 @@ func _draw_view() -> void:
 			Ui.key_hint(c, Vector2(sz.x / 2.0 - kw / 2.0, r.position.y + 52), gs.hint("p1_use"), cap, 14)
 	# controls
 	var keys: Array = [[gs.move_hint(), "Move"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_tablet"), "Menu"],
-		[gs.hint("p1_camera"), "Camera"], [gs.menu_glyph("ESC"), "Leave"]]
+		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"], [gs.menu_glyph("ESC"), "Leave"]]
+	if lobby.lobby_on():
+		keys.insert(1, ["R", "Ready"])
 	Ui.vfade(c, Rect2(0, sz.y - 72, sz.x, 72), Color(0, 0, 0, 0.5), true)     # the keys stay legible over the floor
 	var x := 32.0
 	for k in keys:
