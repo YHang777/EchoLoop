@@ -12,15 +12,31 @@ import { launch, send, js, waitFor, sleep, close } from './cdp.mjs';
 const out = process.argv[2] || 'build/phone_web';
 const throttle = Number(process.argv[3] || 1);
 const base = process.argv[4] || 'http://127.0.0.1:8061/';
+// "guide": answer the first-launch question with "Play the guide" and shoot its first steps
+// (otherwise Skip, then the training heist by touch)
+const guide = process.argv[5] === 'guide';
 mkdirSync(out, { recursive: true });
 const W = 844, H = 390;
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 const b = await launch(9341, 'phone');
+// the page's view: the canvas's backing size and CSS size, and the browser's own zoom
+// (visualViewport.scale: a pinch or double-tap zoom). All of them must hold steady the whole run.
+const VIEW = "(()=>{const c=document.getElementById('canvas');const v=window.visualViewport;return c?[c.width,c.height,c.clientWidth,c.clientHeight," +
+	"v?+v.scale.toFixed(3):1,v?Math.round(v.offsetLeft):0,v?Math.round(v.offsetTop):0,innerWidth,innerHeight].join(' '):''})()";
+let view0 = '';
+const viewBad = [];
+const reached = [];
+const checkView = async (when) => {
+	const v = await js(b, VIEW);
+	if (!view0) view0 = v;
+	if (v !== view0) viewBad.push(`${when}: ${v}`);
+	return v;
+};
 const shot = async (name) => {
 	const r = await send(b, 'Page.captureScreenshot', { format: 'png' });
 	if (r.result?.data) writeFileSync(join(out, name + '.png'), Buffer.from(r.result.data, 'base64'));
-	console.log('shot', name);
+	console.log('shot', name, '| view', await checkView(name));
 };
 const touch = async (type, pts) => send(b, 'Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
 const tap = async (x, y, hold = 90) => { await touch('touchStart', [[x, y]]); await sleep(hold); await touch('touchEnd', []); await sleep(400); };
@@ -94,18 +110,38 @@ try {
 	await tap(60, 100);
 	await sleep(1500);
 	await shot('02b_after_tap');
-	// a first launch asks "Play the guide?" over the title (scripts/tutorial.gd): tap Skip
-	// (539, 267 CSS px), which leaves the title up, then Solo again for the training heist
-	if (lastState() !== 'BRIEFING') {
-		await tap(539, 267); await sleep(1500); await shot('02c_guide_skipped');
-		await tap(60, 100); await sleep(1500);
+	// a first launch asks "Play the guide?" over the title (scripts/tutorial.gd): its buttons
+	// are Play the guide (305, 267 CSS px) and Skip (539, 267). Skip leaves the title up, then
+	// Solo again for the training heist; the title must stay unzoomed and take the next tap.
+	if (guide) {
+		await tap(305, 267); await sleep(1500); await shot('02c_guide_play');
+		const ok = await waitState('BRIEFING', 60000) || lastState() === 'PLAYING';
+		await sleep(2500);
+		await shot('03_guide_briefing');
+		if (ok && await tapState('PLAYING', 60000)) {
+			reached.push('PLAYING (the guide)');
+			await sleep(3000);
+			await shot('04_guide_step1');
+			const sx = W * 0.3, sy = H * 0.6;      // step 1 is moving: push the stick a little
+			await touch('touchStart', [[sx, sy]]);
+			for (let i = 0; i < 10; i++) { await touch('touchMove', [[sx + 4, sy - 40]]); await sleep(250); }
+			await touch('touchEnd', []);
+			await sleep(2000);
+			await shot('05_guide_moved');
+			await sleep(6000);
+			await shot('06_guide_later');
+		}
+		throw new Error('done');      // (the summary below runs in finally)
 	}
-	await waitState('BRIEFING', 90000);
+	await tap(539, 267); await sleep(1500); await shot('02c_guide_skipped');
+	await sleep(4000); await shot('02d_title_idle');      // the idle title's still shot (web lite) is up by now
+	await tap(60, 100); await sleep(1500);
+	if (await waitState('BRIEFING', 90000)) reached.push('BRIEFING (after Skip)');
 	await shot('03_briefing');
 	await mem();
 	// the briefing's go button: bottom-right of the card; tap the card's Enter hint, else the screen
 	await shot('04_briefing_settled');
-	await tapState('PLAYING', 60000);
+	if (await tapState('PLAYING', 60000)) reached.push('PLAYING (loop 1)');
 	await sleep(3000);
 	await shot('05_heist');
 	// touch play: stick forward 4 s while dragging to look, then press Use
@@ -158,7 +194,7 @@ try {
 	await sleep(6000);
 	await shot('14_after_done');
 	console.log('state after Done:', lastState());
-	await tapState('PLAYING', 60000);
+	if (await tapState('PLAYING', 60000)) reached.push('PLAYING (loop 2)');
 	await sleep(3000);
 	await shot('15_loop2');
 	console.log(b.logs.filter((l) => l.includes('[stats] memory')).slice(-3).join('\n'));
@@ -169,9 +205,22 @@ try {
 	console.log(`peak memory: wasm heap ${(peak.wasm / 1048576).toFixed(0)} MB, JS heap ${(peak.js / 1048576).toFixed(0)} MB, CPU throttle ${throttle}x`);
 	console.log('renderer:', await js(b, "(()=>{const g=document.createElement('canvas').getContext('webgl2');const d=g&&g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):''})()"));
 } catch (e) {
-	console.log('FAILED', e.message);
-	console.log(b.logs.slice(-30).join('\n'));
+	if (e.message !== 'done') {
+		console.log('FAILED', e.message);
+		console.log(b.logs.slice(-30).join('\n'));
+	}
 } finally {
+	// the checks: the page's view never changed, and the run got through the guide question to play
+	console.log('reached:', reached.join(', ') || 'nothing');
+	const want = guide ? ['PLAYING (the guide)'] : ['BRIEFING (after Skip)', 'PLAYING (loop 1)', 'PLAYING (loop 2)'];
+	// the idle title's still shot (web lite, scripts/game.gd) must cover the UI canvas exactly
+	const stills = b.logs.filter((l) => l.includes('[stats] still shot'));
+	const badStill = stills.filter((l) => { const m = l.match(/(\d+)x(\d+) on canvas (\d+)x(\d+)/); return !m || m[1] !== m[3] || m[2] !== m[4]; });
+	if (badStill.length) viewBad.push('title still shot: ' + badStill[0]);
+	console.log(`title still shots: ${stills.length}${stills.length ? ' (' + stills[0].replace(/.*still shot /, '') + ')' : ''}`);
+	const miss = want.filter((w) => !reached.includes(w));
+	console.log(viewBad.length ? `VIEW CHANGED (was ${view0}):\n` + viewBad.join('\n') : `view steady: ${view0} (canvas px, CSS px, zoom, offset, window)`);
+	console.log(miss.length || viewBad.length ? `PHONE CHECK FAILED${miss.length ? ': missed ' + miss.join(', ') : ''}` : 'PHONE CHECK PASSED');
 	close(b);
 	setTimeout(() => process.exit(0), 2000);
 }
