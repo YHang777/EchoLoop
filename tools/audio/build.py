@@ -39,7 +39,7 @@ def _xfade_loop(x, n, k):
 def job_music(name):
     import cues
     info = {}
-    if name in ("title", "lounge", "briefing"):
+    if name in ("title", "lounge", "briefing", "intro"):
         x, s = getattr(cues, name)()
         dsp.write_ogg(os.path.join(OUT, "music", name + ".ogg"), x, TMP)
         info[name] = {"bpm": s.bpm, "bars": s.bars, "len": len(x) / dsp.SR, "lufs": dsp.lufs(x)}
@@ -63,7 +63,10 @@ def job_music(name):
 def job_sfx(name):
     import sfx
     import interactive
+    import sfx_rec
     fn, nv = sfx.BANK[name] if name in sfx.BANK else ((lambda v, n=name: interactive.render(n, v)), interactive.FX[name])
+    if name in sfx_rec.BANK and not os.environ.get("ECHOLOOP_SYNTH_SFX"):   # the recorded-instrument version
+        fn = sfx_rec.BANK[name][0]
     files = []
     for v in range(nv):
         x = fn(v)
@@ -72,6 +75,15 @@ def job_sfx(name):
         dsp.write_ogg(p, x, TMP, q=5)
         files.append(os.path.relpath(p, ROOT).replace("\\", "/"))
     return {name: files}
+
+
+def job_intro(name):
+    """The story intro's musical hits, on recorded instruments (sfx.gd loads them over its own synth)."""
+    import sfx_rec
+    x = dsp.normalise(sfx_rec.INTRO[name](), sfx_rec.INTRO_LEVEL[name], short=True, ceiling=-1.0)
+    p = os.path.join(OUT, "sfx", "intro_%s.ogg" % name)
+    dsp.write_ogg(p, x, TMP, q=5)
+    return {"intro_" + name: [os.path.relpath(p, ROOT).replace("\\", "/")]}
 
 
 def job_loop(name):
@@ -94,14 +106,16 @@ def main():
     import cues
     import interactive
     import sfx
+    import sfx_rec
     jobs = []
     if what in ("music", "all"):
-        for n in ["title", "lounge", "briefing"] + ["heist_" + t for t in cues.HEISTS] + cues.STINGS + \
+        for n in ["title", "lounge", "briefing", "intro"] + ["heist_" + t for t in cues.HEISTS] + cues.STINGS + \
                 interactive.STINGS:
             jobs.append((job_music, n))
     if what in ("sfx", "all"):
         jobs += [(job_sfx, n) for n in sfx.BANK] + [(job_loop, n) for n in sfx.LOOPS] + \
             [(job_sfx, n) for n in interactive.FX] + [(job_loop, n) for n in interactive.LOOPS]
+        jobs += [(job_intro, n) for n in sfx_rec.INTRO]
     if only:
         only |= {"heist_" + n[7:] for n in only if n.startswith("heistx_")}   # extras come with their theme
         jobs = [j for j in jobs if j[1] in only]

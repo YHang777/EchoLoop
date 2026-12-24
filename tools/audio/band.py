@@ -139,6 +139,20 @@ class Part:
         return M.loop_reverb(body, room, wet)
 
 
+class Moved(Part):
+    """A Part played `shift` semitones away (pitched notes only; percussion hits stay put)."""
+
+    def __init__(self, song, shift):
+        super().__init__(song)
+        self.shift = shift
+
+    def play(self, inst, m, *a, **kw):
+        super().play(inst, m + self.shift, *a, **kw)
+
+    def piano(self, m, *a, **kw):
+        super().piano(m + self.shift, *a, **kw)
+
+
 def mix(parts, room, wet):
     """Sum of (part, level[, wet scale]) through the room. A level below zero is the part's own
     loudness in LUFS (the balance is set by ear-agnostic numbers: tune, then accompaniment,

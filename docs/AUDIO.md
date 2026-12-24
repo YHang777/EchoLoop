@@ -5,8 +5,10 @@ piano, pizzicato double bass, string sections, clarinet, bassoon, flute, oboe, F
 tuba, harp, vibraphone, marimba, xylophone, glockenspiel, timpani and an orchestral and hand
 percussion kit; docs/ASSETS.md), and its effects are soft, rounded, slightly toy-like sounds
 for a crew of eggs. Every composition is original, written note by note in `tools/audio/`
-(cues.py, heists.py, stings.py) and rendered offline; only the rendered mixes ship. The effects
-are synthesised from code. Audio is presentation only: it reads the sim and never writes to it
+(cues.py, heists.py, stings.py, trailer_score.py) and rendered offline; only the rendered mixes
+ship. The musical effects (interface, feedback, keypads, the alarm, the story intro's hits) are
+played on the same recorded instruments (`tools/audio/sfx_rec.py`); foley (footsteps, doors,
+impacts, voices, machines) is synthesised from code. Audio is presentation only: it reads the sim and never writes to it
 (`tests/audio_test.gd` plays heists with and without it and compares every tick's world_hash).
 
 ## Audit (before this pass)
@@ -34,7 +36,7 @@ bleeps), one 4-bar loop for all music, and a 12-voice pool that dropped new soun
 
 | Folder | What | Format |
 |---|---|---|
-| `music/` | title, lounge, briefing; `<theme>_calm / _tension / _chase / _stalk / _groove / _lift` for museum, bank, casino, docks; `sting_*` (win, fail, spotted, rewind, go, rank_up, purchase, near_miss, vault, triumph) | 44.1 kHz stereo Ogg q6, -16 LUFS (cues) / -14 LUFS (stingers), -1 dBTP |
+| `music/` | title, lounge, briefing, intro (the story film); `<theme>_calm / _tension / _chase / _stalk / _groove / _lift` for museum, bank, casino, docks; `sting_*` (win, fail, spotted, rewind, go, rank_up, purchase, near_miss, vault, triumph) | 44.1 kHz stereo Ogg q6, -16 LUFS (cues) / -14 LUFS (stingers), -1 dBTP |
 | `sfx/` | 113 events, 278 files: 1-6 variations each, mono, `name_N.ogg`; `loop_siren_far / near`, `loop_laser`, `loop_servo` | 44.1 kHz mono Ogg q5, one-shots at -20 LUFS (short-term max), mix level set in `Sfx.EVENTS` |
 | `amb/` | museum, bank, casino, docks, vent, hideout beds (32 s, seamless) | stereo Ogg q5, -24 LUFS |
 
@@ -73,6 +75,27 @@ Soft and warm for the menus; the tension and chase layers are urgent but stay mu
   woodblock clock and a staccato bassoon; marimba eighths under a clarinet; held strings, harp
   climbs and a glock line over a timpani roll; walking pizzicato with bassoon and clarinet in
   octaves.
+* **Story intro** (`scripts/cinematic.gd`; 76 bpm, A minor, 8 bars, 25.3 s, seamless loop): the
+  old synth loop's shape and level (Am9 - Fmaj7 - Cmaj7 - Em7, two bars each, -19.4 LUFS) so the
+  film's per-shot mix holds, now on upright piano, held violas and celli, harp, vibes and
+  pizzicato bass: low piano in 3+3+2 / harp rolling eighths / piano on 1 and 2& over a walking
+  bass with a vibes echo of the tune / piano triplets under a string swell. The film's musical
+  hits are recorded too (`sfx/intro_*.ogg`, at the synth versions' loudness): the freeze-frame
+  stinger (a low piano chord, timpani, pizzicato), the echo shimmer (rolled vibes and glock),
+  the device clamp (vibes rising), the tape rewind (a reversed piano swell into a cymbal) and
+  the title boom (timpani, bass drum, low strings and a vibes A chord). `Sfx` loads them over
+  the runtime-built foley (rain, drone, sirens, glass, whoosh, paper, TV).
+* **Trailer** (`tools/audio/trailer_score.py`, 112.5 bpm, B minor (written in D minor, played a minor third lower), 164 beats = 87.47 s): an
+  original caper written against the cue sheet (`tools/trailer/sheet.gd`), one rhythm per
+  section: held strings and a lone piano for the cold open; a timpani, bass drum and horn title
+  hit; a tiptoe verse on pizzicato bass and marimba; a reversed piano swell for the rewind; a
+  bass drum and snare groove with a clarinet and xylophone hook; spiccato violins, bongos and a
+  flute answer through the montage; tremolo celli for the cuffed breakdown; snare and timpani
+  rolls and horn stabs for the alarm; sixteenth shaker, spiccato strings and the hook up an
+  octave for the escape; a bossa for the hideout; the hook on piano over warm strings for the
+  end card. `tools/trailer/music.gd` lays the game's own sounds on top (decoded from the .ogg
+  files by ffmpeg) and writes `packaging/trailer/work/score.wav`; to swap the audio of an
+  existing film: `ffmpeg -i film.mp4 -i score.wav -map 0:v -map 1:a -c:v copy -c:a aac out.mp4`.
 * **Heists** (`tools/audio/heists.py`): each theme is one 24-bar song in three 8-bar sections
   (A, B, C) with its own band and key, rendered as six stems of identical length played in sync
   (`AudioStreamSynchronized`). Every stem changes its pattern at each section, and the tunes are
@@ -109,16 +132,36 @@ and `_play / _play_ui("...")` and fails if any name has no stream.
 | Crew voices (cute gibberish, per-seat pitch) | crew_yay (grab), crew_hey (ping), crew_eep (cuffed), crew_hmm (wrong code), crew_huff (vent climb), crew_cheer (win), crew_oops (fail) |
 | Guards | huh ("Hm?"), guard_hey ("Hey!"), chat, radio (squelch + garbled call), static, snore, sniff, hoot, step_guard |
 | Doors and locks | door, unlock, rattle, keyturn, lever, button, climb (vent), click (hidden latch), hum (hidden passage), pick_hit, pick_miss |
-| Keypads | key_0 .. key_9 (DTMF-style pairs), beep, code_ok, code_bad |
+| Keypads | key_0 .. key_9 (marimba double-stops on a D major pentatonic), beep, code_ok, code_bad |
 | Devices (devices.gd) | clunk, creak, mirror, palm, swipe, tape, tape_end, fuse, power_off, power_on, relay, relay_ok, relay_fail, radio_on (a lo-fi jingle), radio_off, ring, ring_back, chute, scale_creak, scale_tip |
 | Gadgets (gadgets.gd) | emp, dart, snore, grapple, bang, skates, box, anchor, veil, magnet, jam, goo, chirp, drone_beep, throw |
 | Loot | grab, coin, throw, catch, drop, give, fall, carry |
-| Alarm and police | alarm (bell), siren (dispatch call + far whoop), loop_siren_far -> loop_siren_near as the countdown runs out, spotted / fail stingers |
+| Alarm and police | alarm (xylophone and glockenspiel ringing over a snare roll), siren (dispatch call + far whoop), loop_siren_far -> loop_siren_near as the countdown runs out, spotted / fail stingers |
 | Echoes | echo_spawn (loop start with echoes), paradox (an echo cuffed), rewind sting, ping |
 | Security | loop_laser (nearest active laser, positional), loop_servo (nearest camera, louder mid-sweep) |
 | Ambience | amb_museum (hall air, far steps, clock), amb_bank (HVAC, tubes), amb_casino (murmur, slot jingles, chips), amb_docks (water, gulls, far horn, rope creaks), amb_vent, amb_hideout (rain on the skylight) |
 
 Repeated sounds have 3-6 variations plus per-event pitch and volume randomisation.
+
+### Musical effects on recorded instruments (`tools/audio/sfx_rec.py`)
+
+The sounds that are little pieces of music play on the score's samples, so they sit with it
+instead of beeping over it. Each keeps its old role, length, variation count and loudness
+(-20 LUFS short-term; the dB in `Sfx.EVENTS` is unchanged); `build.py` renders them in place of
+the synth versions (`ECHOLOOP_SYNTH_SFX=1` brings those back for comparison).
+
+| Sound | Was | Now |
+|---|---|---|
+| ui_move / select / back / tab / tick / open, ui_hover, wheel_open / tick | sine "marimba" plinks, glassy sine chimes | recorded marimba, a glock fifth on select, a woodblock tick on tab |
+| ui_error, ui_buzz, ui_locked, ui_toggle | triangle and square buzzes, noise clicks | low marimba bonks, low woodblock taps, high / low woodblock |
+| ui_confirm, ui_toast, ui_on / off, hold_done / cancel, gadget_ready, ui_count / count_end | sine chimes | vibes arpeggios, glock answers, marimba pairs, a glock ding and tambourine |
+| clock_tick / tock (last ten seconds) | sine marimba + noise | woodblock high / low |
+| key_0 .. 9 | DTMF sine pairs | marimba double-stops |
+| beep, code_ok, code_bad | sine beep, chimes, a square-wave buzz | glock, marimba run, a comic bassoon "uh-uh" |
+| alarm | a resonant-filter bell ringer | xylophone and glock ringing in alternation over a snare roll, 2.4 s |
+| ping, grab, unlock, ring, palm, chute, scale_tip | sine chimes | glockenspiel |
+| echo_spawn, paradox | sine arpeggio, wobbling sines | harp and glock with an echo, a wavering vibes chord |
+| relay_ok / fail, drone_beep, jam, radio_on | sine marimba, square blips, a triangle fall | marimba, xylophone, vibes and pizzicato bass (radio still lo-fi) |
 
 ## Mix and engine (`scripts/sfx.gd`, `scripts/audio_buses.gd`)
 
