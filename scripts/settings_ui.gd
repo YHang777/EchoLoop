@@ -21,7 +21,7 @@ const CHIP_GAP := 8.0
 
 var settings                   # GameSettings
 var tab := 0
-var sel := [0, 0, 0, 0]
+var sel := [0, 0, 0, 0, 0]
 var col := 0                   # binding slot under the cursor: 0 key, 1 alternate, 2 gamepad
 var scroll := 0.0
 var _scroll_to := 0.0
@@ -362,6 +362,9 @@ func _activate(c: Dictionary) -> void:
 			_listen_at = Gfx.now()
 			_sound("button", -10.0, 1.4)
 		"button":
+			if c["id"] == "touch_edit":
+				_edit_touch_layout()
+				return
 			settings.reset_binds()
 			toast("Bindings reset to defaults.")
 			_sound("unlock", -10.0, 1.2)
@@ -424,6 +427,22 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 				if c["type"] in ["toggle", "button"]:
 					_activate(c)
 				return
+
+
+## Settings > Touch > Edit layout: the menu steps aside for the layout editor (scripts/
+## touch_controls.gd) and comes back when it closes.
+func _edit_touch_layout() -> void:
+	var g = settings.game
+	var tc = g.get("touch_ui") if g != null and is_instance_valid(g) else null
+	if tc == null:
+		toast("The layout editor needs the touch controls.", true)
+		return
+	visible = false
+	tc.begin_edit(func() -> void:
+		visible = true
+		_t0 = Gfx.now()
+		toast("Layout saved." if tc.edit_saved else "Layout unchanged."))
+	_sound("button", -10.0, 1.4)
 
 
 func _tap_row(p: Vector2) -> void:
@@ -714,7 +733,8 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 			Ui.rrect(ci, box, Color(1, 1, 1, 0.07 if on else 0.03), 6, Color(Gfx.GOLD, 0.7) if on else Color(1, 1, 1, 0.12), 1)
 			if on:
 				Ui.glow(ci, box, 6, Color(Gfx.GOLD, 0.2), 8.0)
-			Gfx.text_c(ci, Gfx.caps(), box.get_center(), "RESET ALL BINDINGS", 11, Gfx.TEXT if on else Gfx.TEXT_DIM)
+			Gfx.text_c(ci, Gfx.caps(), box.get_center(), "EDIT LAYOUT" if id == "touch_edit" else "RESET ALL BINDINGS", Ui.tmin(),
+				Gfx.TEXT if on else Gfx.TEXT_DIM)
 	if dis:
 		_lock(ci, Vector2(CTRL_X - 16, y + 19), 6, Color(Gfx.TEXT_DIM, 0.6))
 
@@ -919,7 +939,7 @@ func _draw_side(_a: float) -> void:
 			y = _side_palette(x, y, w)
 		"fov":
 			y = _side_fov(x, y, w)
-	if c["type"] in ["bind", "button"]:
+	if c["type"] == "bind" or c["id"] == "reset_binds":
 		y = _side_binds(x, y, w, c)
 	if c["tab"] == 1 and c["id"].begins_with("vol_"):
 		y = _side_buses(x, y, w)

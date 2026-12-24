@@ -694,7 +694,10 @@ func _draw_top_bar(t: float) -> void:
 	var rw := pad + hw + pad * 2 + tw + pad + ((pw + pad * 2) if police > 0 else 0.0)
 	if st == "REWIND":
 		rw = pad * 2 + maxf(Ui.eyebrow_w("REWINDING", 11), 120.0)
-	var rp := Rect2(W - EDGE - rw - (100.0 if Ui.compact and st == "PLAYING" else 0.0), top, rw, ph)     # (a phone: clear of Menu and View)
+	var rp := Rect2(W - EDGE - rw, top, rw, ph)
+	var tz := touch_zones()
+	if not tz.is_empty() and st == "PLAYING":      # a phone: inside the touch layout's top band (the rare buttons' corner is theirs)
+		rp.position.x = (tz["top"] as Rect2).end.x - rw
 	var x := rp.position.x + pad
 	if st == "REWIND":
 		_bar_plate(rp, Gfx.GHOST_TINT)
@@ -766,6 +769,15 @@ func _draw_top_bar(t: float) -> void:
 	var n_echo: int = game.ghosts.size()
 	var echo_w := maxf(Ui.eyebrow_w("ECHOES", 11), 18.0 + 8.0 + Gfx.text_w(Gfx.display(), "×%d" % n_echo, 22))
 	var cw := pad + lw + pad * 2 + crew_w + pad + ((pad * 2 + echo_w) if n_echo > 0 else 0.0)
+	var left_x := 0.0
+	if not tz.is_empty():
+		left_x = (tz["top"] as Rect2).position.x - 24.0
+		if cw > rp.position.x - 16.0 - left_x - 24.0:     # a narrow phone: a shorter loop bar, then no echo count
+			lw = 56.0
+			cw = pad + lw + pad * 2 + crew_w + pad + ((pad * 2 + echo_w) if n_echo > 0 else 0.0)
+		if cw > rp.position.x - 16.0 - left_x - 24.0:
+			n_echo = 0
+			cw = pad + lw + pad * 2 + crew_w + pad
 	# the job title on the left: fitted to the room left of the centre plate (never under it)
 	var label: String = game.job_label(game.level_index).to_upper()
 	var title := _level_title()
@@ -778,13 +790,13 @@ func _draw_top_bar(t: float) -> void:
 	if Ui.compact:      # a phone: no job title (the briefing card names it); the plates need the room
 		if st == "BRIEFING":
 			return        # (the card shows the loop and the crew; only the clock plate stays)
-		title_end = 0.0
+		title_end = left_x
 	elif st == "BRIEFING":
 		title_end = 420.0         # (the briefing card says it all, under where the title sits)
 	else:
 		Ui.eyebrow_over(ci, Vector2(22, 26), label, Color(Gfx.GOLD, 0.95), 11)
 		Ui.display(ci, Vector2(21, 50), title, tfs, Color(Gfx.TEXT, 0.95), true)
-	var cx0 := clampf((W - cw) / 2.0, title_end + 24.0, rp.position.x - 16.0 - cw)
+	var cx0 := clampf((W - cw) / 2.0, title_end + 24.0, maxf(rp.position.x - 16.0 - cw, title_end + 24.0))
 	var cp := Rect2(cx0, top, cw, ph)
 	_bar_plate(cp, Color(0, 0, 0, 0))
 	x = cp.position.x + pad
@@ -964,7 +976,8 @@ func _draw_vote(t: float) -> void:
 	if Ui.compact:      # a phone: right of the centre, above the prompt (the corner is the touch buttons')
 		if game.pause_open or not game.confirm.is_empty():
 			return        # (under a menu card it would peek out below it)
-		pr = Rect2(W - 230.0 - pw, H - 104.0, pw, 34.0)
+		var vz: Rect2 = touch_zones().get("vote", Rect2(W / 2.0 - 130, 140, 260, 34))
+		pr = Rect2(vz.get_center().x - pw / 2.0, vz.position.y, pw, 34.0)
 	var bar := _controls_bar(Rect2(0, 0, W, H))
 	if bar.size.x > 0.0 and pr.position.x < bar.end.x + 6.0:
 		pr.position.y = bar.position.y - 42.0
@@ -1066,6 +1079,8 @@ func _draw_timeline(t: float) -> void:
 
 func _draw_feed(t: float) -> void:
 	var y := 106.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
+	if Ui.compact:
+		y = maxf(y, 146.0)      # a phone: under the kit tiles and the corner buttons
 	var f := Gfx.font()
 	var live: Array = []          # the 3 newest (newest on top), gone after 4 s (5 s for alarms)
 	for e in game.feed:
@@ -1219,6 +1234,14 @@ const COMPASS_HALF := 150.0
 
 ## One band under the top bar shared by the compass and the objective (and kept clear of the
 ## online "Waiting for…" pill, which sits under the right plate).
+## A phone's touch layout: where the HUD's text goes so no button covers it
+## (TouchLayout.hud_zones), else {}.
+func touch_zones() -> Dictionary:
+	if not (Ui.compact and Touch.on):
+		return {}
+	return TouchLayout.hud_zones(Vector2(W, H), TouchLayout.opts_from(GameSettings.inst()), Touch.insets())
+
+
 func _top_stack_y() -> float:
 	return 106.0 if ModesHud._active(game) else 78.0
 
@@ -1763,6 +1786,11 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	var head_w := Gfx.text_w(Gfx.heading(), label, 15) + (Gfx.text_w(Gfx.display(), vs, 15) + 16.0 if vs != "" else 0.0)
 	var w := maxf(maxf(head_w, sub_w), Ui.eyebrow_w("CARRYING")) + 48.0
 	var chip := Rect2(r.position.x + EDGE, minf(r.end.y - 8.0, H - 46.0) - 58.0, w, 58)     # S4 clear of the timeline
+	var cz: Rect2 = touch_zones().get("carry", Rect2())
+	if cz.size.x > 0.0:      # a phone: the touch layout's corner for it (the right one when left-handed)
+		w = minf(w, cz.size.x)
+		chip = Rect2(cz.end.x - w if cz.get_center().x > W / 2.0 else cz.position.x, cz.position.y + 4.0, w, 58)
+		avoid = Rect2()
 	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
 		chip.position.y = avoid.position.y - 6.0 - chip.size.y
 	Ui.shadow(ci, chip, 8, 12.0, 0.4, Vector2(0, 4))

@@ -233,6 +233,15 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		canvas.width = Math.max(1, Math.round(w * dpr));
 		canvas.height = Math.max(1, Math.round(h * dpr));
 	}
+	// the screen's safe area (notch, rounded corners) in CSS px, for the touch layout (scripts/touch.gd)
+	const safe = document.createElement('div');
+	safe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+		'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+	document.body.appendChild(safe);
+	window.echoSafe = () => {
+		const c = getComputedStyle(safe);
+		return [c.paddingLeft, c.paddingTop, c.paddingRight, c.paddingBottom].map((v) => parseFloat(v) || 0).join(',');
+	};
 	window.addEventListener('resize', fit);
 	document.addEventListener('fullscreenchange', fit);
 	fit();

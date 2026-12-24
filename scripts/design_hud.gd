@@ -219,9 +219,9 @@ func _draw_tips() -> void:
 	var y := 152.0     # (under the top bar and the objective plate)
 	var maxw := minf(680.0, size.x - 240.0)
 	var cx := size.x * 0.5
-	if Ui.compact:      # a phone: narrower, three lines, left of the touch buttons
+	if Ui.compact:      # a phone: narrower, three lines, under the crew vote, clear of the corner buttons
 		maxw = clampf(size.x - 560.0, 240.0, 420.0)
-		cx = size.x * 0.5 - 60.0
+		y = 196.0
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]

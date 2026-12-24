@@ -315,6 +315,7 @@ func _ready() -> void:
 	if Touch.on and not test_mode:
 		var tc := TouchControls.new()     # a phone or tablet: the on-screen stick and buttons
 		tc.game = self
+		touch_ui = tc
 		var tl := CanvasLayer.new()
 		tl.layer = 4
 		add_child(tl)
@@ -1249,6 +1250,7 @@ func _fit_compact() -> void:
 
 ## The on-screen move stick on a phone (scripts/touch_controls.gd), -1..1 per axis, y down.
 var touch_move := Vector2.ZERO
+var touch_ui = null     # TouchControls (a phone or tablet), for Settings > Touch > Edit layout
 
 
 func _read_input(v: PlayerView) -> int:

@@ -40,6 +40,7 @@ func _run() -> void:
 	game.state = game.State.PLAYING
 	await _frames(2)
 	_keypad_map_tests()
+	_layout_tests()
 	var was_on := Touch.on
 	Touch.on = true
 	var tc := SpyControls.new()
@@ -50,10 +51,128 @@ func _run() -> void:
 	_lockpick_tests(tc)
 	_keypad_tap_tests(tc)
 	_button_tests(tc)
+	_edit_tests(tc)
 	tc.queue_free()
 	Touch.on = was_on
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(0 if failures == 0 else 1)
+
+
+## The phone sizes the layout is planned for (window px -> the compact canvas, 2x screens).
+const SIZES := [Vector2i(1688, 780), Vector2i(2400, 1080), Vector2i(1334, 750), Vector2i(2048, 1536)]
+
+
+func _layout_tests() -> void:
+	var all_ok := true
+	var sizes_ok := true
+	var notch_ok := true
+	var info := ""
+	for px in SIZES:
+		var sz := Vector2(px) / 2.0      # (the page renders at 2x: one UI px per CSS px)
+		for p in TouchLayout.PRESETS.size():
+			for stick in 2:
+				var o := {"preset": p, "size": 100.0, "stick": stick, "stick_size": 100.0, "custom": {}}
+				var lay := TouchLayout.resolve(sz, o)
+				var bad := TouchLayout.problems(lay, sz, o)
+				# the fixed stick ring: on screen, off the buttons and the HUD's text
+				var st: Array = TouchLayout.stick(sz, o)
+				for id in lay:
+					if (st[0] as Vector2).distance_to(lay[id]["c"]) < st[1] + lay[id]["r"] + 8.0:
+						bad.append("stick on " + id)
+				for zn in TouchLayout.hud_zones(sz, o):
+					if stick == 1 and TouchLayout._circle_hits(st[0], st[1], TouchLayout.hud_zones(sz, o)[zn]):
+						bad.append("stick on the HUD " + zn)
+				if not bad.is_empty():
+					all_ok = false
+					info += " %s %s: %s" % [px, TouchLayout.PRESETS[p], bad]
+				if lay["p1_use"]["r"] * 2.0 < 64.0 - 0.01 or lay["p1_ping"]["r"] * 2.0 < 48.0 - 0.01:
+					sizes_ok = false
+					info += " %s %s: Use %.0f px, Ping %.0f px" % [px, TouchLayout.PRESETS[p], lay["p1_use"]["r"] * 2.0, lay["p1_ping"]["r"] * 2.0]
+			# an iPhone held sideways: the notch side and the home bar
+			var o2 := {"preset": p, "size": 100.0, "custom": {}}
+			var ins := [47.0, 0.0, 47.0, 21.0]
+			var lay2 := TouchLayout.resolve(sz, o2, ins)
+			if not TouchLayout.problems(lay2, sz, o2, ins).is_empty():
+				notch_ok = false
+				info += " notch %s %s: %s" % [px, TouchLayout.PRESETS[p], TouchLayout.problems(lay2, sz, o2, ins)]
+	_ok("touch layout: no button on another, off screen, or on the HUD's text (3 presets, floating and fixed stick, 4 screens)", all_ok, info)
+	_ok("touch layout: Use at least 64 px, the arc buttons at least 48 px (every preset, every screen)", sizes_ok, info)
+	_ok("touch layout: clear of the notch and the home bar (safe-area insets)", notch_ok, info)
+	# left-handed: the same buttons mirrored, the stick on the right
+	var sz := Vector2(844, 390)
+	var a := TouchLayout.resolve(sz, {"preset": 0, "custom": {}})
+	var b := TouchLayout.resolve(sz, {"preset": 1, "custom": {}})
+	var mirrored := a.keys() == b.keys()
+	for id in a:
+		mirrored = mirrored and absf(b[id]["c"].x - (sz.x - a[id]["c"].x)) < 0.01 and absf(b[id]["c"].y - a[id]["c"].y) < 0.01 \
+			and absf(b[id]["r"] - a[id]["r"]) < 0.01
+	var sa: Array = TouchLayout.stick(sz, {"preset": 0})
+	var sb: Array = TouchLayout.stick(sz, {"preset": 1})
+	mirrored = mirrored and absf(sb[0].x - (sz.x - sa[0].x)) < 0.01
+	_ok("left-handed: every button and the stick mirrored left to right", mirrored)
+	_ok("left-handed: the stick zone is the right 40%", TouchLayout.stick_zone(sz, {"preset": 1}).has_point(Vector2(sz.x - 20, 200))
+		and not TouchLayout.stick_zone(sz, {"preset": 1}).has_point(Vector2(20, 200)))
+	var c := TouchLayout.resolve(sz, {"preset": 2, "custom": {}})
+	_ok("compact: smaller buttons than Default", c["p1_use"]["r"] < a["p1_use"]["r"] and c["p1_ping"]["r"] < a["p1_ping"]["r"])
+	var big := TouchLayout.resolve(Vector2(667, 375), {"preset": 0, "size": 140.0, "custom": {}})
+	_ok("button size 140% on the smallest phone: shrunk to fit, still no overlaps",
+		TouchLayout.problems(big, Vector2(667, 375), {"preset": 0}).is_empty())
+
+
+func _edit_tests(tc: SpyControls) -> void:
+	var gs := GameSettings.inst()
+	gs.set_value("touch_preset", 0, false)
+	gs.set_value("touch_layout", "", false)
+	tc.begin_edit()
+	_ok("edit layout: opens with every button, Throw included", tc.editing and tc._edit_lay.size() == TouchLayout.BUTTONS.size())
+	var sr := tc._sr()
+	# dragged off the screen: kept on it
+	var p := tc.edit_drop("p1_ping", Vector2(-500, -500))
+	var r: float = tc._edit_lay["p1_ping"]["r0"] * tc._edit_lay["p1_ping"]["k"]
+	_ok("edit layout: a button dragged off screen stays on it", sr.encloses(Rect2(p - Vector2.ONE * r, Vector2.ONE * r * 2.0)), str(p))
+	_ok("edit layout: ...and off the HUD's text and the other buttons", tc.edit_fits("p1_ping", p, r))
+	# dropped right on Use: moved to the nearest free spot
+	var use_c: Vector2 = tc._edit_lay["p1_use"]["c"]
+	var q := tc.edit_drop("p1_sprint", use_c)
+	var rs: float = tc._edit_lay["p1_sprint"]["r0"]
+	_ok("edit layout: a button dropped on another moves to a free spot", q.distance_to(use_c) >= rs + tc._edit_lay["p1_use"]["r0"] + TouchLayout.GAP - 0.01, str(q))
+	_ok("edit layout: snapped to the grid", is_equal_approx(fmod(q.x, TouchLayout.GRID), 0.0) and is_equal_approx(fmod(q.y, TouchLayout.GRID), 0.0))
+	tc.edit_resize("p1_use", 1.4)
+	var ku: float = tc._edit_lay["p1_use"]["k"]
+	_ok("edit layout: resizing never makes a button overlap", tc.edit_fits("p1_use", use_c, tc._edit_lay["p1_use"]["r0"] * ku), "k %.2f" % ku)
+	# Done: saved, read back the same
+	var want := {}
+	for id in tc._edit_lay:
+		want[id] = [tc._edit_lay[id]["c"], tc._edit_lay[id]["r0"] * tc._edit_lay[id]["k"]]
+	tc.edit_commit()
+	_ok("edit layout: Done closes it and saves the layout", not tc.editing and tc.edit_saved and String(gs.values["touch_layout"]) != "")
+	var cfg := ConfigFile.new()
+	for id in gs.values:
+		cfg.set_value("settings", id, gs.values[id])
+	var text := cfg.encode_to_text()
+	var back := ConfigFile.new()
+	back.parse(text)
+	var o := TouchLayout.opts_from(gs)
+	o["custom"] = TouchLayout.parse_custom(String(back.get_value("settings", "touch_layout", "")))
+	var lay := TouchLayout.resolve(Vector2(tc._W(), tc._H()), o, Touch.insets(), TouchLayout.BUTTONS.keys())
+	var same := true
+	var diff := ""
+	for id in want:
+		if (lay[id]["c"] as Vector2).distance_to(want[id][0]) > 0.6 or absf(lay[id]["r"] - want[id][1]) > 0.6:
+			same = false
+			diff += " %s %s vs %s" % [id, lay[id]["c"], want[id][0]]
+	_ok("edit layout: the settings file round trip puts every button back", same, diff)
+	_ok("edit layout: the edited layout has no overlaps", TouchLayout.problems(lay, Vector2(tc._W(), tc._H()), o, Touch.insets()).is_empty(),
+		str(TouchLayout.problems(lay, Vector2(tc._W(), tc._H()), o, Touch.insets())))
+	# Reset to default, then Cancel: the saved layout stays as it was
+	tc.begin_edit()
+	tc.edit_reset()
+	tc.end_edit()
+	_ok("edit layout: Cancel keeps the saved layout", String(gs.values["touch_layout"]) != "" and not tc.edit_saved)
+	tc.begin_edit()
+	tc.edit_reset()
+	tc.edit_commit()
+	_ok("edit layout: Reset to default, then Done, clears it", String(gs.values["touch_layout"]) == "")
 
 
 ## The centre of keypad cell i (0..11: 1-9, CLR, 0, ESC), the same grid _draw_keypad uses.

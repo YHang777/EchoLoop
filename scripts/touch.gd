@@ -45,6 +45,35 @@ static func note(e: InputEvent) -> void:
 static var _touch_at := -100000
 
 
+static var _insets: Array = []
+static var _insets_at := -100000
+
+
+## The screen's safe-area insets [left, top, right, bottom] in UI px (the notch, rounded
+## corners): the page's env(safe-area-inset-*) (packaging/web/shell.html), or "--safe=l,t,r,b"
+## for desktop tests. Read again at most twice a second (a phone turning round changes them).
+static func insets() -> Array:
+	var now := Time.get_ticks_msec()
+	if not _insets.is_empty() and now - _insets_at < 500:
+		return _insets
+	_insets_at = now
+	var v := [0.0, 0.0, 0.0, 0.0]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--safe="):
+			var parts := a.trim_prefix("--safe=").split(",")
+			if parts.size() == 4:
+				v = [parts[0].to_float(), parts[1].to_float(), parts[2].to_float(), parts[3].to_float()]
+	if OS.has_feature("web"):
+		var js = JavaScriptBridge.eval("window.echoSafe ? window.echoSafe() : ''", true)
+		var parts := String(js if js != null else "").split(",")
+		if parts.size() == 4:
+			v = [parts[0].to_float(), parts[1].to_float(), parts[2].to_float(), parts[3].to_float()]
+	for i in 4:
+		v[i] = clampf(float(v[i]), 0.0, 80.0)
+	_insets = v
+	return _insets
+
+
 ## The phone's UI scale (Ui.compact): the UI canvas is 1 logical px per CSS px of the
 ## screen's height, so a 12 px label is 12 CSS px; the width follows the screen's
 ## aspect. The canvas's pixels per CSS px come from the page (--web-dpr; 1 elsewhere).

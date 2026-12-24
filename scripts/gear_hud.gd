@@ -337,6 +337,13 @@ func _draw_gadgets() -> void:
 	var now := Gfx.now()
 	var x := 20.0
 	var y := H - 166.0     # S4 above the carried-item chip (58 tall, top at H - 104), never touching it
+	var kz: Rect2 = g.hud.touch_zones().get("kit", Rect2())
+	if kz.size.x > 0.0:     # a phone: the touch layout's kit row, under the top bar (tiles grow from its outer edge)
+		x = kz.position.x
+		y = kz.position.y
+	var from_right := kz.size.x > 0.0 and kz.get_center().x > W / 2.0
+	if from_right:
+		x = kz.end.x
 	var aim: Dictionary = g.gadget_aim
 	var dud: Dictionary = prog.gadgets_fx.last_dud if prog.gadgets_fx != null else {}
 	for k in Gear.SLOTS:
@@ -353,11 +360,14 @@ func _draw_gadgets() -> void:
 		var acc := GadgetModels.accent(id)
 		var full := gear.slot_n(s, k)
 		var hw := Gfx.text_w(Gfx.bold(), hint, 11) + 14.0 if hot else 0.0
+		if kz.size.x > 0.0 and hw > 0.0 and hw > kz.size.x - 2.0 * (58.0 + Ui.S3) - 4.0:
+			hw = 0.0      # (a phone: no room in the kit row for the words; the tile still glows)
 		var shake := 0.0
 		if not dud.is_empty() and dud["id"] == id and now - float(dud["at"]) < 0.35:
 			shake = sin((now - float(dud["at"])) * 60.0) * 4.0 * (1.0 - (now - float(dud["at"])) / 0.35)
-		var r := Rect2(x + shake, y, 58 + hw, 50)
-		tile_rects[k] = Rect2(x, y, 58 + hw, 50)     # (a phone taps the tile: scripts/touch_controls.gd)
+		var tx := x - (58.0 + hw) if from_right else x
+		var r := Rect2(tx + shake, y, 58 + hw, 50)
+		tile_rects[k] = Rect2(tx, y, 58 + hw, 50)     # (a phone taps the tile: scripts/touch_controls.gd)
 		Ui.rrect(self, r, Color(Ui.INK_1, 0.8), Ui.R_MD, Color(Gfx.GOLD, 0.9) if hot else Color(1, 1, 1, 0.08), 1)
 		if hot:
 			Ui.glow(self, r, Ui.R_MD, Color(Gfx.GOLD, 0.22 + 0.16 * sin(_t * 6.0)), 8)
@@ -396,10 +406,11 @@ func _draw_gadgets() -> void:
 			else:
 				draw_rect(pr, Color(1, 1, 1, 0.14))
 		# key badge, top-left of the tile
-		Ui.keycap(self, r.position + Vector2(-4, 6), GameSettings.inst().hint("p1_gadget%d" % (k + 1)), 10, 1.0 if ready else 0.5)
-		if hot:
-			draw_string(Gfx.bold(), r.position + Vector2(58, 29), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.GOLD)
-		x += r.size.x + Ui.S3
+		if not Touch.on:      # (a phone taps the tile itself: no key on it)
+			Ui.keycap(self, r.position + Vector2(-4, 6), GameSettings.inst().hint("p1_gadget%d" % (k + 1)), 10, 1.0 if ready else 0.5)
+		if hot and hw > 0.0:
+			draw_string(Gfx.bold(), r.position + Vector2(58, 29), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(11, Ui.tmin()), Gfx.GOLD)
+		x += -(r.size.x + Ui.S3) if from_right else r.size.x + Ui.S3
 
 
 ## 0..1 left of this player's running effect of a gadget (skates, box, EMP, jammer, veil,
