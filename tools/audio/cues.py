@@ -17,66 +17,49 @@ def _echo(song, x, wet=0.28):
 # ------------------------------------------------------------------ menus
 
 def title():
-    """Title and online lobby: a soft, chill piano-led lo-fi caper players can sit in for
-    minutes while the crew joins. 94 bpm, lightly swung. The piano carries it, played gently
-    and filtered warm (left-hand chords, a right-hand tune, arpeggios in the B section), over
-    a soft boom-bap kit and a warm upright. No vinyl hiss (it read as white noise), soft
-    chords only (no altered or b5 chords), no horns; a 32-bar loop, about 82 s."""
+    """Title and online lobby: soft, chill solo piano players can sit in for minutes while the
+    crew joins. 94 bpm, straight (no swing) and no drums: flowing left-hand arpeggios, a gentle
+    right-hand tune, a warm upright under it and a faint pad. Soft chords only (m9 / maj9 /
+    sus), no horns, plucks or vibes; a 32-bar loop, about 82 s, whose B section thins to the
+    arpeggios alone. (It replaced a boom-bap lo-fi version: the user did not want that rhythm.)"""
     a = [(50, "m9"), (55, "m9"), (46, "maj9"), (45, "m7")]               # Dm9  Gm9  Bbmaj9  Am7
     b = [(55, "m9"), (48, "sus"), (53, "maj9"), (46, "maj9"),            # Gm9  Csus Fmaj9 Bbmaj9
          (55, "m9"), (45, "sus"), (50, "m9"), (45, "sus")]               # Gm9  Asus Dm9   Asus
-    s = M.Song(94, 32, a * 4 + b + a * 2, key=62, swing=0.3)
+    s = M.Song(94, 32, a * 4 + b + a * 2, key=62, swing=0.0)
     M.rooms()
-    drums, bass, keys, lead = (M.Track(s) for _ in range(4))
-    quiet = set(range(16, 24))                                             # the B section: a softer lift
+    bass, keys, lead, pad = (M.Track(s) for _ in range(4))
+    quiet = set(range(16, 24))
+    # left hand: flowing eighth-note arpeggios, up and back (root, fifth, the colour tones)
+    shape = [0, 1, 2, 3, 4, 3, 2, 1]
     for bar in range(32):
-        q = 0.7 if bar in quiet else 1.0
-        drop = bar in (15, 31)                                             # a breath before the turn
-        if not drop:
-            drums.hit(I.kick, bar * 4, 0.55 * q, tight=True)
-            drums.hit(I.kick, bar * 4 + 2.5, 0.42 * q, tight=True)
-            if bar % 4 == 3:
-                drums.hit(I.kick, bar * 4 + 1.75, 0.3 * q, tight=True)
-        for bt in (1, 3):
-            if drop and bt == 3:
-                drums.hit(I.rim, bar * 4 + bt, 0.45, p=-0.1)
-            else:
-                drums.hit(I.snare, bar * 4 + bt, 0.34 * q, p=0.05, human=0.01)
-        for h in range(8):                                                 # swung hats
-            drums.hit(I.hat, bar * 4 + h * 0.5, (0.2 if h % 2 == 0 else 0.12) * q, p=0.3, human=0.007)
-        r, _ = s.chord(bar)
+        r, q = s.chord(bar)
         root = r
-        while root > 43:
+        while root > 50:
             root -= 12
-        bass.note(I.upright, root, bar * 4, 1.6, 0.75 * q)                 # warm root, then the fifth
-        bass.note(I.upright, root + 7, bar * 4 + 2.5, 1.2, 0.55 * q)
-    # piano left hand: lazy two-a-bar chords (the B section plays arpeggios instead)
-    M.comp(keys, s, [b_ for b_ in range(32) if b_ not in quiet], I.piano, ((0, 1.8), (2.5, 1.4)), 0.3,
-           low=50, high=65, p=-0.2)
-    for bar in quiet:
-        r, q_ = s.chord(bar)
-        v = M.voicing(r, q_, 53, 72)
-        for i, bt in enumerate((0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5)):
-            keys.note(I.piano, v[[0, 1, 2, 3, 2, 1, 2, 3][i] % len(v)], bar * 4 + bt, 0.9, 0.24, p=-0.1)
-    # piano right hand: the tune (four-bar phrase, then its answer ending home on D)
+        tones = sorted({root, root + 7} | set(M.voicing(r, q, 55, 69)))
+        for i, k in enumerate(shape):
+            m = tones[min(k, len(tones) - 1)]
+            accent = 1.0 if i in (0, 4) else 0.8
+            keys.note(I.piano, m, bar * 4 + i * 0.5, 1.2, 0.26 * accent * (0.85 if bar in quiet else 1.0),
+                      p=-0.25 + 0.06 * k, human=0.004)
+        low = r
+        while low > 43:
+            low -= 12
+        bass.note(I.upright, low, bar * 4, 3.6, 0.5)                       # one soft long note a bar
+    # right hand: the tune (four-bar phrase, then its answer ending home on D)
     phrase = [(69, 0, 1), (72, 1, 0.5), (69, 1.5, 0.5), (67, 2, 1), (65, 3, 1),
               (67, 4, 1.5), (70, 5.5, 0.5), (69, 6, 1), (65, 7, 1),
               (65, 8, 0.5), (67, 8.5, 0.5), (69, 9, 1.5), (74, 10.5, 1.5),
               (72, 12, 1), (69, 13, 1), (67, 14, 2)]
     answer = phrase[:13] + [(64, 12, 1), (65, 13, 0.5), (62, 13.5, 2.5)]
-    for start, ph, vel, octv in ((0, phrase, 0.4, 0), (4, answer, 0.4, 0), (8, phrase, 0.32, 12), (12, answer, 0.36, 0),
-                                 (24, phrase, 0.42, 0), (28, answer, 0.42, 0)):
+    for start, ph, vel, octv in ((0, phrase, 0.36, 12), (4, answer, 0.36, 12), (8, phrase, 0.32, 12), (12, answer, 0.34, 12),
+                                 (24, phrase, 0.38, 12), (28, answer, 0.38, 12)):
         for m, bt, d in ph:
-            lead.note(I.piano, m + octv, start * 4 + bt, d, vel, p=0.15)
-    tiptoe = [(0, 0.0), (7, 0.5), (12, 1.5), (10, 2.5), (7, 3.0)]          # the caper: plucks tiptoeing
-    for bar in (17, 19, 21):
-        r, _ = s.chord(bar)
-        for iv, bt in tiptoe:
-            lead.note(I.pizz, r + 12 + iv, bar * 4 + bt, 0.3, 0.26, p=-0.35)
-    M.motif(lead, s, 23, I.vibes, 0, 0.38, p=0.3)                          # the echo motif leads back in
-    mix = (lp(drums.loop(M.ROOM_CLUB, 0.12), 4500) * 0.8 + lp(bass.loop(M.ROOM_CLUB, 0.08), 1300)
-           + lp(keys.loop(M.ROOM_CLUB, 0.34), 2600) * 0.9
-           + _echo(s, lp(lead.loop(M.ROOM_HALL, 0.36), 3200), wet=0.16))
+            lead.note(I.piano, m + octv, start * 4 + bt, d * 1.3, vel, p=0.2)
+    M.pads(pad, s, range(32), 0.14, low=50, high=66, bright=900)          # a faint warm bed
+    mix = (lp(bass.loop(M.ROOM_CLUB, 0.1), 900) * 0.8 + lp(keys.loop(M.ROOM_HALL, 0.32), 2800)
+           + _echo(s, lp(lead.loop(M.ROOM_HALL, 0.4), 3400), wet=0.14) * 0.95
+           + lp(pad.loop(M.ROOM_HALL, 0.3), 1200) * 0.5)
     return M.master(mix, MUSIC_LUFS - 1.0), s
 
 
