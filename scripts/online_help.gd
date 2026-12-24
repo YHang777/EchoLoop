@@ -606,8 +606,7 @@ func _draw_room_card(r: Rect2, x: float, w: float) -> void:
 	Ui.eyebrow(_c, Vector2(x, r.position.y + 42), "INVITE YOUR CREW", Color(Gfx.GOLD, 0.85))
 	_c.draw_string(Gfx.bold(), Vector2(x, r.position.y + 82), "Room code", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 	var box := Rect2(x, r.position.y + 98, w, 64)
-	Ui.rrect(_c, box, Color(0, 0, 0, 0.42), Ui.R_MD, Color(Gfx.GOLD, 0.35), 1)
-	Ui.display_c(_c, box.get_center(), RoomCode.pretty(_room()), 34, Gfx.GOLD)
+	Ui.ticket(_c, box, RoomCode.pretty(_room()), 34, 1.0, 10.0, Ui.INK_1.lightened(0.055))     # the code as a ticket stub
 	Ui.key_hint(_c, Vector2(x, box.end.y + 32), _k("C", JOY_BUTTON_X), "Copy invite", 12)
 	_c.draw_multiline_string(Gfx.font(), Vector2(x, box.end.y + 76), "Friends pick Play online, then Join with code, and type it. No router setup needed.",
 		HORIZONTAL_ALIGNMENT_LEFT, w, 12, 4, Color(Gfx.TEXT_DIM.lightened(0.1), 1.0))

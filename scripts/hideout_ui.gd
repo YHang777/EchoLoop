@@ -492,7 +492,7 @@ func _heat_bars(p: Vector2, lv: int, scale: float) -> void:
 
 func _draw_tabs() -> void:
 	var locked: Array = [T_LAB] if prog.rank() < Progression.LAB_RANK else []
-	_tab_hits = Ui.tabs(self, 32.0, 108.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)))
+	_tab_hits = Ui.tabs(self, 32.0, 108.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true)
 
 
 func _draw_footer() -> void:

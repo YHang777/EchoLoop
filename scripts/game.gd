@@ -1570,7 +1570,7 @@ func _fail(seen: Dictionary) -> void:
 	spotted_by = seen["by"]
 	level.alarm = true
 	fx_spotted_at = Gfx.now()
-	fx_card_at = fx_spotted_at + 0.55
+	fx_card_at = fx_spotted_at + 0.55 + _crew_beat()
 	fail_info = Onboarding.fail_info(level.last_catch)
 	if spotted_actor == null:
 		_play("siren")
@@ -1650,11 +1650,38 @@ func _rewind_step() -> void:
 		_show_briefing()
 
 
+## Render-only: on WON / FAILED the camera frames the crew for a moment (their victory hop,
+## thumbs-up or busted slump, Heist3D._crew_moments) before the result card slides in. Any
+## key skips it. Tests, bots and headless runs get no beat. fx_card_at is display timing only.
+const CREW_BEAT := 1.3
+var _beat_until := -10.0
+
+
+func _crew_beat() -> float:
+	if test_mode or bot_driven or DisplayServer.get_name() == "headless":
+		return 0.0
+	_beat_until = Gfx.now() + CREW_BEAT
+	return CREW_BEAT
+
+
+## Is the crew-framing beat on screen?
+func crew_beat_on() -> bool:
+	return state in [State.WON, State.FAILED] and Gfx.now() < fx_card_at and Gfx.now() < _beat_until + 0.6
+
+
+func _skip_crew_beat() -> void:
+	var rem := fx_card_at - Gfx.now()
+	fx_card_at = Gfx.now()
+	_beat_until = -10.0
+	if prog != null and prog.payout_ui != null and prog.payout_ui.get("_t0") != null:
+		prog.payout_ui._t0 -= maxf(rem, 0.0)     # the receipt keeps its place after the card
+
+
 func _win() -> void:
 	state = State.WON
 	lockpick = null
 	keypad_open = false
-	fx_card_at = Gfx.now()
+	fx_card_at = Gfx.now() + _crew_beat()
 	_play("win")
 	var p := par()
 	last_stars = 3 if loop_no <= p else (2 if loop_no <= p + 1 else 1)
@@ -1891,6 +1918,11 @@ func _deal_modal(event: InputEvent) -> bool:
 func _input(event: InputEvent) -> void:
 	if _snap_on:
 		_snap_off()      # web: back to the live title before the event is handled
+	if crew_beat_on() and event.is_pressed() and not event.is_echo() and (event is InputEventKey
+			or event is InputEventJoypadButton or event is InputEventMouseButton):
+		_skip_crew_beat()      # any key: straight to the card (the key does nothing else)
+		get_viewport().set_input_as_handled()
+		return
 	_deal_modal(event)         # before any menu (the Hideout, Settings, the online screens) sees it
 
 
@@ -2537,12 +2569,19 @@ func _update_cameras(delta: float) -> void:
 	var now := Gfx.now()
 	var target := _overhead_xform()
 	var smooth := 3.0
+	var beat := crew_beat_on()
 	match state:
 		State.TITLE:
 			var c := heist.center3()
 			var a := TITLE_WEB_ANGLE if heist.web_lite else now * 0.06     # web lite: a still shot (_title_still)
 			target = Transform3D(Basis(), c + Vector3(cos(a) * 34.0, 22.0, sin(a) * 24.0)).looking_at(c, Vector3.UP)
 			smooth = 2.0
+		State.FAILED when beat:
+			target = _crew_frame(spotted_actor if spotted_actor and is_instance_valid(spotted_actor) else null)
+			smooth = 4.0
+		State.WON when beat:
+			target = _crew_frame(null)
+			smooth = 4.0
 		State.FAILED:
 			if spotted_actor and is_instance_valid(spotted_actor):
 				var p := Heist3D.p3(heist.render_pos(spotted_actor), 1.2)
@@ -2559,9 +2598,16 @@ func _update_cameras(delta: float) -> void:
 				var a := now * 0.5
 				target = Transform3D(Basis(), p + Vector3(cos(a) * 4.5, 2.6, sin(a) * 4.5)).looking_at(p, Vector3.UP)
 	var playing := state == State.PLAYING
+	var cut := beat and Ui.calm_motion and not _beat_cut     # Reduce motion: a cut, not a fly
+	if cut:
+		_beat_cut = true
+	elif not beat:
+		_beat_cut = false
 	for v in views:
 		if not v.active:
 			continue
+		if cut:
+			v.cam_xform = target
 		if playing and v.actor:
 			var fpx := _tp_xform(v, delta) if third_person else _fps_xform(v)
 			v.cam.fov = _aspect_fov(fov - 6.0 if third_person else fov, v)
@@ -2590,6 +2636,53 @@ func _update_cameras(delta: float) -> void:
 			elif v.tp_dist < 0.4:
 				mask &= ~L_SELF[v.player]    # camera right against you: hide (it dithers out from ~1.75 m, Heist3D.SELF_FADE)
 		v.cam.cull_mask = mask
+
+
+var _beat_cut := false
+
+
+## The crew-framing shot: in front of the local player (or `who`, the one caught), at face
+## height, pulled back to fit the live crew standing near them. Render-only.
+func _crew_frame(who: Actor) -> Transform3D:
+	var me: Actor = who if who != null else (local_view().actor if local_view() != null else null)
+	if me == null:
+		return _overhead_xform()
+	var c := heist.render_pos(me)
+	var n := 1
+	var spread := 0.0
+	for a in lives:
+		if a != me and a.position.distance_to(me.position) < 5.0 * Level.TILE:
+			c += heist.render_pos(a)
+			n += 1
+	c /= n
+	for a in lives:
+		if a.position.distance_to(me.position) < 5.0 * Level.TILE:
+			spread = maxf(spread, heist.render_pos(a).distance_to(c))
+	var f := Vector2(me.facing.x, me.facing.y)
+	if f.length() < 0.1:
+		f = Vector2(0, 1)
+	f = f.normalized()
+	var d := 2.7 + spread * Heist3D.S * 1.5
+	# in front of them if the room allows, else the nearest clear side (never inside a wall)
+	var best := f
+	var best_k := -1.0
+	for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, PI]:
+		var dir := f.rotated(turn)
+		var k := 1.0
+		for step in range(1, 9):
+			var q: Vector2 = c + dir * (d / Heist3D.S) * step / 8.0
+			if level.blocks_sight(Vector2i(floori(q.x / Level.TILE), floori(q.y / Level.TILE))):
+				k = (step - 1) / 8.0
+				break
+		if k > best_k + 0.01:
+			best_k = k
+			best = dir
+		if k >= 1.0:
+			break
+	d *= clampf(best_k, 0.45, 1.0)
+	var p := Heist3D.p3(c, 0.75)
+	var eye := p + Vector3(best.x, 0, best.y) * d + Vector3(0, 1.05 + d * 0.15, 0)
+	return Transform3D(Basis(), eye).looking_at(p, Vector3.UP)
 
 
 const FP_MITT_SCALE := 0.3    # the figure's mitten, shrunk to sit ~0.4 m from the eye

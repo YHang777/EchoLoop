@@ -132,6 +132,9 @@ func _draw() -> void:
 				col.a = 0.65 + 0.35 * sin(now * 10.0)      # winded: it blinks until you can sprint again
 			Ui.rrect(self, Rect2(r.position, Vector2(fw, r.size.y)), col, 4.0)
 	# tutorial beat (training heist 1) and the loop note: tip cards under the top bar
+	# (not over the pause menu or settings: the tips wait underneath)
+	if game.get("pause_open") == true or game.get("settings_open") == true:
+		return
 	var lines: Array = []
 	var beat := Onboarding.tutorial_beat(game)
 	if not beat.is_empty():

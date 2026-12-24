@@ -25,6 +25,8 @@ var _parts: Array = []   # sparkles: {p, v, age, life, r, col, rot, spin, kind}
 var _flyers: Array = []  # "+$400" chips flying from the mittens to the haul plate
 var _once := {}
 var _level_id := 0
+var crew_tally := {}     # this loop: seat letter -> [value carried out, "Money bag, Gold bar"] (the receipt's crew row)
+var _carry_by := {}      # item index -> the seat letter that last carried it (echoes count for their player)
 var haul_anchor := Vector2(-1, -1)     # where the top bar drew the haul (set while drawing)
 var _rng := RandomNumberGenerator.new()     # its own: never the global RNG
 
@@ -83,6 +85,8 @@ func observe(game, delta: float) -> void:
 		_last.clear()
 		_parts.clear()
 		_flyers.clear()
+		crew_tally = {}
+		_carry_by.clear()
 	# ---- screen changes (title -> briefing -> heist -> results)
 	var prev_st: String = _last.get("state", st)
 	if prev_st != st:
@@ -92,6 +96,7 @@ func observe(game, delta: float) -> void:
 	_last["state"] = st
 	if lv == null:
 		return
+	_tally(game, lv, st, prev_st)
 	# ---- loot: the carried value appears (pickup), the banked haul grows
 	var carried: int = hud._carried_value() if st == "PLAYING" else 0
 	var c0: int = _last.get("carried", carried)
@@ -150,6 +155,41 @@ func observe(game, delta: float) -> void:
 				burst(Vector2(Hud.W / 2.0, Hud.H * 0.74), 12, Gfx.GOOD.lightened(0.3), 170.0)
 		_last[ck] = cf
 	step(delta)
+
+
+## Who carried what out this loop (render-side bookkeeping: read-only on the level). Valuables
+## are credited when they bank at an exit; the money bag when the heist is won.
+func _tally(game, lv, st: String, prev_st: String) -> void:
+	if st == "PLAYING" and prev_st != "PLAYING" and prev_st != "":
+		if prev_st in ["BRIEFING", "REWIND", "TITLE", "LOBBY"]:
+			crew_tally = {}
+			_carry_by.clear()
+			for k in _last.keys():
+				if String(k).begins_with("bag"):
+					_last.erase(k)
+	if st != "PLAYING" and not (st == "WON" and prev_st == "PLAYING"):
+		return
+	for i in lv.items.size():
+		var it: Dictionary = lv.items[i]
+		var kind := String(it.get("kind", ""))
+		if kind not in ["loot", "gold", "gem"]:
+			continue
+		var c = it.get("carrier")
+		if c != null:
+			_carry_by[i] = String(c.player)
+		var gk := "gone%d" % i
+		var gone: bool = it.get("gone", false)
+		var won_bag: bool = kind == "loot" and st == "WON"
+		if ((gone and not _last.get(gk, gone)) or won_bag) and _carry_by.has(i) and not _last.get("bag%d" % i, false):
+			var who: String = _carry_by[i]
+			var e: Array = crew_tally.get(who, [0, ""])
+			var nm := Level.item_name(kind)
+			e[0] = int(e[0]) + int(Level.ITEMS.get(kind, {}).get("value", 0))
+			e[1] = (String(e[1]) + ", " if String(e[1]) != "" else "") + nm.left(1).to_upper() + nm.substr(1)
+			crew_tally[who] = e
+			if won_bag:
+				_last["bag%d" % i] = true
+		_last[gk] = gone
 
 
 # ---------------------------------------------------------------- sparkles
