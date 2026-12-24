@@ -1396,6 +1396,37 @@ func _phase2_tests() -> void:
 	_ok("emotes: the sim ignores them (same world hash with and without), the recording keeps them",
 		eh[0][0] == eh[1][0] and eh[0][1] == eh[1][1] and eh[0][2] == -1 and eh[1][2] == 7, str(eh))
 
+	# ---- the end-of-heist scenes: 3-5 s, local display timing only, skipped by any key or tap
+	var beats: Array = []
+	game.beat_forced = true
+	for fail in [false, true]:
+		_room(GUARD_ROOM, 1)
+		if fail:
+			game._fail({"actor": game.lives[0], "by": "Guard"})
+		else:
+			game._win()
+		var length: float = game.fx_card_at - (game.fx_spotted_at if fail else Gfx.now())
+		var on: bool = game.crew_beat_on() and game.beat_time() >= 0.0
+		var ev: InputEvent
+		if fail:
+			var te := InputEventScreenTouch.new()
+			te.pressed = true
+			ev = te
+		else:
+			var ke := InputEventKey.new()
+			ke.pressed = true
+			ke.keycode = KEY_SPACE
+			ev = ke
+		game._input(ev)
+		beats.append([snappedf(length, 0.01), on, game.crew_beat_on(), game.fx_card_at <= Gfx.now() + 0.001,
+			game.beat_time()])
+	game.beat_forced = false
+	var beat_ok := true
+	for bb in beats:
+		beat_ok = beat_ok and bb[0] >= 3.0 and bb[0] <= 5.0 and bb[1] and not bb[2] and bb[3] and bb[4] < 0.0
+	_ok("end scenes: win and caught last 3-5 s, play only as display timing, and a key or a tap skips straight to the card",
+		beat_ok and game.beat_length(false) >= 3.0 and game.beat_length(true) <= 5.0, str(beats))
+
 	# ---- determinism: the same recordings give the same hashes (H4 with talk, crate, wheel)
 	var runs: Array = []
 	for r in 2:

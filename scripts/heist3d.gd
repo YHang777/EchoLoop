@@ -2700,6 +2700,10 @@ func _door_life(d: Dictionary, was: float, delta: float) -> void:
 		if was < 0.15 and now >= 0.15 and not d.get("burst", false):
 			d["burst"] = true
 			var root := slab.get_parent() as Node3D
+			for i in 10:             # dust kicked off the sill as the slab grinds free
+				var a2 := float(i) / 9.0 * 2.0 - 1.0
+				puff(root.position + root.basis * Vector3(a2 * 0.9, 0.08, 0.35 * (1.0 if i % 2 == 0 else -1.0)),
+					root.basis * Vector3(a2 * 0.5, 0.35, 0.6 * (1.0 if i % 2 == 0 else -1.0)), Color(0.55, 0.5, 0.45) * 0.7, 0.13, 1.3)
 			for i in 14:
 				var a := TAU * float(i) / 14.0
 				var dir := root.basis * Vector3(cos(a) * 1.0, sin(a) * 0.8 + 0.4, 0.0)
@@ -2932,8 +2936,23 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 
 	for z in _lasers:
 		var active: bool = z["z"]["active"]
-		z["beams"].visible = active
-		z["light"].light_energy = (1.5 + 0.4 * sin(_t * 40.0)) if active else 0.0
+		# switching: a 0.4 s stutter (off: the beams sputter and thin out; on: they blink in)
+		if active != z.get("was", active):
+			z["sw_t"] = _t
+		z["was"] = active
+		var su := (_t - float(z.get("sw_t", -9.0))) / 0.4
+		var vis := active
+		var thin := 1.0
+		if su < 1.0:
+			var blink := fposmod(sin(floorf(_t * 30.0) * 12.9898) * 43758.5453, 1.0) < (1.0 - su if not active else su)
+			vis = blink
+			thin = (1.0 - 0.7 * su) if not active else 1.0
+		z["beams"].visible = vis
+		if su < 1.2 and not active:
+			(z["beams"] as Node3D).scale = Vector3(1.0, thin, thin)
+		elif (z["beams"] as Node3D).scale != Vector3.ONE:
+			(z["beams"] as Node3D).scale = Vector3.ONE
+		z["light"].light_energy = (1.5 + 0.4 * sin(_t * 40.0)) if vis else 0.0
 
 	for ch in _conduits:
 		var on: bool = level.channels.get(ch, false)
@@ -2973,6 +2992,23 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			e["layer"] = lay
 		if carrier != null:
 			if it["kind"] == "loot":
+				# grabbed: it hops up over the head and drops into the bag on the back (0.3 s),
+				# where the bag pops on (Cute: the "loot" bulge); from then on it's worn as the bag
+				if not e.get("had", false):
+					e["had"] = true
+					e["arc_t"] = 0.0
+					e["arc_from"] = node.position
+				var at: float = e.get("arc_t", 9.0)
+				if at < 0.3:
+					at += get_process_delta_time()
+					e["arc_t"] = at
+					var k := clampf(at / 0.3, 0.0, 1.0)
+					var cp := render_pos(carrier)
+					var to := p3(cp, 0.75) - Vector3(carrier.facing.x, 0, carrier.facing.y) * 0.42
+					node.position = (e["arc_from"] as Vector3).lerp(to, k) + Vector3(0, 0.7 * sin(k * PI), 0)
+					node.scale = Vector3.ONE * (1.0 - 0.65 * k * k)
+					spin.rotation.y += get_process_delta_time() * 14.0
+					continue
 				node.visible = false     # worn as a bag on the back
 				continue
 			var cp := render_pos(carrier)
@@ -2989,6 +3025,9 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			node.position = gp + back * (0.56 * Cute.GUARD_SCALE * 0.93 + 0.03) + Vector3(0, 0.6 * Cute.GUARD_SCALE, 0)
 			spin.rotation = Vector3(0, gy, 0)
 		else:
+			if e.get("had", false):
+				e["had"] = false
+				node.scale = Vector3.ONE
 			var flying: bool = it["fly"] > 0.0
 			var y := 0.5 + sin(_t * 2.5 + it["start"].x) * 0.08
 			var riding: bool = not flying and level.dev != null and level.dev.belts.has(Level.cell_of(it["pos"]))
@@ -3278,10 +3317,24 @@ func _crew_moments(pings: Array) -> void:
 	# idle path: in play nobody slumps or hops, so skip the per-figure loop once it is undone
 	var busy := won or failed or _slumped
 	_slumped = failed
+	var bt: float = game.beat_time() if game.has_method("beat_time") else -1.0
+	if bt >= 0.0 and (won or st == game.State.FAILED):
+		_end_scene(won, bt)
+	elif not _beat_seen.is_empty():
+		_beat_seen.clear()
+		_beat_last = -1.0
+		for id in _chars:
+			_chars[id].erase("yaw_over")
 	for id in (_chars if busy else {}):
 		var c: Dictionary = _chars[id]
 		var a = c.get("actor")
-		Cute.set_slump(c, failed and a != null and not a.is_ghost)
+		# in the fail scene the slump waits for its beat (1.6 s in), then stays; when one egg
+		# was caught only that one slumps (the rest say "oh no"), a police bust slumps everyone
+		var sa = game.spotted_actor if failed else null
+		var victim: bool = sa == null or not is_instance_valid(sa) or sa == a
+		Cute.set_slump(c, failed and a != null and not a.is_ghost and victim and (bt < 0.0 or bt > 1.6))
+		if won and bt >= 0.0:
+			continue          # the win scene poses everyone itself
 		if won and not Cute.emoting(c):
 			# everyone hops, staggered, about every 2.6 s
 			var due := fposmod(_won_t + float(c.get("seed", 0.0)) * 1.3, 2.6)
@@ -3292,6 +3345,137 @@ func _crew_moments(pings: Array) -> void:
 		_ping_waves(pings)
 	_loop_pops()
 	_crew_social(st)
+
+
+## The end-of-heist scene (render only, local timing from game.beat_time(); the sim already
+## decided the result). Beats fire once each as the clock passes them, so a skipped or
+## dropped frame never doubles one. Desktop throws world sparkles; the browser and phones
+## keep the same poses and timing without them (puff() is a no-op there).
+##   WON   0.2-1.4  each egg's own celebration, staggered
+##         1.5-3.0  the carrier hoists the bag and shakes the loot out, piece by piece
+##                  (the HUD's tally counts each one in: Hud._draw_tally)
+##         3.3      a group cheer; the card at 4.0
+##   FAIL  0.0      "!" and an eep (the spotted freeze is Cute's "spot")
+##         0.6      a panic hop          1.0  the loot slips off and spills; the guard's gotcha
+##         1.6      a soft slump: the egg rocks, stars, a tear; the camera pushes in
+var _beat_seen := {}
+var _beat_last := -1.0
+var tally_src := Vector3.ZERO      # the win scene: where the loot pops out (Hud._draw_tally flies from here)
+const WIN_LOOT_AT := 1.5
+const WIN_LOOT_STEP := 0.16
+const WIN_LOOT_N := 9
+
+
+func _end_scene(won: bool, bt: float) -> void:
+	if bt < _beat_last - 0.05:
+		_beat_seen.clear()          # a new scene
+	_beat_last = bt
+	var crew: Array = []
+	for id in _chars:
+		var a = _chars[id].get("actor")
+		if a != null and not a.is_ghost:
+			crew.append(_chars[id])
+	if crew.is_empty():
+		return
+	var carrier: Dictionary = {}
+	for e in _items:
+		var it: Dictionary = e["it"]
+		if it["kind"] == "loot" and it["carrier"] != null:
+			carrier = _chars.get((it["carrier"] as Actor).get_instance_id(), {})
+	if won:
+		var moves := ["victory", "twirl", "flex", "thumbs", "party"]
+		for i in crew.size():
+			var c: Dictionary = crew[i]
+			if _beat(bt, 0.2 + 0.3 * i, ["own", i]) and (c != carrier or bt < WIN_LOOT_AT - 0.9):
+				var m: String = moves[(i + int(float(c.get("seed", 0.0)) * 3.0)) % moves.size()]
+				Cute.emote(c, m)
+				if m == "party":
+					var root: Node3D = c["root"]
+					for k in 10:
+						var ang := TAU * float(k) / 10.0
+						puff(root.position + Vector3(0, 1.2, 0), Vector3(cos(ang) * 0.6, 1.4, sin(ang) * 0.6),
+							[Gfx.GOLD, Color(1, 0.4, 0.7), Color(0.4, 0.9, 1.0)][k % 3] * 1.8, 0.04, 0.9)
+		var tipper: Dictionary = carrier if not carrier.is_empty() else crew[0]
+		tally_src = (tipper["root"] as Node3D).position + Vector3(0, 1.9, 0)
+		if _beat(bt, WIN_LOOT_AT - 0.25, "tip"):
+			Cute.trigger(tipper, "tipout")
+		for k in WIN_LOOT_N:
+			if _beat(bt, WIN_LOOT_AT + WIN_LOOT_STEP * k, ["loot", k]):
+				var root: Node3D = tipper["root"]
+				var over := root.position + Vector3(0, 1.9, 0) - root.basis.z * 0.1
+				var ang := float(k) * 2.4
+				var gem := k % 3 == 2
+				for j in (3 if gem else 2):
+					puff(over, Vector3(cos(ang) * 0.9, 2.2 + 0.3 * j, sin(ang) * 0.9),
+						(Color(0.45, 0.95, 1.0) if gem else Gfx.GOLD) * 2.0, 0.05 - 0.01 * j, 0.7)
+				if game.sfx and k % 2 == 0:
+					game.sfx.play("coin", -10.0 + float(k) * 0.3, 1.0 + 0.04 * k)
+		if _beat(bt, 3.3, "cheer"):
+			for c in crew:
+				Cute.trigger(c, "cheer")
+				var root: Node3D = c["root"]
+				for k in 8:
+					var ang := TAU * float(k) / 8.0
+					puff(root.position + Vector3(0, 0.1, 0), Vector3(cos(ang) * 1.4, 0.3, sin(ang) * 1.4), Gfx.GOLD * 1.2, 0.05, 0.6)
+		return
+	var who: Dictionary = {}
+	var sa = game.spotted_actor
+	if sa != null and is_instance_valid(sa):
+		who = _chars.get(sa.get_instance_id(), {})
+	var victims: Array = [who] if not who.is_empty() else crew
+	var eye: Vector3 = game.get("caught_eye") if game.get("caught_eye") != null else Vector3.INF
+	if not who.is_empty() and eye != Vector3.INF:      # the caught egg turns to face the camera
+		var wp: Vector3 = (who["root"] as Node3D).position
+		who["yaw_over"] = yaw_of(Vector2(eye.x - wp.x, eye.z - wp.z))
+	if _beat(bt, 0.8, "ohno") and not who.is_empty():
+		for c in crew:
+			if c != who:
+				Cute.trigger(c, "ohno")        # the others: mitts to cheeks
+	if _beat(bt, 0.6, "panic"):
+		for c in victims:
+			Cute.trigger(c, "meet")          # "eep!": the startled hop
+	if _beat(bt, 1.0, "spill"):
+		for c in victims:
+			if c == carrier or (who.is_empty() and c == carrier):
+				Cute.trigger(c, "spill")
+				var root: Node3D = c["root"]
+				for k in 7:
+					var ang := float(k) * 0.9 + 2.0
+					puff(root.position + root.basis.z * 0.5 + Vector3(0, 0.15, 0),
+						Vector3(cos(ang) * 1.2, 0.5, sin(ang) * 1.2), Gfx.GOLD * 1.6, 0.04, 0.8)
+		if not who.is_empty():
+			var p: Vector3 = (who["root"] as Node3D).position
+			var gi := -1
+			var bd := 14.0
+			for i in _guards.size():
+				var gr: Node3D = _guards[i]["root"]
+				var d := gr.position.distance_to(p)
+				if d < bd:
+					bd = d
+					gi = i
+			if gi >= 0:
+				Cute.trigger(_guards[gi], "gotcha")
+	if _beat(bt, 1.6, "slump"):
+		for c in victims:
+			Cute.trigger(c, "busted")
+
+
+## An echo arriving or leaving: a ring of hologram-teal motes that rise and fade (desktop).
+func _echo_poof(c: Dictionary) -> void:
+	var root: Node3D = c["root"]
+	var col: Color = c.get("tint", Color(0.4, 0.95, 0.9))
+	for k in 10:
+		var ang := TAU * float(k) / 10.0
+		puff(root.position + Vector3(cos(ang) * 0.3, 0.2 + 0.1 * float(k % 3), sin(ang) * 0.3),
+			Vector3(cos(ang) * 0.3, 1.1 + 0.2 * float(k % 2), sin(ang) * 0.3), col * 1.5, 0.05, 0.8)
+
+
+## Has the scene clock just passed `at` (once per scene per key)?
+func _beat(bt: float, at: float, key) -> bool:
+	if bt < at or _beat_seen.has(key):
+		return false
+	_beat_seen[key] = true
+	return bt < at + 0.6          # a long hitch skips a beat rather than firing it late
 
 
 ## Little moments between the crew and their echoes (render only, read off the sim):
@@ -3392,6 +3576,7 @@ func _loop_pops() -> void:
 					var c: Dictionary = _chars[id]
 					if c["ghost"] and Cute._rx(c, "pop") > 1.0:
 						Cute.trigger(c, "pop")
+						_echo_poof(c)
 						c["popped"] = false
 						c["model"].scale = Vector3.ONE * 0.01
 
@@ -3526,7 +3711,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			# hauled up into the vent: an arc from the floor to the crawl space
 			var k := 1.0 - float(a.climb) / Level.CLIMB_TICKS
 			node.position = p3(a.climb_from.lerp(a.climb_to, smoothstep(0.35, 1.0, k)), sin(clampf(k * 1.4, 0.0, 1.0) * PI * 0.5) * 0.55)
-		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
+		node.rotation.y = lerp_angle(node.rotation.y, float(c["yaw_over"]) if c.has("yaw_over") else yaw_of(a.facing), delta * (6.0 if c.has("yaw_over") else 16.0))
 		var fade := _crew_fade(a, node.position) if playing else 1.0
 		_apply_fade(c, fade)
 		var vis := not hide_all_actors and fade > 0.01
@@ -3579,6 +3764,9 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			tl.visible = on
 	for id in _chars.keys():
 		if not alive.has(id):
+			var gc: Dictionary = _chars[id]
+			if gc.get("ghost", false) and playing and float(gc.get("fade", 1.0)) > 0.5:
+				_echo_poof(gc)     # an echo leaving mid-loop: a soft teal poof, not a blink
 			_chars[id]["root"].queue_free()
 			_chars.erase(id)
 

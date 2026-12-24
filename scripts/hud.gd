@@ -153,6 +153,12 @@ func _process_body(delta: float) -> void:
 		queue_redraw()
 	var st: String = game.state_name()
 	_update_blur(st)
+	# the end scenes play like a little cutscene: the heist HUD (top bars, timeline) dims to
+	# ~12% and comes back with the card; the win's Haul tally (slow2) stays bright
+	var cut := Ui.glide("hud_cut", 1.0 if game.crew_beat_on() else 0.0, 7.0)
+	var ma := 1.0 - 0.88 * cut
+	if not is_equal_approx(_slow.modulate.a, ma):
+		_slow.modulate.a = ma
 	fx.observe(game, delta)
 	var hot: bool = st == "PLAYING" and (fx.slow_hot() or _heart_hot())
 	if hot and Ui.lite:      # built-in GPU in the browser: the top bar's pops and heartbeat at 30 Hz, not every frame
@@ -216,7 +222,7 @@ func _update_blur(st: String) -> void:
 	var cf = game.get("confirm")
 	var pay = game.prog.payout_ui if game.prog != null else null
 	var want: bool = st not in ["TITLE", "LOBBY"] and (game.get("pause_open") == true or (cf != null and not cf.is_empty())
-		or settings_open() or (pay != null and pay.visible))
+		or settings_open() or (pay != null and pay.visible and not game.crew_beat_on()))   # (the end scene plays sharp)
 	var k := Ui.glide("hud_blur", 1.0 if want else 0.0, 14.0)
 	_blur.visible = k > 0.01
 	if _blur.visible:
@@ -252,6 +258,8 @@ func _draw_slow(t: float) -> void:
 				_draw_view_overlay_slow(v, t)
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
+	if game.crew_beat_on():
+		_draw_timeline(t)               # (on this layer while the end scene dims it)
 
 
 ## The slow layer's second half (drawn over the first): timeline, feed, vote, state cards.
@@ -259,8 +267,10 @@ func _draw_slow2(t: float) -> void:
 	var st: String = game.state_name()
 	if st == "TITLE" or st == "LOBBY":
 		return
-	_draw_timeline(t)
-	if st != "BRIEFING" and game.get("tablet_up") != true:
+	var scene: bool = game.crew_beat_on()
+	if not scene:
+		_draw_timeline(t)
+	if st != "BRIEFING" and game.get("tablet_up") != true and not scene:
 		_draw_feed(t)     # (hidden under the planning tablet)
 	if st == "PLAYING" and game.get("tablet_up") != true:
 		_draw_vote(t)     # (the tablet covers the play area: no pill poking out from under it)
@@ -2638,7 +2648,8 @@ func _retry_keys() -> Array:
 
 func _draw_won(t: float) -> void:
 	if t < game.fx_card_at:
-		return     # the crew-framing beat: the card waits until the camera has shown them
+		_draw_tally(t)
+		return     # the crew's scene: the card waits until it's over (or skipped)
 	var r := _card_rect(t, 266)
 	var a := _card_frame(t, r, Gfx.GOLD)
 	var cx := r.get_center().x
@@ -2676,6 +2687,64 @@ func _draw_won(t: float) -> void:
 	var keys: Array = [["R", "Replay heist"], ["ESC", "Menu"]]
 	keys.push_front(["ENTER", "Job board" if game.modes.mode() != Modes.STANDARD else ("Next job" if LevelGen.is_dealt(game.next_job()) else "Next heist")])
 	_mhits["card_keys"] = Ui.footer(ci, Rect2(r.position.x, r.end.y - 50, r.size.x, 50), keys, a)
+
+
+## The win scene's tally (Heist3D._end_scene shakes the loot out of the bag): each piece
+## arcs from the crew down into a haul plate that counts up as it lands, with a sparkle and
+## a squash. Coins and gems take turns. Same timing on every platform; the sparkles follow
+## the particle density.
+func _draw_tally(t: float) -> void:
+	var bt: float = game.beat_time()
+	if bt < 0.0:
+		return
+	var pay: Dictionary = game.prog.last_payout if game.prog != null else {}
+	var total: int = int(pay.get("p", {}).get("net", 1000 + haul())) if pay.get("result", "") == "won" else 1000 + haul()
+	var n := Heist3D.WIN_LOOT_N
+	var a := clampf((bt - (Heist3D.WIN_LOOT_AT - 0.3)) / 0.25, 0.0, 1.0) * (1.0 - clampf((bt - 3.75) / 0.25, 0.0, 1.0))
+	if a <= 0.0:
+		return
+	var plate := Vector2(W / 2.0, H * 0.8)
+	var from := Vector2(W / 2.0, H * 0.42)
+	var v = game.local_view()
+	if v != null and v.cam != null and game.heist != null:
+		var sp: Vector3 = v.to_screen(game.heist.tally_src)     # the bag, over the carrier's head
+		if sp.z > 0.0:
+			from = Vector2(sp.x, sp.y).clamp(Vector2(40, 60), Vector2(W - 40, H * 0.7))
+	var landed := 0
+	var fly := 0.42
+	for k in n:
+		var t0 := Heist3D.WIN_LOOT_AT + Heist3D.WIN_LOOT_STEP * k
+		var u := (bt - t0) / fly
+		if u >= 1.0:
+			landed += 1
+			if once(["tally", game.fx_card_at, k]):
+				fx.burst(plate + Vector2(0, -6), 5, Color(0.45, 0.95, 1.0) if k % 3 == 2 else Gfx.GOLD, 110.0)
+			continue
+		if u < 0.0:
+			continue
+		var side := (float(k % 5) - 2.0) * 34.0
+		var p := from.lerp(plate, u) + Vector2(side * sin(u * PI), -110.0 * sin(u * PI))
+		var r := 9.0 * (1.0 + 0.3 * sin(u * PI))
+		if k % 3 == 2:      # a gem: a little faceted diamond
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r * 0.8, -r * 0.2), p + Vector2(0, r),
+				p + Vector2(-r * 0.8, -r * 0.2)]), Color(0.45, 0.95, 1.0, a))
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r * 0.8, -r * 0.2), p + Vector2(0, -r * 0.1)]),
+				Color(0.85, 1.0, 1.0, 0.8 * a))
+		else:               # a coin, spinning (its width breathes)
+			var w := absf(cos(u * 9.0 + k)) * 0.8 + 0.2
+			ci.draw_set_transform(p, 0.0, Vector2(w, 1.0))
+			ci.draw_circle(Vector2.ZERO, r, Color(Gfx.GOLD.darkened(0.25), a))
+			ci.draw_circle(Vector2.ZERO, r * 0.72, Color(Gfx.GOLD.lightened(0.15), a))
+			ci.draw_set_transform(Vector2.ZERO)
+	var shown := roundi(float(total) * float(landed) / float(n))
+	var last_land := Heist3D.WIN_LOOT_AT + Heist3D.WIN_LOOT_STEP * (landed - 1) + fly
+	var squash := 0.1 * Ui.bump(bt - last_land, 0.18) if landed > 0 else 0.0
+	var box := Rect2(plate - Vector2(110, 30), Vector2(220, 60))
+	Ui.scale_at(ci, plate, 1.0 + squash)
+	Ui.rrect(ci, box, Color(0.06, 0.07, 0.1, 0.82 * a), Ui.R_LG, Color(Gfx.GOLD, 0.7 * a), 2.0)
+	Ui.eyebrow(ci, box.position + Vector2(16, 20), "Haul", Color(Gfx.GOLD.lightened(0.2), a))
+	Ui.display_c(ci, plate + Vector2(24, 4), Progression.money(shown), 30, Color(Gfx.TEXT if landed < n else Gfx.GOLD, a))
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 # ---------------------------------------------------------------- title & settings

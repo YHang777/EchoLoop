@@ -336,6 +336,47 @@ Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd on
   winks. Docks: teal spray on the wind. Specks fade out within 2.5 m of the camera.
   **Desktop only:** none in the browser, on phones or at Particle density 0.
 
+### Round 9: the end of a heist, loot grabs, echo poofs, doors and lasers
+- **End scenes** (`game._crew_beat`, `Heist3D._end_scene`, `Hud._draw_tally`). These are
+  render only: local display timing off the result the sim already decided, so online peers
+  never wait. Any key, button or tap skips to the card. Each beat fires once as the scene
+  clock passes it.
+  - **Win, 4.0 s:**
+    - A low hero shot drifts round the crew and eases in.
+    - 0.2–1.4 s: each egg's own celebration, staggered (victory, twirl, flex, thumbs, party).
+    - 1.25 s: the carrier hoists the bag over its head and shakes it.
+    - 1.5–3.0 s: nine coins and gems pop out, one every 0.16 s. They arc down into the
+      "Haul" plate, which counts up with a squash per landing.
+    - 3.3 s: a group cheer (crouch, leap, arms up, a gold ring of dust).
+  - **Caught, 0.55 + 3.2 s:**
+    - The "!" flash, then an eep freeze.
+    - 0.6 s: a panic hop.
+    - 1.0 s: the bag slips off, bounces and tips over, and the nearest guard does its gotcha
+      twirl.
+    - 1.6 s: a soft slump. The egg rocks, wet eyes become a sad squint, a tear rolls and
+      dizzy stars circle.
+    - The camera frames just the caught egg and pushes in.
+  - **Caught, review fixes:**
+    - The camera (`game._caught_frame`) sits at face height, a touch below the eyes, 3/4 in
+      front of the caught egg. It takes the side away from the nearest guard, so the guard
+      twirls in the background, and avoids crewmates and walls. It pushes in from 2.7 m to
+      1.9 m.
+    - The egg turns to face the camera (`yaw_over`) and slumps by sitting back and tilting
+      sideways, so the face, the tear, the squint and the stars stay in view.
+    - The dropped bag lands on the floor at the egg's side and stays there.
+    - Only the caught egg slumps. The others raise their mitts to their cheeks ("oh no").
+  - **HUD:** during both scenes the top bars and the timeline dim to 12%. They come back with
+    the card. The Haul tally stays bright, and its pieces fly from the bag's projected screen
+    position.
+  - **Browser and phone:** the same poses and timing. World sparkles are dropped (`puff()`
+    is off there), and the HUD tally keeps its icons with sparks set by the particle density.
+- **Loot grab:** the loot hops over the head into the bag (0.3 s). The bag pops on with an
+  overshoot and grows 8% fuller with each grab in the loop (up to 5).
+- **Echoes:** a teal poof of motes when an echo pops in at the loop start, or leaves mid-loop.
+- **Vault door:** grey dust kicked off the sill under the gold burst.
+- **Lasers:** switching takes a 0.4 s stutter. Switching off, the beams sputter and thin;
+  switching on, they blink in.
+
 ## 10. Camera and post
 
 - FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's
