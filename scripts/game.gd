@@ -2690,10 +2690,12 @@ func _update_cameras(delta: float) -> void:
 			var a := TITLE_WEB_ANGLE if heist.web_lite else now * 0.06     # web lite: a still shot (_title_still)
 			target = Transform3D(Basis(), c + Vector3(cos(a) * 34.0, 22.0, sin(a) * 24.0)).looking_at(c, Vector3.UP)
 			smooth = 2.0
-		State.FAILED when beat:      # a soft push-in on the caught egg as it slumps
+		State.FAILED when beat:      # face height, 3/4 in front of the caught egg, a soft push-in
 			var bt := maxf(beat_time(), 0.0)
-			target = _crew_frame(spotted_actor if spotted_actor and is_instance_valid(spotted_actor) else null,
-				0.95 - 0.3 * smoothstep(1.6, 3.6, bt), 0.0, -0.25, spotted_actor != null)
+			if spotted_actor and is_instance_valid(spotted_actor):
+				target = _caught_frame(spotted_actor, bt)
+			else:
+				target = _crew_frame(null, 0.95 - 0.3 * smoothstep(1.6, 3.6, bt), 0.0, -0.25)
 			smooth = 4.0
 		State.WON when beat:         # the hero shot: low, drifting round the crew, easing in
 			var bt := maxf(beat_time(), 0.0)
@@ -2760,6 +2762,57 @@ var _beat_cut := false
 
 ## The crew-framing shot: in front of the local player (or `who`, the one caught), at face
 ## height, pulled back to fit the live crew standing near them. Render-only.
+## The caught scene's camera: at about face height, a touch below the eyes, in front of the
+## caught egg at three-quarters, on the far side from the nearest guard so the guard (and
+## the bag dropped at the egg's side) stay in shot behind it. The egg turns to face this
+## spot (Heist3D._end_scene reads caught_eye). Pushes in from 2.7 m to 1.9 m. Never inside
+## a wall: the first clear angle wins.
+var caught_eye = null
+
+
+func _caught_frame(me: Actor, bt: float) -> Transform3D:
+	var c := heist.render_pos(me)
+	var away := Vector2(me.facing.x, me.facing.y)
+	var bd := 12.0 * Level.TILE
+	for g in level.guards:
+		var dd: float = (g["pos"] as Vector2).distance_to(me.position)
+		if dd < bd and dd > 4.0:
+			bd = dd
+			away = me.position - (g["pos"] as Vector2)      # the camera looks towards the guard
+	if away.length() < 0.1:
+		away = Vector2(0, 1)
+	away = away.normalized()
+	var d := lerpf(2.7, 1.9, smoothstep(0.4, 3.4, bt))
+	var best := away.rotated(0.55)
+	var best_k := -1.0
+	for turn in [0.55, -0.55, 0.85, -0.85, 0.25, -0.25, 1.2, -1.2, 0.0, 1.7, -1.7]:
+		var dir := away.rotated(turn)
+		var k := 1.0
+		for step in range(1, 9):
+			var q: Vector2 = c + dir * (d / Heist3D.S) * step / 8.0
+			if level.blocks_sight(Vector2i(floori(q.x / Level.TILE), floori(q.y / Level.TILE))):
+				k = (step - 1) / 8.0
+				break
+		var seg := dir * (d / Heist3D.S)
+		for o in lives:      # a crewmate standing in the shot: try another angle
+			if o == me:
+				continue
+			var rel: Vector2 = heist.render_pos(o) - c
+			var along := clampf(rel.dot(dir), 0.0, seg.length())
+			if along > 6.0 and rel.distance_to(dir * along) < 15.0:
+				k = minf(k, 0.6)
+		if k > best_k + 0.01:
+			best_k = k
+			best = dir
+		if k >= 1.0:
+			break
+	d *= clampf(best_k, 0.45, 1.0) if best_k < 0.6 or best_k >= 1.0 else 1.0
+	var p := Heist3D.p3(c, 0.0)
+	var eye := p + Vector3(best.x, 0, best.y) * d + Vector3(0, 0.62, 0)
+	caught_eye = eye
+	return Transform3D(Basis(), eye).looking_at(p + Vector3(0, 0.7, 0), Vector3.UP)
+
+
 func _crew_frame(who: Actor, dist_k := 1.0, orbit := 0.0, lift := 0.0, solo := false) -> Transform3D:
 	var me: Actor = who if who != null else (local_view().actor if local_view() != null else null)
 	if me == null:

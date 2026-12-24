@@ -153,6 +153,12 @@ func _process_body(delta: float) -> void:
 		queue_redraw()
 	var st: String = game.state_name()
 	_update_blur(st)
+	# the end scenes play like a little cutscene: the heist HUD (top bars, timeline) dims to
+	# ~12% and comes back with the card; the win's Haul tally (slow2) stays bright
+	var cut := Ui.glide("hud_cut", 1.0 if game.crew_beat_on() else 0.0, 7.0)
+	var ma := 1.0 - 0.88 * cut
+	if not is_equal_approx(_slow.modulate.a, ma):
+		_slow.modulate.a = ma
 	fx.observe(game, delta)
 	var hot: bool = st == "PLAYING" and (fx.slow_hot() or _heart_hot())
 	if hot and Ui.lite:      # built-in GPU in the browser: the top bar's pops and heartbeat at 30 Hz, not every frame
@@ -252,6 +258,8 @@ func _draw_slow(t: float) -> void:
 				_draw_view_overlay_slow(v, t)
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
+	if game.crew_beat_on():
+		_draw_timeline(t)               # (on this layer while the end scene dims it)
 
 
 ## The slow layer's second half (drawn over the first): timeline, feed, vote, state cards.
@@ -259,8 +267,10 @@ func _draw_slow2(t: float) -> void:
 	var st: String = game.state_name()
 	if st == "TITLE" or st == "LOBBY":
 		return
-	_draw_timeline(t)
-	if st != "BRIEFING" and game.get("tablet_up") != true:
+	var scene: bool = game.crew_beat_on()
+	if not scene:
+		_draw_timeline(t)
+	if st != "BRIEFING" and game.get("tablet_up") != true and not scene:
 		_draw_feed(t)     # (hidden under the planning tablet)
 	if st == "PLAYING" and game.get("tablet_up") != true:
 		_draw_vote(t)     # (the tablet covers the play area: no pill poking out from under it)
@@ -2556,6 +2566,11 @@ func _draw_tally(t: float) -> void:
 		return
 	var plate := Vector2(W / 2.0, H * 0.8)
 	var from := Vector2(W / 2.0, H * 0.42)
+	var v = game.local_view()
+	if v != null and v.cam != null and game.heist != null:
+		var sp: Vector3 = v.to_screen(game.heist.tally_src)     # the bag, over the carrier's head
+		if sp.z > 0.0:
+			from = Vector2(sp.x, sp.y).clamp(Vector2(40, 60), Vector2(W - 40, H * 0.7))
 	var landed := 0
 	var fly := 0.42
 	for k in n:

@@ -356,6 +356,18 @@ Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd on
     - 1.6 s: a soft slump. The egg rocks, wet eyes become a sad squint, a tear rolls and
       dizzy stars circle.
     - The camera frames just the caught egg and pushes in.
+  - **Caught, review fixes:**
+    - The camera (`game._caught_frame`) sits at face height, a touch below the eyes, 3/4 in
+      front of the caught egg. It takes the side away from the nearest guard, so the guard
+      twirls in the background, and avoids crewmates and walls. It pushes in from 2.7 m to
+      1.9 m.
+    - The egg turns to face the camera (`yaw_over`) and slumps by sitting back and tilting
+      sideways, so the face, the tear, the squint and the stars stay in view.
+    - The dropped bag lands on the floor at the egg's side and stays there.
+    - Only the caught egg slumps. The others raise their mitts to their cheeks ("oh no").
+  - **HUD:** during both scenes the top bars and the timeline dim to 12%. They come back with
+    the card. The Haul tally stays bright, and its pieces fly from the bag's projected screen
+    position.
   - **Browser and phone:** the same poses and timing. World sparkles are dropped (`puff()`
     is off there), and the HUD tally keeps its icons with sparks set by the particle density.
 - **Loot grab:** the loot hops over the head into the bag (0.3 s). The bag pops on with an

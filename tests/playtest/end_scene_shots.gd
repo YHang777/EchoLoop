@@ -115,23 +115,31 @@ func _main() -> void:
 	# ---- caught: 0.55 + 3.2 s, eight stills
 	if game.prog.payout_ui != null:
 		game.prog.payout_ui.visible = false      # (the win's receipt: a real game closes it first)
-	begin(0, 3)
+	for lv in range(0, 10):          # the first training heist with a guard in it
+		begin(lv, 3)
+		if not game.level.guards.is_empty() and not _loot().is_empty():
+			break
 	start()
 	await _wait(40)
 	a = game.lives[0]
 	_crew_line()
 	_give(a)
-	if not game.level.guards.is_empty():
-		var g: Dictionary = game.level.guards[0]
-		g["pos"] = a.position + Vector2(a.facing.x, a.facing.y).normalized() * 70.0
-		g["dir"] = -Vector2(a.facing.x, a.facing.y).normalized()
 	await _wait(30)
+	if not game.level.guards.is_empty():      # the guard who caught them, a few metres off
+		var g: Dictionary = game.level.guards[0]
+		var f := Vector2(a.facing.x, a.facing.y).normalized()
+		g["pos"] = a.position + f.rotated(0.5) * 44.0
+		g["dir"] = -f.rotated(0.5)
+		g["prev"] = g["pos"]
 	game._fail({"actor": a, "by": "Guard"})
 	i = 0
-	for t in [0.15, 0.6, 0.85, 1.15, 1.5, 2.0, 2.6, 3.3]:
+	for t in [0.15, 0.6, 0.9, 1.2, 1.55, 2.0, 2.6, 3.3]:
 		await _until(t)
 		await _shot("fail_%d_%.2fs" % [i, t])
 		i += 1
+		if is_equal_approx(t, 1.2):
+			await _shot("fail_guard_bag")
+			print("guards ", game.level.guards.size(), " level ", game.level_index)
 	await _until(9.0)
 	await _wait(30)
 	await _shot("fail_card")

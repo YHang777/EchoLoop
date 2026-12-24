@@ -3323,11 +3323,16 @@ func _crew_moments(pings: Array) -> void:
 	elif not _beat_seen.is_empty():
 		_beat_seen.clear()
 		_beat_last = -1.0
+		for id in _chars:
+			_chars[id].erase("yaw_over")
 	for id in (_chars if busy else {}):
 		var c: Dictionary = _chars[id]
 		var a = c.get("actor")
-		# in the fail scene the slump waits for its beat (1.6 s in), then stays
-		Cute.set_slump(c, failed and a != null and not a.is_ghost and (bt < 0.0 or bt > 1.6))
+		# in the fail scene the slump waits for its beat (1.6 s in), then stays; when one egg
+		# was caught only that one slumps (the rest say "oh no"), a police bust slumps everyone
+		var sa = game.spotted_actor if failed else null
+		var victim: bool = sa == null or not is_instance_valid(sa) or sa == a
+		Cute.set_slump(c, failed and a != null and not a.is_ghost and victim and (bt < 0.0 or bt > 1.6))
 		if won and bt >= 0.0:
 			continue          # the win scene poses everyone itself
 		if won and not Cute.emoting(c):
@@ -3355,6 +3360,7 @@ func _crew_moments(pings: Array) -> void:
 ##         1.6      a soft slump: the egg rocks, stars, a tear; the camera pushes in
 var _beat_seen := {}
 var _beat_last := -1.0
+var tally_src := Vector3.ZERO      # the win scene: where the loot pops out (Hud._draw_tally flies from here)
 const WIN_LOOT_AT := 1.5
 const WIN_LOOT_STEP := 0.16
 const WIN_LOOT_N := 9
@@ -3390,6 +3396,7 @@ func _end_scene(won: bool, bt: float) -> void:
 						puff(root.position + Vector3(0, 1.2, 0), Vector3(cos(ang) * 0.6, 1.4, sin(ang) * 0.6),
 							[Gfx.GOLD, Color(1, 0.4, 0.7), Color(0.4, 0.9, 1.0)][k % 3] * 1.8, 0.04, 0.9)
 		var tipper: Dictionary = carrier if not carrier.is_empty() else crew[0]
+		tally_src = (tipper["root"] as Node3D).position + Vector3(0, 1.9, 0)
 		if _beat(bt, WIN_LOOT_AT - 0.25, "tip"):
 			Cute.trigger(tipper, "tipout")
 		for k in WIN_LOOT_N:
@@ -3416,6 +3423,14 @@ func _end_scene(won: bool, bt: float) -> void:
 	if sa != null and is_instance_valid(sa):
 		who = _chars.get(sa.get_instance_id(), {})
 	var victims: Array = [who] if not who.is_empty() else crew
+	var eye: Vector3 = game.get("caught_eye") if game.get("caught_eye") != null else Vector3.INF
+	if not who.is_empty() and eye != Vector3.INF:      # the caught egg turns to face the camera
+		var wp: Vector3 = (who["root"] as Node3D).position
+		who["yaw_over"] = yaw_of(Vector2(eye.x - wp.x, eye.z - wp.z))
+	if _beat(bt, 0.8, "ohno") and not who.is_empty():
+		for c in crew:
+			if c != who:
+				Cute.trigger(c, "ohno")        # the others: mitts to cheeks
 	if _beat(bt, 0.6, "panic"):
 		for c in victims:
 			Cute.trigger(c, "meet")          # "eep!": the startled hop
@@ -3696,7 +3711,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			# hauled up into the vent: an arc from the floor to the crawl space
 			var k := 1.0 - float(a.climb) / Level.CLIMB_TICKS
 			node.position = p3(a.climb_from.lerp(a.climb_to, smoothstep(0.35, 1.0, k)), sin(clampf(k * 1.4, 0.0, 1.0) * PI * 0.5) * 0.55)
-		node.rotation.y = lerp_angle(node.rotation.y, yaw_of(a.facing), delta * 16.0)
+		node.rotation.y = lerp_angle(node.rotation.y, float(c["yaw_over"]) if c.has("yaw_over") else yaw_of(a.facing), delta * (6.0 if c.has("yaw_over") else 16.0))
 		var fade := _crew_fade(a, node.position) if playing else 1.0
 		_apply_fade(c, fade)
 		var vis := not hide_all_actors and fade > 0.01
