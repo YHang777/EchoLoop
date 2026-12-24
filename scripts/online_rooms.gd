@@ -357,7 +357,9 @@ func _input(event: InputEvent) -> void:
 		for h in _hits:
 			if h[0].has_point(_local(event.position)):
 				sel = h[1]
-				if page == Page.JOIN:
+				if page == Page.JOIN and Touch.on and entry.length() < RoomCode.LEN and not busy:
+					_touch_type()       # a phone: the on-screen keyboard types the code
+				elif page == Page.JOIN:
 					_join_room()
 				else:
 					_activate(h[1])
@@ -390,6 +392,22 @@ func _input(event: InputEvent) -> void:
 				_activate(sel)
 			JOY_BUTTON_B:
 				_back()
+
+
+## A phone or tablet has no keys: the browser's own text box (its on-screen keyboard)
+## types the room code, which then joins straight away when it is complete.
+func _touch_type() -> void:
+	if not OS.has_feature("web"):
+		return
+	var v = JavaScriptBridge.eval("window.prompt('Room code (6 letters or numbers)', '') || ''", true)
+	var code := RoomCode.normalize(String(v) if v != null else "")
+	if code == "":
+		return
+	entry = code.left(RoomCode.LEN)
+	cursor = mini(entry.length(), RoomCode.LEN - 1)
+	error = ""
+	if entry.length() == RoomCode.LEN:
+		_join_room()
 
 
 func _join_input(event: InputEvent) -> void:

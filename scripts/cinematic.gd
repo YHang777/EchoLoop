@@ -2139,6 +2139,8 @@ func _input(event: InputEvent) -> void:
 func _skip_held() -> bool:
 	if Input.is_physical_key_pressed(KEY_ESCAPE):
 		return true
+	if Touch.on and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return true       # a phone: hold a finger on the screen (the browser's touch acts as the mouse)
 	for d in Input.get_connected_joypads():
 		if Input.is_joy_button_pressed(d, JOY_BUTTON_B) or Input.is_joy_button_pressed(d, JOY_BUTTON_START):
 			return true
@@ -2375,7 +2377,7 @@ func _draw_skip(ci: CanvasItem) -> void:
 	var k := clampf(_hold / SKIP_HOLD, 0.0, 1.0)
 	if k > 0.0:
 		ci.draw_arc(p, 13, -PI / 2, -PI / 2 + TAU * k, 40, Color(AMBER, a), 3.0, true)
-	var key := GameSettings.inst().menu_glyph("ESC")
+	var key := GameSettings.inst().menu_glyph("ESC") if not (Touch.on and Touch.last) else "TOUCH"
 	var w := Ui.key_hint_w(key, "Hold to skip", 12)
 	Ui.key_hint(ci, p + Vector2(-26 - w, 4), key, "Hold to skip", 12, a)
 

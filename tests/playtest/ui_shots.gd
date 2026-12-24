@@ -13,8 +13,8 @@ var cur := ""
 func _uarg() -> void:
 	var custom: Array = []
 	for a in OS.get_cmdline_user_args():
-		if a == "--no-save":
-			continue
+		if a.begins_with("--"):
+			continue      # (--no-save, --touch: flags for the game itself)
 		if a.begins_with("only="):
 			only = a.substr(5)
 		elif "x" in a and a.split("x").size() == 2 and a.split("x")[0].is_valid_int():

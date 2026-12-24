@@ -15,7 +15,10 @@ export async function launch(port, name) {
 	if (!exe) throw new Error('no Chrome / Edge found');
 	const profile = mkdtempSync(join(tmpdir(), `echo-${name}-`));
 	const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-		'--window-size=1366,812', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+		'--window-size=1366,812', '--ignore-gpu-blocklist',
+		// ECHO_GPU=1: the real graphics card (Direct3D through ANGLE) instead of the software
+		// renderer, for frame rates that mean something (phone_check.mjs)
+		...(process.env.ECHO_GPU === '1' ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
 		'--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required',
 		'--mute-audio',     // test tabs never play the game's sound on the developer's speakers
 		// WebRTC between browsers on one PC: real host candidates (no mDNS names), loopback allowed

@@ -1534,6 +1534,19 @@ var _shake_off := 0.0
 
 ## Keypad overlay: what you've typed (as dots) on a little 3x4 pad. Digits go to the sim as
 ## input bits; the code itself is on the monitor / sticky note, never on this screen.
+## The keypad key under a point (UI space), as a keycode for game._keypad_key: digits,
+## BACKSPACE for CLR, ESCAPE for ESC; -1 off the keys. Touch taps (scripts/touch_controls.gd);
+## the cells are the drawn keys plus the gaps between them, so a fingertip never misses.
+func keypad_key_at(p: Vector2) -> int:
+	var r := Rect2(W / 2.0 - 116, H / 2.0 - 176, 232, 330)
+	var codes := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_BACKSPACE, KEY_0, KEY_ESCAPE]
+	for i in 12:
+		var b := Rect2(r.position + Vector2(28 + (i % 3) * 58, 107 + (i / 3) * 50), Vector2(58, 50))
+		if b.has_point(p):
+			return codes[i]
+	return -1
+
+
 func _draw_keypad(t: float) -> void:
 	var kp: Dictionary = game._keypad_near()
 	var r := Rect2(W / 2.0 - 116, H / 2.0 - 176, 232, 330)

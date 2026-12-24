@@ -542,7 +542,7 @@ func _round5() -> void:
 func _shots() -> void:
 	sizes = [Vector2i(1280, 720)]
 	for arg in OS.get_cmdline_user_args():
-		if arg == "--no-save":
+		if arg.begins_with("--"):
 			continue
 		if arg == "calm":
 			calm = true

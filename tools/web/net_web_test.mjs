@@ -6,11 +6,13 @@
 //   python tools/web/serve.py           (other shell; or --serve to start it here)
 //   node tools/web/net_web_test.mjs [crew=4] [--serve] [--relay] [--shots=build/web_net_shots] [url]
 //   --relay: every tab skips WebRTC and plays through the room server's relay (?force_relay=1)
+//   --phone: the joining tabs are phones (844 x 390 landscape, touch, an iPhone user agent): the
+//            page passes --web-touch, so they run the touch mode and the phone graphics level
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { launch, startGame, js, waitFor, shot, close, sleep } from './cdp.mjs';
+import { launch, startGame, js, waitFor, shot, close, sleep, send } from './cdp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -20,6 +22,7 @@ const shots = (args.find((a) => a.startsWith('--shots=')) || '--shots=build/web_
 const base = args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:8060/';
 const SIG_PORT = 18900 + Math.floor(Math.random() * 500);
 const relay = args.includes('--relay');
+const phone = args.includes('--phone');
 const rq = relay ? '&force_relay=1' : '';
 const stats = [];
 mkdirSync(shots, { recursive: true });
@@ -39,7 +42,15 @@ const signal = `ws://127.0.0.1:${SIG_PORT}`;
 const tabs = [];
 let ok = false;
 try {
-	for (let i = 0; i < crew; i++) tabs.push(await launch(9350 + i, i === 0 ? 'host' : `join${i}`));
+	for (let i = 0; i < crew; i++) tabs.push(await launch(9350 + i, i === 0 ? 'host' : (phone ? `phone${i}` : `join${i}`)));
+	if (phone) {
+		for (const b of tabs.slice(1)) {
+			await send(b, 'Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true,
+				screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+			await send(b, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+			await send(b, 'Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
+		}
+	}
 	const t0 = Date.now();
 	const hostUrl = `${base}?selftest=net&role=host&crew=${crew}&signal=${encodeURIComponent(signal)}${rq}`;
 	if (!await startGame(tabs[0], hostUrl)) throw new Error('host tab did not start');

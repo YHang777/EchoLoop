@@ -191,7 +191,7 @@ func _tip_line(tag: String, txt: String, at: float, until: float, now: float) ->
 	if a <= 0.0:
 		return
 	var dy := 0.0 if Ui.calm_motion else roundf((1.0 - a) * -10.0 * 2.0) / 2.0
-	var key := txt + ("|pad" if GameSettings.inst().using_pad else "")
+	var key := txt + ("|pad" if GameSettings.inst().using_pad else "") + ("|touch" if Touch.last else "")
 	if not _prompt_memo.has(key):
 		_prompt_memo[key] = Ui.prompt(txt)
 	_tips.append([tag, _prompt_memo[key], _qa(a), dy])     # (keys follow the bindings and the last device)
