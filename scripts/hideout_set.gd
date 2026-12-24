@@ -552,8 +552,9 @@ func _dressing(m: PropMesh, d: PropMesh) -> void:
 	m.model("wooden_crate_02", Vector3(15.4, 0, 10.4), Vector3(0, 0.4, 0), 0.6)
 	m.model("Barrel_01", Vector3(14.8, 0, 10.6), Vector3.ZERO, 0.75)
 	m.model("cement_bag", Vector3(15.5, 0.6, 10.35), Vector3(0, 1.0, 0), 0.25)
-	# wall clock over the street door
-	m.model("wall_clock", Vector3(8.0, 2.55, R.z - 0.05), Vector3(0, PI, 0), 0.42, "w")
+	# wall clock beside the street door, over the fire alarm (over the door its lamp hid the
+	# lower half and the door's name tag the upper)
+	m.model("wall_clock", Vector3(CLOCK_X, CLOCK_Y, R.z - 0.05), Vector3(0, PI, 0), 0.42, "w")
 	# a fire alarm by the door (the joke is not lost on the crew)
 	m.model("fire_alarm", Vector3(9.05, 1.45, R.z - 0.02), Vector3(0, PI, 0), 0.16)
 	# radiator under the east window
@@ -1254,6 +1255,58 @@ func _cosy() -> void:
 	for i in 3:
 		mm.set_instance_color(i, [Color(1.0, 0.5, 0.15), Color(1.0, 0.85, 0.25), Color(0.35, 0.6, 1.0)][i])
 	_life["fish"] = fish
+	_clock_hand()
+
+
+const CLOCK_X := 9.25
+const CLOCK_Y := 2.4      # the wall clock's bottom edge (PropModels.fit: bottom at the position)
+
+
+## The wall clock's ticking second hand. PropModels.fit puts the model's *bottom* at its
+## position and centres its depth there, so the face centre is half the fitted height up and
+## the front is half the depth out (an earlier try sat at the bottom edge, inside the case).
+## A thin red hand and a hub just proud of the front, one small mesh, no shadow.
+func _clock_hand() -> void:
+	var sz := PropModels.fitted("wall_clock", 0.42, "w")
+	if sz == Vector3.ZERO:
+		return
+	var face := Vector3(CLOCK_X, CLOCK_Y + sz.y * 0.5, R.z - 0.05 - sz.z * 0.5)
+	var r := minf(sz.x, sz.y) * 0.5
+	# a face of our own just proud of the model's (its printed face washes out under the
+	# door lamp): a cream dial, twelve ticks, the hour and minute hands at ten past ten
+	var f := PropMesh.new()
+	f.push_at(face, Vector3(0, PI, 0))
+	f.col = Color(0.93, 0.9, 0.82)
+	f.cyl("matte", r * 0.84, 0.004, Vector3(0, 0, 0.002), 32, Vector3(PI / 2, 0, 0))
+	f.col = Color(0.12, 0.11, 0.1)
+	for k in 12:
+		var a := k * TAU / 12.0
+		var big := k % 3 == 0
+		f.box("matte", Vector3(0.006 if big else 0.004, r * (0.14 if big else 0.08), 0.003),
+			Vector3(sin(a), cos(a), 0) * r * (0.72 if big else 0.75) + Vector3(0, 0, 0.0055), 0.0, Vector3(0, 0, -a))
+	for h in [[r * 0.42, 0.012, 10.17 / 12.0], [r * 0.62, 0.008, 10.0 / 60.0]]:
+		var a: float = float(h[2]) * TAU
+		f.box("matte", Vector3(float(h[1]), float(h[0]), 0.003), Vector3(sin(a), cos(a), 0) * float(h[0]) * 0.42
+			+ Vector3(0, 0, 0.007), 0.0, Vector3(0, 0, -a))
+	f.pop()
+	_commit(f, false, "ClockFace")
+	var piv := Node3D.new()
+	piv.position = face + Vector3(0, 0, -0.011)
+	add_child(piv)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.7, 0.08, 0.06)
+	m.roughness = 0.45
+	var pm := PropMesh.new()
+	pm.col = Color.WHITE
+	pm.box("matte", Vector3(0.009, r * 0.8, 0.004), Vector3(0, r * 0.28, 0))    # the hand (tail and all)
+	pm.box("matte", Vector3(0.022, r * 0.16, 0.004), Vector3(0, -r * 0.1, 0))   # its counterweight
+	pm.cyl("matte", 0.012, 0.006, Vector3(0, 0, 0), 10, Vector3(PI / 2, 0, 0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piv.add_child(mi)
+	_life["clock"] = piv
 
 
 func _wisps(n: int, at: Vector3) -> MultiMeshInstance3D:
@@ -1292,6 +1345,11 @@ func _animate_cosy() -> void:
 		var p := TANK + Vector3(-x, 0.7 + 0.05 * i + 0.02 * sin(_t * 2.3 + i), 0.02 - 0.05 * i)
 		var b := Basis.from_scale(Vector3(0.065, 0.032, 0.03))     # a plump little fish swimming along x
 		fmm.set_instance_transform(i, Transform3D(b, p))
+	if _life.has("clock"):     # one tick a second, with a tiny overshoot as the hand lands
+		var sec := floorf(_t)
+		var f := _t - sec
+		var kick := 0.0 if f > 0.25 else sin(f / 0.25 * PI) * 0.06 * (1.0 - f / 0.25)
+		(_life["clock"] as Node3D).rotation.z = (sec + minf(f / 0.08, 1.0) - 1.0 + kick) * TAU / 60.0
 
 
 # ---------------------------------------------------------------- what the crew owns, in the world

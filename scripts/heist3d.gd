@@ -3216,6 +3216,39 @@ func _loop_pops() -> void:
 						c["model"].scale = Vector3.ONE * 0.01
 
 
+## An emote-wheel pick (game._on_emote; render only). Bonk squashes the nearest crewmate
+## in front (live or echo, within 1.6 m); Party throws confetti (desktop: world puffs).
+func emote(a: Actor, kind: String) -> void:
+	var c: Dictionary = _chars.get(a.get_instance_id(), {})
+	if c.is_empty():
+		return
+	Cute.emote(c, kind)
+	var root: Node3D = c["root"]
+	if kind == "bonk":
+		var fwd := -root.global_transform.basis.z
+		var best := {}
+		var bd := 1.6
+		for id in _chars:
+			if id == a.get_instance_id():
+				continue
+			var o: Dictionary = _chars[id]
+			var d: Vector3 = (o["root"] as Node3D).position - root.position
+			d.y = 0.0
+			if d.length() < bd and d.normalized().dot(fwd) > 0.2:
+				bd = d.length()
+				best = o
+		if not best.is_empty():
+			Cute.trigger(best, "bonked")      # (its own curve waits for the mitt to land)
+	elif kind == "party":
+		var cols := [Gfx.GOLD, Color(1.0, 0.45, 0.6), Color(0.4, 0.8, 1.0), Color(0.55, 0.95, 0.55), Color(1.0, 0.7, 0.3)]
+		for i in 16:
+			var h := fposmod(sin(float(i) * 12.9898 + _t * 78.233) * 43758.5453, 1.0)   # (no global RNG)
+			var ang := TAU * (float(i) + h) / 16.0
+			var up := 0.9 + 0.7 * h
+			puff(root.position + Vector3(0, 1.1, 0), Vector3(cos(ang) * (0.8 + 0.6 * h), up, sin(ang) * (0.8 + 0.6 * h)),
+				(cols[i % cols.size()] as Color) * 1.6, 0.032 + 0.018 * h, 0.8 + 0.3 * h)
+
+
 func _crew_edges(a: Actor, c: Dictionary) -> void:
 	var climbing := a.climb > 0
 	if climbing != c.get("e_climb", climbing):

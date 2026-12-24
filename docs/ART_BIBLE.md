@@ -290,6 +290,28 @@ Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd on
 - **Wardrobe in first person** (round 6): `Cute.fp_mitt(col, side, look)` and `fp_belly(col, look)`
   wear the outfit (knit, jet with its gold cuff, coloured mitts; the body pattern on the belly
   hint), so what a player bought shows where they see it most. Review: `fp_wardrobe.gd [old]`.
+- **The emote wheel** (round 7; hold T, pad D-pad left): eight original, meme-flavoured emotes
+  in wheel order, clockwise from the top (`Cute.WHEEL`; the order is part of the recording
+  format: append, never reorder): Party (crouch, big jump, arms up, confetti), Twirl (two
+  turns on one toe, arms out), Flex (belly puffed, mitts pumping at the shoulders), Smug slide
+  (leaning back, half-lidded, gliding backwards on alternating feet), Faint (a wobble, a stiff
+  keel over sideways, legs kicking in the air, a tiny ghost puff floats up, then a sheepish
+  spring back), Egg roll (tuck, a forward roll about the body's centre, ta-da), Side-eye (a
+  slow suspicious lean and a sidelong squint), Bonk (mitt up behind the head, then down on
+  the nearest crewmate in front, who squashes flat with dizzy stars, rx `bonked`). Render and
+  sound only: they never stop movement and the sim never reads them; the pick rides in the
+  input frame (bit 31 plus the digit field, `Actor.emote_bits`), so other peers get it
+  through the lockstep and **echoes replay their emotes** in later loops. Faint, roll and
+  slide move the whole figure through the `model` node (feet included), reset once after.
+  Browser: the body and hand motion only (existing nodes); no confetti, no ghost puff, no
+  bonk stars. Review: `crew_reactions.gd only=wheel`, `emote_shots.gd`.
+- **Hideout idlers** (round 7, desktop only): a seat nobody plays is filled by its crew member
+  at a station, in the seat's colour: A tinkers at the workbench, B naps on the sofa (a "z"
+  drifts up), C feeds the fish, D studies the city map. Decoration only, never players or in
+  the sim; one steps away the moment a real crewmate takes the seat; awake ones wave when you
+  walk up. **The wall clock** moved beside the street door (its lamp hid the lower half and
+  the door's name tag the upper) and has a dial of our own (cream face, twelve ticks, ten
+  past ten) with a red second hand that ticks once a second. Review: `hideout_art.gd solo`.
 - **First-person mitts** react like the third-person crew: a squish on a grab, a flinch up and
   out when spotted, a lunge on a shove, plus the walk bob. All are scaled to 30% under Reduce motion.
 

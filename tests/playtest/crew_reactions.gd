@@ -57,7 +57,7 @@ func _world(vp: SubViewport) -> Node3D:
 
 
 ## One row: `specs` = [[kind, label], ...]; returns a contact sheet of MOMENTS.
-func _row(specs: Array) -> Image:
+func _row(specs: Array, moments: Array = MOMENTS, yaw := PI + 0.3) -> Image:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(1920, H)
 	vp.own_world_3d = true
@@ -89,7 +89,7 @@ func _row(specs: Array) -> Image:
 		c["rx"] = kind
 		w.add_child(c["root"])
 		(c["root"] as Node3D).position = Vector3((i - (n - 1) * 0.5) * 1.6, 0, 0)
-		(c["root"] as Node3D).rotation.y = PI + 0.3
+		(c["root"] as Node3D).rotation.y = yaw
 		figs.append(c)
 	# settle half a second, then start every reaction at once
 	var dt := 1.0 / 60.0
@@ -110,7 +110,7 @@ func _row(specs: Array) -> Image:
 				Cute.trigger(c, "yawn")
 			"cuffed", "echo0", "echo1", "echo2", "echo3":
 				pass
-			"wave", "thumbs", "shh", "victory":
+			"wave", "thumbs", "shh", "victory", "faint", "twirl", "bonk", "sideeye", "roll", "slide", "party", "flex":
 				Cute.emote(c, String(c["rx"]))
 			"busted":
 				Cute.set_slump(c, true)
@@ -118,10 +118,10 @@ func _row(specs: Array) -> Image:
 				Cute.trigger(c, String(c["rx"]))
 				if c["rx"] == "pop":
 					(c["model"] as Node3D).scale = Vector3.ONE * 0.01
-	var sheet := Image.create(1920, H * MOMENTS.size(), false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(1920, H * moments.size(), false, Image.FORMAT_RGBA8)
 	var since := 0.0
-	for mi in MOMENTS.size():
-		while since < float(MOMENTS[mi]) * (1.0 if mi < 4 else 1.0):
+	for mi in moments.size():
+		while since < float(moments[mi]):
 			since += dt
 			tt += dt
 			_step(figs, dt, tt, since)
@@ -175,7 +175,9 @@ func _run() -> void:
 		"emotes1": ["wave", "thumbs", "shh", "victory"], "emotes2": ["busted", "loot", "pop"],
 		"gemotes1": ["startle", "scratch_w", "yawn_w"], "gemotes2": ["scratch", "yawn", "huh"],
 		"echoes": ["echo0", "echo1", "echo2", "echo3"], "overlap": ["turn", "carry", "turn", "carry"],
-		"gsil": ["startle", "scratch", "yawn", "huh"], "caught": ["caught", "gotcha", "caught", "gotcha_c"]}
+		"gsil": ["startle", "scratch", "yawn", "huh"], "caught": ["caught", "gotcha", "caught", "gotcha_c"],
+		"wheel1": ["party", "twirl", "flex", "slide"], "wheel2": ["faint", "roll", "sideeye", "bonk", "bonked"]}
+	const WHEEL_AT := [0.15, 0.35, 0.6, 0.9, 1.3, 1.9]
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="):
@@ -183,6 +185,12 @@ func _run() -> void:
 	for k: String in rows:
 		if only != "" and not k.begins_with(only):
 			continue
-		var im: Image = await _row(rows[k])
+		var im: Image
+		if k == "wheel2":
+			im = await _row(rows[k], WHEEL_AT, PI + 1.1)     # side on: the faint and the roll read in profile
+		elif k.begins_with("wheel"):
+			im = await _row(rows[k], WHEEL_AT)
+		else:
+			im = await _row(rows[k])
 		im.save_png("res://shots/art_rx_%s_%s.png" % [tag, k])
 	quit()
