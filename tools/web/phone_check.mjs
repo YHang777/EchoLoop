@@ -94,6 +94,12 @@ try {
 	await tap(60, 100);
 	await sleep(1500);
 	await shot('02b_after_tap');
+	// a first launch asks "Play the guide?" over the title (scripts/tutorial.gd): tap Skip
+	// (539, 267 CSS px), which leaves the title up, then Solo again for the training heist
+	if (lastState() !== 'BRIEFING') {
+		await tap(539, 267); await sleep(1500); await shot('02c_guide_skipped');
+		await tap(60, 100); await sleep(1500);
+	}
 	await waitState('BRIEFING', 90000);
 	await shot('03_briefing');
 	await mem();
