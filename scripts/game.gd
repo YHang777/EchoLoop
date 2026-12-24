@@ -2729,8 +2729,27 @@ func _update_fp_arms(v: PlayerView) -> void:
 	# a gadget in the right mitten (aiming, or just used: gadgets3d.fp_item)
 	var gad: Dictionary = prog.gadgets_fx.fp_item(v) if kind == "" and not picking and prog != null \
 		and prog.get("gadgets_fx") != null else {}
-	var walk := clampf(v.bob_amp, 0.0, 1.0)
+	# Reduce motion (Settings): the walk bob and the reactions are much smaller
+	var calm := 0.3 if Ui.calm_motion else 1.0
+	var walk := clampf(v.bob_amp, 0.0, 1.0) * calm
 	var s := absf(sin(v.bob))                     # 0 at a footfall .. 1 at the top of a hop
+	# reactions the figure has in third person, in first person too (render only: read off
+	# the actor): a squish on a grab, a flinch when spotted, both mittens lunge on a shove
+	var a0: Actor = v.actor
+	var had: bool = v.get_meta("fx_held", a0.held != null)
+	if a0.held != null and not had:
+		v.set_meta("fx_grab", now)
+	v.set_meta("fx_held", a0.held != null)
+	if a0.alert and not a0.cuffed and not v.get_meta("fx_alert", true):
+		v.set_meta("fx_spot", now)
+	v.set_meta("fx_alert", a0.alert and not a0.cuffed)
+	if a0.shove_cd > int(v.get_meta("fx_scd", a0.shove_cd)) and a0.held == null:
+		v.set_meta("fx_shove", now)
+	v.set_meta("fx_scd", a0.shove_cd)
+	var _b := func(x: float, d: float) -> float: return sin(x / d * PI) if x > 0.0 and x < d else 0.0
+	var grab_k: float = _b.call(now - float(v.get_meta("fx_grab", -9.0)), 0.3) * calm
+	var spot_k: float = _b.call(now - float(v.get_meta("fx_spot", -9.0)), 0.45) * calm
+	var shove_k: float = _b.call(now - float(v.get_meta("fx_shove", -9.0)) - 0.04, 0.3) * calm
 	var land := pow(1.0 - s, 6.0) * walk          # squash right at touchdown
 	var breathe := sin(now * 2.2) * (1.0 - walk)
 	# use: a quick squash (first third) then a reach toward the crosshair, 0.34 s
@@ -2801,6 +2820,11 @@ func _update_fp_arms(v: PlayerView) -> void:
 			rot.x += 0.5 * wind_k - 0.8 * toss_k
 		else:
 			pos += Vector3(-0.01, 0.0, 0.03) * wind_k + Vector3(0.02, 0.02, -0.04) * toss_k
+		sq *= Vector3(1.0 + 0.25 * grab_k, 1.0 - 0.28 * grab_k, 1.0 + 0.12 * grab_k)
+		pos += Vector3(-0.05 * side, 0.08, 0.05) * spot_k             # flinch: up, in and back
+		rot.z += 0.35 * side * spot_k
+		pos += Vector3(-pos.x * 0.45, 0.03, -0.15) * shove_k          # both mittens lunge
+		sq *= Vector3(1.0, 1.0, 1.0 + 0.2 * shove_k)
 		# never wander off: keep each mitten in its corner of the lower screen
 		pos.x = clampf(pos.x * side, -0.02, 0.3) * side
 		pos.y = clampf(pos.y, -0.27, -0.05)

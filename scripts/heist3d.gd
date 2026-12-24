@@ -500,6 +500,14 @@ func _mat(col: Color, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
 	return m
 
 
+## A soft idle "breath" (0.65 .. 1) for things you can use, so they read at a glance; steady
+## with Reduce flashing (Gfx.calm_fx). Render only.
+func _idle_pulse(phase := 0.0) -> float:
+	if Gfx.calm_fx:
+		return 0.9
+	return 0.825 + 0.175 * sin(_t * 3.2 + phase)
+
+
 func _glow(col: Color, energy := 2.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col.darkened(0.3)
@@ -2166,7 +2174,8 @@ func _build_objects() -> void:
 		root.position = c3(l["cell"])
 		root.scale = Vector3.ONE * PROP_K
 		add_child(root)
-		_add(_box(Vector3(0.7, 0.85, 0.4)), Cute.toon(Color(0.95, 0.75, 0.2), Color(0.12, 0.12, 0.12), 6.0, 0.4), root, Vector3(0, 0.43, 0))
+		_add(PropLib.bevel_box(Vector3(0.7, 0.85, 0.4)) if Art.new_look() else _box(Vector3(0.7, 0.85, 0.4)),
+			Cute.toon(Color(0.95, 0.75, 0.2), Color(0.12, 0.12, 0.12), 6.0, 0.4), root, Vector3(0, 0.43, 0))
 		var pivot := Node3D.new()
 		pivot.position = Vector3(0, 0.88, 0)
 		root.add_child(pivot)
@@ -2493,7 +2502,75 @@ func _make_character(a: Actor) -> Dictionary:
 	c["shaded"] = shaded
 	c["lit"] = lit
 	c["fade"] = 1.0
+	if a.is_ghost:
+		# the tint ladder: which loop this echo is from ("A3" -> 2), on its hologram shell
+		var k := clampi(int(a.tag.substr(1)) - 1, 0, 3) if a.tag.length() > 1 else 0
+		for m: MeshInstance3D in shaded:
+			if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader == Cute._holo_shader:
+				m.set_instance_shader_parameter("echo_k", float(k))
+		c["echo_k"] = k
+		_echo_trail(c)
 	return c
+
+
+const TRAIL_N := 10          # wisps in an echo's trail
+const TRAIL_EVERY := 0.07    # s between wisps
+
+
+## An echo's faint trail: a few fading wisps where it has just been, one MultiMesh (one draw)
+## per echo, additive and unshaded (no transparency sorting). Render only.
+func _echo_trail(c: Dictionary) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = Cute.csphere(0.07)
+	mm.instance_count = TRAIL_N
+	mm.visible_instance_count = 0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.top_level = true
+	c["root"].add_child(mmi)
+	c["trail"] = mmi
+	c["trail_pts"] = []
+	c["trail_t"] = 0.0
+	var base: Color = c.get("tint", Gfx.GHOST_TINT)
+	c["trail_col"] = [base, base.lerp(Color(0.45, 0.5, 1.0), 0.85), base.lerp(Color(0.75, 0.38, 1.0), 0.9),
+		base.lerp(Color(1.0, 0.45, 0.85), 0.9)][int(c.get("echo_k", 0))]   # the same ladder as Cute HOLO
+
+
+func _update_trail(c: Dictionary, delta: float, moving: bool) -> void:
+	var mmi: MultiMeshInstance3D = c.get("trail")
+	if mmi == null:
+		return
+	var pts: Array = c["trail_pts"]
+	c["trail_t"] = float(c["trail_t"]) + delta
+	var root: Node3D = c["root"]
+	if float(c["trail_t"]) >= TRAIL_EVERY:
+		c["trail_t"] = 0.0
+		if moving and root.visible:
+			pts.push_front(root.position + Vector3(0, 0.42, 0))
+		elif not pts.is_empty():
+			pts.pop_back()               # standing still: the trail drains away
+		while pts.size() > TRAIL_N:
+			pts.pop_back()
+	var mm := mmi.multimesh
+	mmi.visible = root.visible and not pts.is_empty()
+	if not mmi.visible:
+		return
+	var col: Color = c["trail_col"]
+	mm.visible_instance_count = pts.size()
+	for i in pts.size():
+		var u := float(i + 1) / float(TRAIL_N + 1)
+		var s := (1.0 - u) * 1.1
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * s), pts[i] + Vector3(0, 0.05 * sin(_t * 3.0 + i), 0)))
+		mm.set_instance_color(i, col * (0.55 * (1.0 - u)))
 
 
 const NEAR_FADE := Vector2(0.7, 1.15)   # m from a camera to a crew member's body: gone .. solid
@@ -2579,14 +2656,19 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 
 	for b in _buttons:
 		var lit: bool = b["b"]["timer"] > 0
-		b["btn"].material_override.emission_energy_multiplier = 6.0 if lit else 0.8
+		b["btn"].material_override.emission_energy_multiplier = 6.0 if lit else (
+			0.8 * (0.6 + 0.8 * _idle_pulse(b["btn"].position.x)) if Art.new_look() and not b.has("wall") else 0.8)
 		b["light"].light_energy = 3.0 if lit else 0.3
 		b["btn"].position.y = 0.93 if lit else 0.97
 
 	for l in _levers:
 		var on: bool = l["l"]["on"]
 		l["pivot"].rotation.z = lerp_angle(l["pivot"].rotation.z, deg_to_rad(-40.0 if on else 40.0), delta * 14.0)
-		l["lamp"].material_override.emission = Gfx.GOOD if on else Gfx.DANGER
+		if Art.new_look():     # usable: the interact mint, breathing; thrown: good green
+			l["lamp"].material_override.emission = Gfx.GOOD if on else Art.INTERACT
+			l["lamp"].material_override.emission_energy_multiplier = 3.0 if on else 3.0 * _idle_pulse(1.3)
+		else:
+			l["lamp"].material_override.emission = Gfx.GOOD if on else Gfx.DANGER
 
 	for z in _lasers:
 		var active: bool = z["z"]["active"]
@@ -2759,7 +2841,11 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		s["open"] = move_toward(s["open"], 0.0 if it["locked"] else 1.0, delta * 2.5)
 		var e: float = s["open"]
 		s["hinge"].rotation.x = -e * e * (3.0 - 2.0 * e) * 1.9
-		s["led"].material_override.emission = Gfx.DANGER if it["locked"] else Gfx.GOOD
+		if Art.new_look():     # crackable: the interact mint, breathing (red is for threat)
+			s["led"].material_override.emission = Art.INTERACT if it["locked"] else Gfx.GOOD
+			s["led"].material_override.emission_energy_multiplier = 4.0 * (_idle_pulse(0.7) if it["locked"] else 1.0)
+		else:
+			s["led"].material_override.emission = Gfx.DANGER if it["locked"] else Gfx.GOOD
 	# alarm / police wash: tints the ambient light (free) instead of a 60 m omni light that
 	# every pixel of the map had to shade; the beacons and the stuttering lamps do the drama
 	if _env_node != null:
@@ -3018,6 +3104,8 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
 			adt = 0.0
 		c["anim_dt"] = adt
+		if a.is_ghost:
+			_update_trail(c, delta, a.walking and playing)
 		var alert_s := (2 if a.cuffed else 0) + (1 if a.alert else 0)
 		if c.get("alert_sig", -1) != alert_s:
 			c["alert_sig"] = alert_s
@@ -3629,7 +3717,13 @@ func _build_coop() -> void:
 				l.text = "OPEN" if k["solved"] else txt.strip_edges()
 				l.modulate = Gfx.GOOD if k["solved"] else (Gfx.DANGER if k["strikes"] > 0 and fmod(_t, 1.0) < 0.5 else Color(0.6, 1.0, 0.8))
 			for m in leds:
-				m.emission = Gfx.GOOD if k["solved"] else Gfx.DANGER)
+				if Art.new_look() and not k["solved"]:
+					# usable: a breathing interact mint; a strike flashes it red
+					var strike: bool = k["strikes"] > 0 and fmod(_t, 1.0) < 0.5
+					m.emission = Gfx.DANGER if strike else Art.INTERACT
+					m.emission_energy_multiplier = 2.5 * (1.0 if strike else _idle_pulse(2.1))
+				else:
+					m.emission = Gfx.GOOD if k["solved"] else Gfx.DANGER)
 		_hint(self, c3(kp["cell"], 1.75), _ch_color(kp["ch"]), func(): return "" if k["solved"] else "CODE  [E]")
 
 	# ---- monitor / sticky note: part of the code, readable only up close (per viewer)
