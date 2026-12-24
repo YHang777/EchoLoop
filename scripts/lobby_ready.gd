@@ -249,6 +249,10 @@ func _process(delta: float) -> void:
 		cd_left = maxf(cd_left - delta, 0.01)     # "1" until the host says go
 	if hw.active and not _was_active:
 		on_mat = hw.pos.distance_to(MAT) < MAT_R  # arriving on it doesn't fire
+	elif not hw.active and _was_active:
+		if on_mat and lobby_on() and my_ready() and not launched:
+			set_mine(false)                       # walking out of the hideout steps off the mat
+		on_mat = false
 	_was_active = hw.active
 	if hw.active:
 		_track_mat()
