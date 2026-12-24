@@ -4214,6 +4214,7 @@ func _build_phase2() -> void:
 				b.visible = not talking and not g.is_empty() and g["bored"]
 				b.text = "BACK TO WORK"
 				b.modulate = Color(0.75, 0.78, 0.85))
+		# TODO(UI round 4): build this prompt with Ui.prompt() (key / pad aware) instead of a fixed "[hold E]"
 		_hint(self, c3(tk["cell"], 2.3), Color(0.95, 0.85, 0.5), func(): return "CHAT UP THE GUARD [hold E]")
 	for cr in level.crates:
 		var root := Node3D.new()
