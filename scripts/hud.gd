@@ -816,7 +816,8 @@ func _draw_top_bar(t: float) -> void:
 	var plx := clampf(px - Ui.eyebrow_w(ps, 11) / 2.0, x + Ui.eyebrow_w("LOOP", 11) + 12, bar.end.x - Ui.eyebrow_w(ps, 11))
 	if final:
 		plx = bar.end.x - Ui.eyebrow_w(ps, 11)
-	Ui.eyebrow(ci, Vector2(plx, ey), ps, Gfx.DANGER.lightened(0.25) if final else dim, 11)
+	if lw >= 100.0 or final:      # (a narrow phone's short bar: the marker alone, no PAR words over it)
+		Ui.eyebrow(ci, Vector2(plx, ey), ps, Gfx.DANGER.lightened(0.25) if final else dim, 11)
 	x += lw + pad
 	_bar_sep(x, top)
 	x += pad
