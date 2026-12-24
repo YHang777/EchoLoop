@@ -1064,7 +1064,7 @@ static func fp_belly(col: Color) -> Node3D:
 ## loot grabbed); Heist3D starts the rest from sim state it only reads (jump, land, shove,
 ## toss, bump, echo pop-in). Absent = long ago. Never written back to the sim.
 const RX := ["spot", "loot", "pop", "start", "stop", "jump", "land", "shove", "toss", "bump", "huh", "startle", "em",
-	"yawn", "scratch"]
+	"yawn", "scratch", "caught", "gotcha"]
 ## Emotes (docs/ART_BIBLE.md section 7): kind -> seconds. "busted" is held instead (set_slump).
 const EMOTES := {"wave": 1.3, "thumbs": 1.0, "shh": 1.3, "victory": 1.1}
 
@@ -1274,6 +1274,10 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	rot.z += 0.36 * _kick(x, 0.7, 3.0)
 	rot.x += 0.12 * _bump(x, 0.25)
 	sy += -0.1 * _bump(x, 0.1)
+	x = _rx(c, "caught")                          # cuffed: a startled pop up, a big squash, a wobbly settle
+	rhop += 0.2 * _bump(x, 0.22)
+	sy += 0.14 * _bump(x, 0.14) - 0.3 * _bump(x - 0.2, 0.18) + 0.1 * _kick(x - 0.36, 0.7, 2.5)
+	rot.z += 0.2 * _kick(x - 0.3, 0.9, 3.5)
 	# --- idle fidgets after ~3 s standing still: look around, wobble, stretch, a little hop
 	var still: float = c.get("still", 0.0)
 	var fid := -1
@@ -1462,7 +1466,8 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		smirk.scale = Vector3(1, 1, 0.6)
 		smirk.rotation.z = PI / 2 + 0.22
 	# the sweat drop (spotted) and the dizzy stars (cuffed)
-	var need_drop := spot_x < 1.3
+	var drop_x := minf(spot_x, _rx(c, "caught"))   # spotted or cuffed: the sweat drop
+	var need_drop := drop_x < 1.3
 	var loot_x := _rx(c, "loot")
 	if loot_x < 0.8 and not c.has("fx"):
 		_fx_parts(c)
@@ -1479,9 +1484,9 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		var fxp := _fx_parts(c)
 		var seen: bool = float(c.get("fade", 1.0)) > 0.5
 		var drop: Node3D = fxp["drop"]
-		drop.visible = need_drop and seen and spot_x > 0.12
+		drop.visible = need_drop and seen and drop_x > 0.12
 		if drop.visible:
-			var dk := clampf((spot_x - 0.12) / 1.1, 0.0, 1.0)
+			var dk := clampf((drop_x - 0.12) / 1.1, 0.0, 1.0)
 			drop.position = Vector3(0.3 + 0.04 * dk, 0.86 - 0.24 * dk * dk, -0.27)
 			drop.scale = Vector3(0.8, 1.25, 0.8) * (1.0 - smoothstep(0.75, 1.0, dk))
 		var tw: Node3D = fxp["twinkle"]
@@ -1627,6 +1632,16 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 		if head != null:
 			head.rotation.z += 0.18 * k
 			head.rotation.x += 0.08 * k
+	x = _rx(n, "gotcha")                              # "gotcha!": a fist pump and a smug little hop
+	if x < 1.1:
+		var k := smoothstep(0.0, 0.12, x) * (1.0 - smoothstep(0.85, 1.1, x))
+		if k > hand_k:
+			hand_k = k
+			hand_t = Vector3(-0.42, 1.4 + 0.09 * absf(sin(x * 16.0)), -0.32)
+		y += 0.1 * _bump(x, 0.24) + 0.05 * _bump(x - 0.3, 0.2)
+		st *= 1.0 - 0.08 * _bump(x - 0.22, 0.12)
+		if head != null:
+			head.rotation.z += -0.15 * k
 	x = _rx(n, "yawn")                                # yawn: mitt to the mouth, head back, a stretch
 	if x < 2.2:
 		var k := smoothstep(0.0, 0.3, x) * (1.0 - smoothstep(1.7, 2.2, x))
