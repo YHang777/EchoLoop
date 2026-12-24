@@ -234,6 +234,17 @@ what a guard sees): an "aha!" point at whoever it spotted, a puzzled head-scratc
 "huh?" times out back to calm, and, rarely (every 25-50 s of calm patrol), a yawn and stretch
 with the visor eyes shut.
 
+**Reading as the opposition at 20 m in the dark** (round 5, render only, no new draws):
+- every guard gets a **warm coral rim** (`Cute.guard_rim`, the SATIN `rim_tint` instance uniform,
+  `Cute.GUARD_RIM`) against the crew's cool moonlight rim: warm edge = them, cool edge = us;
+- the Watchman's outline is **top-heavy**: shoulder pads wider than the body and a flat,
+  flared peaked cap wider than the head with a long peak, so it never reads as an egg;
+- **posture**: a patrol strut, chest out and leaned back a touch (the crew lean forward and hop);
+- a calm guard **"feels" a nearby echo** it cannot see: the head slowly turns towards it,
+  holds, and when it has gone, a puzzled head-scratch (`Heist3D._echo_sense`; reads the
+  actors, writes only the figure; not in the browser build).
+Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd only=gsil`.
+
 ## 9. VFX language
 
 - Soft, round, additive; no sparks or debris (toy world). Loot: pulsing gold halo with a
@@ -260,6 +271,15 @@ with the visor eyes shut.
   solved, and a lever that is not yet thrown glow the interact mint (`Art.INTERACT`) with a slow
   0.65–1 breath (`Heist3D._idle_pulse`, steady under Reduce flashing). Red stays for threat
   (a keypad strike still flashes red). Floor buttons breathe in their channel colour.
+- **Small life** (round 5, render only, none in the browser or on Particle density Low): one
+  pooled additive MultiMesh (`Heist3D.puff`, 40 puffs, one draw) makes soft dust rings on
+  landings and puffs behind sprint footfalls, and the vault door's **gold sparkle burst** as it
+  clears the frame, after a heavy rumbling start. Ordinary doors stretch as they whoosh up and
+  land with a squash; a vent grille squashes when someone climbs through.
+- **Overlap** (round 5): the pompom and the mask tails ride a damped spring (`Cute._overlap`):
+  they swing out on a turn and lag a hop; the carried loot bag sways with the waddle and
+  thumps after each hop. `Cute.secondary = false` gives the "before" for review sheets
+  (`crew_reactions.gd only=overlap [old]`). Gentler under Reduce motion.
 - **First-person mitts** react like the third-person crew: a squish on a grab, a flinch up and
   out when spotted, a lunge on a shove, plus the walk bob. All are scaled to 30% under Reduce motion.
 
