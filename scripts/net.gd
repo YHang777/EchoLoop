@@ -321,7 +321,7 @@ func _on_auth(id: int, data: PackedByteArray) -> void:
 func _on_auth_failed(id: int) -> void:
 	if not is_host and id == 1 and not active:
 		leave()
-		failed.emit("The host didn't answer the handshake (a different version of Echo Loop?).")
+		failed.emit("The host didn't answer the handshake. Check that you both run the same version of Echo Loop, then join again.")
 
 
 ## Host: counts a client's messages; over the limit the peer is kicked. True = drop this one.
@@ -461,7 +461,8 @@ func _on_server_gone() -> void:
 	# a host that quits says goodbye at once; one that crashed or lost its connection goes
 	# silent first (no pings, no inputs) and is only dropped by the ENet timeout
 	var silent := Time.get_ticks_msec() - _host_seen_ms > HOST_SILENT_MS
-	left.emit("Lost connection to the host." if silent else "The host left the game.")
+	left.emit("Lost connection to the host. Your progress is saved: join again from Play online." if silent \
+		else "The host left the game. Host your own crew from Play online, or join another.")
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -533,7 +534,7 @@ func poll() -> void:
 func _welcome(seat: int, snap: PackedByteArray, ep: int) -> void:
 	if seat < 1 or seat >= MAX_SEATS or game.parse_snapshot(snap) == null:
 		leave()
-		failed.emit("The host sent a broken game state.")
+		failed.emit("The host sent a broken game state. Join again; if it keeps happening, both restart the game.")
 		return
 	local_idx = seat
 	epoch = ep

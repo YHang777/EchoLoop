@@ -139,23 +139,52 @@ func _draw_end() -> void:
 	var since := Gfx.now() - shown_at
 	var a := Ui.ease_out(since / Ui.MED)
 	Ui.scrim(_c, Rect2(-W, -H, W * 3, H * 3), a)
-	var r := Rect2(W / 2.0 - 330, H / 2.0 - 250 + (1.0 - a) * 14.0, 660, 500)
+	var r := Rect2(W / 2.0 - 400, H / 2.0 - 262 + (1.0 - a) * 14.0, 800, 524)
 	Ui.panel(_c, r, 1, a, Gfx.GOLD, Ui.R_LG)
 	var x := r.position.x + 44
 	var y := r.position.y + 54
 	Ui.eyebrow(_c, Vector2(x, y), "FREE DEMO COMPLETE", Color(Gfx.GOLD, 0.9 * a))
 	Ui.display(_c, Vector2(x, y + 46), "THAT'S THE DEMO", 40, Color(Gfx.TEXT, a))
-	var n := DemoMode.casing_clears(game.prog)
-	_c.draw_multiline_string(Gfx.font(), Vector2(x, y + 80),
-		"The crew cleared the training and %d Casing job%s. The full game opens up the rest of the city:" % [n, "" if n == 1 else "s"],
-		HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 88, 14, 2, Color(Gfx.TEXT_DIM.lightened(0.15), a))
-	var ly := y + 132
+	_c.draw_string(Gfx.font(), Vector2(x, y + 76), "Thanks for playing. Echo Loop is in development: here is what the full game adds.",
+		HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 88, 14, Color(Gfx.TEXT_DIM.lightened(0.15), a))
+	# left: this crew's own run (straight from the save: no made-up numbers)
+	var top := y + 104
+	var lc := Rect2(x, top, 216, 254)
+	Ui.rrect(_c, lc, Color(1, 1, 1, 0.035 * a), 12, Color(1, 1, 1, 0.07 * a), 1)
+	Ui.eyebrow(_c, lc.position + Vector2(18, 28), "YOUR CREW SO FAR", Color(Gfx.TEXT_DIM, a))
+	var prog = game.prog
+	var n := DemoMode.casing_clears(prog)
+	var trained := 0
+	for i in game.levels.size():
+		if int(prog.clears.get(str(i), 0)) > 0:
+			trained += 1
+	var stats := [["Training heists", "%d of %d" % [trained, game.levels.size()]],
+		["Casing jobs", str(n)], ["Crew rank", str(prog.rank())], ["Crew fund", Progression.money(prog.crew_fund)]]
+	for i in stats.size():
+		var sy := lc.position.y + 60 + i * 48
+		var ia := Ui.ease_out((since - 0.1 - i * 0.05) / 0.3) * a
+		_c.draw_string(Gfx.font(), Vector2(lc.position.x + 18, sy), stats[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, ia))
+		Ui.display(_c, Vector2(lc.position.x + 18, sy + 26), stats[i][1], 22, Color(Gfx.GOLD if i == 3 else Gfx.TEXT, ia))
+	# right: what the full game adds, as four tiles (an icon each)
+	Ui.eyebrow(_c, Vector2(lc.end.x + 28, top + 4), "IN THE FULL GAME", Color(Gfx.GOLD, 0.9 * a))
+	var gx := lc.end.x + 28
+	var tw := (r.end.x - 44 - gx - 14) / 2.0
+	var icons := ["tiers", "online", "jobs", "hideout"]
+	var short := ["Three more difficulties", "Online on every job", "Daily, Weekly, Spree", "The whole hideout"]     # (fit a tile; the long names are on the locked cards)
 	for i in DemoMode.FULL_GAME.size():
 		var e: Array = DemoMode.FULL_GAME[i]
-		var ia := Ui.ease_out((since - 0.12 - i * 0.06) / 0.3) * a
-		Ui.check(_c, Vector2(x + 8, ly + i * 54 + 2), 5.0, Color(Gfx.GOOD, ia), 2.2)
-		_c.draw_string(Gfx.bold(), Vector2(x + 28, ly + i * 54 + 8), e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(Gfx.TEXT, ia))
-		_c.draw_string(Gfx.font(), Vector2(x + 28, ly + i * 54 + 28), e[1], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 120, 13,
+		var ia := Ui.ease_out((since - 0.15 - i * 0.07) / 0.3) * a
+		var tr := Rect2(gx + (i % 2) * (tw + 14), top + 20 + (i / 2) * 122 + (1.0 - ia) * 8.0, tw, 112)
+		Ui.rrect(_c, tr, Color(1, 1, 1, 0.04 * ia), 12, Color(Gfx.GOLD, 0.16 * ia), 1)
+		var ic := tr.position + Vector2(30, 32)
+		_c.draw_circle(ic, 17, Color(Gfx.GOLD, 0.14 * ia))
+		if icons[i] == "tiers":
+			Ui.tier_emblem(_c, ic, 3, 9.0, Color(Gfx.GOLD, ia))
+		else:
+			Ui.glyph(_c, icons[i], ic, 20.0, Color(Gfx.GOLD, ia))
+		_c.draw_string(Gfx.bold(), tr.position + Vector2(58, 37), short[i] if i < short.size() else e[0], HORIZONTAL_ALIGNMENT_LEFT, tw - 66, 14,
+			Color(Gfx.TEXT, ia))
+		_c.draw_multiline_string(Gfx.font(), tr.position + Vector2(16, 68), e[1], HORIZONTAL_ALIGNMENT_LEFT, tw - 28, 12, 3,
 			Color(Gfx.TEXT_DIM, ia))
 	# buttons: the store (gold, default) and keep playing
 	var by := r.end.y - 78

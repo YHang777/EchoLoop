@@ -149,6 +149,6 @@ func _join() -> void:
 	var frozen := Time.get_ticks_msec() - t_last
 	if scen == "hostkill":
 		# a crash is noticed within the ENet timeout (Net.PEER_TIMEOUT, at most 5 s) and named as one
-		verdict(frozen < 7000 and game.title_msg == "Lost connection to the host." and not game.pause_open, "frozen %d ms, '%s'" % [frozen, game.title_msg])
+		verdict(frozen < 7000 and game.title_msg.begins_with("Lost connection to the host.") and not game.pause_open, "frozen %d ms, '%s'" % [frozen, game.title_msg])
 	elif scen == "hostquit":
-		verdict(frozen < 2000 and game.title_msg == "The host left the game.", "frozen %d ms, '%s'" % [frozen, game.title_msg])
+		verdict(frozen < 2000 and game.title_msg.begins_with("The host left the game."), "frozen %d ms, '%s'" % [frozen, game.title_msg])

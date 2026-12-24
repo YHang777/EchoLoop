@@ -172,7 +172,7 @@ func _collect(now: float) -> void:
 		_tip_line("TIP", String(beat["text"]), _beat_at, INF, now)
 		var cell: Vector2i = beat.get("cell", Vector2i(-1, -1))
 		if cell.x >= 0 and playing and v != null:
-			_here_at = _here_pos(v, cell, now)
+			_here_at = _here_pos(v, cell, now, not _tips.is_empty())
 	else:
 		_beat_id = ""
 		if playing and v != null and v.get("cam") != null:
@@ -180,7 +180,7 @@ func _collect(now: float) -> void:
 		if _sight_kind != "" and now - _sight_at < SIGHT_S:
 			_tip_line("TIP", String(SIGHT_TIPS[_sight_kind]), _sight_at, _sight_at + SIGHT_S, now)
 			if playing and v != null and now - _sight_at < SIGHT_S - 0.4:
-				_here_at = _here_pos(v, _sight_cell, now)
+				_here_at = _here_pos(v, _sight_cell, now, not _tips.is_empty())
 	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
 
 
@@ -338,13 +338,18 @@ func _bubble(p: Vector2, st: int, fill: float, s: float, rot: float) -> void:
 
 ## Where the "Here" marker goes: [point, off screen, direction from the view centre], the
 ## point clamped inside the view when the spot is off screen or behind you.
-func _here_pos(v, cell: Vector2i, now: float) -> Array:
+func _here_pos(v, cell: Vector2i, now: float, under_tip := false) -> Array:
 	var w3 := Heist3D.p3(Level.center(cell), 1.3)
 	var s: Vector3 = v.to_screen(w3)
 	var vr: Rect2 = v.rect
 	var inner := vr.grow(-70.0)
 	inner.position.y += 60.0
 	inner.size.y -= 150.0
+	if under_tip:     # (never under the tip card: its "Here" label sits 40 px over the spot)
+		var top := 152.0 + 58.0 + 44.0 - inner.position.y
+		if top > 0.0:
+			inner.position.y += top
+			inner.size.y -= top
 	var p := Vector2(s.x, s.y)
 	if s.z < 0.0:
 		p = vr.get_center() + (vr.get_center() - p).normalized() * 4000.0

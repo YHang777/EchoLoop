@@ -38,14 +38,14 @@ const RELAY_WAIT := 12.0          # s: joiner, the relay must be up this long af
 const RelayPeer := preload("res://scripts/ws_relay_peer.gd")
 const ERRORS := {
 	"bad_code": "No room with that code. Check the code, or ask the host for a new one.",
-	"full": "That room is full (4 players).",
+	"full": "That room is full (4 players). Ask the host to make room, or host your own.",
 	"version": "That room runs a different version of Echo Loop. Both players need the same version (reload the page).",
 	"expired": "That room expired. The host can open a new one.",
-	"host_left": "The host closed the room.",
+	"host_left": "The host closed the room. Ask them for a new code, or host your own.",
 	"busy": "Too many tries from this connection. Wait a minute and try again.",
-	"rate": "Too many messages to the room server.",
-	"too_big": "The room server refused a message.",
-	"bad_msg": "The room server refused a message.",
+	"rate": "Too many messages to the room server. Wait a few seconds and try again.",
+	"too_big": "The room server refused a message. Try again, or reload the page if it keeps happening.",
+	"bad_msg": "The room server refused a message. Try again, or reload the page if it keeps happening.",
 }
 
 var code := ""
@@ -124,14 +124,14 @@ func host_room(_display_name: String) -> Dictionary:
 	code = str(r.get("code", ""))
 	if not RoomCode.is_valid(code):
 		close_room()
-		return {"err": "The room server sent a broken room code."}
+		return {"err": "The room server sent a broken room code. Try again."}
 	var e := OK
 	if not force_relay():
 		peer = WebRTCMultiplayerPeer.new()
 		e = peer.create_server()
 	if e != OK:
 		close_room()
-		return {"err": "Couldn't start WebRTC (%s)." % error_string(e)}
+		return {"err": "Couldn't start a browser connection (%s). Reload the page and try again." % error_string(e)}
 	relay = RelayPeer.new(peer, _ws, 1)
 	return {"err": "", "code": code, "peer": relay}
 
@@ -152,7 +152,7 @@ func join_room(room: String, _display_name: String) -> Dictionary:
 	var id := int(r.get("id", 0)) if typeof(r.get("id")) in [TYPE_INT, TYPE_FLOAT] else 0
 	if id < 2:
 		close_room()
-		return {"err": "The room server sent a broken reply."}
+		return {"err": "The room server sent a broken reply. Try again."}
 	code = RoomCode.normalize(room)
 	var e := OK
 	if not force_relay():
@@ -160,7 +160,7 @@ func join_room(room: String, _display_name: String) -> Dictionary:
 		e = peer.create_client(id)
 	if e != OK or (peer != null and not _add_conn(1)):
 		close_room()
-		return {"err": "Couldn't start WebRTC (%s)." % error_string(e)}
+		return {"err": "Couldn't start a browser connection (%s). Reload the page and try again." % error_string(e)}
 	relay = RelayPeer.new(peer, _ws, id)
 	status.emit("Connecting to the host…")
 	_waiting = true
@@ -300,7 +300,7 @@ func _process(delta: float) -> void:
 		var st: int = relay.get_connection_status() if relay != null else MultiplayerPeer.CONNECTION_DISCONNECTED
 		if st == MultiplayerPeer.CONNECTION_CONNECTED:
 			_waiting = false
-			status.emit("Connected through the relay" if relay.is_relayed(1) else "Connected")
+			status.emit("Connected through the relay (a little more lag)" if relay.is_relayed(1) else "Connected")
 		elif _relay_asked == 0.0 and (_wait_t > RELAY_AFTER or _ice_failed()):
 			_ask_relay()
 		elif (_wait_t > PEER_TIMEOUT and _relay_asked == 0.0) or (_relay_asked > 0.0 and _wait_t - _relay_asked > RELAY_WAIT) or (_ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_CLOSED and failed_reason != ""):
@@ -363,7 +363,7 @@ func _handle(m: Dictionary) -> void:
 ## Joiner: give up on the direct link and ask the room server for the relay.
 func _ask_relay() -> void:
 	_relay_asked = maxf(_wait_t, 0.001)
-	status.emit("Connecting through the relay…")
+	status.emit("No direct link: connecting through the relay (a little more lag, still fine)…")
 	_send({"t": "relay"})
 
 

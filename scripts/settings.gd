@@ -268,6 +268,8 @@ func _build_schema() -> void:
 		{"desc": "Silence the game while another window has focus."})
 	_row("captions", A, "CAPTIONS", "Intro captions", "choice", 0, {"opts": ["All", "Story only", "Off"],
 		"desc": "Text in the intro film. Story only hides the sound-effect captions (KRSSH!)."})
+	_row("sound_captions", A, "CAPTIONS", "Sound captions", "toggle", false,
+		{"desc": "Short captions in a heist for sounds that matter (doors, locks, keypads, power, radio calls, the alarm), with an arrow to where each came from."})
 	# ---- controls
 	for a in ACTIONS:
 		_row(a[0], C, "KEY BINDINGS", a[1], "bind", null, {"desc": "Choose a slot (ENTER, A or a click), then press a key, mouse button or gamepad button. BACKSPACE (or X) clears a slot."})

@@ -1430,6 +1430,9 @@ func sim_tick(inputs: Array) -> void:
 	if sfx:
 		for name in nearest:
 			sfx.play_at(name, nearest[name][1])
+	if hud != null:     # Settings > Sound captions (display only; shown even when muted)
+		for name in nearest:
+			hud.sound_caption(name, nearest[name][1])
 	level.sounds.clear()
 	tick += 1
 	pings = pings.filter(func(p): return p["until"] > tick)
@@ -1509,6 +1512,8 @@ func _dist_to_lives(p: Vector2) -> float:
 func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 	if sfx:
 		sfx.play(name, db, pitch)
+	if hud != null and state == State.PLAYING:
+		hud.sound_caption(name)
 
 
 func _push_feed(text: String) -> void:

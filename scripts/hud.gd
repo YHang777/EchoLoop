@@ -110,7 +110,7 @@ var _title_busy_until := 0.0
 func _title_changing_peek() -> bool:
 	var now := Gfx.now()
 	var sig := "%d|%d|%s|%s|%s" % [game.menu_sel, title_sel, game.title_msg, Vector2(W, H), game.job_choices()]
-	return sig != _title_sig or now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5) \
+	return sig != _title_sig or now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 9.5) \
 		or now - _press_at < 0.3
 
 
@@ -127,7 +127,7 @@ func _title_changing() -> bool:
 	if sig != _title_sig:
 		_title_sig = sig
 		_title_busy_until = now + 0.9      # the selection glides settle in well under a second
-	return now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 4.5) \
+	return now < _title_busy_until or now - _title_since < 1.6 or (_title_msg != "" and now - _title_msg_at < 9.5) \
 		or now - _press_at < 0.3      # (the press squish on the selected row)
 
 
@@ -281,6 +281,69 @@ func _draw_slow2(t: float) -> void:
 				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])
 
 
+## Sound captions (Settings > Audio > Sound captions): the sounds that carry meaning in a heist,
+## as short pills over the hint bar, with an arrow to where each came from. Display only.
+const SOUND_CAPS := {"door": "Door", "unlock": "Lock clicks", "clunk": "Heavy clunk", "creak": "Creak",
+	"code_ok": "Keypad chime", "code_bad": "Keypad buzz", "power_off": "Power cut", "power_on": "Power back on",
+	"radio_on": "Radio call", "radio_off": "Radio goes quiet", "alarm": "Alarm!", "siren": "Police sirens",
+	"cuffs": "Cuffs snap", "paradox": "An echo got cuffed", "tape_end": "Tape loop ends", "relay_fail": "Relay fails",
+	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!"}
+const CAP_S := 2.4
+var _caps: Array = []      # [text, world px or null, when]
+
+
+func sound_caption(name: String, pos = null) -> void:
+	if not SOUND_CAPS.has(name) or not GameSettings.inst().get_b("sound_captions"):
+		return
+	var now := Gfx.now()
+	var txt: String = SOUND_CAPS[name]
+	for c in _caps:
+		if c[0] == txt:      # the same sound again: refresh it, don't stack it
+			c[1] = pos
+			c[2] = now
+			return
+	_caps.append([txt, pos, now])
+	if _caps.size() > 3:
+		_caps.pop_front()
+
+
+func _draw_sound_caps() -> void:
+	var now := Gfx.now()
+	_caps = _caps.filter(func(c): return now - float(c[2]) < CAP_S)
+	if _caps.is_empty():
+		return
+	var v = game.local_view()
+	var y := H - 92.0
+	for i in range(_caps.size() - 1, -1, -1):
+		var c: Array = _caps[i]
+		var age := now - float(c[2])
+		var a := clampf(age / 0.12, 0.0, 1.0) * clampf((CAP_S - age) / 0.4, 0.0, 1.0)
+		var txt: String = c[0]
+		# where from: ahead, left, right or behind (through the view's own projection)
+		var dir := ""
+		if c[1] != null and v != null and v.get("cam") != null:
+			var s: Vector3 = v.to_screen(Heist3D.p3(c[1], 1.0))
+			var cx: float = v.rect.get_center().x
+			if s.z < 0.0:
+				txt += "  ·  behind you"     # (words, not a down arrow that reads as "below")
+			elif absf(s.x - cx) > v.rect.size.x * 0.2:
+				dir = "left" if s.x < cx else "right"
+		var tw := Gfx.text_w(Gfx.bold(), txt, 13)
+		var w := tw + 28.0 + (18.0 if dir != "" else 0.0)
+		var r := Rect2(W / 2.0 - w / 2.0, y - 13.0, w, 26.0)
+		var alarm := txt.ends_with("!") or txt == "Police sirens"
+		Ui.rrect(ci, r, Color(Ui.INK_1, 0.88 * a), 13.0, Color(Gfx.DANGER if alarm else Ui.ACCENT, 0.5 * a), 1.0)
+		var tx := r.position.x + 14.0
+		if dir != "":
+			var ac := Vector2(tx + 5.0, y)
+			var ang: float = PI if dir == "left" else 0.0
+			Ui.arrow_head(ci, ac, ang, 6.0, Color(Gfx.TEXT, 0.9 * a))
+			tx += 18.0
+		ci.draw_string(Gfx.bold(), Vector2(tx, y + 4.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+			Color(Gfx.DANGER.lightened(0.3) if alarm else Gfx.TEXT, a))
+		y -= 32.0
+
+
 const SHUT := 0.1           # s: the tablet's and the ping wheel's exit
 var _tab_was := false
 var _tab_shut_at := -10.0
@@ -304,6 +367,8 @@ func _draw_fast(t: float) -> void:
 			_draw_lockpick(t, game.lockpick)
 		if game.get("keypad_open") == true:
 			_draw_keypad(t)
+		if not _caps.is_empty():
+			_draw_sound_caps()
 		# the tablet and the ping wheel snap open and close (a short exit after the game shuts
 		# them: display only, ~0.1 s)
 		var now := Gfx.now()
@@ -357,6 +422,7 @@ func _draw_fast(t: float) -> void:
 func _draw_pause(t: float) -> void:
 	if game.get("pause_open") != true or settings_open():
 		_modal_t0("pause", false)
+		_pause_anchor = Vector2.INF
 		_mhits.erase("pause")
 		return
 	var items: Array = game.pause_items()
@@ -446,6 +512,7 @@ func _draw_confirm(t: float) -> void:
 # that row answers to (sent as a key event, so the game's own input code does the rest).
 
 var _mhits := {}               # screen -> [[Rect2, data], ...] from the last draw (HUD canvas space)
+var _pause_anchor := Vector2.INF   # where the cursor was when the pause menu first saw it
 var _hand := false
 
 
@@ -490,6 +557,15 @@ func _input(event: InputEvent) -> void:
 				game.menu_sel = 0
 				_send_key(KEY_ENTER)
 		"pause":
+			# the cursor reappears mid-screen, right over a row, the moment the pause menu opens:
+			# hovering takes the selection only once the mouse really moves (8 px), so
+			# Esc then Enter still means Resume (it used to open whatever row sat under the cursor)
+			if event is InputEventMouseMotion:
+				if _pause_anchor == Vector2.INF:
+					_pause_anchor = p
+				if p.distance_to(_pause_anchor) < 8.0:
+					return
+				_pause_anchor = Vector2(-1e9, -1e9)     # (moved: hover follows from now on)
 			if game.pause_sel != int(over):
 				game.pause_sel = int(over)
 				game._play_ui("ui_hover")
@@ -2539,6 +2615,11 @@ func _title_jobs(t: float, since: float, a: float, L: float, oy: float) -> void:
 	Ui.eyebrow(ci, Vector2(L, cy - 12), "CHOOSE THE JOB", Color(Gfx.TEXT_DIM, a))
 	Ui.keycap_c(ci, L + Ui.eyebrow_w("CHOOSE THE JOB") + 12, cy - 12 - 4, GameSettings.inst().menu_glyph("A / D"), 11, 0.85 * a)
 	var jh: Array = []
+	if game.prog != null and (game.prog.clears as Dictionary).is_empty():
+		# a brand-new crew: where to begin, on the cards' own line (beside the A / D key)
+		var bx := L + Ui.eyebrow_w("CHOOSE THE JOB") + 12 + Ui.keycap_w(GameSettings.inst().menu_glyph("A / D"), 11) + 14
+		var bs := "NEW CREW? START WITH TRAINING"
+		Ui.badge(ci, Vector2(bx + Ui.badge_w(bs, 10) / 2.0, cy - 16), bs, Gfx.GOOD, 10, 8.0, a)
 	for i in n:
 		var job: int = choices[i]
 		var sel := i == posmod(title_sel, n)
@@ -2571,7 +2652,10 @@ func _title_foot(a: float, L: float, oy: float) -> void:
 	if _title_msg != "":
 		var msg := _title_msg.trim_suffix(".")
 		var warn := msg.contains("Rank") or msg.contains("save") or msg.contains("Couldn't") or msg.contains("failed")
-		Ui.toast(ci, Vector2(W / 2.0, fy - 40), msg, Gfx.GOLD if warn else Gfx.TEXT_DIM, Gfx.now() - _title_msg_at, 4.0)
+		warn = warn or msg.contains("host") or msg.contains("connection")
+		# long enough to read the what-to-do-next half too (4 s, plus a second per ~25 letters)
+		var hold := clampf(4.0 + msg.length() / 25.0, 4.0, 9.0)
+		Ui.toast(ci, Vector2(W / 2.0, fy - 40), msg, Gfx.GOLD if warn else Gfx.TEXT_DIM, Gfx.now() - _title_msg_at, hold)
 	# (the controls are taught in the first loop: the title stays clean)
 
 
