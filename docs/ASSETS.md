@@ -88,12 +88,14 @@ Wall 04 (`assets/textures/props/paint_*.jpg`), so props and rooms share the same
 
 ## Audio (`assets/audio/`)
 
-**No third-party audio ships.** Every sound, ambience bed and music cue is original, rendered
+**No third-party audio ships as-is.** Every sound, ambience bed and music cue is original, rendered
 offline from code in `tools/audio/` (numpy / scipy synthesis, Ogg Vorbis via ffmpeg) and owned
-by the project; see docs/AUDIO.md. Rebuild with `python tools/audio/build.py`.
+by the project; see docs/AUDIO.md. Rebuild with `python tools/audio/build.py`. One cue (the title /
+lobby waltz) is played on recorded piano samples (below); the composition is the project's own.
 
 | Source considered | Licence | Outcome |
 |---|---|---|
+| FreePats "Upright Piano KW" (Kawai upright, recorded 2017 by Gonzalo and Roberto, version 2022-02-21), https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW, archive `UprightPianoKW-SFZ+FLAC-20220221.7z` (downloaded 2026-12-24) | CC0 1.0 (cc0.txt in the archive) | Used to render `music/title.ogg` via `tools/audio/sampler.py`. The samples are not committed: extract the archive to `tools/audio/samples/UprightPianoKW/` (git-ignored) to rebuild. The YDP and Salamander grands on the same page are CC BY 3.0 and were not used. |
 | Kenney.nl audio packs (Impact Sounds, Interface Sounds, Casino Audio), https://kenney.nl/assets/category:Audio | CC0 | Not used: the download sits behind a JavaScript donation dialog that refuses scripted requests (2026-12), so per policy it was skipped. Nothing was downloaded. |
 
 ## Fonts (`assets/fonts/`, used by `scripts/gfx.gd`)

@@ -16,51 +16,146 @@ def _echo(song, x, wet=0.28):
 
 # ------------------------------------------------------------------ menus
 
+_TRI = {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "maj7": [0, 4, 7, 11], "m7": [0, 3, 7, 10],
+        "m6": [0, 3, 7, 9]}
+
+
+def _chord(name):
+    """'F', 'Dm', 'C7', 'Bbmaj7', 'F#m' ... -> (root MIDI in octave 3, intervals)."""
+    notes = {"C": 48, "D": 50, "E": 52, "F": 53, "G": 55, "A": 57, "B": 59}
+    r = notes[name[0]]
+    q = name[1:]
+    if q[:1] in ("b", "#"):
+        r += -1 if q[0] == "b" else 1
+        q = q[1:]
+    return r, _TRI[q]
+
+
 def title():
-    """Title and online lobby: soft, chill solo piano players can sit in for minutes while the
-    crew joins. 94 bpm, straight (no swing) and no drums: flowing left-hand arpeggios, a gentle
-    right-hand tune, a warm upright under it and a faint pad. Soft chords only (m9 / maj9 /
-    sus), no horns, plucks or vibes; a 32-bar loop, about 82 s, whose B section thins to the
-    arpeggios alone. (It replaced a boom-bap lo-fi version: the user did not want that rhythm.)"""
-    a = [(50, "m9"), (55, "m9"), (46, "maj9"), (45, "m7")]               # Dm9  Gm9  Bbmaj9  Am7
-    b = [(55, "m9"), (48, "sus"), (53, "maj9"), (46, "maj9"),            # Gm9  Csus Fmaj9 Bbmaj9
-         (55, "m9"), (45, "sus"), (50, "m9"), (45, "sus")]               # Gm9  Asus Dm9   Asus
-    s = M.Song(94, 32, a * 4 + b + a * 2, key=62, swing=0.0)
+    """Title and online lobby: a light, cute piano waltz on a real acoustic piano (FreePats
+    Upright Piano KW, CC0; tools/audio/sampler.py). 3/4 at 138 bpm, F major, 72 bars (about
+    94 s). The user asked that the rhythm not repeat within the loop, so every section has its
+    own left hand and melody rhythm:
+      A  (16) oom-pah-pah, a singing tune of long and short notes
+      B  (16) rolling broken-chord eighths, a flowing tune in D minor
+      C  (16) quiet: rolled chords held with the pedal, a tender high tune of long notes
+      D  (8)  a bouncy bridge: off-beat chords and a staccato skipping tune
+      A' (16) the opening again, the oom-pah split into "pah-pa pah", the tune ornamented, the
+              last bar a C7 that leads back round to the top.
+    No drums, horns or synths."""
+    import sampler
+    SECTIONS = [
+        ("A", "F F Gm C7 Gm C7 F F F Dm Bb Bb F C7 F F"),
+        ("B", "Dm Dm Bb Bb Gm Gm A7 A7 Dm Dm Bb C F Dm Gm C7"),
+        ("C", "Bb F Gm C Am Dm Gm7 C7 Bbmaj7 Am7 Gm7 C7 F Dm G7 C7"),
+        ("D", "F F7 Bb Bbm F D7 Gm7 C7"),
+        ("A2", "F F Gm C7 Gm C7 F F F Dm Bb Bb F C7 F C7"),
+    ]
+    TUNE = {
+        "A": [(72, 0, 2), (69, 2, 1), (77, 3, 3), (74, 6, 1), (72, 7, 1), (70, 8, 1), (72, 9, 2), (67, 11, 1),
+              (70, 12, 2), (74, 14, 1), (76, 15, 1.5), (74, 16.5, 0.5), (72, 17, 1), (69, 18, 1), (72, 19, 1),
+              (77, 20, 1), (76, 21, 1), (77, 22, 2), (81, 24, 2), (79, 26, 1), (77, 27, 2), (74, 29, 1),
+              (74, 30, 1), (77, 31, 1), (74, 32, 1), (70, 33, 3), (72, 36, 2), (69, 38, 1), (70, 39, 1),
+              (72, 40, 1), (76, 41, 1), (77, 42, 3), (72, 47.5, 0.5)],
+        "B": [(74, 0, 0.5), (76, 0.5, 0.5), (77, 1, 1), (74, 2, 1), (81, 3, 2), (77, 5, 1), (79, 6, 0.5),
+              (77, 6.5, 0.5), (74, 7, 1), (70, 8, 1), (74, 9, 3), (70, 12, 0.5), (72, 12.5, 0.5), (74, 13, 1),
+              (79, 14, 1), (77, 15, 1), (74, 16, 2), (73, 18, 1), (76, 19, 1), (79, 20, 1), (77, 21, 2),
+              (76, 23, 1), (74, 24, 0.5), (76, 24.5, 0.5), (77, 25, 1), (81, 26, 1), (81, 27, 2), (77, 29, 1),
+              (79, 30, 1), (77, 31, 1), (74, 32, 1), (76, 33, 1), (79, 34, 2), (77, 36, 1.5), (76, 37.5, 0.5),
+              (77, 38, 1), (81, 39, 2), (77, 41, 1), (79, 42, 1), (77, 43, 1), (74, 44, 1), (76, 45, 2),
+              (72, 47, 1)],
+        "C": [(77, 0, 3), (81, 3, 2), (79, 5, 1), (82, 6, 3), (79, 9, 3), (76, 12, 2), (72, 14, 1), (77, 15, 3),
+              (79, 18, 1), (77, 19, 1), (74, 20, 1), (76, 21, 3), (81, 24, 2), (77, 26, 1), (79, 27, 2),
+              (76, 29, 1), (77, 30, 1), (74, 31, 1), (70, 32, 1), (72, 33, 3), (69, 36, 1), (72, 37, 1),
+              (77, 38, 1), (81, 39, 3), (79, 42, 1), (77, 43, 1), (74, 44, 1), (76, 45, 2), (79, 47, 1)],
+        "D": [(72, 0, 0.5), (77, 1, 0.5), (81, 2, 0.5), (75, 3, 0.5), (77, 3.5, 0.5), (81, 4, 0.5), (84, 5, 0.5),
+              (82, 6, 1), (77, 7, 0.5), (74, 8, 0.5), (73, 9, 1), (77, 10, 1), (80, 11, 1), (81, 12, 0.5),
+              (79, 12.5, 0.5), (77, 13, 1), (72, 14, 1), (78, 15, 1), (81, 16, 1), (84, 17, 1), (82, 18, 1),
+              (79, 19, 1), (77, 20, 1), (76, 21, 1), (79, 22, 1), (72, 23, 1)],
+    }
+    # A': the opening tune, its long notes turned (note, the scale step above, note), its last two
+    # bars rewritten to fall to C7
+    scale = [65, 67, 69, 70, 72, 74, 76, 77, 79, 81, 82, 84, 86]
+    a2 = []
+    for m, bt, d in TUNE["A"]:
+        if bt >= 42:
+            continue
+        bar = int(bt // 3)
+        if d >= 2 and bar % 2 == 0 and m in scale:
+            up = scale[scale.index(m) + 1]
+            a2 += [(m, bt, 1), (up, bt + 1, 0.5), (m, bt + 1.5, d - 1.5)]
+        else:
+            a2.append((m, bt, d))
+    a2 += [(77, 42, 2), (76, 44, 1), (74, 45, 1), (70, 46, 1), (67, 47, 1)]
+    TUNE["A2"] = a2
+
+    bars = sum(len(c.split()) for _, c in SECTIONS)             # 72
+    s = M.Song(138, bars * 3 // 4, [(53, "maj7")], key=65)
     M.rooms()
-    bass, keys, lead, pad = (M.Track(s) for _ in range(4))
-    quiet = set(range(16, 24))
-    # left hand: flowing eighth-note arpeggios, up and back (root, fifth, the colour tones)
-    shape = [0, 1, 2, 3, 4, 3, 2, 1]
-    for bar in range(32):
-        r, q = s.chord(bar)
-        root = r
-        while root > 50:
-            root -= 12
-        tones = sorted({root, root + 7} | set(M.voicing(r, q, 55, 69)))
-        for i, k in enumerate(shape):
-            m = tones[min(k, len(tones) - 1)]
-            accent = 1.0 if i in (0, 4) else 0.8
-            keys.note(I.piano, m, bar * 4 + i * 0.5, 1.2, 0.26 * accent * (0.85 if bar in quiet else 1.0),
-                      p=-0.25 + 0.06 * k, human=0.004)
-        low = r
-        while low > 43:
-            low -= 12
-        bass.note(I.upright, low, bar * 4, 3.6, 0.5)                       # one soft long note a bar
-    # right hand: the tune (four-bar phrase, then its answer ending home on D)
-    phrase = [(69, 0, 1), (72, 1, 0.5), (69, 1.5, 0.5), (67, 2, 1), (65, 3, 1),
-              (67, 4, 1.5), (70, 5.5, 0.5), (69, 6, 1), (65, 7, 1),
-              (65, 8, 0.5), (67, 8.5, 0.5), (69, 9, 1.5), (74, 10.5, 1.5),
-              (72, 12, 1), (69, 13, 1), (67, 14, 2)]
-    answer = phrase[:13] + [(64, 12, 1), (65, 13, 0.5), (62, 13.5, 2.5)]
-    for start, ph, vel, octv in ((0, phrase, 0.36, 12), (4, answer, 0.36, 12), (8, phrase, 0.32, 12), (12, answer, 0.34, 12),
-                                 (24, phrase, 0.38, 12), (28, answer, 0.38, 12)):
-        for m, bt, d in ph:
-            lead.note(I.piano, m + octv, start * 4 + bt, d * 1.3, vel, p=0.2)
-    M.pads(pad, s, range(32), 0.14, low=50, high=66, bright=900)          # a faint warm bed
-    mix = (lp(bass.loop(M.ROOM_CLUB, 0.1), 900) * 0.8 + lp(keys.loop(M.ROOM_HALL, 0.32), 2800)
-           + _echo(s, lp(lead.loop(M.ROOM_HALL, 0.4), 3400), wet=0.14) * 0.95
-           + lp(pad.loop(M.ROOM_HALL, 0.3), 1200) * 0.5)
-    return M.master(mix, MUSIC_LUFS - 1.0), s
+    lh, rh = M.Track(s), M.Track(s)
+
+    def play(tr, m, beat, dur, vel, release=0.35, human=0.006):
+        jit = np.random.default_rng(int(beat * 1000 + m * 7)).normal(0, human)
+        x = sampler.piano(m, dur * s.beat, vel, release=release)
+        add(tr.buf, x, int(max(0.0, s.t(beat) + jit) * SR))
+
+    def voice(root, iv, low=55, high=67):
+        out = []
+        for i in iv[1:]:
+            m = root + i
+            while m < low:
+                m += 12
+            while m > high:
+                m -= 12
+            out.append(m)
+        return sorted(set(out))
+
+    bar0 = 0
+    for sec, chords in SECTIONS:
+        names = chords.split()
+        quiet = sec == "C"
+        for i, nm in enumerate(names):
+            r, iv = _chord(nm)
+            b = (bar0 + i) * 3                           # this bar's first beat
+            bass = r - 12 if r - 12 >= 41 else r
+            v = voice(r, iv)
+            lean = 1.0 + 0.06 * ((i % 4) == 0)           # the phrase's first bar leans in
+            if sec == "A":                               # oom - pah - pah
+                play(lh, bass, b, 1.6, 0.42 * lean)
+                for bt in (1, 2):
+                    for m in v:
+                        play(lh, m, b + bt, 0.55, 0.24, release=0.2)
+            elif sec == "B":                             # rolling broken chord, six eighths
+                seq = [bass, bass + 7, v[-1], bass + 12, v[0], bass + 7]
+                for k, m in enumerate(seq):
+                    play(lh, m, b + k * 0.5, 1.4 if k == 0 else 0.9, (0.38 if k == 0 else 0.25) * lean)
+            elif sec == "C":                             # rolled, held chord (the pedal down)
+                play(lh, bass, b, 3.0, 0.3)
+                for k, m in enumerate(v):
+                    play(lh, m, b + 0.12 * (k + 1), 2.7 - 0.12 * k, 0.18)
+                if i % 2 == 1:
+                    play(lh, v[-1] + 12 if v[-1] + 12 < 72 else v[-1], b + 2, 0.9, 0.16)    # a soft pickup
+            elif sec == "D":                             # bouncy: bass, a rest, chords on 2& and 3
+                play(lh, bass, b, 0.9, 0.42 * lean, release=0.2)
+                for bt in (1.5, 2):
+                    for m in v:
+                        play(lh, m, b + bt, 0.4, 0.26, release=0.15)
+            else:                                        # A': oom - pah-pa - pah
+                play(lh, bass, b, 1.6, 0.42 * lean)
+                for bt, d, vv in ((1, 0.45, 0.24), (1.5, 0.4, 0.18), (2, 0.55, 0.24)):
+                    for m in v:
+                        play(lh, m, b + bt, d, vv, release=0.2)
+        for m, bt, d in TUNE[sec]:
+            beat = bar0 * 3 + bt
+            downbeat = abs(bt % 3) < 1e-6
+            vel = (0.36 if quiet else 0.5) + (0.05 if downbeat else 0.0)
+            if sec == "D":
+                play(rh, m, beat, d * 0.8, vel, release=0.18)       # staccato skip
+            else:
+                play(rh, m, beat, d * 1.15, vel)                    # a little legato overlap
+        bar0 += len(names)
+    mix = lh.loop(M.ROOM_HALL, 0.26) * 0.85 + rh.loop(M.ROOM_HALL, 0.3)
+    return M.master(lp(mix, 9000), MUSIC_LUFS - 1.0), s
 
 
 def title_swing():
