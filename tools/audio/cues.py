@@ -292,6 +292,74 @@ def lounge():
     return M.master(lp(mix, 11000), MUSIC_LUFS - 1.0), s
 
 
+def intro():
+    """The story intro (scripts/cinematic.gd): a quiet, moody night-time theme on recorded
+    instruments (upright piano, soft held strings, harp, soft-mallet vibraphone, pizzicato double
+    bass; CC0, tools/audio/sampler.py). It keeps the old synth loop's shape so the film's mix
+    is unchanged: A minor, 76 bpm, 8 bars (25.26 s), Am9 - Fmaj7 - Cmaj7 - Em7, two bars each,
+    looping seamlessly under the shots. Every two bars have their own rhythm:
+      Am9    low piano in 3+3+2, the bass on 1 and the "and" of 2; the tune enters
+      Fmaj7  harp rolling eighths up and down, the bass in half notes
+      Cmaj7  piano chords on 1 and the "and" of 2, a walking pizzicato bass; vibes echo the tune
+      Em7    the strings swell, piano triplets thin out; the bass hangs on, back round to A"""
+    import band as B
+    s = M.Song(76, 8, [(57, "m7")], key=57)
+    M.rooms()
+    bass, keys, lead, color, pad = (B.Part(s) for _ in range(5))
+    CH = [("Am9", [57, 60, 64, 67, 71], 33), ("Fmaj7", [53, 57, 60, 64], 41), ("Cmaj7", [48, 55, 59, 64], 36),
+          ("Em7", [52, 55, 59, 62], 40)]
+    TUNE = ("E5/1.5 D5/.5 C5/1 B4/1  C5/3 r/1  A4/1 C5/1 E5/1.5 G5/.5  F5/2 E5/1 C5/1 "
+            "D5/.5 E5/.5 G5/1 B5/2  A5/1.5 G5/.5 E5/2  D5/1 B4/1 G4/1 A4/1  B4/4")
+    for ci, (nm, v, lo) in enumerate(CH):
+        b = ci * 8
+        # the held strings: violas and celli, softly, under every chord
+        for m in v[:3]:
+            pad.play("violas" if m >= 55 else "celli", m, b, 8.0, 0.32 if ci < 3 else 0.42, p=-0.2 + 0.1 * (m % 3),
+                     release=1.2)
+        pad.play("celli", lo + 12, b, 8.0, 0.3, p=-0.3, release=1.2)
+        if ci == 0:                                          # 3+3+2, low piano and the bass
+            for bb in (0, 4):
+                for bt, k in ((0, 0), (1.5, 1), (3, 2)):
+                    keys.piano(v[k] - 12 if k == 0 else v[k], b + bb + bt, 1.4, 0.3 - 0.03 * k, p=0.15)
+                bass.play("bass", lo, b + bb, 1.4, 0.55, p=-0.05, ring=True, cap=3.0)
+                bass.play("bass", lo + 7, b + bb + 1.5, 1.0, 0.42, p=-0.05, ring=True, cap=2.0)
+        elif ci == 1:                                        # harp rolling eighths, bass in halves
+            roll = [v[0] - 12, v[1] - 12, v[0], v[1], v[2], v[3], v[2], v[1]]
+            for k in range(16):
+                color.play("harp", roll[k % 8] + (12 if k >= 8 and k % 8 in (4, 5) else 0), b + k * 0.5, 1.5,
+                           0.36 if k % 4 == 0 else 0.28, p=-0.3 + 0.08 * (k % 8), ring=True, cap=2.5)
+            for bt, m in ((0, lo), (2, lo + 7), (4, lo), (6, lo + 12)):
+                bass.play("bass", m, b + bt, 2.0, 0.5, p=-0.05, ring=True, cap=3.0)
+        elif ci == 2:                                        # chords on 1 and 2&, walking bass
+            for bb in (0, 4):
+                for bt, d, vv in ((0, 1.4, 0.3), (1.5, 2.2, 0.25)):
+                    for m in v[1:]:
+                        keys.piano(m, b + bb + bt, d, vv, p=0.2)
+            for k, m in enumerate((lo, lo + 4, lo + 7, lo + 9, lo + 11, lo + 7, lo + 4, 41)):
+                bass.play("bass", m, b + k, 1.0, 0.5 if k % 4 == 0 else 0.4, p=-0.05, ring=True, cap=1.6)
+        else:                                                # strings swell, piano triplets thin out
+            trip = [v[0], v[2], v[3], v[1] + 12, v[3], v[2]]
+            for k in range(12):
+                if k in (5, 8, 10, 11):
+                    continue
+                keys.piano(trip[k % 6], b + k * (2 / 3.0), 1.0, 0.26 - 0.012 * k, p=0.25)
+            bass.play("bass", lo, b, 4.0, 0.5, p=-0.05, ring=True, cap=5.0)
+            bass.play("bass", lo + 5, b + 4, 2.0, 0.42, p=-0.05, ring=True, cap=3.0)
+            bass.play("bass", lo + 7, b + 6, 2.0, 0.42, p=-0.05, ring=True, cap=3.0)
+            for m in (v[1] + 12, v[3] + 12):
+                pad.play("violins", m, b + 2, 6.0, 0.3, p=0.25, release=1.0)
+    notes = B.tune(TUNE)
+    for m, bt, d, acc in notes:
+        lead.piano(m, bt, d, 0.4 if d >= 1.5 else 0.34, p=0.1)
+        if 16 <= bt < 24:                                    # vibes echo the tune a dotted eighth later
+            lead.play("vibes", m, bt + 0.75, d, 0.26, p=-0.35, ring=True, cap=2.0)
+    for k, m in enumerate((88, 83, 79, 76)):                 # a vibes glint into the turnaround
+        color.play("vibes", m, 30 + k * 0.5, 1.0, 0.22, p=0.35, ring=True, cap=2.0)
+    mix = B.mix([(bass, -24.0, 0.5), (keys, -24.0), (lead, -21.0, 1.1), (color, -27.0, 1.2), (pad, -26.0, 1.4)],
+                M.ROOM_HALL, 0.3)
+    return M.master(lp(mix, 10000), -19.4), s
+
+
 def briefing():
     """Briefing: planning the job. A curious, tiptoeing D minor on pizzicato strings, bassoon,
     clarinet, marimba, harp, glockenspiel and timpani (recorded, CC0). 100 bpm, 16 bars

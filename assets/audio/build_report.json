@@ -335,6 +335,27 @@
  "hum": [
   "assets/audio/sfx/hum.ogg"
  ],
+ "intro": {
+  "bars": 8,
+  "bpm": 76,
+  "len": 25.26315192743764,
+  "lufs": -19.39999999999999
+ },
+ "intro_boom": [
+  "assets/audio/sfx/intro_boom.ogg"
+ ],
+ "intro_clamp": [
+  "assets/audio/sfx/intro_clamp.ogg"
+ ],
+ "intro_rewind_long": [
+  "assets/audio/sfx/intro_rewind_long.ogg"
+ ],
+ "intro_shimmer": [
+  "assets/audio/sfx/intro_shimmer.ogg"
+ ],
+ "intro_stinger": [
+  "assets/audio/sfx/intro_stinger.ogg"
+ ],
  "jam": [
   "assets/audio/sfx/jam.ogg"
  ],
