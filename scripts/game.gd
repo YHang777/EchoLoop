@@ -2708,11 +2708,11 @@ func _update_fp_arms(v: PlayerView) -> void:
 	var col: Color = Gfx.PLAYER[v.player]
 	if not v.arms_built:
 		for side: float in [-1.0, 1.0]:
-			var m := Cute.fp_mitt(col, side)
+			var m := Cute.fp_mitt(col, side, Cosmetics.look_of(v.player))   # the wardrobe's mitts in first person too
 			m.name = "L" if side < 0 else "R"
 			m.scale = Vector3.ONE * FP_MITT_SCALE
 			v.arms.add_child(m)
-		var belly := Cute.fp_belly(col)
+		var belly := Cute.fp_belly(col, Cosmetics.look_of(v.player))
 		belly.name = "belly"
 		belly.scale = Vector3(1.5, 0.75, 1.0) * FP_BELLY_SCALE   # a broad, low curve
 		v.arms.add_child(belly)

@@ -365,7 +365,7 @@ var _coop: Array = []     # per-frame updaters for the co-op props: Callable(del
 const PUFF_N := 40
 var _puffs: MultiMeshInstance3D
 var _puff: Array = []       # [pos, vel, age, life, col, size]
-const DUST := Color(0.3, 0.29, 0.31)
+const DUST := Color(0.22, 0.21, 0.23)
 var _tells: Array = []    # [cell, kind, next_time]: secret tells that click / hum when you're close
 var _wall_mat: ShaderMaterial
 var _holds := {}          # Actor instance id -> ring under someone holding E
@@ -2593,14 +2593,14 @@ func _door_life(d: Dictionary, was: float, delta: float) -> void:
 	if moving and now > was:
 		var rumble := (1.0 - now) * clampf(now * 8.0, 0.0, 1.0)
 		slab.position.x = sin(_t * 47.0) * 0.012 * rumble
-		if was < 0.35 and now >= 0.35 and not d.get("burst", false):
+		if was < 0.15 and now >= 0.15 and not d.get("burst", false):
 			d["burst"] = true
 			var root := slab.get_parent() as Node3D
 			for i in 14:
 				var a := TAU * float(i) / 14.0
 				var dir := root.basis * Vector3(cos(a) * 1.0, sin(a) * 0.8 + 0.4, 0.0)
 				puff(root.position + Vector3(0, 1.2, 0) + root.basis.z * 0.3 * (1.0 if i % 2 == 0 else -1.0), dir * 1.8,
-					Gfx.GOLD * 1.3, 0.07, 0.8)
+					Gfx.GOLD * 1.7, 0.11, 0.9)
 	else:
 		slab.position.x = 0.0
 	if now < 0.01:
@@ -3242,6 +3242,19 @@ func _crew_edges(a: Actor, c: Dictionary) -> void:
 	if pushed and not c.get("e_push", false):
 		Cute.trigger(c, "bump")
 	c["e_push"] = pushed
+	# caught: the crew member squashes (and sweats); the guard who got them does a "gotcha!"
+	if a.cuffed and not c.get("e_cuff", true):
+		Cute.trigger(c, "caught")
+		var best := 4.0 * Level.TILE
+		var gi := -1
+		for i in mini(level.guards.size(), _guards.size()):
+			var d: float = (level.guards[i]["pos"] as Vector2).distance_to(a.position)
+			if d < best:
+				best = d
+				gi = i
+		if gi >= 0:
+			Cute.trigger(_guards[gi], "gotcha")
+	c["e_cuff"] = a.cuffed
 
 
 func _update_characters(delta: float, actors: Array, playing: bool) -> void:
@@ -3289,6 +3302,12 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		c["anim_dt"] = adt
 		if a.is_ghost:
 			_update_trail(c, delta, a.walking and playing)
+		elif not web_lite and game != null and game.state == game.State.REWIND:
+			# the rewind: the live crew run back along their path as echoes do, leaving the
+			# same ghost-teal trail (made on the first rewind frame; the next loop's figures are new)
+			if not c.has("trail"):
+				_echo_trail(c)
+			_update_trail(c, delta, true)
 		var alert_s := (2 if a.cuffed else 0) + (1 if a.alert else 0)
 		if c.get("alert_sig", -1) != alert_s:
 			c["alert_sig"] = alert_s
@@ -4214,8 +4233,14 @@ func _build_phase2() -> void:
 				b.visible = not talking and not g.is_empty() and g["bored"]
 				b.text = "BACK TO WORK"
 				b.modulate = Color(0.75, 0.78, 0.85))
-		# TODO(UI round 4): build this prompt with Ui.prompt() (key / pad aware) instead of a fixed "[hold E]"
-		_hint(self, c3(tk["cell"], 2.3), Color(0.95, 0.85, 0.5), func(): return "CHAT UP THE GUARD [hold E]")
+		# the bound key, or the pad button after a gamepad input (Ui.prompt); refreshed twice a
+		# second, not every frame (a regex: no per-frame cost in the browser)
+		var chat := ["", -9.0]
+		_hint(self, c3(tk["cell"], 2.3), Color(0.95, 0.85, 0.5), func():
+			if _t - float(chat[1]) > 0.5:
+				chat[0] = Ui.prompt("CHAT UP THE GUARD [hold E]")
+				chat[1] = _t
+			return chat[0])
 	for cr in level.crates:
 		var root := Node3D.new()
 		add_child(root)

@@ -70,9 +70,9 @@ func _row(specs: Array) -> Image:
 	for i in n:
 		var kind: String = specs[i]
 		var c: Dictionary
-		if kind in ["startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w"]:
+		if kind in ["startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w", "gotcha", "gotcha_c"]:
 			var gk: String = {"startle": "guard", "huh": "hound", "scratch": "chief", "yawn": "sleepy",
-				"scratch_w": "guard", "yawn_w": "guard"}[kind]
+				"scratch_w": "guard", "yawn_w": "guard", "gotcha": "guard", "gotcha_c": "chief"}[kind]
 			c = Cute.watchman() if gk == "guard" else GuardModels.make(gk)
 			c["kind"] = gk
 			if not old:
@@ -104,6 +104,8 @@ func _row(specs: Array) -> Image:
 				c["still"] = 3.0
 			"start", "stop", "startle", "huh", "scratch", "scratch_w":
 				pass
+			"gotcha_c":
+				Cute.trigger(c, "gotcha")
 			"yawn", "yawn_w":
 				Cute.trigger(c, "yawn")
 			"cuffed", "echo0", "echo1", "echo2", "echo3":
@@ -136,12 +138,12 @@ func _step(figs: Array, dt: float, tt: float, since: float) -> void:
 	for c: Dictionary in figs:
 		var kind: String = c["rx"]
 		match kind:
-			"startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w":
+			"startle", "huh", "scratch", "yawn", "scratch_w", "yawn_w", "gotcha", "gotcha_c":
 				var on := since >= 0.0
 				var sus := (1.0 if kind == "startle" else 0.6) if on else 0.0
 				if kind.begins_with("scratch"):
 					sus = 0.0 if on else 0.6
-				elif kind.begins_with("yawn"):
+				elif kind.begins_with("yawn") or kind.begins_with("gotcha"):
 					sus = 0.0
 				if c.has("kind") and GuardModels.has_model(String(c["kind"])):
 					GuardModels.animate(c, {}, dt, tt, sus, false, false)
@@ -154,7 +156,7 @@ func _step(figs: Array, dt: float, tt: float, since: float) -> void:
 				var loot := (kind == "loot" and since >= 0.0) or kind == "carry"
 				if kind in ["turn", "carry"]:     # a quick zig-zag: the soft bits lag and swing out
 					(c["root"] as Node3D).rotation.y = PI + 0.3 + sin(maxf(since, 0.0) * 7.0) * 0.9
-				var cuffed := kind == "cuffed"
+				var cuffed := kind == "cuffed" or (kind == "caught" and since >= 0.0)
 				Cute.animate_thief(c, dt, tt, walking, alert or cuffed, loot, false, cuffed)
 
 
@@ -173,7 +175,7 @@ func _run() -> void:
 		"emotes1": ["wave", "thumbs", "shh", "victory"], "emotes2": ["busted", "loot", "pop"],
 		"gemotes1": ["startle", "scratch_w", "yawn_w"], "gemotes2": ["scratch", "yawn", "huh"],
 		"echoes": ["echo0", "echo1", "echo2", "echo3"], "overlap": ["turn", "carry", "turn", "carry"],
-		"gsil": ["startle", "scratch", "yawn", "huh"]}
+		"gsil": ["startle", "scratch", "yawn", "huh"], "caught": ["caught", "gotcha", "caught", "gotcha_c"]}
 	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="):

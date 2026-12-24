@@ -280,6 +280,16 @@ Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd on
   they swing out on a turn and lag a hop; the carried loot bag sways with the waddle and
   thumps after each hop. `Cute.secondary = false` gives the "before" for review sheets
   (`crew_reactions.gd only=overlap [old]`). Gentler under Reduce motion.
+- **The caught moment** (round 6): being cuffed pops the crew member up, squashes them flat and
+  wobbles them into the dizzy stars, with the sweat drop (rx `caught`); the guard who got them
+  does a "gotcha!" fist pump and a smug hop (rx `gotcha`). **The rewind**: the live crew run
+  back along their path leaving the same ghost-teal trail as echoes (desktop only).
+- **Hideout life** (round 6, desktop only, none in the browser): a mug on the coffee table
+  steams (six additive wisps, one draw) and three plump fish potter about a lit tank east of
+  the sofa (one merged mesh plus one MultiMesh).
+- **Wardrobe in first person** (round 6): `Cute.fp_mitt(col, side, look)` and `fp_belly(col, look)`
+  wear the outfit (knit, jet with its gold cuff, coloured mitts; the body pattern on the belly
+  hint), so what a player bought shows where they see it most. Review: `fp_wardrobe.gd [old]`.
 - **First-person mitts** react like the third-person crew: a squish on a grab, a flinch up and
   out when spotted, a lunge on a shove, plus the walk bob. All are scaled to 30% under Reduce motion.
 
