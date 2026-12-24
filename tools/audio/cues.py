@@ -186,292 +186,214 @@ def title_swing():
 
 
 def lounge():
-    s = M.Song(92, 16, [(53, "maj7"), (53, "maj7"), (55, "m7"), (48, "7"), (57, "m7"), (50, "7"), (55, "m7"), (48, "7"),
-                        (46, "maj7"), (46, "m6"), (57, "m7"), (50, "7b9"), (55, "m9"), (48, "7"), (53, "maj9"), (48, "sus")],
-               key=65, swing=0.0)
+    """Hideout lounge: a warm, unhurried jazz-ballad bossa for the crew's den, on recorded
+    instruments (upright piano, pizzicato double bass, soft-mallet vibraphone, clarinet, harp,
+    glockenspiel, shaker and woodblock; tools/audio/sampler.py). F major, 92 bpm, 32 bars
+    (about 83 s). Each 8-bar section has its own accompaniment and tune rhythm:
+      A  a gentle bossa: bass on 1 and the "and" of 2, piano comping, shaker; vibes tune
+      B  the bass walks in quarters, the piano rolls straight eighths; a long clarinet tune
+      C  quiet: harp spreads, the bass in half notes, piano chords on 1; vibes and glock answer
+      D  a "Charleston" lilt (1 and the and of 2), woodblock and shaker; clarinet and vibes
+         together, the last bar a C7 back to the top."""
+    import band as B
+    SEC = [
+        ("A", "Fmaj7 Dm7 Gm7 C7 Am7 Dm7 Gm7 C7"),
+        ("B", "Bbmaj7 Bbm6 Am7 D7 Gm7 C7 Fmaj7 F7"),
+        ("C", "Bbmaj7 Am7 Gm7 Fmaj7 Ebmaj7 Dm7 Gm7 Csus"),
+        ("D", "Fmaj7 Dm7 Gm7 C7 Am7 D7 Gm7 C7"),
+    ]
+    TUNE = {
+        "A": "A4/1.5 C5/.5 E5/2  D5/1 C5/.5 A4/.5 F4/2  r/.5 Bb4/.5 D5/.5 F5/.5 E5/1 D5/1  C5/3 r/1 "
+             "E5/1.5 G5/.5 E5/1 C5/1  F5/1.5 E5/.5 D5/1 A4/1  Bb4/.5 C5/.5 D5/.5 F5/.5 A5/1.5 G5/.5  G5/2 E5/1 r/1",
+        "B": "D5/2 F5/1 A5/1  G5/3 Db5/1  C5/2 E5/1 G5/1  F#5/3 r/1  F5/1.5 D5/.5 Bb4/2  E5/1 G5/1 Bb5/1 A5/1 "
+             "A5/4  r/1 A5/.5 G5/.5 Eb5/1 C5/1",
+        "C": "F5/2 E5/1 D5/1  C5/3 r/1  r/.5 D5/.5 F5/1 A5/2  G5/1 F5/1 E5/2  G5/3 Bb5/1  A5/2 F5/2 "
+             "D5/1 F5/1 Bb5/1 A5/1  G5/4",
+        "D": "C5/.5 D5/.5 F5/1 A5/1.5 G5/.5  F5/1 D5/1 r/.5 A4/.5 C5/1  D5/1.5 F5/.5 Bb5/1 A5/.5 G5/.5  E5/2 C5/1 r/1 "
+             "E5/.5 G5/.5 C6/1 B5/.5 A5/.5 G5/1  F#5/1.5 A5/.5 C6/1 A5/1  G5/1 F5/.5 D5/.5 Bb4/1 D5/1  E5/1 G5/1 C5/1 r/1",
+    }
+    bars = sum(len(c.split()) for _, c in SEC)
+    s = M.Song(92, bars, [(53, "maj7")], key=65)
     M.rooms()
-    drums, bass, gtr, keys, lead = (M.Track(s) for _ in range(5))
-    M.bossa_kit(drums, s, range(16), 0.55)
-    M.bossa_bass(bass, s, range(16))
-    rhythm = ((0, 0.45), (0.75, 0.4), (1.5, 0.45), (2.5, 0.45), (3.25, 0.5))
-    M.comp(gtr, s, range(16), I.nylon, rhythm, 0.6, low=55, high=69, p=-0.3)
-    M.comp(keys, s, range(16), I.epiano, ((0, 3.5),), 0.4, low=60, high=74, p=0.35, gain=0.8)
-    mel = [(9, 0, 1.5), (7, 1.5, 0.5), (4, 2, 2), (2, 4.5, 0.5), (4, 5, 0.5), (7, 5.5, 2.5)]
-    for bar in (8, 12):
-        for iv, b, d in mel:
-            lead.note(I.harmon, s.key + iv, bar * 4 + b, d, 0.75, p=0.15)
-    for bar in (2, 6, 14):
-        M.motif(lead, s, bar, I.vibes, 0, 0.5, p=0.3, invert=True)
-    mix = (drums.loop(M.ROOM_CLUB, 0.18) + bass.loop(M.ROOM_CLUB, 0.1) + gtr.loop(M.ROOM_CLUB, 0.22)
-           + keys.loop(M.ROOM_CLUB, 0.25) + _echo(s, lead.loop(M.ROOM_HALL, 0.3)))
-    return M.master(mix, MUSIC_LUFS - 1.0), s
+    bass, keys, lead, color, perc = (B.Part(s) for _ in range(5))
+    bar0 = 0
+    for sec, chords in SEC:
+        names = chords.split()
+        for i, nm in enumerate(names):
+            r, iv = B.chord(nm)
+            b = (bar0 + i) * 4
+            lo = B.bass_note(r, 36)
+            nr, _ = B.chord(names[(i + 1) % len(names)] if i + 1 < len(names) else SEC[(SEC.index((sec, chords)) + 1) % len(SEC)][1].split()[0])
+            nlo = B.bass_note(nr, 36)
+            v = B.voice(r, iv, 57, 70)
+            fifth = lo + 7
+            if sec == "A":                                   # bossa: 1 . . 2& | 3 . . 4&
+                for bt, m, vv in ((0, lo, 0.62), (1.5, fifth, 0.45), (2, fifth, 0.55), (3.5, lo, 0.42)):
+                    bass.play("bass", m, b + bt, 1.0, vv, p=-0.05, ring=True)
+                for bt, d, vv in ((0, 1.3, 0.34), (1.5, 0.8, 0.28), (3, 0.6, 0.26)):
+                    for m in v:
+                        keys.piano(m, b + bt, d, vv, p=0.2)
+                for h in range(8):
+                    perc.hit("shaker", "shake" if h % 2 == 0 else "shake_up", b + h * 0.5, 0.42 if h % 2 else 0.3, p=0.35)
+            elif sec == "B":                                 # walking quarters, rolling eighths
+                walk = [lo, lo + iv[1] if iv[1] < 5 else lo + 4, fifth, nlo + (1 if (i % 2) else -1)]
+                for k, m in enumerate(walk):
+                    bass.play("bass", m, b + k, 1.0, 0.55 if k == 0 else 0.45, p=-0.05, ring=True)
+                arp = [v[0], v[1 % len(v)], v[-1], v[1 % len(v)] + 12 if v[1 % len(v)] + 12 < 79 else v[-1],
+                       v[-1], v[1 % len(v)], v[0], v[-1]]
+                for k, m in enumerate(arp):
+                    keys.piano(m, b + k * 0.5, 0.9, 0.24 + 0.05 * (k == 0), p=0.25)
+            elif sec == "C":                                 # half notes, harp spreads, chord on 1
+                bass.play("bass", lo, b, 2.0, 0.56, p=-0.05, ring=True)
+                bass.play("bass", fifth if i % 2 == 0 else lo + 12, b + 2, 2.0, 0.4, p=-0.05, ring=True)
+                spread = [lo + 12] + v + [v[0] + 12, v[-1] + 12]
+                for k, m in enumerate(spread):
+                    color.play("harp", m, b + k * 0.25, 3.0, 0.38 - 0.015 * k, p=-0.35 + 0.1 * k, ring=True, cap=4.0)
+                for m in v:
+                    keys.piano(m + 12, b + (0 if i % 2 == 0 else 2), 1.8, 0.27, p=0.3)
+            else:                                            # D: Charleston, woodblock and shaker
+                for bt, m, vv in ((0, lo, 0.6), (1.5, fifth, 0.5), (2.5, lo + 12, 0.38), (3, fifth, 0.5), (3.75, nlo - 1 if i % 2 else nlo + 2, 0.36)):
+                    bass.play("bass", m, b + bt, 0.8, vv, p=-0.05, ring=True)
+                for bt, d, vv in ((0, 0.9, 0.32), (1.5, 0.5, 0.3)):
+                    for m in v:
+                        keys.piano(m, b + bt, d, vv, p=0.2)
+                if i % 2 == 1:
+                    for m in v:
+                        keys.piano(m, b + 3.5, 0.4, 0.22, p=0.2)
+                perc.hit("block", "block", b + 1, 0.3, p=-0.3)
+                perc.hit("block", "block", b + 3, 0.26, p=-0.3)
+                for h in (0, 1, 1.5, 2, 3, 3.5):
+                    perc.hit("shaker", "shake" if (h * 2) % 2 == 0 else "shake_up", b + h, 0.34, p=0.35)
+        b0 = bar0 * 4
+        notes = B.tune(TUNE[sec], b0)
+        if sec == "A":
+            lead.line("vibes", notes, vel=0.5, legato=1.0, p=-0.1, ring=True, cap=3.0)
+        elif sec == "B":
+            lead.line("clarinet", notes, vel=0.42, legato=1.05, p=-0.1, release=0.25)
+        elif sec == "C":
+            lead.line("vibes", notes, vel=0.52, p=-0.15, ring=True, cap=4.0)
+            for m, bt, d, a in notes[::3]:
+                color.play("glock", m + 12, bt, d, 0.18, p=0.4, ring=True, cap=2.5)
+        else:
+            lead.line("clarinet", notes, vel=0.44, legato=1.0, p=-0.1, release=0.22)
+            for m, bt, d, a in notes:                        # vibes a third below on the long notes
+                if d >= 1:
+                    lead.play("vibes", m - (4 if (m % 12) in (2, 4, 6, 9, 11) else 3), bt, d, 0.3, p=0.25, ring=True, cap=2.5)
+        # section tags: a glock sparkle into B and D, a harp glide into C
+        if sec in ("A", "C"):
+            for k, m in enumerate((84, 88, 91, 96)):
+                color.play("glock", m, b0 + 30 + k * 0.5, 0.5, 0.16, p=0.4, ring=True, cap=2.0)
+        if sec == "B":
+            for k, m in enumerate((65, 69, 72, 74, 77, 81, 84, 86)):
+                color.play("harp", m, b0 + 31 + k * 0.125, 1.0, 0.22, p=0.2, ring=True, cap=3.0)
+        bar0 += len(names)
+    room = M.ROOM_CLUB
+    mix = B.mix([(bass, -20.0, 0.5), (keys, -20.5), (lead, -17.5, 1.2), (color, -25.0, 1.3), (perc, -31.0)], room, 0.24)
+    return M.master(lp(mix, 11000), MUSIC_LUFS - 1.0), s
 
 
 def briefing():
-    s = M.Song(100, 8, [(50, "m9"), (50, "m9"), (46, "maj7"), (45, "sus")] * 2, key=62)
+    """Briefing: planning the job. A curious, tiptoeing D minor on pizzicato strings, bassoon,
+    clarinet, marimba, harp, glockenspiel and timpani (recorded, CC0). 100 bpm, 16 bars
+    (38.4 s); four 4-bar sections, each its own rhythm:
+      A  celli pizz on 1, 2& and 3, violin pizz chords on 2 and 4, a woodblock clock; staccato
+         bassoon (the echo motif, low)
+      B  marimba in rolling eighths, the bass in half notes; a legato clarinet line
+      C  held quiet strings, harp climbing sixteenths, the glock high; a soft timpani roll
+      D  pizzicato walking eighths, bassoon and clarinet in octaves, marimba off-beat stabs,
+         an A7 back round."""
+    import band as B
+    SEC = [("A", "Dm Dm Bb A7"), ("B", "Gm Dm Ebmaj7 A7"), ("C", "Bbmaj7 Gm7 Em7b5 A7"), ("D", "Dm Bb Gm6 A7")]
+    TUNE = {
+        "A": "D4/.5 r/.5 C4/.5 A3/.5 r/.5 F3/.5 G3/.5 E3/.5  D3/1 r/.5 A3/.5 D4/.5 E4/.5 F4/1 "
+             "D4/.5 r/.5 Bb3/.5 F3/.5 r/.5 D4/.5 C4/.5 Bb3/.5  A3/1 C#4/.5 E4/.5 G4/1 r/1",
+        "B": "Bb4/1.5 A4/.5 G4/1 D5/1  F5/2 E5/1 D5/1  Eb5/1.5 D5/.5 G4/1 Bb4/1  A4/3 r/1",
+        "C": "D6/1 F6/1 A6/2  G6/1.5 F6/.5 D6/2  E6/1 G6/1 Bb6/1 A6/1  C#6/2 E6/1 r/1",
+        "D": "A4/.5 D5/.5 F5/.5 E5/.5 D5/1 A4/1  Bb4/.5 D5/.5 F5/.5 G5/.5 F5/1 D5/1 "
+             "E5/.5 G5/.5 Bb5/.5 A5/.5 G5/1 E5/1  C#5/1 E5/.5 G5/.5 A5/1 r/1",
+    }
+    s = M.Song(100, 16, [(50, "m")], key=62)
     M.rooms()
-    perc, bass, pad, lead = (M.Track(s) for _ in range(4))
-    M.tick(perc, s, range(8), 0.3)
-    perc.hit(lambda vel: I.timpani(38, vel), 0, 0.6)
-    perc.hit(lambda vel: I.timpani(38, vel), 16, 0.4)
-    for bar in range(8):
-        r, _ = s.chord(bar)
-        for b in (0, 1.5, 2.5):
-            bass.note(I.sub_bass, 26 + (r - 26) % 12 + 12, bar * 4 + b, 0.6, 0.8)
-    M.pads(pad, s, range(8), 0.35, bright=900)
-    M.motif(lead, s, 2, I.celesta, 1, 0.45, p=0.3)
-    M.motif(lead, s, 6, I.celesta, 1, 0.4, p=-0.3, invert=True)
-    mix = (perc.loop(M.ROOM_CLUB, 0.2) + bass.loop(M.ROOM_CLUB, 0.05) + pad.loop(M.ROOM_HALL, 0.35)
-           + _echo(s, lead.loop(M.ROOM_HALL, 0.35)))
-    return M.master(mix, MUSIC_LUFS - 2.0), s
+    low, high, lead, color, perc = (B.Part(s) for _ in range(5))
+    bar0 = 0
+    for si, (sec, chords) in enumerate(SEC):
+        names = chords.split()
+        for i, nm in enumerate(names):
+            r, iv = B.chord(nm)
+            b = (bar0 + i) * 4
+            lo = B.bass_note(r, 38)
+            v = B.voice(r, iv, 62, 74, skip_root=False)
+            if sec == "A":
+                for bt, m, vv in ((0, lo, 0.6), (1.5, lo + 7, 0.45), (2, lo + 12, 0.5)):
+                    low.play("cello_pizz", m, b + bt, 1.0, vv, p=-0.2, ring=True, cap=2.0)
+                for bt in (1, 3):
+                    for m in v:
+                        high.play("violin_pizz", m, b + bt, 0.5, 0.36, p=0.3, ring=True, cap=1.5)
+                for q in range(4):
+                    perc.hit("block", "block" if q % 2 == 0 else "block_lo", b + q, 0.24 if q % 2 else 0.3, p=0.4)
+            elif sec == "B":
+                low.play("bass", lo, b, 2.0, 0.55, ring=True)
+                low.play("bass", lo + 7, b + 2, 2.0, 0.45, ring=True)
+                seq = [v[0], v[1], v[2], v[1] + 12, v[2], v[1], v[0] + 12, v[2]]
+                for k, m in enumerate(seq):
+                    high.play("marimba", m, b + k * 0.5, 0.5, 0.34 + 0.06 * (k % 4 == 0), p=0.25, ring=True, cap=1.5)
+            elif sec == "C":
+                low.play("celli", lo + 12, b, 4.0, 0.34, p=-0.3, release=0.8)
+                for m in v[:2]:
+                    high.play("violas", m - 12 if m > 66 else m, b, 4.0, 0.28, p=0.2, release=0.8)
+                for k, m in enumerate([v[0], v[1], v[2], v[0] + 12]):
+                    color.play("harp", m + 12 * (i % 2), b + 2 + k * 0.25, 1.0, 0.3, p=0.3 - 0.15 * k, ring=True, cap=3.0)
+                if i == 3:
+                    perc.play("timp_roll", 45, b, 4.0, 0.3, release=0.6)
+            else:
+                walk = [lo, lo + 7, lo + 12, lo + 7, lo + iv[1], lo + 7, lo + 12, lo + 10 if i == 3 else lo + 7]
+                for k, m in enumerate(walk):
+                    low.play("cello_pizz", m, b + k * 0.5, 0.5, 0.5 if k % 2 == 0 else 0.4, p=-0.2, ring=True, cap=1.5)
+                for bt in (0.5, 2.5):
+                    for m in v:
+                        high.play("marimba", m, b + bt, 0.5, 0.3, p=0.3, ring=True, cap=1.5)
+                if i == 3:
+                    perc.play("timpani", 45, b + 3, 1.0, 0.45, ring=True, cap=3.0)
+        notes = B.tune(TUNE[sec], bar0 * 4)
+        if sec == "A":
+            lead.line("bassoon_stac", notes, vel=0.55, p=-0.1, ring=True, cap=1.5)
+        elif sec == "B":
+            lead.line("clarinet", notes, vel=0.42, legato=1.05, p=-0.1, release=0.3)
+        elif sec == "C":
+            lead.line("glock", notes, vel=0.3, p=0.2, ring=True, cap=3.0)
+        else:
+            lead.line("clarinet", notes, vel=0.4, legato=0.95, p=0.1, release=0.2)
+            lead.line("bassoon", [(m - 12, bt, d, a) for m, bt, d, a in notes], vel=0.36, legato=0.95, p=-0.2, release=0.2)
+        bar0 += len(names)
+    perc.play("timpani", 50, 0, 1.0, 0.4, ring=True, cap=3.0)
+    mix = B.mix([(low, -20.0, 0.6), (high, -21.0), (lead, -17.5, 1.1), (color, -25.0, 1.3), (perc, -27.0)], M.ROOM_HALL, 0.22)
+    return M.master(lp(mix, 11000), MUSIC_LUFS - 2.0), s
 
 
-# ------------------------------------------------------------------ heists (three stems each)
+# ------------------------------------------------------------------ heists (six stems each)
 
-HEISTS = {
-    "museum": dict(bpm=96, key=62, swing=0.22,
-                   prog=[(50, "m9"), (50, "m9"), (43, "m9"), (45, "7b9"), (50, "m9"), (46, "maj7"), (40, "m7b5"), (45, "7alt")]),
-    "bank": dict(bpm=104, key=64, swing=0.0,
-                 prog=[(52, "m9"), (52, "m9"), (45, "7"), (45, "7"), (48, "maj7"), (47, "7alt"), (52, "m9"), (47, "7b9")]),
-    "casino": dict(bpm=112, key=67, swing=0.3,
-                   prog=[(55, "m7"), (48, "7"), (55, "m7"), (48, "7"), (51, "maj7"), (50, "7b9"), (55, "m6"), (50, "7alt")]),
-    "docks": dict(bpm=100, key=57, swing=0.0,
-                  prog=[(57, "m7"), (57, "m7"), (53, "maj7"), (52, "7b9"), (57, "m7"), (50, "m7"), (53, "maj7"), (52, "7alt")]),
-}
+import heists as _heists  # noqa: E402
+
+HEISTS = _heists.THEMES
 
 
 def heist(theme):
-    h = HEISTS[theme]
-    s = M.Song(h["bpm"], 16, h["prog"] * 2, key=h["key"], swing=h["swing"])
-    M.rooms()
-    room = M.ROOM_HALL if theme == "museum" else M.ROOM_CLUB
-    B = range(16)
-    calm = [M.Track(s) for _ in range(4)]
-    tens = [M.Track(s) for _ in range(4)]
-    chase = [M.Track(s) for _ in range(4)]
-    if theme == "museum":
-        M.half_bass(calm[0], s, B)
-        M.brush_kit(calm[1], s, B, 0.55)
-        for bar in (2, 6, 10, 14):
-            M.motif(calm[2], s, bar, I.vibes, 0, 0.6, p=0.3, invert=bar in (6, 14))
-        M.pads(calm[3], s, B, 0.22, bright=900)
-        M.pads(tens[0], s, B, 0.4, low=55, high=72, trem=8 * s.bpm / 60 / 4, bright=2200)
-        for bar in B:
-            for k in range(8):
-                r, q = s.chord(bar)
-                tens[1].note(I.pizz, r + 12 + q[[0, 2, 1, 2, 3, 2, 1, 2][k] % len(q)], bar * 4 + k * 0.5, 0.4, 0.55, p=-0.4)
-        M.swing_ride(tens[2], s, B, 0.5, hats=False)
-        M.tension_perc(tens[3], s, B, 0.35, timp=38)
-        M.walking(chase[0], s, B, which=(1, 3))
-        M.swing_ride(chase[1], s, B, 0.75)
-        for bar in B:
-            chase[1].hit(I.kick, bar * 4, 0.7, tight=True)
-            chase[1].hit(I.snare, bar * 4 + 3.5, 0.55)
-            chase[1].hit(I.snare, bar * 4 + 1.5, 0.35, ghost=True)
-        M.stabs(chase[2], s, B, ((0, 0.4), (2.5, 0.35), (3.5, 0.25)), 0.85)
-        for bar in (0, 4, 8, 12):
-            M.motif(chase[3], s, bar, I.brass, 0, 0.8, p=0.2, gain=0.6)
-    elif theme == "bank":
-        M.funk_line(calm[0], s, B, 0.8, sparse=True)
-        for bar in B:
-            for k in (1, 3):
-                calm[1].hit(I.rim, bar * 4 + k, 0.55, p=0.1)
-            for h in range(8):
-                calm[1].hit(I.hat, bar * 4 + h * 0.5, 0.35 if h % 2 else 0.5, p=-0.3)
-            calm[1].hit(I.kick, bar * 4, 0.55, tight=True)
-        M.comp(calm[2], s, B, I.epiano, ((0, 0.4), (1.75, 0.25), (2.5, 1.0)), 0.5, low=55, high=70, p=0.3)
-        for bar in (3, 11):
-            M.motif(calm[3], s, bar, I.vibes, 0, 0.55, p=-0.3)
-        M.funk_line(tens[0], s, B, 0.6)                    # fills in the busy 16ths of the line
-        for bar in B:
-            r, q = s.chord(bar)
-            for k in range(16):
-                if k % 4 in (1, 3) or k % 8 == 6:
-                    tens[1].note(I.clav, r + 12 + q[(k // 2) % len(q)], bar * 4 + k * 0.25, 0.2, 0.6, p=0.4)
-        M.pads(tens[2], s, B, 0.35, low=60, high=76, bright=2500)
-        M.tension_perc(tens[3], s, B, 0.4)
-        M.funk_kit(chase[0], s, B, 0.85)
-        M.stabs(chase[1], s, B, ((0.75, 0.25), (2.5, 0.25)), 0.9)
-        for bar in (0, 4, 8, 12):
-            M.motif(chase[2], s, bar, I.twang, -1, 0.8, p=-0.25)
-        for bar in B:
-            r, _ = s.chord(bar)
-            for b in (0, 2):
-                chase[3].note(I.sub_bass, 28 + (r - 28) % 12, bar * 4 + b, 1.5, 0.5)
-    elif theme == "casino":
-        M.half_bass(calm[0], s, B)
-        M.brush_kit(calm[1], s, B, 0.6)
-        M.comp(calm[2], s, B, I.organ, ((0, 1.4), (2.5, 1.2)), 0.5, low=55, high=70, p=-0.3)
-        for bar in (4, 12):
-            M.motif(calm[3], s, bar, I.vibes, 0, 0.55, p=0.3)
-        for bar in (0, 8):
-            for iv, b, d in [(7, 0.5, 0.5), (10, 1, 1.5), (12, 3, 1), (10, 4.5, 0.5), (7, 5, 1), (5, 6.5, 1.5)]:
-                tens[0].note(I.harmon, s.key + iv, bar * 4 + b, d, 0.75, p=0.2)
-        M.swing_ride(tens[1], s, B, 0.55)
-        M.comp(tens[2], s, B, I.vibes, ((1.5, 0.4), (3.5, 0.4)), 0.4, low=62, high=76, p=0.4, gain=0.7)
-        M.pads(tens[3], s, B, 0.3, bright=1800, trem=0)
-        M.walking(chase[0], s, B, which=(1, 3))
-        for bar in B:
-            chase[1].hit(I.kick, bar * 4, 0.75, tight=True)
-            chase[1].hit(I.kick, bar * 4 + 2, 0.6, tight=True)
-            chase[1].hit(I.snare, bar * 4 + 3.5, 0.6)
-            for h in (1, 3):
-                chase[1].hit(I.hat, bar * 4 + h, 0.8, p=-0.3)
-            if bar % 4 == 0:
-                chase[1].hit(I.crash, bar * 4, 0.6, p=0.4)
-        M.stabs(chase[2], s, B, ((0, 0.3), (1.5, 0.3), (3.0, 0.6)), 0.95, low=57, high=74)
-        for bar in (2, 6, 10, 14):
-            M.motif(chase[3], s, bar, I.brass, 0, 0.85, p=-0.1, gain=0.55)
-    else:  # docks
-        for bar in B:
-            r, _ = s.chord(bar)
-            for b in (0, 0.75, 2, 2.75):
-                calm[0].note(I.upright, 33 + (r - 33) % 12, bar * 4 + b, 0.6, 0.85)
-            calm[1].hit(I.kick, bar * 4, 0.5, tight=True)
-            calm[1].hit(I.kick, bar * 4 + 2, 0.4, tight=True)
-            calm[1].hit(I.rim, bar * 4 + 3, 0.4)
-            q = s.chord(bar)[1]
-            for k in range(8):
-                calm[2].note(I.twang, r + q[[0, 1, 2, 3, 2, 1, 2, 3][k] % len(q)], bar * 4 + k * 0.5, 0.45, 0.45, p=-0.3)
-        for bar in (4, 12):
-            M.motif(calm[3], s, bar, I.vibes, 0, 0.5, p=0.35)
-        M.pads(tens[0], s, B, 0.45, low=45, high=60, bright=800)
-        M.tension_perc(tens[1], s, B, 0.4, timp=33)
-        for bar in B:
-            for k in (0.5, 1.5, 2.5, 3.25):
-                tens[2].hit(lambda vel, m=60 + (k > 2) * 5: I.conga(m, vel), bar * 4 + k, 0.5, p=0.4)
-        for bar in (8, 9, 10, 11):
-            M.stabs(tens[3], s, [bar], ((0, 1.8),), 0.5, low=48, high=62, mute=True)
-        M.drive_kit(chase[0], s, B, 0.85)
-        M.stabs(chase[1], s, B, ((0, 0.3), (0.75, 0.3), (2.5, 0.6)), 0.9, low=52, high=67)
-        for bar in (0, 4, 8, 12):
-            M.motif(chase[2], s, bar, I.twang, 0, 0.85, p=0.25)
-        for bar in B:
-            r, _ = s.chord(bar)
-            for k in range(8):
-                chase[3].note(I.sub_bass, 33 + (r - 33) % 12, bar * 4 + k * 0.5, 0.4, 0.45)
-    wet = {"museum": 0.32, "bank": 0.18, "casino": 0.2, "docks": 0.22}[theme]
+    """[calm, tension, chase] of a theme (heists.py writes all six stems; see heist_all)."""
+    stems, s = _heists.render(theme)
+    return stems[:3], s
 
-    def bus(tracks, delay_lead=None):
-        out = 0
-        for i, t in enumerate(tracks):
-            y = t.loop(room, wet * (0.5 if i == 0 else 1.0))
-            if delay_lead == i:
-                y = _echo(s, y, 0.25)
-            out = out + y
-        return out
 
-    stems = [bus(calm, 3 if theme != "bank" else 3), bus(tens), bus(chase, 3 if theme == "museum" else 2)]
-    stems = M.master_group(stems, MUSIC_LUFS)
-    return stems, s
+def heist_all(theme):
+    """[calm, tension, chase, stalk, groove, lift]: identical length and tempo, in sync."""
+    return _heists.render(theme)
 
 
 # ------------------------------------------------------------------ stingers
 
-def _render(events, length, room=None, wet=0.3, bpm=120, key=62):
-    s = M.Song(bpm, max(1, int(np.ceil(length / (240 / bpm)))), [(50, "m9")], key=key)
-    tr = M.Track(s)
-    for e in events:
-        e(tr, s)
-    x = tr.buf[:int((length + 1.5) * SR)]
-    M.rooms()
-    x = reverb(x, room if room is not None else M.ROOM_HALL, wet)[:int((length + 1.5) * SR)]
-    return x
-
-
 def sting(name):
-    M.rooms()
-    if name == "win":
-        def ev(tr, s):
-            for i, m in enumerate((62, 65, 69, 72, 76)):
-                tr.note(I.vibes, m + 12, i * 0.25, 1.0, 0.7, p=0.3, human=0)
-            for b, ch in ((1.5, (62, 66, 69, 73)), (2.0, (62, 66, 69, 73)), (3.0, (64, 67, 71, 74)), (4.0, (62, 66, 69, 73, 76))):
-                for i, m in enumerate(ch):
-                    tr.note(I.brass, m, b, 0.35 if b < 4 else 2.5, 0.95, p=-0.3 + i * 0.15, gain=0.6, human=0)
-            for k, m in enumerate((38, 45, 50)):
-                tr.note(I.upright, m, 4.0 + k * 0.02, 2.5, 0.9, human=0)
-            tr.hit(I.crash, 4.0, 0.8, p=0.4, human=0)
-            tr.hit(I.kick, 4.0, 1.0, tight=True, human=0)
-            for k in (1.5, 2.0, 3.0):
-                tr.hit(I.snare, k, 0.8, human=0)
-            for i, m in enumerate((74, 78, 81, 85, 88)):
-                tr.note(I.celesta, m, 4.25 + i * 0.125, 1.0, 0.5, p=0.4, human=0)
-        x = _render([ev], 4.8, wet=0.25)
-    elif name == "fail":
-        def ev(tr, s):
-            for i, m in enumerate((55, 54, 53)):
-                tr.note(I.brass, m, i * 0.75, 0.6, 0.8, p=0.0, mute=True, human=0)
-            tr.note(I.brass, 52, 2.25, 2.2, 0.8, p=0.0, mute=True, human=0)
-            for i, m in enumerate((43, 42, 41, 40)):
-                tr.note(I.upright, m, i * 0.75, 0.6 if i < 3 else 2.0, 0.85, human=0)
-            tr.hit(lambda vel: I.timpani(40, vel), 2.25, 0.7, human=0)
-            tr.hit(I.brush_tap, 2.25, 0.6, human=0)
-        x = _render([ev], 3.8, bpm=110, wet=0.25)
-    elif name == "spotted":
-        def ev(tr, s):
-            for i, m in enumerate((50, 56, 62, 65, 68)):
-                tr.note(I.brass, m, 0, 0.6, 1.0, p=-0.3 + i * 0.15, gain=0.6, human=0)
-            tr.hit(I.crash, 0, 0.8, p=0.3, human=0)
-            tr.hit(lambda vel: I.timpani(38, vel), 0, 1.0, human=0)
-            tr.hit(I.kick, 0, 1.0, human=0)
-            tr.note(I.pad, 74, 0, 1.5, 0.5, trem=12, bright=3000, human=0)
-        x = _render([ev], 1.9, wet=0.3)
-    elif name == "rewind":
-        # tape spins backwards: a swell, the motif played in reverse, falling pitch
-        n = int(2.2 * SR)
-        t = secs(n)
-        sw = hp(noise(n), 2000) * (t / 2.2) ** 3 * 0.5
-        f = 1400 * np.exp(-t * 1.4) + 90
-        whirr = sweep_lp(saw(f, n) * 0.25 + saw(f * 1.5, n) * 0.12, 600 + 3000 * (t / 2.2), order=2) * np.sin(np.pi * t / 2.2)
-        tr_song = M.Song(160, 2, [(50, "m9")], key=74)
-        tr = M.Track(tr_song)
-        M.motif(tr, tr_song, 0, I.vibes, 0, 0.7, p=0.0)
-        mot = stereo(tr.buf[:n])[::-1]                               # reversed motif
-        x = stereo(sw + whirr) + mot * 0.8
-        ch = M.Track(M.Song(120, 1, [(50, "m9")], 62))
-        for i, m in enumerate((50, 57, 62, 65, 69)):
-            ch.note(I.vibes, m, 0, 1.2, 0.6, p=-0.4 + 0.2 * i, human=0)
-        ch.hit(I.ride, 0, 0.6, bell=True, human=0)
-        hit = ch.buf[:int(1.6 * SR)]
-        x = np.concatenate([x, np.zeros((int(1.6 * SR), 2))])
-        add(x, hit, n - int(0.05 * SR))
-        x = reverb(x, M.ROOM_HALL, 0.3)[:len(x)]
-    elif name == "rank_up":
-        def ev(tr, s):
-            for i, m in enumerate((62, 66, 69, 73, 74, 78, 81, 86)):
-                tr.note(I.vibes, m, i * 0.125, 1.5, 0.65, p=-0.4 + i * 0.1, human=0)
-            for i, m in enumerate((62, 66, 69, 73)):
-                tr.note(I.brass, m, 1.0, 1.5, 0.8, p=-0.2 + i * 0.12, gain=0.5, human=0)
-            tr.hit(I.ride, 1.0, 0.6, bell=True, human=0)
-        x = _render([ev], 2.6, wet=0.3)
-    elif name == "purchase":
-        def ev(tr, s):
-            for i, m in enumerate((74, 79, 83)):
-                tr.note(I.vibes, m, i * 0.12, 0.8, 0.6, p=-0.2 + i * 0.2, human=0)
-            tr.note(I.celesta, 91, 0.36, 0.6, 0.4, human=0)
-        x = _render([ev], 1.4, wet=0.25)
-        n = len(x)
-        c = np.zeros(n)
-        for k in range(5):        # coins
-            at = int((0.02 + k * 0.045) * SR)
-            fk = 3200 + 400 * k
-            seg = (sine(fk, int(0.25 * SR)) + 0.5 * sine(fk * 2.76, int(0.25 * SR))) * np.exp(-secs(int(0.25 * SR)) / 0.06)
-            add(c, seg * 0.12, at)
-        x = x + stereo(c)
-    elif name == "go":
-        def ev(tr, s):
-            for i, m in enumerate((50, 45, 41)):
-                tr.hit(lambda vel, m=m: I.tom(m, vel), i * 0.25, 0.8, p=0.4 - i * 0.4, human=0)
-            for i, m in enumerate((57, 62, 65, 69)):
-                tr.note(I.brass, m, 1.0, 0.3, 0.9, p=-0.2 + 0.13 * i, gain=0.55, human=0)
-            tr.hit(I.kick, 1.0, 1.0, human=0)
-            tr.hit(I.crash, 1.0, 0.5, p=0.3, human=0)
-        x = _render([ev], 1.8, bpm=130, wet=0.2)
-    else:
-        raise KeyError(name)
-    x = fade(x, 0.0, 0.25)
-    from dsp import normalise
-    return normalise(x, STING_LUFS, ceiling=-1.0)
+    """The stingers: written on the recorded band in stings.py."""
+    import stings
+    return stings.sting(name)
 
 
 STINGS = ["win", "fail", "spotted", "rewind", "rank_up", "purchase", "go"]

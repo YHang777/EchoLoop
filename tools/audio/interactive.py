@@ -22,133 +22,19 @@ from dsp import SR, add, bp, fade, hp, ir, lp, noise, pink, reverb, saw, secs, s
 
 
 def heist_extras(theme):
-    """[stalk, groove, lift] for a theme, levelled with the same gain as the main stems."""
-    stems, s = C.heist(theme)
-    M.rooms()
-    room = M.ROOM_HALL if theme == "museum" else M.ROOM_CLUB
-    B = range(16)
-    stalk = [M.Track(s) for _ in range(2)]
-    groove = [M.Track(s) for _ in range(2)]
-    lift = [M.Track(s) for _ in range(3)]
-    soft = theme in ("museum", "casino")
-    for bar in B:
-        b0 = bar * 4
-        # stalk: a heartbeat (lub-dub) and quiet ticking, nothing tonal
-        for k in (0, 2):
-            stalk[0].hit(I.kick, b0 + k, 0.55, tight=True)
-            stalk[0].hit(I.kick, b0 + k + 0.25, 0.32, tight=True)
-        for h in range(8):
-            if soft:
-                stalk[1].hit(I.brush_tap, b0 + h * 0.5, 0.35 if h % 2 else 0.5, p=0.25)
-            elif theme == "docks":
-                if h in (1, 3, 6):
-                    stalk[1].hit(lambda vel: I.conga(64, vel), b0 + h * 0.5, 0.35, p=0.35)
-                stalk[1].hit(I.shaker, b0 + h * 0.5, 0.25, p=-0.35)
-            else:
-                stalk[1].hit(I.hat, b0 + h * 0.5, 0.22 if h % 2 else 0.32, p=-0.3)
-        stalk[1].hit(I.rim, b0 + 3.5, 0.35, p=0.1)
-        # groove: the bass gets busy, hats and snaps on 2 and 4
-        for k in (1, 3):
-            groove[1].hit(I.snap, b0 + k, 0.6, p=0.3)
-        for h in range(8):
-            groove[1].hit(I.hat, b0 + h * 0.5, 0.42 if h % 2 else 0.3, p=-0.35, open_=(h == 7 and bar % 2 == 1))
-    if theme == "bank":
-        M.funk_line(groove[0], s, B, 0.75)
-    elif theme == "docks":
-        for bar in B:
-            r, q = s.chord(bar)
-            for k, iv in enumerate((0, 12, 7, 12, 0, 10, 7, 5)):
-                groove[0].note(I.upright, 33 + (r - 33) % 12 + (q[2] if iv == 7 else iv), bar * 4 + k * 0.5, 0.45, 0.75)
-    else:
-        M.walking(groove[0], s, B, which=(0, 1, 2, 3), vel=0.75)
-    # lift: a bright climb that resolves every two bars
-    M.pads(lift[0], s, B, 0.4, low=62, high=79, bright=3200)
-    for bar in B:
-        r, q = s.chord(bar)
-        for k in range(8):
-            m = r + 24 + q[k % len(q)] + (12 if k >= 4 else 0)
-            lift[1].note(I.celesta, m, bar * 4 + k * 0.5, 0.45, 0.45, p=0.4 - k * 0.1)
-    M.stabs(lift[2], s, [b for b in B if b % 2 == 0], ((0, 1.8),), 0.6, low=60, high=76, gain=0.7)
-    for bar in (3, 7, 11, 15):
-        lift[2].hit(I.crash, bar * 4 + 3.5, 0.3, p=0.4)
-    wet = {"museum": 0.32, "bank": 0.18, "casino": 0.2, "docks": 0.22}[theme]
-
-    def bus(tracks):
-        return sum(t.loop(room, wet) for t in tracks)
-
-    extras = [bus(stalk), bus(groove), bus(lift)]
-    # cues.heist's stems are already levelled: sit each extra relative to the calm stem
-    from dsp import lufs, limit
-    out = []
-    calm_l = lufs(stems[0])
-    for x, rel in zip(extras, (-5.0, -2.0, -1.5)):
-        y = x * 10 ** ((calm_l + rel - lufs(x)) / 20)
-        if np.max(np.abs(y)) > 0.89:
-            y = limit(y, -1.0)
-        out.append(y)
-    return out, s
+    """[stalk, groove, lift] for a theme: written with the main stems in heists.py (same song,
+    length and tempo), levelled against the calm stem."""
+    stems, s = C.heist_all(theme)
+    return stems[3:], s
 
 
 # ------------------------------------------------------------------ stingers
 
 
 def sting(name):
-    M.rooms()
-    if name == "near_miss":
-        # held breath: a reversed cymbal swell into a quiet suspended vibes cluster
-        n = int(1.1 * SR)
-        t = secs(n)
-        sw = hp(noise(n), 3000) * (t / 1.1) ** 4 * 0.35
-        x = np.concatenate([stereo(sw), np.zeros((int(1.6 * SR), 2))])
-
-        def ev(tr, s):
-            for i, m in enumerate((62, 67, 69, 74)):
-                tr.note(I.vibes, m, 0, 1.6, 0.5, p=-0.3 + i * 0.2, human=0)
-            tr.note(I.pizz, 38, 0, 0.6, 0.6, human=0)
-        hit = C._render([ev], 1.6, wet=0.35)
-        add(x, hit[:len(x) - n + int(0.05 * SR)], n - int(0.05 * SR))
-    elif name == "vault":
-        # the payoff swell: strings rise, the door gives, brass and celesta bloom
-        def ev(tr, s):
-            for i, m in enumerate((50, 57, 62, 65, 69)):
-                tr.note(I.pad, m, 0, 3.0, 0.55, p=-0.5 + i * 0.25, att=2.2, rel=1.0, bright=2600, human=0)
-            for i, m in enumerate((62, 66, 69, 74, 78)):
-                tr.note(I.brass, m, 3.0, 2.4, 0.85, p=-0.3 + i * 0.15, gain=0.55, human=0)
-            for k, m in enumerate((38, 45, 50)):
-                tr.note(I.upright, m, 3.0 + k * 0.02, 2.4, 0.9, human=0)
-            tr.hit(lambda vel: I.timpani(38, vel), 3.0, 1.0, human=0)
-            tr.hit(I.crash, 3.0, 0.7, p=0.3, human=0)
-            for i, m in enumerate((86, 90, 93, 98, 102, 105)):
-                tr.note(I.celesta, m, 3.25 + i * 0.125, 1.2, 0.45, p=0.4 - i * 0.12, human=0)
-        x = C._render([ev], 6.0, bpm=100, wet=0.3)
-    elif name == "triumph":
-        # the escape's fanfare: the echo motif turned major over a brass shout and drums
-        def ev(tr, s):
-            for i, m in enumerate((62, 66, 69, 74, 78)):
-                tr.note(I.vibes, m + 12, i * 0.2, 1.0, 0.7, p=0.3, human=0)
-            for iv, b, d in M.MOTIF:
-                tr.note(I.brass, 62 + {12: 12, 10: 11, 7: 7, 3: 4, 5: 5, 2: 2}[iv], 1.0 + b, d, 0.95, p=-0.1, gain=0.7, human=0)
-            for b, ch in ((6.0, (62, 66, 69, 74, 78)),):
-                for i, m in enumerate(ch):
-                    tr.note(I.brass, m, b, 3.0, 0.95, p=-0.3 + i * 0.15, gain=0.6, human=0)
-            for bar in range(2):
-                for k in (0, 1, 2, 3):
-                    tr.hit(I.kick, 1.0 + bar * 4 + k, 0.8 if k % 2 == 0 else 0.6, tight=True, human=0)
-                    tr.hit(I.snare, 1.0 + bar * 4 + k + 0.5, 0.45, ghost=True, human=0)
-                for h in range(8):
-                    tr.hit(I.hat, 1.0 + bar * 4 + h * 0.5, 0.5, p=-0.3, human=0)
-            tr.hit(I.crash, 6.0, 0.9, p=0.3, human=0)
-            tr.hit(lambda vel: I.timpani(38, vel), 6.0, 1.0, human=0)
-            for k, m in enumerate((38, 45, 50)):
-                tr.note(I.upright, m, 6.0 + k * 0.02, 3.0, 0.9, human=0)
-            for i, m in enumerate((86, 90, 93, 98, 102)):
-                tr.note(I.celesta, m, 6.25 + i * 0.125, 1.2, 0.45, p=0.4, human=0)
-        x = C._render([ev], 8.0, bpm=120, wet=0.25)
-    else:
-        raise KeyError(name)
-    x = fade(x, 0.0, 0.25)
-    from dsp import normalise
-    return normalise(x, C.STING_LUFS, ceiling=-1.0)
+    """near_miss, vault, triumph: written on the recorded band in stings.py."""
+    import stings
+    return stings.sting(name)
 
 
 STINGS = ["near_miss", "vault", "triumph"]

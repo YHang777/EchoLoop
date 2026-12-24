@@ -43,20 +43,15 @@ def job_music(name):
         x, s = getattr(cues, name)()
         dsp.write_ogg(os.path.join(OUT, "music", name + ".ogg"), x, TMP)
         info[name] = {"bpm": s.bpm, "bars": s.bars, "len": len(x) / dsp.SR, "lufs": dsp.lufs(x)}
-    elif name.startswith("heist_"):
-        th = name[6:]
-        stems, s = cues.heist(th)
-        for layer, x in zip(("calm", "tension", "chase"), stems):
+    elif name.startswith(("heist_", "heistx_")):     # one song, six stems: all written together
+        th = name.split("_", 1)[1]
+        stems, s = cues.heist_all(th)
+        for layer, x in zip(("calm", "tension", "chase", "stalk", "groove", "lift"), stems):
             dsp.write_ogg(os.path.join(OUT, "music", "%s_%s.ogg" % (th, layer)), x, TMP)
-        info[name] = {"bpm": s.bpm, "bars": s.bars, "len": len(stems[0]) / dsp.SR, "lufs_full": dsp.lufs(sum(stems)),
-                      "lufs_calm": dsp.lufs(stems[0])}
-    elif name.startswith("heistx_"):
-        import interactive
-        th = name[7:]
-        stems, s = interactive.heist_extras(th)
-        for layer, x in zip(("stalk", "groove", "lift"), stems):
-            dsp.write_ogg(os.path.join(OUT, "music", "%s_%s.ogg" % (th, layer)), x, TMP)
-        info[name] = {"lufs_stalk": dsp.lufs(stems[0]), "lufs_groove": dsp.lufs(stems[1]), "lufs_lift": dsp.lufs(stems[2])}
+        info["heist_" + th] = {"bpm": s.bpm, "bars": s.bars, "len": len(stems[0]) / dsp.SR,
+                               "lufs_full": dsp.lufs(sum(stems[:3])), "lufs_calm": dsp.lufs(stems[0])}
+        info["heistx_" + th] = {"lufs_stalk": dsp.lufs(stems[3]), "lufs_groove": dsp.lufs(stems[4]),
+                                "lufs_lift": dsp.lufs(stems[5])}
     else:
         import interactive
         x = interactive.sting(name) if name in interactive.STINGS else cues.sting(name)
@@ -102,15 +97,17 @@ def main():
     jobs = []
     if what in ("music", "all"):
         for n in ["title", "lounge", "briefing"] + ["heist_" + t for t in cues.HEISTS] + cues.STINGS + \
-                ["heistx_" + t for t in cues.HEISTS] + interactive.STINGS:
+                interactive.STINGS:
             jobs.append((job_music, n))
     if what in ("sfx", "all"):
         jobs += [(job_sfx, n) for n in sfx.BANK] + [(job_loop, n) for n in sfx.LOOPS] + \
             [(job_sfx, n) for n in interactive.FX] + [(job_loop, n) for n in interactive.LOOPS]
     if only:
+        only |= {"heist_" + n[7:] for n in only if n.startswith("heistx_")}   # extras come with their theme
         jobs = [j for j in jobs if j[1] in only]
     report = {}
-    with ProcessPoolExecutor(max_workers=max(2, (os.cpu_count() or 4) - 1)) as ex:
+    workers = int(os.environ.get("ECHOLOOP_JOBS") or max(2, (os.cpu_count() or 4) - 1))   # a shared machine: set it low
+    with ProcessPoolExecutor(max_workers=workers) as ex:
         futs = [(n, ex.submit(f, n)) for f, n in jobs]
         bad = []
         for n, fu in futs:
