@@ -234,7 +234,7 @@ func _title_still() -> bool:
 
 func _ready() -> void:
 	WebBoot.step("engine")
-	Ui.lite = OS.has_feature("web") and "--web-gpu=integrated" in OS.get_cmdline_user_args()     # flatter UI, far fewer draws
+	Ui.lite = Touch.on or (OS.has_feature("web") and "--web-gpu=integrated" in OS.get_cmdline_user_args())     # flatter UI, far fewer draws
 	# The window and taskbar always show the egg icon, also when the project runs through the
 	# Godot engine binary (bench/demo runs) rather than the exported exe.
 	if DisplayServer.get_name() != "headless":
@@ -308,6 +308,13 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
+	if Touch.on and not test_mode:
+		var tc := TouchControls.new()     # a phone or tablet: the on-screen stick and buttons
+		tc.game = self
+		var tl := CanvasLayer.new()
+		tl.layer = 4
+		add_child(tl)
+		tl.add_child(tc)
 	WebBoot.step("hud")
 	if not test_mode:
 		var dh := DesignHud.new()     # design pass 2 draw hooks: "?" / "!", sprint ring, stamina, tutorial
@@ -1229,6 +1236,10 @@ func _deadzone() -> float:
 	return GameSettings.inst().get_f("deadzone") / 100.0
 
 
+## The on-screen move stick on a phone (scripts/touch_controls.gd), -1..1 per axis, y down.
+var touch_move := Vector2.ZERO
+
+
 func _read_input(v: PlayerView) -> int:
 	var yaw_q := Actor.yaw_to_q(v.yaw)
 	if v.actor != null and v.actor.cuffed:
@@ -1256,6 +1267,11 @@ func _read_input(v: PlayerView) -> int:
 		var s := stick.normalized() * m
 		fwd -= roundi(s.y * Actor.AXIS)
 		strafe += roundi(s.x * Actor.AXIS)
+	if touch_move != Vector2.ZERO:
+		# the on-screen stick (scripts/touch_controls.gd): quantised like a pad stick
+		var ts := touch_move.limit_length(1.0)
+		fwd = clampi(fwd - roundi(ts.y * Actor.AXIS), -Actor.AXIS, Actor.AXIS)
+		strafe = clampi(strafe + roundi(ts.x * Actor.AXIS), -Actor.AXIS, Actor.AXIS)
 	var use := Input.is_action_just_pressed("p1_use")
 	var prompt := interact_prompt(v) if use and not tablet_up else ""
 	if prompt == "crack the safe":
@@ -1789,7 +1805,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and state == State.PLAYING:
 		if lockpick != null and event.button_index == MOUSE_BUTTON_LEFT:
 			_lockpick_press()
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if not Touch.on:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	if keypad_open and state == State.PLAYING and event is InputEventKey and event.pressed and not event.echo:
 		_keypad_key(event.physical_keycode)
@@ -2277,6 +2294,11 @@ func _process_body(delta: float) -> void:
 						live.append("%s %dx%d%s%s" % [String(sv.get_parent().name).left(14), sv.size.x, sv.size.y,
 							"" if sv.disable_3d else " 3D", " always" if sv.render_target_update_mode == SubViewport.UPDATE_ALWAYS else " visible"])
 				print("[stats] viewports ", live)
+				print("[stats] memory MB: static %.0f  peak %.0f  textures %.0f  buffers %.0f  video %.0f" % [
+					Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.MEMORY_STATIC_MAX) / 1048576.0,
+					Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+					Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0,
+					Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 				print("[stats] cpu ms/frame: ", WebProf.dump(Engine.get_process_frames() - _prof_f0))
 				if state == State.PLAYING and not _geo_dumped:
 					_geo_dumped = true
@@ -2347,6 +2369,8 @@ func _process_body(delta: float) -> void:
 	var menu_up := pause_open or settings_open or not confirm.is_empty()
 	var walk_hideout := hideout_world != null and hideout_world.walking()
 	var want_mouse := Input.MOUSE_MODE_CAPTURED if (playing or walk_hideout) and not menu_up else Input.MOUSE_MODE_VISIBLE
+	if Touch.on:
+		want_mouse = Input.MOUSE_MODE_VISIBLE      # a phone: fingers look and move (scripts/touch_controls.gd)
 	if OS.has_feature("web") and want_mouse == Input.MOUSE_MODE_CAPTURED and Input.mouse_mode != want_mouse:
 		# a browser only grants pointer lock on a click (game input: a click recaptures it); when
 		# Esc gives the pointer back to the page mid-heist, pause instead of asking again
