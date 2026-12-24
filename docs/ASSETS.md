@@ -91,8 +91,10 @@ Wall 04 (`assets/textures/props/paint_*.jpg`), so props and rooms share the same
 **No third-party audio ships as-is.** Every sound effect and ambience bed is original, rendered
 offline from code in `tools/audio/` (numpy / scipy synthesis, Ogg Vorbis via ffmpeg) and owned
 by the project; see docs/AUDIO.md. Rebuild with `python tools/audio/build.py`. The music is the
-project's own composition, written note by note in `tools/audio/cues.py` and `interactive.py`,
-and played on recorded CC0 instrument samples (below) through `tools/audio/sampler.py`; only the
+project's own composition, written note by note in `tools/audio/cues.py`, `interactive.py` and
+`trailer_score.py` (the story intro and the trailer included), and played on recorded CC0
+instrument samples (below) through `tools/audio/sampler.py`; the musical effects (interface,
+keypads, alarm, the intro's hits; `tools/audio/sfx_rec.py`) use the same samples. Only the
 rendered mixes ship. The samples are not committed: `python tools/audio/fetch_samples.py` fetches
 the two Versilian sets (only the files the band uses, at the pinned commits) into the git-ignored
 `tools/audio/samples/`; the piano archive is extracted by hand (row below).
