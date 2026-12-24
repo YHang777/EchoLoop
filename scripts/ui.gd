@@ -1080,6 +1080,18 @@ static func glyph(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) 
 			ci.draw_rect(Rect2(c + Vector2(-u * 0.35, -u * 0.95), Vector2(u * 0.7, u * 0.35)), col)
 			ci.draw_line(c + Vector2(-u * 0.4, -u * 0.05), c + Vector2(u * 0.4, -u * 0.05), col, w * 0.8, true)
 			ci.draw_line(c + Vector2(-u * 0.4, u * 0.4), c + Vector2(u * 0.2, u * 0.4), col, w * 0.8, true)
+		"ping_go", "pin":          # a map pin
+			ci.draw_circle(c + Vector2(0, -u * 0.3), u * 0.55, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.48, -u * 0.05), c + Vector2(u * 0.48, -u * 0.05), c + Vector2(0, u * 0.95)]), col)
+			ci.draw_circle(c + Vector2(0, -u * 0.3), u * 0.22, Color(0, 0, 0, 0.55))
+		"ping_danger", "danger":   # a warning triangle, its mark cut out
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -u * 0.95), c + Vector2(u, u * 0.8), c + Vector2(-u, u * 0.8)]), col)
+			ci.draw_line(c + Vector2(0, -u * 0.35), c + Vector2(0, u * 0.25), Color(0, 0, 0, 0.6), w * 1.3)
+			ci.draw_circle(c + Vector2(0, u * 0.52), w * 0.7, Color(0, 0, 0, 0.6))
+		"ping_wait", "wait":       # a stopwatch
+			ci.draw_arc(c + Vector2(0, u * 0.12), u * 0.8, 0, TAU, 20, col, w * 1.2, true)
+			ci.draw_rect(Rect2(c + Vector2(-u * 0.22, -u * 1.0), Vector2(u * 0.44, u * 0.22)), col)
+			ci.draw_line(c + Vector2(0, u * 0.12), c + Vector2(u * 0.32, -u * 0.25), col, w * 1.2, true)
 		_:
 			ci.draw_circle(c, u * 0.35, col)
 

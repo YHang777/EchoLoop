@@ -154,8 +154,12 @@ func _process_body(delta: float) -> void:
 	var st: String = game.state_name()
 	_update_blur(st)
 	fx.observe(game, delta)
+	var hot: bool = st == "PLAYING" and (fx.slow_hot() or _heart_hot())
+	if hot and Ui.lite:      # built-in GPU in the browser: the top bar's pops and heartbeat at 30 Hz, not every frame
+		_lite_odd = not _lite_odd
+		hot = _lite_odd
 	var animating: bool = Gfx.now() - game.fx_card_at < 2.4 or st == "TITLE" or st == "LOBBY" or settings_open() \
-		or game.get("pause_open") == true or (st == "PLAYING" and (fx.slow_hot() or _heart_hot()))
+		or game.get("pause_open") == true or hot
 	if animating and st == "TITLE" and OS.has_feature("web") and not settings_open() and game.get("pause_open") != true:
 		animating = _title_changing()
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
@@ -190,6 +194,7 @@ func _process_body(delta: float) -> void:
 
 
 var _fast_skipped := false
+var _lite_odd := false
 var _web_odd := false
 
 
@@ -276,6 +281,15 @@ func _draw_slow2(t: float) -> void:
 				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])
 
 
+const SHUT := 0.1           # s: the tablet's and the ping wheel's exit
+var _tab_was := false
+var _tab_shut_at := -10.0
+var _wheel_was := false
+var _wheel_open_at := -10.0
+var _wheel_shut_at := -10.0
+var _wheel_pick := -1
+
+
 func _draw_fast(t: float) -> void:
 	var st: String = game.state_name()
 	if st == "PLAYING":
@@ -290,10 +304,29 @@ func _draw_fast(t: float) -> void:
 			_draw_lockpick(t, game.lockpick)
 		if game.get("keypad_open") == true:
 			_draw_keypad(t)
-		if game.get("tablet_up") == true:
+		# the tablet and the ping wheel snap open and close (a short exit after the game shuts
+		# them: display only, ~0.1 s)
+		var now := Gfx.now()
+		var tab_on: bool = game.get("tablet_up") == true
+		if not tab_on and _tab_was:
+			_tab_shut_at = now
+			_modal_t0("tablet", false)     # (the next open plays its entrance again)
+		_tab_was = tab_on
+		if tab_on:
 			_draw_tablet(t)
-		if game.ping_wheel:
+		elif now - _tab_shut_at < SHUT and not Ui.calm_motion:
+			_draw_tablet(t, 1.0 - Ui.ease_out((now - _tab_shut_at) / SHUT))
+		var wheel_on: bool = game.ping_wheel
+		if wheel_on and not _wheel_was:
+			_wheel_open_at = now
+		elif not wheel_on and _wheel_was:
+			_wheel_shut_at = now
+		_wheel_was = wheel_on
+		if wheel_on:
+			_wheel_pick = game.ping_choice()
 			_draw_ping_wheel(t)
+		elif now - _wheel_shut_at < SHUT and not Ui.calm_motion:
+			_draw_ping_wheel(t, 1.0 - Ui.ease_out((now - _wheel_shut_at) / SHUT))
 	elif st == "REWIND":
 		_draw_rewind(t)
 	_draw_spotted(t)
@@ -966,12 +999,13 @@ func _legend_swatch(kind: String, c: Vector2, col: Color) -> void:
 ## Hold-Tab planning tablet: the crew's scouted map (fog of war kept across loops),
 ## everyone's markers, pings and echo paths, and where the job stands. You walk at half
 ## speed while it's up. Render only: the sim just sees the TABLET input bit.
-func _draw_tablet(t: float) -> void:
+func _draw_tablet(t: float, shut := 1.0) -> void:
 	if game.minimap_vp == null:
 		_modal_t0("tablet", false)
 		return
-	var since := Gfx.now() - _modal_t0("tablet", true)
-	var ta := Ui.ease_out(since / Ui.FAST)
+	# open: it rises 14 px and grows from 97 %, quick (Ui.FAST); shut (0..1): the way back, faster
+	var since := Gfx.now() - _modal_t0("tablet", true) if shut >= 1.0 else 1.0
+	var ta := Ui.ease_out(since / Ui.FAST) * shut
 	var tex: Texture2D = game.minimap_vp.get_texture()
 	var ts := Vector2(game.minimap_vp.size)
 	# the 16:9 area, allowed up to 1.3x wider on ultrawide if the map is wide enough
@@ -985,6 +1019,7 @@ func _draw_tablet(t: float) -> void:
 	frame.size.x = maxf(frame.size.x, 720.0)       # room for the header and the legend
 	frame.position.x = mr.get_center().x - frame.size.x / 2.0
 	ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(0.0, 0.0, 0.02, 0.55 * ta))
+	var pop := Ui.scale_at(ci, frame.get_center(), lerpf(0.97, 1.0, ta) if not Ui.calm_motion else 1.0)
 	# the device: a dark bezel with a soft shadow, the screen inset
 	Ui.shadow(ci, frame.grow(8), 20, 30.0, 0.6 * ta, Vector2(0, 12))
 	Ui.grad_rrect(ci, frame.grow(8), Color(0.13, 0.14, 0.17, ta), Color(0.07, 0.075, 0.09, ta), 20)
@@ -994,12 +1029,19 @@ func _draw_tablet(t: float) -> void:
 	ci.draw_texture_rect(tex, mr, false, Color(1, 1, 1, ta))
 	var hy := frame.position.y + 26
 	Ui.eyebrow(ci, Vector2(frame.position.x + 18, hy), "TABLET", Color(Gfx.GOLD, ta))
-	ci.draw_string(Gfx.font(), Vector2(frame.position.x + 28 + Ui.eyebrow_w("TABLET"), hy),
-		"Scouted map  ·  Kept between loops", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.15), 0.95 * ta))
+	# hierarchy: TABLET, then where the loop stands (bold), then what the map is (dim)
+	var sx := frame.position.x + 28 + Ui.eyebrow_w("TABLET")
+	var left_s := "Loop %d  ·  %s left" % [game.loop_no, game.fmt_time(maxi(game.loop_ticks - game.tick, 0))]
+	ci.draw_string(Gfx.bold(), Vector2(sx, hy), left_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, 0.95 * ta))
 	var objs: Dictionary = game.objective(game.local_view())
+	var next_w := Ui.badge_w("NEXT: %s" % String(objs["label"]).to_upper(), 11) if not objs.is_empty() else 0.0
+	var dim_s := "·  Scouted map, kept between loops"
+	var dx := sx + Gfx.text_w(Gfx.bold(), left_s, 12) + 10
+	if dx + Gfx.text_w(Gfx.font(), dim_s, 12) < frame.end.x - 32 - next_w:     # (never under the NEXT badge)
+		ci.draw_string(Gfx.font(), Vector2(dx, hy), dim_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.15), 0.95 * ta))
 	if not objs.is_empty():
 		var s := "NEXT: %s" % String(objs["label"]).to_upper()
-		var bw := Ui.badge_w(s, 11)
+		var bw := next_w
 		Ui.badge(ci, Vector2(frame.end.x - 16 - bw / 2.0, hy - 4), s, objs["col"], 11, 8.0, ta)
 	if objs.has("p2"):     # only once the crew has seen it (never a ring in unscouted black)
 		var op: Vector2 = mr.position + Vector2(objs["p2"]) * (mr.size.x / (game.level.w * Level.TILE))
@@ -1044,6 +1086,7 @@ func _draw_tablet(t: float) -> void:
 		var pw := Ui.badge_w(s, 11)
 		Ui.badge(ci, Vector2(frame.position.x + 18 + pw / 2.0, frame.position.y + 46), s, Gfx.GOLD, 11, 8.0, ta)
 	Ui.key_hint(ci, Vector2(frame.end.x - 16 - key_w, frame.end.y - 14), GameSettings.inst().hint("p1_tablet"), "Put away", 12, 0.95 * ta)
+	Ui.unscale(ci, pop)
 
 
 ## A slim compass across the top of the view: headings, plus a diamond toward the objective.
@@ -1254,50 +1297,59 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 
 ## Ping wheel (hold Q / Y): three wedges round the screen centre, picked with the mouse or
 ## the right stick; letting go sends the highlighted kind, the centre cancels.
-func _draw_ping_wheel(_t: float) -> void:
+func _draw_ping_wheel(_t: float, shut := 1.0) -> void:
 	var c := Vector2(W / 2, H / 2)
-	var pick: int = game.ping_choice()
-	ci.draw_circle(c, 112, Color(0, 0, 0, 0.5))
-	ci.draw_arc(c, 22, 0, TAU, 24, Color(Gfx.TEXT, 0.5), 1.5)
+	var pick: int = _wheel_pick
+	# open: a quick pop from 82 % with a little overshoot; shut: it shrinks back (the picked
+	# wedge stays lit as it goes). Reduce motion: a plain fade.
+	var since := Gfx.now() - _wheel_open_at
+	var a := clampf(since / 0.1, 0.0, 1.0) * shut
+	var sc := 1.0
+	if not Ui.calm_motion:
+		sc = lerpf(0.82, 1.0, Ui.ease_out_back(since / 0.16, 2.2)) if shut >= 1.0 else lerpf(0.9, 1.0, shut)
+	var pop := Ui.scale_at(ci, c, sc)
+	ci.draw_circle(c, 120, Color(Ui.INK_0, 0.62 * a))
+	ci.draw_arc(c, 120, 0, TAU, 48, Color(1, 1, 1, 0.08 * a), 1.0, not Ui.lite)
 	# [kind, angle of the wedge centre, colour, word, glyph]: distinct lightness per wedge and a
 	# real glyph each, so it never rests on hue alone
-	for w in [[Actor.PING_GO, -PI / 2, Gfx.GOOD.lightened(0.05), "Go here", "go"],
-			[Actor.PING_DANGER, -PI / 6 + PI / 3, Gfx.DANGER.darkened(0.25), "Danger", "danger"],
-			[Actor.PING_WAIT, PI + PI / 6 - PI / 3, Gfx.GOLD.lightened(0.25), "Wait", "wait"]]:
+	for w in [[Actor.PING_GO, -PI / 2, Gfx.GOOD.lightened(0.05), "Go here", "ping_go"],
+			[Actor.PING_DANGER, -PI / 6 + PI / 3, Gfx.DANGER.darkened(0.25), "Danger", "ping_danger"],
+			[Actor.PING_WAIT, PI + PI / 6 - PI / 3, Gfx.GOLD.lightened(0.25), "Wait", "ping_wait"]]:
 		var on: bool = pick == w[0]
 		var col: Color = w[2]
-		var a0: float = w[1] - PI / 3 + 0.06
+		# hover: the wedge slides out along its angle and pops (Ui.sel_bump), then rests 6 px out
+		var hb := Ui.sel_bump(["ping", w[0]], on and shut >= 1.0, 0.24)
+		var push := Vector2.from_angle(w[1]) * ((6.0 if on else 0.0) + 5.0 * hb)
+		var o := c + push
+		var a0: float = w[1] - PI / 3 + 0.05
+		var span := 2 * PI / 3 - 0.10
+		var r_out := 108.0 + (4.0 if on else 0.0)
 		var pts := PackedVector2Array()
 		for i in 13:
-			pts.append(c + Vector2.from_angle(a0 + (2 * PI / 3 - 0.12) * i / 12.0) * 104)
+			pts.append(o + Vector2.from_angle(a0 + span * i / 12.0) * r_out)
 		for i in 13:
-			pts.append(c + Vector2.from_angle(a0 + (2 * PI / 3 - 0.12) * (12 - i) / 12.0) * 30)
-		ci.draw_colored_polygon(pts, Color(col, 0.78 if on else 0.3))
-		if on:
-			pts.append(pts[0])
-			ci.draw_polyline(pts, Color(1, 1, 1, 0.9), 2.0, true)
-		var lp: Vector2 = c + Vector2.from_angle(w[1]) * 68
-		var gc := lp + Vector2(0, -8)
-		ci.draw_circle(gc, 12, Color(col, 1.0) if on else Color(0.1, 0.1, 0.12, 0.85))
-		_ping_glyph(String(w[4]), gc, Color.WHITE)
-		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 16), w[3], 12, Color.WHITE if on else Color(Gfx.TEXT, 0.85))
-	if game.ping_aim.length() > 4.0:
-		ci.draw_line(c, c + game.ping_aim.limit_length(100), Color(1, 1, 1, 0.6), 2.0)
-	Gfx.pill(ci, c + Vector2(0, 130), "Let go to ping  ·  Centre cancels", 12, Color(Ui.INK_1, 0.78), Color(Gfx.TEXT, 0.9), 9)
-
-
-func _ping_glyph(kind: String, c: Vector2, col: Color) -> void:
-	match kind:
-		"go":       # a down chevron (here)
-			ci.draw_polyline(PackedVector2Array([c + Vector2(-5, -2), c + Vector2(0, 3), c + Vector2(5, -2)]), col, 2.2, true)
-		"danger":   # a warning triangle
-			var tri := PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 5), c + Vector2(-6, 5), c + Vector2(0, -6)])
-			ci.draw_polyline(tri, col, 1.8, true)
-			ci.draw_line(c + Vector2(0, -2), c + Vector2(0, 1.5), col, 1.6)
-			ci.draw_circle(c + Vector2(0, 3.4), 0.9, col)
-		_:          # pause bars (wait)
-			ci.draw_rect(Rect2(c + Vector2(-4.5, -5), Vector2(3, 10)), col)
-			ci.draw_rect(Rect2(c + Vector2(1.5, -5), Vector2(3, 10)), col)
+			pts.append(o + Vector2.from_angle(a0 + span * (12 - i) / 12.0) * 32.0)
+		ci.draw_colored_polygon(pts, Color(col, (0.82 if on else 0.24) * a))
+		pts.append(pts[0])
+		ci.draw_polyline(pts, Color(1, 1, 1, (0.9 if on else 0.12) * a), 2.0 if on else 1.0, not Ui.lite)
+		var lp: Vector2 = o + Vector2.from_angle(w[1]) * 70
+		var gc := lp + Vector2(0, -9)
+		var gs := 1.0 + 0.18 * hb
+		ci.draw_circle(gc, 15.0 * gs, Color(Ui.INK_0, 0.35 * a) if on else Color(0.1, 0.1, 0.12, 0.85 * a))
+		Ui.glyph(ci, String(w[4]), gc, 17.0 * gs, Color(1, 1, 1, a) if on else Color(col.lightened(0.35), 0.95 * a))
+		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 19), w[3], 12, Color(1, 1, 1, a) if on else Color(Gfx.TEXT, 0.8 * a))
+	# the hub names the choice (or that letting go here cancels)
+	ci.draw_circle(c, 27, Color(Ui.INK_1, 0.95 * a))
+	ci.draw_arc(c, 27, 0, TAU, 32, Color(1, 1, 1, 0.14 * a), 1.0, not Ui.lite)
+	if pick < 0:
+		Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 0.5), "Cancel", 11, Color(Gfx.TEXT_DIM, a))
+	if game.ping_aim.length() > 30.0 and shut >= 1.0:
+		var tip: Vector2 = c + game.ping_aim.limit_length(100)
+		ci.draw_line(c + game.ping_aim.normalized() * 27.0, tip, Color(1, 1, 1, 0.6 * a), 2.0)
+		ci.draw_circle(tip, 3.0, Color(1, 1, 1, 0.8 * a))
+	Ui.unscale(ci, pop)
+	if shut >= 1.0:
+		Gfx.pill(ci, c + Vector2(0, 142), "Let go to ping  ·  Centre cancels", 12, Color(Ui.INK_1, 0.78 * a), Color(Gfx.TEXT, 0.9 * a), 9)
 
 
 var _kp_typed := ""
