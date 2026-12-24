@@ -204,7 +204,7 @@ func _web_half_rate(st: String) -> bool:
 	if not OS.has_feature("web") or st != "PLAYING":
 		return false
 	var cf = game.get("confirm")
-	if game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true or game.ping_wheel \
+	if game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true or game.ping_wheel or game.get("emote_wheel") == true \
 			or game.get("pause_open") == true or (cf != null and not cf.is_empty()):
 		return false
 	_web_odd = not _web_odd
@@ -351,6 +351,10 @@ var _wheel_was := false
 var _wheel_open_at := -10.0
 var _wheel_shut_at := -10.0
 var _wheel_pick := -1
+var _emote_was := false
+var _emote_open_at := -10.0
+var _emote_shut_at := -10.0
+var _emote_pick := -1
 
 
 func _draw_fast(t: float) -> void:
@@ -392,9 +396,21 @@ func _draw_fast(t: float) -> void:
 			_draw_ping_wheel(t)
 		elif now - _wheel_shut_at < SHUT and not Ui.calm_motion and not Ui.lite:
 			_draw_ping_wheel(t, 1.0 - Ui.ease_out((now - _wheel_shut_at) / SHUT))
+		var em_on: bool = game.get("emote_wheel") == true
+		if em_on and not _emote_was:
+			_emote_open_at = now
+		elif not em_on and _emote_was:
+			_emote_shut_at = now
+		_emote_was = em_on
+		if em_on:
+			_emote_pick = game.emote_choice()
+			_draw_emote_wheel(t)
+		elif now - _emote_shut_at < SHUT and not Ui.calm_motion and not Ui.lite:
+			_draw_emote_wheel(t, 1.0 - Ui.ease_out((now - _emote_shut_at) / SHUT))
 	if st != "PLAYING":     # (leaving play with the tablet or wheel up: no exit flash on the way back)
 		_tab_was = false
 		_wheel_was = false
+		_emote_was = false
 		_modal_t0("tablet", false)
 	if st == "REWIND":
 		_draw_rewind(t)
@@ -946,7 +962,7 @@ func _vote_shown() -> bool:
 
 ## First-loop controls hint opacity (fades out after ~12 s).
 func _hints_k() -> float:
-	if game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true or game.get("ping_wheel") == true:
+	if game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true or (game.get("ping_wheel") == true or game.get("emote_wheel") == true):
 		return 0.0
 	var show := 1.0 if game.loop_no == 1 else 0.0
 	return show * clampf((14.0 * 60.0 - game.tick) / 120.0, 0.0, 1.0)
@@ -1239,7 +1255,7 @@ var _prompt_seen := {}          # icon kind -> times shown this session (verbs s
 func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	var a: Actor = v.actor
 	if game.state_name() != "PLAYING" or a == null or game.get("tablet_up") == true or game.get("keypad_open") == true \
-			or game.get("ping_wheel") == true or game.lockpick != null:
+			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true) or game.lockpick != null:
 		return
 	var info: Dictionary = game.level.interact_info(a)
 	if info.is_empty():
@@ -1378,46 +1394,71 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 ## Ping wheel (hold Q / Y): three wedges round the screen centre, picked with the mouse or
 ## the right stick; letting go sends the highlighted kind, the centre cancels.
 func _draw_ping_wheel(_t: float, shut := 1.0) -> void:
+	# [kind, angle of the wedge centre, colour, word, glyph]: distinct lightness per wedge and a
+	# real glyph each, so it never rests on hue alone
+	_draw_wheel([[Actor.PING_GO, -PI / 2, Gfx.GOOD.lightened(0.05), "Go here", "ping_go"],
+			[Actor.PING_DANGER, -PI / 6 + PI / 3, Gfx.DANGER.darkened(0.25), "Danger", "ping_danger"],
+			[Actor.PING_WAIT, PI + PI / 6 - PI / 3, Gfx.GOLD.lightened(0.25), "Wait", "ping_wait"]],
+		2 * PI / 3, _wheel_pick, _wheel_open_at, shut, "ping", 1.0, "Let go to ping  ·  Centre cancels")
+
+
+## Emote wheel (hold T / D-pad left): eight fun emotes (Cute.WHEEL, clockwise from the top)
+## in the ping wheel's look, a bit bigger so eight labels fit; each wedge in the crew colour.
+func _draw_emote_wheel(_t: float, shut := 1.0) -> void:
+	var v: PlayerView = game.local_view()
+	var col: Color = Gfx.PLAYER.get(v.player if v != null else "A", Gfx.GOLD)
+	var ws: Array = []
+	for i in Cute.WHEEL.size():
+		ws.append([i, -PI / 2 + i * TAU / Cute.WHEEL.size(), col.lightened(0.12 if i % 2 == 0 else -0.05).darkened(0.1),
+			Cute.WHEEL[i][1], "emote:" + String(Cute.WHEEL[i][0])])
+	_draw_wheel(ws, TAU / Cute.WHEEL.size(), _emote_pick, _emote_open_at, shut, "emote", 1.3, "Let go to emote  ·  Centre cancels")
+
+
+## The wheel both share: wedges [kind, centre angle, colour, word, glyph] of `span` radians,
+## `big` scales the radii. Open: a quick pop from 82 % with a little overshoot; shut: it
+## shrinks back (the picked wedge stays lit as it goes). Reduce motion: a plain fade.
+func _draw_wheel(wedges: Array, span_full: float, pick: int, open_at: float, shut: float, key: String, big: float,
+		hint: String) -> void:
 	var c := Vector2(W / 2, H / 2)
-	var pick: int = _wheel_pick
-	# open: a quick pop from 82 % with a little overshoot; shut: it shrinks back (the picked
-	# wedge stays lit as it goes). Reduce motion: a plain fade.
-	var since := Gfx.now() - _wheel_open_at
+	var since := Gfx.now() - open_at
 	var a := clampf(since / 0.1, 0.0, 1.0) * shut
 	var sc := 1.0
 	if not Ui.calm_motion:
 		sc = lerpf(0.82, 1.0, Ui.ease_out_back(since / 0.16, 2.2)) if shut >= 1.0 else lerpf(0.9, 1.0, shut)
 	var pop := Ui.scale_at(ci, c, sc)
-	ci.draw_circle(c, 120, Color(Ui.INK_0, 0.62 * a))
-	ci.draw_arc(c, 120, 0, TAU, 48, Color(1, 1, 1, 0.08 * a), 1.0, not Ui.lite)
-	# [kind, angle of the wedge centre, colour, word, glyph]: distinct lightness per wedge and a
-	# real glyph each, so it never rests on hue alone
-	for w in [[Actor.PING_GO, -PI / 2, Gfx.GOOD.lightened(0.05), "Go here", "ping_go"],
-			[Actor.PING_DANGER, -PI / 6 + PI / 3, Gfx.DANGER.darkened(0.25), "Danger", "ping_danger"],
-			[Actor.PING_WAIT, PI + PI / 6 - PI / 3, Gfx.GOLD.lightened(0.25), "Wait", "ping_wait"]]:
+	ci.draw_circle(c, 120 * big, Color(Ui.INK_0, 0.62 * a))
+	ci.draw_arc(c, 120 * big, 0, TAU, 48, Color(1, 1, 1, 0.08 * a), 1.0, not Ui.lite)
+	var gap := 0.05 if span_full > 1.0 else 0.035
+	for w in wedges:
 		var on: bool = pick == w[0]
 		var col: Color = w[2]
 		# hover: the wedge slides out along its angle and pops (Ui.sel_bump), then rests 6 px out
-		var hb := Ui.sel_bump(["ping", w[0]], on and shut >= 1.0, 0.24)
+		var hb := Ui.sel_bump([key, w[0]], on and shut >= 1.0, 0.24)
 		var push := Vector2.from_angle(w[1]) * ((6.0 if on else 0.0) + 5.0 * hb)
 		var o := c + push
-		var a0: float = w[1] - PI / 3 + 0.05
-		var span := 2 * PI / 3 - 0.10
-		var r_out := 108.0 + (4.0 if on else 0.0)
+		var a0: float = w[1] - span_full / 2 + gap
+		var span := span_full - 2 * gap
+		var r_out := 108.0 * big + (4.0 if on else 0.0)
 		var pts := PackedVector2Array()
 		for i in 13:
 			pts.append(o + Vector2.from_angle(a0 + span * i / 12.0) * r_out)
 		for i in 13:
-			pts.append(o + Vector2.from_angle(a0 + span * (12 - i) / 12.0) * 32.0)
+			pts.append(o + Vector2.from_angle(a0 + span * (12 - i) / 12.0) * 32.0 * big)
 		ci.draw_colored_polygon(pts, Color(col, (0.82 if on else 0.24) * a))
 		pts.append(pts[0])
 		ci.draw_polyline(pts, Color(1, 1, 1, (0.9 if on else 0.12) * a), 2.0 if on else 1.0, not Ui.lite)
-		var lp: Vector2 = o + Vector2.from_angle(w[1]) * 70
+		var lp: Vector2 = o + Vector2.from_angle(w[1]) * 70 * big
 		var gc := lp + Vector2(0, -9)
 		var gs := 1.0 + 0.18 * hb
 		ci.draw_circle(gc, 15.0 * gs, Color(Ui.INK_0, 0.35 * a) if on else Color(0.1, 0.1, 0.12, 0.85 * a))
-		Ui.glyph(ci, String(w[4]), gc, 17.0 * gs, Color(1, 1, 1, a) if on else Color(col.lightened(0.35), 0.95 * a))
-		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 19), w[3], 12, Color(1, 1, 1, a) if on else Color(Gfx.TEXT, 0.8 * a))
+		var gcol := Color(1, 1, 1, a) if on else Color(col.lightened(0.35), 0.95 * a)
+		var gid := String(w[4])
+		if gid.begins_with("emote:"):
+			_emote_glyph(gid.substr(6), gc, 17.0 * gs, gcol, since if on else 0.0)
+		else:
+			Ui.glyph(ci, gid, gc, 17.0 * gs, gcol)
+		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 19), w[3], 12 if big <= 1.0 else 11,
+			Color(1, 1, 1, a) if on else Color(Gfx.TEXT, 0.8 * a))
 	# the hub names the choice (or that letting go here cancels)
 	ci.draw_circle(c, 25, Color(Ui.INK_2, 0.8 * a))
 	ci.draw_arc(c, 25, 0, TAU, 32, Color(1, 1, 1, 0.22 * a), 1.0, not Ui.lite)
@@ -1429,7 +1470,61 @@ func _draw_ping_wheel(_t: float, shut := 1.0) -> void:
 		ci.draw_circle(tip, 3.0, Color(1, 1, 1, 0.8 * a))
 	Ui.unscale(ci, pop)
 	if shut >= 1.0:
-		Gfx.pill(ci, c + Vector2(0, 152), "Let go to ping  ·  Centre cancels", 12, Color(Ui.INK_1, 0.78 * a), Color(Gfx.TEXT, 0.9 * a), 9)
+		Gfx.pill(ci, c + Vector2(0, 120 * big + 32), hint, 12, Color(Ui.INK_1, 0.78 * a), Color(Gfx.TEXT, 0.9 * a), 9)
+
+
+## A small line glyph per emote (the wedge's icon); the hovered one wiggles a little.
+func _emote_glyph(kind: String, c: Vector2, s: float, col: Color, hov: float) -> void:
+	var u := s / 2.0
+	var w := maxf(1.4, s * 0.11)
+	var wig := 0.0 if Ui.calm_motion or hov <= 0.0 else sin(hov * 10.0) * 0.12
+	match kind:
+		"party":      # a party popper with three bits flying out
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.9, u * 0.9), c + Vector2(-u * 0.1, -u * 0.15),
+				c + Vector2(u * 0.15, u * 0.1)]), col)
+			for i in 3:
+				var d := Vector2.from_angle(-PI / 4 + (i - 1) * 0.55 + wig) * u * (0.75 + 0.15 * i)
+				ci.draw_circle(c + Vector2(u * 0.15, -u * 0.2) + d, w * 0.9, col)
+		"twirl":      # a spiral
+			var pts := PackedVector2Array()
+			for i in 22:
+				var k := i / 21.0
+				pts.append(c + Vector2.from_angle(k * TAU * 1.6 + wig * 4.0) * u * (0.1 + 0.85 * k))
+			ci.draw_polyline(pts, col, w, true)
+		"flex":       # a bent arm with a bicep bump
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-u * 0.9, u * 0.6), c + Vector2(u * 0.2, u * 0.6),
+				c + Vector2(u * 0.55, -u * 0.5)]), col, w * 1.6, true)
+			ci.draw_circle(c + Vector2(-u * 0.25, u * 0.25 - wig * u), u * 0.38, col)
+			ci.draw_circle(c + Vector2(u * 0.6, -u * 0.7), u * 0.28, col)
+		"slide":      # a shoe with speed lines behind it
+			Ui.rrect(ci, Rect2(c + Vector2(-u * 0.3, u * 0.05), Vector2(u * 1.2, u * 0.55)), col, 3)
+			for i in 3:
+				var y := -u * 0.5 + i * u * 0.35
+				ci.draw_line(c + Vector2(-u * 1.0 - wig * u, y + u * 0.2), c + Vector2(-u * 0.45, y + u * 0.2), col, w, true)
+		"faint":      # a little ghost (the puff that floats up)
+			ci.draw_circle(c + Vector2(0, -u * 0.2 - wig * u), u * 0.6, col)
+			ci.draw_rect(Rect2(c + Vector2(-u * 0.6, -u * 0.2 - wig * u), Vector2(u * 1.2, u * 0.75)), col)
+			for i in 3:
+				ci.draw_circle(c + Vector2(-u * 0.4 + i * u * 0.4, u * 0.55 - wig * u), u * 0.2, col)
+		"roll":       # an egg with a curved arrow round it
+			ci.draw_set_transform(c, wig * 3.0, Vector2(0.8, 1.0))
+			ci.draw_circle(Vector2.ZERO, u * 0.55, col)
+			ci.draw_set_transform(Vector2.ZERO)
+			ci.draw_arc(c, u * 0.95, -PI * 0.9, PI * 0.1, 14, col, w, true)
+			var tip := c + Vector2.from_angle(PI * 0.1) * u * 0.95
+			ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(-u * 0.3, -u * 0.05), tip + Vector2(u * 0.3, -u * 0.05),
+				tip + Vector2(0, u * 0.35)]), col)
+		"sideeye":    # one narrowed eye glancing sideways
+			ci.draw_arc(c, u * 0.9, PI * 1.15, PI * 1.85, 12, col, w, true)
+			ci.draw_line(c + Vector2(-u * 0.95, u * 0.05), c + Vector2(u * 0.95, u * 0.05), col, w, true)
+			ci.draw_circle(c + Vector2(u * (0.45 + wig), -u * 0.18), u * 0.24, col)
+		"bonk":       # a mitt coming down with a bump of impact lines
+			ci.draw_circle(c + Vector2(0, -u * 0.25 + wig * u), u * 0.5, col)
+			ci.draw_line(c + Vector2(-u * 0.9, u * 0.75), c + Vector2(u * 0.9, u * 0.75), col, w, true)
+			for sx in [-1.0, 1.0]:
+				ci.draw_line(c + Vector2(sx * u * 0.55, u * 0.5), c + Vector2(sx * u * 0.95, u * 0.2), col, w, true)
+		_:
+			ci.draw_circle(c, u * 0.4, col)
 
 
 var _kp_typed := ""
@@ -1599,7 +1694,7 @@ func control_keys() -> Array:
 ## The first-loop controls bar above the timeline (empty once it has faded out).
 func _controls_bar(r: Rect2) -> Rect2:
 	if _hints_k() <= 0.0 or game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true \
-			or game.get("ping_wheel") == true:
+			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true):
 		return Rect2()
 	var total := -12.0
 	for k in control_keys():

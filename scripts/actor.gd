@@ -35,6 +35,9 @@ const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1
 #              frame the same field holds the ping kind (0 "go here", 11 "danger", 12 "wait")
 #   bit 28 tablet raised (walk at half speed, can't use things)
 #   bits 29-30 gadget field: 0 none, 1-3 the kit slot used (Gear.G_MASK; gadgets.gd)
+#   bit 31 emote (render only: the sim never reads it): on an EMOTE frame the digit field
+#              holds the emote-wheel kind + 1 (1-8, Cute.WHEEL), never a digit or a ping
+#              (an emote waits a tick for a queued digit; it is never sent with a PING)
 const INTERACT := 1 << 16
 const THROW := 1 << 17
 const PING := 1 << 18
@@ -47,6 +50,8 @@ const DIGIT_SHIFT := 24
 const DIGIT_MASK := 15 << 24
 const DIGIT_CLEAR := 15
 const TABLET := 1 << 28    # planning tablet up: slow walk, hands busy
+const EMOTE := 1 << 31     # an emote-wheel pick this tick (render and sound only); kind in the digit field
+const EMOTE_KINDS := 8
 const TABLET_SPEED := 0.5
 enum { PING_GO, PING_DANGER, PING_WAIT }
 const PING_NAMES := ["go here", "danger", "wait"]
@@ -114,6 +119,8 @@ static func digit_bits(d: int) -> int:
 
 ## The keypad digit in a frame: -1 none, 0..9, or DIGIT_CLEAR.
 static func digit_of(f: int) -> int:
+	if f & EMOTE:
+		return -1                # the field holds an emote kind
 	var code := (f & DIGIT_MASK) >> DIGIT_SHIFT
 	if code == 0 or (code >= 11 and code <= 14):
 		return -1
@@ -124,6 +131,21 @@ static func digit_of(f: int) -> int:
 ## in the keypad-digit field (codes 11-12, never digits), so ghosts replay it exactly.
 static func ping_bits(kind: int) -> int:
 	return PING | ((10 + kind) << DIGIT_SHIFT if kind > 0 else 0)
+
+
+## An emote-wheel pick (0..EMOTE_KINDS-1) as input bits. Recorded like any input, so the
+## other peers get it through the lockstep and echoes replay it in later loops.
+static func emote_bits(kind: int) -> int:
+	return EMOTE | ((clampi(kind, 0, EMOTE_KINDS - 1) + 1) << DIGIT_SHIFT)
+
+
+## The emote kind of a frame, or -1. Frames come back from PackedInt32Array with bit 31
+## sign-extended, so this masks rather than compares.
+static func emote_of(f: int) -> int:
+	if not (f & EMOTE) or f & PING:
+		return -1
+	var code := (f & DIGIT_MASK) >> DIGIT_SHIFT
+	return code - 1 if code >= 1 and code <= EMOTE_KINDS else -1
 
 
 ## The ping kind of a frame (meaningful only when PING is set).
