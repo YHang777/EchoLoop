@@ -9,6 +9,13 @@ extends EditorExportPlugin
 ## imported texture changes).
 
 const MAX_SIZE := 512
+## The phone pack ("Web Demo Phone", feature tag `phone`, loaded by the page on a touch
+## device): every mipmapped texture at PHONE_MAX px at most, as ETC2 (phone GPUs have it;
+## most have no S3TC, and a format the browser lacks is unpacked to plain RGBA in memory).
+## ECHO_PHONE_TEX=s3tc keeps S3TC (to compare, docs/WEB_DEMO.md).
+const PHONE_MAX := 256
+var _max := MAX_SIZE
+var _mode := PortableCompressedTexture2D.COMPRESSION_MODE_S3TC
 const CACHE := "res://.godot/web_demo_cache"
 const OGG_QUALITY := 2
 const OGG_DIRS := ["res://assets/audio/music/", "res://assets/audio/amb/"]
@@ -24,6 +31,9 @@ func _get_name() -> String:
 
 func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
 	_on = "demo" in features
+	_max = PHONE_MAX if "phone" in features else MAX_SIZE
+	_mode = PortableCompressedTexture2D.COMPRESSION_MODE_ETC2 if "phone" in features and OS.get_environment("ECHO_PHONE_TEX") != "s3tc" \
+		else PortableCompressedTexture2D.COMPRESSION_MODE_S3TC
 	stats = {"n": 0, "before": 0, "after": 0}
 	if _on:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CACHE))
@@ -33,7 +43,7 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, 
 func _export_end() -> void:
 	if _on:
 		PortableCompressedTexture2D.set_keep_all_compressed_buffers(false)
-		print("web demo textures: %d downsized to %d px, %.1f MB -> %.1f MB" % [stats["n"], MAX_SIZE,
+		print("web demo textures: %d downsized to %d px, %.1f MB -> %.1f MB" % [stats["n"], _max,
 			stats["before"] / 1048576.0, stats["after"] / 1048576.0])
 		print("web demo audio: %d loops re-encoded at q%d, %.1f MB -> %.1f MB" % [int(stats.get("n_ogg", 0)), OGG_QUALITY,
 			int(stats.get("ogg_before", 0)) / 1048576.0, int(stats.get("ogg_after", 0)) / 1048576.0])
@@ -55,10 +65,11 @@ func _export_file(path: String, type: String, _features: PackedStringArray) -> v
 	if src_ctex == "" or not bool(imp.get_value("params", "mipmaps/generate", false)):
 		return
 	var tex := load(path) as Texture2D
-	if tex == null or maxi(tex.get_width(), tex.get_height()) <= MAX_SIZE:
-		return
+	var etc2 := _mode == PortableCompressedTexture2D.COMPRESSION_MODE_ETC2
+	if tex == null or (maxi(tex.get_width(), tex.get_height()) <= _max and not etc2):
+		return      # (the phone pack converts the small ones too: ETC2 throughout)
 	var normal := int(imp.get_value("params", "compress/normal_map", 0)) == 1
-	var key := "%s-%d.res" % [src_ctex.get_file().get_basename(), MAX_SIZE]
+	var key := "%s-%d%s.res" % [src_ctex.get_file().get_basename(), _max, "-etc2" if _mode == PortableCompressedTexture2D.COMPRESSION_MODE_ETC2 else ""]
 	var cached := CACHE + "/" + key
 	var src_time := FileAccess.get_modified_time(src_ctex)
 	if not FileAccess.file_exists(cached) or FileAccess.get_modified_time(cached) < src_time:
@@ -68,12 +79,12 @@ func _export_file(path: String, type: String, _features: PackedStringArray) -> v
 		if img.is_compressed():
 			img.decompress()
 		img.clear_mipmaps()
-		var k := float(MAX_SIZE) / maxi(img.get_width(), img.get_height())
+		var k := minf(float(_max) / maxi(img.get_width(), img.get_height()), 1.0)
 		# (block-compressed: both sides a multiple of 4)
 		img.resize(maxi(4, roundi(img.get_width() * k / 4.0) * 4), maxi(4, roundi(img.get_height() * k / 4.0) * 4), Image.INTERPOLATE_LANCZOS)
 		img.generate_mipmaps(normal)
 		var pt := PortableCompressedTexture2D.new()
-		pt.create_from_image(img, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC, normal)
+		pt.create_from_image(img, _mode, normal)
 		if ResourceSaver.save(pt, cached) != OK:
 			return
 	var data := FileAccess.get_file_as_bytes(cached)

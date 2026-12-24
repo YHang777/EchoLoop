@@ -70,6 +70,8 @@ jobs:
           "$GODOT" --headless --path . --import || true
           pwsh -File tools/eos_guard.ps1
           "$GODOT" --headless --path . --export-release "Web Demo" build/web_demo/index.html
+          # the phone pack (textures at 256 px): the page loads it on a touch device (docs/WEB_DEMO.md)
+          "$GODOT" --headless --path . --export-pack "Web Demo Phone" build/web_demo/index-phone.pck
           ls -la build/web_demo
 
       - name: Check the build (sizes, no credentials)
@@ -77,6 +79,7 @@ jobs:
           set -euo pipefail
           find build/web_demo -type f -size +95M -print -exec false {} +
           ! grep -aq "eos_credentials" build/web_demo/index.pck
+          ! grep -aq "eos_credentials" build/web_demo/index-phone.pck
           du -sh build/web_demo
 
       - uses: actions/upload-pages-artifact@v3
