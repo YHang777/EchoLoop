@@ -51,13 +51,14 @@ Try the demo gating on desktop without a web build: `godot --path . -- --demo --
 
 | File | Raw | gzip -9 |
 |---|---|---|
-| `index.pck` | 48.7 MB | 37.1 MB |
-| `index.wasm` | 30.5 MB | 9.1 MB |
+| `index.pck` | 56.3 MB | 43.7 MB |
+| `index.wasm` | 32.0 MB | 9.6 MB |
 | `index.js` + worklets + html + icons | 0.5 MB | 0.1 MB |
-| **Total** | **79.7 MB** | **~46 MB** |
+| **Total** | **88.8 MB** | **~53 MB** |
 
-Textures went from 80.4 MB to 20.1 MB (91 downsized) and the music / ambience loops from
-25.1 MB to 13.3 MB (47 re-encoded). The raw total is over 60 MB; the transfer is about 46 MB
+Textures went from 82.4 MB to 20.6 MB (94 downsized) and the music / ambience loops from
+38.3 MB to 19.3 MB (47 re-encoded at q2; the score on recorded instruments has 50 % longer heist
+loops, about 5.7 MB more music than before at q2). The raw total is over 60 MB; the transfer is about 53 MB
 where the host compresses (GitHub Pages compresses the `.wasm`, itch.io serves files as
 uploaded). Next steps if it needs to be smaller: textures to 256 px for small props, SFX at
 q3, or a custom web template built without unused engine modules (the stock `.wasm` is

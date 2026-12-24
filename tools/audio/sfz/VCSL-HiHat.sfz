@@ -1,0 +1,17 @@
+// Echo Loop mapping of VCSL samples (CC0; github.com/sgossner/VCSL). Written for this project.
+// The WAVs live in tools/audio/samples/VCSL/ (not committed), under their VCSL paths.
+// hi-hat: 42 closed (4 dynamics x 2), 44 loose, 46 open, 43 foot close
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v1_rr1_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=0 hivel=45 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v1_rr2_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=0 hivel=45 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v2_rr1_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=46 hivel=75 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v2_rr2_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=46 hivel=75 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v3_rr1_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=76 hivel=100 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v3_rr2_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=76 hivel=100 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v4_rr1_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=101 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v4_rr2_Mid.wav lokey=42 hikey=42 pitch_keycenter=42 lovel=101 hivel=127 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitLoose_rr1_Mid.wav lokey=44 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitO_rr1_Mid.wav lokey=46 hikey=46 pitch_keycenter=46 lovel=0 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_Close_rr1_Mid.wav lokey=43 hikey=43 pitch_keycenter=43 lovel=0 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitLoose_rr2_Mid.wav lokey=44 hikey=44 pitch_keycenter=44 lovel=0 hivel=127 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitO_rr2_Mid.wav lokey=46 hikey=46 pitch_keycenter=46 lovel=0 hivel=127 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_Close_rr2_Mid.wav lokey=43 hikey=43 pitch_keycenter=43 lovel=0 hivel=127 seq_position=2 volume=0

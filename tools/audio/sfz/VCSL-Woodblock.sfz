@@ -1,0 +1,12 @@
+// Echo Loop mapping of VCSL samples (CC0; github.com/sgossner/VCSL). Written for this project.
+// The WAVs live in tools/audio/samples/VCSL/ (not committed), under their VCSL paths.
+// woodblock: 76 one block in four dynamics (round robins), 77 a second block
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click_pp_rr1.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=0 hivel=50 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click_pp_rr2.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=0 hivel=50 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click_pp_rr3.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=0 hivel=50 seq_position=3 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click_mp.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=51 hivel=90 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr1.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=91 hivel=117 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr2.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=91 hivel=117 seq_position=2 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click_ff.wav lokey=76 hikey=76 pitch_keycenter=76 lovel=118 hivel=127 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click3_vl1.wav lokey=77 hikey=77 pitch_keycenter=77 lovel=0 hivel=80 seq_position=1 volume=0
+<region> sample=Idiophones/Struck Idiophones/Woodblock/wood_click3_vl2.wav lokey=77 hikey=77 pitch_keycenter=77 lovel=81 hivel=127 seq_position=1 volume=0

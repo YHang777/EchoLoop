@@ -88,14 +88,20 @@ Wall 04 (`assets/textures/props/paint_*.jpg`), so props and rooms share the same
 
 ## Audio (`assets/audio/`)
 
-**No third-party audio ships as-is.** Every sound, ambience bed and music cue is original, rendered
+**No third-party audio ships as-is.** Every sound effect and ambience bed is original, rendered
 offline from code in `tools/audio/` (numpy / scipy synthesis, Ogg Vorbis via ffmpeg) and owned
-by the project; see docs/AUDIO.md. Rebuild with `python tools/audio/build.py`. One cue (the title /
-lobby waltz) is played on recorded piano samples (below); the composition is the project's own.
+by the project; see docs/AUDIO.md. Rebuild with `python tools/audio/build.py`. The music is the
+project's own composition, written note by note in `tools/audio/cues.py` and `interactive.py`,
+and played on recorded CC0 instrument samples (below) through `tools/audio/sampler.py`; only the
+rendered mixes ship. The samples are not committed: `python tools/audio/fetch_samples.py` fetches
+the two Versilian sets (only the files the band uses, at the pinned commits) into the git-ignored
+`tools/audio/samples/`; the piano archive is extracted by hand (row below).
 
 | Source considered | Licence | Outcome |
 |---|---|---|
-| FreePats "Upright Piano KW" (Kawai upright, recorded 2017 by Gonzalo and Roberto, version 2022-02-21), https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW, archive `UprightPianoKW-SFZ+FLAC-20220221.7z` (downloaded 2026-12-24) | CC0 1.0 (cc0.txt in the archive) | Used to render `music/title.ogg` via `tools/audio/sampler.py`. The samples are not committed: extract the archive to `tools/audio/samples/UprightPianoKW/` (git-ignored) to rebuild. The YDP and Salamander grands on the same page are CC BY 3.0 and were not used. |
+| FreePats "Upright Piano KW" (Kawai upright, recorded 2017 by Gonzalo and Roberto, version 2022-02-21), https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW, archive `UprightPianoKW-SFZ+FLAC-20220221.7z` (downloaded 2026-12-24) | CC0 1.0 (cc0.txt in the archive) | Used to render `music/title.ogg` and the piano parts of the other cues via `tools/audio/sampler.py`. The samples are not committed: extract the archive to `tools/audio/samples/UprightPianoKW/` (git-ignored) to rebuild. The YDP and Salamander grands on the same page are CC BY 3.0 and were not used. |
+| Versilian Studios Chamber Orchestra 2, Community Edition ("VSCO 2 CE"), recorded by Sam Gossner and Simon Dalzell, sample cutting by Elan Hickler / Soundemote, https://github.com/sgossner/VSCO-2-CE (branch `SFZ`, commit `6dd651d55dde97fd4028699be9d4481f26917891`). Not an archive: 30 of its .sfz files and the 1,082 WAVs they name, fetched one by one from raw.githubusercontent.com (downloaded 2026-12-24) | CC0 1.0 (LICENSE in the repository; GitHub reports `CC0-1.0`) | Used for every cue but the title: solo double bass (pizzicato, spiccato), violin / viola / cello sections (pizzicato, quiet vibrato sustain, tremolo, spiccato), bassoon, clarinet, flute (sustain and staccato), oboe, French horn (sustain, staccato), tuba, harp, glockenspiel, marimba, xylophone, timpani (hits, rolls) and its orchestral percussion kit (`GM-StylePerc.sfz`: concert bass drum, snare, cymbals, tambourine, congas, claves, triangle, sleigh bells). Copied to `tools/audio/samples/VSCO2CE/` (git-ignored). Its trumpets and trombones were not used. |
+| Versilian Community Sample Library ("VCSL"), Versilian Studios / Sam Gossner, https://github.com/sgossner/VCSL (commit `c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e`). Not an archive: 79 WAVs fetched one by one (downloaded 2026-12-24); VCSL ships no .sfz in its tree, so `tools/audio/sfz/VCSL-*.sfz` (written for this project) map them | CC0 1.0 (LICENSE in the repository: "This collection is under a Creative Commons 0 license") | Used for the soft-mallet vibraphone, hi-hat, small shaker, woodblock and bongos. Copied to `tools/audio/samples/VCSL/` (git-ignored). |
 | Kenney.nl audio packs (Impact Sounds, Interface Sounds, Casino Audio), https://kenney.nl/assets/category:Audio | CC0 | Not used: the download sits behind a JavaScript donation dialog that refuses scripted requests (2026-12), so per policy it was skipped. Nothing was downloaded. |
 
 ## Fonts (`assets/fonts/`, used by `scripts/gfx.gd`)

@@ -50,10 +50,10 @@
   "assets/audio/sfx/box_3.ogg"
  ],
  "briefing": {
-  "bars": 8,
+  "bars": 16,
   "bpm": 100,
-  "len": 19.2,
-  "lufs": -17.999999999999993
+  "len": 38.4,
+  "lufs": -18.0
  },
  "button": [
   "assets/audio/sfx/button_1.ogg",
@@ -269,52 +269,52 @@
   "assets/audio/sfx/guard_hey_4.ogg"
  ],
  "heist_bank": {
-  "bars": 16,
+  "bars": 24,
   "bpm": 104,
-  "len": 36.92308390022676,
-  "lufs_calm": -21.89725853061579,
-  "lufs_full": -16.104778191581655
+  "len": 55.384625850340136,
+  "lufs_calm": -21.004172403336973,
+  "lufs_full": -16.375449286926642
  },
  "heist_casino": {
-  "bars": 16,
+  "bars": 24,
   "bpm": 112,
-  "len": 34.285714285714285,
-  "lufs_calm": -20.96641362935308,
-  "lufs_full": -16.000000000000004
+  "len": 51.42857142857143,
+  "lufs_calm": -21.932689893270492,
+  "lufs_full": -17.29564224379282
  },
  "heist_docks": {
-  "bars": 16,
+  "bars": 24,
   "bpm": 100,
-  "len": 38.4,
-  "lufs_calm": -21.61326458429948,
-  "lufs_full": -16.000000000000004
+  "len": 57.6,
+  "lufs_calm": -21.687486000491443,
+  "lufs_full": -17.12500609799761
  },
  "heist_museum": {
-  "bars": 16,
+  "bars": 24,
   "bpm": 96,
-  "len": 40.0,
-  "lufs_calm": -21.553300855163783,
-  "lufs_full": -16.487741025004798
+  "len": 60.0,
+  "lufs_calm": -21.38009704186195,
+  "lufs_full": -16.753408480937257
  },
  "heistx_bank": {
-  "lufs_groove": -23.880132960155557,
-  "lufs_lift": -23.380132960155553,
-  "lufs_stalk": -26.88013296015559
+  "lufs_groove": -23.004172403336963,
+  "lufs_lift": -22.504172403336973,
+  "lufs_stalk": -26.00417240333696
  },
  "heistx_casino": {
-  "lufs_groove": -22.96641362935307,
-  "lufs_lift": -22.46641362935308,
-  "lufs_stalk": -25.96641362935309
+  "lufs_groove": -23.93268989327049,
+  "lufs_lift": -23.43268989327049,
+  "lufs_stalk": -26.932689893270492
  },
  "heistx_docks": {
-  "lufs_groove": -23.605271519641565,
-  "lufs_lift": -23.10527151964155,
-  "lufs_stalk": -26.60527151964156
+  "lufs_groove": -23.68748600049145,
+  "lufs_lift": -23.187486000491443,
+  "lufs_stalk": -26.687486000491447
  },
  "heistx_museum": {
-  "lufs_groove": -23.553300855163787,
-  "lufs_lift": -23.053300855163783,
-  "lufs_stalk": -26.553300855163783
+  "lufs_groove": -23.380097041861976,
+  "lufs_lift": -22.88009704186195,
+  "lufs_stalk": -26.380097041861937
  },
  "hold_cancel": [
   "assets/audio/sfx/hold_cancel.ogg"
@@ -410,9 +410,9 @@
   "assets/audio/sfx/loop_siren_near.ogg"
  ],
  "lounge": {
-  "bars": 16,
+  "bars": 32,
   "bpm": 92,
-  "len": 41.73913832199546,
+  "len": 83.47825396825397,
   "lufs": -17.0
  },
  "magnet": [
@@ -579,43 +579,43 @@
  ],
  "sting_fail": {
   "len": 5.3,
-  "lufs": -13.8513573204589
+  "lufs": -13.999999999999991
  },
  "sting_go": {
   "len": 3.3,
-  "lufs": -14.005728971294149
+  "lufs": -14.756308947315992
  },
  "sting_near_miss": {
-  "len": 2.7,
-  "lufs": -14.000000000000009
+  "len": 4.2,
+  "lufs": -14.000000000000002
  },
  "sting_purchase": {
   "len": 2.9,
-  "lufs": -13.999999999999998
+  "lufs": -14.144432100540724
  },
  "sting_rank_up": {
   "len": 4.099977324263039,
-  "lufs": -13.713229975792599
+  "lufs": -14.000000000000005
  },
  "sting_rewind": {
-  "len": 3.8,
-  "lufs": -13.999999999999998
+  "len": 5.3,
+  "lufs": -14.217626365943726
  },
  "sting_spotted": {
   "len": 3.4,
-  "lufs": -14.757031372792714
+  "lufs": -14.000000000000005
  },
  "sting_triumph": {
   "len": 9.5,
-  "lufs": -14.092544533017799
+  "lufs": -13.999999999999998
  },
  "sting_vault": {
   "len": 7.5,
-  "lufs": -13.814800640308453
+  "lufs": -13.999999999999996
  },
  "sting_win": {
   "len": 6.3,
-  "lufs": -14.048991522456072
+  "lufs": -14.005545741225108
  },
  "stumble": [
   "assets/audio/sfx/stumble_1.ogg",

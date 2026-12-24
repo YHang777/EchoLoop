@@ -1,10 +1,12 @@
 # Audio
 
-Echo Loop's sound is one band and one toy box: a small spy-jazz combo (upright and funk bass,
-brushes and sticks, vibraphone, Rhodes, piano, organ, strings, brass, a harmon-muted trumpet,
-a surf guitar) and soft, rounded, slightly toy-like effects for a crew of eggs. Everything is
-original and rendered offline from code (`tools/audio/`); nothing third-party ships
-(docs/ASSETS.md). Audio is presentation only: it reads the sim and never writes to it
+Echo Loop's music is a small, warm chamber band played from recorded CC0 samples (upright
+piano, pizzicato double bass, string sections, clarinet, bassoon, flute, oboe, French horn,
+tuba, harp, vibraphone, marimba, xylophone, glockenspiel, timpani and an orchestral and hand
+percussion kit; docs/ASSETS.md), and its effects are soft, rounded, slightly toy-like sounds
+for a crew of eggs. Every composition is original, written note by note in `tools/audio/`
+(cues.py, heists.py, stings.py) and rendered offline; only the rendered mixes ship. The effects
+are synthesised from code. Audio is presentation only: it reads the sim and never writes to it
 (`tests/audio_test.gd` plays heists with and without it and compares every tick's world_hash).
 
 ## Audit (before this pass)
@@ -32,14 +34,16 @@ bleeps), one 4-bar loop for all music, and a 12-voice pool that dropped new soun
 
 | Folder | What | Format |
 |---|---|---|
-| `music/` | title, lounge, briefing; `<theme>_calm / _tension / _chase` for museum, bank, casino, docks; `sting_*` (win, fail, spotted, rewind, go, rank_up, purchase) | 44.1 kHz stereo Ogg q6, -16 LUFS (cues) / -14 LUFS (stingers), -1 dBTP |
+| `music/` | title, lounge, briefing; `<theme>_calm / _tension / _chase / _stalk / _groove / _lift` for museum, bank, casino, docks; `sting_*` (win, fail, spotted, rewind, go, rank_up, purchase, near_miss, vault, triumph) | 44.1 kHz stereo Ogg q6, -16 LUFS (cues) / -14 LUFS (stingers), -1 dBTP |
 | `sfx/` | 113 events, 278 files: 1-6 variations each, mono, `name_N.ogg`; `loop_siren_far / near`, `loop_laser`, `loop_servo` | 44.1 kHz mono Ogg q5, one-shots at -20 LUFS (short-term max), mix level set in `Sfx.EVENTS` |
 | `amb/` | museum, bank, casino, docks, vent, hideout beds (32 s, seamless) | stereo Ogg q5, -24 LUFS |
 
 Every .ogg is streamed (Godot decodes Vorbis on the fly), so memory is the compressed size;
 loops (cues, stems, beds, hums) are flagged `loop=true` in their `.import`.
 
-Rebuild everything: `python tools/audio/build.py` (or `music`, `sfx`, `--only name,...`);
+Rebuild everything: `python tools/audio/build.py` (or `music`, `sfx`, `--only name,...`;
+`ECHOLOOP_JOBS=2` caps the worker processes). The music needs the samples first:
+`python tools/audio/fetch_samples.py` plus the piano archive (docs/ASSETS.md);
 the listening montage: `python tools/audio/demo.py` -> `shots/audio_demo.ogg`; the interactive
 montage: `python tools/audio/interactive_demo.py` -> `shots/audio_interactive_demo.ogg`.
 The interactive layer's sounds live in `tools/audio/interactive.py` (extra stems, three
@@ -47,33 +51,51 @@ stingers, 32 one-shots, the hold tone and four room beds); `build.py` renders th
 
 ## The score
 
-* **Echo motif**: a falling minor phrase (`MOTIF` in `tools/audio/music.py`) answered by its own
-  dotted-eighth echo. Every cue quotes it (vibes in the title, celesta in the briefing, brass in
-  chases, reversed in the rewind sting), so the whole game sounds like one score.
-* **Title and online lobby** (a light piano waltz, 3/4 at 138 bpm, F major, 72 bars, about 94 s),
-  played on a real acoustic piano (FreePats Upright Piano KW, CC0, via `tools/audio/sampler.py`;
-  docs/ASSETS.md). No section repeats another's rhythm: oom-pah-pah, rolling broken chords, quiet
-  pedalled chords, a bouncy off-beat bridge, then the opening ornamented, its last bar leading
-  back round. No drums, horns or synths. It replaced a busy 116 bpm swing cue with horns (kept as
-  `cues.title_swing()`), which grated over the minutes a crew spends waiting in the lobby. **Hideout lounge** (92 bpm bossa, F): nylon guitar,
-  Rhodes, rim clave, harmon melody. **Briefing** (100 bpm): clock-tick rims, sub pulses, pads,
-  celesta motif.
-* **Heists**: each theme has its own band and key, three stems of equal length played in sync
-  (`AudioStreamSynchronized`):
+The standard every cue meets: real instruments (recorded CC0 samples through
+`tools/audio/sampler.py`; no synthesised keys, brass or vinyl hiss), an original composition
+written note by note, and **no repeating rhythm inside a loop**: each section has its own
+accompaniment pattern and its own tune rhythm, so a loop never sounds like one bar going round.
+Soft and warm for the menus; the tension and chase layers are urgent but stay musical.
 
-| Theme | Feel | Calm | + Tension | + Chase |
+* **Echo motif**: a falling minor phrase (`MOTIF` in `tools/audio/music.py`) the score quotes:
+  the creeping bassoon in tension stems, the horns in chase stems, reversed on vibes and harp
+  in the rewind sting, turned major on horns in the triumph sting.
+* **Title and online lobby** (a light piano waltz, 3/4 at 138 bpm, F major, 72 bars, about 94 s)
+  on the upright piano alone. No section repeats another's rhythm: oom-pah-pah, rolling broken
+  chords, quiet pedalled chords, a bouncy off-beat bridge, then the opening ornamented, its last
+  bar leading back round.
+* **Hideout lounge** (a ballad bossa, 92 bpm, F major, 32 bars, about 83 s): upright piano,
+  pizzicato bass, soft vibraphone, clarinet, harp, glockenspiel, shaker, woodblock. A: bossa
+  bass and piano comping, a vibes tune; B: a walking bass under rolling piano eighths, a long
+  clarinet tune; C: quiet, harp spreads and half-note bass, vibes with a glock echo; D: a
+  Charleston lilt with woodblock, clarinet and vibes together, a C7 back to the top.
+* **Briefing** (100 bpm, D minor, 16 bars, 38 s): tiptoeing pizzicato celli and violins with a
+  woodblock clock and a staccato bassoon; marimba eighths under a clarinet; held strings, harp
+  climbs and a glock line over a timpani roll; walking pizzicato with bassoon and clarinet in
+  octaves.
+* **Heists** (`tools/audio/heists.py`): each theme is one 24-bar song in three 8-bar sections
+  (A, B, C) with its own band and key, rendered as six stems of identical length played in sync
+  (`AudioStreamSynchronized`). Every stem changes its pattern at each section, and the tunes are
+  through-composed, so no stem repeats within the loop; all six share one chord sequence, so any
+  stack is in harmony.
+
+| Theme | Feel | Calm (A / B / C) | + Tension | + Chase |
 |---|---|---|---|---|
-| Museum | cool jazz, 96 bpm, D minor, big hall | upright half notes, brushes, vibes motif, pad | tremolo strings, pizzicato ostinato, ride, shaker, timpani | walking fills, swing kit, brass stabs and motif |
-| Bank | spy-funk, 104 bpm, E minor | muted funk bass, rims, hats, Rhodes | busy 16th bass, clavinet, strings, shaker | funk kit with tom fills, brass, surf-guitar motif, sub |
-| Casino | lounge swing, 112 bpm, G minor | upright, brushes, organ comping, vibes | harmon trumpet line, ride, vibes, strings | walking fills, shout-band hits, brass motif |
-| Docks | dark surf-spy, 100 bpm, A minor | upright pulse, tremolo twang arpeggio, kick | low strings, timpani, congas, muted brass | driving kit, brass, twang motif, pumping sub |
+| Museum, 96 bpm, D minor, 60 s, big hall | cool chamber jazz, swung | pizzicato bass two-feel / walking / whole notes; brushed snare, ride, triangle; vibes comping, harp eighths, held violas and celli; vibes, clarinet, flute tunes | tremolo violins and a pizzicato ostinato, celli and violas tick-tock with a creeping bassoon motif, high and low tremolo with harp ticks; timpani | spiccato celli in eighths, violins in 3+3+2, syncopated pushes; kit; horn motif, stabs and held chords |
+| Bank, 104 bpm, E minor, 55 s | a clockwork caper, straight | marimba tick-tock and woodblock / pizzicato violins off the beat with bongos / harp ostinato with a sixteenth shaker; staccato bassoon, clarinet, xylophone tunes | chattering pizzicato over low tremolo, a bassoon running bass with snare taps, ticking clarinets under held tremolo; timpani | four-on-the-floor gallop under spiccato violins, a cello gallop with tambourine and the horn motif, tutti hits in 3+3+4+2+4 |
+| Casino, 112 bpm, G minor, 51 s | lounge swing | piano Charleston / off-beat piano with a walking bass / rolled piano chords; ride, foot hat, ghosted snare; vibes, flute, clarinet tunes | off-beat violin pizzicato with bongos, celli and violas with a high tremolo, tremolo strings with marimba and timpani | walking spiccato celli and a swinging kit, pumping eighths with the horn motif, a horn-and-strings shout chorus with a fill |
+| Docks, 100 bpm, A minor, 58 s, tin warehouse | a harbour shanty-spy | rocking harp and tuba oom / walking tuba with marimba off-beats and bongos / held celli and harp spreads; oboe, flute, clarinet tunes | low cello tremolo with timpani and tumba, a creeping bassoon with congas in 3-3-2, tremolo violins with a ticking harp | spiccato celli and bass in 3-3-2 with tambourine, violins over a straight four with the horn motif, tutti pushes with timpani |
 
   Layers: calm = calm; tension (a guard suspicious / investigating / tracking, or a crewmate
   cuffed; held 5 s) = calm + tension; chase (the police are coming) = all three. A change waits
   for the next beat, fades in over one beat and out over two bars. Each loop restarts calm.
-* **Stingers** play on the Music bus and duck the score 10 dB: GO (loop start), spotted (the
-  alarm), fail (police / out of loops, after the spotted hit), win, rewind (loop reset, the
-  motif reversed into a vibes chord), rank up, purchase (on the UI bus).
+* **Stingers** (`tools/audio/stings.py`) play on the Music bus and duck the score 10 dB: GO
+  (loop start: a pizzicato pickup into a horn and string chord), spotted (the alarm: a horn
+  diminished stab over tremolo violins, timpani and a cymbal), fail (police / out of loops,
+  after the spotted hit: a bassoon and tuba sigh down by half steps), win (a marimba run into
+  a horn and string D major, timpani and glock), rewind (loop reset: the echo motif on vibes and
+  harp played backwards into a vibes chord), rank up (a glock and vibes climb, a horn chord),
+  purchase (two glock notes and a jingle of sleigh bells and tambourine, on the UI bus).
 
 ## SFX coverage
 
@@ -154,20 +176,24 @@ are not hashed.
 ### The score
 
 * Six synchronised stems per heist (`AudioStreamSynchronized`): calm, tension, chase, plus
-  **stalk** (percussion only: a heartbeat kick, brushes / hats / congas, a rim), **groove**
-  (the bass gets busy, snaps on 2 and 4, hats), **lift** (high strings, celesta climbs, brass
-  swells every two bars). Same song, key and length as the main stems; levelled against calm.
+  **stalk** (percussion only: a soft heartbeat bass drum with the theme's hand percussion:
+  triangle, snare taps, claves, woodblocks, bongos, congas, log drums), **groove** (the bass
+  gets busy over hats, shaker, tambourine or claves), **lift** (high violins and flute, glock
+  and xylophone climbs, horn swells and harp glissandi). Written with the main stems in
+  heists.py (same song, key and length, a new pattern each section); levelled against calm.
 * Horizontal: calm / tension / chase change on the next **bar line**; a chase can't wait, so it
   goes on the next **beat** under the spotted sting. Vertical: a stem rises only on a beat (over
   one beat) and falls at once (over two bars for the main stems, one for the extras). The beat
   grid is the player's position plus `AudioServer.get_time_since_last_mix()` less the output
   latency (headless: a free clock from the cue start). Every section change is logged in
   `Sfx.transitions` (and printed with `--audio-log`).
-* Stingers: **near miss** (a reversed cymbal into a suspended vibes chord, ducks 4 dB) when a
+* Stingers: **near miss** (a cymbal swell into a quiet suspended vibes chord, ducks 4 dB) when a
   guard's or camera's suspicion rose past 0.2 and faded back to zero without a catch; **vault**
-  (strings swell, the door gives, brass and celesta bloom; ducks 7 dB) once a loop, when the
+  (a timpani roll and string swell, then the door gives: horns, crash, glock and harp bloom;
+  ducks 7 dB) once a loop, when the
   vault door opens, its wheel turns home or the money bag is lifted; **triumph** (the echo motif
-  turned major over a brass shout) replaces the win sting when the police came that loop.
+  turned major on horns and violins over a snare march) replaces the win sting when the police
+  came that loop.
 * Filters (Music / World / Ambience low-pass, swept in the log domain over ~0.5 s, disabled at
   20 kHz so they cost nothing): crawling in a vent (music 2 kHz), the tablet up (music 1.5 kHz,
   beds 2.5 kHz), the pause or settings menu over a heist (650-900 Hz and the score -7 dB).
