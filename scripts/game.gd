@@ -1652,7 +1652,7 @@ func _fail(seen: Dictionary) -> void:
 	spotted_by = seen["by"]
 	level.alarm = true
 	fx_spotted_at = Gfx.now()
-	fx_card_at = fx_spotted_at + 0.55 + _crew_beat()
+	fx_card_at = fx_spotted_at + 0.55 + _crew_beat(true)
 	fail_info = Onboarding.fail_info(level.last_catch)
 	if spotted_actor == null:
 		_play("siren")
@@ -1732,23 +1732,46 @@ func _rewind_step() -> void:
 		_show_briefing()
 
 
-## Render-only: on WON / FAILED the camera frames the crew for a moment (their victory hop,
-## thumbs-up or busted slump, Heist3D._crew_moments) before the result card slides in. Any
-## key skips it. Tests, bots and headless runs get no beat. fx_card_at is display timing only.
-const CREW_BEAT := 1.3
+## Render-only: on WON / FAILED a short scene plays before the result card slides in
+## (Heist3D._crew_moments choreographs it off beat_time(); the HUD adds the loot tally).
+## WON, 4 s: hero camera, each egg's own celebration, the bag tipped out into a counting
+## tally, a group cheer. FAILED, 0.55 s + 3.2 s: the "!" and an "eep", a panic hop, the loot
+## spilling, the guard's gotcha twirl, then a soft slump with stars and a tear as the camera
+## pushes in. Any key, button or tap skips to the card. It is local display timing only
+## (fx_card_at), never sim state, so online peers never wait on each other. Tests, bots and
+## headless runs get no beat unless beat_forced (the skip test).
+const CREW_BEAT := 4.0          # WON
+const CREW_BEAT_FAIL := 3.2     # FAILED, after the 0.55 s spotted flash
 var _beat_until := -10.0
+var _beat_from := -10.0
+var beat_forced := false
 
 
-func _crew_beat() -> float:
-	if test_mode or bot_driven or DisplayServer.get_name() == "headless":
+func _crew_beat(fail := false) -> float:
+	if not beat_forced and (test_mode or bot_driven or DisplayServer.get_name() == "headless"):
 		return 0.0
-	_beat_until = Gfx.now() + CREW_BEAT
-	return CREW_BEAT
+	var len := CREW_BEAT_FAIL if fail else CREW_BEAT
+	_beat_from = Gfx.now()
+	_beat_until = Gfx.now() + len + (0.55 if fail else 0.0)
+	return len
+
+
+## Seconds into the end-of-heist scene (from the win, or from the moment of being spotted),
+## or -1 when none is playing.
+func beat_time() -> float:
+	if not crew_beat_on():
+		return -1.0
+	return Gfx.now() - _beat_from
+
+
+## Total length of the end-of-heist scene, card excluded (for the test: 3-5 s).
+static func beat_length(fail: bool) -> float:
+	return CREW_BEAT_FAIL + 0.55 if fail else CREW_BEAT
 
 
 ## Is the crew-framing beat on screen?
 func crew_beat_on() -> bool:
-	return state in [State.WON, State.FAILED] and Gfx.now() < fx_card_at and Gfx.now() < _beat_until + 0.6
+	return state in [State.WON, State.FAILED] and Gfx.now() < fx_card_at and Gfx.now() < _beat_until + 0.1
 
 
 func _skip_crew_beat() -> void:
@@ -2002,7 +2025,7 @@ func _input(event: InputEvent) -> void:
 	if _snap_on:
 		_snap_off()      # web: back to the live title before the event is handled
 	if crew_beat_on() and event.is_pressed() and not event.is_echo() and (event is InputEventKey
-			or event is InputEventJoypadButton or event is InputEventMouseButton):
+			or event is InputEventJoypadButton or event is InputEventMouseButton or event is InputEventScreenTouch):
 		_skip_crew_beat()      # any key: straight to the card (the key does nothing else)
 		get_viewport().set_input_as_handled()
 		return
@@ -2667,12 +2690,15 @@ func _update_cameras(delta: float) -> void:
 			var a := TITLE_WEB_ANGLE if heist.web_lite else now * 0.06     # web lite: a still shot (_title_still)
 			target = Transform3D(Basis(), c + Vector3(cos(a) * 34.0, 22.0, sin(a) * 24.0)).looking_at(c, Vector3.UP)
 			smooth = 2.0
-		State.FAILED when beat:
-			target = _crew_frame(spotted_actor if spotted_actor and is_instance_valid(spotted_actor) else null)
+		State.FAILED when beat:      # a soft push-in on the caught egg as it slumps
+			var bt := maxf(beat_time(), 0.0)
+			target = _crew_frame(spotted_actor if spotted_actor and is_instance_valid(spotted_actor) else null,
+				0.95 - 0.3 * smoothstep(1.6, 3.6, bt), 0.0, -0.25, spotted_actor != null)
 			smooth = 4.0
-		State.WON when beat:
-			target = _crew_frame(null)
-			smooth = 4.0
+		State.WON when beat:         # the hero shot: low, drifting round the crew, easing in
+			var bt := maxf(beat_time(), 0.0)
+			target = _crew_frame(null, 0.8 - 0.15 * smoothstep(0.0, 4.0, bt), 0.35 * smoothstep(0.0, 4.0, bt) - 0.15, -0.3)
+			smooth = 3.0
 		State.FAILED:
 			if spotted_actor and is_instance_valid(spotted_actor):
 				var p := Heist3D.p3(heist.render_pos(spotted_actor), 1.2)
@@ -2734,7 +2760,7 @@ var _beat_cut := false
 
 ## The crew-framing shot: in front of the local player (or `who`, the one caught), at face
 ## height, pulled back to fit the live crew standing near them. Render-only.
-func _crew_frame(who: Actor) -> Transform3D:
+func _crew_frame(who: Actor, dist_k := 1.0, orbit := 0.0, lift := 0.0, solo := false) -> Transform3D:
 	var me: Actor = who if who != null else (local_view().actor if local_view() != null else null)
 	if me == null:
 		return _overhead_xform()
@@ -2742,12 +2768,12 @@ func _crew_frame(who: Actor) -> Transform3D:
 	var n := 1
 	var spread := 0.0
 	for a in lives:
-		if a != me and a.position.distance_to(me.position) < 5.0 * Level.TILE:
+		if a != me and a.position.distance_to(me.position) < 5.0 * Level.TILE and not solo:
 			c += heist.render_pos(a)
 			n += 1
 	c /= n
 	for a in lives:
-		if a.position.distance_to(me.position) < 5.0 * Level.TILE:
+		if a.position.distance_to(me.position) < 5.0 * Level.TILE and not solo:
 			spread = maxf(spread, heist.render_pos(a).distance_to(c))
 	var f := Vector2(me.facing.x, me.facing.y)
 	if f.length() < 0.1:
@@ -2770,9 +2796,11 @@ func _crew_frame(who: Actor) -> Transform3D:
 			best = dir
 		if k >= 1.0:
 			break
-	d *= clampf(best_k, 0.45, 1.0)
+	d *= clampf(best_k, 0.45, 1.0) * dist_k
+	if orbit != 0.0 and best_k >= 1.0:
+		best = best.rotated(orbit)
 	var p := Heist3D.p3(c, 0.75)
-	var eye := p + Vector3(best.x, 0, best.y) * d + Vector3(0, 1.05 + d * 0.15, 0)
+	var eye := p + Vector3(best.x, 0, best.y) * d + Vector3(0, 1.05 + d * 0.15 + lift, 0)
 	return Transform3D(Basis(), eye).looking_at(p, Vector3.UP)
 
 

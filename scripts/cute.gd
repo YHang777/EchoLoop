@@ -1094,7 +1094,7 @@ static func fp_belly(col: Color, look := {}) -> Node3D:
 ## loot grabbed); Heist3D starts the rest from sim state it only reads (jump, land, shove,
 ## toss, bump, echo pop-in). Absent = long ago. Never written back to the sim.
 const RX := ["spot", "loot", "pop", "start", "stop", "jump", "land", "shove", "toss", "bump", "huh", "startle", "em",
-	"yawn", "scratch", "caught", "gotcha", "bonked", "high5", "meet", "dizzy", "watch", "stretch"]
+	"yawn", "scratch", "caught", "gotcha", "bonked", "high5", "meet", "dizzy", "watch", "stretch", "busted", "cheer", "tipout", "spill"]
 ## Emotes (docs/ART_BIBLE.md section 7): kind -> seconds. "busted" is held instead (set_slump).
 ## The last eight are the emote wheel's (hold T), in wheel order (WHEEL; Actor.emote_bits).
 const EMOTES := {"wave": 1.3, "thumbs": 1.0, "shh": 1.3, "victory": 1.1,
@@ -1349,6 +1349,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 			trigger(c, "spot")
 		if carrying_loot and not c.get("was_loot", true):
 			trigger(c, "loot")
+			c["bag_n"] = int(c.get("bag_n", 0)) + 1      # every grab this loop: the bag fills out
 		c["was_walk"] = walking
 		c["was_alert"] = alert and not cuffed
 		c["was_loot"] = carrying_loot
@@ -1500,6 +1501,15 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	rhop += 0.22 * _bump(x, 0.3)
 	sy += 0.12 * _bump(x, 0.14) - 0.14 * _bump(x - 0.28, 0.14)
 	rot.x += 0.12 * _bump(x, 0.4)
+	x = _rx(c, "busted")                          # caught out: the egg rocks side to side and settles
+	rot.z += 0.2 * sin(x * 8.0) * exp(-x * 1.6) * smoothstep(0.0, 0.08, x)
+	sy += -0.1 * _bump(x, 0.25)
+	x = _rx(c, "cheer")                           # the win: a big crouch, a leap, arms flung up
+	sy += -0.16 * _bump(x, 0.18) + 0.1 * _bump(x - 0.2, 0.35) + 0.05 * _kick(x - 0.75, 0.5, 2.0)
+	rhop += 0.5 * _bump(x - 0.16, 0.55)
+	rot.x += -0.12 * _bump(x - 0.16, 0.55)
+	x = _rx(c, "tipout")                          # tipping the bag out: lean forward, shake shake
+	rot.x += 0.22 * _bump(x, 1.6) + 0.04 * sin(x * 30.0) * _bump(x - 0.3, 1.1)
 	x = _rx(c, "dizzy")                           # the rewind: a woozy wobble
 	rot.z += 0.16 * sin(x * 11.0) * _bump(x, 1.4)
 	x = _rx(c, "high5")                           # high five: lean in towards the partner
@@ -1622,6 +1632,12 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 				"flex":        # arms bent at the shoulders, mitts pumping in turn
 					var pump := maxf(0.0, sin(ex * 7.0 + (0.0 if i == 0 else PI)))
 					p = p.lerp(Vector3(0.6 * sx, 0.74 + 0.07 * pump, 0.02 - 0.04 * pump), eenv)
+		var chx := _rx(c, "cheer")
+		if chx < 1.0:
+			p = p.lerp(Vector3(0.5 * sx, 1.45, -0.05), _bump(chx - 0.12, 0.8))
+		var tox := _rx(c, "tipout")
+		if tox < 1.6:                                                # both mitts up holding the bag over the head
+			p = p.lerp(Vector3(0.24 * sx, 1.35 + 0.03 * sin(tox * 30.0), -0.1), _bump(tox, 1.6))
 		var h5x := _rx(c, "high5")
 		if h5x < 0.75 and sx == float(c.get("h5_side", 1.0)):        # the slap: up, out, smack
 			p = p.lerp(Vector3(0.95 * sx, 1.02, -0.08), _bump(h5x, 0.75))
@@ -1720,6 +1736,11 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	if dz > 0.0:                                                  # pupils spin, then a slow blink
 		off = off.lerp(Vector2(cos(t * 9.0), sin(t * 9.0)) * 0.024, dz)
 		open *= 1.0 - 0.8 * _bump(_rx(c, "dizzy") - 1.0, 0.3)
+	var bx := _rx(c, "busted")
+	if bx < 2.4:                                                  # big wet eyes, then a sad squint
+		big *= 1.0 + 0.2 * _bump(bx, 0.6)
+		open *= 1.0 - 0.35 * smoothstep(0.6, 1.0, bx) * (1.0 - smoothstep(2.0, 2.4, bx))
+		off.y -= 0.02 * smoothstep(0.0, 0.4, bx)
 	var mt := _bump(_rx(c, "meet"), 0.6)
 	if mt > 0.0:
 		big *= 1.0 + 0.3 * mt
@@ -1748,6 +1769,12 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	# the sweat drop (spotted) and the dizzy stars (cuffed)
 	var drop_x := minf(spot_x, _rx(c, "caught"))   # spotted or cuffed: the sweat drop
 	var need_drop := drop_x < 1.3
+	var tear_x := _rx(c, "busted") - 0.5          # a fail: one fat tear rolls down the cheek
+	var tear := tear_x > 0.0 and tear_x < 1.6
+	if tear:
+		need_drop = true
+	if _rx(c, "busted") < 2.2 and not lite:
+		bonk_stars = true                         # ... under a little ring of dizzy stars
 	var loot_x := _rx(c, "loot")
 	if loot_x < 0.8 and not c.has("fx"):
 		_fx_parts(c)
@@ -1764,8 +1791,12 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		var fxp := _fx_parts(c)
 		var seen: bool = float(c.get("fade", 1.0)) > 0.5
 		var drop: Node3D = fxp["drop"]
-		drop.visible = need_drop and seen and drop_x > 0.12
-		if drop.visible:
+		drop.visible = need_drop and seen and (drop_x > 0.12 or tear)
+		if tear and drop.visible and drop_x >= 1.3:
+			var tk := clampf(tear_x / 1.6, 0.0, 1.0)
+			drop.position = Vector3(0.12, 0.83 - 0.3 * tk * tk, -0.38 + 0.06 * tk)
+			drop.scale = Vector3(0.7, 1.1, 0.7) * smoothstep(0.0, 0.1, tk) * (1.0 - smoothstep(0.8, 1.0, tk))
+		elif drop.visible:
 			var dk := clampf((drop_x - 0.12) / 1.1, 0.0, 1.0)
 			drop.position = Vector3(0.3 + 0.04 * dk, 0.86 - 0.24 * dk * dk, -0.27)
 			drop.scale = Vector3(0.8, 1.25, 0.8) * (1.0 - smoothstep(0.75, 1.0, dk))
@@ -1809,7 +1840,35 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 			var br: Vector3 = c["bag_rot"]
 			# the haul sways with the waddle, lags a turn and thumps after each hop
 			bag.rotation = br + Vector3(-0.2 * s * amp + 4.0 * sp.y, 0.0, sin(ph) * 0.22 * amp + sp.x * 5.0)
-	c["bag"].visible = carrying_loot
+	var bagn: Node3D = c["bag"]
+	var spx := _rx(c, "spill")
+	bagn.visible = carrying_loot or spx < 0.9
+	if not c.has("bag_pos"):
+		c["bag_pos"] = bagn.position
+	var bp: Vector3 = c["bag_pos"]
+	var tox2 := _rx(c, "tipout")
+	if tox2 < 1.6:           # the win: the bag hoisted over the head, mouth down, shaken out
+		var k := _bump(tox2, 1.6)
+		bagn.position = bp + Vector3(0, 0.75 * k, -0.45 * k)
+		bagn.rotation = Vector3(PI * 0.85 * k + 0.12 * sin(tox2 * 30.0) * k, 0, 0.1 * sin(tox2 * 17.0) * k)
+	elif spx < 0.9:          # caught: the bag slips off, bounces once and tips over
+		var u := spx / 0.9
+		var y := -0.55 * u * u + 0.12 * _bump(u - 0.55, 0.3)
+		bagn.position = bp + Vector3(0.1 * u, maxf(y, -0.5), 0.35 * u)
+		bagn.rotation = Vector3(1.3 * u, 0.0, 0.9 * u)
+		bagn.scale = Vector3.ONE * (1.0 - smoothstep(0.8, 1.0, u))
+	elif c.get("bag_moved", false):
+		bagn.position = bp
+		bagn.rotation = c.get("bag_rot", Vector3.ZERO)
+		bagn.scale = Vector3.ONE
+	c["bag_moved"] = tox2 < 1.6 or spx < 0.9
+	if carrying_loot and spx >= 0.9 and tox2 >= 1.6:   # the bag pops on as the loot lands, fuller with every grab
+		var full := 1.0 + 0.08 * clampf(float(c.get("bag_n", 1)) - 1.0, 0.0, 5.0)
+		var lx := _rx(c, "loot")
+		var pop := 1.0 if lx > 1.0 else (0.05 if lx < 0.28 else 1.0 + 0.3 * _bump(lx - 0.28, 0.4))
+		var bs := Vector3(full * pop, full * pop * (1.0 - 0.12 * _bump(lx - 0.42, 0.25)), full * pop)
+		if not bagn.scale.is_equal_approx(bs):
+			bagn.scale = bs
 	if c.get("back") != null:
 		c["back"].visible = not carrying_loot
 
