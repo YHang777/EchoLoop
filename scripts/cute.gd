@@ -1510,7 +1510,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	for i in 2:
 		tails[i].rotation.x = -0.5 - 0.35 * amp - 0.1 * s * amp + 0.06 * sin(t * 9.0 + i) * amp - 2.5 * sp.y
 		if springs:
-			tails[i].rotation.z = clampf(sp.x * 6.0, -0.5, 0.5)       # the mask tails swing out on a turn
+			tails[i].rotation.z = clampf(sp.x * 8.0, -0.8, 0.8)       # the mask tails swing out on a turn
 	if springs:
 		var pom: Node3D = c["pom"]
 		if not c.has("pom_xz"):
@@ -1523,7 +1523,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 				c["bag_rot"] = bag.rotation
 			var br: Vector3 = c["bag_rot"]
 			# the haul sways with the waddle, lags a turn and thumps after each hop
-			bag.rotation = br + Vector3(-0.12 * s * amp + 3.0 * sp.y, 0.0, sin(ph) * 0.12 * amp + sp.x * 4.0)
+			bag.rotation = br + Vector3(-0.2 * s * amp + 4.0 * sp.y, 0.0, sin(ph) * 0.22 * amp + sp.x * 5.0)
 	c["bag"].visible = carrying_loot
 	if c.get("back") != null:
 		c["back"].visible = not carrying_loot
@@ -1560,7 +1560,7 @@ static func _overlap(c: Dictionary, delta: float, hop: float, amp: float) -> Vec
 	var hop_v := (hop - float(c.get("ov_hop", hop))) / delta
 	c["ov_hop"] = hop
 	var calm := 0.4 if Ui.calm_motion else 1.0
-	var target := Vector3(clampf(-yaw_rate * 0.012, -0.06, 0.06), clampf(-hop_v * 0.01, -0.04, 0.04), 0.025 * amp) * calm
+	var target := Vector3(clampf(-yaw_rate * 0.03, -0.14, 0.14), clampf(-hop_v * 0.02, -0.07, 0.07), 0.04 * amp) * calm
 	var x: Vector3 = c.get("ov_x", Vector3.ZERO)
 	var v: Vector3 = c.get("ov_v", Vector3.ZERO)
 	var dt := minf(delta, 1.0 / 30.0)
