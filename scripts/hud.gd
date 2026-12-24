@@ -314,7 +314,7 @@ func _draw_fast(t: float) -> void:
 		_tab_was = tab_on
 		if tab_on:
 			_draw_tablet(t)
-		elif now - _tab_shut_at < SHUT and not Ui.calm_motion:
+		elif now - _tab_shut_at < SHUT and not Ui.calm_motion and not Ui.lite:
 			_draw_tablet(t, 1.0 - Ui.ease_out((now - _tab_shut_at) / SHUT))
 		var wheel_on: bool = game.ping_wheel
 		if wheel_on and not _wheel_was:
@@ -325,7 +325,7 @@ func _draw_fast(t: float) -> void:
 		if wheel_on:
 			_wheel_pick = game.ping_choice()
 			_draw_ping_wheel(t)
-		elif now - _wheel_shut_at < SHUT and not Ui.calm_motion:
+		elif now - _wheel_shut_at < SHUT and not Ui.calm_motion and not Ui.lite:
 			_draw_ping_wheel(t, 1.0 - Ui.ease_out((now - _wheel_shut_at) / SHUT))
 	if st != "PLAYING":     # (leaving play with the tablet or wheel up: no exit flash on the way back)
 		_tab_was = false
@@ -1343,17 +1343,17 @@ func _draw_ping_wheel(_t: float, shut := 1.0) -> void:
 		Ui.glyph(ci, String(w[4]), gc, 17.0 * gs, Color(1, 1, 1, a) if on else Color(col.lightened(0.35), 0.95 * a))
 		Gfx.text_c(ci, Gfx.bold(), lp + Vector2(0, 19), w[3], 12, Color(1, 1, 1, a) if on else Color(Gfx.TEXT, 0.8 * a))
 	# the hub names the choice (or that letting go here cancels)
-	ci.draw_circle(c, 27, Color(Ui.INK_1, 0.95 * a))
-	ci.draw_arc(c, 27, 0, TAU, 32, Color(1, 1, 1, 0.14 * a), 1.0, not Ui.lite)
+	ci.draw_circle(c, 25, Color(Ui.INK_2, 0.8 * a))
+	ci.draw_arc(c, 25, 0, TAU, 32, Color(1, 1, 1, 0.22 * a), 1.0, not Ui.lite)
 	if pick < 0:
 		Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 0.5), "Cancel", 11, Color(Gfx.TEXT_DIM, a))
 	if game.ping_aim.length() > 30.0 and shut >= 1.0:
 		var tip: Vector2 = c + game.ping_aim.limit_length(100)
-		ci.draw_line(c + game.ping_aim.normalized() * 27.0, tip, Color(1, 1, 1, 0.6 * a), 2.0)
+		ci.draw_line(c + game.ping_aim.normalized() * 25.0, tip, Color(1, 1, 1, 0.8 * a), 2.0)
 		ci.draw_circle(tip, 3.0, Color(1, 1, 1, 0.8 * a))
 	Ui.unscale(ci, pop)
 	if shut >= 1.0:
-		Gfx.pill(ci, c + Vector2(0, 142), "Let go to ping  ·  Centre cancels", 12, Color(Ui.INK_1, 0.78 * a), Color(Gfx.TEXT, 0.9 * a), 9)
+		Gfx.pill(ci, c + Vector2(0, 152), "Let go to ping  ·  Centre cancels", 12, Color(Ui.INK_1, 0.78 * a), Color(Gfx.TEXT, 0.9 * a), 9)
 
 
 var _kp_typed := ""

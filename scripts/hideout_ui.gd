@@ -1439,6 +1439,10 @@ func _next_ribbon(r: Rect2, on: bool, col: Color) -> void:
 
 ## "RISK" and its pips, right-aligned to `right` on the eyebrow baseline (beside TAKE).
 func _risk(right: Vector2, n: int, col: Color) -> void:
+	if Ui.lite:     # (built-in GPUs: one line of text, not eight pips)
+		var s := "RISK %d/4" % n
+		Ui.eyebrow(self, Vector2(right.x - Ui.eyebrow_w(s), right.y), s, Color(col, 0.9))
+		return
 	var pw := 3 * 11.0 + 8.0
 	_diff_pips(Vector2(right.x - pw + 4.0, right.y - 4.0), n, col)
 	var ew := Ui.eyebrow_w("RISK")
@@ -1460,9 +1464,12 @@ func _diff_pips(p: Vector2, n: int, col: Color) -> void:
 func _empty_state(c: Vector2, title: String, action: String, icon := "", key := "", key_cap := "") -> void:
 	var gc := c + Vector2(0, -44)
 	draw_circle(gc, 26, Color(1, 1, 1, 0.04))
-	for i in 12:     # a dashed ring: "nothing here yet", not "broken"
-		var a0 := TAU * i / 12.0
-		draw_arc(gc, 26, a0, a0 + TAU / 24.0, 3, Color(Gfx.TEXT_DIM, 0.45), 1.5, not Ui.lite)
+	if Ui.lite:
+		draw_arc(gc, 26, 0, TAU, 32, Color(Gfx.TEXT_DIM, 0.35), 1.5, false)
+	else:
+		for i in 12:     # a dashed ring: "nothing here yet", not "broken"
+			var a0 := TAU * i / 12.0
+			draw_arc(gc, 26, a0, a0 + TAU / 24.0, 3, Color(Gfx.TEXT_DIM, 0.45), 1.5, true)
 	if icon != "":
 		Ui.glyph(self, icon, gc, 24.0, Color(Gfx.TEXT_DIM, 0.8))
 	else:

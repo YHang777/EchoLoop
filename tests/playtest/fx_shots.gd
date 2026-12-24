@@ -394,7 +394,7 @@ func _round3() -> void:
 
 
 ## Turn the local view toward a world point (24 headings, the nearest to the centre).
-func _face(wp: Vector2, h: float) -> void:
+func _face_at(wp: Vector2, h: float) -> void:
 	var v = game.local_view()
 	var w3 := Heist3D.p3(wp, h)
 	var by := 0.0
@@ -446,7 +446,7 @@ func _round4() -> void:
 		var me: Actor = game.lives[0]
 		game.freeze_ticks = 100000
 		_put(me, Vector2i(floori(g["pos"].x / Level.TILE), floori(g["pos"].y / Level.TILE)) + Vector2i(0, 3))
-		await _face(g["pos"], 1.8)
+		await _face_at(g["pos"], 1.8)
 		g["sus"] = 0.55
 		await _snap_fx("97_bubble_sus", 0.5)
 		g["alert_t"] = 30
