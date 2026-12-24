@@ -16,7 +16,8 @@ signal changed(key: String)
 
 const PATH := "user://settings.cfg"
 const LEGACY_SAVE := "user://echo_loop_save.cfg"
-const TABS := ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY"]
+## (a phone or tablet adds TOUCH: its on-screen controls, tab 4)
+var TABS: Array = ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY"] + (["TOUCH"] if Touch.on else [])
 const BUSES := ["Music", "SFX", "Ambience", "UI", "World", "Voice"]
 const REVERT_SECONDS := 15.0
 const DISPLAY_KEYS := ["display_mode", "monitor", "resolution"]
@@ -293,10 +294,23 @@ func _build_schema() -> void:
 	_row("mouse_sens", C, "MOUSE", "Mouse sensitivity", "slider", 1.0, {"min": 0.1, "max": 3.0, "step": 0.05, "fmt": "%.2f×",
 		"desc": "How far the camera turns per mouse movement."})
 	_row("mouse_invert", C, "MOUSE", "Invert mouse Y", "toggle", false, {"desc": "Push the mouse forward to look down."})
-	_row("touch_sens", C, "TOUCH", "Touch look speed", "slider", 1.0, {"min": 0.3, "max": 3.0, "step": 0.1, "fmt": "%.1f×",
-		"desc": "How far the camera turns when you drag on the right half of the screen."})
-	_row("touch_size", C, "TOUCH", "Button size", "slider", 100.0, {"min": 80.0, "max": 130.0, "step": 5.0, "fmt": "%d%%",
-		"desc": "The size of the on-screen buttons and the move stick."})
+	# ---- touch (a phone or tablet only: the TOUCH tab; scripts/touch_layout.gd)
+	var T := 4
+	_row("touch_preset", T, "LAYOUT", "Layout", "choice", 0, {"opts": ["Default", "Left-handed", "Compact"],
+		"desc": "Default: move on the left, buttons on the right. Left-handed: mirrored. Compact: smaller buttons, more view."})
+	_row("touch_edit", T, "LAYOUT", "Edit layout", "button", null,
+		{"desc": "Drag the buttons where your thumbs want them, pinch to resize. Saved for this layout."})
+	_row("touch_size", T, "BUTTONS", "Button size", "slider", 100.0, {"min": 70.0, "max": 140.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "The size of the on-screen buttons. They shrink by themselves if the screen is too small for them."})
+	_row("touch_opacity", T, "BUTTONS", "Button opacity", "slider", 85.0, {"min": 30.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "How solid the buttons look. Lower shows more of the heist behind them."})
+	_row("touch_stick", T, "MOVE STICK", "Move stick", "choice", 0, {"opts": ["Floating", "Fixed"],
+		"desc": "Floating: the stick appears wherever your thumb lands on its side of the screen. Fixed: it stays in one place."})
+	_row("touch_stick_size", T, "MOVE STICK", "Stick size", "slider", 100.0, {"min": 70.0, "max": 140.0, "step": 5.0, "fmt": "%d%%",
+		"desc": "How big the move stick is, and how far your thumb travels for full speed."})
+	_row("touch_sens", T, "LOOK", "Touch look speed", "slider", 1.0, {"min": 0.3, "max": 3.0, "step": 0.1, "fmt": "%.1f×",
+		"desc": "How far the camera turns when you drag on the free part of the screen."})
+	_row("touch_layout", T, "", "", "data", "")
 	_row("pad_sens", C, "GAMEPAD", "Look sensitivity", "slider", 1.0, {"min": 0.2, "max": 3.0, "step": 0.1, "fmt": "%.2f×",
 		"desc": "Right stick turning speed. The left stick moves."})
 	_row("pad_invert", C, "GAMEPAD", "Invert stick Y", "toggle", false, {"desc": "Push the right stick up to look down."})
@@ -346,8 +360,10 @@ const FORWARD_ONLY := ["ssao", "vol_fog", "reflections", "gi"]
 func visible_row(r: Dictionary) -> bool:
 	if (OS.has_feature("web") or DemoMode.active()) and r["id"] in WEB_HIDDEN:
 		return false
-	if r["id"] in ["touch_sens", "touch_size"] and not Touch.on:
+	if r["tab"] == 4 and not Touch.on:
 		return false      # the on-screen controls exist on a phone or tablet only
+	if r["type"] == "data":
+		return false      # (stored, never a row: the edited touch layout)
 	if Touch.on and (r["type"] == "bind" or r["id"] in ["reset_binds", "mouse_sens", "mouse_invert"]):
 		return false      # a phone: no keys or mouse to set up (the Touch and Gamepad rows stay)
 	if r["id"] in FORWARD_ONLY and RenderingServer.get_current_rendering_method() == "gl_compatibility" \
@@ -533,7 +549,7 @@ func revert_display() -> void:
 func reset_all(apply := true) -> void:
 	values.clear()
 	for r in schema:
-		if r["type"] in ["choice", "list", "slider", "toggle"]:
+		if r["type"] in ["choice", "list", "slider", "toggle", "data"]:
 			values[r["id"]] = r["default"]
 	values["resolution"] = _default_resolution()
 	values["monitor"] = 0

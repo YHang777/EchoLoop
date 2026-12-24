@@ -294,7 +294,9 @@ func _hash_tests() -> void:
 	gs.set_value("preset", 0, false)
 	for kv in [["aa", 0], ["render_scale", 50.0], ["colorblind", 2], ["reduce_flashing", true], ["third_person", true],
 			["head_bob", false], ["camera_shake", false], ["fov", 70.0], ["sprint_mode", 1], ["particles", 0],
-			["hud_scale", 75.0], ["brightness", 60.0], ["mouse_sens", 0.3], ["deadzone", 45.0]]:
+			["hud_scale", 75.0], ["brightness", 60.0], ["mouse_sens", 0.3], ["deadzone", 45.0],
+			["touch_preset", 1], ["touch_size", 140.0], ["touch_opacity", 30.0], ["touch_stick", 1], ["touch_stick_size", 70.0],
+			["touch_layout", "{\"1\": {\"p1_use\": [\"l\", \"b\", 120, 110, 1.2]}}"]]:
 		gs.set_value(kv[0], kv[1], false)
 	var low := _hash_run()
 	gs.reset_all()

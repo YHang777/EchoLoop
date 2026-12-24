@@ -270,7 +270,8 @@ func _draw_slow2(t: float) -> void:
 	match st:
 		"BRIEFING":
 			_draw_briefing(t)
-			ModesHud.draw_briefing(ci, game, t)
+			if not Ui.compact or brief_tab == 1:
+				ModesHud.draw_briefing(ci, game, t)
 		"FAILED":
 			_draw_failed(t)
 		"WON":
@@ -445,6 +446,13 @@ func _draw_pause(t: float) -> void:
 	var online: bool = game.net.active and game.state_name() == "PLAYING"
 	var top := 112.0 if online else 90.0          # online: the live badge gets its own line under the title
 	var r := Rect2(W / 2.0 - 190, H / 2.0 - (top + 54 + items.size() * 42) / 2.0, 380, top + 54 + items.size() * 42)
+	# a phone: the rows in two columns, each a 44 px button, so the menu fits a 360 px screen
+	var cols := 2 if Ui.compact else 1
+	var rstep := 50.0 if Ui.compact else 42.0
+	if Ui.compact:
+		var pw := minf(620.0, W - 40.0)
+		var ph := top + ceili(items.size() / 2.0) * rstep + 52.0
+		r = Rect2(W / 2.0 - pw / 2.0, maxf(8.0, H / 2.0 - ph / 2.0), pw, ph)
 	var a := _modal_panel("pause", r, Gfx.GOLD)
 	var eb := _level_title().to_upper()
 	if game.state_name() in ["PLAYING", "BRIEFING", "FAILED"]:
@@ -457,10 +465,13 @@ func _draw_pause(t: float) -> void:
 	var hits: Array = []
 	for i in items.size():
 		var it: Array = items[i]
-		var y: float = r.position.y + top + i * 42
+		var y: float = r.position.y + top + (i / cols) * rstep
 		var sel: bool = i == game.pause_sel
 		var k := Ui.glide(["pause", i], 1.0 if sel else 0.0, 22.0)
 		var row := Rect2(r.position.x + 14, y, r.size.x - 28, 36)
+		if Ui.compact:
+			var cw := (r.size.x - 28 - 8) / 2.0
+			row = Rect2(r.position.x + 14 + (i % 2) * (cw + 8), y, cw, 44)
 		hits.append([row, i])
 		var ok: bool = it[2]
 		Ui.row_select(ci, row, k * a * (1.0 if ok else 0.45))
@@ -486,7 +497,7 @@ func _draw_pause(t: float) -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.95 * a))
 	_mhits["pause"] = hits
 	_mhits["pause_keys"] = Ui.footer(ci, Rect2(r.position.x, r.end.y - 48, r.size.x, 48),
-		[["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Resume"]], a)
+		[["ESC", "Resume"]] if Ui.compact else [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Resume"]], a)
 	ci.draw_set_transform(Vector2.ZERO)
 
 
@@ -557,6 +568,8 @@ func _input(event: InputEvent) -> void:
 	_set_hand(over != null)
 	if over == null:
 		return
+	if Touch.on and event is InputEventMouseMotion:
+		return      # (a finger has no hover: a drag or a held finger never moves the selection, only a tap)
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	match scr:
 		"title":
@@ -591,7 +604,11 @@ func _input(event: InputEvent) -> void:
 			if click:
 				_send_key(KEY_D if int(over) > 0 else KEY_A)
 		_:
-			if click:
+			if click and String(over).begins_with("TAB"):     # the phone briefing's Mastery / Loadout tabs
+				var tab := int(String(over).substr(3))
+				brief_tab = 0 if brief_tab == tab else tab
+				game._play_ui("ui_hover")
+			elif click:
 				_send_key(_key_of(String(over)))
 	if click:
 		get_viewport().set_input_as_handled()
@@ -668,6 +685,8 @@ func _draw_top_bar(t: float) -> void:
 	var carried := _carried_value()
 	var cs := "+%s carried" % Progression.money(carried)
 	var hw := maxf(Gfx.text_w(Gfx.display(), hv, 22), Ui.eyebrow_w("HAUL", 11))
+	if Ui.compact:      # (a phone: the carrying card says it; the plate needs the room)
+		carried = 0
 	if carried > 0:     # what you hold sits beside the banked value, dimmer (not counted until it's out)
 		hw = maxf(Ui.eyebrow_w("HAUL", 11), Gfx.text_w(Gfx.display(), hv, 22) + 8.0 + Gfx.text_w(Gfx.font(), cs, 12))
 	var pw := maxf(Gfx.text_w(Gfx.display(), game.fmt_time(police + 59), 22), Ui.eyebrow_w("POLICE", 11) + 14) if police > 0 else 0.0
@@ -676,6 +695,9 @@ func _draw_top_bar(t: float) -> void:
 	if st == "REWIND":
 		rw = pad * 2 + maxf(Ui.eyebrow_w("REWINDING", 11), 120.0)
 	var rp := Rect2(W - EDGE - rw, top, rw, ph)
+	var tz := touch_zones()
+	if not tz.is_empty() and st == "PLAYING":      # a phone: inside the touch layout's top band (the rare buttons' corner is theirs)
+		rp.position.x = (tz["top"] as Rect2).end.x - rw
 	var x := rp.position.x + pad
 	if st == "REWIND":
 		_bar_plate(rp, Gfx.GHOST_TINT)
@@ -739,7 +761,7 @@ func _draw_top_bar(t: float) -> void:
 	# ---- centre plate: loop | crew | echoes
 	var max_loops: int = game.max_loops()
 	var par: int = game.par()
-	var lw := 168.0
+	var lw := 104.0 if Ui.compact else 168.0
 	var chip := 22.0
 	var cuffs: bool = game.lives.any(func(a): return a.cuffed)
 	var cgap := 8.0 if cuffs or playing else 6.0
@@ -747,6 +769,15 @@ func _draw_top_bar(t: float) -> void:
 	var n_echo: int = game.ghosts.size()
 	var echo_w := maxf(Ui.eyebrow_w("ECHOES", 11), 18.0 + 8.0 + Gfx.text_w(Gfx.display(), "×%d" % n_echo, 22))
 	var cw := pad + lw + pad * 2 + crew_w + pad + ((pad * 2 + echo_w) if n_echo > 0 else 0.0)
+	var left_x := 0.0
+	if not tz.is_empty():
+		left_x = (tz["top"] as Rect2).position.x - 24.0
+		if cw > rp.position.x - 16.0 - left_x - 24.0:     # a narrow phone: a shorter loop bar, then no echo count
+			lw = 56.0
+			cw = pad + lw + pad * 2 + crew_w + pad + ((pad * 2 + echo_w) if n_echo > 0 else 0.0)
+		if cw > rp.position.x - 16.0 - left_x - 24.0:
+			n_echo = 0
+			cw = pad + lw + pad * 2 + crew_w + pad
 	# the job title on the left: fitted to the room left of the centre plate (never under it)
 	var label: String = game.job_label(game.level_index).to_upper()
 	var title := _level_title()
@@ -756,12 +787,16 @@ func _draw_top_bar(t: float) -> void:
 		tfs -= 1
 	title = Ui.fit(Gfx.display(), title, tfs, room)
 	var title_end := 22.0 + maxf(Gfx.text_w(Gfx.display(), title, tfs), Ui.eyebrow_w(label, 11))
-	if st == "BRIEFING":
+	if Ui.compact:      # a phone: no job title (the briefing card names it); the plates need the room
+		if st == "BRIEFING":
+			return        # (the card shows the loop and the crew; only the clock plate stays)
+		title_end = left_x
+	elif st == "BRIEFING":
 		title_end = 420.0         # (the briefing card says it all, under where the title sits)
 	else:
 		Ui.eyebrow_over(ci, Vector2(22, 26), label, Color(Gfx.GOLD, 0.95), 11)
 		Ui.display(ci, Vector2(21, 50), title, tfs, Color(Gfx.TEXT, 0.95), true)
-	var cx0 := clampf((W - cw) / 2.0, title_end + 24.0, rp.position.x - 16.0 - cw)
+	var cx0 := clampf((W - cw) / 2.0, title_end + 24.0, maxf(rp.position.x - 16.0 - cw, title_end + 24.0))
 	var cp := Rect2(cx0, top, cw, ph)
 	_bar_plate(cp, Color(0, 0, 0, 0))
 	x = cp.position.x + pad
@@ -781,7 +816,8 @@ func _draw_top_bar(t: float) -> void:
 	var plx := clampf(px - Ui.eyebrow_w(ps, 11) / 2.0, x + Ui.eyebrow_w("LOOP", 11) + 12, bar.end.x - Ui.eyebrow_w(ps, 11))
 	if final:
 		plx = bar.end.x - Ui.eyebrow_w(ps, 11)
-	Ui.eyebrow(ci, Vector2(plx, ey), ps, Gfx.DANGER.lightened(0.25) if final else dim, 11)
+	if lw >= 100.0 or final:      # (a narrow phone's short bar: the marker alone, no PAR words over it)
+		Ui.eyebrow(ci, Vector2(plx, ey), ps, Gfx.DANGER.lightened(0.25) if final else dim, 11)
 	x += lw + pad
 	_bar_sep(x, top)
 	x += pad
@@ -938,6 +974,11 @@ func _draw_vote(t: float) -> void:
 	var pw := 16.0 + tw + (18.0 if tw > 0.0 and kw > 0.0 else 0.0) + kw + 16.0
 	# bottom-right corner above the timeline (the centre is where your mittens hold things)
 	var pr := Rect2(W - EDGE - pw, H - 82.0, pw, 34.0)
+	if Ui.compact:      # a phone: right of the centre, above the prompt (the corner is the touch buttons')
+		if game.pause_open or not game.confirm.is_empty():
+			return        # (under a menu card it would peek out below it)
+		var vz: Rect2 = touch_zones().get("vote", Rect2(W / 2.0 - 130, 140, 260, 34))
+		pr = Rect2(vz.get_center().x - pw / 2.0, vz.position.y, pw, 34.0)
 	var bar := _controls_bar(Rect2(0, 0, W, H))
 	if bar.size.x > 0.0 and pr.position.x < bar.end.x + 6.0:
 		pr.position.y = bar.position.y - 42.0
@@ -985,7 +1026,8 @@ func _draw_timeline(t: float) -> void:
 		return      # (under the tablet: nothing pokes out below its bezel)
 	if game.state_name() == "BRIEFING" and game.recordings.is_empty():
 		return      # loop 1's briefing: no echoes yet, nothing to show
-	var r := Rect2(W / 2.0 - 480, H - 30, 960, 20)
+	var tw := minf(960.0, W - 240.0) if Ui.compact else 960.0     # (a phone: clear of the touch buttons)
+	var r := Rect2(W / 2.0 - tw / 2.0, H - 30, tw, 20)
 	var bar := Rect2(r.position.x + 72, r.position.y + 4, r.size.x - 72, 10)
 	# up to 4 rows (one per seat: its latest echo bright, older ones fainter); taller with more
 	var seats: Array = []
@@ -1038,6 +1080,8 @@ func _draw_timeline(t: float) -> void:
 
 func _draw_feed(t: float) -> void:
 	var y := 106.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
+	if Ui.compact:
+		y = maxf(y, 146.0)      # a phone: under the kit tiles and the corner buttons
 	var f := Gfx.font()
 	var live: Array = []          # the 3 newest (newest on top), gone after 4 s (5 s for alarms)
 	for e in game.feed:
@@ -1191,6 +1235,14 @@ const COMPASS_HALF := 150.0
 
 ## One band under the top bar shared by the compass and the objective (and kept clear of the
 ## online "Waiting for…" pill, which sits under the right plate).
+## A phone's touch layout: where the HUD's text goes so no button covers it
+## (TouchLayout.hud_zones), else {}.
+func touch_zones() -> Dictionary:
+	if not (Ui.compact and Touch.on):
+		return {}
+	return TouchLayout.hud_zones(Vector2(W, H), TouchLayout.opts_from(GameSettings.inst()), Touch.insets())
+
+
 func _top_stack_y() -> float:
 	return 106.0 if ModesHud._active(game) else 78.0
 
@@ -1463,7 +1515,7 @@ func _draw_wheel(wedges: Array, span_full: float, pick: int, open_at: float, shu
 	ci.draw_circle(c, 25, Color(Ui.INK_2, 0.8 * a))
 	ci.draw_arc(c, 25, 0, TAU, 32, Color(1, 1, 1, 0.22 * a), 1.0, not Ui.lite)
 	if pick < 0:
-		Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 0.5), "Cancel", 11, Color(Gfx.TEXT_DIM, a))
+		Gfx.text_c(ci, Gfx.font(), c + Vector2(0, 0.5), "Cancel", Ui.tmin(), Color(Gfx.TEXT_DIM, a))
 	if game.ping_aim.length() > 30.0 and shut >= 1.0:
 		var tip: Vector2 = c + game.ping_aim.limit_length(100)
 		ci.draw_line(c + game.ping_aim.normalized() * 25.0, tip, Color(1, 1, 1, 0.8 * a), 2.0)
@@ -1625,6 +1677,8 @@ func _draw_keypad(t: float) -> void:
 			Gfx.text_c(ci, Gfx.caps(), b.get_center(), labels[i], 12, Color(0.92, 0.93, 0.96))
 		else:
 			Ui.display_c(ci, b.get_center(), labels[i], 22, Color(0.08, 0.08, 0.1))
+	if Ui.compact:
+		return      # (a phone: the pad's own keys are the buttons; no key plate under it)
 	# the keys on a plate of their own under the pad (never floating over the 3D view)
 	var keys := [["0-9", "Type"], ["BACKSPACE", "Clear"], ["ESC", "Close"]]
 	var kw := -20.0
@@ -1685,7 +1739,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		_cuffed_at = -1.0
 	_draw_prompt(v, c)
 	# controls: only during the first loop, fading out after ~12 s (not under an overlay)
-	var show := _hints_k()
+	var show := _hints_k() if not Touch.on else 0.0
 	var bar := _controls_bar(r)
 	if show > 0.0:
 		Ui.rrect(ci, bar, Color(Ui.INK_1, 0.78 * show), 12, Color(1, 1, 1, 0.07 * show), 1)
@@ -1706,6 +1760,8 @@ func control_keys() -> Array:
 
 ## The first-loop controls bar above the timeline (empty once it has faded out).
 func _controls_bar(r: Rect2) -> Rect2:
+	if Touch.on:
+		return Rect2()      # a phone: the touch buttons already say their names
 	if _hints_k() <= 0.0 or game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true \
 			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true):
 		return Rect2()
@@ -1727,10 +1783,15 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	var vs := Progression.money(value) if value > 0 else ""
 	var slow := "%d%% slower" % roundi((1.0 - wt) * 100.0) if wt < 0.99 else ""
 	var tkey := GameSettings.inst().hint("p1_throw")
-	var sub_w := (Gfx.text_w(Gfx.font(), slow, 12) + 14.0 if slow != "" else 0.0) + Ui.key_hint_w(tkey, "Throw", 12)
+	var sub_w := (Gfx.text_w(Gfx.font(), slow, 12) + 14.0 if slow != "" else 0.0) + (0.0 if Touch.on else Ui.key_hint_w(tkey, "Throw", 12))
 	var head_w := Gfx.text_w(Gfx.heading(), label, 15) + (Gfx.text_w(Gfx.display(), vs, 15) + 16.0 if vs != "" else 0.0)
 	var w := maxf(maxf(head_w, sub_w), Ui.eyebrow_w("CARRYING")) + 48.0
 	var chip := Rect2(r.position.x + EDGE, minf(r.end.y - 8.0, H - 46.0) - 58.0, w, 58)     # S4 clear of the timeline
+	var cz: Rect2 = touch_zones().get("carry", Rect2())
+	if cz.size.x > 0.0:      # a phone: the touch layout's corner for it (the right one when left-handed)
+		w = minf(w, cz.size.x)
+		chip = Rect2(cz.end.x - w if cz.get_center().x > W / 2.0 else cz.position.x, cz.position.y + 4.0, w, 58)
+		avoid = Rect2()
 	if avoid.size.x > 0.0 and chip.intersects(avoid.grow(4)):
 		chip.position.y = avoid.position.y - 6.0 - chip.size.y
 	Ui.shadow(ci, chip, 8, 12.0, 0.4, Vector2(0, 4))
@@ -1751,7 +1812,8 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	if slow != "":
 		ci.draw_string(Gfx.font(), Vector2(sx, sy), slow, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 		sx += Gfx.text_w(Gfx.font(), slow, 12) + 14.0
-	Ui.key_hint(ci, Vector2(sx, sy), tkey, "Throw", 12)
+	if not Touch.on:      # (a phone has its own Throw button)
+		Ui.key_hint(ci, Vector2(sx, sy), tkey, "Throw", 12)
 
 
 ## Parts that move with the camera or pulse (redrawn every frame).
@@ -1973,7 +2035,7 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 		Ui.rule(ci, Vector2(o.x + 46, o.y + 190), r.size.x - 92, Color(1, 1, 1, 0.07))
 		Ui.hint_row(ci, o.x, o.y + 222, r.size.x, [[gs.hint("p1_use"), "Press in the sweet spot" if gs.using_pad else "Press (or click) in the sweet spot"],
 			["ESC", "Give up"]], 12, 22.0)
-		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 240), "A miss drops a pin", 11, Gfx.TEXT_DIM)
+		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 240), "A miss drops a pin", Ui.tmin(), Gfx.TEXT_DIM)
 
 
 ## Out of sync (net.gd): a plate with a warning glyph under the objective, sentence on two
@@ -2187,7 +2249,7 @@ func _draw_go_banner(t: float) -> void:
 	Ui.display_c(ci, c, txt, 56, Color(Gfx.TEXT, a))
 	if frozen:
 		var sub := "%d live  ·  %d echo%s" % [game.lives.size(), game.ghosts.size(), "" if game.ghosts.size() == 1 else "es"]
-		Gfx.text_c(ci, Gfx.caps(), c + Vector2(0, 58), sub.to_upper(), 11, Color(Gfx.GHOST_TINT, a))
+		Gfx.text_c(ci, Gfx.caps(), c + Vector2(0, 58), sub.to_upper(), Ui.tmin(), Color(Gfx.GHOST_TINT, a))
 		# this loop's echoes step in, one pop each (newest last), under the count
 		var recs: Array = game.recordings.slice(maxi(0, game.recordings.size() - 6))
 		var n := recs.size()
@@ -2320,6 +2382,8 @@ func _draw_briefing(t: float) -> void:
 	var since: float = t - game.fx_card_at
 	var e := Ui.ease_out(since / 0.3)
 	var r := Rect2(24 - (1.0 - e) * 30.0, 20, 390, 584)
+	if Ui.compact:      # a phone: the card runs the screen's height; Mastery / Loadout are tabs
+		r = Rect2(12 - (1.0 - e) * 30.0, 8, clampf(W * 0.47, 330.0, 420.0), H - 16)
 	Ui.panel(ci, r, 1, e, Gfx.GOLD)
 	Ui.dossier_tab(ci, r, e, crew_cols(), Gfx.GOLD)     # the job's folder, a stripe per seat at the table
 	var x := r.position.x + 28
@@ -2358,7 +2422,10 @@ func _draw_briefing(t: float) -> void:
 	var crew_changed: bool = game.players.size() != game.level.crew_size
 	var teach: bool = crew_changed or game.level_index == 0
 	var crew_top := r.end.y - (218.0 if teach else 168.0)
-	if game.is_solo() and not teach:     # short solo intel: the crew follows it (no empty gap)
+	var gh = game.prog.gear_hud if game.prog != null else null
+	if Ui.compact:      # (a phone: no crew block; the intel runs down to the button)
+		crew_top = r.end.y - (150.0 if gh != null and gh.can_edit() else 112.0)
+	elif game.is_solo() and not teach:     # short solo intel: the crew follows it (no empty gap)
 		crew_top = minf(crew_top, y + _paras_h(String(lv["hint"]).trim_prefix("Intel: ").split("\n", false), r.size.x - 56, 13) + 30.0)
 	# the whole intel always fits: the text steps down a size rather than lose its last line
 	var avail := crew_top - 6.0 - y
@@ -2367,17 +2434,30 @@ func _draw_briefing(t: float) -> void:
 	var hint := String(lv["hint"]).trim_prefix("Intel: ")     # (already under an INTEL heading)
 	var paras := (hint.left(1).to_upper() + hint.substr(1)).split("\n", false)
 	var iw := r.size.x - 56
-	while ifs > 11 and _paras_h(paras, iw, ifs) > avail:
+	while ifs > (12 if Ui.compact else 11) and _paras_h(paras, iw, ifs) > avail:
 		ifs -= 1
 	var ic := Color(Gfx.TEXT_DIM.lightened(0.12), e)
+	if Ui.compact:      # (a phone: room for a line saying where the rest is)
+		crew_top -= 18.0
+	var clipped := false
 	for para in paras:
 		var ph := Gfx.font().get_multiline_string_size(para, HORIZONTAL_ALIGNMENT_LEFT, iw, ifs).y
 		var lines := mini(int((crew_top - 6.0 - y) / Gfx.font().get_height(ifs)), int(ph / Gfx.font().get_height(ifs) + 0.5))
+		if lines < int(ph / Gfx.font().get_height(ifs) + 0.5):
+			clipped = true
 		if lines < 1:
 			break
 		ci.draw_multiline_string(Gfx.font(), Vector2(x, y), para, HORIZONTAL_ALIGNMENT_LEFT, iw, ifs, lines, ic)
 		y += ph + Ui.S2
 	y = crew_top
+	if Ui.compact:
+		if clipped:
+			ci.draw_string(Gfx.font(), Vector2(x, crew_top + 8), "The rest is in the Intel tab", HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+				Color(Gfx.GOLD, 0.85 * e))
+		_briefing_buttons_compact(t, r, x, e, gh)
+		if brief_tab == 3:
+			_brief_intel_compact(r, paras, e)
+		return
 	Ui.rule(ci, Vector2(x, y), r.size.x - 56, Color(1, 1, 1, 0.1 * e))
 	y += 26
 	Ui.eyebrow(ci, Vector2(x, y), "THIS LOOP'S CREW", Color(Gfx.TEXT_DIM, e))
@@ -2411,7 +2491,6 @@ func _draw_briefing(t: float) -> void:
 		ci.draw_multiline_string(Gfx.font(), Vector2(x, y), expl, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 12, 3, Color(Gfx.TEXT_DIM, e))
 	# echo-tech editing (Echo Trim / Delay Line): its own row, so a gamepad player finds the
 	# L-stick click (it used to be only a small chip on the loadout card)
-	var gh = game.prog.gear_hud if game.prog != null else null
 	if gh != null and gh.can_edit():
 		var trim: bool = game.level.gear.echo_id() == "echo_trim"
 		var cap := ("Click to edit echoes (%s)" if GameSettings.inst().using_pad else "Edit echoes (%s)") % ("Echo Trim" if trim else "Delay Line")
@@ -2434,6 +2513,66 @@ func _draw_briefing(t: float) -> void:
 		keys.push_front(["BACKSPACE", "Undo"])
 	_mhits["card_keys"] = Ui.hint_row(ci, r.position.x, r.end.y - 20, r.size.x, keys, 11, 18.0, e)
 	_mhits["card_keys"].append([btn, "ENTER"])
+
+
+## The phone briefing's foot: the Start button (46 px), the action pills under it, and the
+## Mastery / Loadout tabs bottom right (each opens its panel over the map; tap again to close).
+var brief_tab := 0
+
+
+func _briefing_buttons_compact(t: float, r: Rect2, x: float, e: float, gh) -> void:
+	if gh != null and gh.can_edit():
+		var trim: bool = game.level.gear.echo_id() == "echo_trim"
+		var er := Rect2(x - 4, r.end.y - 144, r.size.x - 48, 40)
+		Ui.rrect(ci, er, Color(Gfx.GHOST_TINT, 0.12 * e), 8)
+		Gfx.text_c(ci, Gfx.bold(), er.get_center(), "Edit echoes (%s)" % ("Echo Trim" if trim else "Delay Line"), 13, Color(Gfx.TEXT, e))
+		_mhits["card_keys"] = [[er, "T"]]
+	else:
+		_mhits["card_keys"] = []
+	var btn := Rect2(x - 4, r.end.y - 98, r.size.x - 48, 46)
+	var pulse := 0.5 + 0.5 * sin(t * 3.0)
+	Ui.glow(ci, btn, 10, Color(Gfx.GOLD, (0.18 + 0.12 * pulse) * e), 14.0)
+	Ui.grad_rrect(ci, btn, Color(Ui.ACCENT_HI, e), Color(Gfx.GOLD, e), 10)
+	Gfx.text_c(ci, Gfx.heading(), btn.get_center() + Vector2(0, 1), "Start loop %d" % game.loop_no, 18, Color(Ui.ACCENT_INK, e))
+	var keys: Array = [["ESC", "Menu"], ["O", "Settings"]]
+	if game.loop_no > 1:
+		keys.push_front(["BACKSPACE", "Undo"])
+	_mhits["card_keys"].append_array(Ui.hint_row(ci, r.position.x, r.end.y - 20, r.size.x, keys, 12, 14.0, e))
+	_mhits["card_keys"].append([btn, "ENTER"])
+	# the tabs: what the desktop shows as panels beside the map
+	var tabs := [["Intel", 3], ["Mastery", 1], ["Loadout", 2]]
+	var tx := W - 12.0
+	for i in range(tabs.size() - 1, -1, -1):
+		var lab: String = tabs[i][0]
+		var on := brief_tab == int(tabs[i][1])
+		var tw := Gfx.text_w(Gfx.bold(), lab, 14) + 32.0
+		var tr := Rect2(tx - tw, H - 56, tw, 44)
+		Ui.rrect(ci, tr, Color(Gfx.GOLD, 0.9 * e) if on else Color(Ui.INK_1, 0.88 * e), 10,
+			Color(Gfx.GOLD, 0.5 * e) if not on else Color(0, 0, 0, 0), 1)
+		Gfx.text_c(ci, Gfx.bold(), tr.get_center(), lab, 14, Color(Ui.ACCENT_INK, e) if on else Color(Gfx.TEXT, e))
+		_mhits["card_keys"].append([tr, "TAB%d" % tabs[i][1]])
+		tx -= tw + 8.0
+
+
+## The phone briefing's Intel tab: every intel paragraph, full size, beside the card.
+func _brief_intel_compact(card: Rect2, paras: PackedStringArray, e: float) -> void:
+	var r := Rect2(card.end.x + 12, 72, W - card.end.x - 24, H - 72 - 66)
+	Ui.panel(ci, r, 1, e, Gfx.GOLD)
+	var x := r.position.x + 20
+	var y := r.position.y + 30
+	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.GOLD, 0.85 * e))
+	y += 14
+	var iw := r.size.x - 40
+	var fs := 14
+	while fs > 12 and _paras_h(paras, iw, fs) > r.end.y - 14 - y:
+		fs -= 1
+	for para in paras:
+		var ph := Gfx.font().get_multiline_string_size(para, HORIZONTAL_ALIGNMENT_LEFT, iw, fs).y
+		var lines := mini(int((r.end.y - 10 - y) / Gfx.font().get_height(fs)), int(ph / Gfx.font().get_height(fs) + 0.5))
+		if lines < 1:
+			break
+		ci.draw_multiline_string(Gfx.font(), Vector2(x, y + fs), para, HORIZONTAL_ALIGNMENT_LEFT, iw, fs, lines, Color(Gfx.TEXT, e))
+		y += ph + Ui.S2
 
 
 ## The height of the briefing's intel paragraphs at font size `fs`, S2 between them.
@@ -2617,6 +2756,9 @@ func _draw_title(t: float) -> void:
 		_job_kick_at = Gfx.now() if since > 0.3 else -10.0
 	if not "tbg" in _dbg_hide:
 		_title_backdrop(full)
+	if Ui.compact:
+		_title_compact(t, since, a)
+		return
 	var oy := floorf((H - Gfx.DESIGN.y) / 2.0)
 	ci.draw_set_transform(Vector2(0, oy))    # taller screens: centred
 	var L := 64.0
@@ -2631,6 +2773,69 @@ func _draw_title(t: float) -> void:
 	if not "tfoot" in _dbg_hide:
 		_title_foot(a, L, oy)
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+## The title on a phone (Ui.compact, a canvas about 844 x 390): the wordmark and the menu in
+## a left column of thumb-sized rows, the job cards in a two-column grid on the right.
+## Tapping a row opens it; tapping a card plays it (no key hints: touch says it all).
+func _title_compact(t: float, since: float, a: float) -> void:
+	var L := 24.0
+	var df := Gfx.display()
+	var wy := 50.0
+	ci.draw_string(df, Vector2(L - 2, wy), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color(Color.WHITE, a))
+	Ui.rrect(ci, Rect2(L, wy + 10, 36, 3), Color(Gfx.GOLD, a), 1.5)
+	if DemoMode.active():
+		Ui.badge(ci, Vector2(L + Gfx.text_w(df, "ECHO LOOP", 44) + 50, wy - 16), "FREE DEMO", Gfx.GOLD, 11, 10.0, a)
+	# ---- menu: one row per thumb (at least 44 px), the selected row's line under it
+	var rows: Array = []
+	for i in TITLE_ITEMS.size():
+		if not DemoMode.title_hidden(i):
+			rows.append(i)
+	var y0 := wy + 26.0
+	var rh := clampf((H - 30.0 - y0) / rows.size(), 44.0, 54.0)
+	var mw := clampf(W * 0.36, 260.0, 340.0)
+	var hits: Array = []
+	for n in rows.size():
+		var i: int = rows[n]
+		var sel: bool = i == game.menu_sel
+		var k := Ui.glide(["title_menu", i], 1.0 if sel else 0.0, 20.0)
+		var row := Rect2(L - 10, y0 + n * rh, mw, rh - 4)
+		hits.append([row, i])
+		if k > 0.01:
+			Ui.rrect(ci, row, Color(Ui.INK_1, 0.6 * k), Ui.R_SM + 2)
+		Ui.row_select(ci, row, k)
+		var ty := row.get_center().y + (0.0 if k < 0.5 else -7.0)
+		ci.draw_string(Gfx.heading(), Vector2(row.position.x + 16, ty + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
+			-1, 20, Color(Color(Gfx.TEXT_DIM, 0.9).lerp(Gfx.TEXT, k), a))
+		if k >= 0.5:
+			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 28),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * a))
+	_mhits["title"] = hits
+	# ---- jobs: a two-column grid of cards on the right
+	var choices: Array = game.job_choices()
+	var n_jobs: int = choices.size()
+	var gap := 8.0
+	var gx := L + mw + 16.0
+	var cw := floorf(minf(232.0, (W - gx - L - gap) / 2.0))
+	gx = W - L - cw * 2.0 - gap
+	var rows_n := ceili(n_jobs / 2.0)
+	var ch := 96.0
+	var gy := maxf(40.0, H - 14.0 - rows_n * (ch + gap) + gap)
+	Ui.eyebrow(ci, Vector2(gx, gy - 10), "CHOOSE THE JOB", Color(Gfx.TEXT_DIM, a))
+	var jh: Array = []
+	for i in n_jobs:
+		var r := Rect2(gx + (i % 2) * (cw + gap), gy + (i / 2) * (ch + gap), cw, ch)
+		jh.append([r, i])
+		_job_card(r, choices[i], i == posmod(title_sel, n_jobs))
+	_mhits["jobs"] = jh
+	_mhits["title_keys"] = []
+	if game.title_msg != _title_msg:
+		_title_msg = game.title_msg
+		_title_msg_at = Gfx.now()
+	if _title_msg != "":
+		var msg := _title_msg.trim_suffix(".")
+		var hold := clampf(4.0 + msg.length() / 25.0, 4.0, 9.0)
+		Ui.toast(ci, Vector2(W / 2.0, H - 40), msg, Gfx.GOLD, Gfx.now() - _title_msg_at, hold)
 
 
 func _title_backdrop(full: Rect2) -> void:

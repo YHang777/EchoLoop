@@ -37,35 +37,58 @@ func _phone() -> void:
 	if tc == null:
 		print("PHONE: no touch controls (run with --touch)")
 		return
-	var s := tc._s()
 	_hud_scene()
 	await _u("20_touch_idle")
+	var b := {}
+	for x in tc._buttons():
+		b[x[0]] = x[1]
 	# a thumb on the stick, pushed up-right
-	var sc := Vector2(275 * s, Hud.H - 150 * s)
+	var sc: Vector2 = TouchLayout.stick(Vector2(Hud.W, Hud.H), tc._opts(), Touch.insets())[0]
 	_touch(0, _px(sc), true)
-	_drag(0, _px(sc + Vector2(30, -48) * s), Vector2(30, -48))
+	_drag(0, _px(sc + Vector2(30, -40)), Vector2(30, -40))
 	await _u("21_touch_stick", 6)
 	_touch(0, _px(sc), false)
 	# Use held (glows gold)
-	var use := Vector2(Hud.W - 118 * s, Hud.H - 152 * s)
-	_touch(1, _px(use), true)
+	_touch(1, _px(b["p1_use"]), true)
 	await _u("22_touch_use_held", 6)
-	_touch(1, _px(use), false)
+	_touch(1, _px(b["p1_use"]), false)
 	# ping: press and slide left to "Wait"
-	var ping := Vector2(Hud.W - 124 * s, Hud.H - 280 * s)
-	_touch(2, _px(ping), true)
+	_touch(2, _px(b["p1_ping"]), true)
 	await create_timer(0.6).timeout
-	_drag(2, _px(ping + Vector2(-60, 0)), Vector2(-60, 0))
+	_drag(2, _px(b["p1_ping"] + Vector2(-60, 0)), Vector2(-60, 0))
 	await _u("23_touch_ping_wheel", 4)
-	_touch(2, _px(ping + Vector2(-60, 0)), false)
+	_touch(2, _px(b["p1_ping"] + Vector2(-60, 0)), false)
 	await _wait(6)
-	# emote: press and slide up
-	var emo := Vector2(Hud.W - 222 * s, Hud.H - 316 * s)
-	_touch(3, _px(emo), true)
-	_drag(3, _px(emo + Vector2(0, -50)), Vector2(0, -50))
+	# emote: press and slide down
+	_touch(3, _px(b["p1_emote"]), true)
+	_drag(3, _px(b["p1_emote"] + Vector2(0, 50)), Vector2(0, 50))
 	await _u("24_touch_emote_wheel", 4)
-	_touch(3, _px(emo + Vector2(0, -50)), false)
+	_touch(3, _px(b["p1_emote"] + Vector2(0, 50)), false)
 	await _wait(6)
+	# the three layouts, the fixed stick, and the layout editor
+	var gs := GameSettings.inst()
+	gs.set_value("touch_preset", 1, false)
+	await _u("28_touch_left_handed")
+	gs.set_value("touch_preset", 2, false)
+	await _u("29_touch_compact")
+	gs.set_value("touch_preset", 0, false)
+	gs.set_value("touch_stick", 1, false)
+	gs.set_value("touch_opacity", 50.0, false)
+	await _u("30_touch_fixed_stick_50")
+	gs.set_value("touch_stick", 0, false)
+	gs.set_value("touch_opacity", 85.0, false)
+	tc.begin_edit()
+	await _u("31_touch_edit")
+	var ping: Vector2 = tc._edit_lay["p1_ping"]["c"]
+	tc._edit_sel = "p1_ping"
+	tc.edit_drop("p1_ping", ping + Vector2(-140, -30))
+	tc.edit_resize("p1_ping", 1.3)
+	await _u("32_touch_edit_moved")
+	tc.end_edit()
+	# Settings > Touch: layouts, button size and opacity, the stick
+	gs.open_menu(Callable(), 4)
+	await _u("33_touch_settings_touch")
+	gs.ui.close()
 	# Settings > Controls on a phone: the Touch rows, no key bindings
 	GameSettings.inst().open_menu(Callable(), 2)
 	await _u("25_touch_settings_controls")

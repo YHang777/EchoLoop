@@ -25,6 +25,8 @@ godot_console --headless --path . --import
 powershell -File tools/eos_guard.ps1
 godot_console --headless --path . --export-release "Web Demo" build/web_demo/index.html
 powershell -File tools/eos_guard.ps1      # the export re-lists the EOS extension; put the guard back
+godot_console --headless --path . --export-pack "Web Demo Phone" build/web_demo/index-phone.pck
+powershell -File tools/eos_guard.ps1
 ```
 
 The "Web Demo" preset (`export_presets.cfg`, preset.1):
@@ -44,6 +46,34 @@ The "Web Demo" preset (`export_presets.cfg`, preset.1):
   re-encoded at Vorbis q2 (~96 kbps, from ~166) if `ffmpeg` is on the PATH (without it they
   ship at full quality). UI textures and SFX are untouched. Cache: `.godot/web_demo_cache`.
   The desktop export is not affected.
+
+### The phone pack (`index-phone.pck`, preset "Web Demo Phone")
+
+The same game with feature tags `demo,web,phone`. The export plugin puts every mipmapped
+texture in at 256 px at most, as ETC2 (phone GPUs have ETC2; most have no S3TC, and a
+browser unpacks a format it lacks to plain RGBA, 4 to 8 times the memory). Set
+`ECHO_PHONE_TEX=s3tc` to build it with S3TC instead, for comparison. The page fetches
+`index-phone.pck` on a touch device and falls back to `index.pck` if it isn't there. The
+desktop pack and the wasm are shared, so the phone pack is an extra 36.6 MB on the host
+only; a phone downloads 36.6 MB instead of 56.3 MB.
+
+Measured with `tools/web/phone_check.mjs` (emulated iPhone 844x390 at 2x, touch-only heist,
+`ECHO_GPU=1`: Chrome on ANGLE / D3D11, GTX 1660 Ti), each cut on its own:
+
+| Pack | Download | Wasm heap (peak) | JS heap (peak) | Video memory (Godot) |
+|---|---|---|---|---|
+| Desktop pack (512 px, S3TC) | 56.3 MB | 239 MB | 151 MB | 215 MB (textures 123) |
+| Phone pack, 256 px, S3TC | 36.6 MB | 239 MB | 106 MB | 208 MB (textures 116) |
+| Phone pack, 256 px, ETC2 | 36.6 MB | 239 MB | 113 MB | 208 MB (textures 116) |
+
+This desktop browser has no ETC2 ("ETC2_RGB8 not supported by hardware, converting to
+RGBA8" in the log), so the ETC2 row is the unpacked case, the worst a phone without ETC2
+would see. Godot's texture figure didn't change. It wasn't measured on a real phone. Phones
+with WebGL 2 normally have ETC2 and no S3TC; the S3TC pack would be unpacked there instead. The JS heap drops because the page holds the pack in
+memory. The wasm heap starts at 32 MB (512 pages, fixed in the export template) and grows
+as the game loads. Lowering that start would need a custom template, and it wouldn't cut
+the peak. The 3D textures are now about 6 MB of the 116 MB of textures. The rest (render targets,
+UI textures, fonts) wasn't broken down.
 
 Try the demo gating on desktop without a web build: `godot --path . -- --demo --no-save`.
 

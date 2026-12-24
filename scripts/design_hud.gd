@@ -218,6 +218,10 @@ func _draw_tips() -> void:
 	var font := Gfx.font()
 	var y := 152.0     # (under the top bar and the objective plate)
 	var maxw := minf(680.0, size.x - 240.0)
+	var cx := size.x * 0.5
+	if Ui.compact:      # a phone: narrower, three lines, under the crew vote, clear of the corner buttons
+		maxw = clampf(size.x - 560.0, 240.0, 420.0)
+		y = 196.0
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]
@@ -226,13 +230,17 @@ func _draw_tips() -> void:
 		var two := one > maxw            # a long tip wraps onto a second line (never clipped)
 		var ew := Ui.eyebrow_w(ln[0])
 		var h := 58.0 if two else 38.0
-		var r2 := Rect2(size.x * 0.5 - (tw + ew + 50.0) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0, h)
+		var nl := 2
+		if Ui.compact and two:
+			nl = clampi(ceili(one / maxw * 1.1), 2, 3)
+			h = 38.0 + 20.0 * (nl - 1)
+		var r2 := Rect2(cx - (tw + ew + 50.0) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0, h)
 		Ui.rrect(_tip_layer, r2, Color(Ui.INK_1, 0.9 * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
 		var tag := Rect2(r2.position + Vector2(8, 8), Vector2(ew + 16.0, 22.0))
 		Ui.rrect(_tip_layer, tag, Color(Ui.ACCENT if ln[0] == "TIP" else Gfx.GHOST_TINT, 0.95 * a), 11.0)
 		Ui.eyebrow(_tip_layer, tag.position + Vector2(8, 15.5), ln[0], Color(Ui.ACCENT_INK, a))
 		_tip_layer.draw_multiline_string(font, Vector2(tag.end.x + 12.0, r2.position.y + 24.5), txt, HORIZONTAL_ALIGNMENT_LEFT,
-			tw + 2.0, 15, 2, Color(1, 1, 1, 0.96 * a))
+			tw + 2.0, 15, nl, Color(1, 1, 1, 0.96 * a))
 		y += h + 8.0
 
 

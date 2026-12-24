@@ -21,13 +21,27 @@ var _sig := ""
 var _ctx_at := 0.0
 var _use_hot := false           # something to use right here: the Use button glows
 
+# ---- Edit layout (Settings > Touch): drag to move, pinch or the slider to resize
+var editing := false
+var edit_saved := false         # the last edit ended with Done
+var _edit_lay := {}             # id -> {"c": centre, "r0": radius at size 1, "k": its own size}
+var _edit_sel := "p1_use"
+var _edit_done: Callable
+var _edit_from := {}            # the dragged button's place when the finger came down (to go back to)
+var _edit_drag := {}            # finger -> {"id", "off"} | {"pinch"} | {"slider"}
+var _pinch0 := 0.0
+var _pinch_k0 := 1.0
+var _edit_hits: Array = []      # [Rect2, "reset" | "cancel" | "done" | "slider"]
+
 
 func _ready() -> void:
 	set_process_input(true)
 
 
 func _s() -> float:
-	return GameSettings.inst().get_f("touch_size") / 100.0 * 1.2
+	# a phone's compact canvas is about one UI px per CSS px: the buttons at their phone size
+	# (Use about 80 px across, the smallest about 40 px with 8 px of slack around each)
+	return GameSettings.inst().get_f("touch_size") / 100.0 * (0.8 if Ui.compact else 1.2)
 
 
 func _W() -> float:
@@ -59,58 +73,85 @@ func _chip() -> String:
 		return "Back"
 	if game.state == game.State.PLAYING:
 		return ""         # (the heist's own Menu button)
-	if game.state == game.State.TITLE:
-		return ""
+	if game.state == game.State.TITLE or (Ui.compact and game.state == game.State.BRIEFING):
+		return ""         # (the title is a menu; a phone's briefing has its own Menu button)
 	return "Menu"
 
 
-## [id, centre, radius, label] for every button on screen now.
+## The layout settings (TouchLayout.opts_from) and the safe-area insets.
+func _opts() -> Dictionary:
+	return TouchLayout.opts_from(GameSettings.inst())
+
+
+func _sr() -> Rect2:
+	return TouchLayout.safe_rect(Vector2(_W(), _H()), Touch.insets())
+
+
+## [id, centre, radius, label] for every button on screen now (TouchLayout plans where).
 func _buttons() -> Array:
 	var W := _W()
 	var H := _H()
-	var s := _s()
+	var o := _opts()
+	var sr := _sr()
 	var out: Array = []
 	if not _play_mode():
 		var chip := _chip()
 		if chip != "":
-			# bottom-left corner: clear of every screen's title and cards
-			out.append(["esc", Vector2(40 * s, H - 26 * s), 22.0 * s, chip])
+			# bottom-left corner: clear of every screen's title and cards (48 px to tap)
+			var cr := maxf(22.0 * _s(), 24.0) if Ui.compact else 22.0 * _s()
+			out.append(["esc", Vector2(sr.position.x + 16.0 + cr, sr.end.y - 6.0 - cr), cr, chip])
 		return out
+	var lay := TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), _shown_ids())
 	if game.lockpick != null:
-		out.append(["esc", Vector2(W - 70 * s, 48 * s), 32.0 * s, "Give up"])
+		var e: Dictionary = TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), ["esc"])["esc"]
+		out.append(["esc", e["c"], maxf(e["r"], 30.0), "Give up"])
 		return out
 	if game.keypad_open:
 		return out        # (the keypad's own keys, CLR and ESC included)
-	# right thumb: Use biggest and lowest, the rest in an arc above it (clear of the HUD's
-	# "crew decides" pill in the corner); the right edge: Done, Tablet, Menu
-	out.append(["p1_use", Vector2(W - 118 * s, H - 152 * s), 50.0 * s, "USE"])
-	out.append(["p1_throw", Vector2(W - 238 * s, H - 98 * s), 34.0 * s, "THROW"])
-	out.append(["p1_sprint", Vector2(W - 248 * s, H - 208 * s), 34.0 * s, "RUN"])
-	out.append(["p1_ping", Vector2(W - 124 * s, H - 280 * s), 32.0 * s, "PING"])
-	out.append(["p1_emote", Vector2(W - 222 * s, H - 316 * s), 28.0 * s, "EMOTE"])
-	out.append(["p1_done", Vector2(W - 44 * s, H - 236 * s), 28.0 * s, "DONE"])
-	out.append(["p1_tablet", Vector2(W - 44 * s, H - 322 * s), 28.0 * s, "TABLET"])
-	out.append(["p1_camera", Vector2(W - 128 * s, H - 376 * s), 24.0 * s, "VIEW"])
-	out.append(["esc", Vector2(W - 44 * s, H - 404 * s), 24.0 * s, "MENU"])
+	for id in lay:
+		var b: Dictionary = lay[id]
+		out.append([id, b["c"], b["r"], b["label"]])
 	var gear = game.level.gear
 	var me = game.local_view().actor
+	if Ui.compact and game.prog != null:
+		# a phone: the HUD's own kit tiles (top left: icon, charges) are the kit buttons
+		var tr: Dictionary = game.prog.gear_hud.tile_rects
+		for k in tr:
+			var rr: Rect2 = tr[k]
+			out.append(["p1_gadget%d" % (k + 1), rr.get_center(), maxf(rr.size.x, rr.size.y) / 2.0, "", true])
+		gear = null
 	if gear != null and me != null:
 		var seat := Gear.seat_of(me.player)
 		var owned: Array = []
 		for k in Gear.SLOTS:
 			if gear.slot_id(seat, k) != "":
 				owned.append(k)
-		for n in owned.size():      # kit slots in a row left of Throw, slot 1 leftmost
+		var s := _s()
+		for n in owned.size():      # kit slots in a row along the top left
 			var k: int = owned[n]
-			out.append(["p1_gadget%d" % (k + 1), Vector2(W - 336 * s - (owned.size() - 1 - n) * 66 * s, H - 70 * s), 26.0 * s, "KIT %d" % (k + 1)])
+			out.append(["p1_gadget%d" % (k + 1), Vector2(sr.position.x + 40 * s + n * 66 * s, sr.position.y + 100 * s), 26.0 * s, "KIT %d" % (k + 1)])
 	return out
 
 
+## The buttons a heist shows now: Throw only while you carry something.
+func _shown_ids() -> Array:
+	var ids: Array = TouchLayout.BUTTONS.keys()
+	var v = game.local_view() if game != null else null
+	var carrying: bool = v != null and v.actor != null and v.actor.held != null
+	if not carrying and not editing:
+		ids.erase("p1_throw")
+	return ids
+
+
 func _hit(p: Vector2) -> Array:
+	var best: Array = []
+	var bd := INF
 	for b in _buttons():
-		if p.distance_to(b[1]) <= b[2] + 10.0 * _s():     # a little slack around each button
-			return b
-	return []
+		var d := p.distance_to(b[1]) - float(b[2])
+		if d <= TouchLayout.GAP / 2.0 and d < bd:     # a little slack around each button (half the gap)
+			best = b
+			bd = d
+	return best
 
 
 func _local(p: Vector2) -> Vector2:
@@ -121,6 +162,12 @@ func _local(p: Vector2) -> Vector2:
 
 func _input(event: InputEvent) -> void:
 	if not Touch.on or game == null:
+		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		Touch.note(event)       # (handled here, a finger never reaches the Settings node: note it first,
+								# else the key a button sends would count as a keyboard)
+	if editing:
+		_edit_input(event)
 		return
 	var play := _play_mode()
 	# the mouse events a browser makes from a touch: in a heist the fingers are handled here
@@ -155,10 +202,8 @@ func _down(i: int, p: Vector2, play: bool) -> void:
 		var k: int = game.hud.keypad_key_at(p) if game.hud.has_method("keypad_key_at") else -1
 		if k > 0:
 			_key(k)
-	elif p.x < _W() * LEFT_ZONE:
-		var s := _s()
-		var c := Vector2(clampf(p.x, 90 * s, _W() * LEFT_ZONE), clampf(p.y, 90 * s, _H() - 80 * s))
-		_fingers[i] = {"kind": "stick", "c": c, "p": p}
+	elif _stick_start(p) != Vector2.INF:
+		_fingers[i] = {"kind": "stick", "c": _stick_start(p), "p": p}
 		_stick(i)
 	else:
 		_fingers[i] = {"kind": "look", "c": p, "p": p}
@@ -200,9 +245,27 @@ func _up(i: int, _p: Vector2) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## Where a thumb at p starts the stick (INF: not a stick touch). Floating: anywhere in the
+## stick's 40% of the screen, the ring kept on screen; fixed: on or near the ring.
+func _stick_start(p: Vector2) -> Vector2:
+	var o := _opts()
+	var st: Array = TouchLayout.stick(Vector2(_W(), _H()), o, Touch.insets())
+	var R: float = st[1]
+	if int(o.get("stick", 0)) == 1:
+		return st[0] if p.distance_to(st[0]) <= R * 1.5 else Vector2.INF
+	if not TouchLayout.stick_zone(Vector2(_W(), _H()), o).has_point(p):
+		return Vector2.INF
+	var sr := _sr()
+	return Vector2(clampf(p.x, sr.position.x + R + 8.0, sr.end.x - R - 8.0), clampf(p.y, sr.position.y + R + 8.0, sr.end.y - R - 8.0))
+
+
+func _stick_r() -> float:
+	return TouchLayout.stick(Vector2(_W(), _H()), _opts(), Touch.insets())[1]
+
+
 func _stick(i: int) -> void:
 	var f: Dictionary = _fingers[i]
-	var d: Vector2 = (f["p"] - f["c"]) / (STICK_R * _s())
+	var d: Vector2 = (f["p"] - f["c"]) / _stick_r()
 	game.touch_move = d.limit_length(1.0) if d.length() > 0.18 else Vector2.ZERO
 
 
@@ -269,7 +332,10 @@ func _process(_delta: float) -> void:
 		game._pending_bits & Actor.END, _use_hot, gs.held_state("p1_sprint") if gs.has_method("held_state") else false]
 	for f in _fingers.values():
 		sig += "|%s%d,%d" % [f.get("id", f["kind"]), roundi(f["p"].x / 3.0), roundi(f["p"].y / 3.0)]
-	sig += "|%d|%d|%s" % [roundi(_W()), roundi(_H()), gs.get_f("touch_size")]
+	sig += "|%d|%d|%s|%s|%s|%s|%s|%s" % [roundi(_W()), roundi(_H()), gs.get_f("touch_size"), gs.get_f("touch_opacity"),
+		gs.get_i("touch_preset"), gs.get_i("touch_stick"), gs.get_f("touch_stick_size"), _shown_ids().size()]
+	if editing:
+		sig += "|edit%d%s%s" % [Time.get_ticks_msec() / 100, _edit_sel, str(_edit_lay.get(_edit_sel, {}))]
 	if sig != _sig:
 		_sig = sig
 		queue_redraw()
@@ -277,6 +343,9 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	if game == null or not Touch.on:
+		return
+	if editing:
+		_draw_edit()
 		return
 	var s := _s()
 	var held := {}
@@ -295,6 +364,10 @@ func _draw() -> void:
 		if id == "p1_done":
 			lit = lit or (game._pending_bits & Actor.END) != 0
 		var hot: bool = id == "p1_use" and _use_hot
+		if b.size() > 4:
+			if on:      # (a kit tile: the HUD draws it; a pressed ring only)
+				draw_arc(c, r + 3.0, 0, TAU, 32, Color(Ui.ACCENT, 0.9), 3.0, true)
+			continue
 		_button(c, r, String(b[3]), on, lit, hot, s)
 	if not _play_mode() or game.lockpick != null or game.keypad_open:
 		return
@@ -303,12 +376,14 @@ func _draw() -> void:
 	for f in _fingers.values():
 		if f["kind"] == "stick":
 			stick = f
-	var R := STICK_R * s
+	var st: Array = TouchLayout.stick(Vector2(_W(), _H()), _opts(), Touch.insets())
+	var R: float = st[1]
+	var op := _op()
 	if stick == null:
-		var home := Vector2(275 * s, _H() - 150 * s)     # (clear of the kit tiles and the carried-item card)
-		draw_arc(home, R, 0, TAU, 40, Color(1, 1, 1, 0.16), 2.0, true)
-		draw_circle(home, R * 0.42, Color(1, 1, 1, 0.08))
-		Gfx.text_c(self, Gfx.caps(), home + Vector2(0, R + 18 * s), "MOVE", int(12 * s), Color(1, 1, 1, 0.38))
+		var home: Vector2 = st[0]     # (clear of the kit tiles and the carried-item card)
+		draw_arc(home, R, 0, TAU, 40, Color(1, 1, 1, 0.16 * op), 2.0, true)
+		draw_circle(home, R * 0.42, Color(1, 1, 1, 0.08 * op))
+		Gfx.text_c(self, Gfx.caps(), home + Vector2(0, 5), "MOVE", maxi(int(12 * s), Ui.tmin()), Color(1, 1, 1, 0.38 * op))
 	else:
 		var c: Vector2 = stick["c"]
 		var k: Vector2 = c + (stick["p"] - c).limit_length(R)
@@ -318,13 +393,286 @@ func _draw() -> void:
 		draw_arc(k, R * 0.44, 0, TAU, 28, Color(1, 1, 1, 0.5), 1.5, true)
 
 
+## The buttons' opacity (Settings > Touch), 0.3..1.
+func _op() -> float:
+	return clampf(GameSettings.inst().get_f("touch_opacity") / 100.0, 0.3, 1.0)
+
+
 func _button(c: Vector2, r: float, label: String, pressed: bool, lit: bool, hot: bool, s: float) -> void:
-	var fill := Color(Ui.ACCENT, 0.92) if pressed else (Color(Ui.ACCENT, 0.42) if lit else Color(Ui.INK_2, 0.62))
+	var op := 1.0 if pressed else _op()
+	var fill := Color(Ui.ACCENT, 0.92) if pressed else (Color(Ui.ACCENT, 0.42 * op) if lit else Color(Ui.INK_2, 0.62 * op))
 	draw_circle(c, r * (0.94 if pressed else 1.0), fill)
-	var rim := Color(Ui.ACCENT_HI, 0.95) if hot or lit else Color(1, 1, 1, 0.2)
+	var rim := Color(Ui.ACCENT_HI, 0.95) if hot or lit else Color(1, 1, 1, 0.2 * op)
 	draw_arc(c, r * (0.94 if pressed else 1.0), 0, TAU, 36, rim, 2.5 if hot else 1.5, true)
 	var size := int(clampf(r * 0.36, 11.0 * s, 16.0 * s))
 	if label.length() > 5:
 		size = int(size * 0.85)
-	var col := Ui.ACCENT_INK if pressed else (Ui.ACCENT_HI if hot else Gfx.TEXT)
+	size = maxi(size, Ui.tmin())      # (a phone: never under 12 CSS px)
+	var col := Ui.ACCENT_INK if pressed else (Ui.ACCENT_HI if hot else Color(Gfx.TEXT, maxf(op, 0.6)))
 	Gfx.text_c(self, Gfx.caps(), c, label.to_upper(), size, col)
+
+
+# ---------------------------------------------------------------- Edit layout
+
+## Opens the layout editor over the screen (Settings > Touch > Edit layout). `done` runs when
+## it closes (Done or Cancel). Every button shows, Throw included.
+func begin_edit(done := Callable()) -> void:
+	editing = true
+	edit_saved = false
+	_edit_done = done
+	_edit_drag.clear()
+	_release_all()
+	_edit_load(_opts())
+	queue_redraw()
+
+
+func _edit_load(o: Dictionary) -> void:
+	_edit_lay.clear()
+	var lay := TouchLayout.resolve(Vector2(_W(), _H()), o, Touch.insets(), TouchLayout.BUTTONS.keys())
+	var custom: Dictionary = o.get("custom", {}).get(str(int(o.get("preset", 0))), {})
+	for id in lay:
+		var k := 1.0
+		if custom.has(id) and (custom[id] as Array).size() == 5:
+			k = clampf(float(custom[id][4]), 0.7, 1.4)
+		_edit_lay[id] = {"c": lay[id]["c"], "r0": float(lay[id]["r"]) / k, "k": k}
+
+
+func _edit_layout() -> Dictionary:
+	var out := {}
+	for id in _edit_lay:
+		var e: Dictionary = _edit_lay[id]
+		out[id] = {"c": e["c"], "r": float(e["r0"]) * float(e["k"]), "label": String(TouchLayout.BUTTONS[id][0])}
+	return out
+
+
+## The editor's panel: in the middle of the stick's side, where no button goes.
+func _edit_panel() -> Rect2:
+	var sr := _sr()
+	var w := minf(340.0, sr.size.x * 0.46)
+	var r := Rect2(sr.position.x + 16.0, sr.get_center().y - 70.0, w, 140.0)
+	if TouchLayout.left_handed(_opts()):
+		r.position.x = sr.end.x - 16.0 - w
+	return r
+
+
+## Can button `id` sit at centre c with radius r? (on screen, GAP from the others, off the
+## HUD's text and the editor's panel)
+func edit_fits(id: String, c: Vector2, r: float) -> bool:
+	var size := Vector2(_W(), _H())
+	var sr := _sr()
+	if not sr.grow(-4.0).encloses(Rect2(c - Vector2.ONE * r, Vector2.ONE * r * 2.0)):
+		return false
+	for other in _edit_lay:
+		if other == id:
+			continue
+		var e: Dictionary = _edit_lay[other]
+		if c.distance_to(e["c"]) < r + float(e["r0"]) * float(e["k"]) + TouchLayout.GAP - 0.01:
+			return false
+	var zones := TouchLayout.hud_zones(size, _opts(), Touch.insets())
+	zones["edit"] = _edit_panel()
+	for zn in zones:
+		if TouchLayout._circle_hits(c, r, zones[zn]):
+			return false
+	return true
+
+
+## A button dropped at c: snapped to the grid and kept on screen; if it lands on something,
+## the nearest free grid spot (within about 160 px), else back where it was.
+func edit_drop(id: String, c: Vector2) -> Vector2:
+	var e: Dictionary = _edit_lay[id]
+	var r := float(e["r0"]) * float(e["k"])
+	var p := TouchLayout.snap(TouchLayout.clamp_in(c, r, _sr()))
+	p = TouchLayout.clamp_in(p, r, _sr())
+	if edit_fits(id, p, r):
+		e["c"] = p
+		return p
+	for ring in range(1, 21):
+		var best := Vector2.INF
+		for dx in range(-ring, ring + 1):
+			for dy in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var q := p + Vector2(dx, dy) * TouchLayout.GRID
+				if edit_fits(id, q, r) and (best == Vector2.INF or q.distance_to(c) < best.distance_to(c)):
+					best = q
+		if best != Vector2.INF:
+			e["c"] = best
+			return best
+	e["c"] = _edit_from.get(id, e["c"])
+	return e["c"]
+
+
+## A new size for the selected button (0.7..1.4 of the preset's): smaller steps back until it fits.
+func edit_resize(id: String, k: float) -> void:
+	var e: Dictionary = _edit_lay[id]
+	k = snappedf(clampf(k, 0.7, 1.4), 0.05)
+	while k > 0.7 and not edit_fits(id, e["c"], float(e["r0"]) * k):
+		k -= 0.05
+	if edit_fits(id, e["c"], float(e["r0"]) * k):
+		e["k"] = k
+
+
+func edit_reset() -> void:
+	var o := _opts()
+	o["custom"] = {}
+	_edit_load(o)
+
+
+## Done: the edited buttons go into the settings file (this preset's entry), as offsets from
+## the nearest corner.
+func edit_commit() -> void:
+	var gs := GameSettings.inst()
+	var o := _opts()
+	var all: Dictionary = o.get("custom", {}).duplicate(true)
+	var mine := {}
+	var base := TouchLayout.resolve(Vector2(_W(), _H()), {"preset": o["preset"], "size": o["size"], "custom": {}},
+		Touch.insets(), TouchLayout.BUTTONS.keys())
+	for id in _edit_lay:
+		var e: Dictionary = _edit_lay[id]
+		if (e["c"] as Vector2).distance_to(base[id]["c"]) < 0.5 and absf(float(e["k"]) - 1.0) < 0.01:
+			continue      # (untouched: it follows the preset)
+		mine[id] = TouchLayout.to_entry(e["c"], e["k"], _sr())
+	if mine.is_empty():
+		all.erase(str(int(o["preset"])))
+	else:
+		all[str(int(o["preset"]))] = mine
+	gs.set_value("touch_layout", JSON.stringify(all) if not all.is_empty() else "")
+	end_edit(true)
+
+
+func end_edit(saved := false) -> void:
+	editing = false
+	edit_saved = saved
+	_edit_drag.clear()
+	queue_redraw()
+	var cb := _edit_done
+	_edit_done = Callable()
+	if cb.is_valid():
+		cb.call()
+
+
+func _edit_input(event: InputEvent) -> void:
+	get_viewport().set_input_as_handled()
+	if event is InputEventScreenTouch:
+		var p := _local(event.position)
+		if event.pressed:
+			for h in _edit_hits:
+				if (h[0] as Rect2).has_point(p):
+					match String(h[1]):
+						"reset": edit_reset()
+						"cancel": end_edit()
+						"done": edit_commit()
+						"slider":
+							_edit_drag[event.index] = {"slider": true}
+							_edit_slide(p)
+					queue_redraw()
+					return
+			# a second finger while one holds a button: pinch to resize it
+			for f in _edit_drag.values():
+				if f.has("id"):
+					_edit_drag[event.index] = {"pinch": true, "p": p}
+					_pinch0 = maxf(p.distance_to(_edit_lay[f["id"]]["c"]), 1.0)
+					_pinch_k0 = float(_edit_lay[f["id"]]["k"])
+					return
+			var best := ""
+			var bd := INF
+			for id in _edit_lay:
+				var e: Dictionary = _edit_lay[id]
+				var d := p.distance_to(e["c"]) - float(e["r0"]) * float(e["k"])
+				if d < 10.0 and d < bd:
+					best = id
+					bd = d
+			if best != "":
+				_edit_sel = best
+				_edit_from[best] = _edit_lay[best]["c"]
+				_edit_drag[event.index] = {"id": best, "off": _edit_lay[best]["c"] - p}
+		else:
+			var f: Dictionary = _edit_drag.get(event.index, {})
+			_edit_drag.erase(event.index)
+			if f.has("id"):
+				edit_drop(f["id"], _edit_lay[f["id"]]["c"])
+			elif f.has("pinch"):
+				edit_resize(_edit_sel, float(_edit_lay[_edit_sel]["k"]))
+		queue_redraw()
+	elif event is InputEventScreenDrag and _edit_drag.has(event.index):
+		var p := _local(event.position)
+		var f: Dictionary = _edit_drag[event.index]
+		if f.has("id"):
+			var e: Dictionary = _edit_lay[f["id"]]
+			e["c"] = TouchLayout.clamp_in(p + f["off"], float(e["r0"]) * float(e["k"]), _sr())
+		elif f.has("pinch"):
+			var e: Dictionary = _edit_lay[_edit_sel]
+			e["k"] = clampf(_pinch_k0 * p.distance_to(e["c"]) / _pinch0, 0.7, 1.4)
+		elif f.has("slider"):
+			_edit_slide(p)
+		queue_redraw()
+
+
+func _edit_slide(p: Vector2) -> void:
+	for h in _edit_hits:
+		if h[1] == "slider":
+			var r: Rect2 = h[0]
+			edit_resize(_edit_sel, lerpf(0.7, 1.4, clampf((p.x - r.position.x) / r.size.x, 0.0, 1.0)))
+
+
+func _draw_edit() -> void:
+	var W := _W()
+	var H := _H()
+	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.45))
+	# the grid it snaps to, faint
+	var g := TouchLayout.GRID * 4.0
+	var x := 0.0
+	while x < W:
+		draw_line(Vector2(x, 0), Vector2(x, H), Color(1, 1, 1, 0.04), 1.0)
+		x += g
+	var y := 0.0
+	while y < H:
+		draw_line(Vector2(0, y), Vector2(W, y), Color(1, 1, 1, 0.04), 1.0)
+		y += g
+	# the HUD's text keeps these: buttons can't go there
+	for z in TouchLayout.hud_zones(Vector2(W, H), _opts(), Touch.insets()).values():
+		Ui.rrect(self, z, Color(1, 1, 1, 0.04), 6.0, Color(1, 1, 1, 0.12), 1.0)
+	var st: Array = TouchLayout.stick(Vector2(W, H), _opts(), Touch.insets())
+	draw_arc(st[0], st[1], 0, TAU, 40, Color(1, 1, 1, 0.3), 2.0, true)
+	Gfx.text_c(self, Gfx.caps(), st[0], "MOVE", Ui.tmin(), Color(1, 1, 1, 0.5))
+	for id in _edit_lay:
+		var e: Dictionary = _edit_lay[id]
+		var r := float(e["r0"]) * float(e["k"])
+		var sel: bool = id == _edit_sel
+		_button(e["c"], r, String(TouchLayout.BUTTONS[id][0]), false, sel, sel, _s())
+		if sel:
+			draw_arc(e["c"], r + 5.0, 0, TAU, 40, Color(Ui.ACCENT_HI, 0.9), 2.0, true)
+	# the panel: what to do, the selected button's size, Reset / Cancel / Done
+	var pr := _edit_panel()
+	_edit_hits.clear()
+	Ui.rrect(self, pr, Color(Ui.INK_1, 0.94), 14.0, Color(Ui.ACCENT, 0.5), 1.0)
+	var px := pr.position.x + 14.0
+	draw_string(Gfx.heading(), Vector2(px, pr.position.y + 24), "Edit layout", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
+	draw_string(Gfx.font(), Vector2(px, pr.position.y + 42), "Drag a button to move it. Pinch or slide to resize.",
+		HORIZONTAL_ALIGNMENT_LEFT, pr.size.x - 28.0, 12, Gfx.TEXT_DIM)
+	var lab := "%s size" % String(TouchLayout.BUTTONS[_edit_sel][0]).capitalize()
+	draw_string(Gfx.font(), Vector2(px, pr.position.y + 66), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
+	var k := float(_edit_lay[_edit_sel]["k"])
+	var tr := Rect2(px + 96.0, pr.position.y + 50, pr.size.x - 28.0 - 96.0 - 44.0, 24)
+	_edit_hits.append([tr.grow_individual(8, 10, 8, 10), "slider"])
+	Ui.rrect(self, Rect2(tr.position.x, tr.get_center().y - 2, tr.size.x, 4), Color(1, 1, 1, 0.12), 2.0)
+	var kx := tr.position.x + tr.size.x * (k - 0.7) / 0.7
+	Ui.rrect(self, Rect2(tr.position.x, tr.get_center().y - 2, kx - tr.position.x, 4), Ui.ACCENT, 2.0)
+	draw_circle(Vector2(kx, tr.get_center().y), 9.0, Ui.ACCENT_HI)
+	draw_string(Gfx.font(), Vector2(tr.end.x + 8.0, pr.position.y + 66), "%d%%" % roundi(k * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
+	var inner := pr.size.x - 28.0 - 16.0
+	var widths := [inner * 0.44, inner * 0.28, inner * 0.28]
+	var by := pr.end.y - 54.0
+	var items := [["Reset to default", "reset"], ["Cancel", "cancel"], ["Done", "done"]]
+	var bx := px
+	for i in 3:
+		var bw: float = widths[i]
+		var br := Rect2(bx, by, bw, 44)
+		bx += bw + 8.0
+		_edit_hits.append([br, items[i][1]])
+		var primary: bool = items[i][1] == "done"
+		Ui.rrect(self, br, Color(Ui.ACCENT, 0.9) if primary else Color(1, 1, 1, 0.06), 10.0, Color(1, 1, 1, 0.16), 1.0)
+		var fs := 13
+		while fs > 12 and Gfx.text_w(Gfx.bold(), items[i][0], fs) > bw - 10.0:
+			fs -= 1
+		Gfx.text_c(self, Gfx.bold(), br.get_center(), Ui.fit(Gfx.bold(), items[i][0], fs, bw - 8.0), fs, Ui.ACCENT_INK if primary else Gfx.TEXT)

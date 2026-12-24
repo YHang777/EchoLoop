@@ -18,12 +18,13 @@ extends Control
 
 enum Page { MENU, HOST, JOIN, DIRECT, BROWSER }
 
-const W := 1152.0
-const H := 648.0
+# (vars: a phone's compact canvas lays the page out to its own size, _fit_phone)
+var W := 1152.0
+var H := 648.0
 const PANEL_W := 520.0
 const PANEL_H := 476.0           # menu / host / direct: room for 3 cards and a PAD under the last
 const PANEL_H_JOIN := 352.0
-const PAD := 40.0
+var PAD := 40.0
 const CARD_H := 76.0
 const CARD_GAP := 16.0
 const CARD_H_SM := 66.0          # the desktop menu's 4 cards
@@ -468,7 +469,16 @@ func _local(p: Vector2) -> Vector2:
 
 # ---------------------------------------------------------------- drawing
 
+## A phone (Ui.compact): the page fills the small screen, the cards in two columns.
+func _fit_phone() -> void:
+	if Ui.compact:
+		W = size.x
+		H = size.y
+		PAD = 24.0
+
+
 func _draw() -> void:
+	_fit_phone()
 	_hits.clear()
 	var a := Ui.ease_out((Gfx.now() - _t0) / Ui.MED)
 	Ui.backdrop(self, Gfx.bleed(self, Rect2(0, 0, W, H)))
@@ -481,8 +491,8 @@ func _draw() -> void:
 		eyebrow = "Online"
 	elif page == Page.DIRECT:
 		eyebrow = "Play online"
-	Ui.header(self, r.position + Vector2(PAD, 44), eyebrow.to_upper(), title, a)
-	var y := r.position.y + 112.0
+	Ui.header(self, r.position + Vector2(PAD, 40 if Ui.compact else 44), eyebrow.to_upper(), title, a)
+	var y := r.position.y + (84.0 if Ui.compact else 112.0)
 	match page:
 		Page.MENU:
 			y = _draw_note(r, y, a)
@@ -499,11 +509,13 @@ func _draw() -> void:
 			_draw_items(r, y + Ui.S4, a)
 	_draw_footer(a)
 	if _toast != "":
-		Ui.toast(self, Vector2(W / 2.0, panel_rect().end.y + 19 + Ui.S3), _toast, _toast_col, Gfx.now() - _toast_t, 2.4)
+		Ui.toast(self, Vector2(W / 2.0, H - 84.0 if Ui.compact else panel_rect().end.y + 19 + Ui.S3), _toast, _toast_col, Gfx.now() - _toast_t, 2.4)
 
 
 ## The page's panel, centred above the footer (the join page is shorter: no empty half).
 func panel_rect() -> Rect2:
+	if Ui.compact:
+		return Rect2(12, 8, W - 24, H - 16 - 52)
 	var h := PANEL_H_JOIN if page == Page.JOIN or (page == Page.HOST and room == "") else PANEL_H
 	if _compact():
 		h += 4 * (CARD_H_SM + CARD_GAP_SM) - CARD_GAP_SM - (3 * (CARD_H + CARD_GAP) - CARD_GAP)
@@ -538,10 +550,16 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 	var items := _items()
 	var ch := CARD_H_SM if _compact() else CARD_H
 	var cg := CARD_GAP_SM if _compact() else CARD_GAP
+	if Ui.compact:
+		ch = 64.0
+		cg = 10.0
 	for i in items.size():
 		var it: Array = items[i]
 		var cr := Rect2(r.position.x + PAD, y + i * (ch + cg), r.size.x - PAD * 2.0, ch)
-		if it[1] == "":
+		if Ui.compact:      # a phone: two columns of cards
+			var cw := (r.size.x - PAD * 2.0 - cg) / 2.0
+			cr = Rect2(r.position.x + PAD + (i % 2) * (cw + cg), y + (i / 2) * (ch + cg), cw, ch)
+		if it[1] == "" and not Ui.compact:
 			cr.size.y = 52.0
 			cr.position.y = y + i * (52.0 + CARD_GAP)
 		var on: bool = i == sel and not busy
@@ -671,4 +689,4 @@ func _draw_footer(a: float) -> void:
 		keys = [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Back"]]
 		if page == Page.HOST and room != "":
 			keys.insert(2, ["CTRL+C", "Copy invite"])
-	Ui.footer(self, Rect2(0, minf(panel_rect().end.y + 36, 592), W, 52), keys, a)
+	Ui.footer(self, Rect2(0, H - 52 if Ui.compact else minf(panel_rect().end.y + 36, 592), W, 52), keys, a)

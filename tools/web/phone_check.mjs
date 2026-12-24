@@ -27,6 +27,12 @@ const tap = async (x, y, hold = 90) => { await touch('touchStart', [[x, y]]); aw
 // the game's UI space (1152 x 648, wider here) -> CSS px: the height fits 390 px
 const K = H / 648;
 const uiR = (x, y) => [W - x * K, y * K];        // from the right edge
+// the phone's compact canvas (scripts/touch.gd): one UI px per CSS px; the Default touch
+// layout (scripts/touch_layout.gd) at Button size 100 %: Use in the bottom-right corner, the arc
+// around it, the rare buttons in the top-right corner
+const USE = [W - 100, H - 100];
+const arc = (deg) => [USE[0] + Math.cos(deg * Math.PI / 180) * 112, USE[1] + Math.sin(deg * Math.PI / 180) * 112];
+const rare = (col, row) => [W - 36 - col * 70, 38 + row * 70];
 
 // the game's [stats] lines name its state ("[stats] TITLE fps 5 ..."): wait for one
 const lastState = () => { const l = b.logs.filter((x) => x.includes('[stats]') && x.includes(' fps ')).pop() || ''; return (l.match(/\[stats\] (\w+) fps/) || [])[1] || ''; };
@@ -37,7 +43,7 @@ async function waitState(st, ms) {
 	return false;
 }
 // the briefing's go: the card's "Start loop" button (bottom of the left card); tap until playing
-async function tapState(st, ms, x = 131, y = H - 65) {
+async function tapState(st, ms, x = 210, y = H - 83) {      // the briefing's Start button
 	const t0 = Date.now();
 	while (Date.now() - t0 < ms && lastState() !== st) { await tap(x, y); await sleep(4000); }
 	console.log('state:', lastState());
@@ -75,15 +81,19 @@ try {
 	console.log(`game up in ${((Date.now() - t0) / 1000).toFixed(1)} s`, await mem());
 	await sleep(8000);
 	await shot('01_intro');
-	await touch('touchStart', [[W / 2, H / 2]]);      // hold a finger: skip the intro
+	// hold a finger to skip the intro, where the title has nothing to tap (the browser's mouse
+	// events for the finger land on the title once it is up: over a card they would pick it)
+	await touch('touchStart', [[380, 20]]);
 	await sleep(4000);
 	await touch('touchEnd', []);
 	await sleep(6000);
 	await shot('02_title');
 	await mem();
-	// "Solo" (the title's first row: 50, 127 CSS px on an 844 x 390 screen) starts the selected
+	// "Solo" (the title's first row: 60, 100 CSS px on an 844 x 390 screen) starts the selected
 	// training heist; wait for the briefing rather than a fixed time
-	await tap(50, 127);
+	await tap(60, 100);
+	await sleep(1500);
+	await shot('02b_after_tap');
 	await waitState('BRIEFING', 90000);
 	await shot('03_briefing');
 	await mem();
@@ -93,18 +103,18 @@ try {
 	await sleep(3000);
 	await shot('05_heist');
 	// touch play: stick forward 4 s while dragging to look, then press Use
-	const sx = 275 * 1.2 * K, sy = H - 150 * 1.2 * K;
+	const sx = W * 0.3, sy = H * 0.6;
 	await touch('touchStart', [[sx, sy]]);
 	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40]]); await sleep(250); }
 	await touch('touchStart', [[sx + 4, sy - 40], [W * 0.7, H * 0.4]]);
 	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40], [W * 0.7 + i * 6, H * 0.4]]); await sleep(250); }
 	await shot('06_stick_and_look');
 	await touch('touchEnd', []);
-	await tap(...uiR(118 * 1.2, 648 - 152 * 1.2));     // Use
+	await tap(...USE);     // Use
 	await sleep(1500);
 	await shot('07_after_use');
 	// hold Ping and slide left: the wheel
-	const [px, py] = uiR(124 * 1.2, 648 - 280 * 1.2);
+	const [px, py] = arc(260);
 	await touch('touchStart', [[px, py]]);
 	await sleep(700);
 	await touch('touchMove', [[px - 40, py]]);
@@ -112,10 +122,10 @@ try {
 	await shot('08_ping_wheel');
 	await touch('touchEnd', []);
 	await sleep(1000);
-	const [ex, ey] = uiR(222 * 1.2, 648 - 316 * 1.2);
+	const [ex, ey] = rare(1, 1);
 	await touch('touchStart', [[ex, ey]]);
 	await sleep(300);
-	await touch('touchMove', [[ex, ey - 40]]);
+	await touch('touchMove', [[ex, ey + 40]]);
 	await sleep(500);
 	await shot('09_emote_wheel');
 	await touch('touchEnd', []);
@@ -124,21 +134,21 @@ try {
 	// steady play for the frame rate
 	await sleep(20000);
 	await mem();
-	await tap(...uiR(44 * 1.2, 648 - 404 * 1.2));      // Menu: the pause menu
+	await tap(...rare(0, 0));      // Menu: the pause menu
 	await sleep(1500);
 	await shot('11_pause');
 	await mem();
-	await tap(40 * 1.2 * K, H - 26 * 1.2 * K);        // the Back chip: closes the pause menu
+	await tap(40, H - 30);        // the Back chip: closes the pause menu
 	await sleep(1500);
 	await shot('12_resumed');
 	// hold Use for 1.5 s (a hold action: the ring fills when there is something to hold)
-	const [ux, uy] = uiR(118 * 1.2, 648 - 152 * 1.2);
+	const [ux, uy] = USE;
 	await touch('touchStart', [[ux, uy]]);
 	await sleep(1500);
 	await shot('13_use_held');
 	await touch('touchEnd', []);
 	// Done: this loop ends (solo: the rewind), the next loop starts with the echo
-	await tap(...uiR(44 * 1.2, 648 - 236 * 1.2));
+	await tap(...rare(0, 1));
 	await sleep(6000);
 	await shot('14_after_done');
 	console.log('state after Done:', lastState());

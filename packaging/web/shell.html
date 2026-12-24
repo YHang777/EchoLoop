@@ -233,6 +233,15 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		canvas.width = Math.max(1, Math.round(w * dpr));
 		canvas.height = Math.max(1, Math.round(h * dpr));
 	}
+	// the screen's safe area (notch, rounded corners) in CSS px, for the touch layout (scripts/touch.gd)
+	const safe = document.createElement('div');
+	safe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+		'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+	document.body.appendChild(safe);
+	window.echoSafe = () => {
+		const c = getComputedStyle(safe);
+		return [c.paddingLeft, c.paddingTop, c.paddingRight, c.paddingBottom].map((v) => parseFloat(v) || 0).join(',');
+	};
 	window.addEventListener('resize', fit);
 	document.addEventListener('fullscreenchange', fit);
 	fit();
@@ -280,7 +289,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			return;
 		}
 		const exe = GODOT_CONFIG['executable'];
-		const pack = GODOT_CONFIG['mainPack'] || (exe + '.pck');
+		let pack = GODOT_CONFIG['mainPack'] || (exe + '.pck');
 		engine = new Engine(Object.assign({}, GODOT_CONFIG, {
 			onProgress: function (current, total) {
 				if (current > 0 && total > 0) {
@@ -290,8 +299,16 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 				}
 			},
 		}));
+		// a phone: the lighter pack (textures at 256 px, docs/WEB_DEMO.md) when the build has one
+		const phonePack = touch ? fetch(exe + '-phone.pck', { method: 'HEAD' }).then((r) => {
+			if (r.ok) {
+				pack = exe + '-phone.pck';
+				const n = Number(r.headers.get('Content-Length') || 0);
+				if (n > 0 && GODOT_CONFIG['fileSizes']) GODOT_CONFIG['fileSizes'][pack] = n;
+			}
+		}, () => {}) : Promise.resolve();
 		// download while the player reads the splash; start (and the audio) on their click
-		Promise.all([engine.init(exe), engine.preloadFile(pack, pack)]).then(() => {
+		phonePack.then(() => Promise.all([engine.init(exe), engine.preloadFile(pack, pack)])).then(() => {
 			progress.style.display = 'none';
 			label.textContent = 'Sound on? The demo starts with music.';
 			startBtn.style.display = 'block';
@@ -325,7 +342,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			const extra = ['--'];
 			const gpu = window.echoGpu();
 			if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
-			if (touch) extra.push('--web-touch');     // on-screen controls + the phone graphics level (scripts/touch.gd)
+			if (touch) extra.push('--web-touch', '--web-dpr=' + (canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2));     // on-screen controls, the phone level and its compact UI (scripts/touch.gd)
 			const pace = window.echoPace(gpu.integrated);
 			if (pace) extra.push('--web-pace=' + pace);
 			if (q.has('demo_end')) extra.push('--demo-end-preview');
