@@ -28,7 +28,11 @@ Tests: `tests/levelgen_test.gd`, `tests/fuzz_collision.gd`, `tests/net_test.gd g
 
 The clocks are not guessed. The solver plays the job, and `LevelGen.tune()` sets the loop length
 to its escape time plus a pad, and the police timer to its alarm-to-exit time plus the tier's
-slack. Heat still applies on top of that (police 2 s sooner, faster cameras, one more patrol).
+slack. The loop that is played is that proven loop x `LevelGen.LOOP_SCALE` (1.4, rounded up to
+5 s), applied when the seed is decoded, so every PC and every saved seed agrees: room to explore
+and plan, while the proof stays the stricter clock (2026-12: loops felt too rushed; the police
+clock is not scaled). Heat still applies on top of that (police 2 s sooner, faster cameras, one
+more patrol).
 
 ## Who picks what
 

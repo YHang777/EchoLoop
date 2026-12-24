@@ -327,7 +327,10 @@ static func generate(t: int, seed: int, crew: int) -> Dictionary:
 		out = base.duplicate(true)
 		# a hand-made / buggy host seed can't decode to an impossible clock (tune() only makes
 		# loops of 40 s and more, and police clocks of 4 s and more)
-		out["loop_seconds"] = maxi((tn & 63) * 5, MIN_LOOP_S)
+		# LOOP_SCALE: the played loop is longer than the one the solver proved (room to explore
+		# and plan; the proof stays the stricter clock). Decoded here, so every seed (saved ones
+		# and the demo's too) gets it and every PC agrees.
+		out["loop_seconds"] = maxi(int(ceil((tn & 63) * 5 * LOOP_SCALE / 5.0)) * 5, MIN_LOOP_S)
 		out["police_seconds"] = maxf(float((tn >> 6) & 255) * 0.5, MIN_POLICE_S)
 		out["gen"]["timers"] = "tuned"
 		out["gen"]["seed"] = seed
@@ -437,6 +440,9 @@ static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mo
 
 ## Lowest decoded clocks of a tuned seed (see generate()).
 const MIN_LOOP_S := 20
+## Played loop = the solver-tuned loop x this, rounded up to 5 s (+40 %, 2026-12: loops felt
+## too rushed). The police clock is not scaled: the alarm keeps its bite.
+const LOOP_SCALE := 1.4
 const MIN_POLICE_S := 2.0
 static var _abort := false     # set when the game quits: running proofs give up at once
 

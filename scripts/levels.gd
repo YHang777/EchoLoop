@@ -74,7 +74,7 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "bank",
 			"signs": ["TELLERS: CLOSED", "VAULT HOURS: NEVER", "PLEASE WAIT HERE", "SMILE! :)", "NO LOITERING", "FREE PENS (NOT REALLY)"],
-			"loop_seconds": 46,
+			"loop_seconds": 65,     # (46 before the +40 % loop-time pass, 2026-12)
 			"police_seconds": 24,
 			"max_loops": 6,
 			"grace": 1,
@@ -131,7 +131,7 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "docks",
 			"signs": ["MIND THE GAP", "DO NOT THROW KEYS", "FRAGILE", "THIS SIDE UP", "CAUTION: VERY DEEP HOLE", "DOCK 7"],
-			"loop_seconds": 72,
+			"loop_seconds": 100,    # (72 before the +40 % pass)
 			"police_seconds": 32,
 			"max_loops": 6,
 			"grace": 1,
@@ -189,7 +189,7 @@ static func all() -> Array:
 			"goal": "Get the $ LOOT out through the green EXIT",
 			"theme": "museum",
 			"signs": ["PLEASE DO NOT TOUCH", "MODERN ART (?)", "GIFT SHOP ->", "NO FLASH PHOTOGRAPHY", "PRICELESS. PROBABLY.", "QUIET PLEASE"],
-			"loop_seconds": 56,
+			"loop_seconds": 80,     # (56 before the +40 % pass)
 			"police_seconds": 31,
 			"max_loops": 8,
 			"grace": 1,
@@ -249,7 +249,7 @@ static func all() -> Array:
 			"theme": "bank",
 			"signs": ["TWO-PERSON RULE", "HARBOUR EXCHANGE EST. 1891", "NO BOATS IN THE LOBBY", "LOADING BAY ->",
 				"WET FLOOR (ALWAYS)", "QUEUE HERE", "BACK IN 5 MIN", "ROPE IS NOT A TOY"],
-			"loop_seconds": 70,
+			"loop_seconds": 100,    # (70 before the +40 % pass)
 			"police_seconds": 12,
 			"max_loops": 6,
 			"grace": 1,
