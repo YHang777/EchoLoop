@@ -25,7 +25,7 @@ func _shots() -> void:
 	hw._me_key = ""
 	_at(Vector2(9.4, 8.6), 0.35, -0.2)
 	# two crewmates in menus sit on the sofa (HideoutWorld.SOFA_SEATS), one stands by them
-	game.net.seat_name = ["Ann", "Bo", "Cy", "Di"]
+	game.net.seat_name = ["Ace", "Bo", "Cy", "Di"]
 	for s in [1, 2, 3]:
 		var sp: Vector2 = HideoutWorld.IDLE_SPOTS[s - 1] if s < 3 else Vector2(3.9, 8.6)
 		hw.peers[s] = {"pos": sp, "yaw": 0.0, "fig": {}, "key": "", "in": s == 3, "target": sp, "tyaw": 0.0 if s < 3 else 2.6}

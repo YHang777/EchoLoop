@@ -214,7 +214,7 @@ func _direct() -> void:
 	game.net.is_host = true
 	game.net.active = true
 	game.net.seat_peer = [1, 2, 3, 0]
-	game.net.seat_name = ["Ann", "Bo", "Cyrus the Magnificent", ""]
+	game.net.seat_name = ["Ace", "Bo", "Cyrus the Magnificent", ""]
 	game.net.seat_ready = [true, true, false, false]
 	game.net.seat_ping = [0, 34, 181, 0]
 	if _want("l0_lobby_host"):

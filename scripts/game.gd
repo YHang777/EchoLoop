@@ -385,7 +385,7 @@ func play_intro(quit_after := false) -> void:
 
 
 ## Local testing: several copies on one PC.
-##   godot --path . -- host [--name Ann]          (opens the lobby at once)
+##   godot --path . -- host [--name Ace]          (opens the lobby at once)
 ##   godot --path . -- join 127.0.0.1 [--name Bo]  (connects at once)
 func _parse_net_args() -> void:
 	var args := OS.get_cmdline_user_args()

@@ -96,7 +96,7 @@ func _shots() -> void:
 		await _snap("%02d_station_%s" % [i, st["id"]], 25)
 		i += 1
 	# co-op: crewmates walking about (presentation state injected as the relay would)
-	game.net.seat_name = ["Ann", "Bo", "Cy", "Di"]
+	game.net.seat_name = ["Ace", "Bo", "Cy", "Di"]
 	hw.peers = {1: {"pos": Vector2(7.2, 6.4), "yaw": 0.4, "fig": {}, "key": "", "in": true, "target": Vector2(7.2, 6.4), "tyaw": 0.4}}
 	_at(Vector2(9.4, 8.6), 0.35, -0.2)
 	await _snap("22_coop_2crew", 40)

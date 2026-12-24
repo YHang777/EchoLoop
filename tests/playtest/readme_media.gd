@@ -27,7 +27,7 @@ const GALLERY := [
 	["lockpick_spotter", "res://shots/4b_lockpick_spotter.png", Rect2i(360, 140, 880, 495)],
 	["guard", "res://tests/playtest/shots/c_guard_head.png", Rect2i()],
 	["police_timer", "res://shots/5b_police_tp.png", Rect2i()],
-	["lobby_4p", "res://shots/1b_lobby_host.png", Rect2i(260, 160, 1080, 608)],
+	["lobby_4p", "res://shots/1b_lobby_host.png", Rect2i(170, 180, 870, 536)],    # (the lobby panel only: never the invite panel, which shows the PC's LAN address)
 ]
 
 

@@ -77,7 +77,7 @@ func _shots() -> void:
 	game.net.is_host = true
 	game.net.active = true
 	game.net.seat_peer = [1, 2, 0, 0]
-	game.net.seat_name = ["Ann", "Bo", "", ""]
+	game.net.seat_name = ["Ace", "Bo", "", ""]
 	game.net.seat_ready = [true, true, false, false]
 	game.lobby_mode = Modes.DAILY
 	await _m("07_lobby", 20)
