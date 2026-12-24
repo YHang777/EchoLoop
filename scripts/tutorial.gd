@@ -74,6 +74,7 @@ var _reached := {}              # step id -> true (once done, never asked again 
 var _asked_session := false
 var _ask_sel := 0               # 0 play, 1 skip
 var _ask_at := -10.0
+var _swallow_until := -10.0     # after a tap answers the question: its trailing mouse events stay here
 var _layer: CanvasLayer
 var _ui: Control
 var _pill := Rect2()
@@ -281,6 +282,10 @@ func open_ask() -> void:
 
 func _answer(play: bool) -> void:
 	asking = false
+	# the finger's own release, Godot's mouse copy of it and the browser's compatibility
+	# mouse events (sent after touchend) would land on the title row or job card under the
+	# button once the question is gone: Skip picked a locked card, and Solo then did nothing
+	_swallow_until = Gfx.now() + 0.6
 	game._play_ui("button", -9.0, 1.3 if play else 0.8)
 	if play:
 		start()
@@ -324,6 +329,10 @@ func _input(event: InputEvent) -> void:
 	if asking:
 		_ask_input(event)
 		vpt.set_input_as_handled()      # the question is modal
+		return
+	if Gfx.now() < _swallow_until and (event is InputEventMouse or (event is InputEventScreenTouch and not event.pressed)
+			or event is InputEventScreenDrag):
+		vpt.set_input_as_handled()
 		return
 	if not active or _modal():
 		return
