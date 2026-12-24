@@ -134,6 +134,8 @@ var ping_wheel := false        # local: Q held past PING_HOLD shows the ping whe
 var ping_aim := Vector2.ZERO   # where the mouse / right stick points on the wheel
 var variant_override := {}     # tests: force seeded layout variants (Level.forced_variants)
 var _ping_down := -1.0
+var emote_wheel := false       # local: T / D-pad left held shows the emote wheel (aimed with ping_aim)
+var _emote_pending := -1       # a released emote pick waiting for a frame with a free digit field
 const PING_HOLD := 0.22        # s: a tap pings "go here", a hold opens the wheel
 
 # visual timestamps
@@ -835,6 +837,8 @@ func _reset_ui() -> void:
 	tablet_up = false
 	ping_wheel = false
 	_ping_down = -1.0
+	emote_wheel = false
+	_emote_pending = -1
 	gadget_aim = {}
 	_pad_lost = false
 	typing_ip = false
@@ -1204,6 +1208,9 @@ func _local_frame() -> int:
 	_pending_bits = 0
 	if not _digit_queue.is_empty() and not (f & Actor.PING):   # a ping's kind uses the digit field
 		f = (f & ~Actor.DIGIT_MASK) | Actor.digit_bits(_digit_queue.pop_front())
+	elif _emote_pending >= 0 and not (f & (Actor.PING | Actor.DIGIT_MASK)) and not input_override.is_valid():
+		f |= Actor.emote_bits(_emote_pending)    # so does an emote's (it waits for a free tick)
+		_emote_pending = -1
 	return f
 
 
@@ -1232,11 +1239,13 @@ func _read_input(v: PlayerView) -> int:
 		tablet_up = false
 		_ping_down = -1.0
 		ping_wheel = false
+		emote_wheel = false
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # Esc menu up (online): stand still
 	tablet_up = GameSettings.inst().held("p1_tablet") and not keypad_open and lockpick == null
 	if lockpick != null or keypad_open:
 		_ping_down = -1.0
 		ping_wheel = false
+		emote_wheel = false
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # hands busy: stand still
 	var fwd := (int(Input.is_action_pressed("p1_up")) - int(Input.is_action_pressed("p1_down"))) * Actor.AXIS
 	var strafe := (int(Input.is_action_pressed("p1_right")) - int(Input.is_action_pressed("p1_left"))) * Actor.AXIS
@@ -1262,6 +1271,7 @@ func _read_input(v: PlayerView) -> int:
 	var pk := _ping_input()
 	if pk >= 0:
 		f |= Actor.ping_bits(pk)
+	_emote_input()
 	if Input.is_action_pressed("p1_use"):
 		f |= Actor.USE_HELD
 	if tablet_up:
@@ -1274,7 +1284,7 @@ func _read_input(v: PlayerView) -> int:
 ## Returns the kind to send this frame, or -1.
 func _ping_input() -> int:
 	var now := Gfx.now()
-	if Input.is_action_just_pressed("p1_ping"):
+	if Input.is_action_just_pressed("p1_ping") and not emote_wheel:
 		_ping_down = now
 		ping_aim = Vector2.ZERO
 	if _ping_down >= 0.0 and Input.is_action_pressed("p1_ping") and now - _ping_down > PING_HOLD:
@@ -1285,6 +1295,30 @@ func _ping_input() -> int:
 		ping_wheel = false
 		return k
 	return -1
+
+
+## Emote wheel: hold T / D-pad left, point with the mouse or right stick at one of eight
+## wedges (Cute.WHEEL, clockwise from the top), let go to play it; the centre cancels.
+## Render and sound only: the pick rides in the next input frame (Actor.emote_bits).
+func _emote_input() -> void:
+	if not InputMap.has_action("p1_emote"):
+		return
+	if Input.is_action_just_pressed("p1_emote") and not ping_wheel and _ping_down < 0.0:
+		emote_wheel = true
+		ping_aim = Vector2.ZERO
+	elif emote_wheel and not Input.is_action_pressed("p1_emote"):
+		var k := emote_choice()
+		emote_wheel = false
+		if k >= 0:
+			_emote_pending = k
+
+
+## The emote wheel's current pick: an index into Cute.WHEEL, or -1 (centre: cancel).
+func emote_choice() -> int:
+	if ping_aim.length() < 22.0:
+		return -1
+	var a := fposmod(rad_to_deg(ping_aim.angle()) + 90.0, 360.0)   # 0 = up, clockwise
+	return int(roundf(a / 45.0)) % Actor.EMOTE_KINDS
 
 
 ## The ping wheel's current pick: Actor.PING_* or -1 (centre: cancel).
@@ -1303,7 +1337,7 @@ func _turn_input(delta: float) -> void:
 		return
 	var v := local_view()
 	var look := _pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
-	if ping_wheel:
+	if ping_wheel or emote_wheel:
 		if look != Vector2.ZERO:
 			ping_aim = look * 80.0      # the right stick points at a wedge instead of looking
 		return
@@ -1555,11 +1589,29 @@ func _apply(a: Actor, f: int) -> void:
 		pings.append({"pos": a.position, "tag": a.tag, "until": tick + PING_TICKS, "color": a.color, "kind": pk,
 			"ghost": a.is_ghost})
 		did = ("ping: " + Actor.PING_NAMES[pk]) if did == "" else did
+	if f & Actor.EMOTE:
+		_on_emote(a, Actor.emote_of(f))           # render and sound only: nothing in the sim
 	if f & Gear.BITS:
 		did = prog.use_gadgets(self, a, f, did)   # progression hook: gadgets (gadgets.gd)
 	var i := lives.find(a)
 	if did != "" and i >= 0:
 		cur[i]["marks"].append({"tick": tick, "pos": a.position, "text": did})
+
+
+## An emote-wheel pick (live crew or an echo replaying one): the figure plays it, with a
+## little sound at its spot. Never touches sim state.
+const EMOTE_SFX := {"party": ["crew_yay", 0.0, 1.05], "twirl": ["swipe", -6.0, 1.25], "flex": ["crew_huff", -2.0, 0.9],
+	"slide": ["skates", -6.0, 1.15], "faint": ["crew_oops", -1.0, 0.85], "roll": ["land_soft", -3.0, 1.2],
+	"sideeye": ["crew_hmm", -2.0, 1.0], "bonk": ["clunk", -8.0, 1.6]}
+func _on_emote(a: Actor, k: int) -> void:
+	if k < 0 or k >= Cute.WHEEL.size():
+		return
+	var kind: String = Cute.WHEEL[k][0]
+	var s: Array = EMOTE_SFX[kind]
+	if sfx:
+		sfx.play_at(String(s[0]), a.position, float(s[1]) - (6.0 if a.is_ghost else 0.0), float(s[2]))
+	if heist:
+		heist.emote(a, kind)
 
 
 func _fail(seen: Dictionary) -> void:
@@ -1698,7 +1750,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if lockpick != null:
 			return
-		if ping_wheel:
+		if ping_wheel or emote_wheel:
 			ping_aim = (ping_aim + event.relative).limit_length(90.0)
 			return
 		var v := local_view()
@@ -2025,6 +2077,7 @@ func open_pause() -> void:
 	tablet_up = false
 	ping_wheel = false
 	_ping_down = -1.0
+	emote_wheel = false
 	GameSettings.inst().clear_toggles()
 
 

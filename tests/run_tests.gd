@@ -1374,6 +1374,28 @@ func _phase2_tests() -> void:
 	_ok("ping kinds: a cuffed player still pings (and the kind is recorded)",
 		Actor.ping_kind(game.cur[0]["frames"][game.cur[0]["frames"].size() - 1]) == Actor.PING_WAIT)
 
+	# ---- emote wheel: render only; the kind rides in the digit field under bit 31
+	var ef := Actor.encode(1, 0, 33, false, false, false) | Actor.emote_bits(5)
+	var packed := PackedInt32Array([ef])
+	var all8 := true
+	for k in Actor.EMOTE_KINDS:
+		all8 = all8 and Actor.emote_of(Actor.emote_bits(k)) == k and Actor.digit_of(Actor.emote_bits(k)) == -1
+	_ok("emotes: eight kinds round-trip (also through a PackedInt32Array), never a digit or a ping",
+		all8 and Actor.emote_of(packed[0]) == 5 and Actor.digit_of(packed[0]) == -1 and (ef & Actor.PING) == 0
+		and Actor.emote_of(Actor.ping_bits(Actor.PING_WAIT)) == -1 and Actor.emote_of(Actor.digit_bits(7)) == -1
+		and (packed[0] & 1023) == 33)
+	var eh: Array = []
+	for with_em in [false, true]:
+		_room(GUARD_ROOM, 1)
+		for i in 240:
+			var f := Actor.encode(1 if i < 150 else 0, 1 if i % 80 < 40 else -1, (i * 7) % 1024, false, false, false)
+			if with_em and i % 30 == 7:
+				f |= Actor.emote_bits(i % Actor.EMOTE_KINDS)
+			game.sim_tick([f])
+		eh.append([game.world_hash(), game.state_name(), Actor.emote_of(game.cur[0]["frames"][7])])
+	_ok("emotes: the sim ignores them (same world hash with and without), the recording keeps them",
+		eh[0][0] == eh[1][0] and eh[0][1] == eh[1][1] and eh[0][2] == -1 and eh[1][2] == 7, str(eh))
+
 	# ---- determinism: the same recordings give the same hashes (H4 with talk, crate, wheel)
 	var runs: Array = []
 	for r in 2:

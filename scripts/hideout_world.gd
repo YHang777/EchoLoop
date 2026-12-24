@@ -29,6 +29,13 @@ const NET_SIZE := 5             # per seat: in, x, z, yaw, walking
 const IDLE_SPOTS := [Vector2(2.15, 10.2), Vector2(3.15, 10.2), Vector2(3.9, 8.0), Vector2(1.6, 8.1)]
 ## Idle spots that are sofa seats (the crew sits there, render only): spot index -> seat height
 const SOFA_SEATS := {0: 0.4, 1: 0.4}
+## Idle crew (decoration only, desktop): a seat nobody plays is filled by its crew member
+## at a station, in that seat's colour: never a player, never in the sim, never in a lobby
+## list; it steps away the moment a real crewmate takes the seat. [spot, yaw, pose]
+const IDLERS := {"A": [Vector2(1.25, 5.65), PI / 2.0, "tinker"], "B": [Vector2(2.15, 10.2), 0.0, "nap"],
+	"C": [Vector2(4.45, 9.97), PI, "feed"], "D": [Vector2(15.0, 2.7), -PI / 2.0, "ponder"]}
+var idlers := {}                 # seat letter -> figure dict
+var idle_all := false            # shots only: fill your own seat's station too
 const GREET_R := 1.8             # m: a crewmate walking this close gets a wave (both ways)
 const GREET_CD := 10.0           # s between waves for the same two
 var _greet := {}                 # "a|b" -> {"d": last distance, "t": last wave}
@@ -258,6 +265,7 @@ func _process(delta: float) -> void:
 	_update_focus(delta)
 	_update_figure(delta)
 	_update_peers(delta)
+	_update_idlers(delta)
 	_update_camera(delta)
 	room.show_hint(not visited and not ST.locked(ST.by_id("contracts"), prog))
 	room.animate(delta)
@@ -658,6 +666,59 @@ func _update_peers(delta: float) -> void:
 			float(SOFA_SEATS.get(spot, 0.4)))
 		Cute.animate_thief(e["fig"], delta, _t, before.distance_to(e["pos"]) > 0.004, false, false)
 	_greetings()
+
+
+func _update_idlers(delta: float) -> void:
+	if OS.has_feature("web"):
+		return                     # each figure is ~30 draws: the browser keeps the room flat
+	var used := {} if idle_all else {String(game.prog.my_seat()): true}
+	for s in peers:
+		used[Gfx.SEATS[s]] = true
+	if game.net.active:
+		for s in 4:
+			if int(game.net.seat_peer[s]) != 0:
+				used[Gfx.SEATS[s]] = true
+	for L: String in IDLERS:
+		var want := not used.has(L)
+		if want and not idlers.has(L):
+			var spec: Array = IDLERS[L]
+			var c := Cute.thief(Gfx.PLAYER[L], false, Cosmetics.look_of(L))
+			c["seed"] = 0.37 * float(Gfx.SEATS.find(L)) + 0.11
+			c["pose"] = spec[2]
+			var root: Node3D = c["root"]
+			root.position = Vector3(spec[0].x, 0, spec[0].y)
+			root.rotation.y = spec[1]
+			if spec[2] == "nap":
+				Cute.set_sit(c, true, 0.4)
+				var z := Label3D.new()   # a little "z" drifting up off the sleeper
+				z.text = "z"
+				z.font = Gfx.bold()
+				z.font_size = 64
+				z.pixel_size = 0.003
+				z.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				z.modulate = Color(0.85, 0.9, 1.0, 0.0)
+				z.outline_size = 0
+				root.add_child(z)
+				c["zz"] = z
+			room.add_child(root)
+			idlers[L] = c
+		elif not want and idlers.has(L):
+			(idlers[L]["root"] as Node3D).queue_free()
+			idlers.erase(L)
+	for L: String in idlers:
+		var c: Dictionary = idlers[L]
+		# walk up to one who's awake and they look up and wave (a sleeper sleeps on)
+		var near: bool = pos.distance_to(IDLERS[L][0]) < GREET_R
+		if near and not c.get("near", true) and c["pose"] != "nap" and not Cute.emoting(c):
+			Cute.emote(c, "wave")
+		c["near"] = near
+		Cute.animate_thief(c, delta, _t, false, false, false, false, false, c["pose"] == "tinker")
+		if c.has("zz"):
+			var u := fposmod(_t * 0.4, 1.0)
+			var z: Label3D = c["zz"]
+			z.position = Vector3(0.25 + 0.12 * u + 0.04 * sin(u * 9.0), 1.25 + 0.45 * u, -0.1)
+			z.modulate.a = 0.8 * smoothstep(0.0, 0.15, u) * (1.0 - smoothstep(0.6, 1.0, u))
+			z.scale = Vector3.ONE * (0.6 + 0.6 * u)
 
 
 ## Crewmates greet each other with a wave when one walks up to another (render only).
