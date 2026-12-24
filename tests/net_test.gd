@@ -227,6 +227,11 @@ func _online(want: String) -> void:
 		game.net.request("level", want_level | (gen_seed << 8) if gen_mode else 2)
 	var started := 0
 	var last := ""
+	# crew marks (presentation, scripts/net.gd send_mark): every copy says hello each loop
+	# and must hear from every other seat (aimed pings ride the same RPCs)
+	var marks_from := {}
+	game.net.crew_mark.connect(func(seat: int, _m: Array) -> void: marks_from[seat] = true)
+	var hello_epoch := -1
 	while Time.get_ticks_msec() - t0 < 180000:
 		await process_frame
 		var st: String = game.state_name()
@@ -240,6 +245,9 @@ func _online(want: String) -> void:
 			game.net.leave()
 			quit(0)
 			return
+		if st == "PLAYING" and game.net.epoch != hello_epoch:
+			hello_epoch = game.net.epoch
+			game.net.send_mark([99, game.net.local_idx, game.net.epoch])
 		var wait_late: bool = late and game.loop_no == 2 and game.players.size() < crew
 		if role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == want_level and not wait_late:
 			started = game.loop_no
@@ -250,6 +258,9 @@ func _online(want: String) -> void:
 	print("ONLINE  ", got, "  crew=", game.level.crew_size, "  desync=", game.net.desynced)
 	var ok: bool = got == want and not game.net.desynced and game.level.crew_size == (crew - 1 if late else crew) \
 		and game.level.gear.code == gear_code
+	var others: int = game.net.occupied().size() - 1
+	print("  [%s] crew marks from seats %s (want %d)" % [role, str(marks_from.keys()), others])
+	ok = ok and marks_from.size() >= others
 	if drop_mode:
 		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] \
 			and game.ghosts.size() == crew + maxi(game.loop_no - 2, 0) * (crew - 1)   # D's loop-1 echo stays; none after

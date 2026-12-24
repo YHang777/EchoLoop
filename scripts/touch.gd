@@ -18,7 +18,7 @@ static func _detect() -> bool:
 ## On-screen button names, shown where a key would be ("Tap USE to open").
 const LABELS := {"p1_use": "USE", "p1_throw": "THROW", "p1_ping": "PING", "p1_emote": "EMOTE",
 	"p1_tablet": "TABLET", "p1_done": "DONE", "p1_sprint": "RUN", "p1_camera": "VIEW",
-	"p1_gadget1": "KIT 1", "p1_gadget2": "KIT 2", "p1_gadget3": "KIT 3"}
+	"p1_note": "NOTE", "p1_gadget1": "KIT 1", "p1_gadget2": "KIT 2", "p1_gadget3": "KIT 3"}
 
 
 ## The button name for an action while touch is the last input, else "".

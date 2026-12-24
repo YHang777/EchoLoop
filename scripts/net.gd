@@ -43,6 +43,7 @@ signal joined                    # host: hosting started; client: welcomed into 
 signal left(reason: String)      # the session ended (host left / we lost the connection)
 signal failed(reason: String)    # couldn't host or join
 signal seats_changed             # lobby info (names, ready, ping) changed
+signal crew_mark(seat: int, m: Array)   # a crewmate's aimed ping / echo note (presentation only, never the sim)
 
 const PORT := 24680
 const MAX_SEATS := 4
@@ -52,7 +53,7 @@ const MAX_DELAY := 10
 const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
-const PROTOCOL := 5              # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd)
+const PROTOCOL := 6              # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC)
 const AUTH_MAGIC := "ECHOLOOP"
 const AUTH_TIMEOUT := 5.0        # s: a connection that doesn't complete the handshake is dropped
 const MAX_NAME := 16
@@ -63,6 +64,8 @@ const FUTURE_CAP := 4096         # host/clients: early messages kept for the nex
 const HASH_KEEP := 8             # desync checks remembered
 const HITCH_MS := 250            # host: a gap this long between two physics frames is our own hitch
 const STALL_KICK_MS := 30000     # host: a seat that sends no input for this long is dropped
+const MARK_RATE := 8              # crew marks (aimed pings, echo notes) per second per client; more are dropped
+const MARK_MAX := 8               # ints in one crew mark
 const CLIENT_CMDS := ["start", "undo", "level", "briefing", "trim", "delay", "replay"]   # never "loadout" / "seats"
 
 var game
@@ -121,6 +124,7 @@ var desync_seats: Array = []     # host: seats whose world hash didn't match our
 var desync_log: Array = []       # host: every seat ever flagged out of sync this session (tests)
 var dropped_msgs := 0            # host: client messages ignored as invalid (tests)
 var _rate: Dictionary = {}       # host: peer id -> [window start ms, messages, commands]
+var _mark_rate: Dictionary = {}  # host: peer id -> [window start ms, marks]
 var transport := "enet"          # the peer in use: "enet" (direct IP), "eos" or "webrtc" (room code)
 var _on_close := Callable()      # transport clean-up leave() runs (EOS: leave / close the lobby)
 
@@ -228,6 +232,7 @@ func leave() -> void:
 	_pending.clear()
 	_future.clear()
 	_rate.clear()
+	_mark_rate.clear()
 	desync_seats.clear()
 
 
@@ -917,3 +922,63 @@ func desync_banner() -> String:
 			who.append(Gfx.SEATS[st])
 		return "Player %s is out of sync. Restart the loop (Esc menu)." % ", ".join(who)
 	return ""
+
+
+# ---------------------------------------------------------------- crew marks (presentation only)
+
+## An aimed ping or an echo note for the rest of the crew (scripts/ping.gd, scripts/echo_marks.gd).
+## Never part of the lockstep: no tick, no hash, nothing the simulation reads. `m` is a short
+## list of ints ([kind, x, y, ...]); the host relays it to everyone else, tagged with our seat.
+func send_mark(m: Array) -> void:
+	if not active or not valid_mark(m):
+		return
+	if is_host:
+		_relay_mark(local_idx, m, 0)
+	else:
+		_mark_up.rpc_id(1, m)
+
+
+## A crew mark is a list of 2..MARK_MAX plain ints in a sane range (anything else is dropped).
+static func valid_mark(m) -> bool:
+	if not (m is Array) or m.size() < 2 or m.size() > MARK_MAX:
+		return false
+	for v in m:
+		if typeof(v) != TYPE_INT or absi(v) > 1000000:
+			return false
+	return true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _mark_up(m: Array) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_host or _flood(id):
+		return
+	var s := seat_peer.find(id)
+	if s <= 0 or not valid_mark(m):
+		dropped_msgs += 1
+		return
+	var now := Time.get_ticks_msec()
+	var r: Array = _mark_rate.get(id, [now, 0])
+	if now - int(r[0]) >= 1000:
+		r = [now, 0]
+	r[1] += 1
+	_mark_rate[id] = r
+	if r[1] > MARK_RATE:
+		return       # a spammed ping key: the extra marks are dropped (no kick, it's only a marker)
+	_relay_mark(s, m, id)
+
+
+## Host: shows a mark from `seat` here (unless it is our own) and passes it on to every other client.
+func _relay_mark(seat: int, m: Array, from_id: int) -> void:
+	for id in _members():
+		if id != from_id:
+			_mark_down.rpc_id(id, seat, m)
+	if seat != local_idx:
+		crew_mark.emit(seat, m)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _mark_down(seat: int, m: Array) -> void:
+	if seat < 0 or seat >= MAX_SEATS or seat == local_idx or not valid_mark(m):
+		return
+	crew_mark.emit(seat, m)

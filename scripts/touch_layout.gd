@@ -8,6 +8,8 @@ extends RefCounted
 ##                in an arc around it. Throw shows only while you carry something
 ##   top corner   the rare ones, 56 px: Menu, Done (rewind), Emote, View, out of the thumb arcs
 ##   top left     the kit slots: the HUD's own kit tiles, tapped (gear_hud.gd), under the top bar
+##   left thumb   Note (56 px) just right of the stick's rest: tap drops "Wait here", hold opens
+##                the note wheel (slide to pick). The right thumb's arc and corner are full
 ##   the rest     drag to look
 ## Nothing goes into the safe-area insets (the notch, the rounded corners) or onto the HUD's
 ## text (hud_zones: the HUD keeps to them on a phone). "Left-handed" mirrors every button
@@ -32,6 +34,7 @@ const STICK_R := 56.0       # the stick ring at 100 %
 const LEFT_ZONE := 0.4
 const MIN_K := 0.55         # never shrunk past this to fit a small screen
 const GRID := 8.0           # Edit layout snaps to this
+const NOTE_DY := 30.0       # the Note button sits this much lower than the stick's centre
 
 ## Button ids, their labels and size class. Order: drawing and hit order.
 const BUTTONS := {
@@ -44,6 +47,7 @@ const BUTTONS := {
 	"p1_done": ["DONE", "rare"],
 	"p1_emote": ["EMOTE", "rare"],
 	"p1_camera": ["VIEW", "rare"],
+	"p1_note": ["NOTE", "rare"],
 }
 const ARC_ANGLES := {"p1_sprint": 180.0, "p1_throw": 220.0, "p1_ping": 260.0, "p1_tablet": 300.0}
 ## The rare buttons, from the top-right corner: [x in from the right edge, y down from the top].
@@ -147,6 +151,8 @@ static func _place(size: Vector2, o: Dictionary, insets: Array, k: float, show: 
 		var c: Vector2
 		if id == "p1_use":
 			c = use
+		elif id == "p1_note":
+			c = note_at(size, o, insets, r)
 		elif ARC_ANGLES.has(id):
 			# the arc keeps GAP between its buttons at any size (20 degrees apart)
 			var rs := R_SECOND * k
@@ -161,7 +167,7 @@ static func _place(size: Vector2, o: Dictionary, insets: Array, k: float, show: 
 			var col := roundi((at.x - 36.0) / 70.0)
 			var row := roundi((at.y - 38.0) / 70.0)
 			c = Vector2(sr.end.x - (8.0 + rr) - col * step, sr.position.y + 10.0 + rr + row * step)
-		if lh:
+		if lh and id != "p1_note":       # (note_at mirrors with the stick)
 			c.x = sr.position.x + sr.end.x - c.x
 		if custom.has(id):
 			var e: Array = custom[id]
@@ -218,6 +224,14 @@ static func stick(size: Vector2, o: Dictionary, insets: Array = []) -> Array:
 	if left_handed(o):
 		c.x = sr.position.x + sr.end.x - c.x
 	return [c, R]
+
+
+## The Note button: beside the stick's resting place, on the screen side of it, a little lower
+## (under the crew vote, over the carried-item card). Mirrors with the stick (left-handed).
+static func note_at(size: Vector2, o: Dictionary, insets: Array, r: float) -> Vector2:
+	var st: Array = stick(size, o, insets)
+	var dx: float = st[1] + 8.0 + r + 6.0
+	return st[0] + Vector2(-dx if left_handed(o) else dx, NOTE_DY)
 
 
 ## The part of the screen where a thumb starts the floating stick.

@@ -138,6 +138,7 @@ var ping_aim := Vector2.ZERO   # where the mouse / right stick points on the whe
 var variant_override := {}     # tests: force seeded layout variants (Level.forced_variants)
 var _ping_down := -1.0
 var emote_wheel := false       # local: T / D-pad left held shows the emote wheel (aimed with ping_aim)
+var note_wheel := false        # local: Z / LB held shows the echo-note wheel (scripts/echo_marks.gd; aimed with ping_aim)
 var _emote_pending := -1       # a released emote pick waiting for a frame with a free digit field
 const PING_HOLD := 0.22        # s: a tap pings "go here", a hold opens the wheel
 
@@ -1396,7 +1397,7 @@ func _turn_input(delta: float) -> void:
 		return
 	var v := local_view()
 	var look := _pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
-	if ping_wheel or emote_wheel:
+	if ping_wheel or emote_wheel or note_wheel:
 		if look != Vector2.ZERO:
 			ping_aim = look * 80.0      # the right stick points at a wedge instead of looking
 		return
@@ -1851,7 +1852,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if lockpick != null:
 			return
-		if ping_wheel or emote_wheel:
+		if ping_wheel or emote_wheel or note_wheel:
 			ping_aim = (ping_aim + event.relative).limit_length(90.0)
 			return
 		var v := local_view()

@@ -377,6 +377,9 @@ var _fan_c := PackedColorArray()
 var _fan_mat: StandardMaterial3D
 var _paths_root: Node3D
 var _pings_root: Node3D
+var pings_fx: CrewPings        # aimed pings + crewmates' name tags (scripts/ping.gd)
+var echo_fx: EchoMarks         # echo badges, action warnings, paradox wobble, echo notes (scripts/echo_marks.gd)
+var stealth_fx: StealthFx      # noise rings, cone fill, footsteps by floor (scripts/stealth_fx.gd)
 var _ceiling_root: Node3D
 var _t := 0.0
 var self_layers := {}     # live Actor -> render layer (hidden from their own first-person camera)
@@ -726,6 +729,16 @@ func build(lv: Level) -> void:
 	add_child(_paths_root)
 	_pings_root = Node3D.new()
 	add_child(_pings_root)
+	_pings_root.visible = false     # (the aimed pins of scripts/ping.gd draw the pings now)
+	pings_fx = CrewPings.new()
+	pings_fx.setup(self)
+	add_child(pings_fx)
+	echo_fx = EchoMarks.new()
+	echo_fx.setup(self)
+	add_child(echo_fx)
+	stealth_fx = StealthFx.new()
+	stealth_fx.setup(self)
+	add_child(stealth_fx)
 	_fan_mesh = ArrayMesh.new()
 	_fan = MeshInstance3D.new()
 	_fan.mesh = _fan_mesh
@@ -3160,7 +3173,12 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		_env_node.environment.ambient_light_color = amb
 	_update_look(delta)
 	_update_fans()
-	_update_pings(pings)
+	if pings_fx != null:
+		pings_fx.update(delta, pings)
+		echo_fx.update(delta, playing)
+		stealth_fx.update(delta, playing)
+	else:
+		_update_pings(pings)
 	_update_fog()
 	_update_warmup()
 
@@ -3240,7 +3258,7 @@ func _set_alert_sign(l: Label3D, sus: float, alarm: bool) -> void:
 		l.remove_meta("al_t")
 	if sus > 0.0:
 		l.text = "?!" if sus > 0.72 else "?"
-		l.modulate = Gfx.GOLD.lerp(Color(1.0, 0.55, 0.2), smoothstep(0.0, 0.5, sus)).lerp(Gfx.DANGER, smoothstep(0.5, 1.0, sus))
+		l.modulate = StealthFx.sign_color(sus, false)     # (the cone fill uses the same ramp)
 		var tremble := 0.07 * sus * sin(_t * (5.0 + 20.0 * sus))
 		l.scale = Vector3.ONE * (0.7 + sus * 0.8 + tremble)
 	else:

@@ -215,7 +215,7 @@ func _ref_hash(loops: Array, choice: bool) -> String:
 
 ## Host + two clients through a pretend relay (net.gd's request -> host -> every PC).
 func _online_agreement_tests() -> void:
-	_ok("online: clients may ask for the replay", "replay" in Net.CLIENT_CMDS and Net.PROTOCOL == 5)
+	_ok("online: clients may ask for the replay", "replay" in Net.CLIENT_CMDS and Net.PROTOCOL >= 5)
 	var pcs: Array = []
 	for i in 3:
 		pcs.append({"mode": LoopChoice.CLOSED, "left": 3.0, "fired": false, "rt": 0.0, "ticks": 1, "speed": 1.0, "by": -1, "queued": false})
