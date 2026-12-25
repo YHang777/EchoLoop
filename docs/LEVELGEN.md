@@ -100,6 +100,31 @@ and retries attempts until the static checks pass.
 8. **Static checks** (cheap, on every PC): everything is reachable, every gate really seals
    what lies behind it, and nothing that must be held is ever watched.
 
+## Twists (`scripts/twists.gd`)
+
+One optional rule on top of a dealt job, shown in the briefing (a strip under the goal: glyph,
+name, when, one-line rule) and counted down in play (`twists_hud.gd`):
+
+| Twist | Rule | Sim data (`def["twist"]`) |
+|---|---|---|
+| Power cut | lights out for a stretch: guards see 55 % as far, cameras and lasers off | `from`, `to` (ticks) |
+| Guard pup | a quick "pup" guard (guard_types.gd) on a hall beat; hears noise, follows fresh scent | an extra guard entry |
+| Moving safe | at `at` the untouched loot (its safe) is wheeled to `to` in the strongroom | `at`, `to` |
+| Bonus room | a clean dead-end side room gets a door on channel 77, open `from`..`to`, extra gold / gem inside; whoever is inside can always get out | map + legend door, `from`, `to`, `door`, `room` |
+
+- **Who gets one:** the Daily Job always (`Modes.daily_twist(day)`, from the date's seed, so the
+  Job Board shows it ahead); Mastermind contracts ~45 %, Legend ~65 % (`Twists.pick`, from the
+  layout seed); Casing and Pro never. `game.twisted()` adds it when the host deals.
+- **Lockstep:** the twist id is 3 bits of the full job seed at bit 34 (above the 20 layout bits
+  and the 14 tuned-clock bits), so the existing `"level"` command carries it (Net.PROTOCOL 7).
+  `LevelGen.generate` builds the plain job, then `Twists.apply` edits a copy; `def_hash` only
+  adds the twist when there is one. A layout with no room for its twist falls back to the power
+  cut. `Level.level_seed` gets the seed without the twist bits (keypad codes stay the same).
+- **Determinism:** every per-tick rule is an integer tick comparison or the float multiply the
+  sim already does; levels without a `twist` key never call into twists.gd (sim_hash golden
+  unchanged). The fairness proof runs on the plain layout: twists are unproven extras.
+- Tests: `tests/daily_twist_test.gd`. Shots: `tests/playtest/twist_shots.gd` -> `shots/twist_*.png`.
+
 ## Fairness gate (`levelgen_solver.gd`)
 
 The solver uses the real `Level` and `Actor` simulation and mirrors `game.sim_tick`. Ghosts

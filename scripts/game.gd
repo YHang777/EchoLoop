@@ -587,7 +587,17 @@ func deal_arg(job: int) -> int:
 		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods(), 15 if forced else -1)   # (a mode's seed: every district)
 		if forced and deal_solves:
 			modes.cache_deal(t, sd, _crew_now(), full)
-	return (job & 255) | (full << 8)
+	return (job & 255) | (twisted(job, full) << 8)
+
+
+## A dealt job's heist twist (twists.gd) on top of its full seed: the Daily Job always has
+## one, contracts on the harder tiers sometimes. A pure function of the layout seed, so a
+## replay of the same job keeps it, and the "level" command carries it to every PC.
+func twisted(job: int, full: int) -> int:
+	if not LevelGen.is_dealt(job) or full < 0:
+		return full
+	var sd := modes.forced_seed(job)        # daily / weekly / spree: from the mode's seed (the board can show it ahead)
+	return Twists.with_twist(full, Twists.pick(LevelGen.tier_of(job), sd if sd >= 0 else full, modes.mode() == Modes.DAILY))
 
 
 ## Host side of a client's "level" request: -1 drops it. A client may restart the loaded job
@@ -627,7 +637,7 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 	var tk := {}
 	if forced:
 		if modes.cached_deal(t, sd, crew) >= 0:
-			then.call((job & 255) | (modes.cached_deal(t, sd, crew) << 8))
+			then.call((job & 255) | (twisted(job, modes.cached_deal(t, sd, crew)) << 8))
 			return
 		tk = predeal.running(t, crew, mods, sd)
 		if tk.is_empty():
@@ -647,7 +657,7 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 			then.call((lm & 255) | ((randi() % 32768) << 8))
 			return
 		if not pre.is_empty() and int(pre["full"]) >= 0:
-			then.call((job & 255) | (int(pre["full"]) << 8))      # pre-dealt: instant
+			then.call((job & 255) | (twisted(job, int(pre["full"])) << 8))      # pre-dealt: instant
 			return
 		if tk.is_empty():
 			tk = predeal.start(t, crew, sd, mods, false)
@@ -722,7 +732,7 @@ func _poll_deal() -> void:
 				_push_feed("The fence couldn't prove this job fair. It may be very hard.")
 			var then := _deal_then
 			_deal_then = Callable()
-			then.call((_deal_job & 255) | (int(tk["full"]) << 8))
+			then.call((_deal_job & 255) | (twisted(_deal_job, int(tk["full"])) << 8))
 			if curtain != null:
 				curtain.unwait()       # (a level build covers it first; else it fades off)
 		else:
@@ -1037,7 +1047,7 @@ func load_level(i: int, crew := 0) -> void:
 	level.gear.mode_bits = Modes.sim_bits_of(modes.code)   # game modes: modifiers + spree boons (synced "mode")
 	modes.on_attempt()
 	minimap_vp.add_child(level)
-	level.level_seed = level_seed
+	level.level_seed = Twists.strip(level_seed)     # (keypad codes, variants: the twist bits stay out)
 	level.forced_variants = variant_override
 	level.load_level(def_for(level_index, level_seed, crew_lock))
 	fog.range_tiles = Fog.RANGE * (0.5 if level.gear.has_mod(Modes.M_LIGHTS) else 1.0)   # Lights Out: map only up close

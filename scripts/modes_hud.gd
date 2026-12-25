@@ -112,7 +112,10 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	if m in [Modes.DAILY, Modes.WEEKLY]:
 		var best := md.best_for(m)
 		var bs := ("Your best: %s" % Ui.num(int(best["score"]))) if not best.is_empty() else "First clear pays a bonus"
-		ci.draw_string(Gfx.font(), Vector2(r.position.x + 24, r.position.y + 76), bs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		if m == Modes.DAILY and md.streak_now() > 0:
+			bs += "  ·  Streak %d" % md.streak_now()
+		# (top right, on the eyebrow's line: under the title it ran into the modifiers)
+		ci.draw_string(Gfx.font(), Vector2(r.end.x - 22 - Gfx.text_w(Gfx.font(), bs, 11), r.position.y + 30), bs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Color(Gfx.TEXT_DIM.lightened(0.12), e))
 
 

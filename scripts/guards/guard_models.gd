@@ -7,6 +7,8 @@ extends RefCounted
 ## its light hangs). animate() adds each one's own body language on top. Visual only.
 ##   sleepy   SNOOZER: a lavender dormouse-blob in a striped nightcap, droopy lids, a lantern
 ##   hound    SNIFFER: a low teal robot pup, big black nose, floppy ears, collar lamp
+##   pup      GUARD PUP (heist twist): a round honey pup in a little navy guard cap, floppy
+##            ears, a pink tongue, a wagging tail and a collar lamp
 ##   chief    RADIO CHIEF: a stout walrus in a gold-braided cap, tusks, a backpack radio
 ##   drone    LAMP DRONE: a hovering saucer on four rotors, a lamp hanging underneath
 ##   watcher  NIGHT OWL: a tall round owl with huge amber eyes and ear tufts
@@ -15,13 +17,14 @@ const S := Cute.GUARD_SCALE
 
 
 static func has_model(t: String) -> bool:
-	return t in ["sleepy", "hound", "chief", "drone", "watcher"]
+	return t in ["sleepy", "hound", "pup", "chief", "drone", "watcher"]
 
 
 static func make(t: String) -> Dictionary:
 	match t:
 		"sleepy": return _sleepy()
 		"hound": return _hound()
+		"pup": return _pup()
 		"chief": return _chief()
 		"drone": return _drone()
 		"watcher": return _owl()
@@ -174,6 +177,86 @@ static func _hound() -> Dictionary:
 		back.append(f)
 	c["back_feet"] = back
 	c["kind"] = "hound"
+	return c
+
+
+# ---------------------------------------------------------------- Guard Pup
+
+## The guard dog twist (twists.gd): a cartoon pup, round and soft like the crew, never
+## snarling. Same joints as the Sniffer (tail, nose, ears, back feet) so it animates alike.
+static func _pup() -> Dictionary:
+	var c := _base()
+	var pivot: Node3D = c["pivot"]
+	var fur := Cute.satin(Color(0.96, 0.72, 0.42), 0.62, Color.WHITE, 0.0, 0.0, 0.07)
+	var cream := Cute.satin(Color(1.0, 0.94, 0.84), 0.6)
+	var brown := Cute.satin(Color(0.78, 0.5, 0.3), 0.62, Color.WHITE, 0.0, 0.0, 0.05)
+	var navy := Cute.satin(Color(0.16, 0.22, 0.45), 0.45)
+	var gold := Cute.pbr(Color(1.0, 0.8, 0.32), 0.28, 0.85)
+	# body: a short round loaf, cream tummy
+	Cute._mi(Cute.csphere(0.4), fur, pivot, Vector3(0, 0.5, 0.1), Vector3(0.9, 0.82, 1.2))
+	Cute._mi(Cute.csphere(0.3), cream, pivot, Vector3(0, 0.42, -0.08), Vector3(0.82, 0.66, 1.0))
+	# a fluffy tail held high (wags)
+	var tail := Cute._joint(pivot, Vector3(0, 0.66, 0.52))
+	Cute._mi(Cute.csphere(0.1), fur, tail, Vector3(0, 0.1, 0.04), Vector3(0.8, 1.5, 0.8), Vector3(-0.45, 0, 0))
+	Cute._mi(Cute.csphere(0.075), cream, tail, Vector3(0, 0.25, 0.1))
+	c["tail"] = tail
+	# a big round head (cartoon proportions), cream muzzle and cheeks
+	var head := Cute._joint(pivot, Vector3(0, 0.98, -0.34))
+	Cute._mi(Cute.csphere(0.4), fur, head, Vector3.ZERO, Vector3(1.05, 0.95, 0.95))
+	Cute._mi(Cute.csphere(0.2), cream, head, Vector3(0, -0.13, -0.3), Vector3(1.15, 0.78, 0.8))
+	for x in [-0.25, 0.25]:
+		Cute._mi(Cute.csphere(0.07), Cute.satin(Color(1.0, 0.62, 0.62), 0.6), head, Vector3(x, -0.08, -0.31), Vector3(1, 0.65, 0.4))
+	var nose := Cute._joint(head, Vector3(0, -0.06, -0.47))
+	Cute._mi(Cute.csphere(0.07), Cute.satin(Cute.INK, 0.1, Color.WHITE, 0.0, 0.0, 0.0, 0.3, 0.9), nose, Vector3.ZERO, Vector3(1.3, 0.9, 1))
+	Cute._mi(Cute.csphere(0.018), Cute.eye_mat(Color.WHITE, 1.4), nose, Vector3(-0.025, 0.03, -0.05))
+	c["nose"] = nose
+	# a little pink tongue (happy pant)
+	var tongue := Cute._joint(head, Vector3(0.03, -0.24, -0.36))
+	Cute._mi(Cute.csphere(0.06), Cute.satin(Color(1.0, 0.5, 0.58), 0.4), tongue, Vector3(0, -0.03, 0), Vector3(0.85, 1.15, 0.45))
+	c["tongue"] = tongue
+	# big floppy ears hanging by the cheeks
+	var ears: Array = []
+	for x in [-0.33, 0.33]:
+		var ear := Cute._joint(head, Vector3(x, 0.16, 0.05))
+		Cute._mi(Cute.csphere(0.15), brown, ear, Vector3(signf(x) * 0.02, -0.19, 0), Vector3(0.36, 1.2, 0.75))
+		ear.rotation.z = signf(x) * 0.1
+		ears.append(ear)
+	c["ears"] = ears
+	_eyes(c, head, [-0.15, 0.15], 0.05, -0.33, 0.07, Color(0.96, 0.72, 0.42))
+	# a small navy guard cap with a gold badge; the siren bulb on top carries the threat colour
+	var cap := Cute._joint(head, Vector3(0, 0.3, 0.0))
+	cap.rotation.x = -0.12
+	Cute._mi(Cute.cyl(0.2, 0.13, 0.24), navy, cap, Vector3(0, 0.04, 0))
+	Cute._mi(Cute.cyl(0.25, 0.025), navy, cap, Vector3(0, -0.02, -0.08), Vector3(1, 1, 0.9))
+	Cute._mi(Cute.csphere(0.05), gold, cap, Vector3(0, 0.05, -0.21), Vector3(1, 1.1, 0.4))
+	var bulb_mat: Material = Heist3D.glow_mat(Color(1.0, 0.85, 0.4), 2.0)
+	if Art.new_look():
+		var tm := Cute.threat_mats()
+		c["threat"] = [tm[0], tm[1]]
+		c["pills"] = []
+		c["threat_col"] = Art.THREAT_CALM
+		bulb_mat = tm[1]
+	Cute._mi(Cute.csphere(0.055), bulb_mat, cap, Vector3(0, 0.15, 0))
+	c["cap"] = cap
+	# a red collar with a gold tag; the lamp hangs under the chin
+	Cute._mi(Cute.torus(0.19, 0.24), Cute.satin(Color(0.92, 0.3, 0.3), 0.4), pivot, Vector3(0, 0.74, -0.28), Vector3.ONE, Vector3(1.25, 0, 0))
+	Cute._mi(Cute.csphere(0.05), gold, pivot, Vector3(0, 0.62, -0.47), Vector3(1, 1, 0.5))
+	var lamp := Cute._joint(pivot, Vector3(0, 0.6, -0.5))
+	Cute._mi(Cute.csphere(0.035), Heist3D.glow_mat(Color(1.0, 0.95, 0.75), 3.0), lamp, Vector3(0, -0.04, -0.02))
+	c["head"] = head
+	c["rhand"] = lamp
+	c["lhand"] = Cute._joint(pivot, Vector3(-0.3, 0.6, 0))
+	c["radio"] = c["lhand"]
+	c["donut"] = c["lhand"]
+	# four round paws: the front pair animate as "feet", the back pair copy them
+	_feet(c, c["model"], Color(1.0, 0.94, 0.84), [-0.18, 0.18], -0.28, Vector3(0.85, 0.7, 1.0))
+	var back: Array = []
+	for x in [-0.18, 0.18]:
+		var f := Cute._joint(c["model"], Vector3(x, 0.07, 0.42))
+		Cute._mi(Cute.csphere(0.13), cream, f, Vector3(0, 0.01, 0), Vector3(0.85, 0.7, 1.0))
+		back.append(f)
+	c["back_feet"] = back
+	c["kind"] = "pup"
 	return c
 
 
@@ -388,7 +471,7 @@ static func animate(n: Dictionary, g: Dictionary, delta: float, t: float, sus: f
 				head.position.y -= 0.06
 				pivot.scale = Vector3.ONE * (1.0 + 0.035 * sin(t * 1.6))
 				cap.rotation.z = -0.95
-		"hound":
+		"hound", "pup":
 			var back: Array = n["back_feet"]
 			for i in 2:
 				var sw := sin(ph) * (-1.0 if i == 0 else 1.0) if walking and not out else 0.0
@@ -402,6 +485,12 @@ static func animate(n: Dictionary, g: Dictionary, delta: float, t: float, sus: f
 				(n["nose"] as Node3D).scale = Vector3.ONE * (1.0 + 0.18 * absf(sin(t * 18.0)))
 			for e in n["ears"]:
 				(e as Node3D).rotation.x = 0.25 * sin(t * 7.0 + (1.0 if walking else 0.0))
+			if kind == "pup" and not out:
+				# a happy pup: the tail goes like mad, the tongue bobs, a hop while trotting
+				(n["tail"] as Node3D).rotation.y = sin(t * (20.0 if st == GuardTypes.G_TRACK else 9.0)) * 0.65
+				(n["tongue"] as Node3D).position.y = -0.24 + 0.015 * sin(t * 12.0)
+				if not sniff:
+					head.rotation.z = sin(t * 2.2) * 0.08
 			if out:
 				pivot.rotation.z = 1.25           # flopped over on its side
 				pivot.position.y = 0.12
@@ -435,7 +524,7 @@ static func animate(n: Dictionary, g: Dictionary, delta: float, t: float, sus: f
 		pivot.rotation.z = sin(t * 22.0) * 0.08                    # wriggling in the goo
 	if st == Level.G_SUSPICIOUS:
 		head.rotation.z = 0.22
-	elif st == Level.G_LOOK and kind != "hound":
+	elif st == Level.G_LOOK and kind != "hound" and kind != "pup":
 		head.rotation.y = sin(t * 5.0) * 0.6
 
 
@@ -463,6 +552,16 @@ static func bark(g: Dictionary, level: Level, t: float) -> String:
 				return "Wuf?"
 			if fmod(t, 6.0) < 1.5:
 				return "*pant pant*"
+			return " "
+		"pup":
+			if st == GuardTypes.G_TRACK:
+				return ["*sniff sniff*", "Arf! Arf!", "*wag wag*"][int(t * 1.5) % 3]
+			if st == Level.G_LOOK:
+				return "*sniff...?*"
+			if st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE]:
+				return "Yip?!"
+			if fmod(t, 7.0) < 1.2:
+				return "*happy panting*"
 			return " "
 		"chief":
 			if int(g.get("call_t", 0)) > 0:
