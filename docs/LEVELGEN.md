@@ -116,7 +116,7 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
   Job Board shows it ahead); Mastermind contracts ~45 %, Legend ~65 % (`Twists.pick`, from the
   layout seed); Casing and Pro never. `game.twisted()` adds it when the host deals.
 - **Lockstep:** the twist id is 3 bits of the full job seed at bit 34 (above the 20 layout bits
-  and the 14 tuned-clock bits), so the existing `"level"` command carries it (Net.PROTOCOL 7).
+  and the 14 tuned-clock bits), so the existing `"level"` command carries it (Net.PROTOCOL 7; 8 since the pup-aware solver).
   `LevelGen.generate` builds the plain job, then `Twists.apply` edits a copy; `def_hash` only
   adds the twist when there is one. A layout with no room for its twist falls back to the power
   cut. `Level.level_seed` gets the seed without the twist bits (keypad codes stay the same).
@@ -168,6 +168,39 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
   beat left no trail it would reach within its 6 s: the failures turned into timeouts and stuck
   syncs, still 0/5 proved on Casing. Making full pups provable needs the bot to plan around the
   beat (or a gentler full pup).
+  **Pup-aware bots** (2026-12-26, `LevelSolver` "the guard pup"; the pup itself is unchanged).
+  The pup's patrol is a timetable on a straight beat and it only sniffs the cell it stands on,
+  so the solver knows, for every beat cell, when the pup will be there:
+  - routes avoid beat cells (dearer when the pup comes back too soon to ever cross them
+    unsniffed) and cells it can see from its beat (side rooms and doorways are preferred);
+  - where a route enters the pup's sight zone, a space-time search on all watchers'
+    timetables plans the stretch cell by cell, with waits (ducking into side rooms while the pup
+    passes), never in sight and never on a beat cell the pup will reach while the trail is under
+    its 6 s; a bot that falls 24 ticks behind re-plans; no plan = the old behaviour, with a
+    bounded wait (one beat period) before a crossing;
+  - the robber times the grab (the alarm) so the escape meets the pup least: an estimate on the
+    escape route, then (if the final loop lost, or won short of the police slack) one replay of
+    the final loop with the grab timed from where the escape really met the pup's zone;
+  - timed waits (plans, the grab) don't count as stalls. All of it only runs with a pup in the
+    level (plain proofs unchanged: sim_hash golden and levelgen_test as before). Deterministic:
+    the same seed gives the same verdict; Net.PROTOCOL 8 (dealt twisted jobs differ from 7).
+  `LevelSolver.pup_aware = false` (`--naive=1` in the sample) switches it off for A/B.
+  Forced-pup sample, 2026-12-26 (`--twist=2 --n=10 --quick=1`, crew 1-3; full strength =
+  "kept" on the dealt clock + "clock" with the clock bonus):
+
+  | Sample | Full pup kept / clock | Full strength | Soft / power | fair_twist time |
+  |---|---|---|---|---|
+  | Casing, 10 | 3 / 5 | 8 (80 %) | 1 / 1 | 3-24 s |
+  | Pro, 10 | 6 / 1 | 7 (70 %) | 2 / 1 | 2.5-37 s |
+  | Mastermind, 5 (run cut short) | 0 / 4 | 4 (80 %) | 1 / 0 | 20-82 s |
+  | Legend, 10 (before the last fixes) | 4 / 4 | 8 (80 %) | 2 / 0 | 7-50 s |
+  | Daily pups, 6 dates | 5 / 1 | 6 (100 %), same seed | 0 / - | deal_ex 12-17 s |
+
+  Before (the same Pro jobs, old bots): 1/10 kept. Times are on the busy dev laptop at low
+  priority (plain Legend solves took 6-55 s there in the same session). What still fails:
+  escapes with the money bag (1.5 tiles/s, slower than the pup) where no side room lets the
+  robber let it pass (caught in sight); police slack a few tenths short (Casing's 7 s minimum);
+  plans where crewmates bump each other in a narrow spot.
 - Tests: `tests/daily_twist_test.gd`; online: `tests/net4.ps1 -Twist [-TwistKind move]` (a
   twisted dealt job over 4 copies). Shots: `tests/playtest/twist_shots.gd` -> `shots/twist_*.png`.
 - Presentation: once the moving safe rolls it gets a soft warm light and a gold floor ring
