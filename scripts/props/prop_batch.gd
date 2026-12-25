@@ -47,6 +47,7 @@ const MERGE_BELOW := 24
 func build(parent: Node3D, shadows := true) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Props"
+	root.set_meta("prop_batch", true)     # (a second batch's root gets a generated name; scripts/static_merge.gd)
 	parent.add_child(root)
 	var total := {}
 	for key in _groups:

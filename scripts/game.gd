@@ -2360,12 +2360,32 @@ func _process(delta: float) -> void:
 	WebProf.add("game", Time.get_ticks_usec() - t0)
 
 
+## Browser, solo only: at most WEB_SOLO_STEPS sim ticks per frame. A slow frame made the next
+## one run 3-4 ticks to catch up (10-17 ms on a mid-range phone), which made that frame slow
+## too. Below 30 fps the solo game now runs a little slower than real time instead (the sim
+## counts ticks, not seconds: the same inputs give the same heist). Online it never applies:
+## lockstep needs every machine at 60 ticks a second (net.gd catches up there).
+const WEB_SOLO_STEPS := 2
+var _steps_before := -1
+
+
+func _web_catch_up_cap() -> void:
+	var want: bool = not net.active and Engine.physics_ticks_per_second == 60
+	if want and _steps_before < 0:
+		_steps_before = Engine.max_physics_steps_per_frame
+		Engine.max_physics_steps_per_frame = mini(WEB_SOLO_STEPS, _steps_before)
+	elif not want and _steps_before >= 0:
+		Engine.max_physics_steps_per_frame = _steps_before
+		_steps_before = -1
+
+
 func _process_body(delta: float) -> void:
 	if not _boot_reported:
 		_boot_reported = true
 		WebBoot.step("first_frame")
 	if OS.has_feature("web"):
 		_web_title_snapshot(delta)
+		_web_catch_up_cap()
 		if _web_stats:
 			var now_us := Time.get_ticks_usec()
 			if _ft_at > 0:
@@ -2433,6 +2453,21 @@ func _process_body(delta: float) -> void:
 				RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 				print("[stats] render cpu ms: %s  root %.1f  setup %.1f" % [rt, RenderingServer.viewport_get_measured_render_time_cpu(
 					get_viewport().get_viewport_rid()), RenderingServer.get_frame_setup_time_cpu()])
+				# draws per viewport and kind: the 3D view's scene / shadow passes, every canvas
+				var dc := []
+				var vps: Array = [["root", get_viewport().get_viewport_rid()]]
+				for v in views:
+					if v.active:
+						vps.append(["view", v.vp.get_viewport_rid()])
+				for e in vps:
+					dc.append("%s 3d %d (obj %d) shadow %d canvas %d" % [e[0],
+						RenderingServer.viewport_get_render_info(e[1], RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+						RenderingServer.viewport_get_render_info(e[1], RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME),
+						RenderingServer.viewport_get_render_info(e[1], RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+						RenderingServer.viewport_get_render_info(e[1], RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)])
+				if heist._static_merge != null and is_instance_valid(heist._static_merge):
+					dc.append("merged %d nodes into %d meshes" % [heist._static_merge.merged_nodes, heist._static_merge.merged_draws])
+				print("[stats] draws: ", " | ".join(dc))
 				var live := []
 				for sv: SubViewport in get_tree().root.find_children("*", "SubViewport", true, false):
 					if sv.render_target_update_mode == SubViewport.UPDATE_ALWAYS or sv.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE:
@@ -2494,10 +2529,15 @@ func _process_body(delta: float) -> void:
 							for key in kids:
 								print("[geo]   in %s: %s x%d nodes %d surf %d" % [top.name, key, kids[key][0], kids[key][1], kids[key][2]])
 						if surf > 0:
-							rows.append([surf, near, "%s(%s) nodes %d surf %d inrange %d" % [top.name, top.get_class(), n, surf, near]])
+							rows.append([surf, near, "%s(%s) <%s> nodes %d surf %d inrange %d" % [top.name, top.get_class(), top.get_meta("b", "?"), n, surf, near]])
 					rows.sort_custom(func(a, b): return a[1] > b[1])
 					for r in rows.slice(0, 25):
 						print("[geo] ", r[2])
+					var by_b := {}
+					for top in heist.get_children():
+						var k := str(top.get_meta("b", "?"))
+						by_b[k] = int(by_b.get(k, 0)) + 1
+					print("[geo] top-level nodes per builder: ", by_b)
 				_prof_f0 = Engine.get_process_frames()
 				var g := GameSettings.inst()
 				print("[stats] settings aa %s shadows %s glow %s scale %s fps_limit %s | still %d web_lite %s | args %s" % [g.get_v("aa"), g.get_v("shadows"),
