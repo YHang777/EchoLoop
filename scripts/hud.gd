@@ -264,6 +264,7 @@ func _draw_slow(t: float) -> void:
 
 ## The slow layer's second half (drawn over the first): timeline, feed, vote, state cards.
 func _draw_slow2(t: float) -> void:
+	feed_box = Rect2()
 	var st: String = game.state_name()
 	if st == "TITLE" or st == "LOBBY":
 		return
@@ -1169,7 +1170,14 @@ func _draw_timeline(t: float) -> void:
 
 # ---------------------------------------------------------------- feed & minimap
 
+## Where the event feed's chips were last drawn (empty: none showing). The phone's move
+## stick (touch_controls.gd) keeps its faint home ring off them and draws its live ring
+## on a solid disc, so the stick never reads as being behind the feed.
+var feed_box := Rect2()
+
+
 func _draw_feed(t: float) -> void:
+	feed_box = Rect2()
 	var y := 106.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
 	if Ui.compact:
 		y = maxf(y, 146.0)      # a phone: under the kit tiles and the corner buttons
@@ -1192,6 +1200,8 @@ func _draw_feed(t: float) -> void:
 		var w := Gfx.text_w(f, s, 12) + 38
 		var gy := Ui.glide(["feed", e["time"], s], y, 30.0)     # older chips slide down, not jump
 		var r := Rect2(EDGE + dx, gy, w, 24)
+		if a > 0.05:
+			feed_box = r if feed_box.size == Vector2.ZERO else feed_box.merge(r)
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.8 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
 		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w * 0.5, 90), r.size.y)), Color(e["color"], 0.12 * a))
 		var dc: Color = e["color"]
