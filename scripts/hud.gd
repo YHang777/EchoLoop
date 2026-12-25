@@ -34,6 +34,9 @@ const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
 	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"]]
+## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
+static func title_sub(i: int) -> String:
+	return "Your hideout, Casing jobs and the trophy shelf" if i == 1 and DemoMode.active() else String(TITLE_ITEMS[i][1])
 const EDGE := 20.0             # the HUD's right / left inset: top-bar plates and the briefing panels
 var _title_msg := ""
 var _title_msg_at := -10.0
@@ -302,9 +305,10 @@ const SOUND_CAPS := {"door": "Door", "unlock": "Lock clicks", "clunk": "Heavy cl
 	"cuffs": "Cuffs snap", "paradox": "An echo got cuffed", "tape_end": "Tape loop ends", "relay_fail": "Relay fails",
 	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!",
 	"huh": "Guard: \"Huh?\"", "guard_alert": "Guard: \"!\"", "steps": "Footsteps nearby", "laser": "Laser tripped!",
-	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns"}
+	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns",
+	"ping_here": "Ping: Here", "ping_guard": "Ping: Guard!", "ping_loot": "Ping: Loot", "ping_door": "Ping: Door"}
 ## Captions that mean trouble: drawn with the danger edge (their words say it too: not colour alone).
-const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox"]
+const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox", "ping_guard"]
 const CAP_S := 2.4
 const STEPS_R := 6.0 * 32.0        # px (Level.TILE): a guard walking this close is "nearby"
 var _caps: Array = []      # [text, world px or null, when, name]
@@ -2972,7 +2976,7 @@ func _title_compact(t: float, since: float, a: float) -> void:
 			-1, 20, Color(Color(Gfx.TEXT_DIM, 0.9).lerp(Gfx.TEXT, k), a))
 		Ui.unscale(ci, did)
 		if k >= 0.5:
-			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 28),
+			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), title_sub(i), 12, row.size.x - 28),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * a))
 	_mhits["title"] = hits
 	# ---- jobs: a two-column grid of cards on the right
@@ -3085,7 +3089,7 @@ func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 		ci.draw_set_transform(Vector2(0, oy))
 		if k > 0.02:
 			ci.draw_string(Gfx.font(), Vector2(row.position.x + 168, row.get_center().y + 5),
-				Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
+				Ui.fit(Gfx.font(), title_sub(i), 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * ia))
 	_mhits["title"] = hits
 

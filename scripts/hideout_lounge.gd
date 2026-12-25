@@ -90,6 +90,7 @@ func activate(e: Dictionary) -> void:
 					ui.toast("Already wearing it.", true)
 					return
 				prog.equip(id)
+				ui.prog.game._play_ui("hat_on" if it["slot"] == "hat" else "wear_on")
 				ui.toast("Wearing %s." % it["name"])
 				return
 			var why: String = prog.cosmetic_reason(id)
@@ -633,7 +634,7 @@ func draw_wardrobe(es: Array) -> void:
 		var note := "Paid from your Personal Cut"
 		if it.get("trophy", "") != "":
 			note = "From the trophy shelf" if prog.owns_cosmetic(e["id"]) else \
-				"Unlock: " + String(Trophies.info(it["trophy"]).get("how", ""))
+				"Unlock: " + Trophies.how(it["trophy"])
 		elif it.get("earn", false):
 			note = "Earned in the game modes"
 		ui.draw_string(Gfx.font(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.font(), note, 12), dr.position.y + 50),

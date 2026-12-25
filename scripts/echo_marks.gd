@@ -50,6 +50,7 @@ var _loop_seen := -1
 var _down := -1.0
 var _wobbling := {}            # char id -> true
 var _hmm := {}                 # "tag|tick" -> true: a spoiled action already made its sound
+var _rang := {}                # "tag|tick" -> true: a warning ring already made its faint ting (sound only)
 var _wheel: Control
 var _layer: CanvasLayer
 var _t := 0.0
@@ -88,6 +89,7 @@ func update(delta: float, playing: bool) -> void:
 					notes.erase(n)
 		_loop_seen = game.loop_no
 		_hmm.clear()
+		_rang.clear()
 	if _recs_loop != game.loop_no or _recs.size() != game.recordings.size():
 		refresh_recordings()
 	_note_input()
@@ -215,6 +217,11 @@ func _update_echoes(playing: bool) -> void:
 			_warns[id] = w
 		_show_warn(w, lead[1], lead[2], grp.size(), labels)
 		shown[id] = true
+		var rk := "%s|%d" % [id, int(lead[1]["mark"]["tick"])]
+		if not _rang.has(rk) and w["root"].visible:
+			_rang[rk] = true      # a faint ting as the ring appears (positional: only near ones are heard)
+			if game.get("sfx") != null and game.sfx != null:
+				game.sfx.play_at("echo_warn", lead[1]["mark"]["pos"])
 	for id in _warns.keys():
 		if not alive.has(id):
 			if is_instance_valid(_warns[id]["root"]):
@@ -377,7 +384,7 @@ func drop_note(preset: int) -> Dictionary:
 	if game.get("net") != null and game.net.active and not quiet:
 		game.net.send_mark(m)
 	if game.get("sfx") != null and game.sfx != null:
-		game.sfx.play("ui_stamp", -4.0, 1.1)
+		game.sfx.play("note_drop")
 	return n
 
 
@@ -433,6 +440,10 @@ func _update_notes() -> void:
 		root.visible = true
 		var saved: bool = int(n["loop"]) == game.loop_no
 		var now: bool = not saved and game.state == game.State.PLAYING and note_now(n, game.tick)
+		if now and int(n.get("rang", -1)) != game.loop_no:
+			n["rang"] = game.loop_no      # its moment: a little boing where it stands (once a loop)
+			if game.get("sfx") != null and game.sfx != null:
+				game.sfx.play_at("note_bounce", n["pos"], 0.0 if n["mine"] else -4.0)
 		var card: Node3D = root.get_node("card")
 		var base := 1.15 if n["mine"] else 0.95
 		card.position.y = base + (absf(sin(_t * 7.0)) * 0.12 if now else sin(_t * 1.6 + float(n["tick"])) * 0.025)

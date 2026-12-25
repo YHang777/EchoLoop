@@ -329,7 +329,7 @@ func _build_schema() -> void:
 	_row("reduce_motion", K, "MOTION", "Reduce motion", "toggle", false,
 		{"desc": "Menus and the HUD fade instead of bouncing, shaking or sliding, and loot sparkles stay put."})
 	_row("sound_captions", K, "SOUND", "Sound captions", "toggle", false,
-		{"desc": "Small captions in a heist for sounds that matter (a guard's \"!\", the alarm, footsteps nearby, doors, lasers, loot, the rewind), with an arrow to where each came from."})
+		{"desc": "Small captions in a heist for sounds that matter (a guard's \"!\", the alarm, footsteps nearby, doors, lasers, loot, crew pings, the rewind), with an arrow to where each came from."})
 	_row("use_mode", K, "HOLD OR TOGGLE", "Hold actions", "choice", 0, {"opts": ["Hold", "Tap to toggle"],
 		"desc": "Hold Use for held actions (a spring lever, the vault wheel, a keycard, a chat, a crate), or tap once to start holding and tap again to let go."})
 	_row("sprint_mode", K, "HOLD OR TOGGLE", "Sprint", "choice", 0, {"opts": ["Hold", "Toggle"],

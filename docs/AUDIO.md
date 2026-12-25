@@ -284,6 +284,35 @@ echo footsteps are silent and their other sounds play as before.
 | Crew emotes | spotted: `crew_gasp` under the alarm; cuffed: eep; freed: `crew_phew`; the money bag lifted: `crew_high5` (a mitten clap and a squeak); "I'm done": `crew_ready`. Teammates' voices are placed where they stand (24-tile range) with their seat pitch |
 | Interface | `ui_hover` on mouse hover in settings, hideout, modes and online rooms; `ui_slider` ticks pitched by the slider value (keys and drag); `ui_on` / `ui_off` toggles; `ui_swipe` tab changes; `ui_buzz` on locked rows (the menus' "rattle" alias); the receipt's counter rolls with `ui_count` ticks (rising) and lands on `ui_count_end` |
 
+### The newer features' own sounds (`tools/audio/feature_sfx.py`)
+
+26 small one-shots (32 files, about 234 KB) for the features that used to borrow menu clicks
+or were silent. They're played on the upright piano (the emote wheel's sampler), with a few soft
+synthesised touches: a bubble pop, a paper flutter, a swish, a small wooden knock. All are
+in D major like the score, mono, Ogg q4, at -20 LUFS short-term, and stay under 24 KB each.
+They play on the UI bus (Interface slider), except echo_warn and note_bounce, which are
+positional on World.
+Rebuild: `ECHOLOOP_PIANO=<UprightPianoKW folder> python tools/audio/feature_sfx.py [--only a,b]`.
+`tests/sound_pass_test.gd` checks every hook, file size and caption, and that the guide watcher
+leaves the sim hash unchanged.
+
+| Moment | Sound |
+|---|---|
+| Payout receipt: "New trophy" line (after the counter lands) | `trophy_new`: a sparkling run up into a soft high chord |
+| The trophy shelf's card opens | `trophy_card`: a swish and two notes up a fourth |
+| Wardrobe: put on a hat / anything else | `hat_on` (a bubble pop and a plink) / `wear_on` (a fabric swish and a plink) |
+| A pin lands (ping.gd), by what it says | `ping_here` (two notes up), `ping_guard` (a careful pair, a step down), `ping_loot` (a three-note glint), `ping_door` (knock-knock); echoes' pins 7 dB quieter. Captions: "Ping: Here / Guard! / Loot / Door" (not for echoes) |
+| Echo notes | `note_drop` (a paper flutter and a note); `note_bounce` where the note stands, at its moment, once a loop |
+| An echo's action warning ring appears | `echo_warn`: one faint high ting with a soft echo, positional (10 tiles), once per action |
+| The ready mat | `ready_step` stepping on; `ready_on` ready (the tick); `count_beep` 3-2-1 on A, B, C#; `ready_go` lands on a D major chord |
+| Results card | `star_lo` / `star_mid` / `star_hi`, one step higher for each star met (`Sfx.star_pop`); `record_new` for "New record!"; `loot_tick` when a valuable's "+$" pop-up floats |
+| Loop choice | `rewind_whoosh` (a short reversed piano phrase) for Rewind replay; `start_swish` for Start; `choice_tick` on the auto-start's 2 and 1 |
+| The guide | `guide_step` each time its tip moves on to something new (`Sfx._guide_watch`, read-only, 10 Hz); `guide_skip` |
+| The title's peeking crew | `peek_boop`, one tiny boop as the mitten waves, the quietest sound in the table (-22 dB) |
+
+The menus' hover and press ticks (`ui_hover`, the alias set) already cover the title rows the
+peek works around.
+
 ### The environment
 
 * **Occlusion**: `AudioWorld.walls(a, b)` counts sight-blocking cells (walls, shut doors) on a
