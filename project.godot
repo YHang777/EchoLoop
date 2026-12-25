@@ -7,6 +7,7 @@ config/name="Echo Loop"
 config/description="Echo Loop: a co-op time-loop heist for 1-4 players."
 config/version="0.1.3"
 run/main_scene="res://scenes/main.tscn"
+run/main_scene.web="res://scenes/web_boot.tscn"
 config/features=PackedStringArray("4.8")
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"

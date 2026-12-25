@@ -2623,7 +2623,7 @@ func _draw_guard(g: Dictionary, t: float) -> void:
 		Gfx.ellipse(self, pos2 + Vector2(0, 10), Vector2(11, 4), Color(0, 0, 0, 0.4))
 		draw_circle(pos2, 11.0, Color(0.12, 0.13, 0.2))
 		draw_arc(pos2, 11.0, 0, TAU, 20, Color(1.0, 0.45, 0.38), 1.5)
-		GadgetIcons.draw(self, "guard_" + kind, pos2, 18.0, Color(1.0, 0.85, 0.75))
+		load("res://scripts/gadget_icons.gd").draw(self, "guard_" + kind, pos2, 18.0, Color(1.0, 0.85, 0.75))     # (by path: scripts/web_loader.gd)
 		draw_line(pos2 + (g["dir"] as Vector2) * 11.0, pos2 + (g["dir"] as Vector2) * 16.0, Color(1.0, 0.45, 0.38), 3.0)
 		if not GuardTypes.can_see(self, g):
 			Gfx.text_c(self, Gfx.bold(), pos2 + Vector2(10, -14), "z", 12, Color(0.8, 0.85, 1.0))

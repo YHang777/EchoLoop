@@ -372,7 +372,7 @@ func _pin_label(p: Dictionary, root: Node3D, pin: Node3D, age: float, a: float) 
 	if labels == null or a <= 0.01:
 		return
 	var v = game.local_view()
-	if v != null and v.cam != null and v.cam.is_inside_tree() and not arrow_for(p, v, Rect2(Vector2.ZERO, Vector2(Hud.W, Hud.H))).is_empty():
+	if v != null and v.cam != null and v.cam.is_inside_tree() and not arrow_for(p, v, Rect2(Vector2.ZERO, Vector2(_hud().W, _hud().H))).is_empty():
 		return      # at the screen's edge the edge arrow says it (no second label)
 	var col: Color = p["color"]
 	var kc := accent(int(p["ctx"]), int(p["kind"]), col)
@@ -582,7 +582,7 @@ class _Arrows extends Control:
 		var v = g.local_view()
 		if v == null or v.cam == null or not v.cam.is_inside_tree():
 			return
-		var area := Rect2(Vector2.ZERO, Vector2(Hud.W, Hud.H))
+		var area := Rect2(Vector2.ZERO, Vector2(CrewPings._hud().W, CrewPings._hud().H))
 		var inner: Rect2 = fx.arrow_area(area)
 		for p in fx.pins:
 			var info: Dictionary = fx.arrow_for(p, v, area)
@@ -638,3 +638,9 @@ func arrow_for(p: Dictionary, v, area: Rect2) -> Dictionary:
 	var k := minf(half.x / maxf(absf(dir.x), 1e-4), half.y / maxf(absf(dir.y), 1e-4))
 	var at := inner.get_center() + dir * k
 	return {"at": at, "dir": dir, "m": wp.distance_to(heist.view_pos)}
+
+
+## Hud by path, not class name (scripts/web_loader.gd: the 3D view compiles apart from the HUD
+## in the browser's start-up).
+static func _hud() -> Script:
+	return load("res://scripts/hud.gd")

@@ -533,6 +533,18 @@ func _glow(col: Color, energy := 2.0) -> StandardMaterial3D:
 static var _shaders := {}
 
 
+## The browser's start-up (scripts/web_loader.gd): makes the title map's heaviest shaders one a
+## frame, before the map is built. A shader's base programs compile at the end of the frame its
+## first material is made (ArtKit.FLOOR alone ~1.6 s through Direct3D on a laptop's Intel GPU),
+## so building the map with them all new froze the page for 3-4 s in one frame. Render only.
+static func web_warm_steps() -> Array:
+	var out: Array = []
+	for code in [ArtKit.FLOOR, ArtKit.WALL, ArtKit.PLINTH_SHADER, ArtKit.TABLE_SHADER, CEIL_SHADER]:
+		out.append(_shader_mat.bind(code))
+	out.append(Look.post_quad)
+	return out
+
+
 const POOL_RADIUS := 4.4      # the spot's reach on the floor (range 5.2 from 2.2 m up)
 const POOL_STRENGTH := 0.42
 
@@ -558,7 +570,7 @@ func _build_pools(lamp_cells: Array) -> void:
 	add_child(mi)
 
 
-func _shader_mat(code: String) -> ShaderMaterial:
+static func _shader_mat(code: String) -> ShaderMaterial:
 	var sh: Shader = _shaders.get(code)
 	if sh == null:
 		sh = Shader.new()
@@ -814,7 +826,7 @@ void fragment() {
 
 func _build_ambience() -> void:
 	var th: String = level.def.get("theme", "bank")
-	if web_lite or OS.has_feature("web") or HudFx.density() <= 0.0 or not AMBIENCE.has(th):
+	if web_lite or OS.has_feature("web") or float(load("res://scripts/hud_fx.gd").density()) <= 0.0 or not AMBIENCE.has(th):
 		return
 	var spec: Dictionary = AMBIENCE[th]
 	var cells: Array = []
@@ -2730,7 +2742,7 @@ func _echo_sense(n: Dictionary, g: Dictionary, dt: float, calm: bool) -> void:
 
 ## Spawn one world puff (render only). No-op in the browser.
 func puff(pos: Vector3, vel: Vector3, col: Color, size: float, life: float) -> void:
-	if web_lite or HudFx.density() <= 0.0:     # none in the browser or on Particle density Low
+	if web_lite or float(load("res://scripts/hud_fx.gd").density()) <= 0.0:     # (HudFx by path: scripts/web_loader.gd) none in the browser or on Particle density Low
 		return
 	if _puffs == null or not is_instance_valid(_puffs):
 		var mm := MultiMesh.new()

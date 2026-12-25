@@ -13,6 +13,12 @@ extends RefCounted
 ## "modes" section of the save, type-checked and clamped on load like progression.
 
 const SECTION := "modes"
+## Progression / Results / Cosmetics by path, not class name: the simulation's scripts (level,
+## modes, levelgen...) then compile apart from the menus' in the browser's start-up
+## (scripts/web_loader.gd: no single long freeze). Same calls, same values.
+static func _prog() -> Script: return load("res://scripts/progression.gd")
+static func _results() -> Script: return load("res://scripts/results.gd")
+static func _cosmetics() -> Script: return load("res://scripts/cosmetics.gd")
 
 # ---- modes
 const STANDARD := 0
@@ -547,8 +553,8 @@ func _end_spree(result: String, paid: int) -> void:
 	spree["result"] = result
 	spree["paid"] = paid
 	if paid > 0 and game.prog.is_boss():
-		game.prog.crew_fund = mini(game.prog.crew_fund + paid, Progression.MAX_MONEY)
-		game.prog.rep = mini(game.prog.rep + paid / 20, Progression.MAX_REP)
+		game.prog.crew_fund = mini(game.prog.crew_fund + paid, _prog().MAX_MONEY)
+		game.prog.rep = mini(game.prog.rep + paid / 20, _prog().MAX_REP)
 		game.prog.save()
 	save()
 
@@ -587,7 +593,7 @@ func challenges_met(g) -> int:
 	var recs: Array = g.recordings.duplicate()
 	for i in g.lives.size():
 		recs.append({"player": g.players[i], "frames": g.cur[i]["frames"]})
-	var used := Progression.count_uses(recs)
+	var used: Array = _prog().count_uses(recs)
 	if g.loop_no <= g.par() and used[0] + used[1] + used[2] == 0:   # no gadget in any kit slot
 		bits |= C_CLEAN
 	if int(g.level.haul) >= max_haul(g.level) and max_haul(g.level) > 0:
@@ -652,7 +658,7 @@ func on_won(g, payout: Dictionary) -> void:
 		"stealth": rating, "challenges": met, "crew": g.players.size(), "day": day_of(code), "won": true,
 		"speed_ok": ticks <= speed_target(g), "speed_target": speed_target(g)}
 	last_run["score"] = score_of(g.loop_no, g.par(), ticks, int(g.level.haul), rating, mods())
-	last_run["stars"] = Results.popcount(Results.met_mask(g)) if g.level else 0
+	last_run["stars"] = int(_results().popcount(_results().met_mask(g))) if g.level else 0
 	last_run["haul"] = int(g.level.haul) if g.level else 0
 	if mode() == DAILY:
 		_streak_clear(day_of(code))
@@ -662,12 +668,12 @@ func on_won(g, payout: Dictionary) -> void:
 		if first:
 			counters["dailies" if mode() == DAILY else "weeklies"] = int(counters.get("dailies" if mode() == DAILY else "weeklies", 0)) + 1
 			var rep := DAILY_REP if mode() == DAILY else WEEKLY_REP
-			g.prog.rep = mini(g.prog.rep + rep, Progression.MAX_REP)
+			g.prog.rep = mini(g.prog.rep + rep, _prog().MAX_REP)
 	var mrep := 0
 	for c in CHALLENGES:
 		if met & int(c["bit"]) and not (had & int(c["bit"])):
 			mrep += MASTERY_REP
-	g.prog.rep = mini(g.prog.rep + mrep, Progression.MAX_REP)
+	g.prog.rep = mini(g.prog.rep + mrep, _prog().MAX_REP)
 	if mode() == SPREE and spree_active() and g.prog.is_boss():
 		_spree_won(g, payout)
 	last_run["unlocked"] = grant_earned(g.prog)
@@ -761,7 +767,7 @@ func grant_earned(prog) -> Array:
 	for id in EARNED:
 		var need: Array = EARNED[id]
 		var have := mastery_count(mastery) if need[0] == "mastery" else int(counters.get(need[0], 0))
-		if have >= int(need[1]) and not prog.wardrobe.has(id) and not Cosmetics.item(id).is_empty():
+		if have >= int(need[1]) and not prog.wardrobe.has(id) and not (_cosmetics().item(id) as Dictionary).is_empty():
 			prog.wardrobe[id] = true
 			got.append(id)
 	if not got.is_empty():
@@ -797,7 +803,7 @@ func load_from(c: ConfigFile) -> void:
 			for e in lg.slice(0, SPREE_LEN + 1):
 				if e is Dictionary:
 					spree["log"].append({"name": str(e.get("name", "")).left(40), "tier": SaveIO.num(e.get("tier", 0), 0, 0, 3),
-						"net": SaveIO.num(e.get("net", 0), 0, 0, Progression.MAX_MONEY), "result": str(e.get("result", "")).left(12)})
+						"net": SaveIO.num(e.get("net", 0), 0, 0, _prog().MAX_MONEY), "result": str(e.get("result", "")).left(12)})
 	boards = {}
 	var bd = c.get_value(SECTION, "boards", {})
 	if bd is Dictionary:
@@ -808,7 +814,7 @@ func load_from(c: ConfigFile) -> void:
 			for r in (bd[k] as Array).slice(0, BOARD_KEEP):
 				if r is Dictionary:
 					runs.append({"score": SaveIO.num(r.get("score", 0), 0, 0, 10_000_000), "ticks": SaveIO.num(r.get("ticks", 0), 0, 0, 60 * 60 * 60),
-						"loops": SaveIO.num(r.get("loops", 1), 1, 1, 64), "loot": SaveIO.num(r.get("loot", 0), 0, 0, Progression.MAX_MONEY),
+						"loops": SaveIO.num(r.get("loops", 1), 1, 1, 64), "loot": SaveIO.num(r.get("loot", 0), 0, 0, _prog().MAX_MONEY),
 						"stealth": str(r.get("stealth", "C")).left(1) if str(r.get("stealth", "C")).left(1) in ["S", "A", "B", "C"] else "C",
 						"crew": SaveIO.num(r.get("crew", 1), 1, 1, 4), "stars": SaveIO.num(r.get("stars", 0), 0, 0, 3)})
 			runs.sort_custom(func(x, y): return int(x["score"]) > int(y["score"]))

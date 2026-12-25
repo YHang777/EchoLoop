@@ -148,8 +148,8 @@ static func _free(rc: Rect2, taken: Array, blocks: Array, bounds: Rect2, tag: bo
 ## The HUD's own rects in view `vr` (HUD px): nothing of this layout covers them.
 func hud_blocks(vr: Rect2) -> Array:
 	var g = fx.game
-	var W := Hud.W
-	var H := Hud.H
+	var W: float = _hud().W
+	var H: float = _hud().H
 	var top := 78.0
 	if g.hud != null and g.hud.has_method("_top_stack_y"):
 		top = g.hud._top_stack_y()
@@ -201,7 +201,7 @@ func world_blocks(v) -> Array:
 			continue
 		var w := Gfx.text_w(Gfx.bold(), (b as Label3D).text, 13) + 8.0
 		out.append(Rect2(s.x - w / 2.0, s.y - 11.0, w, 22.0))
-	var area := Rect2(Vector2.ZERO, Vector2(Hud.W, Hud.H))
+	var area := Rect2(Vector2.ZERO, Vector2(_hud().W, _hud().H))
 	for p in fx.pins:
 		var info: Dictionary = fx.arrow_for(p, v, area)
 		if not info.is_empty():
@@ -301,3 +301,9 @@ func _draw_one(r: Dictionary) -> void:
 	if sub != "" and sa > 0.02:
 		draw_string(Gfx.font(), Vector2(rc.position.x + 7.0, y + 11.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 10,
 			Color(r.get("sub_col", col), sa))
+
+
+## Hud by path, not class name (scripts/web_loader.gd: the 3D view compiles apart from the HUD
+## in the browser's start-up).
+static func _hud() -> Script:
+	return load("res://scripts/hud.gd")

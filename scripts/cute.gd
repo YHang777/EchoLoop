@@ -979,7 +979,7 @@ static func guard() -> Dictionary:
 	_mi(csphere(0.11), skin, rhand, Vector3.ZERO)
 	_mi(cyl(0.05, 0.3), dark, rhand, Vector3(0, 0, -0.12), Vector3.ONE, Vector3(PI / 2, 0, 0))
 	_mi(cyl(0.062, 0.06, 0.05), satin(Color(0.75, 0.77, 0.8), 0.25), rhand, Vector3(0, 0, -0.27), Vector3.ONE, Vector3(PI / 2, 0, 0))
-	_mi(cyl(0.052, 0.01), Heist3D.glow_mat(Color(1.0, 0.95, 0.8), 4.0), rhand, Vector3(0, 0, -0.302), Vector3.ONE, Vector3(PI / 2, 0, 0))
+	_mi(cyl(0.052, 0.01), load("res://scripts/heist3d.gd").glow_mat(Color(1.0, 0.95, 0.8), 4.0), rhand, Vector3(0, 0, -0.302), Vector3.ONE, Vector3(PI / 2, 0, 0))
 	var feet: Array = []
 	for x in [-0.2, 0.2]:
 		var f := _joint(model, Vector3(x, 0.07, -0.04))
@@ -1109,7 +1109,7 @@ static func watchman() -> Dictionary:
 	_mi(cyl(0.055, 0.3), dark, rhand, Vector3(0, 0, -0.12), Vector3.ONE, Vector3(PI / 2, 0, 0))
 	_mi(cyl(0.07, 0.07, 0.055), satin(Color(0.75, 0.77, 0.8), 0.22, Color.WHITE, 0.0, 0.0, 0.05, 0.3, 0.8), rhand,
 		Vector3(0, 0, -0.28), Vector3.ONE, Vector3(PI / 2, 0, 0))
-	_mi(cyl(0.06, 0.01), Heist3D.glow_mat(Color(1.0, 0.95, 0.8), 4.0), rhand, Vector3(0, 0, -0.317), Vector3.ONE, Vector3(PI / 2, 0, 0))
+	_mi(cyl(0.06, 0.01), load("res://scripts/heist3d.gd").glow_mat(Color(1.0, 0.95, 0.8), 4.0), rhand, Vector3(0, 0, -0.317), Vector3.ONE, Vector3(PI / 2, 0, 0))
 	var feet: Array = []
 	for x in [-0.22, 0.22]:
 		var f := _joint(model, Vector3(x, 0.07, -0.04))
@@ -1412,7 +1412,7 @@ static func _fx_parts(c: Dictionary) -> Dictionary:
 static func _same_layer(c: Dictionary, n: Node) -> void:
 	var lay: int = c.get("layer", 1)
 	if lay != 1:
-		Heist3D.set_layers(n, lay)
+		load("res://scripts/heist3d.gd").set_layers(n, lay)     # (by path: scripts/web_loader.gd)
 
 
 ## The echo's "materialise" ring: a thin ghost-tinted ring on the floor that spreads and

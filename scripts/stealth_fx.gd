@@ -344,7 +344,7 @@ func step_sound(pos: Vector2) -> String:
 ## A small puff at each walking footstep, tinted by the floor (sprints keep their own dust
 ## ring, Heist3D._crew_edges). Desktop only; heist.puff is a no-op on Particle density Low.
 func _footsteps() -> void:
-	if HudFx.density() <= 0.0:
+	if float(load("res://scripts/hud_fx.gd").density()) <= 0.0:     # (by path: scripts/web_loader.gd)
 		return
 	for id in heist._chars:
 		var c: Dictionary = heist._chars[id]

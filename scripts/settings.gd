@@ -361,8 +361,13 @@ const WEB_HIDDEN := ["display_mode", "monitor", "resolution", "vsync", "upscaler
 const FORWARD_ONLY := ["ssao", "vol_fog", "reflections", "gi"]
 
 
+## DemoMode.active() by path (scripts/web_loader.gd: Settings stays light at engine start).
+static func _demo() -> bool:
+	return load("res://scripts/demo_mode.gd").active()
+
+
 func visible_row(r: Dictionary) -> bool:
-	if (OS.has_feature("web") or DemoMode.active()) and r["id"] in WEB_HIDDEN:
+	if (OS.has_feature("web") or _demo()) and r["id"] in WEB_HIDDEN:
 		return false
 	if r["tab"] == TOUCH_TAB and not Touch.on:
 		return false      # the on-screen controls exist on a phone or tablet only

@@ -415,10 +415,15 @@ static func rail_mesh(length: float, h: float, depth: float) -> Mesh:
 
 # ---------------------------------------------------------------- the kit
 
+## Heist3D by path, not class name: the 3D kit, the props and the figures then compile apart
+## from the 3D view in the browser's start-up (scripts/web_loader.gd). `h` below is the Heist3D.
+static func _h() -> Script:
+	return load("res://scripts/heist3d.gd")
+
 ## Hazard-striped corner bumper (vertical): yellow / black bands, glossy rubber.
 ## The diorama plinth and the soft pool on the table round it, under the whole map (shown in
 ## the briefing overview and on the title only: Heist3D.set_overhead).
-static func build_plinth(h: Heist3D, t: Dictionary) -> Node3D:
+static func build_plinth(h, t: Dictionary) -> Node3D:
 	var lv: Level = h.level
 	var toy: Dictionary = t["toy"]
 	var root := Node3D.new()
@@ -428,7 +433,7 @@ static func build_plinth(h: Heist3D, t: Dictionary) -> Node3D:
 		for x in lv.w:
 			if lv.grid[y][x] == Level.CHASM:
 				holes.set_pixel(x, y, Color.WHITE)
-	var pm := h._shader_mat(PLINTH_SHADER)
+	var pm: ShaderMaterial = h._shader_mat(PLINTH_SHADER)
 	pm.set_shader_parameter("col", toy.get("plinth", Color(0.075, 0.08, 0.095)))
 	pm.set_shader_parameter("edge", toy.get("plinth_edge", Color(0.78, 0.64, 0.42)))
 	pm.set_shader_parameter("half_size", half)
@@ -444,7 +449,7 @@ static func build_plinth(h: Heist3D, t: Dictionary) -> Node3D:
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(half.x, half.y) * 6.0
 	table.mesh = pl
-	var tm := h._shader_mat(TABLE_SHADER)
+	var tm: ShaderMaterial = h._shader_mat(TABLE_SHADER)
 	tm.set_shader_parameter("col", (t.get("fog", Color(0.05, 0.06, 0.08)) as Color).lightened(0.06))
 	tm.set_shader_parameter("half_size", Vector2(half.x, half.y) * 3.0)
 	table.material_override = tm
@@ -545,7 +550,7 @@ void fragment() {
 ## and a bevelled cap on every wall top. Three MultiMeshes (one draw each), no shadows from
 ## the rails. Visual geometry only: it sits within 0.09 m of the wall faces, inside the gap
 ## the crew's round bodies always keep (heist3d.gd BODY_R), and never on a walkable cell.
-static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
+static func build_kit(h, wall_cells: Array, t: Dictionary) -> void:
 	var lv: Level = h.level
 	var toy: Dictionary = t["toy"]
 	var solid := func(c: Vector2i) -> bool: return lv.tile_at(c) == Level.WALL
@@ -558,8 +563,8 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 		walls[c] = true
 	var cap_open: Array = []    # per cap: which sides face open floor (the cut line)
 	for c: Vector2i in wall_cells:
-		var ctr := Heist3D.c3(c)
-		caps.append(Transform3D(Basis(), ctr + Vector3(0, Heist3D.WALL_H + 0.025, 0)))
+		var ctr: Vector3 = _h().c3(c)
+		caps.append(Transform3D(Basis(), ctr + Vector3(0, _h().WALL_H + 0.025, 0)))
 		cap_open.append(Color(0.0 if solid.call(c + Vector2i(-1, 0)) else 1.0, 0.0 if solid.call(c + Vector2i(1, 0)) else 1.0,
 			0.0 if solid.call(c + Vector2i(0, -1)) else 1.0, 0.0 if solid.call(c + Vector2i(0, 1)) else 1.0))
 		for d: Vector2i in dirs:
@@ -574,7 +579,7 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 			var a := Vector2i(q.x, 0)
 			var bb := Vector2i(0, q.y)
 			if not solid.call(c + a) and not solid.call(c + bb):
-				posts.append(Transform3D(Basis(), ctr + Vector3(q.x, 0, q.y) * 1.0 + Vector3(0, Heist3D.WALL_H * 0.5, 0)))
+				posts.append(Transform3D(Basis(), ctr + Vector3(q.x, 0, q.y) * 1.0 + Vector3(0, _h().WALL_H * 0.5, 0)))
 	var rail_mat := StandardMaterial3D.new()
 	rail_mat.albedo_color = toy["bumper"]
 	var rail_mesh_k := rail_mesh(2.06, 0.075, 0.06)
@@ -595,26 +600,26 @@ static func build_kit(h: Heist3D, wall_cells: Array, t: Dictionary) -> void:
 	_mm(h, rail_mesh_k, rail_mat, rails, false)
 	if toy.get("post", "bumper") == "pilaster":
 		# a rounded wood pilaster on every convex corner with a brass foot
-		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper_dark"], 0.42), posts, false, Vector3(0.15, Heist3D.WALL_H * 0.5, 0.15))
+		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy["bumper_dark"], 0.42), posts, false, Vector3(0.15, _h().WALL_H * 0.5, 0.15))
 		var feet: Array = []
 		for x: Transform3D in posts:
 			feet.append(Transform3D(Basis(), Vector3(x.origin.x, 0.1, x.origin.z)))
 		_mm(h, squircle(1.0, 6.0, 16), Cute.pbr(toy.get("foot", toy["bumper"]), 0.3, 0.9), feet, false, Vector3(0.18, 0.1, 0.18))
 	else:
-		var post_mat := h._shader_mat(BUMPER)
+		var post_mat: ShaderMaterial = h._shader_mat(BUMPER)
 		post_mat.set_shader_parameter("col_a", toy["bumper"])
 		post_mat.set_shader_parameter("col_b", toy["bumper_dark"])
 		var post := CylinderMesh.new()
 		post.top_radius = 0.1
 		post.bottom_radius = 0.1
-		post.height = Heist3D.WALL_H
+		post.height = _h().WALL_H
 		post.radial_segments = 16
 		post.rings = 1
 		_mm(h, post, post_mat, posts, true)
 	# wall caps: one seamless slab per wall cell (an architect's model cut through the walls),
 	# a matte dark top with a crisp light cut line along every edge that faces a room, so the
 	# overview and the title read room outlines rather than a quilt of separate cushions
-	var cap_mat := h._shader_mat(CAP_SHADER)
+	var cap_mat: ShaderMaterial = h._shader_mat(CAP_SHADER)
 	cap_mat.set_shader_parameter("col", toy["cap"])
 	cap_mat.set_shader_parameter("cut", toy.get("cut", (toy["cap"] as Color).lightened(0.45)))
 	_mm(h, h._box(Vector3(2.0, 0.05, 2.0)), cap_mat, caps, false, Vector3.ONE, cap_open)
@@ -627,7 +632,7 @@ static func _mm(h: Node3D, mesh: Mesh, mat: Material, xfs: Array, shadows: bool,
 	if OS.has_feature("web") and xfs.size() > 24:
 		var parts := {}
 		var cparts := {}     # the per-instance custom data, split the same way
-		var size := Heist3D.WEB_CHUNK * 2.0     # cells are 2 m
+		var size: float = _h().WEB_CHUNK * 2.0     # cells are 2 m
 		for i in xfs.size():
 			var x: Transform3D = xfs[i]
 			var k := Vector2i(floori(x.origin.x / size), floori(x.origin.z / size))
@@ -702,7 +707,7 @@ static func lamp_mesh(kind: String) -> Mesh:
 ## Dark enamel shades over the lamps and exposed steel beams across the ceiling every 4 m:
 ## the top of a first-person frame gets a rhythm instead of an empty dark plane. Two
 ## MultiMeshes, no shadows; the beams run wall to wall (hidden inside the wall blocks).
-static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: Node3D) -> void:
+static func build_ceiling(h, lamp_cells: Array, t: Dictionary, parent: Node3D) -> void:
 	var lv: Level = h.level
 	var toy: Dictionary = t["toy"]
 	var xs: Array = []
@@ -722,8 +727,8 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 		rod.rings = 1
 		var rods: Array = []
 		for c in lamp_cells:
-			xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.03)))
-			rods.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.2)))
+			xs.append(Transform3D(Basis(), _h().c3(c, _h().WALL_H - 0.03)))
+			rods.append(Transform3D(Basis(), _h().c3(c, _h().WALL_H - 0.2)))
 		var brass := Cute.pbr(toy.get("foot", toy["bumper"]), 0.3, 0.9)
 		_mm(parent, rose, brass, xs, false)
 		_mm(parent, rod, brass, rods, false)
@@ -737,8 +742,8 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 		can.rings = 1
 		var bars: Array = []
 		for c in lamp_cells:
-			xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.22)))
-			bars.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.1)))
+			xs.append(Transform3D(Basis(), _h().c3(c, _h().WALL_H - 0.22)))
+			bars.append(Transform3D(Basis(), _h().c3(c, _h().WALL_H - 0.1)))
 		_mm(parent, can, Cute.pbr(Color(0.08, 0.08, 0.09), 0.35, 0.3), xs, false)
 		_mm(parent, Cute.box(Vector3(1.6, 0.04, 0.05)), Cute.pbr(Color(0.08, 0.08, 0.09), 0.4, 0.3), bars, false)
 	else:
@@ -749,10 +754,10 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 		shade.radial_segments = 20
 		shade.rings = 1
 		for c in lamp_cells:
-			xs.append(Transform3D(Basis(), Heist3D.c3(c, Heist3D.WALL_H - 0.2)))
+			xs.append(Transform3D(Basis(), _h().c3(c, _h().WALL_H - 0.2)))
 		_mm(parent, shade, Cute.pbr(Color(0.14, 0.17, 0.2), 0.35, 0.6), xs, false)
 	var beams: Array = []
-	var top := Heist3D.WALL_H - 0.1
+	var top: float = _h().WALL_H - 0.1
 	var bh := 0.22 if not toy.get("coffer", false) else 0.16
 	for z in range(4, lv.h * 2, 4):
 		beams.append(Transform3D(Basis().scaled(Vector3(lv.w * 2.0, 1, 1)), Vector3(lv.w, top + 0.1 - bh * 0.5, z)))
@@ -769,7 +774,7 @@ static func build_ceiling(h: Heist3D, lamp_cells: Array, t: Dictionary, parent: 
 			for x in range(2, lv.w * 2, 8):
 				var cell := Vector2i(int(x / 2), int(z / 2))
 				if lv.tile_at(cell) != Level.WALL:
-					lights.append(Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(x, Heist3D.WALL_H - 0.005, z)))
+					lights.append(Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(x, _h().WALL_H - 0.005, z)))
 		var sky := StandardMaterial3D.new()
 		sky.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		sky.albedo_color = toy["sky"]

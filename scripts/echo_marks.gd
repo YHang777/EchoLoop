@@ -570,7 +570,7 @@ class _Wheel extends Control:
 	func _draw() -> void:
 		if fx == null or fx.game == null or not fx.game.note_wheel:
 			return
-		var c := Vector2(Hud.W, Hud.H) / 2.0
+		var c := Vector2(EchoMarks._hud().W, EchoMarks._hud().H) / 2.0
 		var pick: int = EchoMarks.note_choice(fx.game.ping_aim)
 		draw_circle(c, 132.0, Color(0.04, 0.05, 0.08, 0.55))
 		draw_arc(c, 132.0, 0, TAU, 64, Color(1, 1, 1, 0.14), 2.0)
@@ -590,3 +590,9 @@ class _Wheel extends Control:
 			draw_line(c, c + aim.limit_length(60.0), Color(1, 1, 1, 0.6), 2.0)
 		Gfx.text_c(self, Gfx.bold(), c + Vector2(0, -6), "Echo note", 14, Gfx.TEXT)
 		Gfx.text_c(self, Gfx.font(), c + Vector2(0, 12), "For your next loops", 10, Gfx.TEXT_DIM)
+
+
+## Hud by path, not class name (scripts/web_loader.gd: the 3D view compiles apart from the HUD
+## in the browser's start-up).
+static func _hud() -> Script:
+	return load("res://scripts/hud.gd")

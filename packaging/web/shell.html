@@ -442,7 +442,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 				setTimeout(() => status.remove(), 400);
 				canvas.focus();
 			};
-			const STEPS = { engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
+			const STEPS = { scripts: 'Loading the game…', scripts_done: 'Preparing the graphics…', shaders: 'Loading the game…', engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
 				audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…',
 				// the title's map: its shaders compile a few at a time (scripts/shader_warm.gd); a browser
 				// keeps them, so a second visit is quicker
