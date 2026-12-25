@@ -641,6 +641,7 @@ func _input(event: InputEvent) -> void:
 	if (event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]) \
 			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A):
 		_press_at = Gfx.now()      # (render only: the press squish on the selected menu row)
+		Ui.pressed_at = _press_at  # (and on the focused card, Ui.card)
 	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
 		return
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or game.get("settings_open") == true or game.intro != null:
@@ -2972,8 +2973,11 @@ func _title_compact(t: float, since: float, a: float) -> void:
 			Ui.rrect(ci, row, Color(Ui.INK_1, 0.6 * k), Ui.R_SM + 2)
 		Ui.row_select(ci, row, k)
 		var ty := row.get_center().y + (0.0 if k < 0.5 else -7.0)
+		# the row you land on hops; a tap squishes it (Ui.hover_press: still under Reduce motion)
+		var did := Ui.scale_at(ci, Vector2(row.position.x + 16, ty), Ui.hover_press(["title_menu", i], sel, Gfx.now() - _press_at))
 		ci.draw_string(Gfx.heading(), Vector2(row.position.x + 16, ty + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
 			-1, 20, Color(Color(Gfx.TEXT_DIM, 0.9).lerp(Gfx.TEXT, k), a))
+		Ui.unscale(ci, did)
 		if k >= 0.5:
 			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 28),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * a))
@@ -2993,7 +2997,11 @@ func _title_compact(t: float, since: float, a: float) -> void:
 	for i in n_jobs:
 		var r := Rect2(gx + (i % 2) * (cw + gap), gy + (i / 2) * (ch + gap), cw, ch)
 		jh.append([r, i])
-		_job_card(r, choices[i], i == posmod(title_sel, n_jobs))
+		var jsel := i == posmod(title_sel, n_jobs)
+		var tb := Ui.bump(Gfx.now() - _job_kick_at, 0.5) if jsel else 0.0
+		var did := Ui.tilt_at(ci, r.get_center() + Vector2(0, 30), -0.03 * tb, 1.0 + 0.02 * tb)     # (Enter: Ui.card squishes it)
+		_job_card(r, choices[i], jsel)
+		Ui.unscale(ci, did)
 	_mhits["jobs"] = jh
 	_mhits["title_keys"] = []
 	if game.title_msg != _title_msg:
