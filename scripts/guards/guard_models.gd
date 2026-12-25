@@ -189,7 +189,7 @@ static func _pup() -> Dictionary:
 	var pivot: Node3D = c["pivot"]
 	var fur := Cute.satin(Color(0.96, 0.72, 0.42), 0.62, Color.WHITE, 0.0, 0.0, 0.07)
 	var cream := Cute.satin(Color(1.0, 0.94, 0.84), 0.6)
-	var brown := Cute.satin(Color(0.6, 0.38, 0.24), 0.6, Color.WHITE, 0.0, 0.0, 0.05)
+	var brown := Cute.satin(Color(0.78, 0.5, 0.3), 0.62, Color.WHITE, 0.0, 0.0, 0.05)
 	var navy := Cute.satin(Color(0.16, 0.22, 0.45), 0.45)
 	var gold := Cute.pbr(Color(1.0, 0.8, 0.32), 0.28, 0.85)
 	# body: a short round loaf, cream tummy
@@ -216,10 +216,10 @@ static func _pup() -> Dictionary:
 	c["tongue"] = tongue
 	# big floppy ears hanging by the cheeks
 	var ears: Array = []
-	for x in [-0.36, 0.36]:
-		var ear := Cute._joint(head, Vector3(x, 0.14, 0.02))
-		Cute._mi(Cute.csphere(0.16), brown, ear, Vector3(signf(x) * 0.04, -0.17, 0), Vector3(0.45, 1.25, 0.85))
-		ear.rotation.z = signf(x) * 0.22
+	for x in [-0.33, 0.33]:
+		var ear := Cute._joint(head, Vector3(x, 0.16, 0.05))
+		Cute._mi(Cute.csphere(0.15), brown, ear, Vector3(signf(x) * 0.02, -0.19, 0), Vector3(0.36, 1.2, 0.75))
+		ear.rotation.z = signf(x) * 0.1
 		ears.append(ear)
 	c["ears"] = ears
 	_eyes(c, head, [-0.15, 0.15], 0.05, -0.33, 0.07, Color(0.96, 0.72, 0.42))

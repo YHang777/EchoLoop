@@ -258,6 +258,7 @@ func _draw_slow(t: float) -> void:
 				_draw_view_overlay_slow(v, t)
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
+	TwistsHud.draw_top(ci, game, t)     # heist twists: the next twist moment (twists_hud.gd)
 	if game.crew_beat_on():
 		_draw_timeline(t)               # (on this layer while the end scene dims it)
 
@@ -2426,7 +2427,9 @@ func _draw_briefing(t: float) -> void:
 	Ui.check(ci, goal.position + Vector2(16, 15), 4.0, Color(Gfx.GOOD, e))
 	ci.draw_string(Gfx.bold(), goal.position + Vector2(30, 20), _goal_text(String(lv["goal"])), HORIZONTAL_ALIGNMENT_LEFT, goal.size.x - 40, 13,
 		Color(Gfx.GOOD.lightened(0.15), e))
-	y += 52
+	y += 40
+	y += TwistsHud.draw_briefing(ci, game, Vector2(x - 10, y), r.size.x - 36, e)     # the heist twist, if any (twists_hud.gd)
+	y += 12
 	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.TEXT_DIM, e))
 	y += 18
 	# the how-echoes-work line only on the first heist (or when the crew changed): later briefings stay lean

@@ -245,6 +245,8 @@ func _mode_card(r: Rect2, m: int, on: bool, open: bool) -> void:
 			line = "%s  ·  %s" % [LevelGen.tier_info(Modes.daily_tier(day))["name"], Modes.mod_names(Modes.daily_mods(day))]
 			var best := md.best_for(Modes.DAILY)
 			sub = ("Best today: %d" % int(best["score"])) if not best.is_empty() else "Not played today"
+			if md.streak_now() > 0:
+				sub += "  ·  Streak %d" % md.streak_now()
 		Modes.WEEKLY:
 			line = "Mastermind  ·  %s" % Modes.mod_names(Modes.weekly_mods(Modes.week_of(day)))
 			var best := md.best_for(Modes.WEEKLY)
@@ -395,18 +397,36 @@ func _draw_daily(dr: Rect2, m: int) -> void:
 	ui.draw_string(Gfx.font(), Vector2(x + 34, y + 20), "Somewhere like %s. Same job for every crew %s." % [
 		Modes.STYLE_WORDS.get(Modes.style_hint(t, sd), "a bank"), "this week" if weekly else "today"], HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 12, Gfx.TEXT_DIM)
 	y += 44
+	var step := 40 if Modes.mod_list(mods).size() + (0 if weekly else 1) <= 2 else 35     # (weekend: 2 modifiers + the twist)
 	for mm in Modes.mod_list(mods):
 		draw_mod_icon(ui, Vector2(x + 12, y + 8), mm, 11.0)
 		ui.draw_string(Gfx.bold(), Vector2(x + 34, y + 6), "%s  +%d%%" % [Ui.cap(String(mm["name"]).to_lower()), mm["bonus"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Gfx.TEXT)
 		ui.draw_string(Gfx.font(), Vector2(x + 34, y + 22), String(mm["desc"]), HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 12, Gfx.TEXT_DIM)
-		y += 40
+		y += step
+	if not weekly:
+		# the heist twist of the day (twists.gd): every crew gets the same one today
+		var tw := Modes.daily_twist(day)
+		var ti := Twists.info(tw)
+		TwistsHud.draw_icon(ui, Vector2(x + 12, y + 8), tw, 11.0)
+		ui.draw_string(Gfx.bold(), Vector2(x + 34, y + 6), "Twist: %s" % ti["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, (ti["col"] as Color).lightened(0.2))
+		ui.draw_string(Gfx.font(), Vector2(x + 34, y + 22), String(ti["line"]), HORIZONTAL_ALIGNMENT_LEFT, lw - 70, 12, Gfx.TEXT_DIM)
+		y += step
 	y += 4
 	Ui.eyebrow(ui, Vector2(x, y + 6), "SHARE CODE")
 	ui.draw_string(Gfx.bold(), Vector2(x + 90, y + 7), Modes.share_code(m, day), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, acc)
 	ui.draw_string(Gfx.bold(), Vector2(x, y + 34), "First clear %s: +%s and +%d rep." % ["this week" if weekly else "today",
 		Progression.money(Modes.WEEKLY_CASH if weekly else Modes.DAILY_CASH), Modes.WEEKLY_REP if weekly else Modes.DAILY_REP],
 		HORIZONTAL_ALIGNMENT_LEFT, lw - 40, 13, Gfx.GOOD)
+	if not weekly:
+		# the streak: days in a row with a clear (alive if today or yesterday was cleared)
+		var sn := md.streak_now()
+		var sb := int(md.streak.get("best", 0))
+		var st := ("Streak: %d day%s" % [sn, "" if sn == 1 else "s"]) if sn > 0 else ("Best streak: %d" % sb if sb > 0 else "No streak yet")
+		if sn > 0 and sb > sn:
+			st += "  ·  Best %d" % sb
+		ui.draw_string(Gfx.bold(), Vector2(left.end.x - 18 - Gfx.text_w(Gfx.bold(), st, 12), left.position.y + 25), st,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.GOLD if sn > 0 else Color(Gfx.TEXT_DIM, 0.9))
 	var pr := Rect2(left.end.x - 168, left.end.y - 50, 150, 36)
 	_hits.append([pr, 1, 0])
 	var lr: Rect2 = ui.card(pr, row == 1, acc, ["jobs_play", m])
@@ -417,7 +437,7 @@ func _draw_daily(dr: Rect2, m: int) -> void:
 	var runs := md.board_for(m)
 	var hx := right.position.x + 18
 	var hy := right.position.y + 52
-	var cols := [["#", 0], ["SCORE", 28], ["TIME", 128], ["LOOPS", 218], ["LOOT", 298], ["STEALTH", 388], ["CREW", 478]]     # even steps
+	var cols := [["#", 0], ["SCORE", 26], ["TIME", 108], ["LOOPS", 180], ["LOOT", 240], ["STARS", 322], ["STEALTH", 402], ["CREW", 474]]
 	for c in cols:
 		Ui.eyebrow(ui, Vector2(hx + c[1], hy), c[0])
 	hy += 10
@@ -430,11 +450,12 @@ func _draw_daily(dr: Rect2, m: int) -> void:
 		if i == 0:
 			Ui.row_select(ui, Rect2(hx - 8, ry - 4, right.size.x - 20, 28), 0.7, acc)
 		var vals := ["%d" % (i + 1), "%d" % rn["score"], ui.prog.game.fmt_time(int(rn["ticks"])), "%d" % rn["loops"],
-			Progression.money(int(rn["loot"])), String(rn["stealth"]), "%d" % rn["crew"]]
+			Progression.money(int(rn["loot"])), "", String(rn["stealth"]), "%d" % rn["crew"]]
+		Ui.stars(ui, Vector2(hx + cols[5][1] + 6, ry + 10), int(rn.get("stars", 0)), 5.5, 14.0)
 		for j in cols.size():
 			var f := Gfx.heading() if j == 1 else Gfx.bold()
 			ui.draw_string(f, Vector2(hx + cols[j][1], ry + 15), vals[j], HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if j == 1 else 12,
-				Gfx.GOLD if j == 1 else (_stealth_col(vals[j]) if j == 5 else Gfx.TEXT))
+				Gfx.GOLD if j == 1 else (_stealth_col(vals[j]) if j == 6 else Gfx.TEXT))
 
 
 ## "Tue 22 Dec  ·  resets in 5 h" (the daily job turns over at midnight UTC).
