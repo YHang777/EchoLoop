@@ -260,6 +260,17 @@ Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd on
   one polygon each, at most 28, none on Particle density Low. Reduce flashing (`Gfx.calm_fx`)
   keeps every wash faint; Reduce motion (`Ui.calm_motion`) turns squash, shake, hops and
   flying chips into fades. Review sheet: `tests/playtest/fx_shots.gd` (`calm`, `lite` args).
+- **Reactive menus** (`Ui.hover_press`, `Ui.sel_bump`, `Ui.press_k`): a row or card hops when
+  it gains focus (hover, keys, the stick, a tap) and squishes when confirmed (`Ui.pressed_at`,
+  set by the HUD on Enter / A / a click: the focused `Ui.card` shrinks ~7 % and springs back).
+  The **crew peek** (`scripts/menu_peek.gd`): on the title, every 9-16 s (18-30 s on `Ui.lite`)
+  one of the egg crew leans in from the right edge, hangs upside down from the top or pops up
+  under the job cards, looks at the menu, blinks twice, waves a graphite mitten and ducks back
+  (2.8 s). Drawn flat in the crew palette (seat colour, cream stripes and cuff, ink mask band).
+  A spot is used only if it clears every hit rect the HUD drew and the wordmark; gone the
+  moment a menu opens over the title. Reduce motion: a fade and a blink, no slide or wave. Its
+  own canvas layer above the browser's still title shot, so on the web a peek redraws only itself.
+  Review: `tests/menus_music_shots.gd` (`pc`, or `--touch phone` at 1688x780).
 - **Echoes** (the signature): the hologram shell (Cute HOLO) has a fresnel body, a tight bright
   rim on top, and a few math-only twinkles drifting up (no texture samples). The **tint ladder**
   says which loop an echo is from: loop 1 the echo teal, loop 2 periwinkle, loop 3 violet,

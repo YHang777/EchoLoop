@@ -288,7 +288,14 @@ const BPM := {"museum": 96.0, "bank": 104.0, "casino": 112.0, "docks": 100.0}
 var dynamic := true       # Settings > Audio > Dynamic music
 var ghosts_on := true     # Settings > Audio > Echo ghost sounds
 var sig := {"sus": 0.0, "alerted": 0, "near": 0.0, "carry": 0.0, "escape": 0.0, "left": 99.0, "police": 0.0,
-	"section": 0}
+	"section": 0, "spotted": false}
+## Adaptive tension 0..1 (docs/AUDIO.md "Tension"): one smoothed level the score leans on. It rises
+## quickly with the guards' suspicion (a "?" filling, a guard looking), jumps to 1 on a spot or
+## the alarm, and eases back down over a few seconds once they settle (presentation only).
+var tension := 0.0
+var _tension_db := 0.0
+const TENSION_RISE := 1.6      # per second (0 -> 1 in ~0.6 s)
+const TENSION_FALL := 0.22     # per second (1 -> 0 in ~4.5 s: the band settles back gently)
 var transitions: Array = []   # [time, playback s, distance to the nearest bar line s, from, to] (tests, logs)
 var log_transitions := false
 var fired := {}
@@ -765,6 +772,7 @@ func _director_frame(delta: float) -> void:
 		_lcell = Vector2i(-999, -999)
 		_vault_door = null
 	_signals_tick(st)
+	_tension_tick(delta, st)
 	_update_music(delta, st)
 	_update_beds(delta, st)
 	_update_filters(delta, st)
@@ -810,8 +818,10 @@ func _on_state(from: int, to: int) -> void:
 		_sus_was.clear()
 		_sus_peak.clear()
 		_section_reset()
-		sig = {"sus": 0.0, "alerted": 0, "near": 0.0, "carry": 0.0, "escape": 0.0, "left": 99.0, "police": 0.0, "section": 0}
+		sig = {"sus": 0.0, "alerted": 0, "near": 0.0, "carry": 0.0, "escape": 0.0, "left": 99.0, "police": 0.0, "section": 0,
+			"spotted": false}
 		_tension_until = 0.0
+		tension = 0.0
 	if to == S_PLAYING and from == S_BRIEFING and _gadgets_left() > 0:
 		_delayed.append([_t + 0.9, "gadget_ready", null, 1.0])
 
@@ -898,7 +908,7 @@ func _update_music(delta: float, st: int) -> void:
 	for s in _slots:
 		s["db"] = move_toward(s["db"], s["to"], delta * s["rate"])
 		var p: AudioStreamPlayer = s["p"]
-		var vol: float = s["db"] + _duck_db + _filter_db
+		var vol: float = s["db"] + _duck_db + _filter_db + (_tension_db if s["cue"].begins_with("heist_") else 0.0)
 		if p.volume_db != vol:
 			p.volume_db = vol
 		if p.playing and (st == S_REWIND or p.pitch_scale != 1.0) and s["to"] <= -80.0:
@@ -1001,11 +1011,13 @@ func _update_layers(delta: float, p: AudioStreamPlayer) -> void:
 	var want_l := [base[0], base[1], base[2], 0.0, 0.0, 0.0]
 	if dynamic:
 		var near: float = sig["near"] if _intensity < 2 else 0.0
-		want_l[0] = base[0] * (1.0 - 0.6 * near)                      # sneaking: the band drops to the drums
-		want_l[1] = maxf(base[1], float(sig["sus"]) * 0.7)
+		want_l[0] = base[0] * (1.0 - 0.6 * near) * (1.0 - 0.3 * tension if _intensity < 2 else 1.0)  # sneaking: the band drops to the drums
+		want_l[1] = maxf(base[1], tension * 0.85)                     # the tension stem follows the eased level
 		if float(sig["left"]) <= 10.0:
 			want_l[1] = maxf(want_l[1], 0.6)
 		want_l[2] = base[2] * (0.8 + 0.2 * float(sig["police"]))
+		if _intensity < 2:      # spotted, before (or without) the chase section: the urgent layer creeps in
+			want_l[2] = maxf(want_l[2], smoothstep(0.7, 1.0, tension) * 0.4)
 		want_l[3] = near
 		want_l[4] = float(sig["carry"]) * (0.75 if _intensity == 2 else 1.0)
 		want_l[5] = float(sig["escape"])
@@ -1041,6 +1053,33 @@ func _heat() -> int:
 	return 1 if _t < _tension_until else 0
 
 
+## Where the tension wants to be: the alarm / police / a spot max it; otherwise the highest
+## suspicion meter, a guard on alert holds it at least at 0.55, a guard close by adds a little.
+static func tension_target(s: Dictionary) -> float:
+	if bool(s.get("spotted", false)) or int(s.get("section", 0)) >= 2:
+		return 1.0
+	var t := float(s.get("sus", 0.0)) * 0.9
+	if int(s.get("alerted", 0)) > 0:
+		t = maxf(t, 0.55)
+	t = maxf(t, float(s.get("near", 0.0)) * 0.25)
+	return clampf(t, 0.0, 0.9)
+
+
+## One step of the eased level: quick to rise (at once on a spot), slow and smooth to fall.
+static func tension_ease(cur: float, target: float, dt: float) -> float:
+	if target >= 1.0:
+		return 1.0          # a spot or the alarm: straight to the top (the urgent layer)
+	return move_toward(cur, target, dt * (TENSION_RISE if target > cur else TENSION_FALL))
+
+
+## Every frame: the eased tension (0 outside a heist) and the small level lift it gives the score.
+func _tension_tick(delta: float, st: int) -> void:
+	var target := tension_target(sig) if st == S_PLAYING else 0.0
+	tension = tension_ease(tension, target, delta)
+	var want_db := 1.5 * tension if dynamic else 0.0
+	_tension_db = move_toward(_tension_db, want_db, delta * 3.0)
+
+
 ## The game signals the score follows, read at 10 Hz (presentation only).
 func _signals_tick(st: int) -> void:
 	if _t - _sig_t < 0.1:
@@ -1069,7 +1108,11 @@ func _signals_tick(st: int) -> void:
 			if d < near_d and d < 9.0 and (world == null or world.walls(Level.cell_of(g["pos"]), Level.cell_of(_lpos)) <= 1):
 				near_d = d
 		_near_miss_track("g%d" % gi, gs_v, stt in [1, 2, 6] or not _lhas or (g["pos"] as Vector2).distance_to(_lpos) > 12.0 * 32.0)
+	var spotted := false
+	for g in lv.guards:
+		spotted = spotted or int(g.get("alert_t", 0)) > 0
 	for ci in lv.cams.size():
+		spotted = spotted or int(lv.cams[ci].get("alert_t", 0)) > 0
 		var cs := float(lv.cams[ci].get("sus", 0.0))
 		sus = maxf(sus, cs)
 		_near_miss_track("c%d" % ci, cs, not _lhas or (lv.cams[ci]["pos"] as Vector2).distance_to(_lpos) > 12.0 * 32.0)
@@ -1104,6 +1147,7 @@ func _signals_tick(st: int) -> void:
 	sig["left"] = float(game.loop_ticks - game.tick) / 60.0 if _full else 99.0
 	sig["police"] = police
 	sig["section"] = 2 if (lv.police_ticks >= 0 or lv.alarm) else (1 if _t < _tension_until else 0)
+	sig["spotted"] = spotted or lv.police_ticks >= 0 or lv.alarm
 	_vault_watch(lv)
 
 

@@ -33,6 +33,7 @@ var levels: Array = []
 var level_index := 0              # job id: 0-3 hand-made heists, LevelGen.JOB0 + tier = a dealt job
 var deal_solves := true           # host: prove every dealt job with the solver bot (tests may skip it)
 var curtain: LoadCurtain = null   # see scripts/load_curtain.gd
+var peek: MenuPeek = null         # the crew peeking in on the title (scripts/menu_peek.gd)
 var dealing := ""                 # shown while the host proves a fresh job (worker thread)
 var predeal := Predeal.new()      # host: proves dealt jobs on worker threads, ahead of time (scripts/predeal.gd)
 var _deal_wait := {}              # the proof the host is waiting on (a Predeal task), {} if none
@@ -182,11 +183,11 @@ func _web_title_snapshot(delta: float) -> void:
 	if _snap_on and not idle:
 		_snap_off()
 	_snap_idle = _snap_idle + delta if idle else 0.0
-	if idle and not _snap_on and not _snap_busy and _snap_idle > 0.5:
+	if idle and not _snap_on and not _snap_busy and _snap_idle > 0.5 and not (peek != null and peek.showing()):
 		_snap_busy = true
 		await RenderingServer.frame_post_draw
 		_snap_busy = false
-		if not _title_idle_web():
+		if not _title_idle_web() or (peek != null and peek.showing()):
 			return
 		var img := get_viewport().get_texture().get_image()
 		if img == null or img.is_empty():
@@ -360,6 +361,9 @@ func _ready() -> void:
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
 		add_child(curtain)
+		peek = MenuPeek.new()           # the crew peeks in on the title (visual only)
+		peek.game = self
+		add_child(peek)
 	hideout_world = HideoutWorld.new()   # last child: first to see input while you walk the hideout
 	hideout_world.game = self
 	add_child(hideout_world)
