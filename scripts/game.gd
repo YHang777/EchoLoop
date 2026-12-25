@@ -161,21 +161,24 @@ var _prof_f0 := 0
 var _geo_dumped := false
 const TITLE_WEB_ANGLE := 0.75
 
-## Web lite: an idle title is shown as one screenshot. On a built-in GPU the live title drew
-## hundreds of separate 2D draws every frame (~40 fps on an Intel UHD); the picture is one. Any
-## input, a window resize or anything changing on the title switches straight back to live.
+## Web lite: an idle title holds its last frame. On a built-in GPU the live title drew hundreds
+## of separate 2D draws every frame (~40 fps on an Intel UHD). Once nothing on it changes, the
+## window's viewport stops drawing (the browser keeps showing the canvas's last frame: a frame
+## that draws nothing presents nothing), so an idle title costs no GPU work at all. Any input, a
+## window resize, a menu peek or anything changing on the title draws live again at once.
+## (It used to show a screenshot of the title instead: get_image() read the frame back from
+## the GPU, an 80 ms stall on an Intel UHD every time the mouse stopped.)
 var _snap_on := false
-var _snap_busy := false
 var _snap_idle := 0.0
-var _snap_layer: CanvasLayer
-var _snap_rect: TextureRect
+var _snap_hooked := false
 
 
 func _title_idle_web() -> bool:
 	return heist.web_lite and state == State.TITLE and _still_frames > 8 and not settings_open and confirm.is_empty() \
-		and intro == null and prog != null and not prog.hideout.visible \
+		and intro == null and prog != null and not prog.hideout.visible and not ShaderWarm.busy() \
 		and dealing == "" and not (online_ui != null and online_ui.visible) and not hud._title_changing_peek() \
-		and not (guide != null and guide.asking)     # (the guide question takes the taps before _input: keep it live)
+		and not (guide != null and guide.asking) and not (peek != null and peek.showing()) \
+		and not (curtain != null and curtain.is_up())     # (the guide question takes the taps before _input: keep it live)
 
 
 func _web_title_snapshot(delta: float) -> void:
@@ -185,46 +188,20 @@ func _web_title_snapshot(delta: float) -> void:
 	if _snap_on and not idle:
 		_snap_off()
 	_snap_idle = _snap_idle + delta if idle else 0.0
-	if idle and not _snap_on and not _snap_busy and _snap_idle > 0.5 and not (peek != null and peek.showing()):
-		_snap_busy = true
-		await RenderingServer.frame_post_draw
-		_snap_busy = false
-		if not _title_idle_web() or (peek != null and peek.showing()):
-			return
-		var img := get_viewport().get_texture().get_image()
-		if img == null or img.is_empty():
-			return
-		if _snap_layer == null:
-			_snap_layer = CanvasLayer.new()
-			_snap_layer.layer = 120
-			add_child(_snap_layer)
-			_snap_rect = TextureRect.new()
-			_snap_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_snap_rect.stretch_mode = TextureRect.STRETCH_SCALE
-			# the shot is in window pixels; the UI canvas is smaller on a phone (2x: compact,
-			# Touch.compact_size) or in a stretched window: fit the screen, never the shot's own size
-			# (EXPAND_KEEP_SIZE grew the rect to the shot's pixel size: a 2x zoom from the top-left)
-			_snap_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			_snap_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			_snap_layer.add_child(_snap_rect)
+	if idle and not _snap_on and _snap_idle > 0.5:
+		if not _snap_hooked:
+			_snap_hooked = true
 			get_viewport().size_changed.connect(func(): if _snap_on: _snap_off())
-		_snap_rect.texture = ImageTexture.create_from_image(img)
-		_snap_layer.visible = true
-		hud.visible = false
 		_snap_on = true
-		if _web_stats:     # (phone_check.mjs: the shot must cover exactly the UI canvas)
-			await get_tree().process_frame
-			if _snap_rect != null:
-				print("[stats] still shot %dx%d on canvas %dx%d" % [_snap_rect.size.x, _snap_rect.size.y,
-					get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y])
+		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_DISABLED)
+		if _web_stats:
+			print("[stats] title held")
 
 
 func _snap_off() -> void:
 	_snap_on = false
 	_snap_idle = 0.0
-	if _snap_layer != null:
-		_snap_layer.visible = false
-	hud.visible = true
+	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_WHEN_VISIBLE)
 	hud.title_poke()
 var _still_frames := 0
 var _still_resets := {}     # (?stats) why the still title re-rendered
@@ -236,8 +213,8 @@ var _still_xf := Transform3D()
 ## above was the heaviest picture in the game on a built-in GPU (~26 fps on an Intel UHD).
 ## Anything that changes the picture (window size, settings, leaving the title) re-renders.
 func _title_still() -> bool:
-	if not heist.web_lite or state != State.TITLE or bot_driven:
-		_still_frames = 0
+	if not heist.web_lite or state != State.TITLE or bot_driven or ShaderWarm.busy():
+		_still_frames = 0     # (a shader warm-up needs the view drawn)
 		return false
 	var xf := local_view().cam.global_transform
 	if xf.origin.distance_to(_still_xf.origin) > 0.01 or xf.basis.z.dot(_still_xf.basis.z) < 0.9999995:
@@ -356,7 +333,10 @@ func _ready() -> void:
 	online = OnlineHelp.new()     # direct IP: UPnP, invite card, paste, the online guide (scripts/online_help.gd)
 	online.game = self
 	add_child(online)
-	load_level(0)
+	if OS.has_feature("web") and not test_mode:
+		_web_first_level()     # (two frames on: the engine's start-up is one long browser task already)
+	else:
+		load_level(0)
 	WebBoot.step("level")
 	if DemoMode.active():
 		add_child(load("res://scripts/demo_end.gd").new())     # the browser demo's end screen + CTA
@@ -392,9 +372,22 @@ func _ready() -> void:
 		# the story intro: once on first launch (never in tests / bots / headless), or `-- intro`
 		if "intro" in OS.get_cmdline_user_args():
 			play_intro(true)
-		elif auto_net == "" and not bot_driven and DisplayServer.get_name() != "headless" \
+		elif auto_net == "" and not bot_driven and DisplayServer.get_name() != "headless" and not OS.has_feature("web") \
 				and not (_save.get_value("progress", "intro_seen", false) is bool and _save.get_value("progress", "intro_seen", false)):
-			play_intro()
+			play_intro()     # (the browser starts on the title: the film's ~130 materials doubled the first load; Story plays it)
+
+
+## The browser: the title's map is built two frames after start-up, so its materials' shader
+## compiles (several seconds through Direct3D) are not added to the engine's own start-up task.
+func _web_first_level() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if level == null:
+		var st := state
+		load_level(0)     # (it opens the briefing, as in _ready, where the title state is set after it)
+		if st == State.TITLE:
+			state = State.TITLE
+		WebBoot.step("title_map")
 
 
 func _exit_tree() -> void:
@@ -426,6 +419,10 @@ func play_intro(quit_after := false) -> void:
 	intro.sfx = sfx
 	intro.finished.connect(_on_intro_finished)
 	add_child(intro)
+	if OS.has_feature("web"):
+		intro.web_warm()     # its shaders compile first, a few meshes a frame, under the curtain (scripts/shader_warm.gd)
+		if curtain != null:
+			curtain.cover("Rolling the film…")
 
 
 ## Local testing: several copies on one PC.
@@ -2380,8 +2377,8 @@ func _web_catch_up_cap() -> void:
 
 
 func _process_body(delta: float) -> void:
-	if not _boot_reported:
-		_boot_reported = true
+	if not _boot_reported and ((level != null and not ShaderWarm.busy() and not (intro != null and intro.warming())) or Time.get_ticks_msec() > 90000):
+		_boot_reported = true     # (the browser: the page's start screen stays up while the title's and the intro's shaders compile)
 		WebBoot.step("first_frame")
 	if OS.has_feature("web"):
 		_web_title_snapshot(delta)
@@ -2546,7 +2543,7 @@ func _process_body(delta: float) -> void:
 	_poll_deal()
 	if level == null or test_mode:
 		return
-	if intro != null:
+	if intro != null and not intro.warming():     # (the browser: the title's warm-up runs beside the film's, behind the page)
 		for v in views:
 			v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED     # hidden under the film
 		return

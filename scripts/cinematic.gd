@@ -443,8 +443,45 @@ func _lighten(root: Node) -> void:
 
 # ---------------------------------------------------------------- clock
 
+## The browser, behind the page's start screen: every shot is shown once, its meshes returned a
+## few new materials a frame (scripts/shader_warm.gd), so the film never stops to compile.
+var _warm_shot := -1
+var _warm_seen := {}
+var _warm_w: ShaderWarm
+
+
+func web_warm() -> void:
+	_warm_shot = 0
+	playing = false
+	visible = false      # (the game's load curtain shows meanwhile)
+	ShaderWarm.holding = true
+	_warm_w = ShaderWarm.stagger(_world, _warm_seen)     # (the opening shot is already on screen)
+
+
+func warming() -> bool:
+	return _warm_shot >= 0
+
+
+func _web_warm_step() -> void:
+	if not ShaderWarm.done(_warm_w):
+		return
+	if _warm_shot >= SHOTS.size():
+		_warm_shot = -1
+		seek(0.0)
+		playing = true
+		visible = true
+		ShaderWarm.holding = false
+		return
+	seek(_starts[_warm_shot] + float(SHOTS[_warm_shot]["dur"]) * 0.5)
+	_warm_w = ShaderWarm.stagger(_world, _warm_seen)
+	_warm_shot += 1
+
+
 func _process(delta: float) -> void:
 	_fit_viewport()
+	if _warm_shot >= 0:
+		_web_warm_step()
+		return
 	# a phone held upright: the page covers the game with "Rotate to landscape"; the film waits
 	# (from its first frame) until the phone is sideways
 	var upright := Ui.compact and Gfx.ui_size(_screen).y > Gfx.ui_size(_screen).x
@@ -481,6 +518,9 @@ func skip() -> void:
 
 
 func _finish(skipped: bool) -> void:
+	if _warm_shot >= 0:
+		_warm_shot = -1
+		ShaderWarm.holding = false
 	if done:
 		return
 	done = true
@@ -2211,7 +2251,7 @@ func _update_skip(delta: float) -> void:
 
 
 func _update_audio(delta: float) -> void:
-	if sfx == null or done:
+	if sfx == null or done or _warm_shot >= 0:
 		return
 	if not sfx.intro_ready():
 		return
@@ -2558,3 +2598,8 @@ class BlueprintArt extends Node2D:
 			draw_line(Vector2(240 + i * 50, 525), Vector2(262 + i * 50, 525), amber, 3.0)
 		draw_line(Vector2(560, 525), Vector2(700, 380), amber, 3.0)
 		draw_string(Gfx.heading(), Vector2(40, 620), "x3 CREW  ·  2 OF US", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(ln, 0.8))
+
+
+func _exit_tree() -> void:
+	if _warm_shot >= 0:
+		ShaderWarm.holding = false     # (freed mid warm-up: the curtain must not wait for it)

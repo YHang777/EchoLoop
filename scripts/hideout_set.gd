@@ -85,6 +85,21 @@ func build() -> void:
 	_station_nodes()
 	_hint = _make_hint()
 	_cosy()
+	if Ui.lite:
+		_lite_lights()
+
+
+## Built-in GPUs in the browser and phones (Ui.lite): the moon, the two table pendants and the
+## four high fills only (a little stronger, a little wider); the wall washes, lamp glows, neon
+## and station lights are hidden. ~20 lights lit every pixel of the room on an Intel UHD (22 fps).
+func _lite_lights() -> void:
+	for c in get_children():
+		if c is OmniLight3D:
+			if c.has_meta("fill"):
+				c.light_energy *= 1.45
+				c.omni_range = 9.5
+			else:
+				c.visible = false
 
 
 func _commit(pm: PropMesh, shadows: bool, nm: String) -> MeshInstance3D:
@@ -211,6 +226,7 @@ func _lights() -> void:
 		o.omni_range = 8.0
 		o.omni_attenuation = 1.2
 		o.light_volumetric_fog_energy = 0.0
+		o.set_meta("fill", true)     # (kept in the lite set: _lite_lights)
 		add_child(o)
 	_omni(Vector3(1.2, 2.5, 4.6), Color(1.0, 0.78, 0.55), 1.0, 5.0)
 	# wall washes high up: the upper walls, trusses and corners never fall to black

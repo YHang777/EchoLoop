@@ -13,12 +13,20 @@ const EXES = ['C:/Program Files/Google/Chrome/Application/chrome.exe',
 export async function launch(port, name) {
 	const exe = EXES.find((p) => existsSync(p));
 	if (!exe) throw new Error('no Chrome / Edge found');
-	const profile = mkdtempSync(join(tmpdir(), `echo-${name}-`));
-	const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-		'--window-size=1366,812', '--ignore-gpu-blocklist',
+	// ECHO_PROFILE: a kept profile folder (a returning visitor: Chrome's caches, the save)
+	const profile = process.env.ECHO_PROFILE || mkdtempSync(join(tmpdir(), `echo-${name}-`));
+	const proc = spawn(exe, [...(process.env.ECHO_HEADED === '1' ? [] : ['--headless=new']), `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+		`--window-size=${process.env.ECHO_WINDOW || '1366,812'}`, '--ignore-gpu-blocklist',
+		// ECHO_WINDOW_POS=x,y: a headed window placed out of the way (off the screen's edge); Windows'
+		// occlusion tracking is off so a window nobody can see still runs at full frame rate
+		...(process.env.ECHO_WINDOW_POS ? [`--window-position=${process.env.ECHO_WINDOW_POS}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
 		// ECHO_GPU=1: the real graphics card (Direct3D through ANGLE) instead of the software
-		// renderer, for frame rates that mean something (phone_check.mjs)
-		...(process.env.ECHO_GPU === '1' ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+		// renderer, for frame rates that mean something (phone_check.mjs). ECHO_GPU=intel: the
+		// laptop's built-in GPU on a two-GPU laptop (fps_check.mjs; the page's echoGpu() name
+		// shows which adapter Chrome really picked)
+		...(process.env.ECHO_GPU === '1' ? ['--use-angle=d3d11', '--enable-gpu']
+			: process.env.ECHO_GPU === 'intel' ? ['--use-angle=d3d11', '--enable-gpu', '--force_low_power_gpu']
+			: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
 		'--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required',
 		'--mute-audio',     // test tabs never play the game's sound on the developer's speakers
 		// WebRTC between browsers on one PC: real host candidates (no mDNS names), loopback allowed
@@ -45,6 +53,8 @@ export async function launch(port, name) {
 			b.logs.push(`[${d.params.type}] ` + d.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
 		} else if (d.method === 'Runtime.exceptionThrown') {
 			b.logs.push('[exception] ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
+		} else if (b.onEvent) {
+			b.onEvent(d);     // (other events: Tracing.dataCollected for fps_check.mjs)
 		}
 	};
 	await send(b, 'Runtime.enable');
@@ -95,5 +105,5 @@ export async function startGame(b, url) {
 export function close(b) {
 	try { b.ws?.close(); } catch {}
 	try { b.proc.kill(); } catch {}
-	setTimeout(() => { try { rmSync(b.profile, { recursive: true, force: true }); } catch {} }, 1500);
+	if (!process.env.ECHO_PROFILE) setTimeout(() => { try { rmSync(b.profile, { recursive: true, force: true }); } catch {} }, 1500);
 }

@@ -763,9 +763,11 @@ func build(lv: Level) -> void:
 	_fan_mat.vertex_color_use_as_albedo = true
 	_fan_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	add_child(_fan)
-	_build_warmup()
+	if not (OS.has_feature("web") and game != null and game.state == game.State.TITLE):
+		_build_warmup()     # (not for the browser's title map: the gadgets' ~20 materials compile when a heist loads)
 	_build_ambience()
 	if OS.has_feature("web"):
+		ShaderWarm.stagger.call_deferred(self, null, _drawn)     # first-draw shader compiles spread over frames (scripts/shader_warm.gd)
 		_log_lights.call_deferred()
 		_debug_hide.call_deferred()
 		_web_decor_range.call_deferred(not _overhead)
@@ -972,6 +974,16 @@ func _build_warmup() -> void:
 	_warm_frames = 4
 
 
+## The browser's shader warm-up (scripts/shader_warm.gd) waits while no view draws the level.
+func _drawn() -> bool:
+	if game == null:
+		return true
+	for v in game.views:
+		if v.active and v.vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			return true
+	return false
+
+
 func _update_warmup() -> void:
 	if _warm == null:
 		return
@@ -982,7 +994,7 @@ func _update_warmup() -> void:
 				cam = v.cam
 	if cam == null:
 		return
-	if _warm_frames <= 0:
+	if _warm_frames <= 0 and not ShaderWarm.busy():
 		_warm.queue_free()
 		_warm = null
 		return
