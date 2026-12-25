@@ -134,6 +134,18 @@ func _hash_main() -> void:
 			scenarios.append(["job tier %d crew %d" % [tier, n], (LevelGen.JOB0 + tier) | ((777 + tier * 31 + n) << 8), n, {}])
 	for n in [1, 2, 4]:
 		scenarios.append(["demo casing crew %d" % n, LevelGen.JOB0 | (int(DemoMode.pinned_list(n)[0]) << 8), n, {}])
+	if params.has("only"):     # tests/xplay_boot_test.gd: a few scenarios ("H1 crew 2,job tier 1 crew 4")
+		var keep: PackedStringArray = str(params["only"]).split(",")
+		scenarios = scenarios.filter(func(sc): return String(sc[0]) in keep)
+	# The test plays with test_mode on, so each attempt's Gear is built from the synced
+	# loadout / kits, not the saved one. Those must not depend on how the game started:
+	# the desktop loads the title's map in _ready (test_mode off: the boot loadout's kits
+	# land in prog.synced_kit), the browser two frames later (game._web_first_level, after
+	# this node has switched test_mode on: they stay zero). Gear.hash_state hashes the kits,
+	# so every world_hash differed by a constant. Online the host's "loadout" + "kit"
+	# commands set both on every PC, so only this test saw it. Start from the empty loadout.
+	game.prog.synced_code = 0
+	game.prog.synced_kit = [0, 0, 0, 0]
 	_out("XP|dmath|%d" % DMath.digest())      # the deterministic maths itself, bit for bit (scripts/dmath.gd)
 	var digest := 0
 	for sc in scenarios:
