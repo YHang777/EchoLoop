@@ -140,8 +140,8 @@ func _process(delta: float) -> void:
 			_hide()      # (drawn once: its commands stay recorded while hidden)
 		return
 	var now := Time.get_ticks_usec()
-	if _frames > 0:
-		_frames -= 1
+	if _frames > 0 or ShaderWarm.busy():      # (the browser: held while the new level's shaders compile)
+		_frames = maxi(_frames - 1, 0)
 		_last_us = now
 		return
 	# wall-clock time (each step capped), not the frame delta: a long build frame or a

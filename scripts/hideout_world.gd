@@ -200,6 +200,7 @@ func _ensure_built() -> void:
 	room.build()
 	lobby.build_mat(room)
 	_warm_spin = 4
+	ShaderWarm.stagger.call_deferred(room, null, func() -> bool: return vp.render_target_update_mode != SubViewport.UPDATE_DISABLED)     # the browser: first-draw shader compiles spread over frames
 	cam = Camera3D.new()
 	cam.near = 0.03
 	cam.fov = 62.0
@@ -511,11 +512,13 @@ func _update_camera(delta: float) -> void:
 		"ease_out":
 			_cam_xf = _ease_from.interpolate_with(player, k)
 	cam.global_transform = _cam_xf if shot_cam == null else shot_cam
-	if _warm_spin > 0:
+	if _warm_spin > 0 or (ShaderWarm.busy() and game.curtain != null and game.curtain.is_up()):
 		# first build, still behind the curtain: one look each way round the room, so every
-		# material's pipeline is compiled now rather than as a hitch on your first turn
-		_warm_spin -= 1
-		cam.global_transform = Transform3D(Basis.from_euler(Vector3(-0.2, _warm_spin * PI / 2.0, 0)), Vector3(8.0, 1.7, 5.5))
+		# material's pipeline is compiled now rather than as a hitch on your first turn (and
+		# round again while the browser's warm-up returns the meshes: scripts/shader_warm.gd)
+		var turn := _warm_spin - 1 if _warm_spin > 0 else Engine.get_process_frames() % 4
+		_warm_spin = maxi(_warm_spin - 1, 0)
+		cam.global_transform = Transform3D(Basis.from_euler(Vector3(-0.2, turn * PI / 2.0, 0)), Vector3(8.0, 1.7, 5.5))
 	var mask := 0xFFFFF
 	if (not third_person and mode == "walk") or mode in ["ease_in", "menu"] or (mode == "ease_out" and _ease_t < 0.45):
 		mask &= ~SELF_BIT        # first person, or the camera passing through you onto a station

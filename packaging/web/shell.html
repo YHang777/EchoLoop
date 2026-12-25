@@ -363,7 +363,10 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 				canvas.focus();
 			};
 			const STEPS = { engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
-				audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…' };
+				audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…',
+				// the title's map: its shaders compile a few at a time (scripts/shader_warm.gd); a browser
+				// keeps them, so a second visit is quicker
+				title_map: 'Preparing the graphics… the first visit takes longest' };
 			window.echoBoot = (step) => {
 				if (step === 'first_frame') reveal();
 				else if (STEPS[step]) label.textContent = STEPS[step];
