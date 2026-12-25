@@ -109,7 +109,7 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
 |---|---|---|
 | Power cut | lights out for a stretch: guards see 55 % as far, cameras and lasers off | `from`, `to` (ticks) |
 | Guard pup | a quick "pup" guard (guard_types.gd) on a hall beat; hears noise, follows fresh scent | an extra guard entry |
-| Moving safe | at `at` the untouched loot (its safe) is wheeled to `to` in the strongroom | `at`, `to` |
+| Moving safe | from `at` on, the first tick nobody stands within 2 tiles of it, the still-locked, untouched safe is wheeled to `to` in the strongroom (never from under a cracker; a cracked safe stays) | `at`, `to` |
 | Bonus room | a clean dead-end side room gets a door on channel 77, open `from`..`to`, extra gold / gem inside; whoever is inside can always get out | map + legend door, `from`, `to`, `door`, `room` |
 
 - **Who gets one:** the Daily Job always (`Modes.daily_twist(day)`, from the date's seed, so the
@@ -122,8 +122,30 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
   cut. `Level.level_seed` gets the seed without the twist bits (keypad codes stay the same).
 - **Determinism:** every per-tick rule is an integer tick comparison or the float multiply the
   sim already does; levels without a `twist` key never call into twists.gd (sim_hash golden
-  unchanged). The fairness proof runs on the plain layout: twists are unproven extras.
-- Tests: `tests/daily_twist_test.gd`. Shots: `tests/playtest/twist_shots.gd` -> `shots/twist_*.png`.
+  unchanged).
+- **Fairness** (`LevelGen.fair_twist`, `twist_proof`): `deal_ex(..., twist)` proves the
+  twisted job too. The rule is `TW_PICK` for a contract (the twist picked from each layout
+  seed) or a fixed id for a mode's job (`game.twist_rule`: the Daily's twist is on the board,
+  so it is kept). After the plain proof tunes the clocks, the solver plays the TWISTED job on
+  the proof's strict clock (the tuned loop before `LOOP_SCALE`; the twist's ticks where the
+  played level has them). The moving safe is proved already moved (`at` = 0): the plain proof
+  covers a crew that reaches it first, and it never rolls from under someone standing at it.
+  The bot re-routes when the safe rolls (`LevelSolver._rehome`). If the twist fails:
+  1. a **softened** twist (soft bit 37 of the seed, `def.twist.soft`) with a **clock bonus**
+     (loop +20 %, police +3 s, in the tuned-clock bits): a sleepy pup (1.4 tiles/s, beat +-4
+     cells on the other run, not smart, hears 2.5 tiles, only trails under 1.5 s old), a safe
+     that rolls only to the nearest free spot;
+  2. a contract swaps it for the power cut, if that proves;
+  3. else the plain job, marked `Twists.DROPPED` (twist bits 7) so `game.twisted()` never
+     adds it back. A mode's job instead moves on to the next layout seed (the twist stays).
+  A seed with twist bits set is settled (`Twists.decided`). Cost: one extra solve per twisted
+  job (two or three when the twist has to be softened or swapped).
+  `tests/playtest/twist_fair_sample.gd` samples jobs and reports the proof / played win
+  rates before and after (numbers below).
+- Tests: `tests/daily_twist_test.gd`; online: `tests/net4.ps1 -Twist [-TwistKind move]` (a
+  twisted dealt job over 4 copies). Shots: `tests/playtest/twist_shots.gd` -> `shots/twist_*.png`.
+- Presentation: once the moving safe rolls it gets a soft warm light and a gold floor ring
+  (`heist3d._safe_glow`), so it reads in the dark strongroom.
 
 ## Fairness gate (`levelgen_solver.gd`)
 

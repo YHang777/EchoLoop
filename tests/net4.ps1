@@ -8,7 +8,9 @@ param(
     [int]$Lag = 100,
     [switch]$Drop,     # seat D disconnects at tick 600 of loop 1; A-C must stay in sync and finish
     [switch]$Late,     # seat D connects during loop 1, is seated at the briefing and plays loop 2
-    [switch]$Gen       # play a dealt (generated) Pro job instead of heist 3 (combines with -Drop / -Late)
+    [switch]$Gen,      # play a dealt (generated) Pro job instead of heist 3 (combines with -Drop / -Late)
+    [switch]$Twist,    # a dealt Pro job with a heist twist in its seed (twists.gd): the guard pup...
+    [string]$TwistKind = "dog"   # ...or "move" (the moving safe)
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -29,7 +31,7 @@ function Start-Copy([string]$name, [string[]]$extra) {
 
 $procs = @()
 $tail = if ($Drop) { @("drop") } elseif ($Late) { @("late") } else { @() }
-$flags = if ($Gen) { @("gen") } else { @() }
+$flags = if ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
 $procs += Start-Copy "host" (@("host", "4", "$Lag") + $tail + $flags)
 Start-Sleep -Seconds 2
 foreach ($i in 1..3) {
@@ -57,6 +59,7 @@ if ($Drop -and ($finals | Select-Object -Unique).Count -ne 1) {
 if ($pass -eq 4) {
     if ($Drop) { Write-Output "NET4 DROP PASS (D left mid-loop; A-C finished in sync: $($finals[0]))" }
     elseif ($Late) { Write-Output "NET4 LATE PASS (D joined between loops; 4/4 copies match the offline run)" }
+    elseif ($Twist) { Write-Output "NET4 TWIST PASS ($TwistKind twist: 4/4 copies match the offline run)" }
     else { Write-Output "NET4 PASS (4/4 copies match the offline run)" }
     exit 0
 }

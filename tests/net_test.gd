@@ -15,6 +15,10 @@ extends "res://tests/run_tests.gd"
 ##   Dealt-job variant (tests/net4.ps1 -Gen, or "gen" anywhere in the args): instead of heist
 ##   3, a generated Pro job (scripts/levelgen.gd) that the solver bot wins in two loops; the
 ##   inputs are the solver's. Every copy rebuilds the same heist from (difficulty, seed, crew).
+##   Heist-twist variant (tests/net4.ps1 -Twist [-TwistKind move], or "twist" / "twist_move"
+##   in the args): the dealt job carries a heist twist (scripts/twists.gd: the guard pup, or
+##   the moving safe) in its seed, so every copy rebuilds the twisted level from the seed and
+##   the solver's win on it must replay the same online.
 ## Every copy first plays the heist offline to record each player's exact inputs,
 ## then replays its own seat's inputs over the network. Lockstep must give the same
 ## result and the same world checksum as offline, on every PC.
@@ -33,11 +37,17 @@ var gear_code := 0         # progression: the crew loadout every copy plays with
 var gen_mode := false      # "gen": play a dealt job instead of heist 3
 var want_level := 2        # the job id every copy plays
 var gen_seed := 0
+var twist := Twists.NONE   # "twist" / "twist_move": the dealt job carries this heist twist
 
 
 func _initialize() -> void:
 	gen_mode = "gen" in OS.get_cmdline_user_args()
-	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and a != "gen")   # flags are not positional
+	if "twist" in OS.get_cmdline_user_args():
+		twist = Twists.DOG
+	elif "twist_move" in OS.get_cmdline_user_args():
+		twist = Twists.MOVE
+	gen_mode = gen_mode or twist != Twists.NONE
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move"])   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0
@@ -90,13 +100,17 @@ func _gen_loops(wait: int) -> Array:
 	var n := crew - 1 if late else crew
 	for k in 40:
 		var sd := LevelGen.deal(1, n, 4242 + k * 7919, false)
+		if twist != Twists.NONE:
+			sd = Twists.with_twist(sd, twist)
 		var d := LevelGen.generate(1, sd, n)
+		if twist != Twists.NONE and int(d.get("twist", {}).get("id", 0)) != twist:
+			continue       # (no room for it in this layout: the power cut instead)
 		var rep := LevelSolver.solve(d, n)
 		if not rep.get("ok", false) or int(rep["loops"]) != 2:
 			continue
 		gen_seed = sd
 		want_level = LevelGen.JOB0 + 1
-		print("  dealt job: %s (seed %d, crew %d)" % [d["name"], sd, n])
+		print("  dealt job: %s (seed %d, crew %d, twist %s)" % [d["name"], sd, n, d.get("twist", {}).get("kind", "none")])
 		var out: Array = []
 		for lanes in rep["frames"]:
 			var ls: Array = []
