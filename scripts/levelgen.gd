@@ -440,8 +440,8 @@ static func tune(t: int, seed: int, crew: int, report := {}, mods := 0, human :=
 const DEAL_CAP := 64
 static var last_deal_proven := true
 static var prof = null      # (tests/playtest/deal_timing.gd: a Dictionary to fill; main thread only)
-static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0, districts := -1) -> int:
-	var r := deal_ex(t, crew, seed, solve, max_seeds, mods, districts)
+static func deal(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0, districts := -1, twist := -1) -> int:
+	var r := deal_ex(t, crew, seed, solve, max_seeds, mods, districts, twist)
 	last_deal_proven = r[1]
 	return r[0]
 
@@ -471,7 +471,11 @@ static func aborting() -> bool:
 ## deal() for worker threads: returns [full seed, proven] (no shared static state written).
 ## districts: bit mask of open districts (STYLE_ORDER); -1 = the crew's own (district_mask,
 ## read only). Seeds whose district is closed are skipped.
-static func deal_ex(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0, districts := -1) -> Array:
+## twist: the heist twist rule (twists.gd, docs/LEVELGEN.md "Twists"): -1 none (the caller adds
+## an unproven twist later, if any), TW_PICK a contract's (picked from each layout seed), or a
+## fixed twist id (a mode's job: the Daily's is on the board ahead, so it is kept and only the
+## layout changes). A twisted job is proved twisted too (fair_twist).
+static func deal_ex(t: int, crew: int, seed: int, solve := true, max_seeds := 8, mods := 0, districts := -1, twist := -1) -> Array:
 	var s := seed & SEED_MASK
 	var first := s
 	var mask := (district_mask if districts < 0 else districts) & 15
@@ -495,19 +499,88 @@ static func deal_ex(t: int, crew: int, seed: int, solve := true, max_seeds := 8,
 			if not ok:
 				prof["static_fail"] = int(prof.get("static_fail", 0)) + 1
 		if ok:
+			var tw := Twists.NONE if twist < 0 else (Twists.pick(t, s) if twist == TW_PICK else clampi(twist, 0, Twists.COUNT - 1))
 			if not solve:
-				return [s, true]
+				return [s if tw == Twists.NONE else Twists.with_twist(s, tw), true]
 			var full := tune(t, s, crew, {}, mods)
 			if prof != null:
 				prof["solve_ms"] = int(prof.get("solve_ms", 0)) + (Time.get_ticks_usec() - u2) / 1000
 				if full < 0:
 					prof["solve_fail"] = int(prof.get("solve_fail", 0)) + 1
+			if full >= 0 and tw != Twists.NONE:
+				full = fair_twist(t, crew, full, tw, mods, {}, twist == TW_PICK)
+				if full < 0 or (Twists.dropped(full) and twist != TW_PICK):
+					full = -1          # a mode's twist is promised: try the next layout instead
 			if full >= 0:
 				return [full, true]
 		s = (s + 7919) & SEED_MASK
 	if not _abort:
 		push_warning("levelgen: no provable job from seed %d (tier %d, crew %d, mods %d)" % [first, t, crew, mods])
 	return [first, false]
+
+
+const TW_PICK := 8             # deal_ex twist rule: a contract's twist, picked from each layout seed
+
+
+## The fairness gate for a heist twist (twists.gd). `full` is the proven plain job (its tuned
+## clocks); the twist goes on top only if the bot also wins the TWISTED job (twist_proof), on
+## the proof's strict clock, so the twist can't make a job harder than its clock allows:
+##   1. the twist as dealt, on the plain job's clocks
+##   2. else a softened twist (a slower pup on a shorter beat, a safe that rolls a short way)
+##      with a clock bonus (loop + 20 %, police + 3 s), carried in the tuned-clock bits
+##   3. else (a contract) the power cut instead, if that proves (a mode's twist is on its board:
+##      deal_ex tries the next layout instead)
+##   4. else no twist: the plain job, marked so nobody adds the twist again (Twists.dropped)
+## Pure function of its arguments (the solver is deterministic): every host deals the same.
+static func fair_twist(t: int, crew: int, full: int, tw: int, mods := 0, report := {}, contract := true) -> int:
+	var f1 := Twists.with_twist(full, tw)
+	var r1 := twist_proof(t, crew, f1, mods)
+	report["first"] = r1.get("reason", "") if not r1.get("ok", false) else "ok"
+	if r1.get("ok", false):
+		report["result"] = "kept"
+		return f1
+	var tn := (Twists.strip(full) >> SEED_BITS) & TUNE_MASK
+	var lq := tn & 63
+	var pq := (tn >> 6) & 255
+	lq = mini(63, lq + maxi(2, (lq + 4) / 5))
+	pq = mini(255, pq + 6)
+	var f2 := Twists.with_twist((full & SEED_MASK) | ((lq | (pq << 6)) << SEED_BITS), tw, true)
+	var r2 := twist_proof(t, crew, f2, mods)
+	report["soft"] = r2.get("reason", "") if not r2.get("ok", false) else "ok"
+	if r2.get("ok", false):
+		report["result"] = "soft"
+		return f2
+	if contract and tw != Twists.POWER:
+		# a contract may swap it for the power cut (it only takes things away), if that proves
+		var f3 := Twists.with_twist(full, Twists.POWER)
+		var r3 := twist_proof(t, crew, f3, mods)
+		report["power"] = r3.get("reason", "") if not r3.get("ok", false) else "ok"
+		if r3.get("ok", false):
+			report["result"] = "power"
+			return f3
+	report["result"] = "dropped"
+	return Twists.drop(full)
+
+
+## Solves the twisted job `full_tw` (with its twist bits) as the fairness gate does: the
+## human-model bot on the proof's strict clock (the tuned loop before LOOP_SCALE; the twist's
+## own ticks stay where the played level has them). The moving safe is proved already moved
+## (at tick 0): the plain proof covers a crew that reaches it before it rolls (and it never
+## rolls from under someone at it), this one a crew that comes later.
+static func twist_proof(t: int, crew: int, full_tw: int, mods := 0) -> Dictionary:
+	var d := generate(t, full_tw, crew)
+	if not d.has("twist"):
+		return {"ok": d.has("gen"), "reason": "no twist"}
+	var p := d.duplicate(true)
+	var tn := (Twists.strip(full_tw) >> SEED_BITS) & TUNE_MASK
+	if tn != 0:
+		p["loop_seconds"] = maxi((tn & 63) * 5, MIN_LOOP_S)
+	if int(p["twist"].get("id", 0)) == Twists.MOVE:
+		p["twist"]["at"] = 0
+	var opts := {"human": true}
+	if mods != 0:
+		opts["mods"] = mods
+	return LevelSolver.solve(p, crew, opts)
 
 
 # ---------------------------------------------------------------- generator state

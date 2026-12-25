@@ -47,8 +47,9 @@ func running(t: int, crew: int, mods: int, sd := -1) -> Dictionary:
 func start(t: int, crew: int, sd: int, mods: int, forced: bool) -> Dictionary:
 	var out := [-1, false]
 	var tk := {"key": key(t, crew, mods), "t": t, "crew": crew, "sd": sd, "mods": mods, "forced": forced, "out": out}
+	var tw: int = game.twist_rule(LevelGen.JOB0 + t, forced) if game != null and game.has_method("twist_rule") else -1   # (the heist twist is proved too)
 	tk["id"] = WorkerThreadPool.add_task(func() -> void:
-		var r := LevelGen.deal_ex(t, crew, sd, true, 8, mods, 15 if forced else -1)    # [full, proven]: no shared static written
+		var r := LevelGen.deal_ex(t, crew, sd, true, 8, mods, 15 if forced else -1, tw)    # [full, proven]: no shared static written
 		out[0] = r[0]
 		out[1] = r[1], false, "deal")
 	tasks.append(tk)

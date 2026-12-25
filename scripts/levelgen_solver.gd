@@ -743,6 +743,8 @@ func _step(st: Dictionary, a: Actor) -> int:
 		return idle
 	if not (st.get("typing", []) as Array).is_empty():
 		return idle
+	if st.has("loot_i") and not lv.twist.is_empty():
+		_rehome(st)        # the moving-safe twist: the safe rolled off, so go where it is now
 	if st.has("path"):
 		return _follow(st, a)
 	var plan: Array = st["plan"]
@@ -755,7 +757,15 @@ func _step(st: Dictionary, a: Actor) -> int:
 		return _follow(st, a) if st.has("path") else idle
 	if s.has("loot"):
 		var loot: Dictionary = lv.items.filter(func(it): return it["kind"] == "loot")[0]
-		_route(st, a, Level.cell_of(loot["start"]))
+		if lv.twist.is_empty():
+			_route(st, a, Level.cell_of(loot["start"]))
+		else:
+			# a heist twist (twists.gd) may wheel the safe off: head for where it stands now
+			# and keep an eye on it until it is cracked (_rehome)
+			var home := Level.cell_of(Twists.safe_home(lv, loot))
+			st["loot_i"] = int(st["step"])
+			st["loot_to"] = home
+			_route(st, a, home)
 		st["step"] += 1
 		return _follow(st, a) if st.has("path") else idle
 	if s.has("exit"):
@@ -872,6 +882,24 @@ func _step(st: Dictionary, a: Actor) -> int:
 		return idle
 	st["step"] += 1
 	return idle
+
+
+## The moving-safe twist: while the safe is still locked and loose, a robber on the way to it
+## (or waiting by it) who sees it rolled somewhere else turns round and goes to the new spot.
+## Levels without a twist never get here (st has no "loot_i").
+func _rehome(st: Dictionary) -> void:
+	var loot: Dictionary = lv.items.filter(func(it): return it["kind"] == "loot")[0]
+	if not loot["locked"] or loot["carrier"] != null:
+		st.erase("loot_i")
+		return
+	var home := Level.cell_of(Twists.safe_home(lv, loot))
+	if home == st["loot_to"]:
+		return
+	st["step"] = int(st["loot_i"])
+	st.erase("path")
+	st.erase("cells")
+	st.erase("w0")
+	st.erase("beat0")
 
 
 ## The human beat before a device action: true once HUMAN_BEAT ticks have passed standing here.

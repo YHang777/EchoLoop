@@ -93,6 +93,8 @@ static func init(level: Level, g: Dictionary, gd: Dictionary) -> void:
 			g["period"] = maxf(1.0, float(gd.get("period", T["period"])) * 60.0)
 		"hound", "pup":
 			level.has_hound = true
+			if gd.has("fresh"):      # (a softened guard pup, twists.gd: only the freshest trails)
+				g["fresh_t"] = maxi(1, int(float(gd["fresh"]) * 60.0))
 	reset(g)
 
 
@@ -352,7 +354,7 @@ static func _hound(level: Level, g: Dictionary) -> bool:
 			return false
 		var c := Level.cell_of(g["pos"])
 		var t: int = level.scent.get(c, -1)
-		if t >= 0 and t > level.tick - int(float(T["fresh"]) * 60.0) and t > int(g["trail_t"]):
+		if t >= 0 and t > level.tick - int(g.get("fresh_t", int(float(T["fresh"]) * 60.0))) and t > int(g["trail_t"]):
 			g["home"] = g["pos"]
 			g["state"] = G_TRACK
 			g["trail_t"] = t

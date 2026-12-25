@@ -26,9 +26,14 @@ const COUNT := 5
 
 const SHIFT := 34                  # 20 layout bits + 14 tuned-clock bits (LevelGen.SEED_BITS / TUNE_MASK)
 const MASK := 7
+const DROPPED := 7                 # twist bits of a job whose twist the fairness gate dropped (plays plain)
+const SOFT_SHIFT := 37             # 1 bit: the fairness gate softened the twist (LevelGen.fair_twist)
 const BONUS_CH := 77               # the bonus room door's channel (never dealt by the generator: ch() counts from 1)
 const POWER_SIGHT := 0.55          # guards' sight range in the dark
 const PUP_SPEED := 1.9             # tiles / s (patrols walk 1.1 - 1.6, the crew walks 2)
+const PUP_SPEED_SOFT := 1.4        # a softened twist: a sleepier pup...
+const PUP_BEAT_SOFT := 4           # ...on a shorter beat (half-length in cells; the full one is up to 7)
+const PUP_FRESH_SOFT := 1.5        # ...that only follows trails this fresh (s; the pup's own: 6)
 
 ## Briefing / HUD text. "line": the one-line rule (UI text starts with a capital).
 const INFO := [
@@ -38,22 +43,42 @@ const INFO := [
 	{"id": "dog", "name": "Guard pup", "col": Color(1.0, 0.72, 0.4),
 		"line": "A speedy pup patrols the halls. It hears noise and follows fresh footsteps."},
 	{"id": "move", "name": "Moving safe", "col": Color(0.98, 0.84, 0.36),
-		"line": "Mid-loop the safe is wheeled to another spot in the strongroom."},
+		"line": "Mid-loop the safe is wheeled across the strongroom, unless someone stands at it."},
 	{"id": "bonus", "name": "Bonus room", "col": Color(0.5, 0.92, 0.6),
 		"line": "A locked side room opens for a short window. Extra loot inside."},
 ]
 
 
 static func of_seed(full: int) -> int:
-	return (full >> SHIFT) & MASK if full > 0 else 0
+	var v := (full >> SHIFT) & MASK if full > 0 else 0
+	return v if v < COUNT else NONE
 
 
 static func strip(full: int) -> int:
 	return full & ((1 << SHIFT) - 1) if full > 0 else full
 
 
-static func with_twist(full: int, tw: int) -> int:
-	return strip(full) | ((clampi(tw, 0, COUNT - 1) & MASK) << SHIFT)
+static func with_twist(full: int, tw: int, soft := false) -> int:
+	return strip(full) | ((clampi(tw, 0, COUNT - 1) & MASK) << SHIFT) | ((1 if soft and tw != NONE else 0) << SOFT_SHIFT)
+
+
+## Was the twist already settled for this seed (by the fairness gate, LevelGen.fair_twist)?
+## Then nobody picks one again (game.twisted).
+static func decided(full: int) -> bool:
+	return full > 0 and (full >> SHIFT) != 0
+
+
+static func soft_of(full: int) -> bool:
+	return full > 0 and ((full >> SOFT_SHIFT) & 1) == 1
+
+
+## The plain job, marked: its twist was dropped because the twisted job wasn't provably fair.
+static func drop(full: int) -> int:
+	return strip(full) | (DROPPED << SHIFT)
+
+
+static func dropped(full: int) -> bool:
+	return full > 0 and ((full >> SHIFT) & MASK) == DROPPED
 
 
 static func info(tw: int) -> Dictionary:
@@ -77,15 +102,18 @@ static func pick(t: int, layout_seed: int, daily := false) -> int:
 
 ## The twisted level dict (d is a private copy). A twist that has no room in this layout
 ## (no clean side room, no free stretch of hall) falls back to the power cut.
+## A softened twist (soft bit of the full seed, set by the fairness gate): a slower pup on a
+## shorter beat, a safe that only rolls a short way.
 static func apply(d: Dictionary, tw: int, layout_seed: int) -> Dictionary:
 	var loop_t := int(d.get("loop_seconds", 60)) * 60
 	var s := layout_seed & LevelGen.SEED_MASK
+	var soft := soft_of(layout_seed)
 	var out := {}
 	match tw:
 		DOG:
-			out = _place_pup(d, s)
+			out = _place_pup(d, s, soft)
 		MOVE:
-			out = _place_move(d, s, loop_t)
+			out = _place_move(d, s, loop_t, soft)
 		BONUS:
 			out = _place_bonus(d, s, loop_t)
 	if out.is_empty():
@@ -95,6 +123,8 @@ static func apply(d: Dictionary, tw: int, layout_seed: int) -> Dictionary:
 		out = {"from": a, "to": mini(a + n, loop_t - 60)}
 	out["id"] = tw
 	out["kind"] = INFO[tw]["id"]
+	if soft and (tw == DOG or tw == MOVE):
+		out["soft"] = true
 	d["twist"] = out
 	if d.has("gen"):
 		d["gen"]["twist"] = tw
@@ -138,7 +168,7 @@ static func _spawns(d: Dictionary) -> Array:
 # ---------------------------------------------------------------- the guard pup
 
 ## A run of plain floor along the corridor spine, clear of the lobby (spawns, exits).
-static func _place_pup(d: Dictionary, s: int) -> Dictionary:
+static func _place_pup(d: Dictionary, s: int, soft := false) -> Dictionary:
 	var gen: Dictionary = d.get("gen", {})
 	var sp: Array = gen.get("spine", [])
 	if sp.size() < 3:
@@ -167,22 +197,29 @@ static func _place_pup(d: Dictionary, s: int) -> Dictionary:
 	runs.sort_custom(func(a, b): return (int(a[2]) == int(sp[2])) and not (int(b[2]) == int(sp[2])) \
 		or (int(a[2]) == int(sp[2])) == (int(b[2]) == int(sp[2])) and (int(a[1]) - int(a[0]) > int(b[1]) - int(b[0]) \
 		or int(a[1]) - int(a[0]) == int(b[1]) - int(b[0]) and int(a[0]) < int(b[0])))
-	var best: Array = runs[Level.h3(s, "tw-pup", 0) % mini(runs.size(), 2)]
+	var best: Array = runs[(Level.h3(s, "tw-pup", 0) + (1 if soft else 0)) % mini(runs.size(), 2)]     # (softened: the other beat)
 	var x0 := int(best[0]) + 1
 	var x1 := int(best[1]) - 1
-	if x1 - x0 > 14:
+	var half := PUP_BEAT_SOFT if soft else 7
+	if x1 - x0 > half * 2:
 		var mid := (x0 + x1) / 2
-		x0 = mid - 7
-		x1 = mid + 7
+		x0 = mid - half
+		x1 = mid + half
 	var gl: Array = d["guards"]
-	gl.append({"type": "pup", "path": [[x0, int(best[2])], [x1, int(best[2])]], "speed": PUP_SPEED,
-		"offset": float(Level.h3(s, "tw-pup-off", 1) % maxi(x1 - x0, 1))})
+	var pup := {"type": "pup", "path": [[x0, int(best[2])], [x1, int(best[2])]], "speed": PUP_SPEED_SOFT if soft else PUP_SPEED,
+		"offset": float(Level.h3(s, "tw-pup-off", 1) % maxi(x1 - x0, 1))}
+	if soft:
+		# a sleepy pup: doesn't come running at noises, only sniffs trails a second or two old
+		pup["smart"] = false
+		pup["hear"] = 2.5
+		pup["fresh"] = PUP_FRESH_SOFT
+	gl.append(pup)
 	return {"guard": gl.size() - 1}
 
 
 # ---------------------------------------------------------------- the moving safe
 
-static func _place_move(d: Dictionary, s: int, loop_t: int) -> Dictionary:
+static func _place_move(d: Dictionary, s: int, loop_t: int, soft := false) -> Dictionary:
 	var loot := Vector2i(-1, -1)
 	for y in (d["map"] as Array).size():
 		var x := _row(d, y).find("$")
@@ -221,7 +258,11 @@ static func _place_move(d: Dictionary, s: int, loop_t: int) -> Dictionary:
 	var far := 0
 	for c in cands:
 		far = maxi(far, int(dist[c]))
-	var pool: Array = cands.filter(func(c): return int(dist[c]) >= maxi(3, far - 2))
+	var near := 99
+	for c in cands:
+		near = mini(near, int(dist[c]))
+	var pool: Array = cands.filter(func(c): return int(dist[c]) == near) if soft \
+		else cands.filter(func(c): return int(dist[c]) >= maxi(3, far - 2))
 	var to: Vector2i = pool[Level.h3(s, "tw-move", 0) % pool.size()]
 	var at := loop_t * (38 + Level.h3(s, "tw-move-t", 1) % 15) / 100
 	return {"at": at, "from_cell": [loot.x, loot.y], "to": [to.x, to.y]}
@@ -405,15 +446,27 @@ static func world(lv: Level) -> void:
 				lv.events.append("Power cut! The lights are out." if dark else "The power is back on.")
 				lv.sounds.append(["power_off" if dark else "power_on", p])
 		MOVE:
-			if lv.tick == int(lv.twist["at"]) and not bool(lv.twist_state.get("moved", false)):
+			# from its tick on, the first tick nobody stands at it: it never rolls out from
+			# under a cracker (fairness: the gate proves the old spot and the new one). Only a
+			# still-locked safe: a cracked one stays put.
+			if lv.tick >= int(lv.twist["at"]) and not bool(lv.twist_state.get("moved", false)):
 				for it in lv.items:
 					if it["kind"] == "loot" and it["carrier"] == null and not it["gone"] and float(it["fly"]) <= 0.0 \
-							and it["pos"] == it["start"]:
+							and it["pos"] == it["start"] and it["locked"] and not _someone_at(lv, it["pos"]):
 						it["pos"] = Level.center(_cell_of(lv.twist["to"]))
 						lv.twist_state["moved"] = true
 						lv.events.append("The safe got wheeled across the strongroom!")
 						lv.sounds.append(["clunk", it["pos"]])
 						break
+
+
+## Anyone (crew, echoes; not the cuffed) within two tiles of p? A squared distance on the
+## positions the sim keeps (no sqrt, no trig: lockstep-safe).
+static func _someone_at(lv: Level, p: Vector2) -> bool:
+	for a in lv._actors:
+		if not a.cuffed and a.position.distance_squared_to(p) < 4.0 * Level.TILE * Level.TILE:
+			return true
+	return false
 
 
 ## Where a safe stands now (render: the safe body follows the moving-safe twist).

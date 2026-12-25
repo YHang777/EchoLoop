@@ -584,7 +584,7 @@ func deal_arg(job: int) -> int:
 		return (lm & 255) | ((randi() % 32768) << 8)
 	var full := modes.cached_deal(t, sd, _crew_now()) if forced and deal_solves else -1
 	if full < 0:
-		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods(), 15 if forced else -1)   # (a mode's seed: every district)
+		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods(), 15 if forced else -1, twist_rule(job, forced))   # (a mode's seed: every district)
 		if forced and deal_solves:
 			modes.cache_deal(t, sd, _crew_now(), full)
 	return (job & 255) | (twisted(job, full) << 8)
@@ -593,11 +593,25 @@ func deal_arg(job: int) -> int:
 ## A dealt job's heist twist (twists.gd) on top of its full seed: the Daily Job always has
 ## one, contracts on the harder tiers sometimes. A pure function of the layout seed, so a
 ## replay of the same job keeps it, and the "level" command carries it to every PC.
+## A seed the fairness gate already settled (LevelGen.fair_twist: kept, softened or dropped)
+## is passed on as it is.
 func twisted(job: int, full: int) -> int:
-	if not LevelGen.is_dealt(job) or full < 0:
+	if not LevelGen.is_dealt(job) or full < 0 or Twists.decided(full):
 		return full
 	var sd := modes.forced_seed(job)        # daily / weekly / spree: from the mode's seed (the board can show it ahead)
 	return Twists.with_twist(full, Twists.pick(LevelGen.tier_of(job), sd if sd >= 0 else full, modes.mode() == Modes.DAILY))
+
+
+## The twist rule a deal of this job is proved with (LevelGen.deal_ex "twist"): a mode's job
+## keeps the twist its seed shows on the board (the Daily's), a contract picks one from each
+## layout seed it tries. Same picks as twisted(), so an unproven deal gets the same twist.
+func twist_rule(job: int, forced: bool) -> int:
+	if not LevelGen.is_dealt(job):
+		return -1
+	var sd := modes.forced_seed(job)
+	if forced and sd >= 0:
+		return Twists.pick(LevelGen.tier_of(job), sd, modes.mode() == Modes.DAILY)
+	return LevelGen.TW_PICK
 
 
 ## Host side of a client's "level" request: -1 drops it. A client may restart the loaded job

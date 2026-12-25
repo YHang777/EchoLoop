@@ -2536,7 +2536,56 @@ func _make_safe(it: Dictionary) -> Dictionary:
 	var itd: Dictionary = it
 	_hint(root, Vector3(0, 1.45, 0), Gfx.GOLD, func():
 		return "SAFE: CRACK IT  [E]" if itd["locked"] else "")
-	return {"it": it, "hinge": hinge, "led": led, "open": 0.0, "root": root}
+	var out := {"it": it, "hinge": hinge, "led": led, "open": 0.0, "root": root}
+	if int(level.twist.get("id", 0)) == Twists.MOVE:
+		# the moving-safe twist (twists.gd): the strongroom is dark, so once the safe rolls it
+		# gets a soft warm glow and a gold ring on the floor round it, to read from across
+		# the room (presentation only)
+		var col: Color = Twists.info(Twists.MOVE)["col"]
+		var lt := OmniLight3D.new()
+		lt.light_color = col
+		lt.light_energy = 0.0
+		lt.omni_range = 3.2
+		lt.omni_attenuation = 1.6
+		lt.shadow_enabled = false
+		lt.position = Vector3(0, 1.3, 0.35)
+		lt.visible = false
+		root.add_child(lt)
+		var rm := StandardMaterial3D.new()
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rm.albedo_color = Color(col, 0.0)
+		rm.emission_enabled = true
+		rm.emission = col
+		rm.emission_energy_multiplier = 1.6
+		var ring := MeshInstance3D.new()
+		ring.mesh = _ping_ring()
+		ring.material_override = rm
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.scale = Vector3(0.82, 0.6, 0.82)
+		ring.position = Vector3(0, 0.04, 0)
+		ring.visible = false
+		root.add_child(ring)
+		out["glow"] = lt
+		out["ring"] = ring
+		out["glow_k"] = 0.0
+	return out
+
+
+## The moving safe's glow (see _make_safe): bright while it rolls, then a soft breathing glow
+## where it stopped, until it's cracked. Off before it moves and every new loop.
+func _safe_glow(s: Dictionary, rolling: bool, delta: float) -> void:
+	var it: Dictionary = s["it"]
+	var moved: bool = bool(level.twist_state.get("moved", false)) and it["locked"] and it["carrier"] == null and not it["gone"]
+	var want := 1.0 if rolling else (0.6 + 0.15 * sin(_t * 2.4) if moved and not Gfx.calm_fx else (0.6 if moved else 0.0))
+	s["glow_k"] = move_toward(float(s["glow_k"]), want, delta * (3.0 if want > float(s["glow_k"]) else 1.5))
+	var k: float = s["glow_k"]
+	var lt: OmniLight3D = s["glow"]
+	var ring: MeshInstance3D = s["ring"]
+	lt.visible = k > 0.01 and not web_lite
+	lt.light_energy = 1.8 * k
+	ring.visible = k > 0.01
+	(ring.material_override as StandardMaterial3D).albedo_color.a = 0.85 * k
 
 
 ## Security terminal: a desk with a glowing monitor. Whoever stands here sees the
@@ -3202,6 +3251,8 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			sr.position = home if sr.position.distance_to(home) > 12.0 else sr.position.move_toward(home, delta * 5.0)
 			sr.rotation.z = sin(_t * 18.0) * 0.03 if not sr.position.is_equal_approx(home) else 0.0
 		s["open"] = move_toward(s["open"], 0.0 if it["locked"] else 1.0, delta * 2.5)
+		if s.has("glow"):
+			_safe_glow(s, not sr.position.is_equal_approx(home), delta)
 		var e: float = s["open"]
 		s["hinge"].rotation.x = -e * e * (3.0 - 2.0 * e) * 1.9
 		if Art.new_look():     # crackable: the interact mint, breathing (red is for threat)
