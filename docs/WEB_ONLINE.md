@@ -251,6 +251,7 @@ node tools/web/xplay_net_test.mjs desk-web crew=2 --relay http://127.0.0.1:8071/
 node tools/web/net_web_test.mjs crew=4 --relay http://127.0.0.1:8071/   # 4 browsers relayed
 python tools/web/serve.py build/web_demo 8071             # the exported demo (other shell)
 node tools/web/net_web_test.mjs crew=4 http://127.0.0.1:8071/   # 4 browsers over WebRTC
+godot --headless --path . -s res://tests/xplay_boot_test.gd -- --no-save   # start-up state can't leak into the hash check (~15 s)
 godot --headless --path . -s res://tests/xplay_hash.gd -- --no-save
 node tools/web/xplay_check.mjs build/xplay_desktop.txt http://127.0.0.1:8071/   # cross-play check
 ```
@@ -309,6 +310,24 @@ functions. `?selftest=hash` prints the DMath digest as its first line.
 **Result:** desktop vs Chrome wasm, **all 1162 lines identical** (the DMath digest + 1161
 checkpoints of `world_hash()` and the exact float state of every actor, guard, item, crate and
 camera, 27 scenarios).
+
+**Start-up state must not leak into the check (Dec 2026).** After the web start-up split
+(`game._web_first_level`, commit f35161d) every `world_hash()` line differed by the same
+constant (74553122) while the exact float state still matched. Not a sim difference: the
+desktop builds the title's map in `_ready` with `test_mode` off, so `prog.begin_attempt` copied
+the saved loadout's kit codes into `prog.synced_kit`; the browser builds it two frames later,
+after the self-test has switched `test_mode` on, so its `synced_kit` stayed zero. The self-test
+plays in test mode (Gear from the synced loadout), and `Gear.hash_state` hashes the kit codes
+(each carries its seat number, so even empty kits differ from 0). Online play was never
+affected: the host's `loadout` + `kit` commands set both on every PC before each heist. Fix:
+`?selftest=hash` starts from the empty synced loadout, and `?selftest=net`'s offline reference from the loadout the host syncs online (`local_code` / `local_kits`, as `prog.sync_gear`): the browser joiner's reference had the same stale-kit offset and `xplay_net_test desk-web` failed on it although the online run itself matched. Guard: `tests/xplay_boot_test.gd`
+(~15 s) plays three scenarios after a desktop-style and a browser-style start-up in one
+process and requires identical lines.
+
+**Pre-push routine for anything that touches the sim, start-up or progression:**
+`tests/xplay_boot_test.gd` always; before a web deploy also the full check (export the demo,
+`tests/xplay_hash.gd`, `tools/web/xplay_check.mjs`: every line must match) and
+`xplay_net_test.mjs desk-web crew=2 --relay`.
 
 **Desktop rooms for browser friends.** Desktop Godot has no WebRTC of its own, so the game
 ships the official `godotengine/webrtc-native` GDExtension 1.2.2 (MIT, Windows x86_64 DLLs,
