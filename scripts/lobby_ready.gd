@@ -52,6 +52,8 @@ var _light: OmniLight3D
 var _layer: CanvasLayer
 var _ui: Control
 var _pill := Rect2()
+var corner_r := Rect2()     # the crew corner panel, as last drawn (the station tags keep off it)
+var status_r := Rect2()     # the status line pill, as last drawn
 var _msg := ""
 var _msg_t := -10.0
 
@@ -160,7 +162,7 @@ func set_mine(r: bool) -> void:
 		_push()
 	else:
 		net.set_ready(r)
-	game._play_ui("ui_confirm" if r else "ui_back", -6.0 if r else -9.0, 1.1 if r else 1.0)
+	game._play_ui("ready_on" if r else "ui_back", 0.0 if r else -9.0)
 
 
 func toggle() -> void:
@@ -307,6 +309,7 @@ func _track_mat() -> void:
 	var d: float = hw.pos.distance_to(MAT)
 	if not on_mat and d < MAT_R:
 		on_mat = true
+		game._play_ui("ready_step")
 		set_mine(true)
 	elif on_mat and d > MAT_R + MAT_OFF:
 		on_mat = false
@@ -329,13 +332,13 @@ func _beats() -> void:
 		return
 	if b > 0 and (b < _beat or _beat <= 0):
 		_beat_t = _t
-		game._play_ui("ui_tick", -2.0, 0.9 + 0.12 * (3 - b))
+		game._play_ui("count_beep", 0.0, [1.0, 1.1225, 1.26][clampi(3 - b, 0, 2)])     # A, B, C#: then Go! lands on D
 		for f in _crew_figs():
 			_hop(f, BEAT_HOP, 0.34)
 			Cute.trigger(f, "jump")
 	elif b == 0 and _beat > 0:
 		_beat_t = _t
-		game._play_ui("go", -4.0)
+		game._play_ui("ready_go")
 		for f in _crew_figs():
 			_cheer(f, "victory")
 	_beat = b
@@ -600,6 +603,8 @@ func _draw_ui() -> void:
 	var walk_ui: bool = hw.active and hw.cam != null and not game.prog.hideout.visible and hw.mode in ["walk", "ease_out"] \
 		and not hw._modal()
 	_pill = Rect2()
+	corner_r = Rect2()
+	status_r = Rect2()
 	if walk_ui:
 		_draw_checks(c)
 		if game.net.active:
@@ -611,6 +616,11 @@ func _draw_ui() -> void:
 			_draw_wheel(c, sz)
 	if lobby_on() and cd_left >= 0.0 and not game.settings_open:
 		_draw_count(c, sz)
+
+
+## The overlay's panels as last drawn (crewmates' name tags hide under them).
+func hud_rects() -> Array:
+	return [corner_r, status_r, _pill]
 
 
 ## A ✓ badge over your own egg, and right beside each ready crewmate's name tag (the tag
@@ -630,8 +640,8 @@ func _draw_checks(c: Control) -> void:
 				check_badge(c, Vector2(q.x, q.y), 13.0 * pop)
 			continue
 		var e: Dictionary = hw.peers.get(s, {})
-		if e.is_empty():
-			continue
+		if e.is_empty() or hw.tag_hidden.has(s):
+			continue      # (its name tag is hidden under a HUD panel: so is the tick)
 		var p: Vector3 = hw._to_screen(Vector3(e["pos"].x, 1.55, e["pos"].y))
 		if p.z < 0.0:
 			continue
@@ -667,6 +677,7 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 	var w := 272.0
 	var h := 50.0 + rows.size() * 26.0
 	var r := Rect2(24, 96, w, h)
+	corner_r = r
 	Ui.panel(c, r, 1, 0.88, Gfx.GOLD if cd_left >= 0.0 else Color(0, 0, 0, 0), Ui.R_MD)
 	Ui.eyebrow(c, r.position + Vector2(14, 22), "ROOM CODE" if code != "" else "CREW", Color(Gfx.GOLD, 0.9))
 	if code != "":
@@ -724,7 +735,7 @@ func _draw_status(c: Control, sz: Vector2) -> void:
 		s = _msg
 		col = Gfx.DANGER.lightened(0.2)
 	if s != "":
-		Gfx.pill(c, Vector2(sz.x / 2.0, 76), s, 13, Color(Ui.INK_1, 0.85), col, 10)
+		status_r = Gfx.pill(c, Vector2(sz.x / 2.0, 76), s, 13, Color(Ui.INK_1, 0.85), col, 10)
 
 
 ## Under touch: one Ready pill (the phone layout's own controls are touch_controls.gd).

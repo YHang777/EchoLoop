@@ -191,6 +191,10 @@ static func recap(g, cuff := {}) -> String:
 static func card_rect(hud, t: float, h := CARD_H) -> Rect2:
 	var r: Rect2 = hud._card_rect(t, h)
 	r.position.y = minf(r.position.y, Hud.H - 8.0 - h)
+	if Ui.compact and h == CARD_H:
+		var run: Dictionary = hud.game.modes.last_run if hud.game.get("modes") != null else {}
+		if not run.is_empty() and run.get("won", false):
+			r.position.y = Hud.H - 8.0 - h     # a phone: the run strip (modes_hud.gd) goes above it
 	return r
 
 
@@ -290,6 +294,7 @@ static func draw_won(hud, t: float) -> void:
 		if got and appear > 0.0:
 			if since - st0 > 0.12 and hud.once(["won_star", g.fx_card_at, i]):
 				hud.fx.burst(p, 8, Gfx.GOLD, 130.0)
+				g._play_ui(Sfx.star_pop(mask, i))     # each star a step higher
 			var ring := clampf((since - st0 - 0.1) / 0.4, 0.0, 1.0)
 			if ring > 0.0 and ring < 1.0 and not Ui.calm_motion:
 				ci.draw_arc(p, 15.0 + 18.0 * Ui.ease_out(ring), 0, TAU, 28, Color(Gfx.GOLD, 0.6 * (1.0 - ring)), 2.0, true)
@@ -321,7 +326,7 @@ static func draw_won(hud, t: float) -> void:
 			var bc := Vector2(cx, ly + 26)
 			if hud.once(["won_record", g.fx_card_at]) and not first:
 				hud.fx.burst(bc, 12, Gfx.GOOD, 160.0)
-				g._play_ui("button", -6.0, 1.5)
+				g._play_ui("record_new")
 			var d2 := Ui.scale_at(ci, bc, sc)
 			Ui.badge(ci, bc, label.to_upper(), Gfx.GOOD if not first else Gfx.GOLD, 12, 10.0, a)
 			Ui.unscale(ci, d2)
@@ -365,6 +370,7 @@ func _process(_delta: float) -> void:
 					_pops.append([it["pos"], "+" + Progression.money(val), now, false])
 			elif carried and not bool(was[0]) and not bool(was[2]):
 				_pops.append([it["pos"], "+" + Progression.money(val), now, true])
+				game._play_ui("loot_tick")      # the "+$" glint (sound only)
 				was[2] = true       # once per item per loop
 			_seen[i] = [carried, gone, was[2]]
 	_pops = _pops.filter(func(p): return Gfx.now() - float(p[2]) < POP_S)

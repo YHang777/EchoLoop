@@ -43,6 +43,7 @@ const GREET_CD := 10.0           # s between waves for the same two
 const SHELF := Vector2(10.3, 10.6)
 const SHELF_R := 1.3             # m from the shelf (clear of the ready mat, LobbyReady.MAT)
 var _shelf_k := 0.0              # the card's fade 0..1
+var _shelf_was := false          # the card was up last frame (its opening sound)
 var _greet := {}                 # "a|b" -> {"d": last distance, "t": last wave}
 
 var game
@@ -90,6 +91,7 @@ var _rate := {}                 # host: peer id -> [window start ms, count]
 var stats := {"sim_writes": 0}  # tests
 var shot_cam = null             # screenshots: a fixed camera Transform3D instead of the player's
 var lobby: LobbyReady           # the waiting lobby's ready mat, countdown and emote wheel
+var tag_hidden := {}            # seat -> true: that crewmate's name tag sits under a HUD panel this frame
 var emote_tag := 0              # your last hideout emote: count * 8 + Cute.WHEEL index (0 = none yet)
 
 
@@ -275,7 +277,11 @@ func _process(delta: float) -> void:
 	_build_me()
 	_move(delta)
 	_update_focus(delta)
-	_shelf_k = move_toward(_shelf_k, 1.0 if near_shelf() else 0.0, delta * 6.0)
+	var shelf := near_shelf()
+	if shelf and not _shelf_was and _shelf_k <= 0.01:
+		game._play_ui("trophy_card")
+	_shelf_was = shelf
+	_shelf_k = move_toward(_shelf_k, 1.0 if shelf else 0.0, delta * 6.0)
 	_update_figure(delta)
 	_update_peers(delta)
 	_update_idlers(delta)
@@ -396,27 +402,38 @@ func _draw_trophy_card(c: Control, sz: Vector2, prog) -> void:
 		n += 1 if prog.trophies.has(t["id"]) else 0
 	var rh := 25.0
 	var w := 470.0
-	var h := 66.0 + rows.size() * rh + 10.0
+	var cols := 1             # a phone (a short screen): two columns, so the list fits its height
+	if Ui.compact or sz.y < 66.0 + rows.size() * rh + 10.0 + 170.0:
+		cols = 2
+		w = minf(sz.x - 64.0, 820.0)
+	var per := ceili(rows.size() / float(cols))
+	var h := 66.0 + per * rh + 10.0
 	var r := Rect2(sz.x - 32.0 - w + (1.0 - a) * 24.0, maxf(84.0, sz.y - 86.0 - h), w, h)
+	if cols == 2:
+		r.position.y = clampf(sz.y - 70.0 - h, 70.0, maxf(70.0, sz.y - 8.0 - h))
+	var colw := (w - 16.0) / cols
 	Ui.panel(c, r, 1, 0.94 * a, Gfx.GOLD)
 	Ui.eyebrow(c, r.position + Vector2(20, 26), "TROPHY SHELF", Color(Gfx.TEXT_DIM, a))
 	var cnt := "%d / %d" % [n, rows.size()]
 	Ui.display(c, Vector2(r.end.x - 20 - Gfx.text_w(Gfx.display(), cnt, 18), r.position.y + 30), cnt, 18, Color(Gfx.GOLD, a))
 	Ui.meter(c, Rect2(r.position.x + 20, r.position.y + 42, w - 40, 4), float(n) / maxf(rows.size(), 1), Gfx.GOLD,
 		Color(1, 1, 1, 0.08 * a))
-	var y := r.position.y + 70.0
 	var bf: Font = Gfx.bold()
 	var ff: Font = Gfx.font()
-	for t in rows:
+	var namew := 130.0
+	for ti in rows.size():
+		var t: Dictionary = rows[ti]
+		var x0 := r.position.x + (ti / per) * colw
+		var y := r.position.y + 70.0 + (ti % per) * rh
 		var got: bool = prog.trophies.has(t["id"])
-		var ic := Vector2(r.position.x + 28, y - 4)
+		var ic := Vector2(x0 + 28, y - 4)
 		if got:
 			Ui.sparkle(c, ic, 7.0, Color(Gfx.GOLD, a))
 		else:
 			Ui.lock(c, ic, 5.5, Color(Gfx.TEXT_DIM, 0.8 * a))
-		c.draw_string(bf, Vector2(r.position.x + 46, y), String(t["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		c.draw_string(bf, Vector2(x0 + 46, y), Ui.fit(bf, String(t["name"]), 13, namew - 4), HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Color(Gfx.TEXT, a) if got else Color(Gfx.TEXT_DIM.lightened(0.1), a))
-		var sub: String = t["how"]
+		var sub: String = Trophies.how(t["id"])
 		var hat := Trophies.hat_for(t["id"])
 		if got:
 			sub = ("Unlocked: " + String(hat["name"])) if not hat.is_empty() else "Earned"
@@ -427,8 +444,8 @@ func _draw_trophy_card(c: Control, sz: Vector2, prog) -> void:
 			if not hat.is_empty():
 				sub += "  ·  " + String(hat["name"])
 		var sc: Color = Color(Gfx.GOLD.lightened(0.15), a) if got else Color(Gfx.TEXT_DIM, 0.9 * a)
-		c.draw_string(ff, Vector2(r.position.x + 176, y), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 176 - 18, 12, sc)
-		y += rh
+		var subw := colw - 46.0 - namew - 10.0
+		c.draw_string(ff, Vector2(x0 + 46 + namew, y), Ui.fit(ff, sub, 12, subw), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, sc)
 
 
 func _update_figure(delta: float) -> void:
@@ -886,16 +903,40 @@ func _clear_peers() -> void:
 
 # ---------------------------------------------------------------- overlay (2D, over the 3D view)
 
+## Where the shop's neon sign is on screen (empty when it is behind the camera).
+func _sign_rect() -> Rect2:
+	var r := Rect2()
+	var hx := HideoutSet.SIGN_SIZE.x / 2.0
+	var hy := HideoutSet.SIGN_SIZE.y / 2.0
+	for k in 4:
+		var p := HideoutSet.SIGN_AT + Vector3(hx if k % 2 == 0 else -hx, hy if k < 2 else -hy, 0.0)
+		var s := _to_screen(p)
+		if s.z < 0.0:
+			return Rect2()
+		r = Rect2(s.x, s.y, 0, 0) if k == 0 else r.expand(Vector2(s.x, s.y))
+	return r
+
+
 func _to_screen(p: Vector3) -> Vector3:
 	var behind := cam.is_position_behind(p)
 	var s := cam.unproject_position(p) * (_view.size / Vector2(vp.size))
 	return Vector3(s.x, s.y, -1.0 if behind else 1.0)
 
 
+## A crewmate's name tag at `at` (with its ready tick on the right): under any of `panels`?
+static func peer_tag_hidden(at: Vector2, nm: String, panels: Array) -> bool:
+	var w := Gfx.text_w(Gfx.bold(), nm, 12) + 14.0
+	var r := Rect2(at - Vector2(w / 2.0, 11.0), Vector2(w + 30.0, 22.0)).grow(4.0)
+	for b: Rect2 in panels:
+		if b.size.x > 0.0 and b.intersects(r):
+			return true
+	return false
+
+
 ## Station name tags: screen-space plates pinned above each station (so they never sink
 ## into furniture and always face you), the same size everywhere, in the UI fonts; a
 ## locked station adds its unlock line on a row of its own under the name.
-func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
+func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = [], hide_under: Array = []) -> void:
 	var eye := cam.global_position
 	var tags: Array = []
 	for st in ST.LIST:
@@ -930,6 +971,18 @@ func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
 			w = maxf(w, Gfx.text_w(bf, sub, 12) + 40.0)
 		var h := 28.0 + (18.0 if lk else 0.0)
 		var r := Rect2(at - Vector2(w / 2.0, h), Vector2(w, h))
+		var under := false
+		for hu: Rect2 in hide_under:
+			under = under or (hu.size.x > 0.0 and r.intersects(hu))
+		if under:
+			continue      # behind the crew panel: hidden, not peeking out from under it
+		for ko: Rect2 in keep_off:
+			if ko.size.x > 0.0 and r.grow(4.0).intersects(ko):
+				# under the pick pill (online) or the wallet: the tag steps down below it, never
+				# peeks out from behind it
+				var dy := ko.end.y + 6.0 - r.position.y
+				r.position.y += dy
+				at.y += dy
 		var edge: Color = (Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
 		if room.hint_on and st["id"] == "contracts":
 			foc = true     # first visit: the contracts tag glows and a gold arrow bobs over it
@@ -976,10 +1029,34 @@ func _draw_view() -> void:
 	Ui.eyebrow(c, Vector2(rx, 30), "CREW RANK")
 	Ui.display(c, Vector2(rx, 54), rk, 22, Gfx.TEXT)
 	var fx := rx - 28 - maxf(Gfx.text_w(Gfx.display(), fund, 22), Ui.eyebrow_w("CREW FUND"))
+	var wallet_r := Rect2(fx - 8, 12, sz.x - fx, 52)
 	Ui.eyebrow(c, Vector2(fx, 30), "CREW FUND")
 	Ui.display(c, Vector2(fx, 54), fund, 22, Gfx.GOLD)
-	_draw_station_tags(c, sz, prog)
-	# crewmates' name tags
+	# the pick (online): worked out first, so the station tags keep clear of its pill
+	var pick_s := ""
+	if game.net.active:
+		var job: int = _pick_job() if game.net.is_host else host_pick
+		if job >= 0:
+			pick_s = ("Your pick: " if game.net.is_host else "Host's pick: ") + game.job_label(job)
+	var pick_at := Vector2(sz.x / 2.0, 40)
+	var pick_r := Rect2()
+	if pick_s != "":
+		var pw := Gfx.text_w(Gfx.bold(), pick_s, 13) + 20.0
+		pick_r = Rect2(pick_at - Vector2(pw, 13 + 9.0) / 2.0, Vector2(pw, 13 + 9.0))
+		# the shop's neon sign is up there too: never let it peek out from behind the pill
+		var sr := _sign_rect()
+		if sr.size.x > 0.0 and sr.grow(6.0).intersects(pick_r):
+			var below := sr.end.y + 10.0 + pick_r.size.y / 2.0
+			var above := sr.position.y - 10.0 - pick_r.size.y / 2.0
+			pick_at.y = above if above >= 20.0 and below > 120.0 else below
+			pick_r.position.y = pick_at.y - pick_r.size.y / 2.0
+	_draw_station_tags(c, sz, prog, [pick_r, wallet_r], [lobby.corner_r])
+	# crewmates' name tags: hidden while they'd sit under a HUD panel (the crew corner, the
+	# wallet, the pick, the status line, the Ready pill), never peeking through it
+	tag_hidden.clear()
+	var panels: Array = [wallet_r, pick_r] + lobby.hud_rects()
+	if not focus.is_empty():
+		panels.append(Rect2(sz.x / 2.0 - 220.0, sz.y - 136.0, 440.0, 78.0))     # the station prompt
 	for s in peers:
 		var e: Dictionary = peers[s]
 		var p := _to_screen(Vector3(e["pos"].x, 1.55, e["pos"].y))
@@ -989,13 +1066,12 @@ func _draw_view() -> void:
 		var nm: String = game.net.seat_name[s] if s < game.net.seat_name.size() else seat
 		if not e.get("in", false):
 			nm += "  ·  in the lobby"
+		if peer_tag_hidden(Vector2(p.x, p.y), nm, panels):
+			tag_hidden[s] = true
+			continue
 		Gfx.pill(c, Vector2(p.x, p.y), nm, 12, Color(0.03, 0.035, 0.05, 0.7), Gfx.PLAYER[seat], 7)
-	# the pick (online)
-	if game.net.active:
-		var job: int = _pick_job() if game.net.is_host else host_pick
-		if job >= 0:
-			var s2: String = ("Your pick: " if game.net.is_host else "Host's pick: ") + game.job_label(job)
-			Gfx.pill(c, Vector2(sz.x / 2.0, 40), s2, 13, Color(Ui.INK_1, 0.85), Gfx.GOLD, 10)
+	if pick_s != "":
+		Gfx.pill(c, pick_at, pick_s, 13, Color(Ui.INK_1, 0.95), Gfx.GOLD, 10)
 	# first visit: point at the contracts board
 	if not visited and not focus.has("id"):
 		var hp := _to_screen(room.hint_target)
@@ -1035,10 +1111,11 @@ func _draw_view() -> void:
 		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"], [gs.menu_glyph("ESC"), "Leave"]]
 	if lobby.lobby_on():
 		keys.insert(1, ["R", "Ready"])
-	Ui.vfade(c, Rect2(0, sz.y - 72, sz.x, 72), Color(0, 0, 0, 0.5), true)     # the keys stay legible over the floor
-	var x := 32.0
-	for k in keys:
-		x += Ui.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 12, 0.9) + Ui.S5
+	if not (Touch.on and Touch.last):     # (a phone: no key hints; the corner chip is Back)
+		Ui.vfade(c, Rect2(0, sz.y - 72, sz.x, 72), Color(0, 0, 0, 0.5), true)     # the keys stay legible over the floor
+		var x := 32.0
+		for k in keys:
+			x += Ui.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 12, 0.9) + Ui.S5
 	var tage := Gfx.now() - _toast_t
 	if _toast != "" and tage < 2.6:
 		Ui.toast(c, Vector2(sz.x / 2.0, sz.y - 158), _toast, Gfx.DANGER, tage)

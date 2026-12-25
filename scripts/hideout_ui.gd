@@ -7,8 +7,12 @@ extends Control
 ## Keyboard: Q / E tabs, W A S D move, ENTER use, ESC back. Mouse: hover + click.
 ## Drawn in code with the same look as the HUD (gfx.gd).
 
-const W := 1152.0
-const H := 648.0
+## The canvas the menu lays out to: the 1152 x 648 design, or on a phone (Ui.compact) the
+## screen itself, about 844 x 390. A phone keeps every tab's own layout at the screen's width
+## and scrolls its content area under a short header (C_TOP): drag to scroll, tap to pick.
+var W := 1152.0
+var H := 648.0
+const C_TOP := 92.0           # a phone: the header (title + wallet, then the tabs) ends here
 const TABS := ["Contracts", "Intel", "Armory", "Workshop", "Echo Lab", "Crew", "Wardrobe", "Fence", "Jobs"]
 const T_CONTRACTS := 0
 const T_INTEL := 1
@@ -40,6 +44,15 @@ var _toast_bad := false
 var _hits: Array = []          # [Rect2, entry index] from the last draw (mouse)
 var _tab_hits: Array = []
 var _code_at_open := 0
+var scroll := 0.0              # a phone: how far the content area is scrolled (content px)
+var _press := Vector2.INF      # a phone: where the finger came down (a tap acts on release)
+var _dragged := false
+var _synth := false            # the release's click, replayed through handle()
+var _follow := false           # a key moved the selection: scroll it into view
+var content_end := BOTTOM      # a phone: where the tab's content ends (it stacks taller than the design)
+const C_GAP := 12.0            # a phone: the gap between cards and panels
+const C_CARD_COLS := 3         # a phone: contract cards per row
+const C_WS_COLS := 5           # a phone: Workshop cards per row
 
 
 func _ready() -> void:
@@ -149,12 +162,18 @@ func entries(t: int) -> Array:
 
 
 func _cols(t: int) -> int:
+	if Ui.compact:
+		return {T_CONTRACTS: mini(C_CARD_COLS, prog.game.job_choices().size()), T_WORKSHOP: C_WS_COLS, T_LAB: 5, T_CREW: 2}.get(t, 1)
 	return {T_CONTRACTS: prog.game.job_choices().size(), T_WORKSHOP: WS_COLS, T_LAB: 5, T_CREW: 2}.get(t, 1)
 
 
 # ---------------------------------------------------------------- input
 
 func handle(event: InputEvent) -> void:
+	if Ui.compact and not _synth and _compact_input(event):
+		return
+	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed:
+		_follow = true
 	if tab == T_JOBS and _handle_jobs(event):
 		return
 	if tab in [T_INTEL, T_WARDROBE] and lounge.handle(event):
@@ -256,8 +275,54 @@ func _armory_nav(es: Array, k: int) -> bool:
 	return false
 
 
+## Screen -> the menu's content space (a phone: the scrolled content area; the tab hit rects
+## are kept in the same space).
 func _to_local(p: Vector2) -> Vector2:
-	return get_global_transform_with_canvas().affine_inverse() * p
+	return get_global_transform_with_canvas().affine_inverse() * p - Vector2(0, _cy())
+
+
+## A phone: content y -> screen y offset (the content's TOP sits under the short header).
+func _cy() -> float:
+	return (C_TOP + 6.0 - TOP - scroll) if Ui.compact else 0.0
+
+
+## A phone: how far the content can scroll (its bottom, plus room to lift the last row clear
+## of the corner Back button).
+func _max_scroll() -> float:
+	return maxf(0.0, content_end + 60.0 - TOP - (H - C_TOP - 6.0)) if Ui.compact else 0.0
+
+
+## A phone: a finger drags the content to scroll it; a tap (no drag) acts on release, as a
+## click. Hover does nothing (no pointer). Returns true when the event is used up here.
+func _compact_input(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			if event.pressed:
+				scroll = clampf(scroll + (-48.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 48.0), 0.0, _max_scroll())
+			return true
+		if event.button_index != MOUSE_BUTTON_LEFT:
+			return false
+		if event.pressed:
+			_press = event.position
+			_dragged = false
+			return true
+		var was := _press
+		_press = Vector2.INF
+		if was != Vector2.INF and not _dragged:
+			var click: InputEventMouseButton = event.duplicate()
+			click.pressed = true
+			click.position = was
+			_synth = true
+			handle(click)
+			_synth = false
+		return true
+	if event is InputEventMouseMotion:
+		if _press != Vector2.INF and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			if _dragged or event.position.distance_to(_press) > 10.0:
+				_dragged = true
+				scroll = clampf(scroll - event.relative.y, 0.0, _max_scroll())
+		return true
+	return false
 
 
 func _set_tab(t: int) -> void:
@@ -410,13 +475,19 @@ func _change(e: Dictionary, dir: int) -> void:
 func _draw() -> void:
 	_hits.clear()
 	_tab_hits.clear()
+	if Ui.compact:
+		W = size.x
+		H = size.y
+		scroll = clampf(scroll, 0.0, _max_scroll())     # (last frame's content height)
+	content_end = BOTTOM
 	var a := Ui.ease_out((Gfx.now() - _t0) / Ui.MED)
 	Ui.backdrop(self, Gfx.bleed(self, Rect2(0, 0, W, H)))
-	_draw_header()
-	_draw_tabs()
+	if not Ui.compact:
+		_draw_header()
+		_draw_tabs()
 	var es := entries(tab)
 	sel[tab] = clampi(sel[tab], 0, maxi(es.size() - 1, 0))
-	draw_set_transform(Vector2(0, (1.0 - a) * 12.0))
+	draw_set_transform(Vector2(0, (1.0 - a) * 12.0 + _cy()))
 	match tab:
 		T_CONTRACTS: _draw_contracts(es)
 		T_INTEL: lounge.draw_intel(es)
@@ -429,8 +500,57 @@ func _draw() -> void:
 		T_JOBS: board.draw()
 	draw_set_transform(Vector2.ZERO)
 	if a < 1.0:     # the new tab fades in over the backdrop
-		draw_rect(Rect2(0, TOP - 4, W, BOTTOM - TOP + 8), Color(Ui.INK_0, (1.0 - a) * 0.85))
+		draw_rect(Rect2(0, TOP - 4 + _cy(), W, BOTTOM - TOP + 8), Color(Ui.INK_0, (1.0 - a) * 0.85))
+	if Ui.compact:
+		scroll = clampf(scroll, 0.0, _max_scroll())     # (this frame's content height: for the next frame)
+		_follow_sel()
+		_draw_header_compact()
+		_draw_tabs()
 	_draw_footer()
+
+
+## A phone: a key or pad moved the selection: scroll its card into view.
+func _follow_sel() -> void:
+	if not _follow:
+		return
+	_follow = false
+	var view := Rect2(0, TOP - 6.0 + scroll, W, H - C_TOP - 6.0)
+	for h in _hits:
+		if h[1] == sel[tab]:
+			var r: Rect2 = h[0]
+			if r.position.y < view.position.y:
+				scroll = clampf(r.position.y - TOP + 6.0 - 8.0, 0.0, _max_scroll())
+			elif r.end.y > view.end.y:
+				scroll = clampf(r.end.y - (TOP - 6.0) - view.size.y + 8.0, 0.0, _max_scroll())
+			return
+
+
+## A phone: one short header over the scrolled content: the title and the wallet on one
+## row, the tabs under it (44 px to tap), on a solid plate the content scrolls under.
+func _draw_header_compact() -> void:
+	draw_rect(Rect2(0, 0, W, C_TOP), Ui.INK_0)
+	if scroll > 1.0:
+		Ui.vfade(self, Rect2(0, C_TOP, W, 14), Color(0, 0, 0, 0.45))
+	Ui.display(self, Vector2(16, 32), "Hideout", 24, Gfx.TEXT)
+	var x := W - 16.0
+	var parts: Array = [["HEAT", str(prog.heat), Gfx.GOLD.lerp(Gfx.DANGER, prog.heat / 5.0) if prog.heat > 0 else Gfx.TEXT],
+		["RANK", str(prog.rank()), Gfx.TEXT]]
+	if tab == T_WARDROBE:
+		parts.append(["YOUR CUT", Progression.money(prog.personal), Gfx.GHOST_TINT])
+	else:
+		parts.append(["CREW FUND", Progression.money(prog.crew_fund), Gfx.GOLD])
+	for pt in parts:
+		var vw := Gfx.text_w(Gfx.display(), pt[1], 20)
+		x -= vw
+		Ui.display(self, Vector2(x, 31), pt[1], 20, pt[2])
+		x -= 8.0 + Ui.eyebrow_w(pt[0], 11)
+		Ui.eyebrow(self, Vector2(x, 26), pt[0], Gfx.TEXT_DIM, 11)
+		x -= 22.0
+	if prog.game.net.active:
+		var s := "SEAT %s%s" % [Gfx.SEATS[prog.game.net.local_idx], "  ·  HOST" if prog.game.net.is_host else ""]
+		var bx := 16.0 + Gfx.text_w(Gfx.display(), "Hideout", 24) + 16.0 + Ui.eyebrow_w(s, 11) / 2.0 + 8.0
+		if bx + Ui.eyebrow_w(s, 11) / 2.0 + 16.0 < x:
+			Ui.badge(self, Vector2(bx, 24), s, Gfx.TEXT_DIM, 11)
 
 
 func _draw_header() -> void:
@@ -492,6 +612,12 @@ func _heat_bars(p: Vector2, lv: int, scale: float) -> void:
 
 func _draw_tabs() -> void:
 	var locked: Array = [T_LAB] if prog.rank() < Progression.LAB_RANK else []
+	if Ui.compact:      # a phone: labels only, each tab 44 px tall to tap; kept in content space
+		_tab_hits = Ui.tabs(self, 22.0, 72.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], false, _nudges())
+		for i in _tab_hits.size():
+			var r: Rect2 = _tab_hits[i]
+			_tab_hits[i] = Rect2(r.position.x, 48.0 - _cy(), r.size.x, 44.0)
+		return
 	_tab_hits = Ui.tabs(self, 32.0, 108.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true, _nudges())
 
 
@@ -539,8 +665,12 @@ func _draw_footer() -> void:
 	if el != "":       # (nothing to do on this entry: no ENTER hint with an empty caption)
 		keys.append(["ENTER", el])
 	keys.append_array([["O", "Settings"], ["ESC", "Back"]])
-	Ui.footer(self, Rect2(0, 592, W, 52), keys)
 	var age := Gfx.now() - _toast_t
+	if Ui.compact:      # a phone: no key hints (taps say it all; the corner chip is Back)
+		if _toast != "":
+			Ui.toast(self, Vector2(W / 2.0, H - 34), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
+		return
+	Ui.footer(self, Rect2(0, 592, W, 52), keys)
 	if _toast != "":     # above the footer, on its own solid plate (never over the bottom row)
 		Ui.toast(self, Vector2(W / 2.0, BOTTOM - 26), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
 
@@ -622,11 +752,17 @@ func _draw_contracts(es: Array) -> void:
 	var n := es.size()
 	var nxt := _next_pick(es)
 	var gap := Ui.S4
-	var cw := (W - 64 - gap * (n - 1)) / n
+	var cols := n
+	var ch := C_CARD_H
+	if Ui.compact:      # a phone: rows of three cards, then the detail and Heat stacked under them
+		gap = C_GAP
+		cols = mini(C_CARD_COLS, n)
+		ch = 184.0
+	var cw := (W - 64 - gap * (cols - 1)) / cols
 	for i in n:
 		var job: int = es[i]["level"]
 		var on: bool = i == sel[tab]
-		var r := Rect2(32 + i * (cw + gap), TOP + 8, cw, C_CARD_H)
+		var r := Rect2(32 + (i % cols) * (cw + gap), TOP + 8 + (i / cols) * (ch + gap), cw, ch)
 		_hits.append([r, i])
 		if LevelGen.is_dealt(job):
 			_difficulty_card(r, job, on)
@@ -635,6 +771,14 @@ func _draw_contracts(es: Array) -> void:
 		if i == nxt:
 			_next_ribbon(r, on, Gfx.GOOD if not LevelGen.is_dealt(job) else LevelGen.tier_color(LevelGen.tier_of(job)))
 	# one detail panel for the focused card, Heat + kit summary beside it
+	if Ui.compact:
+		var cy0 := TOP + 8 + ceili(float(n) / cols) * (ch + gap) + 4.0
+		var cdr := Rect2(32, cy0, W - 64, 230)
+		if not es.is_empty():
+			_contract_detail(cdr, int(es[clampi(sel[tab], 0, n - 1)]["level"]))
+		_draw_status(Rect2(32, cdr.end.y + gap, W - 64, 200))
+		content_end = cdr.end.y + gap + 200
+		return
 	var y0 := TOP + 8 + C_CARD_H + Ui.S5
 	var side := 360.0
 	var dr := Rect2(32, y0, W - 64 - side - Ui.S4, BOTTOM - y0)
@@ -971,13 +1115,17 @@ func _draw_status(r: Rect2) -> void:
 
 func _draw_armory(es: Array) -> void:
 	var lr := Rect2(32, TOP + 8, 600, BOTTOM - TOP - 8)
-	_panel(lr, "SUPPLY", "Buy for the crew, pack it on the right")
 	var nbuy := 0
 	for e in es:
 		if e["kind"] == "buy":
 			nbuy += 1
 	var gap := Ui.S4                 # 27 px at 1080p
 	var pad := Ui.S4
+	if Ui.compact:      # a phone: the supply across the screen, the loadout stacked under it
+		gap = C_GAP
+		pad = 16.0
+		lr = Rect2(32, TOP + 8, W - 64, 44 + pad + ceili(float(nbuy) / ARM_COLS) * (98.0 + gap) - gap)
+	_panel(lr, "SUPPLY", "Buy for the crew, pack it below" if Ui.compact else "Buy for the crew, pack it on the right")
 	var cw := (lr.size.x - 2 * pad - gap * (ARM_COLS - 1)) / ARM_COLS
 	var rows := ceili(float(nbuy) / ARM_COLS)
 	var chh := minf(98.0, (lr.size.y - 44 - pad - gap * (rows - 1)) / rows)
@@ -1014,6 +1162,11 @@ func _draw_armory(es: Array) -> void:
 			draw_string(Gfx.heading(), cr.position + Vector2(cr.size.x - 14 - sw, cr.size.y - 12), st[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, st[1])
 	# loadout column
 	var rr := Rect2(648, TOP + 8, W - 32 - 648, BOTTOM - TOP - 8)
+	var lrh := 31.0          # a loadout row (a phone: 44, a thumb's height)
+	if Ui.compact:
+		lrh = 44.0
+		rr = Rect2(32, lr.end.y + gap, W - 64, 40 + 8 * (lrh + 2) + 28 + 16 + 8 + 120)
+		content_end = rr.end.y
 	_panel(rr, "LOADOUT", "Locked mid-heist" if prog.loadout_locked() else "Player %s  ·  Tools are the crew's" % Gfx.SEATS[seat])
 	var x := rr.position.x + 18
 	var y := rr.position.y + 40
@@ -1050,27 +1203,27 @@ func _draw_armory(es: Array) -> void:
 			y += 8
 			draw_rect(Rect2(x, y - 4, rr.size.x - 36, 1), Color(1, 1, 1, 0.07))
 			y += 4
-		var row := Rect2(rr.position.x + 8, y, rr.size.x - 16, 31)
+		var row := Rect2(rr.position.x + 8, y, rr.size.x - 16, lrh)
 		_hits.append([row, idx])
 		if on:
 			Ui.row_select(self, row, 1.0)
-		Ui.eyebrow(self, row.position + Vector2(12, 21), lrows[j][1], Gfx.TEXT_DIM)
+		Ui.eyebrow(self, row.position + Vector2(12, row.size.y / 2.0 + 5.5), lrows[j][1], Gfx.TEXT_DIM)
 		var vx := row.position.x + 84
-		var cy := row.position.y + 15.5
+		var cy := row.position.y + row.size.y / 2.0
 		match kind:
 			"seat":
 				for s in _crew_seats():
 					var pl: String = Gfx.SEATS[s]
-					var chip := Rect2(vx, row.position.y + 3, 26, 26)
+					var chip := Rect2(vx, row.get_center().y - 13, 26, 26)
 					var me: bool = s == seat
 					if me:
 						Ui.rrect(self, chip.grow(3), Color(0, 0, 0, 0), 10, Color(Gfx.PLAYER[pl], 0.95), 2)
 					Ui.crew_chip(self, chip.get_center(), pl, 24.0, "live" if me else "gone")
 					vx += 38
 				if prog.game.net.active and seat == prog.game.net.local_idx:
-					draw_string(Gfx.font(), Vector2(vx + 10, row.position.y + 21), "You", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
+					draw_string(Gfx.font(), Vector2(vx + 10, cy + 5.5), "You", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 				elif _crew_seats().size() <= 1:
-					draw_string(Gfx.font(), Vector2(vx + 10, row.position.y + 21), "Solo", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
+					draw_string(Gfx.font(), Vector2(vx + 10, cy + 5.5), "Solo", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 			"tool0", "tool1":
 				var id: String = lrows[j][2]
 				_value_row(row, vx, id, Progression.item(id).get("name", "Empty slot") if id != "" else "Empty slot", id == "", on)
@@ -1098,7 +1251,7 @@ func _draw_armory(es: Array) -> void:
 				var tog := Rect2(row.end.x - 54, cy - 8, 32, 16)
 				Gfx.rrect(self, tog, Color(Gfx.GOLD, 0.8) if has else Color(1, 1, 1, 0.22), 8, Color(1, 1, 1, 0.0) if has else Ui.LINE_HI, 1)
 				draw_circle(Vector2(tog.end.x - 8 if has else tog.position.x + 8, cy), 6, Color.WHITE if has else Gfx.TEXT_DIM)
-		y += 33
+		y += lrh + 2.0
 	# detail of what's selected
 	var e: Dictionary = es[sel[tab]]
 	var did := ""
@@ -1114,7 +1267,7 @@ func _draw_armory(es: Array) -> void:
 		did = prog.loadout["echo"]
 	elif e["kind"] == "cell":
 		did = "extra_loop_cell"
-	var dtop := maxf(y + Ui.S2, rr.end.y - 112.0)     # below the last loadout row
+	var dtop := maxf(y + Ui.S2, rr.end.y - (128.0 if Ui.compact else 112.0))     # below the last loadout row
 	var dr := Rect2(rr.position.x + 8, dtop, rr.size.x - 16, rr.end.y - 8.0 - dtop)
 	Ui.rrect(self, dr, Color(0, 0, 0, 0.25), Ui.R_MD)
 	if did != "":
@@ -1225,8 +1378,8 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 		draw_string(Gfx.font(), Vector2(maxf(vend + Ui.S6, sx + 220), strip.position.y + 44), "Echo-tech bends one rule of the loop. One per heist.",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM)
 	# the grid (the Workshop: tools and gadget Mk II upgrades, compact cards)
-	var cols := WS_COLS if cat == "tool" else (clampi(es.size(), 1, 5) if cat == "echo" else 5)
-	var gap := Ui.S4
+	var cols := (C_WS_COLS if Ui.compact else WS_COLS) if cat == "tool" else (clampi(es.size(), 1, 5) if cat == "echo" else 5)
+	var gap := C_GAP if Ui.compact else Ui.S4
 	var gx := 32.0
 	var gy := TOP + 80
 	var cw := (W - 64 - gap * (cols - 1)) / cols
@@ -1238,6 +1391,8 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 	var ch := 150.0 if cat != "tool" else minf(150.0, (BOTTOM - gy - 84 - Ui.S4 - gap * (nrows - 1)) / nrows)
 	if cat == "echo":
 		ch = clampf(BOTTOM - gy - 96.0 - Ui.S4 - gap * (nrows - 1), 150.0, 180.0) / nrows
+	if Ui.compact and cat == "tool":
+		ch = 112.0      # a phone: rows of compact cards, as tall as they need (the page scrolls)
 	var oy := (ch - 150.0) / 2.0 if ch > 150.0 else 0.0
 	var compact := ch < 120.0
 	for i in ncards:
@@ -1262,8 +1417,9 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 			var mk: bool = nm.ends_with(" Mk II")
 			nm = nm.trim_suffix(" Mk II")
 			# never below 11 px: a long name wraps onto two lines
-			var two: bool = Gfx.text_w(Gfx.bold(), nm, 11) > r.size.x - 16
-			draw_multiline_string(Gfx.bold(), r.position + Vector2(8, 56 if two else 60), nm, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 16, 11, 2,
+			var nfs := 12 if Ui.compact else 11      # (a phone: never under 12 CSS px)
+			var two: bool = Gfx.text_w(Gfx.bold(), nm, nfs) > r.size.x - 16
+			draw_multiline_string(Gfx.bold(), r.position + Vector2(8, 56 if two else 60), nm, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 16, nfs, 2,
 				Color(Gfx.TEXT, 0.6 if dim else 1.0))
 			if mk:
 				Ui.badge(self, r.position + Vector2(r.size.x - 7 - Ui.badge_w("MK II", 11, 5.0) / 2.0, 13), "MK II", Gfx.GOLD, 11, 5.0)
@@ -1287,6 +1443,10 @@ func _draw_grid_shop(es: Array, cat: String) -> void:
 	var gend := gy + nrows * (ch + gap) - gap
 	var dh := minf(BOTTOM - gend - Ui.S4, 96.0)
 	var dr := Rect2(32, BOTTOM - dh, W - 64, dh)
+	if Ui.compact:
+		dh = 96.0
+		dr = Rect2(32, maxf(gend + gap, BOTTOM - dh), W - 64, dh)
+		content_end = dr.end.y
 	var my := dh / 2.0
 	_panel(dr)
 	if e["kind"] == "buy":
@@ -1343,13 +1503,20 @@ var _fence_first := 0       # the sell list's scroll (first row shown)
 
 func _draw_fence(es: Array) -> void:
 	var lr := Rect2(32, TOP + 8, 548, BOTTOM - TOP - 8)
+	var frh := 34.0          # a sell row (a phone: 44 to tap, every row shown: the page scrolls)
+	var side_x := 596.0
+	if Ui.compact:
+		frh = 44.0
+		side_x = W - 32 - 330
+		lr = Rect2(32, TOP + 8, side_x - 16 - 32, maxf(BOTTOM - TOP - 8, 64 + (es.size() - 1) * (frh + 2)))
+		content_end = lr.end.y
 	_panel(lr, "SELL", "The fence pays %d%% of the price" % roundi(Progression.SELL_BACK * 100))
 	var y := lr.position.y + 44
 	var nsell := es.size() - 1
 	if nsell == 0:
 		_empty_state(lr.get_center(), "Nothing to sell yet", "Buy kit in the Armory, sell the spares here.", "fence")
 	# a scrolling window that keeps the selection in view (a late save sells ~30 items)
-	var vis := int((lr.end.y - 40 - y) / 36.0)
+	var vis := int((lr.end.y - 40 - y) / (frh + 2.0))
 	var first := clampi(_fence_first, 0, maxi(0, nsell - vis))     # (the Cleaner focused: keep the list where it was)
 	if sel[tab] < nsell:
 		first = clampi(sel[tab] - vis + 2, 0, maxi(0, nsell - vis))
@@ -1360,24 +1527,25 @@ func _draw_fence(es: Array) -> void:
 		var id: String = es[i]["id"]
 		var it := Progression.item(id)
 		var on: bool = sel[tab] == i
-		var row := Rect2(lr.position.x + 8, y, lr.size.x - 16, 34)
+		var row := Rect2(lr.position.x + 8, y, lr.size.x - 16, frh)
 		_hits.append([row, i])
 		if on:
 			Ui.row_select(self, row, 1.0)
-		ItemIcons.draw(self, id, row.position + Vector2(24, 17), 20, Gfx.GHOST_TINT if it["cat"] == "echo" else Gfx.TEXT)
-		draw_string(Gfx.bold() if on else Gfx.font(), row.position + Vector2(46, 22), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
+		var ry := row.position.y + (frh - 34.0) / 2.0     # (the PC row's text, centred in a taller row)
+		ItemIcons.draw(self, id, Vector2(row.position.x + 24, ry + 17), 20, Gfx.GHOST_TINT if it["cat"] == "echo" else Gfx.TEXT)
+		draw_string(Gfx.bold() if on else Gfx.font(), Vector2(row.position.x + 46, ry + 22), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 		var q := "×%d in stock" % int(prog.stock[id]) if prog.is_consumable(id) else "Owned"
 		var ps := "+" + Progression.money(prog.sell_price(id))
 		var amt_x := row.end.x - 14 - Gfx.text_w(Gfx.heading(), ps, 14)
-		draw_string(Gfx.font(), Vector2(row.end.x - 110 - Gfx.text_w(Gfx.font(), q, 12), row.position.y + 22), q, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+		draw_string(Gfx.font(), Vector2(row.end.x - 110 - Gfx.text_w(Gfx.font(), q, 12), ry + 22), q, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 			Gfx.TEXT_DIM.lightened(0.1))
-		draw_string(Gfx.heading(), Vector2(amt_x, row.position.y + 23), ps, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOOD)
-		y += 36
+		draw_string(Gfx.heading(), Vector2(amt_x, ry + 23), ps, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOOD)
+		y += frh + 2.0
 	if first + vis < nsell:
 		Ui.chevron_v(self, Vector2(lr.get_center().x, lr.end.y - 14), 1.0, Color(Gfx.TEXT_DIM, 0.8))
 	# the Cleaner
 	var ci := es.size() - 1
-	var cr := Rect2(596, TOP + 8, W - 32 - 596, 196 if prog.heat > 0 else 172)
+	var cr := Rect2(side_x, TOP + 8, W - 32 - side_x, 196 if prog.heat > 0 else 172)
 	_panel(cr, "THE CLEANER", "Makes the crew's trail go cold")
 	var on: bool = sel[tab] == ci
 	var br := Rect2(cr.position.x + 8, cr.position.y + 40, cr.size.x - 16, cr.size.y - 48)
@@ -1405,7 +1573,10 @@ func _draw_fence(es: Array) -> void:
 		draw_string(Gfx.heading(), Vector2(px - Gfx.text_w(Gfx.heading(), t, 18), br.position.y + 52), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOOD)
 	# terms + history
 	var htop := cr.end.y + 12
-	var hr := Rect2(596, htop, W - 32 - 596, BOTTOM - htop)
+	var hr := Rect2(side_x, htop, W - 32 - side_x, BOTTOM - htop)
+	if Ui.compact:
+		hr.size.y = maxf(hr.size.y, 64 + prog.history.size() * 30)
+		content_end = maxf(content_end, hr.end.y)
 	_panel(hr, "RECENT JOBS", "The fence takes %d%% of every gross" % roundi(Progression.FENCE_CUT * 100))
 	var hy := hr.position.y + 52
 	if prog.history.is_empty():

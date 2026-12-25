@@ -172,7 +172,7 @@ func _draw_end() -> void:
 	var gx := lc.end.x + 28
 	var tw := (r.end.x - 44 - gx - 14) / 2.0
 	var icons := ["tiers", "online", "jobs", "hideout"]
-	var short := ["Three more difficulties", "Online on every job", "Daily, Weekly, Spree", "The whole hideout"]     # (fit a tile; the long names are on the locked cards)
+	var short := ["Three more difficulties", "Online on every job", "Daily, Weekly, Spree", "Twists and trophies"]     # (fit a tile; the long names are on the locked cards)
 	for i in DemoMode.FULL_GAME.size():
 		var e: Array = DemoMode.FULL_GAME[i]
 		var ia := Ui.ease_out((since - 0.15 - i * 0.07) / 0.3) * a

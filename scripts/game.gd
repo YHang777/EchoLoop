@@ -1411,7 +1411,9 @@ func _ping_input() -> int:
 func _emote_input() -> void:
 	if not InputMap.has_action("p1_emote"):
 		return
-	if Input.is_action_just_pressed("p1_emote") and not ping_wheel and _ping_down < 0.0:
+	# (D-pad left is also "Rewind replay" on the loop choice, scripts/loop_choice.gd: that only
+	# shows in the briefing, where this never runs; the guard keeps it so)
+	if Input.is_action_just_pressed("p1_emote") and not ping_wheel and _ping_down < 0.0 and not loop_choice_up():
 		emote_wheel = true
 		ping_aim = Vector2.ZERO
 	elif emote_wheel and not Input.is_action_pressed("p1_emote"):
@@ -2609,6 +2611,11 @@ func _layout_views() -> void:
 		v.active = v.index == net.local_idx
 		v.rect = Rect2(0, 0, Hud.W, Hud.H)
 		var want := Vector2i((v.rect.size * scale).round())
+		if not v.active:
+			# another seat's view: never drawn here (each PC shows only its own player), so it keeps
+			# a token size of the same shape, not three more full-screen render targets (~7 MB
+			# each at 1600 x 900; the phone's memory budget)
+			want = Vector2i(maxi(2, want.x / 16), maxi(2, want.y / 16))
 		if v.vp.size != want:
 			v.vp.size = want
 			_still_frames = 0

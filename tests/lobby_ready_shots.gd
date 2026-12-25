@@ -88,6 +88,24 @@ func _shots() -> void:
 	hw.shot_cam = _look(Vector3(10.7, 2.2, 5.45), Vector3(10.9, 0.6, 8.2))
 	await create_timer(0.8).timeout
 	await _snap("02_mat_ready", 1)
+	# ---- C wanders where their name tag lands under the crew corner panel (top left): the
+	# tag hides rather than peeking through the panel
+	if lr.corner_r.size.x > 0.0:
+		var aim := lr.corner_r.get_center() + Vector2(10, 6)
+		var best := Vector2(12.2, 7.5)
+		var bd := INF
+		for ix in 60:
+			for iz in 60:
+				var w := Vector2(4.0 + ix * 0.25, 2.0 + iz * 0.25)
+				var q: Vector3 = hw._to_screen(Vector3(w.x, 1.55, w.y))
+				if q.z > 0.0 and Vector2(q.x, q.y).distance_to(aim) < bd:
+					bd = Vector2(q.x, q.y).distance_to(aim)
+					best = w
+		_crew(2, best, PI * 0.6)
+		await create_timer(0.5).timeout
+		await _snap("02b_tag_under_corner", 1)
+		_crew(2, Vector2(12.2, 7.5), PI * 0.6)
+		await _wait(10)
 	# ---- C steps on: everyone ready, the countdown runs
 	_crew(2, LR.MAT + Vector2(0.05, -0.45), PI)
 	net.seat_ready[2] = true

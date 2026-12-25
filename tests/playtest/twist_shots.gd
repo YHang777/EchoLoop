@@ -1,7 +1,8 @@
 extends "res://tests/playtest/ui_shots.gd"
 ## Daily heist + heist twists (scripts/twists.gd) -> shots/twist_<screen>.png. Needs a GPU;
 ## never writes the save:
-##   godot --path . --script res://tests/playtest/twist_shots.gd -- --no-save [only=<screen>]
+##   godot --path . [--resolution WxH] --script res://tests/playtest/twist_shots.gd -- --no-save [WxH] [only=<screen>]
+## The shots follow the window (--resolution), or a WxH after the --.
 
 
 func _t(name: String, frames := 24) -> void:
@@ -73,12 +74,16 @@ func _aim(p: Vector2, back: float, side := 0.0) -> float:
 
 
 func _shots() -> void:
+	var custom := false
+	for a in OS.get_cmdline_user_args():
+		custom = custom or ("x" in a and a.split("x").size() == 2 and a.split("x")[0].is_valid_int())
+	_uarg()     # (only=<screen>, a WxH)
 	await _wait(5)
 	game.show_paths = false
 	game.deal_solves = false
 	var prog = game.prog
 	_wallet(prog)
-	await _set_sz(Vector2i(1280, 720))
+	await _set_sz(sizes[0] if custom else DisplayServer.window_get_size())
 	var md: Modes = game.modes
 	md.boards = {}
 	var day := md.today()

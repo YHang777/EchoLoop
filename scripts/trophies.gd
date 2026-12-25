@@ -52,6 +52,19 @@ static func ids() -> Array:
 	return LIST.map(func(t): return t["id"])
 
 
+## Trophies the free web demo can't reach (its Pro+ jobs and game modes are full-game only).
+const FULL_GAME_ONLY := ["pro", "mastermind", "legend", "daily", "spree"]
+
+
+## How to earn a trophy, as the shelf card and the wardrobe say it; in the demo the full-game
+## ones say so ("Full game: Clear a Pro job").
+static func how(id: String) -> String:
+	var h := String(info(id).get("how", ""))
+	if DemoMode.active() and id in FULL_GAME_ONLY:
+		return DemoMode.LOCK_LINE + ": " + h
+	return h
+
+
 ## The hat a trophy unlocks ({} if none).
 static func hat_for(id: String) -> Dictionary:
 	for it in Cosmetics.ITEMS:

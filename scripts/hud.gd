@@ -34,6 +34,9 @@ const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
 	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"]]
+## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
+static func title_sub(i: int) -> String:
+	return "Your hideout, Casing jobs and the trophy shelf" if i == 1 and DemoMode.active() else String(TITLE_ITEMS[i][1])
 const EDGE := 20.0             # the HUD's right / left inset: top-bar plates and the briefing panels
 var _title_msg := ""
 var _title_msg_at := -10.0
@@ -256,6 +259,8 @@ func _draw_slow(t: float) -> void:
 		for v in game.views:
 			if v.active and v.actor:
 				_draw_view_overlay_slow(v, t)
+	if _result_card_up():
+		return      # a result card up: no frozen top bar behind it
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
 	TwistsHud.draw_top(ci, game, t)     # heist twists: the next twist moment (twists_hud.gd)
@@ -265,11 +270,12 @@ func _draw_slow(t: float) -> void:
 
 ## The slow layer's second half (drawn over the first): timeline, feed, vote, state cards.
 func _draw_slow2(t: float) -> void:
+	feed_box = Rect2()
 	var st: String = game.state_name()
 	if st == "TITLE" or st == "LOBBY":
 		return
 	var scene: bool = game.crew_beat_on()
-	if not scene:
+	if not scene and not _result_card_up():
 		_draw_timeline(t)
 	if st != "BRIEFING" and game.get("tablet_up") != true and not scene:
 		_draw_feed(t)     # (hidden under the planning tablet)
@@ -302,9 +308,10 @@ const SOUND_CAPS := {"door": "Door", "unlock": "Lock clicks", "clunk": "Heavy cl
 	"cuffs": "Cuffs snap", "paradox": "An echo got cuffed", "tape_end": "Tape loop ends", "relay_fail": "Relay fails",
 	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!",
 	"huh": "Guard: \"Huh?\"", "guard_alert": "Guard: \"!\"", "steps": "Footsteps nearby", "laser": "Laser tripped!",
-	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns"}
+	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns",
+	"ping_here": "Ping: Here", "ping_guard": "Ping: Guard!", "ping_loot": "Ping: Loot", "ping_door": "Ping: Door"}
 ## Captions that mean trouble: drawn with the danger edge (their words say it too: not colour alone).
-const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox"]
+const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox", "ping_guard"]
 const CAP_S := 2.4
 const STEPS_R := 6.0 * 32.0        # px (Level.TILE): a guard walking this close is "nearby"
 var _caps: Array = []      # [text, world px or null, when, name]
@@ -1171,7 +1178,14 @@ func _draw_timeline(t: float) -> void:
 
 # ---------------------------------------------------------------- feed & minimap
 
+## Where the event feed's chips were last drawn (empty: none showing). The phone's move
+## stick (touch_controls.gd) keeps its faint home ring off them and draws its live ring
+## on a solid disc, so the stick never reads as being behind the feed.
+var feed_box := Rect2()
+
+
 func _draw_feed(t: float) -> void:
+	feed_box = Rect2()
 	var y := 106.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
 	if Ui.compact:
 		y = maxf(y, 146.0)      # a phone: under the kit tiles and the corner buttons
@@ -1194,6 +1208,8 @@ func _draw_feed(t: float) -> void:
 		var w := Gfx.text_w(f, s, 12) + 38
 		var gy := Ui.glide(["feed", e["time"], s], y, 30.0)     # older chips slide down, not jump
 		var r := Rect2(EDGE + dx, gy, w, 24)
+		if a > 0.05:
+			feed_box = r if feed_box.size == Vector2.ZERO else feed_box.merge(r)
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.8 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
 		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w * 0.5, 90), r.size.y)), Color(e["color"], 0.12 * a))
 		var dc: Color = e["color"]
@@ -2158,7 +2174,7 @@ func _draw_lobby(t: float) -> void:
 		hgt = 262.0 + (Gfx.font().get_multiline_string_size(game.lobby_msg, HORIZONTAL_ALIGNMENT_LEFT, 528, 13).y + 8.0 if game.lobby_msg != "" else 0.0)
 	elif not game.net.active:
 		hgt = 230.0
-	var r := Rect2(W / 2.0 - 300 - OnlineHelp.lobby_shift(game), H / 2.0 - 180, 600, hgt)     # host: the invite card sits beside it
+	var r := Rect2(OnlineHelp.lobby_x(game, W), H / 2.0 - 180, OnlineHelp.lobby_w(game, W), hgt)     # host: the invite card sits beside it
 	var a := Ui.ease_out((Gfx.now() - _modal_t0("lobby", true)) / Ui.MED)
 	r.position.y += (1.0 - a) * 12.0
 	Ui.panel(ci, r, 1, a, Gfx.GOLD)
@@ -2447,7 +2463,16 @@ func once(key) -> bool:
 func _card_rect(t: float, height: float) -> Rect2:
 	var since: float = t - game.fx_card_at
 	var e := Ui.ease_out(since / 0.28)
+	if Ui.compact:      # a phone: centred on the short screen (the top bar steps aside, _result_card_up)
+		return Rect2(W / 2.0 - 300, roundf((H - height) / 2.0) + (1.0 - e) * 18.0, 600, height)
 	return Rect2(W / 2.0 - 300, H * 0.64 - height / 2.0 + (1.0 - e) * 18.0, 600, height)
+
+
+## A win / fail / out-of-loops card up (after the end scene): the top bar, the mode chips and
+## the timeline aren't drawn behind it (frozen at the escape moment they'd read "HAUL $0" or
+## the last police seconds beside the card's real take; a phone also needs the screen's height).
+func _result_card_up() -> bool:
+	return game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and not game.crew_beat_on()
 
 
 func _card_frame(t: float, r: Rect2, accent: Color) -> float:
@@ -2953,14 +2978,35 @@ func _title_compact(t: float, since: float, a: float) -> void:
 		if not DemoMode.title_hidden(i):
 			rows.append(i)
 	var y0 := wy + 26.0
-	var rh := clampf((H - 30.0 - y0) / rows.size(), 44.0, 54.0)
 	var mw := clampf(W * 0.36, 260.0, 340.0)
+	# all rows in one column at 44 px or more; when they don't fit (a short screen, or every row
+	# shown off the web), two columns of label-only rows, the selected row's line under them
+	var cols := 1 if rows.size() * 44.0 <= H - 14.0 - y0 else 2
+	var per := ceili(rows.size() / float(cols))
+	var rh := clampf((H - (30.0 if cols == 1 else 44.0) - y0) / per, 44.0, 54.0)
+	var cwid := mw if cols == 1 else (mw - 6.0) / 2.0
 	var hits: Array = []
 	for n in rows.size():
 		var i: int = rows[n]
 		var sel: bool = i == game.menu_sel
 		var k := Ui.glide(["title_menu", i], 1.0 if sel else 0.0, 20.0)
-		var row := Rect2(L - 10, y0 + n * rh, mw, rh - 4)
+		var row := Rect2(L - 10 + (n / per) * (cwid + 6.0), y0 + (n % per) * rh, cwid, rh - 4)
+		if cols == 2:
+			k = minf(k, 0.49)      # (label only: the line goes under the columns)
+			if sel:
+				Ui.rrect(ci, row, Color(Ui.INK_1, 0.6), Ui.R_SM + 2)
+				Ui.row_select(ci, row, 1.0)
+				var did2 := Ui.scale_at(ci, Vector2(row.position.x + 14, row.get_center().y), Ui.hover_press(["title_menu", i], sel, Gfx.now() - _press_at))
+				ci.draw_string(Gfx.heading(), Vector2(row.position.x + 14, row.get_center().y + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
+					row.size.x - 20, 18, Color(Gfx.TEXT, a))
+				Ui.unscale(ci, did2)
+				ci.draw_string(Gfx.font(), Vector2(L, y0 + per * rh + 14), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, mw - 20),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), a))
+			else:
+				ci.draw_string(Gfx.heading(), Vector2(row.position.x + 14, row.get_center().y + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
+					row.size.x - 20, 18, Color(Gfx.TEXT_DIM, 0.9 * a))
+			hits.append([row, i])
+			continue
 		hits.append([row, i])
 		if k > 0.01:
 			Ui.rrect(ci, row, Color(Ui.INK_1, 0.6 * k), Ui.R_SM + 2)
@@ -2972,7 +3018,7 @@ func _title_compact(t: float, since: float, a: float) -> void:
 			-1, 20, Color(Color(Gfx.TEXT_DIM, 0.9).lerp(Gfx.TEXT, k), a))
 		Ui.unscale(ci, did)
 		if k >= 0.5:
-			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 28),
+			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), title_sub(i), 12, row.size.x - 28),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * a))
 	_mhits["title"] = hits
 	# ---- jobs: a two-column grid of cards on the right
@@ -3085,7 +3131,7 @@ func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 		ci.draw_set_transform(Vector2(0, oy))
 		if k > 0.02:
 			ci.draw_string(Gfx.font(), Vector2(row.position.x + 168, row.get_center().y + 5),
-				Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
+				Ui.fit(Gfx.font(), title_sub(i), 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * ia))
 	_mhits["title"] = hits
 

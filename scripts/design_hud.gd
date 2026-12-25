@@ -234,6 +234,14 @@ func _draw_tips() -> void:
 		var gd = game.get("guide") if game != null else null
 		if gd != null and gd.active and game.state_name() != "BRIEFING":
 			y += 8.0      # (a little room under the guide's Skip pill in the vote zone, tutorial.gd)
+		if game != null and game.state_name() == "BRIEFING":
+			# the briefing card runs down the left (hud.gd _draw_briefing): the tip centres in
+			# the room right of it, never over the card's Intel text
+			var card_r := 12.0 + clampf(size.x * 0.47, 330.0, 420.0) + 16.0
+			var room := size.x - 16.0 - card_r
+			cx = card_r + room * 0.5
+			maxw = clampf(room - 110.0, 160.0, 420.0)
+			y = 96.0
 	y += _tip_push()
 	var lc = game.get("loop_choice") if game != null else null
 	if lc != null:
