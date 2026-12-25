@@ -152,6 +152,8 @@ func _hit(p: Vector2) -> Array:
 		# a little slack around each button (half the gap); Note sits alone in the stick's
 		# side, so it gets more: a thumb just off it presses Note, never grabs the stick
 		var slack := NOTE_SLACK if b[0] == "p1_note" else TouchLayout.GAP / 2.0
+		# (a short screen shrinks the set: a button still takes taps 44 px across, the nearest wins)
+		slack = maxf(slack, 22.0 - float(b[2]))
 		if d <= slack and d < bd:
 			best = b
 			bd = d

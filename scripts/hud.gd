@@ -2175,6 +2175,14 @@ func _draw_lobby(t: float) -> void:
 	elif not game.net.active:
 		hgt = 230.0
 	var r := Rect2(OnlineHelp.lobby_x(game, W), H / 2.0 - 180, OnlineHelp.lobby_w(game, W), hgt)     # host: the invite card sits beside it
+	_lobby_squeeze = 0.0
+	if Ui.compact and r.position.y < 4.0:
+		# a short phone screen (a browser bar showing): the card keeps to the screen, the seat rows
+		# draw closer together, so its buttons are never cut off
+		r.position.y = maxf(4.0, (H - hgt) / 2.0)
+		if hgt > H - 8.0:
+			_lobby_squeeze = hgt - (H - 8.0)
+			r.size.y = H - 8.0
 	var a := Ui.ease_out((Gfx.now() - _modal_t0("lobby", true)) / Ui.MED)
 	r.position.y += (1.0 - a) * 12.0
 	Ui.panel(ci, r, 1, a, Gfx.GOLD)
@@ -2211,6 +2219,7 @@ func _draw_lobby(t: float) -> void:
 	_draw_lobby_seats(r)
 
 
+var _lobby_squeeze := 0.0     # a short phone screen: px the crew lobby card gave up (_draw_lobby)
 var _seat_seen := [false, false, false, false]
 var _seat_at := [-10.0, -10.0, -10.0, -10.0]       # a player took the seat (its card flips in)
 var _ready_seen := [false, false, false, false]
@@ -2248,7 +2257,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
 		var p: String = Gfx.SEATS[s]
-		var row := Rect2(r.position.x + 28, r.position.y + 104 + s * 42, r.size.x - 56, 34)     # S5 under the title, S2 apart
+		var pitch := maxf(34.0, 42.0 - _lobby_squeeze * 0.25)
+		var row := Rect2(r.position.x + 28, r.position.y + 104 - minf(8.0, _lobby_squeeze * 0.2) + s * pitch, r.size.x - 56, pitch - 8.0)     # S5 under the title, S2 apart
 		var taken: bool = net.seat_peer[s] != 0
 		var me: bool = s == net.local_idx
 		# a join: the seat card flips over (a vertical squash through zero) to show the new face,
@@ -2313,7 +2323,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 				ci.draw_rect(Rect2(mx - 20 + i * 5, cy + 4 - (i + 1) * 3.5, 3, (i + 1) * 3.5), pc if i < bars else Color(1, 1, 1, 0.15))
 		if fdid:
 			ci.draw_set_transform(Vector2.ZERO)
-	var hy := r.position.y + 290
+	var hy := r.position.y + 290 - _lobby_squeeze
 	var cx_l := r.get_center().x
 	var picks: bool = game.get("lobby_mode") == Modes.STANDARD     # daily / weekly / spree set the job themselves
 	if net.is_host and picks:
@@ -3029,7 +3039,8 @@ func _title_compact(t: float, since: float, a: float) -> void:
 	var cw := floorf(minf(232.0, (W - gx - L - gap) / 2.0))
 	gx = W - L - cw * 2.0 - gap
 	var rows_n := ceili(n_jobs / 2.0)
-	var ch := 96.0
+	# (a short screen, a browser bar showing: the cards give up height so the last row stays whole)
+	var ch := clampf((H - 14.0 - 40.0 - (rows_n - 1) * gap) / maxf(rows_n, 1.0), 80.0, 96.0)
 	var gy := maxf(40.0, H - 14.0 - rows_n * (ch + gap) + gap)
 	Ui.eyebrow(ci, Vector2(gx, gy - 10), "CHOOSE THE JOB", Color(Gfx.TEXT_DIM, a))
 	var jh: Array = []
