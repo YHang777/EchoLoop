@@ -96,6 +96,7 @@ func cover(text := COVER_TEXT) -> void:
 	_rect.visible = true
 	_card.queue_redraw()
 	_rect.modulate.a = 1.0
+	Sfx.hush()     # a phone: the streamed music fades out before the build's stall, back once steady (sfx.gd)
 	RenderingServer.force_draw(true)
 
 

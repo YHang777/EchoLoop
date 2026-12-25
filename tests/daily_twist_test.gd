@@ -237,7 +237,7 @@ func _twist_tests(tw: int) -> void:
 		Twists.DOG:
 			var pi := int(lv.twist["guard"])
 			var pup: Dictionary = lv.guards[pi]
-			_ok("dog: a guard pup patrols", GuardTypes.type_of(pup) == "pup" and GuardTypes.has_nose(pup) and lv.has_hound)
+			_ok("dog: a guard pup patrols", GuardTypes.type_of(pup) == "pup" and GuardTypes.has_nose(pup) and lv.has_pup and GuardTypes.live_only(pup))
 			var p0: Vector2 = pup["pos"]
 			_idle(240)
 			_ok("dog: it trots its beat", (pup["pos"] as Vector2).distance_to(p0) > 32.0)
@@ -248,10 +248,26 @@ func _twist_tests(tw: int) -> void:
 			pup = lv.guards[pi]
 			_idle(2)
 			var c0 := Level.cell_of(pup["pos"])
-			lv.scent[c0] = lv.tick
-			lv.scent[c0 + Vector2i(0, 1)] = lv.tick + 1
+			lv.scent_live[c0] = lv.tick
+			lv.scent_live[c0 + Vector2i(0, 1)] = lv.tick + 1
 			_idle(3)
 			_ok("dog: it follows fresh scent", int(pup["state"]) == GuardTypes.G_TRACK, str(pup["state"]))
+			# only the live crew's: an echo standing on its cell leaves the pup's nose nothing
+			_load(t, full)
+			lv = game.level
+			pup = lv.guards[pi]
+			_idle(2)
+			var echo := Actor.new()
+			echo.is_ghost = true
+			echo.position = pup["pos"]
+			GuardTypes.world(lv, [echo])
+			var echo_left := lv.scent_live.has(Level.cell_of(pup["pos"]))
+			_idle(3)
+			_ok("dog: echoes leave it no scent", not echo_left and int(pup["state"]) != GuardTypes.G_TRACK, str(pup["state"]))
+			echo.is_ghost = false
+			GuardTypes.world(lv, [echo])
+			_ok("dog: the live crew does", lv.scent_live.has(Level.cell_of(echo.position)))
+			echo.free()
 		Twists.MOVE:
 			var at := int(lv.twist["at"])
 			var loot: Dictionary = lv.items.filter(func(it): return it["kind"] == "loot")[0]

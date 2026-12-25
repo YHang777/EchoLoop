@@ -482,6 +482,10 @@ func _ready() -> void:
 	_hold.stream = hs[0] if not hs.is_empty() else null
 	add_child(_hold)
 	log_transitions = "--audio-log" in OS.get_cmdline_user_args() or "--audio-log" in OS.get_cmdline_args()
+	if phone_web():
+		var hw := _HushWatch.new()
+		hw.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(hw)
 
 
 ## Phones (the browser demo on a touch device, docs/WEB_DEMO.md): a long loop (the score, the
@@ -493,6 +497,101 @@ func _ready() -> void:
 static func long_loop(p: AudioStreamPlayer) -> void:
 	if Touch.on and OS.has_feature("web"):
 		p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+
+
+## Phones: the streamed mix (Sfx.long_loop) is fed from the game's thread, so a frame longer
+## than the browser's audio buffer empties it and the music cuts out mid-note. Three layers:
+##  1. the buffer is ~0.34 s on a phone (audio/driver/output_latency.phone; 50 ms elsewhere on
+##     the web): ordinary slow frames never empty it.
+##  2. hush(): before a known long synchronous step (a level build: LoadCurtain.cover; the
+##     intro handing over to the title, whose 3D backdrop then draws for the first time) the
+##     engine's whole mixed output (the music and ambience; short sounds are Web Audio samples
+##     and aren't in it) fades to silence on the browser's audio thread (window.echoDuck,
+##     packaging/web/shell.html): the fade stays smooth while the game's thread is busy, and
+##     the gap that follows lands in silence.
+##     A loop's start and end too (game.start_turn, the rewind): the cue changes there anyway
+##     (briefing -> heist, heist -> silence), so the new cue simply fades in once play is steady.
+##  3. a frame that took most of the buffer (HUSH_HITCH: a shader compile, the first rewind)
+##     hushes too: such stalls come in bursts, and the rest of the burst then lands in silence.
+## Either way the mix fades back in once frames have been steady for HUSH_STEADY (or after
+## HUSH_MAX at most). A heist build holds it down until its briefing is up (hush(true, true)
+## in game.load_level, unhold() in game._show_briefing): the briefing's first frames stall
+## again a second or two after the build. Elsewhere (desktop, the desktop browser) none of
+## this runs.
+const HUSH_OUT := 0.15        # s: the fade out (the buffer still holds ~0.34 s: it ends in time)
+const HUSH_IN := 0.8          # s: the fade back in
+const HUSH_HITCH := 280       # ms: a frame this long hushes (the buffer is ~340 ms)
+const HUSH_STEADY := 700      # ms of frames under HUSH_FRAME before it comes back
+const HUSH_STEADY_HELD := 1500   # ms: the same after a heist build (its briefing stalls once more)
+const HUSH_FRAME := 100       # ms
+const HUSH_MAX := 6000        # ms: back regardless (a phone that never gets steady)
+const HUSH_HOLD_MAX := 10000  # ms: a held hush (a build waiting for its briefing) at most
+static var hushed := false
+static var _held := false
+static var _was_held := false
+static var _hush_at := 0
+static var _steady_ms := 0
+static var _last_ms := 0
+
+
+static func phone_web() -> bool:
+	return Touch.on and OS.has_feature("web")
+
+
+## Fades the streamed mix out now; it comes back by itself once frames are steady again.
+## (A long frame, _hush_frame, doesn't restart the HUSH_MAX clock: a phone that never gets
+## steady still hears its music most of the time.)
+static func hush(known := true, hold := false) -> void:
+	if not phone_web():
+		return
+	_held = _held or hold
+	if known or not hushed:
+		_hush_at = Time.get_ticks_msec()
+	_steady_ms = 0
+	if not hushed:
+		hushed = true
+		_web_fade(true, HUSH_OUT)
+
+
+## The held hush (a heist build) may end: back once frames are steady.
+static func unhold() -> void:
+	if _held:
+		_held = false
+		_was_held = true
+		_hush_at = Time.get_ticks_msec()
+		_steady_ms = 0
+
+
+static func _web_fade(out: bool, secs: float) -> void:
+	JavaScriptBridge.eval("window.echoDuck && window.echoDuck(%s, %.2f)" % ["true" if out else "false", secs], true)
+
+
+## Every frame on a phone (a child node that runs while paused, _ready): long frames hush,
+## steady ones bring the music back.
+static func _hush_frame() -> void:
+	var now := Time.get_ticks_msec()
+	var dt := now - _last_ms if _last_ms > 0 else 0
+	_last_ms = now
+	if dt >= HUSH_HITCH:
+		hush(false)
+		return
+	if not hushed:
+		return
+	_steady_ms = _steady_ms + dt if dt < HUSH_FRAME else 0
+	if _held:
+		if now - _hush_at < HUSH_HOLD_MAX:
+			return
+		_held = false
+		_was_held = true
+	if _steady_ms >= (HUSH_STEADY_HELD if _was_held else HUSH_STEADY) or now - _hush_at >= HUSH_MAX:
+		hushed = false
+		_was_held = false
+		_web_fade(false, HUSH_IN)
+
+
+class _HushWatch extends Node:
+	func _process(_delta: float) -> void:
+		Sfx._hush_frame()
 
 
 func _loop_player2d(file: String, bus: String) -> AudioStreamPlayer2D:
