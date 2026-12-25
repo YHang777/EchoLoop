@@ -41,7 +41,7 @@ const INFO := [
 	{"id": "power", "name": "Power cut", "col": Color(0.55, 0.7, 1.0),
 		"line": "The lights go out for a while: guards see less, cameras and lasers switch off."},
 	{"id": "dog", "name": "Guard pup", "col": Color(1.0, 0.72, 0.4),
-		"line": "A speedy pup patrols the halls. It hears noise and follows fresh footsteps."},
+		"line": "A speedy pup on patrol. It hears noise and sniffs out your trail, never your echoes'."},
 	{"id": "move", "name": "Moving safe", "col": Color(0.98, 0.84, 0.36),
 		"line": "Mid-loop the safe is wheeled across the strongroom, unless someone stands at it."},
 	{"id": "bonus", "name": "Bonus room", "col": Color(0.5, 0.92, 0.6),
