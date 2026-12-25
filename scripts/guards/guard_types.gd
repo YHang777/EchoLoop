@@ -19,6 +19,9 @@ extends RefCounted
 ##   pup      GUARD PUP (the "guard dog" heist twist, twists.gd): a quick cartoon pup on a
 ##            hall beat. Hears noise like a smart guard and follows fresh scent like the
 ##            Sniffer (the same trail rules), a little slower on the trail, short sight.
+##            Only the LIVE crew's scent and sprints: it ignores echoes' trails and running
+##            (its own scent map, Level.scent_live), so an echo crossing its hall every loop
+##            doesn't send it down the route.
 ##   watcher  NIGHT OWL: a posted lookout whose long, narrow gaze sweeps back and forth on
 ##            a timetable. Seeing two of the same crew member at once (you and your echo),
 ##            its suspicion fills three times as fast.
@@ -36,7 +39,7 @@ const TYPES := {
 		"tip": "Follows fresh scent trails, your echoes' too. Smoke wipes them."},
 	"pup": {"name": "Guard Pup", "label": "the guard pup", "range": 2.5, "fov": 110.0, "hear": 4.5, "smart": true,
 		"fresh": 6.0, "track_k": 1.1, "max_track": 30,
-		"tip": "A speedy pup on patrol. It hears noise and follows fresh footsteps."},
+		"tip": "A speedy pup on patrol. It hears you and follows your fresh footsteps, not your echoes'."},
 	"chief": {"name": "Radio Chief", "label": "the Radio Chief", "range": 4.5, "fov": 75.0, "hear": 3.5, "smart": true,
 		"call": 9.0, "lure_k": 2.0,
 		"tip": "Whatever he hears, his whole crew comes to look. Jam his radio."},
@@ -63,6 +66,11 @@ static func label(g: Dictionary) -> String:
 static func has_nose(g: Dictionary) -> bool:
 	var t := type_of(g)
 	return t == "hound" or t == "pup"
+
+
+## Ignores echoes (their scent and their sprints): the guard pup.
+static func live_only(g: Dictionary) -> bool:
+	return type_of(g) == "pup"
 
 
 ## Level.load_level: the archetype's defaults for anything the level entry doesn't set.
@@ -92,7 +100,10 @@ static func init(level: Level, g: Dictionary, gd: Dictionary) -> void:
 			g["sweep"] = deg_to_rad(float(gd.get("sweep", T["sweep"])))
 			g["period"] = maxf(1.0, float(gd.get("period", T["period"])) * 60.0)
 		"hound", "pup":
-			level.has_hound = true
+			if t == "pup":
+				level.has_pup = true      # the live crew's scent only (Level.scent_live)
+			else:
+				level.has_hound = true
 			if gd.has("fresh"):      # (a softened guard pup, twists.gd: only the freshest trails)
 				g["fresh_t"] = maxi(1, int(float(gd["fresh"]) * 60.0))
 	reset(g)
@@ -150,20 +161,22 @@ static func lure_k(g: Dictionary) -> float:
 
 ## Level._update_world, before the guards move: scent trails (only on levels with a hound).
 static func world(level: Level, actors: Array) -> void:
-	if not level.has_hound:
+	if not level.has_hound and not level.has_pup:
 		return
 	for a in actors:
 		if a.cuffed or a.climb > 0 or level.crawl.has(a.cell()):
 			continue
-		level.scent[a.cell()] = level.tick
+		if level.has_hound:
+			level.scent[a.cell()] = level.tick
+		if level.has_pup and not a.is_ghost:
+			level.scent_live[a.cell()] = level.tick
 
 
 static func wipe_scent(level: Level, p: Vector2, r: float) -> void:
-	if level.scent.is_empty():
-		return
-	for c in level.scent.keys():
-		if Level.center(c).distance_to(p) <= r + 8.0:
-			level.scent.erase(c)
+	for sc in [level.scent, level.scent_live]:
+		for c in (sc as Dictionary).keys():
+			if Level.center(c).distance_to(p) <= r + 8.0:
+				(sc as Dictionary).erase(c)
 
 
 ## Top of Level._update_guard. True: this guard is handled for the tick (frozen or tracking).
@@ -348,12 +361,13 @@ static func sees_at(level: Level, g: Dictionary, p: Vector2, t: int, pad_fov := 
 
 static func _hound(level: Level, g: Dictionary) -> bool:
 	var T: Dictionary = TYPES[type_of(g)]
+	var scent: Dictionary = level.scent_live if live_only(g) else level.scent
 	var st: int = g["state"]
 	if st == Level.G_PATROL:
 		if int(g["radio_t"]) > 0:
 			return false
 		var c := Level.cell_of(g["pos"])
-		var t: int = level.scent.get(c, -1)
+		var t: int = scent.get(c, -1)
 		if t >= 0 and t > level.tick - int(g.get("fresh_t", int(float(T["fresh"]) * 60.0))) and t > int(g["trail_t"]):
 			g["home"] = g["pos"]
 			g["state"] = G_TRACK
@@ -378,7 +392,7 @@ static func _hound(level: Level, g: Dictionary) -> bool:
 	var best_t: int = g["trail_t"]
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var n: Vector2i = c + d
-		var t: int = level.scent.get(n, -1)
+		var t: int = scent.get(n, -1)
 		if t > best_t and level._guard_walkable(n):
 			best = n
 			best_t = t
@@ -406,6 +420,12 @@ static func hash_parts(level: Level, parts: Array) -> void:
 		for c in level.scent:
 			s = (s + (c as Vector2i).x * 131 + (c as Vector2i).y * 7 + int(level.scent[c])) % 1000000007
 		parts.append(level.scent.size())
+		parts.append(s)
+	if level.has_pup:
+		var s := 0
+		for c in level.scent_live:
+			s = (s + (c as Vector2i).x * 131 + (c as Vector2i).y * 7 + int(level.scent_live[c])) % 1000000007
+		parts.append(level.scent_live.size())
 		parts.append(s)
 
 

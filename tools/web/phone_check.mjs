@@ -41,7 +41,33 @@ const shot = async (name) => {
 	const r = await send(b, 'Page.captureScreenshot', { format: 'png' });
 	if (r.result?.data) writeFileSync(join(out, name + '.png'), Buffer.from(r.result.data, 'base64'));
 	const m = await mem();
-	console.log('shot', name, '| view', await checkView(name), m ? `| heap ${(m.w / 1048576).toFixed(0)} MB js ${(m.j / 1048576).toFixed(0)} MB` : '');
+	const u = await js(b, 'window.__au ? window.__au.runs.length : -1');
+	console.log('shot', name, '| view', await checkView(name), m ? `| heap ${(m.w / 1048576).toFixed(0)} MB js ${(m.j / 1048576).toFixed(0)} MB` : '', `| audio gaps ${u}`);
+};
+// the audio underruns so far (see the worklet tap below): every gap, the ones a player could hear
+// (music playing into it, at the page's fade gain then), and the longest frames
+const audioReport = async () => {
+	const a = await js(b, 'JSON.stringify({au: window.__au || null, duck: window.__echoDuckLog || []})');
+	if (!a) return;
+	const { au, duck } = JSON.parse(a);
+	if (!au) { console.log('audio: no tap'); return; }
+	const gainAt = (t) => {
+		let g = 1;
+		for (const [t0, from, to, d] of duck) if (t0 <= t) g = from + (to - from) * Math.min(1, (t - t0) / d);
+		return g;
+	};
+	const rate = au.rate || 48000;
+	const ms = (n) => (n * 128 * 1000 / rate);
+	const runs = au.runs.map(([t, n, pk]) => ({ t, ms: ms(n), lvl: pk * gainAt(t), pk }));
+	const before = (t) => { let l = ''; for (const [t0, m] of au.log || []) { if (t0 > t) break; if (!/\[stats\].* fps /.test(m)) l = m; } return l; };
+	const state = (t) => { let l = ''; for (const [t0, m] of au.log || []) { if (t0 > t) break; const k = m.match(/\[stats\] (\w+) fps/); if (k) l = k[1]; } return l; };
+	const loud = runs.filter((r) => r.lvl > 0.002);
+	const sum = (rs) => rs.reduce((s, r) => s + r.ms, 0).toFixed(0);
+	console.log(`audio: worklet tap ${au.patch || '?'}, ring ${au.buf} samples (${(au.buf / 2 * 1000 / rate).toFixed(0)} ms stereo at ${rate} Hz), fades ${duck.length}`);
+	console.log(`audio gaps: ${runs.length} (${sum(runs)} ms), audible ${loud.length} (${sum(loud)} ms, the longest ${loud.length ? Math.max(...loud.map((r) => r.ms)).toFixed(0) : 0} ms)`);
+	for (const r of runs.slice(0, 40)) console.log(`  gap at ${r.t.toFixed(2)} s: ${r.ms.toFixed(0)} ms, level before ${r.pk.toFixed(3)}, gain ${gainAt(r.t).toFixed(2)}${r.lvl > 0.002 ? '  AUDIBLE' : ''} | ${state(r.t)} | ${before(r.t)}`);
+	const g = au.gaps.slice().sort((x, y) => y[1] - x[1]);
+	console.log(`frames over 100 ms: ${g.length}, the longest: ${g.slice(0, 8).map((x) => x[1] + ' ms').join(', ')}`);
 };
 const touch = async (type, pts) => send(b, 'Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
 const tap = async (x, y, hold = 90) => { await touch('touchStart', [[x, y]]); await sleep(hold); await touch('touchEnd', []); await sleep(400); };
@@ -157,6 +183,57 @@ try {
 		window.__ft = []; let last = 0;
 		const R = window.requestAnimationFrame.bind(window);
 		window.requestAnimationFrame = (cb) => R((ts) => { const t0 = performance.now(); cb(ts); if (performance.now() - t0 > 0.3) { if (last) window.__ft.push(+(t0 - last).toFixed(1)); last = t0; } });
+	})();` });
+	// audio underruns: the engine's mixer (streamed music / ambience) feeds an AudioWorklet from
+	// the game's thread; a long frame empties its ring buffer and the worklet plays nothing (a
+	// gap). The worklet's source gets a counter in its empty-buffer branch, plus the loudest
+	// sample of the last chunk it played (silence before the gap: nobody hears it). The page's
+	// fades (window.echoDuck, packaging/web/shell.html) are logged to weigh each gap by the gain
+	// it played at. Also the longest frames (requestAnimationFrame gaps).
+	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+		const au = window.__au = { gaps: [], buf: 0, rate: 0, runs: [] };
+		window.__echoDuckLog = [];
+		if (!window.AudioWorklet || !window.AudioWorkletNode) return;
+		const am = AudioWorklet.prototype.addModule;
+		AudioWorklet.prototype.addModule = function (url, opts) {
+			if (!/\\.audio\\.worklet\\.js/.test(String(url))) return am.call(this, url, opts);      // (the export names it index.audio.worklet.js)
+			const self = this;
+			return fetch(url).then((r) => r.text()).then((src) => {
+				const a = "this.output = new RingBuffer(p_data[0], p_data[0].length, false);";
+				const r1 = "this.output.read(this.output_buffer);";
+				const u = "// this.port.postMessage('Output buffer has not enough frames! Skipping output frame.');";
+				if (!src.includes(a) || !src.includes(r1) || !src.includes(u)) { au.patch = 'no'; return am.call(self, url, opts); }
+				src = src.replace(a, a + " this.port.postMessage({ cmd: '__au_buf', n: p_data[0].length, rate: sampleRate });")
+					.replace(r1, r1 + " { let pk = 0; const ob = this.output_buffer; for (let i = 0; i < ob.length; i++) { const v = ob[i] < 0 ? -ob[i] : ob[i]; if (v > pk) pk = v; }" +
+						" if (this.__un) { this.port.postMessage({ cmd: '__au_run', t: this.__ut, n: this.__un, peak: this.__upk }); this.__un = 0; } this.__pk = pk; }")
+					.replace(u, "if (!this.__un) { this.__ut = currentTime; this.__upk = this.__pk || 0; } this.__un = (this.__un || 0) + 1;");
+				au.patch = 'ok';
+				return am.call(self, URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), opts);
+			});
+		};
+		const AWN = window.AudioWorkletNode;
+		window.AudioWorkletNode = class extends AWN {
+			constructor(ctx, name, o) {
+				super(ctx, name, o);
+				if (name !== 'godot-processor') return;
+				au.ctx = ctx;
+				this.port.addEventListener('message', (e) => {
+					const d = e.data || {};
+					if (d.cmd === '__au_buf') { au.buf = d.n; au.rate = d.rate; e.stopImmediatePropagation(); }
+					else if (d.cmd === '__au_run') { au.runs.push([d.t, d.n, d.peak]); e.stopImmediatePropagation(); }
+				});
+			}
+		};
+		// the game's console lines on the audio clock: what was going on when a gap started
+		au.log = [];
+		const cl = console.log;
+		console.log = function () {
+			try { if (au.ctx && au.log.length < 4000) au.log.push([au.ctx.currentTime, String(arguments[0]).slice(0, 90)]); } catch (e) {}
+			return cl.apply(this, arguments);
+		};
+		let last = 0;
+		const frame = (t) => { if (last && t - last > 100) au.gaps.push([Math.round(t), Math.round(t - last)]); last = t; requestAnimationFrame(frame); };
+		requestAnimationFrame(frame);
 	})();` });
 	await send(b, 'Page.navigate', { url: base + '?stats' + (process.env.ECHO_QUERY || '') });     // (ECHO_QUERY="&hide=audio": probes, scripts/game.gd)
 	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
@@ -300,6 +377,7 @@ try {
 	}
 } finally {
 	// the checks: the page's view never changed, and the run got through the guide question to play
+	try { await audioReport(); } catch (e) { console.log('audio report failed', e.message); }
 	console.log('reached:', reached.join(', ') || 'nothing');
 	const want = guide ? ['PLAYING (the guide)'] : ['BRIEFING (after Skip)', 'PLAYING (loop 1)', 'PLAYING (loop 2)'];
 	// the idle title's still shot (web lite, scripts/game.gd) must cover the UI canvas exactly
