@@ -330,6 +330,11 @@ var _gpos := {}           # guard / echo index -> [last position, distance walke
 
 # interactive (see the header): signals, stems, filters, the world grid
 const STEMS := ["calm", "tension", "chase", "stalk", "groove", "lift"]
+## A phone (the browser demo, docs/WEB_DEMO.md): the score's three sections only. Every stem of
+## a synchronized stream is decoded and mixed all the time, silent or not, on the page's thread
+## in the browser: six Vorbis stems were most of the phone's audio cost (~10 % of the thread on a
+## mid-range CPU). The ornaments (stalk, groove, lift) are left out there.
+const PHONE_STEMS := 3
 const BPM := {"museum": 96.0, "bank": 104.0, "casino": 112.0, "docks": 100.0}
 var dynamic := true       # Settings > Audio > Dynamic music
 var ghosts_on := true     # Settings > Audio > Echo ghost sounds
@@ -1036,7 +1041,7 @@ func _cue_stream(cue: String) -> AudioStream:
 		var th := cue.substr(6)
 		var sync := AudioStreamSynchronized.new()
 		var got: Array = []
-		for i in STEMS.size():
+		for i in (PHONE_STEMS if Touch.on and OS.has_feature("web") else STEMS.size()):
 			var s := _load("music/%s_%s" % [th, STEMS[i]])
 			if s.is_empty():
 				if i < 3:

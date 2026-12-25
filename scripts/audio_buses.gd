@@ -101,7 +101,29 @@ static func setup() -> void:
 			f.cutoff_hz = 20000.0
 			AudioServer.add_bus_effect(i, f)
 			AudioServer.set_bus_effect_enabled(i, AudioServer.get_bus_effect_count(i) - 1, false)
+	if OS.has_feature("web"):
+		_web_trim()
 	set_room("menu")
+
+
+## The browser: short sounds are Web Audio samples, played by the browser, and bus effects don't
+## apply to samples. Only streams go through the engine's mixer here (the score, and on a phone
+## the ambience beds: Music and Ambience), on the page's thread. Measured on a mid-range phone
+## (4x CPU throttle, docs/WEB_DEMO.md): the reverbs and the slap delay on the other buses ran on
+## silence (a reverb keeps processing to ring out its tail), ~7 % of the thread; Master's glue
+## compressor and limiter ~5 %, for the score alone (it sits near -21 LUFS, its peaks well under
+## their thresholds there). All off in the browser; the director's low-pass on Music / Ambience
+## stays (set_cutoff turns it on only while it sweeps).
+const WEB_FX_BUSES := ["Music", "Ambience"]
+
+
+static func _web_trim() -> void:
+	for i in AudioServer.bus_count:
+		if AudioServer.get_bus_name(i) in WEB_FX_BUSES:
+			continue
+		for k in AudioServer.get_bus_effect_count(i):
+			if not AudioServer.get_bus_effect(i, k) is AudioEffectLowPassFilter:     # (set_cutoff owns those)
+				AudioServer.set_bus_effect_enabled(i, k, false)
 
 
 static var _room_key := ""

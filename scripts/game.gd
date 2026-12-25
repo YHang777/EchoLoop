@@ -2397,6 +2397,7 @@ func _process_body(delta: float) -> void:
 		if _web_stats and not _web_hid_ui:
 			_web_hid_ui = true
 			WebProf.on = true
+			add_child(FrameProbe.new())     # (where a whole frame's time goes: f_* in the cpu ms/frame line)
 			for a in OS.get_cmdline_user_args():
 				if a.begins_with("--web-hide="):
 					var want := a.get_slice("=", 1).split(",")
@@ -2485,6 +2486,11 @@ func _process_body(delta: float) -> void:
 				print("[stats] cpu ms/frame: ", WebProf.dump(Engine.get_process_frames() - _prof_f0))
 				if state == State.PLAYING and not _geo_dumped:
 					_geo_dumped = true
+					print("[stats] census: ", FrameProbe.census(get_tree().root))
+					if "split" in str(OS.get_cmdline_user_args()):
+						for fp in get_children():
+							if fp is FrameProbe:
+								(fp as FrameProbe).split()
 					var cam_p: Vector3 = local_view().cam.global_position
 					var rows := []
 					for top in heist.get_children():

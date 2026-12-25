@@ -23,7 +23,7 @@ mkdirSync(out, { recursive: true });
 const W = 844, H = 390;
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-const b = await launch(9341, 'phone');
+const b = await launch(Number(process.env.ECHO_PORT || 9341), 'phone');     // (ECHO_PORT: another agent's run may hold 9341)
 // the page's view: the canvas's backing size and CSS size, and the browser's own zoom
 // (visualViewport.scale: a pinch or double-tap zoom). All of them must hold steady the whole run.
 const VIEW = "(()=>{const c=document.getElementById('canvas');const v=window.visualViewport;return c?[c.width,c.height,c.clientWidth,c.clientHeight," +
@@ -124,6 +124,14 @@ async function profile(name, ms) {
 	for (const [id, t] of dt) { const n = byId.get(id); const k = n.callFrame.functionName || n.callFrame.url.split('/').pop() || '(anon)'; self.set(k, (self.get(k) || 0) + t); total += t; }
 	const top = [...self.entries()].sort((x, y) => y[1] - x[1]).slice(0, 40);
 	console.log(`profile ${name} (${(total / 1000).toFixed(0)} ms sampled):\n` + top.map(([k, t]) => `  ${(100 * t / total).toFixed(1)}%  ${k}`).join('\n'));
+	// by kind: the engine's wasm, the GL calls' JS glue, other JS, GC, idle
+	const cat = {};
+	for (const [k, t] of self) {
+		const c = /^wasm-function|^\$/.test(k) ? 'wasm' : /^_?(gl|emscripten_gl|_webgl)/i.test(k) || /^(drawElements|drawArrays|bufferSubData|uniform|vertexAttrib|bindBuffer|bindVertexArray|useProgram|texImage|texSubImage|getParameter)/.test(k) ? 'gl js / webgl'
+			: k === '(idle)' ? 'idle' : k === '(garbage collector)' ? 'gc' : k === '(program)' ? 'program (browser)' : 'other js';
+		cat[c] = (cat[c] || 0) + t;
+	}
+	console.log(`profile ${name} by kind: ` + Object.entries(cat).sort((x, y) => y[1] - x[1]).map(([k, t]) => `${k} ${(100 * t / total).toFixed(1)}%`).join(', '));
 }
 
 // the median frame rate of each state the game reported ([stats] INTRO / TITLE / BRIEFING /
@@ -235,6 +243,13 @@ try {
 		const frame = (t) => { if (last && t - last > 100) au.gaps.push([Math.round(t), Math.round(t - last)]); last = t; requestAnimationFrame(frame); };
 		requestAnimationFrame(frame);
 	})();` });
+	// every animation-frame callback timed (the engine's whole iteration runs in one): busy ms a
+	// frame against the frame interval; the rest of the page's thread (audio, events, GC) is outside
+	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+		const raf = window.requestAnimationFrame.bind(window);
+		window.__raf = { busy: 0, n: 0, max: 0 };
+		window.requestAnimationFrame = (cb) => raf((t) => { const t0 = performance.now(); try { cb(t); } finally { const d = performance.now() - t0; const r = window.__raf; if (d > 0.3) { r.busy += d; r.n++; if (d > r.max) r.max = d; } } });
+	})();` });
 	await send(b, 'Page.navigate', { url: base + '?stats' + (process.env.ECHO_QUERY || '') });     // (ECHO_QUERY="&hide=audio": probes, scripts/game.gd)
 	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
 	console.log('page: touch class', await js(b, "document.body.classList.contains('touch')"), '| start label:', await js(b, "document.getElementById('start').textContent"),
@@ -335,9 +350,11 @@ try {
 	await touch('touchEnd', []);
 	await sleep(2500);
 	await shot('10_emote_played');
-	// steady play for the frame rate (ECHO_PROFILE=1: a CPU profile of it, self time per function)
-	if (process.env.ECHO_PROFILE === '1') await profile('heist', 8000);
+	// steady play for the frame rate (ECHO_CPUPROFILE=1: a CPU profile of it, self time per function)
+	if (process.env.ECHO_CPUPROFILE === '1') await profile('heist', 8000);
+	await js(b, 'window.__raf && Object.assign(window.__raf, { busy: 0, n: 0, max: 0, t0: performance.now() })');
 	await sleep(20000);
+	console.log('heist animation frames:', await js(b, "(()=>{const r=window.__raf;if(!r||!r.n)return 'none';const el=performance.now()-r.t0;return `${r.n} frames, busy ${(r.busy/r.n).toFixed(1)} ms a frame (max ${r.max.toFixed(0)}), interval ${(el/r.n).toFixed(1)} ms`})()"));
 	await mem();
 	await tap(...rare(0, 0));      // Menu: the pause menu
 	await sleep(1500);

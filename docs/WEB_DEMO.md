@@ -110,7 +110,7 @@ use, not only its size: tap `WebAssembly.Memory`, block `grow` and `malloc` unti
 
 #### Phone and PC frame rate (2026-12-25, second pass)
 
-Root causes found (CDP CPU profile of the page, `ECHO_PROFILE=1 node tools/web/phone_check.mjs`):
+Root causes found (CDP CPU profile of the page, `ECHO_CPUPROFILE=1 node tools/web/phone_check.mjs`; ECHO_PROFILE is the Chrome profile folder in cdp.mjs):
 
 - **The emulated back buffer** (all browsers, desktop and phone): Godot asks Emscripten for
   explicit swap control; on a page that makes Emscripten draw each frame into an extra
