@@ -90,6 +90,78 @@ func _ready() -> void:
 		else:
 			_fast = c
 			c.draw.connect(func(): _layer(c, _draw_fast))
+	if OS.has_feature("web") and not Heist3D._web_hidden("hudcache"):
+		for c in [_slow, _slow2]:
+			_cache_layer(c)
+
+
+# ---------------------------------------------------------------- browser: cached slow layers
+# In the browser every 2D batch costs dozens of WebGL calls (vertex setup through ANGLE), and
+# the slow layers (top bars, timeline, feed, the title's menu) are hundreds of batches that
+# change only when redrawn (SLOW_HZ, or when the title changes). Each one is drawn into its own
+# transparent SubViewport only on the frames it is redrawn, and the HUD draws that texture: one
+# quad a frame. The render target's colour comes out premultiplied (2D mix blending into a
+# cleared, transparent target), so the quad blends as premultiplied alpha. Render only.
+
+var _caches: Array = []      # {"layer", "vp", "proxy", "mod", "scale"}
+var _cache_odd := false
+
+
+func _cache_layer(c: Control) -> void:
+	var at := c.get_index()
+	var vp := SubViewport.new()
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.gui_disable_input = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	vp.size_2d_override_stretch = true
+	var proxy := Control.new()
+	proxy.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	proxy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := CanvasItemMaterial.new()
+	pm.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	proxy.material = pm
+	remove_child(c)
+	add_child(proxy)
+	move_child(proxy, at)
+	proxy.add_child(vp)
+	vp.add_child(c)
+	var e := {"layer": c, "vp": vp, "proxy": proxy, "mod": c.modulate, "scale": c.scale, "pivot": c.pivot_offset}
+	_caches.append(e)
+	proxy.draw.connect(func(): proxy.draw_texture_rect(vp.get_texture(), Rect2(Vector2.ZERO, proxy.size), false))
+	c.draw.connect(func(): vp.render_target_update_mode = SubViewport.UPDATE_ONCE)
+	_fit_cache(e)
+
+
+## The render target is the window's pixel size, its 2D canvas the HUD's (sharp on HiDPI).
+func _fit_cache(e: Dictionary) -> void:
+	var vp: SubViewport = e["vp"]
+	var root := get_tree().root if is_inside_tree() else null
+	if root == null:
+		return
+	var px := Vector2i(root.size)
+	var ui := Vector2i(get_viewport_rect().size.round())
+	if px.x < 1 or px.y < 1 or ui.x < 1 or ui.y < 1:
+		return
+	if vp.size != px or vp.size_2d_override != ui:
+		vp.size = px
+		vp.size_2d_override = ui
+		(e["layer"] as Control).queue_redraw()
+		(e["proxy"] as Control).queue_redraw()
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Each frame: a cached layer whose look changed without a redraw (fade, HUD size) renders again.
+func _update_caches() -> void:
+	for e in _caches:
+		var c: Control = e["layer"]
+		_fit_cache(e)
+		if c.modulate != e["mod"] or c.scale != e["scale"] or c.pivot_offset != e["pivot"]:
+			e["mod"] = c.modulate
+			e["scale"] = c.scale
+			e["pivot"] = c.pivot_offset
+			(e["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _layer(c: CanvasItem, fn: Callable) -> void:
@@ -144,6 +216,8 @@ func _process(delta: float) -> void:
 
 
 func _process_body(delta: float) -> void:
+	if not _caches.is_empty():
+		_update_caches()
 	if game == null or game.level == null:
 		return
 	# views: re-record only when which viewport is shown (or where) changes
@@ -171,6 +245,12 @@ func _process_body(delta: float) -> void:
 		or game.get("pause_open") == true or hot
 	if animating and st == "TITLE" and OS.has_feature("web") and not settings_open() and game.get("pause_open") != true:
 		animating = _title_changing()
+	var skip_slow := false
+	if animating and not _caches.is_empty() and (st == "TITLE" or st == "LOBBY"):
+		# browser, cached layers: the menu's glides re-record at half the frame rate (every
+		# other frame shows the cached picture: one quad instead of hundreds of batches)
+		_cache_odd = not _cache_odd
+		skip_slow = _cache_odd
 	# settings hook: HUD size shrinks the heist overlays towards the centre (menus stay full size)
 	var k: float = GameSettings.inst().hud_scale() if st == "PLAYING" and game.get("pause_open") != true else 1.0
 	if _slow.scale.x != k or _slow.pivot_offset != Vector2(W, H) / 2.0:
@@ -181,7 +261,9 @@ func _process_body(delta: float) -> void:
 	# a sim tick's frame (Gfx.busy_frame), so no one frame pays for all of it (1-4 ms)
 	_slow_t -= delta
 	var calm := not Gfx.busy_frame()
-	if animating:
+	if skip_slow:
+		pass
+	elif animating:
 		_slow.queue_redraw()
 		_slow2.queue_redraw()
 		_slow2_due = false

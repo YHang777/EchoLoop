@@ -921,6 +921,8 @@ func _debug_hide() -> void:
 ## browser build has no occlusion culling, so rooms behind walls drew every prop; each draw is
 ## slow through Chrome's Direct3D translation on built-in GPUs). Overhead views see everything.
 const WEB_DECOR_RANGE := 22.0
+## Web lite: wall signs stop drawing beyond this (loot's "$" marks at 0.6x).
+const WEB_LABEL_RANGE := 16.0
 
 
 func _web_decor_range(near_only: bool) -> void:
@@ -2004,6 +2006,8 @@ func _build_decor() -> void:
 							node, Vector3(0, 1.9, 0.05), false)
 						l.width = 380
 						l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+						if web_lite:
+							l.visibility_range_end = WEB_LABEL_RANGE     # (a draw each; unreadable from further anyway)
 						sign_i += 1
 					"vending":
 						if lights < DECOR_LIGHTS:
@@ -2552,6 +2556,8 @@ func _make_item(kind: String) -> Node3D:
 			for side in [1.0, -1.0]:
 				var l := _label("$", 64, Color(0.75, 0.5, 0.05), spin, Vector3(0, 0, -0.03 * side), false)
 				l.pixel_size = 0.003
+				if web_lite:
+					l.visibility_range_end = WEB_LABEL_RANGE * 0.6
 				if side < 0:
 					l.rotation.y = PI
 		_:
@@ -2559,6 +2565,8 @@ func _make_item(kind: String) -> Node3D:
 			for side in [1.0, -1.0]:
 				var l := _label("$", 90, Color(0.4, 0.25, 0.05), spin, Vector3(0, 0.0, -0.325 * side), false)
 				l.pixel_size = 0.005
+				if web_lite:
+					l.visibility_range_end = WEB_LABEL_RANGE * 0.6
 				if side < 0:
 					l.rotation.y = PI
 			_light(root, Vector3(0, 0.3, 0), Gfx.GOLD, 1.2, 2.5)

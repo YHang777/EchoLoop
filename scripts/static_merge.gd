@@ -68,6 +68,8 @@ func _notification(what: int) -> void:
 func _process(_delta: float) -> void:
 	if _closing:
 		return
+	if _frame == 0 and ShaderWarm.busy():
+		return     # (the shader warm-up parks meshes on layer 0 and brings them back a few a frame)
 	_frame += 1
 	if _frame == 2:
 		_snapshot()
@@ -106,7 +108,7 @@ func _snapshot() -> void:
 
 
 func _node_ok(g: GeometryInstance3D) -> bool:
-	if g.transparency > 0.0 or g.material_overlay != null or not g.is_visible_in_tree() or g.get_script() != null:
+	if g.layers == 0 or g.transparency > 0.0 or g.material_overlay != null or not g.is_visible_in_tree() or g.get_script() != null:
 		return false
 	var m: Mesh = _mesh_of(g)
 	if not (m is ArrayMesh or m is PrimitiveMesh) or m.get_surface_count() == 0:
