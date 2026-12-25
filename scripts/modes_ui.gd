@@ -257,6 +257,7 @@ func _mode_card(r: Rect2, m: int, on: bool, open: bool) -> void:
 				line = "Four jobs to the Big Score"
 				sub = ("Sprees finished: %d" % int(md.counters.get("sprees", 0)))
 
+	sub = DemoMode.LOCK_LINE if m != Modes.STANDARD and DemoMode.active() else sub     # (the free demo: Casing only)
 	ui.draw_string(Gfx.bold(), Vector2(x, y + 62), Ui.fit(Gfx.bold(), line, 12, lr.size.x - 36), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 	ui.draw_multiline_string(Gfx.font(), Vector2(x, y + 86), String(info["blurb"]), HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 36, 12, 2,
 		Color(Gfx.TEXT_DIM, 0.95))

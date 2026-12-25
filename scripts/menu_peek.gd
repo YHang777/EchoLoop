@@ -121,7 +121,10 @@ func _title_free() -> bool:
 func _process(delta: float) -> void:
 	var free := _title_free()
 	if _on:
+		var t0 := _t
 		_t += minf(delta, 0.05)
+		if t0 < 1.05 and _t >= 1.05 and free and game != null and game.has_method("_play_ui"):
+			game._play_ui("peek_boop")      # the wave: a tiny, very quiet boop (Interface volume)
 		if not free or _t >= DUR:
 			_on = false
 			_wait = _next_gap()

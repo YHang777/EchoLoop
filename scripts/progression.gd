@@ -1020,7 +1020,7 @@ func cosmetic_reason(id: String) -> String:
 	if owns_cosmetic(id):
 		return "Owned"
 	if it.get("trophy", "") != "":
-		return "Trophy: " + String(Trophies.info(it["trophy"]).get("how", "Earn its trophy"))
+		return "Trophy: " + Trophies.how(it["trophy"])
 	if it.get("earn", false):
 		return game.modes.earn_text(id) if game != null else "Earned in the game modes"
 	if int(it["price"]) > personal:

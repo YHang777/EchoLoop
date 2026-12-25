@@ -215,8 +215,11 @@ func add_pin(p: Dictionary) -> Dictionary:
 		pins.erase(old)
 	pins.append(p)
 	_rebuild(p)
-	if game.get("sfx") != null and game.sfx != null:     # a little pop where it lands (the sim's ping sound already played)
-		game.sfx.play_at("wheel_tick", p["pos"], -8.0 if p["ghost"] else -3.0, [1.0, 1.25, 1.12, 0.9][int(p["ctx"])])
+	var snd: String = Sfx.PING_CTX[clampi(int(p["ctx"]), 0, Sfx.PING_CTX.size() - 1)]
+	if game.get("sfx") != null and game.sfx != null:     # what it says, as a little motif (the sim's ping sound already played)
+		game.sfx.play_at(snd, p["pos"], -7.0 if p["ghost"] else 0.0)
+	if game.get("hud") != null and game.hud != null and not p["ghost"]:     # Settings > Sound captions
+		game.hud.sound_caption(snd, p["pos"])
 	return p
 
 

@@ -43,6 +43,7 @@ const GREET_CD := 10.0           # s between waves for the same two
 const SHELF := Vector2(10.3, 10.6)
 const SHELF_R := 1.3             # m from the shelf (clear of the ready mat, LobbyReady.MAT)
 var _shelf_k := 0.0              # the card's fade 0..1
+var _shelf_was := false          # the card was up last frame (its opening sound)
 var _greet := {}                 # "a|b" -> {"d": last distance, "t": last wave}
 
 var game
@@ -275,7 +276,11 @@ func _process(delta: float) -> void:
 	_build_me()
 	_move(delta)
 	_update_focus(delta)
-	_shelf_k = move_toward(_shelf_k, 1.0 if near_shelf() else 0.0, delta * 6.0)
+	var shelf := near_shelf()
+	if shelf and not _shelf_was and _shelf_k <= 0.01:
+		game._play_ui("trophy_card")
+	_shelf_was = shelf
+	_shelf_k = move_toward(_shelf_k, 1.0 if shelf else 0.0, delta * 6.0)
 	_update_figure(delta)
 	_update_peers(delta)
 	_update_idlers(delta)
@@ -416,7 +421,7 @@ func _draw_trophy_card(c: Control, sz: Vector2, prog) -> void:
 			Ui.lock(c, ic, 5.5, Color(Gfx.TEXT_DIM, 0.8 * a))
 		c.draw_string(bf, Vector2(r.position.x + 46, y), String(t["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Color(Gfx.TEXT, a) if got else Color(Gfx.TEXT_DIM.lightened(0.1), a))
-		var sub: String = t["how"]
+		var sub: String = Trophies.how(t["id"])
 		var hat := Trophies.hat_for(t["id"])
 		if got:
 			sub = ("Unlocked: " + String(hat["name"])) if not hat.is_empty() else "Earned"

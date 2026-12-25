@@ -9,9 +9,11 @@ var prog                       # Progression
 var _t0 := 0.0
 var _end := 0.0                # where the last frame's content ended (the panel fits its content)
 var _stamped := false
+var _trophy_rang := false        # the "New trophy" line's sound played
 var _rank_sounded := false
 var _roll_n := -1              # the payout counter: last value a tick was played for (presentation)
 var _rolled := false
+var _rolled_at := 0.0            # (since) when the counter landed: the trophy chime waits for it
 var _collapsed := false        # a new crew's first receipts: the summary only, TAB for the line-by-line
 const WIN_HOLD := 2.0          # a win: the HUD's win card stays up this long before the receipt
 const COLLAPSE_FIRST := 3      # receipts shown collapsed while the crew's history is this short
@@ -31,6 +33,7 @@ func show_receipt() -> void:
 	_collapsed = won and prog.history.size() <= COLLAPSE_FIRST
 	_end = 0.0
 	_stamped = false
+	_trophy_rang = false
 	_rank_sounded = false
 	_roll_n = -1
 	_rolled = false
@@ -134,6 +137,9 @@ func _draw() -> void:
 	var looks: int = prog.affordable_looks()
 	var new_tr: Array = p.get("trophies", [])
 	if not new_tr.is_empty():     # a new trophy for the hideout's shelf (and the hat it unlocks) comes first
+		if not _trophy_rang and prog.game != null and since > (_rolled_at + 0.45 if _rolled else 3.0):
+			_trophy_rang = true
+			prog.game._play_ui("trophy_new")
 		var tr: String = Trophies.info(new_tr[0]).get("name", "")
 		var tline := "New trophy: %s" % tr if new_tr.size() == 1 else "New trophies: %s +%d" % [tr, new_tr.size() - 1]
 		var hats: Array = new_tr.map(func(id): return Trophies.hat_for(id).get("name", "")).filter(func(n): return n != "")
@@ -438,6 +444,7 @@ func _roll_sound(k: float, since: float) -> void:
 			prog.game._play_ui("ui_count", 0.0, 0.9 + 0.5 * k)
 	elif not _rolled:
 		_rolled = true
+		_rolled_at = since
 		prog.game._play_ui("ui_count_end", 0.0, 1.0)
 
 

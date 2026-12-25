@@ -194,7 +194,53 @@ const EVENTS := {
 	"ui_buzz": ["ui_buzz", "UI", -10.0, 4, 1, 0.12, 0.03, 0.5, 0],
 	"ui_count": ["ui_count", "UI", -15.0, 1, 2, 0.045, 0.0, 0.5, 0],
 	"ui_count_end": ["ui_count_end", "UI", -8.0, 5, 1, 0.5, 0.0, 0.5, 0],
+	# the newer features' own small sounds (tools/audio/feature_sfx.py: piano, soft pops and swishes)
+	"trophy_new": ["trophy_new", "UI", -7.0, 7, 1, 1.0, 0.0, 0.0, 0],
+	"trophy_card": ["trophy_card", "UI", -11.0, 3, 1, 0.6, 0.0, 0.5, 0],
+	"hat_on": ["hat_on", "UI", -8.0, 4, 1, 0.1, 0.03, 0.5, 0],
+	"wear_on": ["wear_on", "UI", -9.0, 4, 1, 0.1, 0.03, 0.5, 0],
+	"ping_here": ["ping_here", "UI", -9.0, 5, 2, 0.08, 0.0, 0.5, 0],
+	"ping_guard": ["ping_guard", "UI", -8.0, 5, 2, 0.08, 0.0, 0.5, 0],
+	"ping_loot": ["ping_loot", "UI", -9.0, 5, 2, 0.08, 0.0, 0.5, 0],
+	"ping_door": ["ping_door", "UI", -9.0, 5, 2, 0.08, 0.0, 0.5, 0],
+	"note_drop": ["note_drop", "UI", -8.0, 4, 1, 0.15, 0.03, 0.5, 0],
+	"note_bounce": ["note_bounce", "World", -12.0, 2, 2, 0.3, 0.03, 0.5, 12],
+	"echo_warn": ["echo_warn", "World", -17.0, 2, 2, 0.35, 0.0, 1.0, 10],
+	"ready_step": ["ready_step", "UI", -10.0, 3, 1, 0.3, 0.03, 0.5, 0],
+	"ready_on": ["ready_on", "UI", -7.0, 5, 1, 0.2, 0.0, 0.0, 0],
+	"count_beep": ["count_beep", "UI", -6.0, 6, 1, 0.3, 0.0, 0.0, 0],
+	"ready_go": ["ready_go", "UI", -5.0, 7, 1, 1.0, 0.0, 0.0, 0],
+	"star_lo": ["star_lo", "UI", -7.0, 6, 1, 0.05, 0.0, 0.0, 0],
+	"star_mid": ["star_mid", "UI", -7.0, 6, 1, 0.05, 0.0, 0.0, 0],
+	"star_hi": ["star_hi", "UI", -7.0, 6, 1, 0.05, 0.0, 0.0, 0],
+	"record_new": ["record_new", "UI", -6.0, 7, 1, 1.0, 0.0, 0.0, 0],
+	"loot_tick": ["loot_tick", "UI", -13.0, 2, 2, 0.08, 0.0, 0.5, 0],
+	"rewind_whoosh": ["rewind_whoosh", "UI", -7.0, 5, 1, 0.3, 0.0, 0.0, 0],
+	"start_swish": ["start_swish", "UI", -10.0, 4, 1, 0.3, 0.0, 0.0, 0],
+	"choice_tick": ["choice_tick", "UI", -15.0, 2, 1, 0.3, 0.0, 0.0, 0],
+	"guide_step": ["guide_step", "UI", -8.0, 5, 1, 0.4, 0.0, 0.0, 0],
+	"guide_skip": ["guide_skip", "UI", -9.0, 4, 1, 0.3, 0.0, 0.0, 0],
+	"peek_boop": ["peek_boop", "UI", -22.0, 1, 1, 2.0, 0.04, 1.0, 0],
 }
+
+## The newer features' sounds (tools/audio/feature_sfx.py; tests/sound_pass_test.gd).
+const FEATURE_EVENTS := ["trophy_new", "trophy_card", "hat_on", "wear_on", "ping_here", "ping_guard", "ping_loot",
+	"ping_door", "note_drop", "note_bounce", "echo_warn", "ready_step", "ready_on", "count_beep", "ready_go", "star_lo",
+	"star_mid", "star_hi", "record_new", "loot_tick", "rewind_whoosh", "start_swish", "choice_tick", "guide_step",
+	"guide_skip", "peek_boop"]
+## A pin's context (ping.gd CTX_*: Here, Guard, Loot, Door) -> its sound.
+const PING_CTX := ["ping_here", "ping_guard", "ping_loot", "ping_door"]
+## The results card's stars, rising one step per star.
+const STAR_POPS := ["star_lo", "star_mid", "star_hi"]
+
+
+## The sound of star `i` (0..2) popping in on the results card, for the met goals `mask`:
+## the 1st, 2nd, 3rd star met rises lo, mid, hi (whichever goals they are).
+static func star_pop(mask: int, i: int) -> String:
+	var n := 0
+	for k in i + 1:
+		n += (mask >> k) & 1
+	return STAR_POPS[clampi(n - 1, 0, STAR_POPS.size() - 1)]
 
 ## How far each stinger pulls the score down (dB); the rest duck 10 dB.
 const STING_DUCK := {"near_miss": 4.0, "vault": 7.0}
@@ -783,6 +829,31 @@ func _director_frame(delta: float) -> void:
 	elif _hold.playing:
 		_hold.stop()
 		_hold_k = -1.0
+	_guide_watch(st)
+
+
+## The guide (tutorial.gd): a chime each time its tip moves on to something new (a step done).
+## Read-only: beat() derives the tip from the game, 10 times a second.
+var _guide_seen := {}
+var _guide_last := ""
+var _guide_t := 0.0
+func _guide_watch(st: int) -> void:
+	var g = game.get("guide")
+	if g == null or not g.active:
+		if not _guide_seen.is_empty():
+			_guide_seen.clear()
+			_guide_last = ""
+		return
+	if st != S_PLAYING or _t - _guide_t < 0.1:
+		return
+	_guide_t = _t
+	var txt := String(g.beat().get("text", ""))
+	if txt == "" or txt == _guide_last:
+		return
+	if _guide_last != "" and not _guide_seen.has(txt):
+		play("guide_step")
+	_guide_seen[txt] = true
+	_guide_last = txt
 
 
 func _update_listener() -> void:
@@ -1208,7 +1279,8 @@ func _local_view():
 
 ## Sounds the crew makes (not the guards, the alarm or a gadget's target) can be an echo's.
 func _ghostable(name: String) -> bool:
-	if name in ["ghost_swell", "step_guard", "alarm", "siren", "snore", "goo", "chirp", "power_on", "power_off"]:
+	if name in ["ghost_swell", "step_guard", "alarm", "siren", "snore", "goo", "chirp", "power_on", "power_off",
+			"echo_warn", "note_bounce"]:
 		return false
 	return not EVENTS.has(name) or EVENTS[name][1] != "Voice" or name.begins_with("crew_")
 

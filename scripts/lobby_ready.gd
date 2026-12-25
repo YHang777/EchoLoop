@@ -160,7 +160,7 @@ func set_mine(r: bool) -> void:
 		_push()
 	else:
 		net.set_ready(r)
-	game._play_ui("ui_confirm" if r else "ui_back", -6.0 if r else -9.0, 1.1 if r else 1.0)
+	game._play_ui("ready_on" if r else "ui_back", 0.0 if r else -9.0)
 
 
 func toggle() -> void:
@@ -307,6 +307,7 @@ func _track_mat() -> void:
 	var d: float = hw.pos.distance_to(MAT)
 	if not on_mat and d < MAT_R:
 		on_mat = true
+		game._play_ui("ready_step")
 		set_mine(true)
 	elif on_mat and d > MAT_R + MAT_OFF:
 		on_mat = false
@@ -329,13 +330,13 @@ func _beats() -> void:
 		return
 	if b > 0 and (b < _beat or _beat <= 0):
 		_beat_t = _t
-		game._play_ui("ui_tick", -2.0, 0.9 + 0.12 * (3 - b))
+		game._play_ui("count_beep", 0.0, [1.0, 1.1225, 1.26][clampi(3 - b, 0, 2)])     # A, B, C#: then Go! lands on D
 		for f in _crew_figs():
 			_hop(f, BEAT_HOP, 0.34)
 			Cute.trigger(f, "jump")
 	elif b == 0 and _beat > 0:
 		_beat_t = _t
-		game._play_ui("go", -4.0)
+		game._play_ui("ready_go")
 		for f in _crew_figs():
 			_cheer(f, "victory")
 	_beat = b
