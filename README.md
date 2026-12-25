@@ -16,7 +16,7 @@
 <p align="center">
   <img alt="Godot 4.8" src="https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white">
   <img alt="Players 1-4" src="https://img.shields.io/badge/players-1%E2%80%934%20online%20co--op-5FD6A0">
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%C2%B7%20browser-0078D6">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%C2%B7%20browser%20%C2%B7%20phone-0078D6">
   <img alt="Status" src="https://img.shields.io/badge/status-in%20development-8B949E">
 </p>
 
@@ -26,6 +26,7 @@
   <a href="#-how-it-plays">How it plays</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-playing-online">Online</a> ·
+  <a href="#-on-a-phone">Phone</a> ·
   <a href="#-run-it-from-source">Run from source</a> ·
   <a href="#-roadmap">Roadmap</a>
 </p>
@@ -35,9 +36,11 @@
 ## 🎮 Play the free demo
 
 **[yhang777.github.io/EchoLoop](https://yhang777.github.io/EchoLoop/)**: no download or account needed. Click
-**Click to start**, and play the four training heists plus a run of Casing jobs.
+**Click to start**, and play the four training heists plus a run of Casing jobs. New to it? A
+skippable six-step guide teaches the basics on a practice vault.
 
 - Works in desktop Chrome, Edge and Firefox (WebGL 2), with keyboard and mouse or a gamepad.
+- **On a phone:** turn it sideways and play with on-screen controls ([more below](#-on-a-phone)).
 - **Online co-op in the browser:** *Play online* gives you a room code to share with friends.
 - **Friend's pass:** a friend with the full game can host, and you join free from the browser.
 - Your progress is saved in the browser.
@@ -76,42 +79,60 @@ flowchart LR
 Echoes are perfect teammates (exact timing) and terrible ones (they can't dodge or adapt). If
 you change something an echo relied on, it gets caught, so go and rescue your past self.
 
+Between loops you choose: **Rewind replay** plays the loop you just finished back on the map
+(every route, door, alarm and cuff), or **Start** the next one. If nobody picks, the loop
+starts by itself after 3 seconds.
+
 ## ✨ Features
 
 | | |
 |---|---|
-| 👥 **1–4 players online, or solo** | Deterministic lockstep netcode. Friends join between loops. Solo plays the same heists with your own echoes. |
-| 👻 **Your past runs are the crew** | Up to 12 echoes replay every input: held buttons, hand-offs, pings and gadgets. |
+| 👥 **1–4 players online, or solo** | Deterministic lockstep netcode. Wait for the crew in a walkable lobby: step on the ready mat, watch the ✓ marks fill in, and a 3-2-1 countdown starts the heist. Friends join between loops. Solo plays the same heists with your own echoes. |
+| 👻 **Your past runs are the crew** | Up to 12 echoes replay every input: held buttons, hand-offs, pings and gadgets. Each echo wears a badge with its loop number, and a ring warns you a second before it grabs, presses or opens something. |
+| 📣 **Co-op without voice chat** | Aimed pings that know what they're on (Guard!, Loot!, Door!, Here!), crewmates' name tags, and echo notes you leave for the next loop ("Wait here"). |
 | 🔐 **Co-op devices** | Dual keys, vault wheel, split keypad codes, leg-up vents, hand-offs, dead-man's plates, spring levers, mirror relays and more ([DEVICES.md](docs/DEVICES.md)). |
 | 🎲 **Fresh heists every time** | Pick a difficulty (Casing, Pro, Mastermind, Legend) and the fence deals a new heist that a solver has proven can be beaten. Four districts each have their own signature rule. |
-| 🕵️ **Stealth that's fair** | Guards notice you in stages (**?** then **!**) based on distance. Sprinting is loud and uses stamina. Getting caught cuffs you instead of ending the run. |
-| 🏠 **A walkable hideout** | *The Print Shop*: walk up to the contracts board, the armory, the workshop, the Echo Lab and the fence. Your purchases appear in the room. |
-| 💼 **Progression** | Payout receipts, the Crew Fund, 64 gadgets and items, Heat, Crew Rank with unlocks to 30, daily and weekly jobs, and local leaderboards. |
-| 🥚 **A cute crew** | Egg-shaped burglars in striped jumpers and beanies. Every crew colour also has a shape (● ▲ ■ ◆), so colour is never the only cue. |
-| 🎬 **"Second Run"** | A 90-second in-engine story intro, with original music and an interactive soundtrack. |
+| 🌀 **Heist twists and the Daily Job** | Some jobs come with a twist: a **power cut**, a **guard pup** that follows your scent, a **moving safe** or a **bonus room** that opens for a while. The Daily Job is the same job for every crew that day, with a modifier, a twist and a streak to keep. |
+| 🕵️ **Stealth you can read** | Guards notice you in stages (**?** then **!**) and their vision cones fill up as they do. Noise rings and footsteps show what they can hear. Sprinting is loud and uses stamina. Getting caught cuffs you instead of ending the run. |
+| ⭐ **Stars, records and trophies** | Loot pops up as you grab it, and every heist ends on a win or caught scene. Each has 3 star goals, a best time and a *New record!* moment. A busted run gets one clear recap line ("Spotted by the guard at 0:42"). The hideout's trophy shelf holds 14 trophies, and 8 of them unlock a hat for the crew. |
+| 🏠 **A walkable hideout** | *The Print Shop*: walk up to the contracts board, the armory, the workshop, the Echo Lab, the trophy shelf and the fence. Your purchases appear in the room. |
+| 💼 **Progression** | Payout receipts, the Crew Fund, 64 gadgets and items, Heat, Crew Rank with unlocks to 30, Daily, Weekly and Crime Spree jobs, and local leaderboards. |
+| ♿ **Comfort settings** | Colour-blind modes (deuteranopia, protanopia, tritanopia), screen shake strength, sound captions with an arrow to where each sound came from, and tap-to-toggle for hold actions. Every crew colour also has a shape (● ▲ ■ ◆), so colour is never the only cue. |
+| 🥚 **A cute crew** | Egg-shaped burglars in striped jumpers and beanies, who peek in on the menus and wear the hats you earn. Loading screens rotate short tips. |
+| 🎵 **Music that follows the heist** | Original music that gets tenser as the guards close in, its own piano sounds for the newer features, and a 90-second in-engine story intro, *Second Run*. |
 
 ## 📸 Screenshots
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/media/crew_ghost_guard.jpg" alt="Crew A and B, an echo and a guard"></td>
-    <td width="33%"><img src="docs/media/third_person_legup.jpg" alt="Third-person view of a leg-up into a vent"></td>
-    <td width="33%"><img src="docs/media/vault_wheel.jpg" alt="The vault wheel co-op device"></td>
+    <td width="33%"><img src="docs/media/ready_mat.jpg" alt="The crew on the ready mat in the walkable waiting lobby"></td>
+    <td width="33%"><img src="docs/media/echoes_pings.jpg" alt="Echoes with loop badges and action warnings, and crew pings"></td>
+    <td width="33%"><img src="docs/media/twist_guard_pup.jpg" alt="The guard pup heist twist on patrol"></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>The crew</b>, an echo of a past run, and a guard</sub></td>
-    <td align="center"><sub><b>Leg-up</b>: one braces, the other climbs</sub></td>
+    <td align="center"><sub><b>Waiting lobby</b>: step on the mat, ✓ when ready</sub></td>
+    <td align="center"><sub><b>Echoes</b> with loop badges, warnings and pings</sub></td>
+    <td align="center"><sub><b>Twist: guard pup</b> on the trail of your scent</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/results_stars.jpg" alt="The results card with star goals, best time and New record"></td>
+    <td><img src="docs/media/trophy_shelf.jpg" alt="The trophy shelf in the hideout with its trophy list"></td>
+    <td><img src="docs/media/hats.jpg" alt="Eight crew members wearing the eight trophy hats"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Results</b>: 3 star goals and a new record</sub></td>
+    <td align="center"><sub><b>Trophy shelf</b>: 14 trophies to earn</sub></td>
+    <td align="center"><sub><b>Trophy hats</b>: 8 to unlock</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/loop_choice.jpg" alt="Between loops: Rewind replay or Start, with a countdown"></td>
+    <td><img src="docs/media/vault_wheel.jpg" alt="The vault wheel co-op device"></td>
+    <td><img src="docs/media/third_person_legup.jpg" alt="Third-person view of a leg-up into a vent"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Between loops</b>: watch the replay, or start</sub></td>
     <td align="center"><sub><b>Vault wheel</b>: hold together or it slips</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/media/tablet_fog.jpg" alt="The planning tablet with fog of war"></td>
-    <td><img src="docs/media/police_timer.jpg" alt="Carrying a gold bar with the police on the way"></td>
-    <td><img src="docs/media/payout.jpg" alt="The payout receipt after a heist"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Planning tablet</b>: only what the crew has scouted</sub></td>
-    <td align="center"><sub><b>Alarm!</b> Get the loot out before the police</sub></td>
-    <td align="center"><sub><b>Payout receipt</b>: bonuses, the fence's cut, rep</sub></td>
+    <td align="center"><sub><b>Leg-up</b>: one braces, the other climbs</sub></td>
   </tr>
 </table>
 
@@ -120,24 +141,34 @@ you change something an echo relied on, it gets caught, so go and rescue your pa
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/media/intro_echo.jpg" alt="The story intro: meeting your own echo"></td>
-    <td width="33%"><img src="docs/media/lockpick_spotter.jpg" alt="The lock-pick minigame with a spotter"></td>
-    <td width="33%"><img src="docs/media/lobby_4p.jpg" alt="The four-seat crew lobby"></td>
+    <td width="33%"><img src="docs/media/crew_ghost_guard.jpg" alt="Crew A and B, an echo and a guard"></td>
+    <td width="33%"><img src="docs/media/tablet_fog.jpg" alt="The planning tablet with fog of war"></td>
+    <td width="33%"><img src="docs/media/police_timer.jpg" alt="Carrying a gold bar with the police on the way"></td>
   </tr>
   <tr>
+    <td align="center"><sub><b>The crew</b>, an echo of a past run, and a guard</sub></td>
+    <td align="center"><sub><b>Planning tablet</b>: only what the crew has scouted</sub></td>
+    <td align="center"><sub><b>Alarm!</b> Get the loot out before the police</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/payout.jpg" alt="The payout receipt after a heist"></td>
+    <td><img src="docs/media/intro_echo.jpg" alt="The story intro: meeting your own echo"></td>
+    <td><img src="docs/media/lockpick_spotter.jpg" alt="The lock-pick minigame with a spotter"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Payout receipt</b>: bonuses, the fence's cut, rep</sub></td>
     <td align="center"><sub><b>Story intro</b>: "…wait. I've done this"</sub></td>
     <td align="center"><sub><b>Crack the safe</b> with a spotter at the terminal</sub></td>
-    <td align="center"><sub><b>Crew lobby</b>: 4 seats, ping, ready checks</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/media/lobby_4p.jpg" alt="The four-seat crew lobby"></td>
     <td><img src="docs/media/guard.jpg" alt="A guard with a flashlight next to an echo"></td>
     <td><img src="docs/media/hideout_armory.jpg" alt="The hideout armory with loadouts"></td>
-    <td></td>
   </tr>
   <tr>
+    <td align="center"><sub><b>Crew lobby</b>: 4 seats, ping, ready checks</sub></td>
     <td align="center"><sub><b>Guards</b> notice you in stages; echoes can't dodge</sub></td>
     <td align="center"><sub><b>Armory</b>: buy gadgets, set each player's loadout</sub></td>
-    <td></td>
   </tr>
 </table>
 
@@ -157,6 +188,22 @@ isn't possible. A relay for browser rooms behind a shared ISP connection (CGNAT)
 How it works: [docs/EOS_PLAN.md](docs/EOS_PLAN.md) (Epic) and [docs/WEB_ONLINE.md](docs/WEB_ONLINE.md) (browser rooms
 and cross-play).
 
+## 📱 On a phone
+
+The browser demo plays on phones in landscape, with on-screen controls: a move stick, USE,
+RUN, THROW, PING, NOTE, EMOTE, TABLET, VIEW and DONE. Prompts follow what you use ("Tap USE
+to open"), and the menus and HUD have compact layouts for a small screen.
+
+<p align="center">
+  <img src="docs/media/phone_touch_edit.jpg" alt="Editing the touch layout on a phone: drag buttons, resize them, reset or save" width="640">
+</p>
+
+- **Touch layouts** in **Settings > Touch**: *Default* (move on the left, buttons on the right),
+  *Left-handed* (mirrored) or *Compact* (smaller buttons, more view), plus button size and opacity.
+- **Edit layout**: drag any button where your thumbs want it and pinch or slide to resize it.
+- Phones get a lighter download (smaller textures) and join the same browser rooms as everyone
+  else.
+
 ## 🕹️ Controls
 
 | Action | Keyboard / mouse | Gamepad |
@@ -164,7 +211,10 @@ and cross-play).
 | Move · sprint · look | WASD · Shift · mouse | left stick · LT · right stick |
 | Use, grab, crack, free a crewmate (hold to brace or turn) | **E** | A |
 | Throw, or shove with empty hands | F | X |
-| Ping (hold for the wheel: go here / danger / wait) | Q | Y |
+| Ping what you aim at (hold for the wheel: go here / danger / wait) | Q | Y |
+| Echo note for the next loop (hold to pick one) | Z | LB |
+| Emote (hold for the wheel) | T | D-pad left |
+| Gadgets in your kit | 1 · 2 · 3 | D-pad up · down · right |
 | Planning tablet | hold **Tab** | hold View |
 | "I'm done": vote to end the loop | **G** | RB |
 | First / third person | V | right stick click |
@@ -179,10 +229,13 @@ and cross-play).
 | Give up lock-picking | Esc | B |
 | Menus: confirm · back | Enter · Esc | A · B |
 | Briefing: start the loop · undo the previous loop · change heist | Enter · Backspace · `[` `]` | A · X · LB / RB |
+| Between loops: watch the rewind replay | P | D-pad left |
+| Waiting lobby: ready up (or stand on the ready mat) | R | Y |
 | Mute · restart the heist (outside a loop) | M · R | · Y |
 | Skip the story intro | hold Esc | hold B or Start |
 
-All keys can be rebound in **Settings > Controls**.
+All keys can be rebound in **Settings > Controls**. In **Settings > Comfort**, hold actions can be
+switched to tap to toggle.
 
 </details>
 
@@ -258,7 +311,11 @@ See [docs/QA.md](docs/QA.md) for the full list.
 - [x] Hideout and progression: payout, 64 working items, Heat, Crew Rank to 30, daily and weekly jobs, local leaderboards
 - [x] Walkable 3D hideout, *The Print Shop*
 - [x] Interactive music and sound, gadget effects, polished UI with bundled fonts
-- [x] Free browser demo on GitHub Pages
+- [x] Free browser demo on GitHub Pages, playable on phones with touch controls and editable layouts
+- [x] Walkable waiting lobby with a ready mat; skippable guide; Rewind replay between loops
+- [x] Co-op without voice: aimed pings, name tags, echo notes, echo badges and action warnings
+- [x] Star goals, best times, trophy shelf and trophy hats; Daily Job streaks; heist twists
+- [x] Comfort settings (colour-blind modes, screen shake, sound captions, tap to toggle) and adaptive music
 
 **In progress**
 
