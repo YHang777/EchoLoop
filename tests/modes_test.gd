@@ -400,6 +400,6 @@ func _solo_daily() -> void:
 	var t0 := Time.get_ticks_msec()
 	var b: int = game.deal_arg(LevelGen.JOB0)
 	_ok("solo daily: the day's job is proven winnable solo by the solver (in its loop budget)", tuned >= 0 and rep.get("ok", false)
-		and (a >> 8) == full, "(%s)" % rep.get("reason", ""))
+		and Twists.strip(a >> 8) == full and Twists.of_seed(a >> 8) == Modes.daily_twist(d), "(%s)" % rep.get("reason", ""))   # (+ the day's heist twist: twists.gd)
 	_ok("solo daily: replays deal the proven job at once (cached)", b == a and Time.get_ticks_msec() - t0 < 200)
 	md.day_override = DAY
