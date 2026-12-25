@@ -19,7 +19,7 @@ const SECS = Number(process.argv[4] || 20);
 mkdirSync(out, { recursive: true });
 const W = 1920, H = 1080;
 
-const b = await launch(9467, 'fps');
+const b = await launch(Number(process.env.ECHO_PORT || 9467), 'fps');     // (ECHO_PORT: another agent's run may hold 9467)
 const results = [];
 const shot = async (name) => {
 	const r = await send(b, 'Page.captureScreenshot', { format: 'png' });
