@@ -1,0 +1,371 @@
+class_name MenuPeek
+extends CanvasLayer
+## The crew peeks in on the title screen (presentation only: reads the game, writes nothing).
+##
+## Every so often one of the egg crew leans in from a screen edge (the right side, the top,
+## hanging upside down, or the bottom), looks over at the menu, blinks, waves a mitten and ducks
+## back out. It never covers a button: a spot is used only if the egg (and its waving mitten)
+## stays clear of every hit rect the HUD drew last frame (Hud._mhits) and of the wordmark.
+##  - Reduce motion (Ui.calm_motion): no slide, no wave; the egg fades in, blinks, fades out.
+##  - Ui.lite (phones, the browser on a built-in GPU): rarer, and no satin shading. The layer
+##    sits above the browser's still title shot (game.gd, layer 120), so a peek redraws only
+##    itself, never the title; a shot is not taken while an egg is showing.
+##  - Off while anything sits over the title (settings, a prompt, the online rooms, the
+##    hideout, the guide's question, a deal or a load) and in bot / test runs unless forced.
+
+const DUR := 2.8          # s, one peek: in 0.45, look / blink / wave, duck back over the last 0.45
+const IN := 0.45
+const OUT := 0.45
+const FIRST := 3.5        # s on the title before the first peek
+const GAP := Vector2(9.0, 16.0)          # s between peeks
+const GAP_LITE := Vector2(18.0, 30.0)
+const SEATS := ["A", "B", "C", "D"]
+
+var game: Node
+var auto := true          # false: only force() starts a peek (bots, tests, screenshots)
+var _c: Control
+var _rng := RandomNumberGenerator.new()     # its own: never the sim's
+var _on := false          # a peek is showing
+var _t := 0.0             # s into the current peek
+var _wait := FIRST        # s until the next one
+var _spot := {}           # {"edge", "pos" (shown), "hide", "rot", "ry"}
+var _seat := "A"
+var _last_edge := ""
+var _drawn := false       # something is on the layer (one clearing redraw after a peek)
+
+
+func _ready() -> void:
+	layer = 121
+	_rng.randomize()
+	_c = Control.new()
+	_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_c.mouse_filter = Control.MOUSE_FILTER_IGNORE      # never takes a click or a tap
+	_c.draw.connect(_draw_peek)
+	add_child(_c)
+	if game != null and (game.get("bot_driven") == true or game.get("test_mode") == true):
+		auto = false
+
+
+## True while an egg is on screen (the browser's still title shot waits for it to go).
+func showing() -> bool:
+	return _on
+
+
+## Starts a peek now at `edge` ("right", "top", "bottom", or "" for any free one).
+## Returns false if no spot is clear of the buttons.
+func force(edge := "", seat := "") -> bool:
+	var s := _pick(edge)
+	if s.is_empty():
+		return false
+	_start(s, seat)
+	return true
+
+
+## Where the egg is `t` s into the peek: [centre, alpha] (calm motion: no slide, a fade).
+func pose(t: float) -> Array:
+	var shown: Vector2 = _spot.get("pos", Vector2.ZERO)
+	var hide: Vector2 = _spot.get("hide", shown)
+	var k := 1.0
+	if t < IN:
+		k = Ui.ease_out_back(clampf(t / IN, 0.0, 1.0), 1.4)
+	elif t > DUR - OUT:
+		var x := clampf((t - (DUR - OUT)) / OUT, 0.0, 1.0)
+		k = 1.0 - x * x * (1.5 - 0.5 * x)      # a quick duck: slow first, then gone
+	if Ui.calm_motion:
+		var a := clampf(minf(t / 0.35, (DUR - t) / 0.35), 0.0, 1.0)
+		return [shown, a]
+	return [hide.lerp(shown, k), 1.0]
+
+
+## The screen-space box the shown egg (and its mitten) can cover, clipped to the screen.
+func rect_of(s: Dictionary) -> Rect2:
+	var ry: float = s["ry"]
+	var rx := ry * 0.82
+	var pts: Array = [Vector2(-rx * 1.75, -ry * 1.12), Vector2(rx * 1.75, -ry * 1.12), Vector2(-rx * 1.75, ry),
+		Vector2(rx * 1.75, ry)]
+	var r := Rect2(s["pos"] + (pts[0] as Vector2).rotated(s["rot"]), Vector2.ZERO)
+	for p in pts:
+		r = r.expand(s["pos"] + (p as Vector2).rotated(s["rot"]))
+	return r.intersection(Rect2(Vector2.ZERO, _size()))
+
+
+func _size() -> Vector2:
+	return _c.get_viewport_rect().size if _c != null and _c.is_inside_tree() else Vector2(Hud.W, Hud.H)
+
+
+## The title is up with nothing over it.
+func _title_free() -> bool:
+	if game == null or game.level == null or game.state != game.State.TITLE:
+		return false
+	if game.settings_open or not game.confirm.is_empty() or game.intro != null or game.dealing != "":
+		return false
+	if game.get("pause_open") == true:
+		return false
+	if game.online_ui != null and game.online_ui.visible:
+		return false
+	if game.prog != null and game.prog.ui_blocking():
+		return false
+	var de = _demo_end()
+	if de != null and float(de.shown_at) >= 0.0:
+		return false
+	var hw = game.get("hideout_world")
+	if hw != null and hw.active:
+		return false
+	if game.guide != null and game.guide.get("asking") == true:
+		return false
+	if game.curtain != null and game.curtain.is_up():
+		return false
+	return game.hud != null and (game.hud.visible or game.get("_snap_on") == true)
+
+
+func _process(delta: float) -> void:
+	var free := _title_free()
+	if _on:
+		_t += minf(delta, 0.05)
+		if not free or _t >= DUR:
+			_on = false
+			_wait = _next_gap()
+		_c.queue_redraw()
+		_drawn = _on
+		return
+	if _drawn:
+		_drawn = false
+		_c.queue_redraw()
+	if not free:
+		_wait = maxf(_wait, FIRST)
+		return
+	if not auto:
+		return
+	_wait -= delta
+	if _wait <= 0.0:
+		if not force():
+			_wait = _next_gap()
+
+
+func _next_gap() -> float:
+	var g := GAP_LITE if Ui.lite else GAP
+	return _rng.randf_range(g.x, g.y)
+
+
+func _start(s: Dictionary, seat: String) -> void:
+	_spot = s
+	_last_edge = s["edge"]
+	_seat = seat if seat != "" else SEATS[_rng.randi() % SEATS.size()]
+	_t = 0.0
+	_on = true
+	_drawn = true
+	_c.queue_redraw()
+
+
+## The spots along the free edges, in an order that avoids the edge used last.
+func _candidates() -> Array:
+	var sz := _size()
+	var ry := clampf(sz.y * (0.085 if not Ui.compact else 0.1), 30.0, 62.0)
+	var rx := ry * 0.82
+	var out: Array = []
+	# the right edge: upright, leaning in round the frame (one eye in view), waving with the near mitten
+	var ys: Array = [0.36, 0.46, 0.3] if not Ui.compact else [0.24, 0.32]
+	for f in ys:
+		var y: float = sz.y * f
+		out.append({"edge": "right", "pos": Vector2(sz.x + rx * 0.18, y), "hide": Vector2(sz.x + rx * 2.6, y), "rot": -0.38,
+			"ry": ry, "side": -1.0})
+	# the top: hanging upside down
+	var xs: Array = [0.52, 0.47, 0.58] if not Ui.compact else [0.72, 0.62, 0.84]
+	for f in xs:
+		var x: float = sz.x * f
+		out.append({"edge": "top", "pos": Vector2(x, ry * (0.25 if not Ui.compact else 0.12)), "hide": Vector2(x, -ry * 1.4),
+			"rot": PI, "ry": ry, "side": 1.0})
+	# the bottom: a smaller one pops its head up under the job cards (a phone's cards fill it)
+	if not Ui.compact:
+		var r2 := ry * 0.8
+		for f in [0.8, 0.66, 0.9]:
+			var x: float = sz.x * f
+			out.append({"edge": "bottom", "pos": Vector2(x, sz.y - r2 * 0.02), "hide": Vector2(x, sz.y + r2 * 1.35), "rot": 0.0,
+				"ry": r2, "side": 1.0})
+	return out
+
+
+## What must stay uncovered: every button / card / key the HUD drew, and the wordmark.
+func _keep_out() -> Array:
+	var out: Array = []
+	if game != null and game.hud != null:
+		var mh: Dictionary = game.hud.get("_mhits") if game.hud.get("_mhits") != null else {}
+		for k in mh:
+			for h in mh[k]:
+				if h is Array and not h.is_empty() and h[0] is Rect2:
+					out.append((h[0] as Rect2).grow(10.0))
+	var de = _demo_end()      # the browser demo's store chip on the title
+	if de != null and de._chip.size.x > 0.0 and de._c != null:
+		out.append((de._c.get_global_transform_with_canvas() * (de._chip as Rect2)).grow(10.0))
+	var sz := _size()
+	if Ui.compact:
+		out.append(Rect2(0, 0, minf(sz.x * 0.5, 420.0), 70))
+	else:
+		var oy := floorf((sz.y - Gfx.DESIGN.y) / 2.0)
+		out.append(Rect2(40, 30 + oy, 440, 130))       # the wordmark and its line
+		out.append(Rect2(sz.x - 420, 0, 420, 130))     # the top-right corner (the hideout / rank card)
+		out.append(Rect2(0, sz.y - 130, sz.x * 0.55, 130))     # the footer keys and the title notice
+	return out
+
+
+var _de_looked := false
+var _de: Node = null
+
+
+## The browser demo's end screen (scripts/demo_end.gd), if this build has one.
+func _demo_end():
+	if not _de_looked and game != null:
+		_de_looked = true
+		for c in game.get_children():
+			if c.get("shown_at") != null and c.get("_chip") != null:
+				_de = c
+	return _de if is_instance_valid(_de) else null
+
+
+func _pick(edge: String) -> Dictionary:
+	var keep := _keep_out()
+	var cands := _candidates().filter(func(s): return edge == "" or s["edge"] == edge)
+	var fresh := cands.filter(func(s): return s["edge"] != _last_edge)
+	var pool: Array = fresh if not fresh.is_empty() and edge == "" else cands
+	pool.shuffle()
+	pool.append_array(cands)
+	for s in pool:
+		var r := rect_of(s)
+		var clear := r.size.x > 4.0
+		for k in keep:
+			if r.intersects(k):
+				clear = false
+				break
+		if clear:
+			return s
+	return {}
+
+
+# ---------------------------------------------------------------- drawing
+
+func _draw_peek() -> void:
+	if not _on or _spot.is_empty():
+		return
+	var p := pose(_t)
+	var a: float = p[1]
+	if a <= 0.01:
+		return
+	var rot: float = _spot["rot"]
+	var c: Vector2 = p[0]
+	var look := (_size() * Vector2(0.35, 0.5) - c).rotated(-rot).normalized()
+	_c.draw_set_transform(c, rot, Vector2.ONE)
+	egg(_c, _spot["ry"], Gfx.PLAYER.get(_seat, Gfx.TEXT), a, look, _blink(_t), _wave(_t), not Ui.lite,
+		float(_spot.get("side", 1.0)), absf(rot) > 2.0)
+	_c.draw_set_transform(Vector2.ZERO)
+
+
+## 0 open .. 1 shut: two blinks while it looks.
+func _blink(t: float) -> float:
+	for b in [0.95, 1.95]:
+		var x: float = (t - b) / 0.16
+		if x >= 0.0 and x <= 1.0:
+			return sin(x * PI)
+	return 0.0
+
+
+## The mitten: -1 not shown, else 0..1 into the wave (none under Reduce motion).
+func _wave(t: float) -> float:
+	if Ui.calm_motion or t < 1.05 or t > 2.2:
+		return -1.0
+	return (t - 1.05) / 1.15
+
+
+## Half the egg's width at height y (an egg: a little fuller below the middle).
+static func _hw(y: float, rx: float, ry: float) -> float:
+	var v := clampf(y / ry, -1.0, 1.0)
+	return rx * sqrt(maxf(0.0, 1.0 - v * v)) * (1.0 + 0.08 * v)
+
+
+## A horizontal band of the egg between y0 and y1 (y0 < y1), as a polygon.
+static func _band(y0: float, y1: float, rx: float, ry: float, grow := 1.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var n := 7
+	for i in n + 1:
+		var y := lerpf(y0, y1, float(i) / n)
+		pts.append(Vector2(-_hw(y, rx, ry) * grow, y))
+	for i in n + 1:
+		var y := lerpf(y1, y0, float(i) / n)
+		pts.append(Vector2(_hw(y, rx, ry) * grow, y))
+	return pts
+
+
+## One of the crew, drawn flat in the cute toy style (no ink lines): a striped egg in the seat's
+## colour with the mask band, big glossy eyes, blush, a knit beanie with a pompom, and a
+## floating mitten. Local space: centre at 0, `ry` half its height, head up (-y).
+## `side`: which side the mitten waves on (-1 left); `hang`: drawn upside down (the smile flips
+## so it still smiles on screen).
+static func egg(ci: CanvasItem, ry: float, col: Color, a: float, look: Vector2, blink: float, wave: float, shade := true,
+		side := 1.0, hang := false) -> void:
+	var rx := ry * 0.82
+	var body := PackedVector2Array()
+	for i in 32:
+		var t := TAU * i / 32.0
+		body.append(Vector2(rx * cos(t) * (1.0 + 0.08 * sin(t)), ry * sin(t)))
+	var ink := Color(0.1, 0.11, 0.15, a)
+	ci.draw_colored_polygon(body, Color(col, a))
+	# stripes and the soft belly shade
+	var stripe := Color(Cute.CREAM, a)      # the crew's painted cream stripes (Cute._thief_palette)
+	ci.draw_colored_polygon(_band(ry * 0.18, ry * 0.34, rx, ry), stripe)
+	ci.draw_colored_polygon(_band(ry * 0.5, ry * 0.64, rx, ry), stripe)
+	if shade:
+		ci.draw_colored_polygon(_band(ry * 0.74, ry * 0.995, rx, ry), Color(col.darkened(0.22), 0.8 * a))
+		ci.draw_circle(Vector2(-rx * 0.58, ry * 0.1), rx * 0.13, Color(1, 1, 1, 0.16 * a))
+	var edge := body.duplicate()
+	edge.append(body[0])
+	ci.draw_polyline(edge, Color(col.darkened(0.18), a), 1.4, true)      # a soft anti-aliased rim
+	# the mask band across the eyes
+	ci.draw_colored_polygon(_band(-ry * 0.46, -ry * 0.12, rx, ry, 1.01), ink)
+	# eyes: big, glossy, looking at the menu; a blink squeezes them shut
+	var open := 1.0 - blink
+	for sx in [-1.0, 1.0]:
+		var ec := Vector2(sx * rx * 0.36, -ry * 0.29)
+		var er := Vector2(rx * 0.24, ry * 0.2 * maxf(open, 0.12))
+		_oval(ci, ec, er, Color(1, 1, 1, a))
+		if open > 0.35:
+			var pc := ec + look * rx * 0.07
+			_oval(ci, pc, Vector2(rx * 0.14, ry * 0.13 * open), Color(col.darkened(0.45).lerp(Cute.INK, 0.35), a))
+			_oval(ci, pc, Vector2(rx * 0.08, ry * 0.08 * open), Color(Cute.INK, a))
+			ci.draw_circle(pc + Vector2(-rx * 0.05, -ry * 0.05), rx * 0.05, Color(1, 1, 1, 0.95 * a))
+		else:
+			ci.draw_line(ec - Vector2(er.x, 0), ec + Vector2(er.x, 0), Color(1, 1, 1, a), 2.0, true)
+	# blush and a small smile
+	for sx in [-1.0, 1.0]:
+		_oval(ci, Vector2(sx * rx * 0.55, -ry * 0.02), Vector2(rx * 0.14, ry * 0.06), Color(1.0, 0.55, 0.6, 0.55 * a))
+	if hang:
+		ci.draw_arc(Vector2(0, ry * 0.04), rx * 0.12, PI * 1.2, PI * 1.8, 10, ink, 2.0, true)
+	else:
+		ci.draw_arc(Vector2(0, -ry * 0.06), rx * 0.12, PI * 0.2, PI * 0.8, 10, ink, 2.0, true)
+	# the felt beanie (the body colour, deeper), a cream ribbed cuff and a cream pompom
+	var hat := col.darkened(0.22)
+	ci.draw_colored_polygon(_band(-ry * 1.0, -ry * 0.6, rx, ry, 1.05), Color(hat, a))
+	var brim := _band(-ry * 0.66, -ry * 0.5, rx, ry, 1.08)
+	ci.draw_colored_polygon(brim, Color(Cute.CREAM.darkened(0.04), a))
+	for i in 5:
+		var x := lerpf(-rx * 0.7, rx * 0.7, i / 4.0)
+		ci.draw_line(Vector2(x, -ry * 0.64), Vector2(x, -ry * 0.52), Color(Cute.CREAM.darkened(0.16), a), 1.2, true)
+	ci.draw_circle(Vector2(0, -ry * 1.06), ry * 0.16, Color(Cute.CREAM, a))
+	ci.draw_circle(Vector2(-ry * 0.04, -ry * 1.1), ry * 0.06, Color(1, 1, 1, 0.25 * a))
+	# the mitten: up beside the head, waving
+	if wave >= 0.0:
+		var up := clampf(minf(wave / 0.15, (1.0 - wave) / 0.15), 0.0, 1.0)
+		var sw := sin(wave * TAU * 3.0) * 0.45 * side
+		var pivot := Vector2(rx * 1.12 * side, ry * 0.1)
+		var m := pivot + Vector2(0, -ry * 0.72 * up).rotated(sw * up)
+		var mc := Art.GRAPHITE.lightened(0.08)      # the graphite heist gloves, a cuff in the body colour
+		_oval(ci, m + Vector2(0, ry * 0.17).rotated(sw * up), Vector2(rx * 0.17, ry * 0.07), Color(col, a))
+		_oval(ci, m, Vector2(rx * 0.24, ry * 0.21), Color(mc, a))
+		ci.draw_arc(m, ry * 0.205, 0.0, TAU, 20, Color(1, 1, 1, 0.3 * a), 1.3, true)     # a rim: it reads on the dark
+		_oval(ci, m + Vector2(-rx * 0.2 * side, ry * 0.04).rotated(sw * up), Vector2(rx * 0.09, ry * 0.08), Color(mc.darkened(0.12), a))
+
+
+static func _oval(ci: CanvasItem, c: Vector2, r: Vector2, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 18:
+		var t := TAU * i / 18.0
+		pts.append(c + Vector2(cos(t) * r.x, sin(t) * r.y))
+	ci.draw_colored_polygon(pts, col)

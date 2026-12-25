@@ -208,7 +208,7 @@ are not hashed.
 
 | Signal | From | Drives |
 |---|---|---|
-| `sus` | highest guard / camera suspicion meter | tension stem creeps in (up to 0.7) before anyone is alerted |
+| `sus` | highest guard / camera suspicion meter | the eased **tension** level (below): tension stem creeps in before anyone is alerted |
 | `alerted` | guards suspicious / investigating / tracking | tension section (held 5 s) |
 | `near` | nearest guard within 9 tiles and at most one wall away: 0 at 7 tiles, 1 at 3 | stalk stem up, the band ducks to 40 % (sneaking = the drums) |
 | `carry` | the local player holds a valuable | groove stem; heavy items (bag, gold) also make footsteps heavier (pitch -7 %, +2 dB, a low thud) |
@@ -242,6 +242,24 @@ are not hashed.
   beds 2.5 kHz), the pause or settings menu over a heist (650-900 Hz and the score -7 dB).
 * The rewind: the score's pitch glides 1.0 -> 0.42 over 1.1 s while it fades (a tape slowing),
   under the rewind sting.
+
+### Tension (`Sfx.tension`, every frame)
+
+One smoothed level, 0..1, that the score leans on (presentation only, like everything here):
+
+* **Target** (`Sfx.tension_target`): the highest suspicion meter x 0.9 (a "?" filling, a
+  camera looking), at least 0.55 while a guard is suspicious / investigating / tracking, a
+  quarter of `near`; capped at 0.9. A spot (a guard's or camera's "!", `alert_t`), the alarm
+  or the police: **1.0**.
+* **Easing** (`Sfx.tension_ease`): rises at 1.6 / s (0 -> 0.9 in about half a second), jumps
+  straight to 1 on a spot, falls at 0.22 / s (about 4.5 s from the top), so the band settles
+  back gently after a scare instead of dropping out. Zero outside a heist.
+* **What it moves**: the tension stem follows it (x 0.85); the calm stem dips up to 30 % under it
+  (before the chase); from 0.7 up the chase stem creeps in (up to 0.4), so a spot has its urgent
+  layer on the very next beat, before the chase section lands on the bar; and the heist score
+  rises up to +1.5 dB. *Dynamic music* off: none of it. The player's Music volume (the bus) is
+  never touched. `tests/menus_music_test.gd` checks the rise, the ease back, the alarm and that
+  the world hash and the Music bus are unchanged.
 
 ### Echoes as ghosts
 
