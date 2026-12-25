@@ -11,6 +11,9 @@ static var _last := 0
 ## Marks a start-up step: logs the time since the previous one and tells the page.
 static func step(name: String) -> void:
 	if not OS.has_feature("web"):
+		if "--boot-mem" in OS.get_cmdline_user_args():     # (a desktop memory probe: tests/playtest/mem_probe.gd)
+			print("[boot] %s static %.1f MB  textures %.1f MB" % [name, Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+				Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0])
 		return
 	var now := Time.get_ticks_msec()
 	if _t0 < 0:

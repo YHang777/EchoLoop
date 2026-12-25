@@ -10,6 +10,8 @@ extends Node3D
 
 const ST := preload("res://scripts/hideout_stations.gd")
 const R := ST.ROOM
+const SIGN_AT := Vector3(8.0, R.y - 0.42, 4.93)     # the "THE PRINT SHOP" neon (the overlay keeps its pills off it)
+const SIGN_SIZE := Vector2(1.45, 0.22)              # (about: the quad's width follows the text)
 const WARM := Color(1.0, 0.76, 0.48)
 const WALNUT := Color(0.34, 0.21, 0.12)
 const OAK := Color(0.6, 0.43, 0.27)
@@ -872,7 +874,7 @@ func _corkboard(m: PropMesh, p: Vector3, yaw: float, sz: Vector2) -> void:
 
 func _station_nodes() -> void:
 	# neon signs: emissive text (rendered once into a texture), so the letters themselves glow
-	_neon_text("THE PRINT SHOP", Vector3(8.0, R.y - 0.42, 4.93), 0.0, 0.22, Color(1.0, 0.42, 0.55), 2.4)
+	_neon_text("THE PRINT SHOP", SIGN_AT, 0.0, SIGN_SIZE.y, Color(1.0, 0.42, 0.55), 2.4)
 	_neon_text("WE BUY", Vector3(13.4, 2.47, 10.04), PI, 0.34, Color(1.0, 0.3, 0.6), 3.2)
 	for st in ST.LIST:
 		var id: String = st["id"]

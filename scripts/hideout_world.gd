@@ -897,6 +897,20 @@ func _clear_peers() -> void:
 
 # ---------------------------------------------------------------- overlay (2D, over the 3D view)
 
+## Where the shop's neon sign is on screen (empty when it is behind the camera).
+func _sign_rect() -> Rect2:
+	var r := Rect2()
+	var hx := HideoutSet.SIGN_SIZE.x / 2.0
+	var hy := HideoutSet.SIGN_SIZE.y / 2.0
+	for k in 4:
+		var p := HideoutSet.SIGN_AT + Vector3(hx if k % 2 == 0 else -hx, hy if k < 2 else -hy, 0.0)
+		var s := _to_screen(p)
+		if s.z < 0.0:
+			return Rect2()
+		r = Rect2(s.x, s.y, 0, 0) if k == 0 else r.expand(Vector2(s.x, s.y))
+	return r
+
+
 func _to_screen(p: Vector3) -> Vector3:
 	var behind := cam.is_position_behind(p)
 	var s := cam.unproject_position(p) * (_view.size / Vector2(vp.size))
@@ -906,7 +920,7 @@ func _to_screen(p: Vector3) -> Vector3:
 ## Station name tags: screen-space plates pinned above each station (so they never sink
 ## into furniture and always face you), the same size everywhere, in the UI fonts; a
 ## locked station adds its unlock line on a row of its own under the name.
-func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = []) -> void:
+func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = [], hide_under: Array = []) -> void:
 	var eye := cam.global_position
 	var tags: Array = []
 	for st in ST.LIST:
@@ -941,6 +955,11 @@ func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = []) -> 
 			w = maxf(w, Gfx.text_w(bf, sub, 12) + 40.0)
 		var h := 28.0 + (18.0 if lk else 0.0)
 		var r := Rect2(at - Vector2(w / 2.0, h), Vector2(w, h))
+		var under := false
+		for hu: Rect2 in hide_under:
+			under = under or (hu.size.x > 0.0 and r.intersects(hu))
+		if under:
+			continue      # behind the crew panel: hidden, not peeking out from under it
 		for ko: Rect2 in keep_off:
 			if ko.size.x > 0.0 and r.grow(4.0).intersects(ko):
 				# under the pick pill (online) or the wallet: the tag steps down below it, never
@@ -1008,7 +1027,14 @@ func _draw_view() -> void:
 	if pick_s != "":
 		var pw := Gfx.text_w(Gfx.bold(), pick_s, 13) + 20.0
 		pick_r = Rect2(pick_at - Vector2(pw, 13 + 9.0) / 2.0, Vector2(pw, 13 + 9.0))
-	_draw_station_tags(c, sz, prog, [pick_r, wallet_r])
+		# the shop's neon sign is up there too: never let it peek out from behind the pill
+		var sr := _sign_rect()
+		if sr.size.x > 0.0 and sr.grow(6.0).intersects(pick_r):
+			var below := sr.end.y + 10.0 + pick_r.size.y / 2.0
+			var above := sr.position.y - 10.0 - pick_r.size.y / 2.0
+			pick_at.y = above if above >= 20.0 and below > 120.0 else below
+			pick_r.position.y = pick_at.y - pick_r.size.y / 2.0
+	_draw_station_tags(c, sz, prog, [pick_r, wallet_r], [lobby.corner_r])
 	# crewmates' name tags
 	for s in peers:
 		var e: Dictionary = peers[s]

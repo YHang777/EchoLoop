@@ -36,7 +36,8 @@ const checkView = async (when) => {
 const shot = async (name) => {
 	const r = await send(b, 'Page.captureScreenshot', { format: 'png' });
 	if (r.result?.data) writeFileSync(join(out, name + '.png'), Buffer.from(r.result.data, 'base64'));
-	console.log('shot', name, '| view', await checkView(name));
+	const m = await mem();
+	console.log('shot', name, '| view', await checkView(name), m ? `| heap ${(m.w / 1048576).toFixed(0)} MB js ${(m.j / 1048576).toFixed(0)} MB` : '');
 };
 const touch = async (type, pts) => send(b, 'Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
 const tap = async (x, y, hold = 90) => { await touch('touchStart', [[x, y]]); await sleep(hold); await touch('touchEnd', []); await sleep(400); };

@@ -422,7 +422,8 @@ func draw_crew(es: Array) -> void:
 	var blx := bx + 200.0     # clear of the pips / bar, S6 before the blurb
 	var blurb := "One point per Crew rank. Switch freely between heists."
 	if Ui.compact:
-		blx = bx + minf(pts, 12) * 14.0 + 24.0
+		blx = bx + maxf(minf(pts, 12) * 14.0 if pts <= 12 else 160.0,
+			Gfx.text_w(Gfx.font(), "%d / %d spent" % [spent, pts], 12)) + 24.0
 		blurb = Ui.fit(Gfx.font(), blurb, 13, strip.end.x - 170 - blx)
 	ui.draw_multiline_string(Gfx.font(), Vector2(blx, strip.position.y + (32 if Ui.compact else 40)), blurb,
 		HORIZONTAL_ALIGNMENT_LEFT, strip.end.x - 170 - blx, 13, 2, Gfx.TEXT_DIM)
