@@ -201,6 +201,7 @@ try {
 	await sleep(3000);
 	await shot('15_loop2');
 	console.log(b.logs.filter((l) => l.includes('[stats] memory')).slice(-3).join('\n'));
+	console.log(b.logs.filter((l) => l.includes('[boot]')).join('\n'));
 	const stats = b.logs.filter((l) => l.includes('[stats]') && l.includes(' fps '));
 	console.log(stats.slice(-14).join('\n'));
 	const errs = b.logs.filter((l) => /error|exception/i.test(l) && !/eosg|gdextension/i.test(l));

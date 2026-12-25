@@ -396,25 +396,36 @@ func _draw_trophy_card(c: Control, sz: Vector2, prog) -> void:
 		n += 1 if prog.trophies.has(t["id"]) else 0
 	var rh := 25.0
 	var w := 470.0
-	var h := 66.0 + rows.size() * rh + 10.0
+	var cols := 1             # a phone (a short screen): two columns, so the list fits its height
+	if Ui.compact or sz.y < 66.0 + rows.size() * rh + 10.0 + 170.0:
+		cols = 2
+		w = minf(sz.x - 64.0, 820.0)
+	var per := ceili(rows.size() / float(cols))
+	var h := 66.0 + per * rh + 10.0
 	var r := Rect2(sz.x - 32.0 - w + (1.0 - a) * 24.0, maxf(84.0, sz.y - 86.0 - h), w, h)
+	if cols == 2:
+		r.position.y = clampf(sz.y - 70.0 - h, 70.0, maxf(70.0, sz.y - 8.0 - h))
+	var colw := (w - 16.0) / cols
 	Ui.panel(c, r, 1, 0.94 * a, Gfx.GOLD)
 	Ui.eyebrow(c, r.position + Vector2(20, 26), "TROPHY SHELF", Color(Gfx.TEXT_DIM, a))
 	var cnt := "%d / %d" % [n, rows.size()]
 	Ui.display(c, Vector2(r.end.x - 20 - Gfx.text_w(Gfx.display(), cnt, 18), r.position.y + 30), cnt, 18, Color(Gfx.GOLD, a))
 	Ui.meter(c, Rect2(r.position.x + 20, r.position.y + 42, w - 40, 4), float(n) / maxf(rows.size(), 1), Gfx.GOLD,
 		Color(1, 1, 1, 0.08 * a))
-	var y := r.position.y + 70.0
 	var bf: Font = Gfx.bold()
 	var ff: Font = Gfx.font()
-	for t in rows:
+	var namew := 130.0
+	for ti in rows.size():
+		var t: Dictionary = rows[ti]
+		var x0 := r.position.x + (ti / per) * colw
+		var y := r.position.y + 70.0 + (ti % per) * rh
 		var got: bool = prog.trophies.has(t["id"])
-		var ic := Vector2(r.position.x + 28, y - 4)
+		var ic := Vector2(x0 + 28, y - 4)
 		if got:
 			Ui.sparkle(c, ic, 7.0, Color(Gfx.GOLD, a))
 		else:
 			Ui.lock(c, ic, 5.5, Color(Gfx.TEXT_DIM, 0.8 * a))
-		c.draw_string(bf, Vector2(r.position.x + 46, y), String(t["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		c.draw_string(bf, Vector2(x0 + 46, y), Ui.fit(bf, String(t["name"]), 13, namew - 4), HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Color(Gfx.TEXT, a) if got else Color(Gfx.TEXT_DIM.lightened(0.1), a))
 		var sub: String = t["how"]
 		var hat := Trophies.hat_for(t["id"])
@@ -427,8 +438,8 @@ func _draw_trophy_card(c: Control, sz: Vector2, prog) -> void:
 			if not hat.is_empty():
 				sub += "  ·  " + String(hat["name"])
 		var sc: Color = Color(Gfx.GOLD.lightened(0.15), a) if got else Color(Gfx.TEXT_DIM, 0.9 * a)
-		c.draw_string(ff, Vector2(r.position.x + 176, y), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 176 - 18, 12, sc)
-		y += rh
+		var subw := colw - 46.0 - namew - 10.0
+		c.draw_string(ff, Vector2(x0 + 46 + namew, y), Ui.fit(ff, sub, 12, subw), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, sc)
 
 
 func _update_figure(delta: float) -> void:
@@ -895,7 +906,7 @@ func _to_screen(p: Vector3) -> Vector3:
 ## Station name tags: screen-space plates pinned above each station (so they never sink
 ## into furniture and always face you), the same size everywhere, in the UI fonts; a
 ## locked station adds its unlock line on a row of its own under the name.
-func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
+func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = []) -> void:
 	var eye := cam.global_position
 	var tags: Array = []
 	for st in ST.LIST:
@@ -930,6 +941,13 @@ func _draw_station_tags(c: Control, sz: Vector2, prog) -> void:
 			w = maxf(w, Gfx.text_w(bf, sub, 12) + 40.0)
 		var h := 28.0 + (18.0 if lk else 0.0)
 		var r := Rect2(at - Vector2(w / 2.0, h), Vector2(w, h))
+		for ko: Rect2 in keep_off:
+			if ko.size.x > 0.0 and r.grow(4.0).intersects(ko):
+				# under the pick pill (online) or the wallet: the tag steps down below it, never
+				# peeks out from behind it
+				var dy := ko.end.y + 6.0 - r.position.y
+				r.position.y += dy
+				at.y += dy
 		var edge: Color = (Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
 		if room.hint_on and st["id"] == "contracts":
 			foc = true     # first visit: the contracts tag glows and a gold arrow bobs over it
@@ -976,9 +994,21 @@ func _draw_view() -> void:
 	Ui.eyebrow(c, Vector2(rx, 30), "CREW RANK")
 	Ui.display(c, Vector2(rx, 54), rk, 22, Gfx.TEXT)
 	var fx := rx - 28 - maxf(Gfx.text_w(Gfx.display(), fund, 22), Ui.eyebrow_w("CREW FUND"))
+	var wallet_r := Rect2(fx - 8, 12, sz.x - fx, 52)
 	Ui.eyebrow(c, Vector2(fx, 30), "CREW FUND")
 	Ui.display(c, Vector2(fx, 54), fund, 22, Gfx.GOLD)
-	_draw_station_tags(c, sz, prog)
+	# the pick (online): worked out first, so the station tags keep clear of its pill
+	var pick_s := ""
+	if game.net.active:
+		var job: int = _pick_job() if game.net.is_host else host_pick
+		if job >= 0:
+			pick_s = ("Your pick: " if game.net.is_host else "Host's pick: ") + game.job_label(job)
+	var pick_at := Vector2(sz.x / 2.0, 40)
+	var pick_r := Rect2()
+	if pick_s != "":
+		var pw := Gfx.text_w(Gfx.bold(), pick_s, 13) + 20.0
+		pick_r = Rect2(pick_at - Vector2(pw, 13 + 9.0) / 2.0, Vector2(pw, 13 + 9.0))
+	_draw_station_tags(c, sz, prog, [pick_r, wallet_r])
 	# crewmates' name tags
 	for s in peers:
 		var e: Dictionary = peers[s]
@@ -990,12 +1020,8 @@ func _draw_view() -> void:
 		if not e.get("in", false):
 			nm += "  ·  in the lobby"
 		Gfx.pill(c, Vector2(p.x, p.y), nm, 12, Color(0.03, 0.035, 0.05, 0.7), Gfx.PLAYER[seat], 7)
-	# the pick (online)
-	if game.net.active:
-		var job: int = _pick_job() if game.net.is_host else host_pick
-		if job >= 0:
-			var s2: String = ("Your pick: " if game.net.is_host else "Host's pick: ") + game.job_label(job)
-			Gfx.pill(c, Vector2(sz.x / 2.0, 40), s2, 13, Color(Ui.INK_1, 0.85), Gfx.GOLD, 10)
+	if pick_s != "":
+		Gfx.pill(c, pick_at, pick_s, 13, Color(Ui.INK_1, 0.95), Gfx.GOLD, 10)
 	# first visit: point at the contracts board
 	if not visited and not focus.has("id"):
 		var hp := _to_screen(room.hint_target)
@@ -1035,10 +1061,11 @@ func _draw_view() -> void:
 		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"], [gs.menu_glyph("ESC"), "Leave"]]
 	if lobby.lobby_on():
 		keys.insert(1, ["R", "Ready"])
-	Ui.vfade(c, Rect2(0, sz.y - 72, sz.x, 72), Color(0, 0, 0, 0.5), true)     # the keys stay legible over the floor
-	var x := 32.0
-	for k in keys:
-		x += Ui.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 12, 0.9) + Ui.S5
+	if not (Touch.on and Touch.last):     # (a phone: no key hints; the corner chip is Back)
+		Ui.vfade(c, Rect2(0, sz.y - 72, sz.x, 72), Color(0, 0, 0, 0.5), true)     # the keys stay legible over the floor
+		var x := 32.0
+		for k in keys:
+			x += Ui.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 12, 0.9) + Ui.S5
 	var tage := Gfx.now() - _toast_t
 	if _toast != "" and tage < 2.6:
 		Ui.toast(c, Vector2(sz.x / 2.0, sz.y - 158), _toast, Gfx.DANGER, tage)
