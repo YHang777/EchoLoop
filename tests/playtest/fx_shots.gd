@@ -178,7 +178,7 @@ func _fx() -> void:
 	game.state = game.State.TITLE
 	# ---- menus: settings (accessibility tab), the hideout's first tab, a hover hop on each
 	var gs := GameSettings.inst()
-	gs.open_menu(Callable(), 3)
+	gs.open_menu(Callable(), GameSettings.COMFORT_TAB)
 	await _snap_fx("35_settings_access", 1.0)
 	gs.ui.close()
 	prog.hideout.open(0)

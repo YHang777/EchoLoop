@@ -2349,12 +2349,13 @@ func _build_objects() -> void:
 		root.add_child(beams)
 		var bm := _shader_mat(LASER_SHADER)
 		bm.set_shader_parameter("seed", float(_hash(z["cell"].x, z["cell"].y)))
+		bm.set_shader_parameter("col", Gfx.LASER)     # (Palette: colour-blind modes recolour the beams)
 		for i in 4:
 			var beam := _add(Cute.cyl(0.045, 1.84), bm, beams, Vector3(0, 0.3 + i * 0.42, 0))
 			beam.rotation.z = PI / 2
 			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var light := _light(root, Vector3(0, 1.0, 0), Color(1, 0.15, 0.15), 1.5, 4.0)
-		_lasers.append({"z": z, "beams": beams, "light": light})
+		var light := _light(root, Vector3(0, 1.0, 0), Gfx.LASER.lerp(Color.WHITE, 0.08), 1.5, 4.0)
+		_lasers.append({"z": z, "beams": beams, "light": light, "mat": bm, "pal": Palette.mode})
 
 	for it in level.items:
 		var node := _make_item(it["kind"])
@@ -2949,6 +2950,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 
 	for z in _lasers:
 		var active: bool = z["z"]["active"]
+		if int(z.get("pal", 0)) != Palette.mode:     # Settings > Comfort > Colour-blind mode, mid-heist
+			z["pal"] = Palette.mode
+			(z["mat"] as ShaderMaterial).set_shader_parameter("col", Gfx.LASER)
+			(z["light"] as Light3D).light_color = Gfx.LASER.lerp(Color.WHITE, 0.08)
 		# switching: a 0.4 s stutter (off: the beams sputter and thin out; on: they blink in)
 		if active != z.get("was", active):
 			z["sw_t"] = _t

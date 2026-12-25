@@ -228,11 +228,11 @@ static func words(ctx: int, kind: int) -> String:
 
 
 ## A pin's accent colour: the pinger's colour on the floor, red on a guard (and a Danger
-## ping), gold on loot (and a Wait ping), the interact mint on a door.
+## ping), the loot colour on loot (gold on a Wait ping), the interact mint on a door.
 static func accent(ctx: int, kind: int, col: Color) -> Color:
 	match ctx:
 		CTX_GUARD: return Gfx.DANGER
-		CTX_LOOT: return Gfx.GOLD
+		CTX_LOOT: return Art.LOOT        # (Palette: colour-blind modes)
 		CTX_DOOR: return Art.INTERACT
 	return [col, Gfx.DANGER, Gfx.GOLD][clampi(kind, 0, 2)]
 

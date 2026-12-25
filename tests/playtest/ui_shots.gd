@@ -96,7 +96,7 @@ func _screens() -> void:
 	await _u("04_hideout_toast", 8)
 	prog.hideout.close()
 	# ---- settings tabs
-	for t in 4:
+	for t in gs.TABS.size():
 		gs.open_menu(Callable(), t)
 		await _u("05_settings_%d" % t)
 		gs.ui.close()
