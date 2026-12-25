@@ -494,15 +494,14 @@ func build_mat(room: Node3D) -> void:
 	_label.text = "Ready up"
 	_label.font = Gfx.heading()
 	_label.font_size = 72
-	_label.pixel_size = 0.0034
-	_label.outline_size = 14
-	_label.outline_modulate = Color(0.08, 0.06, 0.04, 0.85)
+	_label.pixel_size = 0.0026
+	_label.outline_size = 0
 	_label.modulate = Color(1.0, 0.92, 0.7, 0.9)
-	# a small sign floating over the mat, facing the camera: lying flat on the floor it hid
-	# under the eggs standing on it and read edge-on from the hideout camera
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.fixed_size = false
-	_label.position = Vector3(0, 1.75, 0)
+	# flat on the floor along the mat's near edge, reading the right way up from the hideout
+	# camera: at the centre it hid under the eggs standing on the mat, and floating over the
+	# mat it left the close hideout camera's frame
+	_label.basis = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -PI / 2.0)
+	_label.position = Vector3(0, 0.031, -MAT_R * 0.7)
 	_mat.add_child(_label)
 	if not OS.has_feature("web"):
 		_light = OmniLight3D.new()     # a warm glow on the eggs standing on it (desktop only)
@@ -528,8 +527,8 @@ func _animate_mat() -> void:
 	_disc_m.emission = col
 	_disc_m.emission_energy_multiplier = e
 	_ring_m.albedo_color = Color(col.lightened(0.2 * pulse), 1.0)
-	_label.modulate = Color(col.lightened(0.45), 0.9)
-	_label.position.y = 1.75 + 0.05 * sin(_t * 2.2)     # a gentle bob
+	_label.modulate = Color(col.darkened(0.78), 0.92)     # dark "paint" on the glowing mat (light text vanished on it)
+	_label.visible = not counting     # (the big HUD countdown counts; no second small number)
 	_label.text = "Ready up" if not counting else ("Go!" if cd_left == 0.0 else str(ceili(cd_left)))
 	if _light != null:
 		_light.light_color = col
