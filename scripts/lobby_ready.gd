@@ -52,6 +52,7 @@ var _light: OmniLight3D
 var _layer: CanvasLayer
 var _ui: Control
 var _pill := Rect2()
+var corner_r := Rect2()     # the crew corner panel, as last drawn (the station tags keep off it)
 var _msg := ""
 var _msg_t := -10.0
 
@@ -601,6 +602,7 @@ func _draw_ui() -> void:
 	var walk_ui: bool = hw.active and hw.cam != null and not game.prog.hideout.visible and hw.mode in ["walk", "ease_out"] \
 		and not hw._modal()
 	_pill = Rect2()
+	corner_r = Rect2()
 	if walk_ui:
 		_draw_checks(c)
 		if game.net.active:
@@ -668,6 +670,7 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 	var w := 272.0
 	var h := 50.0 + rows.size() * 26.0
 	var r := Rect2(24, 96, w, h)
+	corner_r = r
 	Ui.panel(c, r, 1, 0.88, Gfx.GOLD if cd_left >= 0.0 else Color(0, 0, 0, 0), Ui.R_MD)
 	Ui.eyebrow(c, r.position + Vector2(14, 22), "ROOM CODE" if code != "" else "CREW", Color(Gfx.GOLD, 0.9))
 	if code != "":

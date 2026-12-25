@@ -330,7 +330,30 @@ func _host_lobby() -> bool:
 
 ## How far the HUD moves the lobby panel left so the invite card fits beside it (hud.gd hook).
 static func lobby_shift(g) -> float:
-	return (CARD_W + GAP) / 2.0 if g != null and g.state_name() == "LOBBY" and not g.typing_ip and g.net.active and g.net.is_host else 0.0
+	return (CARD_W + GAP) / 2.0 if _invite_up(g) else 0.0
+
+
+static func _invite_up(g) -> bool:
+	return g != null and g.state_name() == "LOBBY" and not g.typing_ip and g.net.active and g.net.is_host
+
+
+## The crew lobby card's width (hud.gd _draw_lobby): 600 on the design canvas; on a phone what
+## the screen has beside the invite card, clear of the corner Menu chip (72 px on the left).
+static func lobby_w(g, w: float) -> float:
+	if not Ui.compact:
+		return 600.0
+	if _invite_up(g):
+		return clampf(w - 72.0 - 12.0 - CARD_W - GAP, 420.0, 600.0)
+	return minf(600.0, w - 24.0)
+
+
+## The lobby card's left edge (the invite card follows it, GAP to the right).
+static func lobby_x(g, w: float) -> float:
+	var lw := lobby_w(g, w)
+	var x := w / 2.0 - lw / 2.0 - lobby_shift(g)
+	if Ui.compact and _invite_up(g):
+		x = maxf(72.0, (w - lw - GAP - CARD_W) / 2.0)
+	return x
 
 
 # ================================================================ input
@@ -532,7 +555,7 @@ func _room() -> String:
 
 
 func _draw_invite_card(W: float, H: float, t: float) -> void:
-	var r := Rect2(W / 2.0 - 300.0 - lobby_shift(game) + 600.0 + GAP, H / 2.0 - 180.0, CARD_W, 356.0)
+	var r := Rect2(lobby_x(game, W) + lobby_w(game, W) + GAP, H / 2.0 - 180.0, CARD_W, 356.0)
 	Ui.panel(_c, r, 1, 1.0, Gfx.GOLD)
 	var x := r.position.x + Ui.S5
 	var w := r.size.x - Ui.S5 * 2.0

@@ -191,6 +191,10 @@ static func recap(g, cuff := {}) -> String:
 static func card_rect(hud, t: float, h := CARD_H) -> Rect2:
 	var r: Rect2 = hud._card_rect(t, h)
 	r.position.y = minf(r.position.y, Hud.H - 8.0 - h)
+	if Ui.compact and h == CARD_H:
+		var run: Dictionary = hud.game.modes.last_run if hud.game.get("modes") != null else {}
+		if not run.is_empty() and run.get("won", false):
+			r.position.y = Hud.H - 8.0 - h     # a phone: the run strip (modes_hud.gd) goes above it
 	return r
 
 

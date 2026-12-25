@@ -5,7 +5,9 @@ extends Node
 ## bag, boons and hires, cash out). Drawn onto the hideout Control with the Ui design system.
 ## Only the host (or solo) starts jobs and changes the crew's choices; clients see it all.
 
-const W := 1152.0
+var W: float:      # the hideout menu's layout width (hideout_ui.gd: the screen's on a phone)
+	get:
+		return ui.W if ui != null else 1152.0
 const TOP := 132.0
 const BOTTOM := 586.0           # content ends here: S2 of air, then the footer (Ui.footer)
 
@@ -279,9 +281,9 @@ func _mod_tile(r: Rect2, m: Dictionary, on_sel: bool, active: bool, locked := fa
 	var fs := 13      # never below 12: a long name keeps 12 and the tile is wide enough for it
 	if Gfx.text_w(Gfx.heading(), name, fs) > lr.size.x - 76:
 		fs = 12
-	ui.draw_string(Gfx.heading(), lr.position + Vector2(48, 25), Ui.fit(Gfx.heading(), name, fs, lr.size.x - 72), HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-		Gfx.TEXT if active else Color(Gfx.TEXT, 0.8))
-	ui.draw_string(Gfx.font(), lr.position + Vector2(48, 42), "+%d%% payout" % m["bonus"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+	ui.draw_string(Gfx.heading(), lr.position + Vector2(48, 25), Ui.fit(Gfx.heading(), name, fs, lr.size.x - (54 if Ui.compact else 72)),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.TEXT if active else Color(Gfx.TEXT, 0.8))
+	ui.draw_string(Gfx.font(), lr.position + Vector2(48, 42), ("+%d%%" if Ui.compact else "+%d%% payout") % m["bonus"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Color(Gfx.GOLD, 0.9 if active else 0.7))
 	if active:
 		Ui.check(ui, Vector2(lr.end.x - 20, lr.position.y + 20), 6, Gfx.GOOD, 2.0)
@@ -349,7 +351,8 @@ func _draw_contract(dr: Rect2) -> void:
 	ui._panel(dr, "CONTRACT MODIFIERS", "Stack them on any contract for a bigger payout  ·  The crew sees them on the briefing")
 	var gx := dr.position.x + 18
 	var gy := dr.position.y + 44
-	var tw := (dr.size.x - 36 - 340 - 3 * 14.0) / 4.0
+	var sidew := 230.0 if Ui.compact else 300.0     # the focused modifier's column (a phone: narrower)
+	var tw := (dr.size.x - 36 - sidew - 40 - 3 * 14.0) / 4.0
 	for i in Modes.MUTATORS.size():
 		var m: Dictionary = Modes.MUTATORS[i]
 		var rr := 1 + i / 4
@@ -358,7 +361,7 @@ func _draw_contract(dr: Rect2) -> void:
 		_hits.append([r, rr, cc])
 		_mod_tile(r, m, row == rr and col[rr] == cc, md.std_mods & int(m["bit"]) != 0)
 	# focused modifier + total
-	var side := Rect2(dr.end.x - 318, dr.position.y + 40, 300, dr.size.y - 56)
+	var side := Rect2(dr.end.x - 18 - sidew, dr.position.y + 40, sidew, dr.size.y - 56)
 	var e := current()
 	var y := side.position.y + 8
 	if e["kind"] == "mod":

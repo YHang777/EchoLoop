@@ -259,6 +259,8 @@ func _draw_slow(t: float) -> void:
 		for v in game.views:
 			if v.active and v.actor:
 				_draw_view_overlay_slow(v, t)
+	if _phone_card_up():
+		return      # a phone: the result card needs the screen's height (no top bar behind it)
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
 	TwistsHud.draw_top(ci, game, t)     # heist twists: the next twist moment (twists_hud.gd)
@@ -268,11 +270,12 @@ func _draw_slow(t: float) -> void:
 
 ## The slow layer's second half (drawn over the first): timeline, feed, vote, state cards.
 func _draw_slow2(t: float) -> void:
+	feed_box = Rect2()
 	var st: String = game.state_name()
 	if st == "TITLE" or st == "LOBBY":
 		return
 	var scene: bool = game.crew_beat_on()
-	if not scene:
+	if not scene and not _phone_card_up():
 		_draw_timeline(t)
 	if st != "BRIEFING" and game.get("tablet_up") != true and not scene:
 		_draw_feed(t)     # (hidden under the planning tablet)
@@ -1175,7 +1178,14 @@ func _draw_timeline(t: float) -> void:
 
 # ---------------------------------------------------------------- feed & minimap
 
+## Where the event feed's chips were last drawn (empty: none showing). The phone's move
+## stick (touch_controls.gd) keeps its faint home ring off them and draws its live ring
+## on a solid disc, so the stick never reads as being behind the feed.
+var feed_box := Rect2()
+
+
 func _draw_feed(t: float) -> void:
+	feed_box = Rect2()
 	var y := 106.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
 	if Ui.compact:
 		y = maxf(y, 146.0)      # a phone: under the kit tiles and the corner buttons
@@ -1198,6 +1208,8 @@ func _draw_feed(t: float) -> void:
 		var w := Gfx.text_w(f, s, 12) + 38
 		var gy := Ui.glide(["feed", e["time"], s], y, 30.0)     # older chips slide down, not jump
 		var r := Rect2(EDGE + dx, gy, w, 24)
+		if a > 0.05:
+			feed_box = r if feed_box.size == Vector2.ZERO else feed_box.merge(r)
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.8 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
 		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w * 0.5, 90), r.size.y)), Color(e["color"], 0.12 * a))
 		var dc: Color = e["color"]
@@ -2162,7 +2174,7 @@ func _draw_lobby(t: float) -> void:
 		hgt = 262.0 + (Gfx.font().get_multiline_string_size(game.lobby_msg, HORIZONTAL_ALIGNMENT_LEFT, 528, 13).y + 8.0 if game.lobby_msg != "" else 0.0)
 	elif not game.net.active:
 		hgt = 230.0
-	var r := Rect2(W / 2.0 - 300 - OnlineHelp.lobby_shift(game), H / 2.0 - 180, 600, hgt)     # host: the invite card sits beside it
+	var r := Rect2(OnlineHelp.lobby_x(game, W), H / 2.0 - 180, OnlineHelp.lobby_w(game, W), hgt)     # host: the invite card sits beside it
 	var a := Ui.ease_out((Gfx.now() - _modal_t0("lobby", true)) / Ui.MED)
 	r.position.y += (1.0 - a) * 12.0
 	Ui.panel(ci, r, 1, a, Gfx.GOLD)
@@ -2451,7 +2463,15 @@ func once(key) -> bool:
 func _card_rect(t: float, height: float) -> Rect2:
 	var since: float = t - game.fx_card_at
 	var e := Ui.ease_out(since / 0.28)
+	if Ui.compact:      # a phone: centred on the short screen (the top bar steps aside, _phone_card_up)
+		return Rect2(W / 2.0 - 300, roundf((H - height) / 2.0) + (1.0 - e) * 18.0, 600, height)
 	return Rect2(W / 2.0 - 300, H * 0.64 - height / 2.0 + (1.0 - e) * 18.0, 600, height)
+
+
+## A phone with a win / fail / out-of-loops card up (after the end scene): the card takes the
+## screen's height, so the top bar, the mode chips and the timeline aren't drawn behind it.
+func _phone_card_up() -> bool:
+	return Ui.compact and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and not game.crew_beat_on()
 
 
 func _card_frame(t: float, r: Rect2, accent: Color) -> float:
@@ -2957,14 +2977,35 @@ func _title_compact(t: float, since: float, a: float) -> void:
 		if not DemoMode.title_hidden(i):
 			rows.append(i)
 	var y0 := wy + 26.0
-	var rh := clampf((H - 30.0 - y0) / rows.size(), 44.0, 54.0)
 	var mw := clampf(W * 0.36, 260.0, 340.0)
+	# all rows in one column at 44 px or more; when they don't fit (a short screen, or every row
+	# shown off the web), two columns of label-only rows, the selected row's line under them
+	var cols := 1 if rows.size() * 44.0 <= H - 14.0 - y0 else 2
+	var per := ceili(rows.size() / float(cols))
+	var rh := clampf((H - (30.0 if cols == 1 else 44.0) - y0) / per, 44.0, 54.0)
+	var cwid := mw if cols == 1 else (mw - 6.0) / 2.0
 	var hits: Array = []
 	for n in rows.size():
 		var i: int = rows[n]
 		var sel: bool = i == game.menu_sel
 		var k := Ui.glide(["title_menu", i], 1.0 if sel else 0.0, 20.0)
-		var row := Rect2(L - 10, y0 + n * rh, mw, rh - 4)
+		var row := Rect2(L - 10 + (n / per) * (cwid + 6.0), y0 + (n % per) * rh, cwid, rh - 4)
+		if cols == 2:
+			k = minf(k, 0.49)      # (label only: the line goes under the columns)
+			if sel:
+				Ui.rrect(ci, row, Color(Ui.INK_1, 0.6), Ui.R_SM + 2)
+				Ui.row_select(ci, row, 1.0)
+				var did2 := Ui.scale_at(ci, Vector2(row.position.x + 14, row.get_center().y), Ui.hover_press(["title_menu", i], sel, Gfx.now() - _press_at))
+				ci.draw_string(Gfx.heading(), Vector2(row.position.x + 14, row.get_center().y + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
+					row.size.x - 20, 18, Color(Gfx.TEXT, a))
+				Ui.unscale(ci, did2)
+				ci.draw_string(Gfx.font(), Vector2(L, y0 + per * rh + 14), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, mw - 20),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), a))
+			else:
+				ci.draw_string(Gfx.heading(), Vector2(row.position.x + 14, row.get_center().y + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
+					row.size.x - 20, 18, Color(Gfx.TEXT_DIM, 0.9 * a))
+			hits.append([row, i])
+			continue
 		hits.append([row, i])
 		if k > 0.01:
 			Ui.rrect(ci, row, Color(Ui.INK_1, 0.6 * k), Ui.R_SM + 2)

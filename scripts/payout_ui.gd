@@ -2,8 +2,14 @@ extends Control
 ## The payout receipt after a heist (or what a bust cost). The formula from
 ## docs/PROGRESSION.md 1.2, line by line: the receipt is part of the fun.
 
-const W := 1152.0
-const H := 648.0
+## The design canvas, or on a phone (Ui.compact) the screen itself: the receipt then starts as
+## the summary, and a longer one scrolls (drag); a tap acts on release (a drag never leaves).
+var W := 1152.0
+var H := 648.0
+var _scroll := 0.0
+var _press := Vector2.INF
+var _dragged := false
+var _keys: Array = []          # the last frame's key pills [Rect2, key] (a phone taps them)
 
 var prog                       # Progression
 var _t0 := 0.0
@@ -30,7 +36,9 @@ func show_receipt() -> void:
 	var won: bool = not prog.last_payout.is_empty() and prog.last_payout.get("result", "") == "won"
 	var card_at: float = prog.game.fx_card_at if prog.game != null else Gfx.now()     # (after the crew-framing beat)
 	_t0 = (maxf(Gfx.now(), card_at) + WIN_HOLD) if won else Gfx.now()     # (the receipt waits; the win card has its moment)
-	_collapsed = won and prog.history.size() <= COLLAPSE_FIRST
+	_collapsed = won and (prog.history.size() <= COLLAPSE_FIRST or Ui.compact)     # (a phone: the summary fits the screen)
+	_scroll = 0.0
+	_press = Vector2.INF
 	_end = 0.0
 	_stamped = false
 	_trophy_rang = false
@@ -67,6 +75,8 @@ func handle(event: InputEvent) -> bool:
 				return true
 			_:
 				return true
+	elif Ui.compact and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return _compact_input(event)
 	elif event is InputEventMouseButton and event.pressed:
 		go = true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
@@ -82,6 +92,43 @@ func handle(event: InputEvent) -> bool:
 		prog.open_hideout(0)
 		return true
 	return false
+
+
+## A phone: drag scrolls a receipt taller than the screen; a tap on a key pill does its key,
+## anywhere else goes on to the hideout (like Enter).
+func _compact_input(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion:
+		if _press != Vector2.INF and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			if _dragged or event.position.distance_to(_press) > 10.0:
+				_dragged = true
+				_scroll = maxf(_scroll - event.relative.y, 0.0)
+		return true
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return true
+	if event.pressed:
+		_press = event.position
+		_dragged = false
+		return true
+	var was := _press
+	_press = Vector2.INF
+	if was == Vector2.INF or _dragged:
+		return true
+	var p: Vector2 = get_global_transform_with_canvas().affine_inverse() * was
+	for h in _keys:
+		if (h[0] as Rect2).has_point(p):
+			match String(h[1]):
+				"TAB":
+					_collapsed = not _collapsed
+					_scroll = 0.0
+				"ESC":
+					visible = false
+				_:
+					visible = false
+					prog.open_hideout(0)
+			return true
+	visible = false
+	prog.open_hideout(0)
+	return true
 
 
 func _can_expand() -> bool:
@@ -104,6 +151,9 @@ func _draw() -> void:
 	if since < 0.0:
 		return     # the win card's moment
 	var a := Ui.ease_out(since / Ui.MED)
+	if Ui.compact:
+		W = size.x
+		H = size.y
 	var full := Gfx.bleed(self, Rect2(0, 0, W, H))
 	Ui.scrim(self, full, a)
 	draw_rect(full, Color(Ui.INK_0, 0.55 * a))     # near-opaque: the menu behind never competes with the receipt
@@ -112,6 +162,11 @@ func _draw() -> void:
 	# the panel fits its content (measured last frame): no dead space on a short receipt
 	var hgt := clampf((_end + FOOT) if _end > 0.0 else (580.0 if won else 440.0), 360.0, 604.0)     # (the full receipt needs it; first receipts are collapsed and short)
 	var r := Rect2(W / 2.0 - 290, (H - hgt) / 2.0 + (1.0 - a) * 16.0, 580, hgt)
+	if Ui.compact and hgt > H - 16.0:     # a phone: taller than the screen: from the top, scrolled
+		_scroll = clampf(_scroll, 0.0, hgt - (H - 16.0))
+		r.position.y = 8.0 - _scroll + (1.0 - a) * 16.0
+	elif Ui.compact:
+		_scroll = 0.0
 	Ui.rrect(self, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque under the panel: the HUD never shows through
 	Ui.panel(self, r, 1, a, accent)
 	var x0 := r.position.x + 36
@@ -155,7 +210,11 @@ func _draw() -> void:
 	if _can_expand():
 		keys.append(["TAB", "Details" if _collapsed else "Summary"])
 	keys.append(["ESC", "Close"])
-	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
+	_keys = Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
+	if Ui.compact and r.end.y > H - 4.0:     # a phone: more below: a fade and a nudge to drag
+		Ui.vfade(self, Rect2(r.position.x, H - 46, r.size.x, 46), Color(Ui.INK_1, 0.95 * a), true)
+		var bob := 0.0 if Ui.calm_motion else 3.0 * sin(Gfx.now() * 4.0)
+		Ui.chevron_v(self, Vector2(r.get_center().x, H - 16 + bob), 1.0, Color(Gfx.TEXT, 0.8 * a))
 	_fx.draw(self)
 
 

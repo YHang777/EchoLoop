@@ -2595,6 +2595,11 @@ func _layout_views() -> void:
 		v.active = v.index == net.local_idx
 		v.rect = Rect2(0, 0, Hud.W, Hud.H)
 		var want := Vector2i((v.rect.size * scale).round())
+		if not v.active:
+			# another seat's view: never drawn here (each PC shows only its own player), so it keeps
+			# a token size of the same shape, not three more full-screen render targets (~7 MB
+			# each at 1600 x 900; the phone's memory budget)
+			want = Vector2i(maxi(2, want.x / 16), maxi(2, want.y / 16))
 		if v.vp.size != want:
 			v.vp.size = want
 			_still_frames = 0

@@ -15,6 +15,7 @@ var game        # game.gd
 const LOOK_K := 0.0055          # radians per UI pixel of drag at Touch look speed 1.0
 const STICK_R := 64.0           # how far the knob travels (UI px at Button size 100%)
 const LEFT_ZONE := 0.42         # the left part of the screen where a thumb starts the stick
+const NOTE_SLACK := 16.0        # the Note button's tap slack (it sits inside the floating stick's zone)
 
 var _fingers := {}              # touch index -> {"kind": "stick" | "look" | "btn" | "tap", "id", "c", "p"}
 var _sig := ""
@@ -148,7 +149,10 @@ func _hit(p: Vector2) -> Array:
 	var bd := INF
 	for b in _buttons():
 		var d := p.distance_to(b[1]) - float(b[2])
-		if d <= TouchLayout.GAP / 2.0 and d < bd:     # a little slack around each button (half the gap)
+		# a little slack around each button (half the gap); Note sits alone in the stick's
+		# side, so it gets more: a thumb just off it presses Note, never grabs the stick
+		var slack := NOTE_SLACK if b[0] == "p1_note" else TouchLayout.GAP / 2.0
+		if d <= slack and d < bd:
 			best = b
 			bd = d
 	return best
@@ -255,8 +259,18 @@ func _stick_start(p: Vector2) -> Vector2:
 		return st[0] if p.distance_to(st[0]) <= R * 1.5 else Vector2.INF
 	if not TouchLayout.stick_zone(Vector2(_W(), _H()), o).has_point(p):
 		return Vector2.INF
+	if _near_note(p):
+		return Vector2.INF      # (Note's own patch of the zone: _hit takes it, a look drag else)
 	var sr := _sr()
 	return Vector2(clampf(p.x, sr.position.x + R + 8.0, sr.end.x - R - 8.0), clampf(p.y, sr.position.y + R + 8.0, sr.end.y - R - 8.0))
+
+
+## On or just off the Note button (its circle plus the tap slack): never a stick touch.
+func _near_note(p: Vector2) -> bool:
+	for b in _buttons():
+		if b[0] == "p1_note":
+			return p.distance_to(b[1]) <= float(b[2]) + NOTE_SLACK
+	return false
 
 
 func _stick_r() -> float:
@@ -334,6 +348,8 @@ func _process(_delta: float) -> void:
 		sig += "|%s%d,%d" % [f.get("id", f["kind"]), roundi(f["p"].x / 3.0), roundi(f["p"].y / 3.0)]
 	sig += "|%d|%d|%s|%s|%s|%s|%s|%s" % [roundi(_W()), roundi(_H()), gs.get_f("touch_size"), gs.get_f("touch_opacity"),
 		gs.get_i("touch_preset"), gs.get_i("touch_stick"), gs.get_f("touch_stick_size"), _shown_ids().size()]
+	if play:
+		sig += "|feed%s" % _feed_on(Rect2(Vector2.ZERO, Vector2(_W() * 0.45, _H())))
 	if editing:
 		sig += "|edit%d%s%s" % [Time.get_ticks_msec() / 100, _edit_sel, str(_edit_lay.get(_edit_sel, {}))]
 	if sig != _sig:
@@ -381,16 +397,26 @@ func _draw() -> void:
 	var op := _op()
 	if stick == null:
 		var home: Vector2 = st[0]     # (clear of the kit tiles and the carried-item card)
+		if _feed_on(Rect2(home - Vector2(R, R), Vector2(R, R) * 2.0)):
+			return      # the faint home ring would only show through the feed's chips: it waits
 		draw_arc(home, R, 0, TAU, 40, Color(1, 1, 1, 0.16 * op), 2.0, true)
 		draw_circle(home, R * 0.42, Color(1, 1, 1, 0.08 * op))
 		Gfx.text_c(self, Gfx.caps(), home + Vector2(0, 5), "MOVE", maxi(int(12 * s), Ui.tmin()), Color(1, 1, 1, 0.38 * op))
 	else:
 		var c: Vector2 = stick["c"]
 		var k: Vector2 = c + (stick["p"] - c).limit_length(R)
+		# over the feed: a solid disc first, so the ring reads on top of the chips under it
+		draw_circle(c, R, Color(Ui.INK_0, 0.55 if _feed_on(Rect2(c - Vector2(R, R), Vector2(R, R) * 2.0)) else 0.0))
 		draw_circle(c, R, Color(Ui.INK_1, 0.35))
 		draw_arc(c, R, 0, TAU, 40, Color(1, 1, 1, 0.22), 2.0, true)
 		draw_circle(k, R * 0.44, Color(Ui.ACCENT, 0.85))
 		draw_arc(k, R * 0.44, 0, TAU, 28, Color(1, 1, 1, 0.5), 1.5, true)
+
+
+## The HUD's event feed is showing chips over r (hud.gd feed_box).
+func _feed_on(r: Rect2) -> bool:
+	var fb = game.hud.get("feed_box") if game != null and game.hud != null else null
+	return fb is Rect2 and fb.size != Vector2.ZERO and fb.intersects(r)
 
 
 ## The buttons' opacity (Settings > Touch), 0.3..1.
