@@ -190,11 +190,11 @@ static func recap(g, cuff := {}) -> String:
 
 static func card_rect(hud, t: float, h := CARD_H) -> Rect2:
 	var r: Rect2 = hud._card_rect(t, h)
-	r.position.y = minf(r.position.y, Hud.H - 8.0 - h)
+	r.position.y = minf(r.position.y, float(_hud().H) - 8.0 - h)
 	if Ui.compact and h == CARD_H:
 		var run: Dictionary = hud.game.modes.last_run if hud.game.get("modes") != null else {}
 		if not run.is_empty() and run.get("won", false):
-			r.position.y = Hud.H - 8.0 - h     # a phone: the run strip (modes_hud.gd) goes above it
+			r.position.y = float(_hud().H) - 8.0 - h     # a phone: the run strip (modes_hud.gd) goes above it
 	return r
 
 
@@ -405,3 +405,9 @@ func _draw_ui() -> void:
 		Ui.display_c(_ui, at + Vector2(0, 3), String(p[1]), fs, Color(0, 0, 0, 0.5 * a))
 		Ui.display_c(_ui, at, String(p[1]), fs, Color(Gfx.GOLD.lightened(0.1), a))
 		Ui.unscale(_ui, did)
+
+
+## Hud by path, not class name (scripts/web_loader.gd: the menus compile apart from the HUD in
+## the browser's start-up).
+static func _hud() -> Script:
+	return load("res://scripts/hud.gd")

@@ -533,16 +533,12 @@ func _glow(col: Color, energy := 2.0) -> StandardMaterial3D:
 static var _shaders := {}
 
 
-## The browser's start-up (scripts/web_loader.gd): makes the title map's heaviest shaders one a
-## frame, before the map is built. A shader's base programs compile at the end of the frame its
-## first material is made (ArtKit.FLOOR alone ~1.6 s through Direct3D on a laptop's Intel GPU),
-## so building the map with them all new froze the page for 3-4 s in one frame. Render only.
+## The browser's start-up (scripts/web_loader.gd): the title map's floor shader, drawn once
+## before the map is built. Its base programs are the heaviest compile of the title (~1.6 s
+## through Direct3D on a laptop's Intel GPU) and the floor is drawn in the map's very first
+## frame, together with the map's build and its sky. Render only.
 static func web_warm_steps() -> Array:
-	var out: Array = []
-	for code in [ArtKit.FLOOR, ArtKit.WALL, ArtKit.PLINTH_SHADER, ArtKit.TABLE_SHADER, CEIL_SHADER]:
-		out.append(_shader_mat.bind(code))
-	out.append(Look.post_quad)
-	return out
+	return [_shader_mat.bind(ArtKit.FLOOR)]
 
 
 const POOL_RADIUS := 4.4      # the spot's reach on the floor (range 5.2 from 2.2 m up)

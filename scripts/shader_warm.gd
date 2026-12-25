@@ -56,7 +56,9 @@ static func stagger(root: Node, seen = null, gate := Callable()) -> ShaderWarm:
 	w.name = "ShaderWarm"
 	for g in root.find_children("*", "GeometryInstance3D", true, false):
 		var gi := g as GeometryInstance3D
-		if gi.layers != 0 and gi.is_visible_in_tree():
+		# (hidden ones too: the title's plinth is built hidden and shown the next frame, and its
+		# materials then compiled all at once; they go back once shown, see _process)
+		if gi.layers != 0:
 			w._items.append([gi, gi.layers])
 			gi.layers = 0
 	if w._items.is_empty():
@@ -118,16 +120,27 @@ func _process(_delta: float) -> void:
 	_frames += 1
 	if _stats and ms > 1000.0:
 		print("[stats] warm: last frame %d ms (%s, weight %d, %d left)" % [ms, get_parent().name, _w, _items.size()])
-	if _frames > 2:      # (the first frames carry the build itself)
+	if _frames > 1 and ms > FRAME_HI_MS * 3.0:
+		_w = maxi(1, _w / 4)      # (a very long frame: far fewer next time, whatever was learnt before)
+	elif _frames > 2:      # (the first frames carry the build itself)
 		if ms > FRAME_HI_MS:
 			_w = maxi(1, _w / 2)
 		elif ms < FRAME_LO_MS:
 			_w = mini(MAX_W, _w + 2)
 	var added := 0
 	var keep: Array = []
+	var fresh_out := false
+	var shown := 0
+	for it in _items:
+		var g = it[0]
+		if is_instance_valid(g) and (g as Node).is_inside_tree() and (g as Node3D).is_visible_in_tree():
+			shown += 1
 	for it in _items:
 		var g = it[0]
 		if not is_instance_valid(g) or not (g as Node).is_inside_tree():
+			continue
+		if shown > 0 and not all and not (g as Node3D).is_visible_in_tree():
+			keep.append(it)     # hidden: nothing to compile until it shows (the last ones go back together)
 			continue
 		var keys := _keys(g)
 		var fresh := 0
@@ -135,7 +148,10 @@ func _process(_delta: float) -> void:
 			if not _seen.has(k):
 				fresh += 1
 		var wt := 1 + fresh * FRESH
-		if all or added == 0 or added + wt <= _w:
+		# one mesh with materials not drawn yet a frame: a new shader is 1-2 s of compiling on a
+		# laptop's Intel GPU by itself (Direct3D), two in one frame froze the page past 2 s
+		if all or added == 0 or (fresh == 0 and not fresh_out and added + wt <= _w):
+			fresh_out = fresh_out or fresh > 0
 			if (g as GeometryInstance3D).layers == 0:     # (left alone if the game set its layers meanwhile)
 				(g as GeometryInstance3D).layers = it[1]
 			for k in keys:

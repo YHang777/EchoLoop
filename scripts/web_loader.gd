@@ -23,14 +23,17 @@ const STEPS := [
 	"res://scripts/cute.gd",               # the figures and the 3D kit (cute, art kit)
 	"res://scripts/props/prop_parts.gd",   # props
 	"res://scripts/gadget_models.gd",
-	"res://scripts/heist3d.gd",            # the 3D view, HUD, menus, progression
-	"res://scripts/game.gd",               # the game itself, hideout, cinematic, tutorial
+	"res://scripts/heist3d.gd",            # the 3D view and its effects, sound
+	"res://scripts/progression.gd",        # progression, the hideout's menus, results, payout
+	"res://scripts/game.gd",               # the HUD, net, the game itself, hideout, film, tutorial
 ]
 const MAIN := "res://scenes/main.tscn"
 
 var _held: Array = []     # (keeps the compiled scripts alive until the game holds them itself)
 var _i := 0
+var _frames := 0
 var _warm: Array = []    # Callables, one a frame
+var _cam: Camera3D
 
 
 func _ready() -> void:
@@ -38,6 +41,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_frames += 1
+	if _frames == 1:
+		return     # (the engine's first frame runs inside its start-up task: nothing more in it)
 	if _i < STEPS.size():
 		var t := Time.get_ticks_msec()
 		_held.append(load(STEPS[_i]))
@@ -50,16 +56,23 @@ func _process(_delta: float) -> void:
 	if not _warm.is_empty():
 		# the title map's heaviest shaders, one a frame: each compiles at the end of this frame
 		# (Heist3D.web_warm_steps), not all together in the frame that builds the map
-		_held.append((_warm.pop_front() as Callable).call())
+		var r = (_warm.pop_front() as Callable).call()
+		var mi := r as MeshInstance3D
+		if mi == null:     # a material: on a tiny quad in front of a camera (a material's programs
+			mi = MeshInstance3D.new()     # compile the first time something draws with it)
+			var q := QuadMesh.new()
+			q.size = Vector2(0.01, 0.01)
+			mi.mesh = q
+			mi.material_override = r
+		if _cam == null:     # (drawn behind the page's loading screen: the canvas isn't shown yet)
+			_cam = Camera3D.new()
+			add_child(_cam)
+			_cam.make_current()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(0, 0, -1)
+		add_child(mi)
 		if _warm.is_empty():
 			WebBoot.step("shaders")
 		return
 	set_process(false)
 	get_tree().change_scene_to_file(MAIN)
-
-
-func _exit_tree() -> void:
-	for x in _held:
-		if x is Node and is_instance_valid(x) and not (x as Node).is_inside_tree():
-			(x as Node).free()     # (the warm-up's stand-alone quads: their shaders stay compiled)
-	_held.clear()

@@ -48,7 +48,7 @@ func show_receipt() -> void:
 	visible = true
 
 
-var _fx := HudFx.new()      # star sparkles (render only; none on Particle density Low)
+var _fx = load("res://scripts/hud_fx.gd").new()      # (HudFx, by path: scripts/web_loader.gd) star sparkles (render only; none on Particle density Low)
 
 
 func _process(_d: float) -> void:

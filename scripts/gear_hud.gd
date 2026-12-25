@@ -7,9 +7,9 @@ extends Control
 
 # the heist HUD's canvas (grows past 1152 x 648 on ultrawide / taller screens)
 var W: float:
-	get: return Hud.W
+	get: return _hud().W
 var H: float:
-	get: return Hud.H
+	get: return _hud().H
 
 var prog                       # Progression
 var editing := false           # Echo Trim / Delay Line editor open
@@ -143,7 +143,7 @@ func _draw_loadout_card() -> void:
 		return
 	var shown := mini(g.players.size(), 4)     # every crew seat (A-D)
 	var hgt := 108.0 + shown * 22.0
-	var r := Rect2(W - Hud.EDGE - 318, H - (66.0 if Ui.compact else 50.0) - hgt, 318, hgt)     # (a phone: above its tabs)
+	var r := Rect2(W - float(_hud().EDGE) - 318, H - (66.0 if Ui.compact else 50.0) - hgt, 318, hgt)     # (a phone: above its tabs)
 	Ui.panel(self, r, 1, 1.0, Gfx.GOLD)
 	var x := r.position.x + 16
 	var y := r.position.y + 24
@@ -444,3 +444,9 @@ func _draw_scanner() -> void:
 	if left > 0:
 		Gfx.pill(self, Vector2(W / 2.0, 106), "POLICE SCANNER  ·  ETA %.1f s  ·  +4 s" % (left / 60.0), 11,
 			Color(0, 0, 0, 0.6), Gfx.GOLD, 9)
+
+
+## Hud by path, not class name (scripts/web_loader.gd: the menus compile apart from the HUD in
+## the browser's start-up).
+static func _hud() -> Script:
+	return load("res://scripts/hud.gd")

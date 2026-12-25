@@ -107,10 +107,16 @@ static func draw_top(ci: CanvasItem, g, t: float) -> void:
 	var fs := 13
 	var tw := Gfx.text_w(Gfx.bold(), s, fs)
 	var cw := tw + 52.0
-	var c := Vector2(Hud.W / 2.0, 154.0)     # (under the compass and the objective pill)
+	var c := Vector2(float(_hud().W) / 2.0, 154.0)     # (under the compass and the objective pill)
 	var r := Rect2(c.x - cw / 2.0, c.y - 15.0, cw, 30.0)
 	var pulse := (0.5 + 0.5 * sin(t * 8.0)) if hot else 0.0
 	Ui.rrect(ci, r, Color(Ui.INK_1, 0.82), 15.0, Color(col, 0.55 + 0.4 * pulse if not live else 0.95), 1.5)
 	draw_icon(ci, Vector2(r.position.x + 17, c.y), id, 10.0)
 	ci.draw_string(Gfx.bold(), Vector2(r.position.x + 34, c.y + 5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
 		col.lightened(0.25) if live or hot else Gfx.TEXT)
+
+
+## Hud by path, not class name (scripts/web_loader.gd: the menus compile apart from the HUD in
+## the browser's start-up).
+static func _hud() -> Script:
+	return load("res://scripts/hud.gd")
