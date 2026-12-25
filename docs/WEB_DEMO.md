@@ -196,9 +196,59 @@ unresponsive", and it was in old versions too.
 
 The two tasks left above 2 s: the engine's own start (4.2-4.7 s, before any game script runs:
 wasm start-up, the pack, compiling every GDScript) and the title map's build (3.1-3.3 s: Godot
-compiles each new material's base programs when the material is made, not on first draw).
-Splitting those needs a small boot scene that loads the game in parts; not done yet. A second
+compiled the floor's and the plinth's new shaders in the map's first frame; see below).
+Splitting those needs a small boot scene that loads the game in parts (done next, below). A second
 visit is faster (Chrome keeps compiled programs: 246 links instead of 479).
+
+**No block over 2 s (second pass).** What the 4-5 s engine task really was (a verbose engine
+timeline, `--verbose` in a scratch copy of the page): 1.5 s engine start (0.55 s of it the
+engine's default scene shader), then **1.8 s loading `settings.gd`** (the Settings autoload)
+and 0.5 s `game.gd`: GDScript compiles a script together with everything it reaches, and 56
+scripts formed one cycle (settings -> palette -> art_kit -> heist3d -> hud -> ... -> settings),
+so the first script loaded compiled ~65 000 lines at once.
+
+- **A boot scene on the web** (`run/main_scene.web` = `scenes/web_boot.tscn`,
+  `scripts/web_loader.gd`; the desktop still starts on `scenes/main.tscn`): the engine's first
+  frame shows nothing new, then each frame compiles one group of scripts (the simulation;
+  figures and kit; props; gadget models; the 3D view; progression and menus; HUD + game),
+  then the game's scene opens. The page's bar keeps moving between them.
+- **The cycle is cut in 15 files** by calling across layers by path (`load("res://...")`)
+  instead of by class name, same calls and values: palette -> ArtKit (only once loaded),
+  settings -> DemoMode, level -> GadgetIcons, modes -> Progression / Results / Cosmetics,
+  art_kit / cute -> Heist3D, echo_marks / ping / label_layout / gear_hud / results /
+  twists_hud -> Hud, heist3d / stealth_fx / payout_ui -> HudFx. Settings now compiles 9
+  scripts at engine start instead of 68. A class-name reference across those layers puts
+  the groups back together (boot_check shows it as one long "scripts" task).
+- The price: compiling in groups costs ~4.5 s in all instead of ~2.3 s (each group parses its
+  dependencies' interfaces again: GDScript drops a script's parse tree once it is compiled).
+- **Shaders compile when first drawn**, not when the material is made (tested: a material
+  on an instance no camera sees compiles nothing). The title's floor (`ArtKit.FLOOR`, its five
+  base programs ~1.6 s on the Intel UHD) was drawn in the map's first frame on top of the
+  build, so the boot scene draws it once on a tiny quad behind the page's loading screen
+  (`Heist3D.web_warm_steps`). The plinth and its table were built hidden, so the warm-up
+  (`shader_warm.gd`) skipped them and they all compiled the frame they were shown: hidden
+  meshes are now held too and go back once shown. A mesh with a material not drawn yet goes
+  back alone in its frame, and a frame over ~1 s cuts the next frame's share to a quarter.
+
+| From the click (first visit, empty profile) | Intel before | Intel after | NVIDIA before | NVIDIA after |
+|---|---|---|---|---|
+| Longest task, quieter CPU | 4.99 s | 1.92 s | 4.12 s | 1.65 s |
+| Long tasks (count, total), quieter | 27, 27.0 s | 46, 27.9 s | 27, 21.8 s | 45, 25.6 s |
+| Title ready, quieter | 28.0 s | 29.7 s | 22.2 s | 26.5 s |
+| Longest task, busy CPU | 5.60 s | 2.82 s (engine start) | 5.12 s | 1.61 s |
+| Long tasks (count, total), busy | 26, 29.6 s | 43, 34.6 s | 27, 27.9 s | 41, 25.2 s |
+| Title ready, busy | 30.7 s | 36.2 s | 28.5 s | 25.9 s |
+
+Before = main at f18da66 (the first pass above), after = this pass; each pair run back to back.
+Other agents' Godot tests were running on the CPU (Intel program links of 500-800 ms that take
+50-250 ms on a quiet machine; "busy" rows with three or four other test runs), so treat ±20 %
+as noise. What is left near 2 s: the engine's own start (1.6-1.9 s, 2.8 s on the busy CPU:
+wasm start, the engine's default shaders, the Settings autoload; before any game script) and
+single shaders that compile in one go (the floor's warm-up; the title's walls during the
+warm-up: a shader's base programs and its first lit variant can't be split from GDScript).
+The title can be ready a few seconds later than before on the Intel GPU: the extra compiling
+(~2 s) and the frames the warm-up now spreads over. Idle (held) title checked in headed Chrome
+on the Intel GPU after 20 s without input: the menu and the map show, not black.
 
 **Frame rate** (`tools/web/fps_check.mjs`; frames that drew; "1 % low" = the mean of the slowest
 1 % of frame intervals; `ECHO_CPU_SLOW=2` = Chrome's 2x CPU throttling):
