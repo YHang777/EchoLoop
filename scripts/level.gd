@@ -58,6 +58,8 @@ enum { G_PATROL, G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, G_RETURN, G_TALK }
 const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk", "track"]   # 6: GuardTypes.G_TRACK
 var scent := {}               # cell -> last tick a crew body (live or echo) stood there (only with a hound: GuardTypes)
 var has_hound := false
+var scent_live := {}          # the same for live crew only: the guard pup's nose (only with a pup: GuardTypes)
+var has_pup := false
 var twist := {}               # a dealt job's heist twist (def "twist", scripts/twists.gd); empty: none
 var twist_state := {}         # its per-loop state (moved, dark, open): reset every loop
 const HEAR_TILES := 5.0       # smart guards hear a sprint / a landing item this far away (tiles)
@@ -560,6 +562,7 @@ func reset() -> void:
 		g["dir"] = g["face"]
 		GuardTypes.reset(g)
 	scent.clear()
+	scent_live.clear()
 	for cr in crates:
 		cr["pos"] = cr["start"]
 		cr["ca"] = null
@@ -1838,6 +1841,8 @@ func _sprint_heard(g: Dictionary, actors: Array) -> Variant:
 			continue
 		if a.is_ghost and gear and gear.has_x(a.player, Gear.X_WHISPER):
 			continue          # progression hook: Ghost Whisperer (your echoes run silent)
+		if a.is_ghost and GuardTypes.live_only(g):
+			continue          # the guard pup only hears the live crew run
 		var r: float = gear.noise_range(a, base) if gear else base   # progression hook: Soft Step, Soft Soles
 		var d: float = a.position.distance_to(gp)
 		if d <= r and (d <= SPRINT_WALL * (r / base) or _clear_line(gp, a.position)):

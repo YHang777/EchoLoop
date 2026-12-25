@@ -108,7 +108,7 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
 | Twist | Rule | Sim data (`def["twist"]`) |
 |---|---|---|
 | Power cut | lights out for a stretch: guards see 55 % as far, cameras and lasers off | `from`, `to` (ticks) |
-| Guard pup | a quick "pup" guard (guard_types.gd) on a hall beat; hears noise, follows fresh scent | an extra guard entry |
+| Guard pup | a quick "pup" guard (guard_types.gd) on a hall beat; hears noise, follows fresh scent of the live crew only (never echoes': their trails and sprints are ignored, `Level.scent_live`) | an extra guard entry |
 | Moving safe | from `at` on, the first tick nobody stands within 2 tiles of it, the still-locked, untouched safe is wheeled to `to` in the strongroom (never from under a cracker; a cracked safe stays) | `at`, `to` |
 | Bonus room | a clean dead-end side room gets a door on channel 77, open `from`..`to`, extra gold / gem inside; whoever is inside can always get out | map + legend door, `from`, `to`, `door`, `room` |
 
@@ -151,10 +151,20 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
   | Legend, 12 | 9 / 9 (75 %) | 12 (100 %) | 9 (0) / 3 |
   | Daily, 40 dates | 33 / 33 (83 %) | 40 (100 %) | 40 (7 soft, 4 on the next seed) / - |
 
-  The guard pup caused nearly every failure (0-2 of 10 pups proved per tier; echoes cross its
-  hall and it follows their scent); the power cut, the bonus room and the moving safe (proved
+  The guard pup caused nearly every failure (0-2 of 10 pups proved per tier); the power cut, the bonus room and the moving safe (proved
   moved) passed (one Mastermind safe ran out of time in the proof; softened with the clock bonus it proved). "Played" =
   the bot on the level as played (scaled loop, real twist ticks): 100 % after.
+  **The pup ignores echoes** (2026-12-25, both strengths): it reads its own scent map of live
+  bodies only and doesn't hear echoes run. It changed no proof: re-sampled (tiers 1-4, 20 each,
+  5 pups per tier; 20 dailies, 4 of them pups) every result is identical, before and after:
+  full-strength pups proved 0/5, 0/5, 0/5, 1/5 (Casing to Legend) and 2/4 dailies; the rest
+  went soft (1, 1, 1, 1; dailies 2) or to the power cut (4, 4, 4, 3). The bots are caught by the
+  pup on their OWN fresh trail (it tracks the live bot to it, often in loop 1, before any echo
+  exists) or after it heard them. Echo scent was not what failed them: the solver bots don't
+  reason about the pup's nose. A trial (not kept) made the bot wait until crossing the pup's
+  beat left no trail it would reach within its 6 s: the failures turned into timeouts and stuck
+  syncs, still 0/5 proved on Casing. Making full pups provable needs the bot to plan around the
+  beat (or a gentler full pup).
 - Tests: `tests/daily_twist_test.gd`; online: `tests/net4.ps1 -Twist [-TwistKind move]` (a
   twisted dealt job over 4 copies). Shots: `tests/playtest/twist_shots.gd` -> `shots/twist_*.png`.
 - Presentation: once the moving safe rolls it gets a soft warm light and a gold floor ring
