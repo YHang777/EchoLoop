@@ -188,6 +188,7 @@ try {
 	await measure('training_briefing', 10);
 	for (let i = 0; i < 6 && lastState() !== 'PLAYING'; i++) { await key('Enter'); await sleep(3000); }
 	await measure('training_walk', SECS, walk);
+	if (process.env.ECHO_CASING !== '1') throw new Error('done after the training heist (ECHO_CASING=1 goes on to a Casing job)');
 	// back to the title: Esc, the pause menu's last row (Leave to title)
 	await key('Escape'); await sleep(800);
 	for (let i = 0; i < 3; i++) await key('KeyS');     // Resume, Settings, Restart loop, Leave to title

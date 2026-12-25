@@ -17,6 +17,9 @@ export async function launch(port, name) {
 	const profile = process.env.ECHO_PROFILE || mkdtempSync(join(tmpdir(), `echo-${name}-`));
 	const proc = spawn(exe, [...(process.env.ECHO_HEADED === '1' ? [] : ['--headless=new']), `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
 		`--window-size=${process.env.ECHO_WINDOW || '1366,812'}`, '--ignore-gpu-blocklist',
+		// ECHO_WINDOW_POS=x,y: a headed window placed out of the way (off the screen's edge); Windows'
+		// occlusion tracking is off so a window nobody can see still runs at full frame rate
+		...(process.env.ECHO_WINDOW_POS ? [`--window-position=${process.env.ECHO_WINDOW_POS}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : []),
 		// ECHO_GPU=1: the real graphics card (Direct3D through ANGLE) instead of the software
 		// renderer, for frame rates that mean something (phone_check.mjs). ECHO_GPU=intel: the
 		// laptop's built-in GPU on a two-GPU laptop (fps_check.mjs; the page's echoGpu() name
