@@ -115,7 +115,32 @@ $GODOT_HEAD_INCLUDE
 	<p>Echo Loop plays sideways: turn your phone and the heist carries on.</p>
 </div>
 <noscript><p style="text-align:center">Echo Loop needs JavaScript.</p></noscript>
-<script src="$GODOT_URL"></script>
+<script>
+// The engine script, with one change: no emulated back buffer. Godot asks Emscripten for
+// "explicit swap control", which on a page (no OffscreenCanvas) makes Emscripten draw every frame
+// into an extra framebuffer and copy it to the canvas on each frame's commit; the copy first
+// reads GL state back with getParameter, which waits for the GPU process to finish the frame
+// (~5 ms a frame on a desktop GPU, the largest single cost in a heist; more on a phone), and
+// the copy itself is a full-screen pass. Drawing straight into the canvas, the browser shows
+// each frame the engine draws, as on any WebGL page. If the text to change isn't found (another
+// engine version) the script runs unchanged.
+window.echoEngineReady = fetch('$GODOT_URL').then((r) => {
+	if (!r.ok) throw new Error('Could not load the engine (' + r.status + ').');
+	return r.text();
+}).then((src) => {
+	const want = 'contextAttributes.renderViaOffscreenBackBuffer=true';
+	const n = src.split(want).length - 1;
+	if (n === 1) src = src.replace(want, 'contextAttributes.renderViaOffscreenBackBuffer=false');
+	console.log(n === 1 ? '[boot] engine: direct canvas (no emulated back buffer)' : '[boot] engine: unpatched');
+	return new Promise((ok, bad) => {
+		const el = document.createElement('script');
+		el.src = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+		el.onload = () => ok();
+		el.onerror = () => bad(new Error('Could not start the engine script.'));
+		document.head.appendChild(el);
+	});
+});
+</script>
 <script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
@@ -219,30 +244,56 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		}
 	}
 
-	// ---- canvas size: the page owns it (canvas_resize_policy = None); fills the stage, sharp on HiDPI
+	// the screen's safe area (notch, rounded corners, home bar) in CSS px
+	const safe = document.createElement('div');
+	safe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+		'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+	document.body.appendChild(safe);
+	const insets = () => {
+		const c = getComputedStyle(safe);
+		return [c.paddingLeft, c.paddingTop, c.paddingRight, c.paddingBottom].map((v) => Math.max(0, Math.min(80, parseFloat(v) || 0)));
+	};
+	// ---- canvas size: the page owns it (canvas_resize_policy = None); fills the stage, sharp on HiDPI.
+	// A phone: the part of the screen that really shows (visualViewport: the browser's address and
+	// tool bars come and go), and the canvas keeps out of the notch and rounded corners (left, top,
+	// right insets), so every menu is on screen. The bottom inset (the home bar) is only a thin line
+	// over the game: the game keeps its touch buttons and captions above it (window.echoSafe).
 	function fit() {
 		const full = !!document.fullscreenElement;
-		const w = full ? window.innerWidth : stage.clientWidth;
-		const h = full ? window.innerHeight : stage.clientHeight;
+		let w = full ? window.innerWidth : stage.clientWidth;
+		let h = full ? window.innerHeight : stage.clientHeight;
+		if (touch) {
+			const vv = window.visualViewport;
+			const [l, t, r] = insets();
+			const vw = vv ? Math.min(window.innerWidth, Math.round(vv.width)) : window.innerWidth;
+			const vh = vv ? Math.min(window.innerHeight, Math.round(vv.height)) : window.innerHeight;
+			stage.style.left = l + 'px';
+			stage.style.top = t + 'px';
+			stage.style.right = 'auto';
+			stage.style.bottom = 'auto';
+			w = Math.max(1, vw - l - r);
+			h = Math.max(1, vh - t);
+			stage.style.width = w + 'px';
+			stage.style.height = h + 'px';
+		}
 		// native CSS pixels: on a HiDPI screen 2x would draw 4x the pixels on one CPU thread. A phone's
 		// screen is small and its text would blur at 1x: 2x there (the 3D view renders at the phone
 		// level's lower scale, scripts/settings.gd WEB_TOUCH).
-		const dpr = touch ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+		// The long side stays within 1600 px (a 932 x 430 phone at 3x would be 2796 px wide).
+		const dpr = touch ? Math.max(1, Math.min(window.devicePixelRatio || 1, 2, 1600 / Math.max(w, h))) : 1;
 		canvas.style.width = w + 'px';
 		canvas.style.height = h + 'px';
 		canvas.width = Math.max(1, Math.round(w * dpr));
 		canvas.height = Math.max(1, Math.round(h * dpr));
 	}
-	// the screen's safe area (notch, rounded corners) in CSS px, for the touch layout (scripts/touch.gd)
-	const safe = document.createElement('div');
-	safe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-		'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
-	document.body.appendChild(safe);
+	// the safe area left inside the canvas, for the touch layout and the intro's captions
+	// (scripts/touch.gd): a phone's canvas is already clear of the left, top and right insets
 	window.echoSafe = () => {
-		const c = getComputedStyle(safe);
-		return [c.paddingLeft, c.paddingTop, c.paddingRight, c.paddingBottom].map((v) => parseFloat(v) || 0).join(',');
+		const v = insets();
+		return (touch ? [0, 0, 0, v[3]] : v).join(',');
 	};
 	window.addEventListener('resize', fit);
+	if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 	document.addEventListener('fullscreenchange', fit);
 	fit();
 	document.getElementById('fs').addEventListener('click', () => {
@@ -343,7 +394,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			const gpu = window.echoGpu();
 			if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
 			if (touch) extra.push('--web-touch', '--web-dpr=' + (canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2));     // on-screen controls, the phone level and its compact UI (scripts/touch.gd)
-			const pace = window.echoPace(gpu.integrated);
+			const pace = touch ? 0 : window.echoPace(gpu.integrated);     // (a phone: every refresh, 60 / 90 / 120 Hz)
 			if (pace) extra.push('--web-pace=' + pace);
 			if (q.has('demo_end')) extra.push('--demo-end-preview');
 			if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
@@ -379,7 +430,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		showNotice('Echo Loop needs <b>WebGL 2</b>, which this browser or graphics driver doesn\'t offer.<br>' +
 			'Try a current Chrome, Edge or Firefox with hardware acceleration on, or follow the game on ' + storeLink + '.', false);
 	} else {
-		boot();
+		window.echoEngineReady.then(boot, fail);
 	}
 }());
 </script>

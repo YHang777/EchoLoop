@@ -330,6 +330,15 @@ var _rng := RandomNumberGenerator.new()
 var _cam_pos := Vector3.ZERO     # this frame's camera from the shot's eased move (before shake)
 var _cam_look := Vector3.ZERO
 var _shake_off := Vector3.ZERO
+## A phone or tablet (Touch.on): the light film. The 3D renders at about half the screen's
+## pixels with no MSAA, glow, depth of field or shadow maps, the TV picture at half size. The
+## same shots, cues and captions (a phone GPU drew the full film at a few fps).
+var lite := Touch.on
+## A phone's screen (Ui.compact): the film is scaled to fit the screen's width, its 2.39:1
+## picture whole (the bars may run off the top and bottom), and the captions keep to the part
+## of the screen that shows, clear of the safe-area insets, at a size a phone can read.
+var _k := 1.0                      # the film's scale on screen (1 off a phone)
+var _vis := Rect2(0, 0, W, H)      # the part of the film's 1152 x 648 frame on screen, inside the safe area
 
 
 func _init() -> void:
@@ -353,7 +362,7 @@ func _ready() -> void:
 	_vp.own_world_3d = true
 	_vp.world_3d = World3D.new()
 	_vp.size = Vector2i(1152, 648)
-	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.msaa_3d = Viewport.MSAA_DISABLED if lite else Viewport.MSAA_4X
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_vp)
 	_world = Node3D.new()
@@ -372,6 +381,8 @@ func _ready() -> void:
 	_build_cast()
 	_sets["title"] = Node3D.new()
 	_world.add_child(_sets["title"])
+	if lite:
+		_lighten(_world)
 
 	# any aspect: the film keeps its 16:9 frame (its 2.39:1 bars, captions and framing are
 	# composed for it), centred on black: pillarboxed on ultrawide, letterboxed on 16:10 / 4:3
@@ -415,11 +426,29 @@ func _ready() -> void:
 	_apply(0.0)
 
 
+## The light film (phones): no shadow maps, glow or depth of field; the TV picture at half size.
+func _lighten(root: Node) -> void:
+	_env.glow_enabled = false
+	_tv_vp.size = _tv_vp.size / 2
+	_tv_art.scale = Vector2(0.5, 0.5)      # (the broadcast is drawn for 768 x 432)
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is Light3D:
+			(n as Light3D).shadow_enabled = false
+		elif n is GeometryInstance3D:
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 # ---------------------------------------------------------------- clock
 
 func _process(delta: float) -> void:
 	_fit_viewport()
-	if playing and not done:
+	# a phone held upright: the page covers the game with "Rotate to landscape"; the film waits
+	# (from its first frame) until the phone is sideways
+	var upright := Ui.compact and Gfx.ui_size(_screen).y > Gfx.ui_size(_screen).x
+	if playing and not done and not upright:
 		advance(minf(delta, 0.1))
 	_update_skip(delta)
 	_update_audio(delta)
@@ -474,16 +503,34 @@ func shot_mid(i: int) -> float:
 
 func _fit_viewport() -> void:
 	var vis := Gfx.ui_size(_screen)
-	var off := ((vis - Vector2(W, H)) / 2.0).floor()
-	if offset != off:
+	# off a phone the canvas is at least the design size: the film at 1:1, centred. A phone's
+	# canvas is smaller (about 844 x 390): the film scales to fit its width, the 2.39:1 picture
+	# whole (its bars may run off the top and bottom: they are black anyway)
+	var k := minf(vis.x / W, vis.y / (H - BAR * 2.0)) if Ui.compact else 1.0
+	k = minf(k, 1.0) if Ui.compact else 1.0
+	var off := ((vis - Vector2(W, H) * k) / 2.0).floor()
+	if offset != off or not is_equal_approx(scale.x, k):
 		offset = off
-	_matte.position = -off
-	_matte.size = vis
-	var want := Vector2i(Vector2(W, H) * get_viewport().get_final_transform().get_scale())
+		scale = Vector2(k, k)
+	_k = k
+	_matte.position = -off / k
+	_matte.size = vis / k
+	# the part of the frame on screen, less the safe-area insets (notch, home bar), in frame units
+	var ins: Array = Touch.insets() if Ui.compact else [0.0, 0.0, 0.0, 0.0]
+	var tl := (Vector2(ins[0], ins[1]) - off) / k
+	var br := (vis - Vector2(ins[2], ins[3]) - off) / k
+	_vis = Rect2(Vector2(maxf(tl.x, 0.0), maxf(tl.y, 0.0)), Vector2.ZERO)
+	_vis.end = Vector2(minf(br.x, W), minf(br.y, H))
+	var want := Vector2i(Vector2(W, H) * k * get_viewport().get_final_transform().get_scale() * (0.5 if lite else 1.0))
 	if want.x < 64:
 		want = Vector2i(1152, 648)
 	if _vp.size != want:
 		_vp.size = want
+
+
+## A caption's font size: on a phone never under `px` CSS px on screen (the film is scaled down).
+func _fs(size: int, px := 15.0) -> int:
+	return maxi(size, ceili(px / _k)) if Ui.compact else size
 
 
 # ---------------------------------------------------------------- the per-frame update
@@ -2214,16 +2261,18 @@ func _draw_caption(ci: CanvasItem, c: Dictionary, age: float, left: float) -> vo
 	match String(c["style"]):
 		"lower":
 			# lower-third: dark slab, amber rule, typed on
+			# (a phone: above the visible bottom edge, clear of the notch, never under 16 CSS px)
 			var lines := text.split("\n")
-			var size := 26
+			var size := _fs(26, 16.0)
+			var ls := size * 34.0 / 26.0
 			var f := Gfx.heading()
 			var shown := int(age * 34.0)
-			var y := H - BAR - 34.0 - (lines.size() - 1) * 34.0
-			var x := 74.0
+			var y := minf(H - BAR - 34.0, _vis.end.y - ls + 8.0) - (lines.size() - 1) * ls
+			var x := maxf(74.0, _vis.position.x + 30.0)
 			var w := 0.0
 			for ln in lines:
 				w = maxf(w, Gfx.text_w(f, ln, size))
-			var r := Rect2(x - 22, y - 30, w + 52, lines.size() * 34.0 + 18)
+			var r := Rect2(x - 22, y - ls + 4.0, w + 52, lines.size() * ls + 18)
 			Gfx.rrect(ci, r, Color(0.02, 0.022, 0.03, 0.78 * alpha), 3)
 			ci.draw_rect(Rect2(r.position, Vector2(3, r.size.y)), Color(AMBER, alpha))
 			var used := 0
@@ -2231,17 +2280,17 @@ func _draw_caption(ci: CanvasItem, c: Dictionary, age: float, left: float) -> vo
 				var ln: String = lines[i]
 				var n := clampi(shown - used, 0, ln.length())
 				used += ln.length() + 4
-				ci.draw_string(f, Vector2(x, y + i * 34.0), ln.left(n), HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(Gfx.TEXT, alpha))
+				ci.draw_string(f, Vector2(x, y + i * ls), ln.left(n), HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(Gfx.TEXT, alpha))
 				if n > 0 and n < ln.length():
 					var cx := x + Gfx.text_w(f, ln.left(n), size) + 3
-					ci.draw_rect(Rect2(cx, y - 19, 10, 22), Color(AMBER, alpha))
+					ci.draw_rect(Rect2(cx, y + i * ls - size * 0.73, size * 0.38, size * 0.85), Color(AMBER, alpha))
 		"panel":
 			# comic caption boxes: amber, ink border, hard shadow; each sentence pops in on its beat
 			var parts := text.replace(". ", ".|").split("|")
 			var f := Gfx.heading()
-			var size := 24
-			var x := 70.0
-			var y := BAR + 34.0
+			var size := _fs(24, 16.0)
+			var x := maxf(70.0, _vis.position.x + 24.0)
+			var y := maxf(BAR + 34.0, _vis.position.y + 24.0)
 			for i in parts.size():
 				var pa: float = age - i * 0.55
 				if pa < 0.0:
@@ -2249,24 +2298,25 @@ func _draw_caption(ci: CanvasItem, c: Dictionary, age: float, left: float) -> vo
 				var pop := 1.0 + 0.25 * exp(-pa * 14.0) * cos(pa * 30.0)
 				var s: String = parts[i].to_upper()
 				var w := Gfx.text_w(f, s, size) + 28
-				var r := Rect2(Vector2(-w / 2.0, -20), Vector2(w, 40))
-				var center := Vector2(x + w / 2.0, y + 20)
+				var bh := size * 40.0 / 24.0
+				var r := Rect2(Vector2(-w / 2.0, -bh / 2.0), Vector2(w, bh))
+				var center := Vector2(x + w / 2.0, y + bh / 2.0)
 				ci.draw_set_transform(center, -0.035 + i * 0.02, Vector2.ONE * pop)
 				ci.draw_rect(Rect2(r.position + Vector2(5, 5), r.size), Color(0, 0, 0, 0.85 * alpha))
 				ci.draw_rect(r, Color(AMBER, alpha))
 				ci.draw_rect(r, Color(INK, alpha), false, 2.5)
-				ci.draw_string(f, Vector2(-w / 2.0 + 14, 9), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(INK, alpha))
+				ci.draw_string(f, Vector2(-w / 2.0 + 14, size * 0.375), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(INK, alpha))
 				ci.draw_set_transform(Vector2.ZERO)
 				x += w + 14
 				y += 10
 		"echo":
 			# cyan line with trailing echoes that settle onto it
 			var f := Gfx.heading()
-			var size := 30
+			var size := _fs(30, 17.0)
 			var n := int(age * 26.0)
 			var s := text.left(n)
 			var w := Gfx.text_w(f, text, size)
-			var p := Vector2(W / 2.0 - w / 2.0, H - BAR - 44)
+			var p := Vector2(W / 2.0 - w / 2.0, minf(H - BAR - 44, _vis.end.y - 26.0))
 			for k in range(3, 0, -1):
 				var off := float(k) * 9.0 * (0.4 + 0.6 * exp(-age * 1.5))
 				ci.draw_string(f, p - Vector2(off, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(CYAN, alpha * 0.18 / k))
@@ -2274,10 +2324,11 @@ func _draw_caption(ci: CanvasItem, c: Dictionary, age: float, left: float) -> vo
 			ci.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(CYAN.lerp(Color.WHITE, 0.35), alpha))
 		"tag":
 			var f := Gfx.bold()
-			var p := Vector2(56, BAR + 38)
-			ci.draw_circle(p + Vector2(0, -4), 3.5, Color(AMBER, alpha))
-			ci.draw_string(f, p + Vector2(12, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, alpha * 0.9))
-			ci.draw_rect(Rect2(p + Vector2(12, 8), Vector2(Gfx.text_w(f, text, 12) * clampf(age / 0.6, 0, 1), 1)), Color(AMBER, alpha * 0.6))
+			var ts := _fs(12, 12.0)
+			var p := Vector2(maxf(56.0, _vis.position.x + 24.0), maxf(BAR + 38, _vis.position.y + 18.0 + ts))
+			ci.draw_circle(p + Vector2(0, -ts / 3.0), 3.5 * ts / 12.0, Color(AMBER, alpha))
+			ci.draw_string(f, p + Vector2(ts, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(Gfx.TEXT, alpha * 0.9))
+			ci.draw_rect(Rect2(p + Vector2(ts, 8), Vector2(Gfx.text_w(f, text, ts) * clampf(age / 0.6, 0, 1), 1)), Color(AMBER, alpha * 0.6))
 		"sfx":
 			var f := Gfx.heading()
 			var pos: Vector2 = c["pos"]
@@ -2375,14 +2426,17 @@ func _draw_skip(ci: CanvasItem) -> void:
 	var a := clampf(maxf(maxf(_hint, _hold * 3.0), 0.6 if t < 3.0 else 0.0), 0.0, 1.0)
 	if a <= 0.0 or done:
 		return
-	var p := Vector2(W - 46, H - BAR / 2.0)
-	ci.draw_arc(p, 13, 0, TAU, 40, Color(1, 1, 1, 0.18 * a), 3.0, true)
+	# (a phone: the bottom bar may be off screen; in the visible corner, clear of the home bar)
+	var hs := _fs(12, 12.0)
+	var rr := 13.0 * hs / 12.0
+	var p := Vector2(minf(W - 46, _vis.end.x - rr - 20.0), minf(H - BAR / 2.0, _vis.end.y - rr - 12.0))
+	ci.draw_arc(p, rr, 0, TAU, 40, Color(1, 1, 1, 0.18 * a), 3.0, true)
 	var k := clampf(_hold / SKIP_HOLD, 0.0, 1.0)
 	if k > 0.0:
-		ci.draw_arc(p, 13, -PI / 2, -PI / 2 + TAU * k, 40, Color(AMBER, a), 3.0, true)
+		ci.draw_arc(p, rr, -PI / 2, -PI / 2 + TAU * k, 40, Color(AMBER, a), 3.0, true)
 	var key := GameSettings.inst().menu_glyph("ESC") if not (Touch.on and Touch.last) else "TOUCH"
-	var w := Ui.key_hint_w(key, "Hold to skip", 12)
-	Ui.key_hint(ci, p + Vector2(-26 - w, 4), key, "Hold to skip", 12, a)
+	var w := Ui.key_hint_w(key, "Hold to skip", hs)
+	Ui.key_hint(ci, p + Vector2(-rr * 2.0 - w, 4), key, "Hold to skip", hs, a)
 
 
 # ---------------------------------------------------------------- 2D art
