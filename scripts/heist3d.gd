@@ -3771,7 +3771,9 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		if c.has("cuffs"):
 			c["cuffs"].visible = a.cuffed
 		c["tag_on"] = false
-		if a.is_ghost and node.visible and c["fade"] > 0.5:
+		# The numbered loop badges of scripts/echo_marks.gd name echoes now; the old floating
+		# letter tags ("B ×2") only show when that layer is missing.
+		if a.is_ghost and node.visible and c["fade"] > 0.5 and echo_fx == null:
 			tagged.append(c)
 	_update_tags(tagged, playing and not eyes.is_empty())
 	for id in _chars:

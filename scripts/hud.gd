@@ -1752,7 +1752,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 	# controls: only during the first loop, fading out after ~12 s (not under an overlay)
 	var show := _hints_k() if not Touch.on else 0.0
 	var bar := _controls_bar(r)
-	if show > 0.0:
+	if show > 0.0 and bar.has_area():     # (no bar under a wheel, the lockpick, the keypad or the tablet)
 		Ui.rrect(ci, bar, Color(Ui.INK_1, 0.78 * show), 12, Color(1, 1, 1, 0.07 * show), 1)
 		var x := bar.position.x + 10
 		for k in control_keys():
@@ -1774,7 +1774,7 @@ func _controls_bar(r: Rect2) -> Rect2:
 	if Touch.on:
 		return Rect2()      # a phone: the touch buttons already say their names
 	if _hints_k() <= 0.0 or game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true \
-			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true):
+			or game.get("ping_wheel") == true or game.get("emote_wheel") == true or game.get("note_wheel") == true:
 		return Rect2()
 	var total := -12.0
 	for k in control_keys():
