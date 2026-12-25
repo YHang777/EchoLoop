@@ -13,6 +13,9 @@ static var W := 1152.0
 static var H := 648.0
 const LEVEL_RECT := Rect2(0, 56, 1152, 544)
 const SLOW_HZ := 20.0
+## The browser: the slow layers at 12 Hz (recording them was ~3 ms a frame on a mid-range
+## phone: at 20 fps the 20 Hz layer was re-recorded every frame).
+const SLOW_HZ_WEB := 12.0
 
 var game  # game.gd
 var title_sel := 0
@@ -271,7 +274,7 @@ func _process_body(delta: float) -> void:
 		_slow2_due = false
 		_slow2.queue_redraw()
 	elif _slow_t <= 0.0 and calm:
-		_slow_t = 1.0 / SLOW_HZ
+		_slow_t = 1.0 / (SLOW_HZ_WEB if OS.has_feature("web") else SLOW_HZ)
 		_slow.queue_redraw()
 		_slow2_due = true
 
