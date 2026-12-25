@@ -337,6 +337,8 @@ var _panel_mat: StandardMaterial3D
 ## to 60 with it. The alarm dims and tints the pools through _pool_mat like it does the lamps.
 var web_lite := OS.has_feature("web") and not ("--web-full-lights" in OS.get_cmdline_user_args())
 var _pool_mat: ShaderMaterial
+## Web lite: the static set merged per material and map chunk (scripts/static_merge.gd)
+var _static_merge: StaticMerge = null
 var _beacons: Array = []      # alarm beacons: {"root", "spin", "dome", "lights"}
 var _windows: Array = []      # moonlight windows: {"light", "pane"}
 var _window_faces := {}       # Vector3i(wall x, wall y, dir index): no props on these faces
@@ -683,6 +685,9 @@ func build(lv: Level) -> void:
 	theme = THEMES.get(level.def.get("theme", "bank"), THEMES["bank"])
 	if Art.district(level.def.get("theme", "bank")):     # the toy-diorama look (scripts/art_kit.gd, docs/ART_BIBLE.md)
 		theme = ArtKit.theme(level.def.get("theme", "bank"))
+	if _static_merge != null and is_instance_valid(_static_merge):
+		_static_merge.close()
+	_static_merge = null
 	for c in get_children():
 		c.free()
 	_doors.clear(); _plates.clear(); _buttons.clear(); _levers.clear(); _lasers.clear()
@@ -731,11 +736,17 @@ func build(lv: Level) -> void:
 	for c in level.terminals: _special[c] = true
 	_load_props()
 	_build_environment()
+	_tag_builder("env")
 	_build_geometry()
+	_tag_builder("geom")
 	_build_decor()
+	_tag_builder("decor")
 	_build_props()
+	_tag_builder("props")
 	_build_flow()
+	_tag_builder("flow")
 	_build_objects()
+	_tag_builder("objects")
 	_paths_root = Node3D.new()
 	add_child(_paths_root)
 	_pings_root = Node3D.new()
@@ -768,6 +779,19 @@ func build(lv: Level) -> void:
 		_log_lights.call_deferred()
 		_debug_hide.call_deferred()
 		_web_decor_range.call_deferred(not _overhead)
+	if web_lite and not _web_hidden("merge"):     # (?stats&hide=merge: without, to compare)
+		_static_merge = StaticMerge.new()
+		_static_merge.setup(self)
+		add_child(_static_merge)
+
+
+## Browser perf probe (?stats, game.gd's [geo] lines): which build step made each top-level node.
+func _tag_builder(step: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	for c in get_children():
+		if not c.has_meta("b"):
+			c.set_meta("b", step)
 
 
 ## Each district's signature ambient detail (render only, desktop only: the browser and phones
@@ -873,6 +897,14 @@ func _build_ambience() -> void:
 	add_child(mi)
 
 
+## A browser perf probe's ?stats&hide=... names `what`.
+static func _web_hidden(what: String) -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--web-hide=") and what in a.get_slice("=", 1).split(","):
+			return true
+	return false
+
+
 ## Browser perf probing (?stats&hide=props,pools,...): hides whole groups of the level.
 func _debug_hide() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -897,6 +929,8 @@ func _debug_hide() -> void:
 ## browser build has no occlusion culling, so rooms behind walls drew every prop; each draw is
 ## slow through Chrome's Direct3D translation on built-in GPUs). Overhead views see everything.
 const WEB_DECOR_RANGE := 22.0
+## Web lite: wall signs stop drawing beyond this (loot's "$" marks at 0.6x).
+const WEB_LABEL_RANGE := 16.0
 
 
 func _web_decor_range(near_only: bool) -> void:
@@ -1980,6 +2014,8 @@ func _build_decor() -> void:
 							node, Vector3(0, 1.9, 0.05), false)
 						l.width = 380
 						l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+						if web_lite:
+							l.visibility_range_end = WEB_LABEL_RANGE     # (a draw each; unreadable from further anyway)
 						sign_i += 1
 					"vending":
 						if lights < DECOR_LIGHTS:
@@ -2462,6 +2498,7 @@ func _make_door(c: Vector2i, col: Color, is_lock: bool, dd := {}) -> Dictionary:
 		root.rotation.y = PI / 2
 	add_child(root)
 	var slab := Node3D.new()
+	slab.set_meta("no_merge", true)     # (it opens: scripts/static_merge.gd leaves it alone)
 	root.add_child(slab)
 	if is_lock:
 		PropParts.attach(slab, PropParts.get_part("vault_slab"))
@@ -2499,6 +2536,7 @@ func _make_door(c: Vector2i, col: Color, is_lock: bool, dd := {}) -> Dictionary:
 
 func _make_item(kind: String) -> Node3D:
 	var root := Node3D.new()
+	root.set_meta("no_merge", true)
 	var spin := Node3D.new()
 	spin.name = "spin"
 	root.add_child(spin)
@@ -2526,6 +2564,8 @@ func _make_item(kind: String) -> Node3D:
 			for side in [1.0, -1.0]:
 				var l := _label("$", 64, Color(0.75, 0.5, 0.05), spin, Vector3(0, 0, -0.03 * side), false)
 				l.pixel_size = 0.003
+				if web_lite:
+					l.visibility_range_end = WEB_LABEL_RANGE * 0.6
 				if side < 0:
 					l.rotation.y = PI
 		_:
@@ -2533,6 +2573,8 @@ func _make_item(kind: String) -> Node3D:
 			for side in [1.0, -1.0]:
 				var l := _label("$", 90, Color(0.4, 0.25, 0.05), spin, Vector3(0, 0.0, -0.325 * side), false)
 				l.pixel_size = 0.005
+				if web_lite:
+					l.visibility_range_end = WEB_LABEL_RANGE * 0.6
 				if side < 0:
 					l.rotation.y = PI
 			_light(root, Vector3(0, 0.3, 0), Gfx.GOLD, 1.2, 2.5)
@@ -2546,6 +2588,7 @@ func _make_safe(it: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.position = p3(it["start"])
 	root.scale = Vector3.ONE * 0.8
+	root.set_meta("no_merge", true)     # (it rolls to a new spot in the moving-safe twist)
 	add_child(root)
 	PropParts.attach(root, PropParts.get_part("safe"))
 	var hinge := Node3D.new()
@@ -2638,6 +2681,7 @@ func _make_terminal(cell: Vector2i) -> void:
 
 func _make_guard(kind := "guard") -> Dictionary:
 	var c := GuardModels.make(kind) if GuardModels.has_model(kind) else (Cute.watchman() if Art.new_look() else Cute.guard())   # archetypes: guards/guard_models.gd
+	c["root"].set_meta("no_merge", true)
 	add_child(c["root"])
 	c["seed"] = float(get_child_count() % 17) * 0.37
 	var spot := SpotLight3D.new()
@@ -2846,6 +2890,7 @@ func _make_camera(c: Dictionary) -> Dictionary:
 	add_child(root)
 	PropParts.attach(root, PropParts.get_part("camera_mount"))
 	var head := Node3D.new()
+	head.set_meta("no_merge", true)
 	root.add_child(head)
 	PropParts.attach(head, PropParts.get_part("camera_head"))
 	var led := _add(Cute.sphere(0.022), _glow(Gfx.DANGER, 5.0), head, Vector3(0.08, 0.06, -0.43))
@@ -2864,6 +2909,7 @@ func _make_camera(c: Dictionary) -> Dictionary:
 
 func _make_character(a: Actor) -> Dictionary:
 	var c := Cute.thief(a.color, a.is_ghost, Cosmetics.look_of(a.player))   # progression hook: wardrobe (visual only)
+	c["root"].set_meta("no_merge", true)
 	add_child(c["root"])
 	c["actor"] = a
 	c["seed"] = float(hash(a.tag) % 100) * 0.13
@@ -3015,6 +3061,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 	if level == null:
 		return
 	_t += delta
+	_pmark = Time.get_ticks_usec() if WebProf.on else 0
 	_ceiling_root.visible = ceiling_visible
 	var frac := Engine.get_physics_interpolation_fraction()
 	_busy = Gfx.busy_frame() and not _was_busy     # (never two frames in a row)
@@ -3095,9 +3142,11 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 	for f in _coop:
 		f.call(delta)
 	_update_tells()
+	_prof("h3d_devices")
 
 	_update_characters(delta, actors, playing)
 	_crew_moments(pings)
+	_prof("h3d_chars")
 	for h in _hints:
 		var l: Label3D = h[0]
 		l.visible = guided and l.global_position.distance_to(view_pos) > 2.3
@@ -3180,6 +3229,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			node.position = p3(ip, y)
 			spin.rotation.y += delta * (14.0 if flying else 2.0)
 
+	_prof("h3d_items")
 	for i in _guards.size():
 		var g: Dictionary = level.guards[i]
 		var n: Dictionary = _guards[i]
@@ -3253,6 +3303,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			if n.has("root") else false
 		n["bubble"].text = line if playing and not hide_all_actors and not close else ""
 
+	_prof("h3d_guards")
 	for i in _cams.size():
 		var c: Dictionary = level.cams[i]
 		var n: Dictionary = _cams[i]
@@ -3296,16 +3347,35 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		if _power_k > 0.0:
 			amb = amb.lerp(Color(0.05, 0.07, 0.16), 0.78 * _power_k)     # power cut: a cold, dark blue
 		_env_node.environment.ambient_light_color = amb
+	_prof("h3d_cams_env")
 	_update_look(delta)
+	_prof("h3d_look")
 	_update_fans()
+	_prof("h3d_fans")
 	if pings_fx != null:
 		pings_fx.update(delta, pings)
+		_prof("h3d_pings")
 		echo_fx.update(delta, playing)
+		_prof("h3d_echo")
 		stealth_fx.update(delta, playing)
+		_prof("h3d_stealth")
 	else:
 		_update_pings(pings)
 	_update_fog()
 	_update_warmup()
+	_prof("h3d_fog")
+
+
+var _pmark := 0
+
+
+## Browser perf probe (?stats): the time since the last mark, filed under `key` (WebProf).
+func _prof(key: String) -> void:
+	if _pmark == 0:
+		return
+	var now := Time.get_ticks_usec()
+	WebProf.add(key, now - _pmark)
+	_pmark = now
 
 
 ## Briefing overview: everything the crew hasn't scouted (this attempt) is a dark, hatched

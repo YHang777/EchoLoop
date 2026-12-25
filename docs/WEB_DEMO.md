@@ -282,6 +282,76 @@ game knows, so it still cuts once. Calling `Sfx.hush()` before a known heavy ste
 takes. The real fix for every stall is the threaded web build (the worklet reads a ring the
 engine's audio thread fills), which needs cross-origin isolation (COOP/COEP headers).
 
+#### Heist draw calls, cached HUD layers, solo catch-up (2026-12-25, steady-state pass)
+
+Render only; `tests/sim_hash_test.gd` digest unchanged. All of it is web only (`web_lite` /
+`OS.has_feature("web")`); desktop builds draw exactly as before.
+
+- **Static merge** (`scripts/static_merge.gd`, `scripts/static_watch.gd`): ~20 frames after the
+  heist is built (and after `ShaderWarm` has put every mesh back on its layers) the meshes that
+  held still are baked into one mesh per material per 18 m chunk (one mesh for the whole map
+  when a material has under 12 k vertices; chunks always for meshes with a fade distance). Only
+  opaque materials with nothing per object (no `vertex()` code, no local triplanar, billboard,
+  instance uniforms) and uniform scales; a node goes in only if all its surfaces do. Originals
+  stay in the tree, hidden in the RenderingServer, and come back for good the moment they or a
+  parent move, show / hide or leave the tree, or their mesh changes (watch script, same frame),
+  or their material / layers / transparency change (checked 24 a frame). Guards, door slabs,
+  loot, safes, camera heads and the crew carry the meta `no_merge`. Training heist: ~100 nodes
+  into ~21 meshes, the view's 3D draws 237 -> ~190 (phone) and 246 -> ~199 (desktop).
+  `?stats&hide=merge` turns it off to compare.
+- **Cached HUD slow layers** (`hud.gd` `_cache_layer`): the slow and slow2 layers (top bars,
+  timeline, feed, the title menu) draw into their own transparent SubViewport only on the frames
+  they are re-recorded, and the HUD draws that texture (premultiplied alpha): one quad a frame
+  otherwise. Canvas draws in a heist 143 -> 92 (phone), 54 -> 25 (desktop). The browser records
+  them at 12 Hz (20 on desktop); the title's glides re-record at half the frame rate while the
+  layers are cached. `?stats&hide=hudcache` turns it off.
+- **Solo catch-up cap** (`game.gd` `_web_catch_up_cap`): offline in the browser at most 2 sim
+  ticks a frame (was up to 8): below 30 fps the solo game runs slower than real time instead of
+  spiralling (a slow frame ran 3-4 ticks and made the next one slow too). Never online (lockstep
+  needs 60 ticks a second on every machine) nor in the web self-test (240 Hz).
+- **Decorative labels**: wall signs stop drawing beyond 16 m, loot's "$" marks beyond ~10 m.
+- **Probes**: the `[stats] draws:` line (3D / shadow / canvas draws per viewport, the merge's
+  counts), heist3d's per-part times (`h3d_*` in `cpu ms/frame`), the build step that made each
+  top-level node in the `[geo]` lines.
+
+Measured (phone: `phone_check.mjs`, 844 x 390 at 2x, ANGLE / D3D11 on the GTX 1660 Ti; avg fps
+/ 1 % low). "Off" = this build with `?stats&hide=hudcache,merge` (main plus the catch-up cap),
+same session:
+
+| Heist (training, touch) | Off | On |
+|---|---|---|
+| 1x CPU: avg / 1 % low (p99) | 145.5 / 20.5 (11.3 ms) | 159.7 / 22.4 (11.1 ms) |
+| 1x CPU: median of the 2 s reports | 154 | 173 |
+| 4x CPU: avg / 1 % low (p99) | 23.4 / 3.1 (146 ms) | 20.8 / 3.7 (172 ms) |
+| Draws (3D view + canvas) | 237 + 143 | 191 + 92 |
+
+Intel UHD (PC Chrome, `fps_check.mjs`, `ECHO_GPU=intel`, before the 12 Hz change; avg / 1 % low;
+WebGL calls a drawn frame from `ECHO_GLCOUNT=1`):
+
+| Screen | Off | On |
+|---|---|---|
+| Title, live (mouse moving) | 50.5 / 9.2 | 56.3 / 18.0 (5 231 calls) |
+| Title, changing job cards | 36.7 / 15.8 | 34.7 / 19.3 |
+| Training briefing | 54.5 / 28.2 (16 136 calls) | 64.5 / 22.1 (13 127) |
+| Training heist, walking | 47.8 / 23.7 (16 107 calls) | 49.9 / 19.7 (13 284) |
+
+Not there yet, and why:
+
+- **4x CPU (mid-range phone) is GDScript-bound**, not draw-bound: in a heist frame the game's
+  update ~5-6 ms (heist3d ~3-4: crew animation ~1.2, vision cones ~1, devices / items ~1), the
+  sim ~3 ms, the HUD ~3-5 ms when its layers are re-recorded, sound ~0.7, then the render's
+  own CPU 7-16 ms. The run-to-run spread at 4x (+-15 %) is bigger than this pass's change. The
+  engine's `process` time (38-80 ms at 4x) is far above the sum of the probed steps (~20 ms):
+  the rest (other nodes' `_process`, transform / canvas updates) wasn't broken down yet; that is
+  the next thing to profile.
+- **Intel heist**: the WebGL call count fell ~18 % (16.1 k -> 13.3 k a frame) but the frame rate
+  barely moved; ~180 3D draws remain (labels, floor / wall chunks, guards and crew, singletons
+  with their own materials, shader materials the merge can't take). A heist redraws the HUD's
+  slow layers 12-20 times a second, so their batches still land on those frames.
+- **Title with the mouse moving** re-records every other frame; the cache only helps between.
+- A garbled "FREE DEMO · GET UPDATES" chip on the phone title (a block of solid glyph cells)
+  shows with the cache off too: it came with main's title changes, not from here.
+
 ### Sizes (4.8 stable, no-threads release template)
 
 | File | Raw | gzip -9 |
