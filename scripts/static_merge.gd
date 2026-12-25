@@ -441,10 +441,15 @@ func _flush() -> void:
 
 ## Material, layer and transparency changes send no notification: a few originals a frame
 ## are compared with what they were when merged.
+var _ids: Array = []      # _of's keys, kept between frames (a new array of ~100 a frame cost more than the checks)
+
+
 func _check_some() -> void:
 	if _of.is_empty():
 		return
-	var ids := _of.keys()
+	if _ids.size() != _of.size():     # (only ever shrinks once live: a drop)
+		_ids = _of.keys()
+	var ids := _ids
 	var n := ids.size()
 	for i in mini(CHECK_PER_FRAME, n):
 		_check_i = (_check_i + 1) % n

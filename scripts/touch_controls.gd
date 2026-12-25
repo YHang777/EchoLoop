@@ -328,6 +328,10 @@ func _release_all() -> void:
 
 # ---------------------------------------------------------------- drawing
 
+var _cfg_at := -1.0
+var _cfg_sig := ""
+
+
 func _process(_delta: float) -> void:
 	if game == null or not Touch.on:
 		return
@@ -348,8 +352,13 @@ func _process(_delta: float) -> void:
 		game._pending_bits & Actor.END, _use_hot, gs.held_state("p1_sprint") if gs.has_method("held_state") else false]
 	for f in _fingers.values():
 		sig += "|%s%d,%d" % [f.get("id", f["kind"]), roundi(f["p"].x / 3.0), roundi(f["p"].y / 3.0)]
-	sig += "|%d|%d|%s|%s|%s|%s|%s|%s" % [roundi(_W()), roundi(_H()), gs.get_f("touch_size"), gs.get_f("touch_opacity"),
-		gs.get_i("touch_preset"), gs.get_i("touch_stick"), gs.get_f("touch_stick_size"), _shown_ids().size()]
+	# the layout's inputs (screen size, Settings > Touch) change rarely: looked up 4 times a second
+	# (every frame while editing). Formatting all of it every frame cost ~0.15 ms on a mid-range phone.
+	if editing or now - _cfg_at > 0.25:
+		_cfg_at = now
+		_cfg_sig = "|%d|%d|%s|%s|%s|%s|%s" % [roundi(_W()), roundi(_H()), gs.get_f("touch_size"), gs.get_f("touch_opacity"),
+			gs.get_i("touch_preset"), gs.get_i("touch_stick"), gs.get_f("touch_stick_size")]
+	sig += _cfg_sig + ("|%d" % _shown_ids().size())
 	if play:
 		sig += "|feed%s" % _feed_on(Rect2(Vector2.ZERO, Vector2(_W() * 0.45, _H())))
 	if editing:

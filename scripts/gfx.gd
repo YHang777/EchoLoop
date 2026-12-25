@@ -70,21 +70,26 @@ static func _file(name: String, more: Array = []) -> Font:
 	var f: Font = load(FONT_DIR + name) if ResourceLoader.exists(FONT_DIR + name) else null
 	if f == null:
 		return _fallback_font()
-	if f is FontFile:
+	# Set up once per file. Changing a property of a FontFile throws its glyph cache away (the glyph
+	# textures are freed); a face loaded again for a fallback toggled the mipmaps on the phone, and
+	# text recorded before then and not redrawn since (the title's store chip) drew from freed
+	# textures: solid blocks instead of letters.
+	if f is FontFile and not f.has_meta(&"echo_set_up"):
 		var ff := f as FontFile
+		ff.set_meta(&"echo_set_up", true)
+		# a phone (the browser demo, docs/WEB_DEMO.md): each glyph is drawn once as a distance
+		# field and scaled to every size, instead of a glyph cache per size and outline
+		# (~37 MB of glyph images, kept both in the game's memory and on the GPU, for the
+		# ~40 sizes the UI and the 3D labels use). Range 32: outlines up to 16 px (the
+		# intro's captions) stay whole. Desktop keeps the hinted per-size glyphs.
+		var msdf := Touch.on and OS.has_feature("web")
 		ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		ff.hinting = TextServer.HINTING_LIGHT
 		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-		ff.generate_mipmaps = true
-		if Touch.on and OS.has_feature("web"):
-			# a phone (the browser demo, docs/WEB_DEMO.md): each glyph is drawn once as a distance
-			# field and scaled to every size, instead of a glyph cache per size and outline
-			# (~37 MB of glyph images, kept both in the game's memory and on the GPU, for the
-			# ~40 sizes the UI and the 3D labels use). Range 32: outlines up to 16 px (the
-			# intro's captions) stay whole. Desktop keeps the hinted per-size glyphs.
-			ff.multichannel_signed_distance_field = true
+		ff.multichannel_signed_distance_field = msdf
+		if msdf:
 			ff.msdf_pixel_range = 32
-			ff.generate_mipmaps = false
+		ff.generate_mipmaps = not msdf
 	f.fallbacks = more + [_fallback_font()]
 	return f
 
