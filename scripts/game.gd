@@ -347,6 +347,7 @@ func _ready() -> void:
 	modes.game = self
 	predeal.game = self
 	modes.load_from(_save)
+	prog.refresh_trophies(modes, false)     # the Daily / spree trophies need Modes' counters (trophies.gd)
 	add_child(prog)
 	WebBoot.step("progression")
 	online = OnlineHelp.new()     # direct IP: UPnP, invite card, paste, the online guide (scripts/online_help.gd)

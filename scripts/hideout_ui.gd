@@ -566,6 +566,8 @@ func _enter_label() -> String:
 		"look":
 			if prog.is_equipped(e["id"]):
 				return ""
+			if not prog.owns_cosmetic(e["id"]) and Cosmetics.item(e["id"]).get("earn", false):
+				return ""          # earned, never bought (trophy shelf / game modes): the detail says how
 			return "Wear" if prog.owns_cosmetic(e["id"]) else "Buy and wear"
 		"tier": return "Upgrade"
 		"slot0", "slot1", "slot2": return "+1 charge"

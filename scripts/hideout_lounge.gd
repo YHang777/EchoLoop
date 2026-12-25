@@ -10,6 +10,7 @@ const W := 1152.0
 const TOP := 132.0
 const BOTTOM := 586.0           # content ends here: S2 of air, then the footer (Ui.footer)
 const WCOLS := 4
+const WCOLS_DENSE := 5               # a category with more than 12 looks (hats): 5 across, shorter cards
 const PREVIEW := Rect2(32, 140, 404, 446)   # ends at BOTTOM (586), like every other panel
 const VIEW := Rect2(32, 170, 404, 322)   # the 3D figure, inside PREVIEW above the worn strip
 const PREVIEW_SS := 1.5              # the 3D preview renders supersampled
@@ -117,6 +118,7 @@ func handle(event: InputEvent) -> bool:
 		return false
 	var ncat := Cosmetics.SLOTS.size()
 	var nitems := entries(ui.T_WARDROBE).size() - ncat
+	var cols := wcols(nitems)
 	var i: int = ui.sel[ui.T_WARDROBE]
 	if i < ncat:
 		match k:
@@ -136,13 +138,18 @@ func handle(event: InputEvent) -> bool:
 			KEY_D, KEY_RIGHT:
 				j = posmod(j + 1, nitems)
 			KEY_W, KEY_UP:
-				j = j - WCOLS if j >= WCOLS else -1
+				j = j - cols if j >= cols else -1
 			KEY_S, KEY_DOWN:
-				j = mini(j + WCOLS, nitems - 1)
+				j = mini(j + cols, nitems - 1)
 		i = wslot if j < 0 else ncat + j
 	ui.sel[ui.T_WARDROBE] = i
 	ui.prog.game._play_ui("lever", -14.0, 1.6)
 	return true
+
+
+## Columns of the wardrobe grid for a category of n looks.
+static func wcols(n: int) -> int:
+	return WCOLS_DENSE if n > 3 * WCOLS else WCOLS
 
 
 # ---------------------------------------------------------------- shared drawing bits
@@ -537,33 +544,51 @@ func draw_wardrobe(es: Array) -> void:
 	var oc := "%d / %d OWNED" % [own, items.size()]
 	Ui.eyebrow(ui, Vector2(W - 32 - Ui.eyebrow_w(oc, 11), TOP + 29), oc, Gfx.TEXT_DIM, 11)
 	# the grid of looks
-	var gap := 14.0     # ~24 px at 1080p
-	var cw := (rw - gap * (WCOLS - 1)) / WCOLS
-	var ch := 92.0
+	var cols := wcols(items.size())
+	var dense := cols > WCOLS
+	var gap := 10.0 if dense else 14.0     # ~24 px at 1080p
+	var cw := (rw - gap * (cols - 1)) / cols
+	var ch := 70.0 if dense else 92.0
 	var gy := TOP + 52
+	var sw_c := Vector2(24, 27) if dense else Vector2(30, 34)     # the swatch
+	var sw_r := 13.0 if dense else 17.0
+	var tx := 44.0 if dense else 56.0
+	var sy := ch - (11.0 if dense else 12.0)                    # the status line's baseline
 	for j in items.size():
 		var it: Dictionary = items[j]
 		var id: String = it["id"]
 		var idx := ncat + j
-		var r := Rect2(rx + (j % WCOLS) * (cw + gap), gy + (j / WCOLS) * (ch + gap), cw, ch)
+		var r := Rect2(rx + (j % cols) * (cw + gap), gy + (j / cols) * (ch + gap), cw, ch)
 		ui._hits.append([r, idx])
 		var on: bool = ui.sel[ui.tab] == idx
 		var owned: bool = prog.owns_cosmetic(id)
 		var worn: bool = prog.is_equipped(id)
+		var trophy: bool = it.get("trophy", "") != ""
 		r = ui.card(r, on, Gfx.GOLD, ["look", idx], false, false)     # (worn: the WEARING pill says it)
-		_swatch(r.position + Vector2(30, 34), 17, it, pcol)
+		_swatch(r.position + sw_c, sw_r, it, pcol)
+		if trophy and not owned:     # a trophy hat not earned yet: a padlock over its swatch
+			ui.draw_circle(r.position + sw_c, sw_r + 1.0, Color(Ui.INK_1, 0.55))
+			Ui.lock(ui, r.position + sw_c + Vector2(0, 1), sw_r * 0.75, Color(1, 1, 1, 0.92))
 		var name: String = it["name"]
 		# name only (the tab already says what kind of look it is); a long one wraps, never below 12 px
-		var two: bool = Gfx.text_w(Gfx.bold(), name, 13) > cw - 68
-		ui.draw_multiline_string(Gfx.bold(), r.position + Vector2(56, 32 if two else 39), name, HORIZONTAL_ALIGNMENT_LEFT, cw - 68,
-			13 if not two else 12, 2, Gfx.TEXT)
+		var nw := cw - tx - (6.0 if dense else 10.0)
+		var two: bool = Gfx.text_w(Gfx.bold(), name, 13) > nw
+		if two and not name.contains(" ") and Gfx.text_w(Gfx.bold(), name, 12) <= nw:
+			two = false          # one long word ("Headphones"): a size down on one line, never split mid-word
+		var fs := 13 if Gfx.text_w(Gfx.bold(), name, 13) <= nw or two else 12
+		var ny := (24.0 if two else 31.0) if dense else (32.0 if two else 39.0)
+		ui.draw_multiline_string(Gfx.bold(), r.position + Vector2(tx, ny), name, HORIZONTAL_ALIGNMENT_LEFT, nw,
+			fs if not two else 12, 2, Gfx.TEXT if owned or not trophy else Gfx.TEXT_DIM.lightened(0.15))
 		var st := ""
 		var col := Gfx.TEXT
 		if worn:
-			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0, 76), "WEARING", 11, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
+			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0, sy - 4.0), "WEARING", 11, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
 		elif owned:
 			st = "Owned"
 			col = Gfx.GOOD
+		elif trophy:
+			st = "Trophy"            # the trophy shelf (trophies.gd): the detail line says which
+			col = Gfx.GOLD
 		elif it.get("earn", false):
 			st = "Earn it"           # game modes (modes.gd): never sold
 			col = Gfx.GOLD
@@ -571,7 +596,7 @@ func draw_wardrobe(es: Array) -> void:
 			st = Progression.money(int(it["price"]))
 			col = Gfx.GHOST_TINT if int(it["price"]) <= prog.personal else Color(Gfx.DANGER, 0.85)
 		if st != "":
-			Gfx.text_c(ui, Gfx.heading(), r.position + Vector2(r.size.x / 2.0, 80), st, 13, col)     # one size for every state
+			Gfx.text_c(ui, Gfx.heading(), r.position + Vector2(r.size.x / 2.0, sy), st, 13 if not dense else 12, col)     # one size for every state
 	# detail of what's selected
 	var dr := Rect2(rx, BOTTOM - 74, rw, 74)
 	ui._panel(dr)
@@ -588,6 +613,9 @@ func draw_wardrobe(es: Array) -> void:
 		elif prog.owns_cosmetic(e["id"]):
 			act = "Owned"
 			acol = Gfx.GOOD
+		elif it.get("trophy", "") != "":
+			act = "Locked"
+			acol = Gfx.GOLD
 		elif it.get("earn", false):
 			act = Ui.cap(prog.cosmetic_reason(e["id"]))
 			acol = Gfx.GOLD
@@ -597,10 +625,19 @@ func draw_wardrobe(es: Array) -> void:
 		else:
 			act = "Need %s more" % Progression.money(int(it["price"]) - prog.personal)
 			acol = Gfx.DANGER.lightened(0.2)
-		ui.draw_string(Gfx.heading(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.heading(), act, 15), dr.position.y + 30), act,
+		var aw := Gfx.text_w(Gfx.heading(), act, 15)
+		ui.draw_string(Gfx.heading(), Vector2(dr.end.x - 18 - aw, dr.position.y + 30), act,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, acol)
-		ui.draw_string(Gfx.font(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.font(), "Paid from your Personal Cut", 12), dr.position.y + 50),
-			"Paid from your Personal Cut", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.05))
+		if act == "Locked":
+			Ui.lock(ui, Vector2(dr.end.x - 30 - aw, dr.position.y + 25), 8.0, acol)
+		var note := "Paid from your Personal Cut"
+		if it.get("trophy", "") != "":
+			note = "From the trophy shelf" if prog.owns_cosmetic(e["id"]) else \
+				"Unlock: " + String(Trophies.info(it["trophy"]).get("how", ""))
+		elif it.get("earn", false):
+			note = "Earned in the game modes"
+		ui.draw_string(Gfx.font(), Vector2(dr.end.x - 18 - Gfx.text_w(Gfx.font(), note, 12), dr.position.y + 50),
+			note, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.05))
 	else:
 		ui.draw_string(Gfx.heading(), dr.position + Vector2(18, 28), Ui.cap(String(Cosmetics.SLOT_NAMES[slot]).to_lower()), HORIZONTAL_ALIGNMENT_LEFT, -1,
 			16, Gfx.TEXT)

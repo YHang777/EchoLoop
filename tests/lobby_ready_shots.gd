@@ -85,7 +85,7 @@ func _shots() -> void:
 	hw.vel = Vector2.ZERO
 	await _wait(10)
 	net.seat_ready[1] = true
-	hw.shot_cam = _look(Vector3(10.1, 2.2, 6.5), Vector3(10.3, 0.6, 9.25))
+	hw.shot_cam = _look(Vector3(10.7, 2.2, 5.45), Vector3(10.9, 0.6, 8.2))
 	await create_timer(0.8).timeout
 	await _snap("02_mat_ready", 1)
 	# ---- C steps on: everyone ready, the countdown runs

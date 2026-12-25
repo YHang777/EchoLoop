@@ -132,7 +132,15 @@ func _draw() -> void:
 	var ky := Ui.hint_baseline(r.end.y - 26)     # the keys centred S5 + 2 above the bottom edge
 	# what the Personal Cut can buy now (the wardrobe is one ENTER away)
 	var looks: int = prog.affordable_looks()
-	if looks > 0 or prog.personal > 0:     # (nothing to say about an empty cut)
+	var new_tr: Array = p.get("trophies", [])
+	if not new_tr.is_empty():     # a new trophy for the hideout's shelf (and the hat it unlocks) comes first
+		var tr: String = Trophies.info(new_tr[0]).get("name", "")
+		var tline := "New trophy: %s" % tr if new_tr.size() == 1 else "New trophies: %s +%d" % [tr, new_tr.size() - 1]
+		var hats: Array = new_tr.map(func(id): return Trophies.hat_for(id).get("name", "")).filter(func(n): return n != "")
+		if not hats.is_empty():
+			tline += "  ·  Unlocked: %s" % ", ".join(PackedStringArray(hats))
+		Gfx.text_c(self, Gfx.bold(), Vector2(cx, r.end.y - 58), tline, 12, Color(Gfx.GOLD, 0.95 * a))
+	elif looks > 0 or prog.personal > 0:     # (nothing to say about an empty cut)
 		var nudge := "Your cut: %s" % Progression.money(prog.personal)
 		if looks > 0:
 			nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]

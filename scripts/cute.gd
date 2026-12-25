@@ -783,12 +783,119 @@ static func _hat(hat: Node3D, kind: String, look: Dictionary, m: Dictionary, wc:
 			for sx in [-1.0, 1.0]:
 				_mi(cyl(0.105, 0.07), dark, hat, Vector3(0.365 * sx, -0.07, 0), Vector3.ONE, Vector3(0, 0, PI / 2))
 				_mi(csphere(0.1), shell, hat, Vector3(0.405 * sx, -0.07, 0), Vector3(0.45, 1, 1))
+		"party", "antenna", "propeller", "chef", "top", "crown", "flower", "halo":
+			_trophy_hat(hat, pom, kind, hc, hc2, wc, lift)
 		_:
 			_mi(csphere(0.33), knit, hat, Vector3(0, 0.05, 0), Vector3(1, 0.62, 1))
 			_mi(cyl(0.345, 0.09), cuff, hat, Vector3.ZERO)
 			_mi(csphere(0.065), pom_mat, pom, Vector3.ZERO)
 			pom.position.y = 0.26
 	return pom
+
+
+## A shiny gold for crowns and halos (washed into the echo tint on ghosts).
+static func _gold(c: Color, _ghost: bool, lift: float) -> Material:
+	return satin(c, 0.28, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.85)     # (satin, not metal: a metal crown reads brown in dim rooms)
+
+
+## The trophy hats (cosmetics.gd "trophy" items, unlocked on the hideout's trophy shelf).
+## Sized to the egg's crown (about 0.26 m across at the hat joint, the top of the head
+## 0.1 m above it); small and toy-like, nothing human. The propeller marks its spinning part
+## with the hat's "spin" meta (animate_thief turns it).
+static func _trophy_hat(hat: Node3D, pom: Node3D, kind: String, hc: Color, hc2: Color, wc: Callable, lift: float) -> void:
+	var ghost := lift > 0.2
+	var c: Color = wc.call(hc)
+	var c2: Color = wc.call(hc2)
+	match kind:
+		"party":
+			# a striped paper cone worn at a jaunty angle, a fluffy pompom on the tip
+			var tilt := _joint(hat, Vector3(0.04, 0.05, 0.0))
+			tilt.rotation = Vector3(0.05, 0, -0.28)
+			_mi(cyl(0.012, 0.36, 0.19), satin(c, 0.55, c2, 16.0, 0.0, lift, 0.3, 0.5), tilt, Vector3(0, 0.18, 0))
+			_mi(torus(0.17, 0.205), satin(c2, 0.6, Color.WHITE, 0.0, 0.0, lift), tilt, Vector3(0, 0.005, 0), Vector3(1, 0.7, 1))
+			_mi(csphere(0.05), satin(c2.lightened(0.1), 0.95, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.25, 0.0, 1.0), tilt, Vector3(0, 0.37, 0))
+		"antenna":
+			# a headband with two springy boppers (glowing tips) that sway with the bounce
+			var band := satin(c, 0.4, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.6)
+			_mi(torus(0.27, 0.31), band, hat, Vector3(0, -0.035, 0), Vector3(1, 1.4, 0.96))
+			for sx in [-1.0, 1.0]:
+				_mi(csphere(0.035), band, hat, Vector3(0.13 * sx, 0.06, 0.0), Vector3(1, 0.6, 1))
+				var st := _joint(pom, Vector3(0.11 * sx, -0.21, 0.0))
+				st.rotation = Vector3(0.12, 0, -0.38 * sx)
+				_mi(cyl(0.009, 0.22), band, st, Vector3(0, 0.11, 0))
+				_mi(csphere(0.045), eye_mat(c2, 1.3) if not ghost else satin(c2, 0.3, Color.WHITE, 0.0, 0.0, lift), st, Vector3(0, 0.24, 0))
+				_mi(csphere(0.014), satin(Color(1, 1, 1), 0.2, Color.WHITE, 0.0, 0.0, lift), st, Vector3(-0.015 * sx, 0.255, -0.03))
+		"propeller":
+			# a four-panel beanie cap with a brim band and a spinning two-blade propeller
+			var dome := satin(c, 0.6, c.darkened(0.12), 0.0, 4.0, lift, 0.25, 0.4)
+			_mi(csphere(0.33), dome, hat, Vector3(0, 0.04, 0), Vector3(1, 0.6, 1))
+			_mi(cyl(0.34, 0.06), satin(c2, 0.55, Color.WHITE, 0.0, 0.0, lift), hat, Vector3(0, -0.005, 0))
+			var bill := _joint(hat, Vector3(0, -0.01, -0.29))
+			bill.rotation.x = 0.1
+			_mi(csphere(0.16), satin(c2, 0.55, Color.WHITE, 0.0, 0.0, lift), bill, Vector3.ZERO, Vector3(1.0, 0.1, 0.8))
+			var metal := satin(wc.call(Color(0.85, 0.86, 0.9)), 0.3, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.8)
+			_mi(cyl(0.016, 0.07), metal, pom, Vector3(0, 0.0, 0))
+			var spin := _joint(pom, Vector3(0, 0.04, 0))
+			_mi(csphere(0.03), satin(wc.call(Color(0.95, 0.3, 0.3)), 0.4, Color.WHITE, 0.0, 0.0, lift), spin, Vector3(0, 0.012, 0))
+			for k in 2:
+				var blade := _joint(spin, Vector3.ZERO)
+				blade.rotation = Vector3(0.0, k * PI, 0.0)
+				_mi(capsule(0.05, 0.27), satin(c2 if k == 0 else wc.call(Color(0.95, 0.3, 0.3)), 0.45, Color.WHITE, 0.0, 0.0, lift),
+					blade, Vector3(0.15, 0, 0), Vector3(0.3, 1, 1), Vector3(0.55, 0, PI / 2))
+			hat.set_meta("spin", spin)
+		"chef":
+			# a puffy toque: a pleated band and a cloud of soft puffs
+			var cloth := satin(c, 0.92, c.darkened(0.06), 0.0, 30.0, lift, 0.25, 0.25, 0.0, 0.6)
+			_mi(cyl(0.285, 0.15, 0.27), cloth, hat, Vector3(0, 0.06, 0))
+			var puff := satin(c, 0.95, Color.WHITE, 0.0, 0.0, lift, 0.25, 0.25, 0.0, 0.7)
+			for k in 5:
+				var a := TAU * k / 5.0 + 0.3
+				_mi(sphere(0.15), puff, hat, Vector3(cos(a) * 0.15, 0.22, sin(a) * 0.15), Vector3(1, 0.85, 1))
+			_mi(sphere(0.18), puff, hat, Vector3(0, 0.27, 0), Vector3(1, 0.85, 1))
+		"top":
+			# a small velvet top hat, perched and tipped, with a coloured band
+			var tilt := _joint(hat, Vector3(-0.03, 0.06, 0.0))
+			tilt.rotation = Vector3(0.0, 0, 0.18)
+			var felt := satin(c, 0.45, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.55)
+			_mi(cyl(0.3, 0.022), felt, tilt, Vector3(0, 0.0, 0))
+			_mi(cyl(0.18, 0.27, 0.165), felt, tilt, Vector3(0, 0.145, 0))
+			_mi(cyl(0.172, 0.055), satin(c2, 0.4, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.6), tilt, Vector3(0, 0.045, 0))
+		"crown":
+			# a tiny gold crown with five round-tipped points and jewels, worn a touch askew
+			var tilt := _joint(hat, Vector3(0.02, 0.1, 0.0))
+			tilt.rotation = Vector3(0.0, 0, -0.14)
+			var gold := _gold(c, ghost, lift)
+			_mi(sphere(0.16), satin(wc.call(Color(0.62, 0.12, 0.2)), 0.85, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.3, 0.0, 0.8), tilt,
+				Vector3(0, 0.0, 0), Vector3(1, 0.62, 1))
+			_mi(cyl(0.2, 0.1, 0.18), gold, tilt, Vector3(0, 0.0, 0))
+			var gem := satin(c2, 0.15, Color.WHITE, 0.0, 0.0, lift, 0.4, 0.9)
+			for k in 5:
+				var a := TAU * k / 5.0 + PI / 2.0
+				var p := Vector3(cos(a) * 0.19, 0.08, sin(a) * 0.19)
+				_mi(cyl(0.004, 0.09, 0.05), gold, tilt, p)
+				_mi(sphere(0.024), gold, tilt, p + Vector3(0, 0.055, 0))
+				_mi(sphere(0.025), gem, tilt, Vector3(cos(a + PI / 5.0) * 0.198, 0.0, sin(a + PI / 5.0) * 0.198), Vector3(1, 1, 0.6))
+		"flower":
+			# a ring of little five-petal blossoms on a green vine
+			var vine := satin(c2, 0.7, Color.WHITE, 0.0, 0.0, lift)
+			_mi(torus(0.28, 0.31), vine, hat, Vector3(0, -0.02, 0), Vector3(1, 1.2, 0.96))
+			var petals := [satin(c, 0.7, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.3), satin(wc.call(Color(0.98, 0.97, 0.94)), 0.7, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.3),
+				satin(wc.call(Color(1.0, 0.86, 0.4)), 0.7, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.3)]
+			var heart := satin(wc.call(Color(1.0, 0.76, 0.2)), 0.6, Color.WHITE, 0.0, 0.0, lift)
+			for k in 8:
+				var a := TAU * k / 8.0 + PI / 8.0
+				var f := _joint(hat, Vector3(cos(a) * 0.3, -0.01 + 0.015 * (k % 2), sin(a) * 0.29))
+				f.rotation = Vector3(-0.25, atan2(cos(a), sin(a)), 0)
+				var pm: Material = petals[k % 3]
+				var big := 1.0 if k % 2 == 0 else 0.8
+				for q in 5:
+					var b := TAU * q / 5.0
+					_mi(sphere(0.034 * big), pm, f, Vector3(cos(b), sin(b), 0) * 0.036 * big, Vector3(1, 1, 0.4))
+				_mi(sphere(0.022 * big), heart if k % 3 != 2 else petals[0], f, Vector3(0, 0, 0.012))
+		"halo":
+			# a softly glowing ring floating over the head (it bobs with the pompom spring)
+			var ring: Material = eye_mat(hc.darkened(0.1), 0.45) if not ghost else satin(c, 0.3, Color.WHITE, 0.0, 0.0, lift, 0.4, 0.8)
+			_mi(torus(0.155, 0.19), ring, pom, Vector3(0, 0.035, 0.02), Vector3(1, 1.1, 1), Vector3(0.12, 0, 0))
 
 
 ## Small back accessory (wardrobe): a mini duffel or a toy jetpack. null for none.
@@ -1830,6 +1937,9 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	# beanie, pompom and mask tails follow the bounce
 	c["hat"].rotation = Vector3(0.1 + 0.04 * land + 0.12 * _bump(spot_x, 0.4), 0.0, -sin(ph) * 0.05 * amp)
 	c["pom"].position.y = 0.26 - 0.03 * land + 0.015 * s * amp
+	if c["hat"].has_meta("spin"):      # the propeller cap: a lazy spin standing, a whirr on the run
+		var spin: Node3D = c["hat"].get_meta("spin")
+		spin.rotation.y = fmod(spin.rotation.y + delta * (4.0 + 22.0 * amp), TAU)
 	var tails: Array = c["tails"]
 	var springs := secondary and not lite
 	var sp := _overlap(c, delta, hop, amp) if springs else Vector3.ZERO
