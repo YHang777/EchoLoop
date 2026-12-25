@@ -13,8 +13,12 @@ extends Node
 ##
 ## The groups exist because a few cross-layer calls go by path instead of by class name
 ## (palette.gd -> ArtKit, settings.gd -> DemoMode, level.gd -> GadgetIcons, modes.gd ->
-## Progression / Results / Cosmetics, art_kit.gd / cute.gd -> Heist3D): keep them that way, or
-## a group swallows the next one again (tools/web/boot_check.mjs shows the steps' long tasks).
+## Progression / Results / Cosmetics, art_kit.gd / cute.gd -> Heist3D, echo_marks / ping /
+## label_layout / gear_hud / results / twists_hud -> Hud, heist3d / stealth_fx / payout_ui ->
+## HudFx; docs/WEB_DEMO.md): keep them that way, or a group swallows the next one again
+## (tools/web/boot_check.mjs shows the steps' long tasks, the console the [boot] scripts lines).
+## Then the title floor's shader is drawn once on a tiny quad (Heist3D.web_warm_steps), behind
+## the page's loading screen, so it doesn't compile in the title map's first frame.
 
 ## One group a frame. Settings (an autoload) already compiled the lowest layer (settings, ui,
 ## gfx, palette, art) inside the engine's start.
