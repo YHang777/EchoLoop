@@ -535,12 +535,17 @@ const TW_PICK := 8             # deal_ex twist rule: a contract's twist, picked 
 ##   5. else no twist: the plain job, marked so nobody adds the twist again (Twists.dropped)
 ## Pure function of its arguments (the solver is deterministic): every host deals the same.
 static func fair_twist(t: int, crew: int, full: int, tw: int, mods := 0, report := {}, contract := true) -> int:
-	var f1 := Twists.with_twist(full, tw)
-	var r1 := twist_proof(t, crew, f1, mods)
-	report["first"] = r1.get("reason", "") if not r1.get("ok", false) else "ok"
-	if r1.get("ok", false):
-		report["result"] = "kept"
-		return f1
+	# A pup job always gets the clock bonus (a crew planning round its nose waits), so it skips
+	# the strict-clock try: one solve fewer, and the deal is much quicker (the user's call)
+	if tw != Twists.DOG:
+		var f1 := Twists.with_twist(full, tw)
+		var r1 := twist_proof(t, crew, f1, mods)
+		report["first"] = r1.get("reason", "") if not r1.get("ok", false) else "ok"
+		if r1.get("ok", false):
+			report["result"] = "kept"
+			return f1
+	else:
+		report["first"] = "skipped (pup: clock bonus first)"
 	var tn := (Twists.strip(full) >> SEED_BITS) & TUNE_MASK
 	var lq := tn & 63
 	var pq := (tn >> 6) & 255

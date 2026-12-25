@@ -130,7 +130,9 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
   the proof's strict clock (the tuned loop before `LOOP_SCALE`; the twist's ticks where the
   played level has them). The moving safe is proved already moved (`at` = 0): the plain proof
   covers a crew that reaches it first, and it never rolls from under someone standing at it.
-  The bot re-routes when the safe rolls (`LevelSolver._rehome`). If the twist fails:
+  The bot re-routes when the safe rolls (`LevelSolver._rehome`). A **guard pup** job skips this
+  strict-clock try and starts at step 1 (it always gets the clock bonus; one solve fewer, so the
+  deal is much quicker). If the twist fails:
   1. the twist at **full strength with a clock bonus** (loop +20 %, police +3 s, in the
      tuned-clock bits; result "clock"): bots that plan round the guard pup lose time waiting
      for it, so a full pup often needs a little more clock than the plain job's;
