@@ -17,6 +17,11 @@ Tests: `tests/modes_test.gd`, section 5 of `tests/exploit_test.gd`. Shots: `test
 | Weekly Heist | Mastermind | `h3(week)`, weeks start Monday | 2 modifiers, first clear +$2,500 / +400 rep |
 | Crime Spree | 4 sealed jobs, rising tiers, the last is THE BIG SCORE | per-offer hash of the spree seed | bag, Spree Heat, boons, hires, cash out; a bust ends it |
 
+Daily Job extras: a heist twist of the day (power cut, guard pup, moving safe or bonus room:
+docs/LEVELGEN.md "Twists"), a streak (days in a row with a clear, saved as `streak` in the
+`modes` section; alive while today or yesterday was cleared) and stars per run (Results goals)
+on the board.
+
 Daily / weekly: the same job for every crew of the same size, no server. Share code
 `D<yyyymmdd>-<seed>` / `W<week>-<seed>`. A proven deal is cached, so replays start at once.
 Local board per day / week: top 5 runs, score = loops vs par, run time, bonus valuables,

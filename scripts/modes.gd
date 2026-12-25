@@ -129,6 +129,7 @@ var spree := {}                   # host: the crime spree in progress (saved)
 var boards := {}                  # "d<day>" / "w<week>" -> [runs] (saved)
 var mastery := {}                 # "job" -> challenge bits (saved)
 var counters := {"dailies": 0, "weeklies": 0, "sprees": 0}
+var streak := {"last": -1, "n": 0, "best": 0}   # Daily Job streak: last cleared UTC day, days in a row, the longest (saved)
 var day_override := -1            # tests: pretend it is this UTC day
 var last_run := {}                # the summary of the last mode run (HUD / payout)
 var attempt_spree := -1          # the spree (seed) the attempt in progress belongs to (-1: none)
@@ -222,6 +223,32 @@ static func daily_tier(day: int) -> int:
 
 static func daily_mods(day: int) -> int:
 	return pick_mods(Level.h3(day, "daily-mods", 3), 2 if weekday(day) >= 5 else 1)
+
+
+## The Daily Job's heist twist (twists.gd): every crew gets the same one on the same date.
+static func daily_twist(day: int) -> int:
+	return Twists.pick(daily_tier(day), daily_seed(day), true)
+
+
+## Days in a row with a Daily Job cleared, still alive today (cleared today or yesterday).
+func streak_now() -> int:
+	var last := int(streak.get("last", -1))
+	return int(streak.get("n", 0)) if last >= 0 and today() - last <= 1 else 0
+
+
+## A Daily Job clear on `day`: extends the streak (once per day), or starts a new one.
+func _streak_clear(day: int) -> void:
+	var last := int(streak.get("last", -1))
+	if day == last:
+		return
+	var n := int(streak.get("n", 0)) + 1 if last >= 0 and day - last == 1 else 1
+	streak = {"last": day, "n": n, "best": maxi(int(streak.get("best", 0)), n)}
+
+
+## The best run of a date's Daily Job ({} if none): score, time, take, stars...
+func daily_best(day: int) -> Dictionary:
+	var b: Array = boards.get("d%d" % day, [])
+	return b[0] if not b.is_empty() else {}
 
 
 static func weekly_mods(week: int) -> int:
@@ -625,6 +652,10 @@ func on_won(g, payout: Dictionary) -> void:
 		"stealth": rating, "challenges": met, "crew": g.players.size(), "day": day_of(code), "won": true,
 		"speed_ok": ticks <= speed_target(g), "speed_target": speed_target(g)}
 	last_run["score"] = score_of(g.loop_no, g.par(), ticks, int(g.level.haul), rating, mods())
+	last_run["stars"] = Results.popcount(Results.met_mask(g)) if g.level else 0
+	last_run["haul"] = int(g.level.haul) if g.level else 0
+	if mode() == DAILY:
+		_streak_clear(day_of(code))
 	if mode() in [DAILY, WEEKLY]:
 		var first := board_for(mode(), day_of(code)).is_empty()
 		_record(mode(), last_run)
@@ -706,7 +737,7 @@ func _record(m: int, run: Dictionary) -> void:
 	var key := board_key(m, int(run.get("day", today())))
 	var b: Array = boards.get(key, [])
 	b.append({"score": int(run["score"]), "ticks": int(run["ticks"]), "loops": int(run["loops"]), "loot": int(run["loot"]),
-		"stealth": String(run["stealth"]), "crew": int(run["crew"])})
+		"stealth": String(run["stealth"]), "crew": int(run["crew"]), "stars": clampi(int(run.get("stars", 0)), 0, 3)})
 	b.sort_custom(func(x, y): return int(x["score"]) > int(y["score"]))
 	if b.size() > BOARD_KEEP:
 		b.resize(BOARD_KEEP)
@@ -779,7 +810,7 @@ func load_from(c: ConfigFile) -> void:
 					runs.append({"score": SaveIO.num(r.get("score", 0), 0, 0, 10_000_000), "ticks": SaveIO.num(r.get("ticks", 0), 0, 0, 60 * 60 * 60),
 						"loops": SaveIO.num(r.get("loops", 1), 1, 1, 64), "loot": SaveIO.num(r.get("loot", 0), 0, 0, Progression.MAX_MONEY),
 						"stealth": str(r.get("stealth", "C")).left(1) if str(r.get("stealth", "C")).left(1) in ["S", "A", "B", "C"] else "C",
-						"crew": SaveIO.num(r.get("crew", 1), 1, 1, 4)})
+						"crew": SaveIO.num(r.get("crew", 1), 1, 1, 4), "stars": SaveIO.num(r.get("stars", 0), 0, 0, 3)})
 			runs.sort_custom(func(x, y): return int(x["score"]) > int(y["score"]))
 			boards[k] = runs
 		_trim_boards()
@@ -794,6 +825,12 @@ func load_from(c: ConfigFile) -> void:
 	if co is Dictionary:
 		for k in counters:
 			counters[k] = SaveIO.num(co.get(k, 0), 0, 0, 100000)
+	streak = {"last": -1, "n": 0, "best": 0}
+	var sk = c.get_value(SECTION, "streak", {})
+	if sk is Dictionary:
+		streak = {"last": SaveIO.num(sk.get("last", -1), -1, -1, 0xFFFFF), "n": SaveIO.num(sk.get("n", 0), 0, 0, 100000),
+			"best": SaveIO.num(sk.get("best", 0), 0, 0, 100000)}
+		streak["best"] = maxi(int(streak["best"]), int(streak["n"]))
 
 
 func save_to(c: ConfigFile) -> void:
@@ -802,6 +839,7 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "boards", boards)
 	c.set_value(SECTION, "mastery", mastery)
 	c.set_value(SECTION, "counters", counters)
+	c.set_value(SECTION, "streak", streak)
 
 
 func save() -> void:

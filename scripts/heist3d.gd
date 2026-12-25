@@ -694,6 +694,9 @@ func build(lv: Level) -> void:
 	_fog_was_on = true
 	_warm = null
 	_lamps.clear(); _beacons.clear(); _windows.clear(); _window_faces.clear(); _pool_mat = null
+	_twist_sign = null
+	_power_t = -1.0
+	_power_k = 0.0
 	_shadowed.clear()
 	_overhead = false
 	_probes = null
@@ -1749,6 +1752,31 @@ func _build_probes() -> void:
 
 var _lamp_k := 1.0
 var _post_grain := -1.0
+var _power_t := -1.0          # seconds since a power cut (heist twist, twists.gd) began (-1: lights on)
+var _power_k := 0.0           # 0 = lit, 1 = dark (eases back when the power returns)
+var _twist_sign: Label3D = null   # over the bonus room's door / the safe's new spot (heist twists)
+
+
+## Heist twists in the world (twists.gd): a gold sign over the bonus room's door while it is
+## open ("Bonus room 0:14"), and where the moving safe will roll to before it goes.
+func _update_twist_sign() -> void:
+	var id := int(level.twist.get("id", 0))
+	if id != Twists.BONUS and id != Twists.MOVE:
+		return
+	if _twist_sign == null:
+		var cell := Vector2i(int(level.twist.get("door", level.twist.get("to", [0, 0]))[0]), int(level.twist.get("door", level.twist.get("to", [0, 0]))[1]))
+		_twist_sign = _label("", 28, Twists.info(id)["col"], self, c3(cell, 1.9 if id == Twists.BONUS else 1.5))
+	var s := ""
+	if id == Twists.BONUS:
+		var left := int(level.twist["to"]) - level.tick
+		if Twists.bonus_open(level):
+			s = "BONUS ROOM  %d:%02d" % [left / 3600, (left / 60) % 60]
+		elif level.tick < int(level.twist["from"]):
+			s = "BONUS ROOM (LOCKED)"
+	elif not bool(level.twist_state.get("moved", false)) and level.tick < int(level.twist["at"]) and int(level.twist["at"]) - level.tick < 600:
+		s = "THE SAFE ROLLS HERE"
+	_twist_sign.text = s
+	_twist_sign.visible = s != ""
 
 
 func _update_look(delta: float) -> void:
@@ -1766,6 +1794,17 @@ func _update_look(delta: float) -> void:
 			k = [1.0, 0.08, 0.7, 0.04, 0.55, 0.06, 0.3][int(_alarm_t * 8.0) % 7]
 		else:
 			k = 0.42
+	# the power-cut twist: a stutter, then the ceiling lamps go dark (the guards' torches stay)
+	var cut := Twists.power_on(level) if not level.twist.is_empty() else false
+	_power_t = (0.0 if _power_t < 0.0 else _power_t + delta) if cut else -1.0
+	if cut:
+		_power_k = 1.0
+		if _power_t < 0.7 and not Gfx.calm_fx:
+			_power_k = [0.2, 1.0, 0.5, 1.0, 0.0, 1.0, 0.85][int(_power_t * 10.0) % 7]
+	else:
+		_power_k = move_toward(_power_k, 0.0, delta * 1.5)
+	k *= 1.0 - 0.94 * _power_k
+	_update_twist_sign()
 	if not is_equal_approx(k, _lamp_k):
 		_lamp_k = k
 		var col: Color = theme["light"].lerp(Color(1.0, 0.5, 0.4), clampf((1.0 - k) * 1.6, 0.0, 1.0) if _alarm_t >= 0.0 else 0.0)
@@ -2349,12 +2388,13 @@ func _build_objects() -> void:
 		root.add_child(beams)
 		var bm := _shader_mat(LASER_SHADER)
 		bm.set_shader_parameter("seed", float(_hash(z["cell"].x, z["cell"].y)))
+		bm.set_shader_parameter("col", Gfx.LASER)     # (Palette: colour-blind modes recolour the beams)
 		for i in 4:
 			var beam := _add(Cute.cyl(0.045, 1.84), bm, beams, Vector3(0, 0.3 + i * 0.42, 0))
 			beam.rotation.z = PI / 2
 			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var light := _light(root, Vector3(0, 1.0, 0), Color(1, 0.15, 0.15), 1.5, 4.0)
-		_lasers.append({"z": z, "beams": beams, "light": light})
+		var light := _light(root, Vector3(0, 1.0, 0), Gfx.LASER.lerp(Color.WHITE, 0.08), 1.5, 4.0)
+		_lasers.append({"z": z, "beams": beams, "light": light, "mat": bm, "pal": Palette.mode})
 
 	for it in level.items:
 		var node := _make_item(it["kind"])
@@ -2496,7 +2536,7 @@ func _make_safe(it: Dictionary) -> Dictionary:
 	var itd: Dictionary = it
 	_hint(root, Vector3(0, 1.45, 0), Gfx.GOLD, func():
 		return "SAFE: CRACK IT  [E]" if itd["locked"] else "")
-	return {"it": it, "hinge": hinge, "led": led, "open": 0.0}
+	return {"it": it, "hinge": hinge, "led": led, "open": 0.0, "root": root}
 
 
 ## Security terminal: a desk with a glowing monitor. Whoever stands here sees the
@@ -2534,7 +2574,7 @@ func _make_guard(kind := "guard") -> Dictionary:
 	if kind == "drone":
 		spot.position = Vector3(0, -0.08, 0)
 		spot.rotation.x = deg_to_rad(-62)     # a pool of light just ahead of it
-	elif kind == "hound":
+	elif kind == "hound" or kind == "pup":
 		spot.position = Vector3(0, 0, -0.05)
 		spot.rotation.x = deg_to_rad(-20)
 	spot.shadow_blur = 1.5
@@ -2949,6 +2989,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 
 	for z in _lasers:
 		var active: bool = z["z"]["active"]
+		if int(z.get("pal", 0)) != Palette.mode:     # Settings > Comfort > Colour-blind mode, mid-heist
+			z["pal"] = Palette.mode
+			(z["mat"] as ShaderMaterial).set_shader_parameter("col", Gfx.LASER)
+			(z["light"] as Light3D).light_color = Gfx.LASER.lerp(Color.WHITE, 0.08)
 		# switching: a 0.4 s stutter (off: the beams sputter and thin out; on: they blink in)
 		if active != z.get("was", active):
 			z["sw_t"] = _t
@@ -3046,7 +3090,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			var riding: bool = not flying and level.dev != null and level.dev.belts.has(Level.cell_of(it["pos"]))
 			if riding:
 				y = 0.36      # on a mail belt: it sits on the slats and glides with them
-			if it["safe"] and it["pos"] == it["start"]:
+			if it["safe"] and it["pos"] == Twists.safe_home(level, it):     # (the moving-safe twist wheels it away)
 				node.visible = not it["locked"]     # inside the safe until it's cracked
 				y = 1.15 + sin(_t * 2.5) * 0.06
 			if flying:
@@ -3152,6 +3196,11 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 
 	for s in _safes:
 		var it: Dictionary = s["it"]
+		var home := p3(Twists.safe_home(level, it))     # the moving-safe twist (twists.gd): it rolls over
+		var sr: Node3D = s["root"]
+		if not sr.position.is_equal_approx(home):
+			sr.position = home if sr.position.distance_to(home) > 12.0 else sr.position.move_toward(home, delta * 5.0)
+			sr.rotation.z = sin(_t * 18.0) * 0.03 if not sr.position.is_equal_approx(home) else 0.0
 		s["open"] = move_toward(s["open"], 0.0 if it["locked"] else 1.0, delta * 2.5)
 		var e: float = s["open"]
 		s["hinge"].rotation.x = -e * e * (3.0 - 2.0 * e) * 1.9
@@ -3170,6 +3219,8 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		elif level.police_ticks > 0:
 			var red := fmod(_t, 0.6) < 0.3 or Gfx.calm_fx    # reduce flashing: a steady red
 			amb = amb.lerp(Color(1, 0.15, 0.15) if red else Color(0.2, 0.35, 1.0), 0.22)
+		if _power_k > 0.0:
+			amb = amb.lerp(Color(0.05, 0.07, 0.16), 0.78 * _power_k)     # power cut: a cold, dark blue
 		_env_node.environment.ambient_light_color = amb
 	_update_look(delta)
 	_update_fans()
@@ -3771,7 +3822,9 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		if c.has("cuffs"):
 			c["cuffs"].visible = a.cuffed
 		c["tag_on"] = false
-		if a.is_ghost and node.visible and c["fade"] > 0.5:
+		# The numbered loop badges of scripts/echo_marks.gd name echoes now; the old floating
+		# letter tags ("B ×2") only show when that layer is missing.
+		if a.is_ghost and node.visible and c["fade"] > 0.5 and echo_fx == null:
 			tagged.append(c)
 	_update_tags(tagged, playing and not eyes.is_empty())
 	for id in _chars:

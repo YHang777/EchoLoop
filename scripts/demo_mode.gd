@@ -37,7 +37,7 @@ const FULL_GAME := [
 	["Three more difficulties", "Pro, Mastermind and Legend: keypads, lasers, sharp guards, no slack"],
 	["Online co-op on every job", "Room codes or direct IP, on desktop too; Pro to Legend with your crew"],
 	["Daily, Weekly and Crime Spree", "Shared boards, modifiers and a four-job Big Score"],
-	["The whole hideout", "Echo Lab, Workshop, Crew perks and the full wardrobe"],
+	["Heist twists and every trophy", "Power cuts, guard pups, rolling safes; trophy hats from the harder jobs"],
 ]
 
 static var forced := -1         # tests: 1 = act as the demo, 0 = never, -1 = the feature tag decides

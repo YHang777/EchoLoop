@@ -824,6 +824,12 @@ void fragment() {
 static var _halo_mat: ShaderMaterial
 
 
+## The colour-blind palette changed (Palette.apply): the shared loot halo follows.
+static func recolour() -> void:
+	if _halo_mat != null:
+		_halo_mat.set_shader_parameter("col", Art.LOOT)
+
+
 static func loot_glow(parent: Node3D, size := 1.1, y := 0.0) -> MeshInstance3D:
 	if _halo_mat == null:
 		var sh := Shader.new()

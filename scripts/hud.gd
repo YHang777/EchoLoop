@@ -34,6 +34,9 @@ const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
 	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"]]
+## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
+static func title_sub(i: int) -> String:
+	return "Your hideout, Casing jobs and the trophy shelf" if i == 1 and DemoMode.active() else String(TITLE_ITEMS[i][1])
 const EDGE := 20.0             # the HUD's right / left inset: top-bar plates and the briefing panels
 var _title_msg := ""
 var _title_msg_at := -10.0
@@ -256,19 +259,23 @@ func _draw_slow(t: float) -> void:
 		for v in game.views:
 			if v.active and v.actor:
 				_draw_view_overlay_slow(v, t)
+	if _result_card_up():
+		return      # a result card up: no frozen top bar behind it
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
+	TwistsHud.draw_top(ci, game, t)     # heist twists: the next twist moment (twists_hud.gd)
 	if game.crew_beat_on():
 		_draw_timeline(t)               # (on this layer while the end scene dims it)
 
 
 ## The slow layer's second half (drawn over the first): timeline, feed, vote, state cards.
 func _draw_slow2(t: float) -> void:
+	feed_box = Rect2()
 	var st: String = game.state_name()
 	if st == "TITLE" or st == "LOBBY":
 		return
 	var scene: bool = game.crew_beat_on()
-	if not scene:
+	if not scene and not _result_card_up():
 		_draw_timeline(t)
 	if st != "BRIEFING" and game.get("tablet_up") != true and not scene:
 		_draw_feed(t)     # (hidden under the planning tablet)
@@ -293,30 +300,90 @@ func _draw_slow2(t: float) -> void:
 				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])
 
 
-## Sound captions (Settings > Audio > Sound captions): the sounds that carry meaning in a heist,
-## as short pills over the hint bar, with an arrow to where each came from. Display only.
+## Sound captions (Settings > Comfort > Sound captions): the sounds that carry meaning in a
+## heist, as short pills over the hint bar, with an arrow to where each came from. Display only.
 const SOUND_CAPS := {"door": "Door", "unlock": "Lock clicks", "clunk": "Heavy clunk", "creak": "Creak",
 	"code_ok": "Keypad chime", "code_bad": "Keypad buzz", "power_off": "Power cut", "power_on": "Power back on",
 	"radio_on": "Radio call", "radio_off": "Radio goes quiet", "alarm": "Alarm!", "siren": "Police sirens",
 	"cuffs": "Cuffs snap", "paradox": "An echo got cuffed", "tape_end": "Tape loop ends", "relay_fail": "Relay fails",
-	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!"}
+	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!",
+	"huh": "Guard: \"Huh?\"", "guard_alert": "Guard: \"!\"", "steps": "Footsteps nearby", "laser": "Laser tripped!",
+	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns",
+	"ping_here": "Ping: Here", "ping_guard": "Ping: Guard!", "ping_loot": "Ping: Loot", "ping_door": "Ping: Door"}
+## Captions that mean trouble: drawn with the danger edge (their words say it too: not colour alone).
+const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox", "ping_guard"]
 const CAP_S := 2.4
-var _caps: Array = []      # [text, world px or null, when]
+const STEPS_R := 6.0 * 32.0        # px (Level.TILE): a guard walking this close is "nearby"
+var _caps: Array = []      # [text, world px or null, when, name]
+var _steps_at := -10.0
+var _guard_last := {}      # guard index -> last seen position (the footsteps watcher)
 
 
-func sound_caption(name: String, pos = null) -> void:
+## Shows a caption for sound `name` (a SOUND_CAPS key) heard at sim position `pos` (or
+## null: no direction). `text` replaces the usual words. The same sound again refreshes
+## its pill instead of stacking a second one.
+func sound_caption(name: String, pos = null, text := "") -> void:
 	if not SOUND_CAPS.has(name) or not GameSettings.inst().get_b("sound_captions"):
 		return
 	var now := Gfx.now()
-	var txt: String = SOUND_CAPS[name]
+	var txt: String = text if text != "" else String(SOUND_CAPS[name])
 	for c in _caps:
-		if c[0] == txt:      # the same sound again: refresh it, don't stack it
-			c[1] = pos
-			c[2] = now
+		if c[3] == name:
+			if pos != null:
+				c[1] = pos
+			if text != "":
+				c[0] = text
+			c[2] = now - minf(0.12, now - float(c[2]))     # (already faded in: stays solid)
 			return
-	_caps.append([txt, pos, now])
+	_caps.append([txt, pos, now, name])
 	if _caps.size() > 3:
 		_caps.pop_front()
+
+
+## Captions read off the simulation's event lines (display only): a laser catching someone,
+## a guard's "!" (nearly spotted), picking something up.
+func caption_event(e: String) -> void:
+	if " by a laser" in e:
+		sound_caption("laser")
+	elif " was nearly spotted by " in e:
+		sound_caption("guard_alert")
+	elif " grabbed the " in e:
+		sound_caption("grab", null, "Picked up the " + e.get_slice(" grabbed the ", 1).trim_suffix("!"))
+	elif " caught the " in e:
+		sound_caption("grab", null, "Caught the " + e.get_slice(" caught the ", 1).trim_suffix("!"))
+
+
+## Footsteps nearby: a guard walking within STEPS_R of you, out of sight (behind you or off
+## to the side), gets a caption with its direction. Display only, a few times a second.
+func _watch_steps() -> void:
+	var now := Gfx.now()
+	if now - _steps_at < 0.3 or not GameSettings.inst().get_b("sound_captions"):
+		return
+	_steps_at = now
+	var v = game.local_view()
+	var me = v.actor if v != null else null
+	if me == null or game.level == null:
+		return
+	var best = null
+	var best_d := STEPS_R
+	var gs: Array = game.level.guards
+	for i in gs.size():
+		var p: Vector2 = gs[i]["pos"]
+		var last: Vector2 = _guard_last.get(i, p)
+		_guard_last[i] = p
+		if p.distance_to(last) < 2.0:
+			continue              # standing (or asleep): no steps
+		var d: float = p.distance_to(me.position)
+		if d >= best_d:
+			continue
+		if v.get("cam") != null:
+			var s: Vector3 = v.to_screen(Heist3D.p3(p, 1.0))
+			if s.z > 0.0 and absf(s.x - v.rect.get_center().x) < v.rect.size.x * 0.35:
+				continue          # in plain view: you can see them walking
+		best = p
+		best_d = d
+	if best != null:
+		sound_caption("steps", best)
 
 
 func _draw_sound_caps() -> void:
@@ -343,7 +410,7 @@ func _draw_sound_caps() -> void:
 		var tw := Gfx.text_w(Gfx.bold(), txt, 13)
 		var w := tw + 28.0 + (18.0 if dir != "" else 0.0)
 		var r := Rect2(W / 2.0 - w / 2.0, y - 13.0, w, 26.0)
-		var alarm := txt.ends_with("!") or txt == "Police sirens"
+		var alarm: bool = String(c[3]) in CAP_BAD
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.88 * a), 13.0, Color(Gfx.DANGER if alarm else Ui.ACCENT, 0.5 * a), 1.0)
 		var tx := r.position.x + 14.0
 		if dir != "":
@@ -354,6 +421,22 @@ func _draw_sound_caps() -> void:
 		ci.draw_string(Gfx.bold(), Vector2(tx, y + 4.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Color(Gfx.DANGER.lightened(0.3) if alarm else Gfx.TEXT, a))
 		y -= 32.0
+
+
+## Settings > Comfort > Hold actions: tap to toggle. While a tap holds Use for you, a pill
+## under the crosshair says so and how to let go.
+func _draw_hold_latch() -> void:
+	var key := GameSettings.inst().hint("p1_use")
+	var txt := "Holding"
+	var tail := "Tap %s to let go" % key if key != "" else "Tap Use to let go"
+	var f := Gfx.bold()
+	var w := Gfx.text_w(f, txt, 13) + 14.0 + Gfx.text_w(Gfx.font(), tail, 12) + 30.0
+	var r := Rect2(W / 2.0 - w / 2.0, H / 2.0 + 58.0, w, 26.0)
+	var p := 0.5 + 0.5 * sin(Gfx.now() * 4.0) if not Ui.calm_motion else 1.0
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.86), 13.0, Color(Ui.ACCENT, 0.45 + 0.35 * p), 1.0)
+	ci.draw_string(f, Vector2(r.position.x + 15.0, r.position.y + 18.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Ui.ACCENT_HI)
+	ci.draw_string(Gfx.font(), Vector2(r.position.x + 15.0 + Gfx.text_w(f, txt, 13) + 14.0, r.position.y + 18.0), tail,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 
 
 const SHUT := 0.1           # s: the tablet's and the ping wheel's exit
@@ -383,8 +466,11 @@ func _draw_fast(t: float) -> void:
 			_draw_lockpick(t, game.lockpick)
 		if game.get("keypad_open") == true:
 			_draw_keypad(t)
+		_watch_steps()
 		if not _caps.is_empty():
 			_draw_sound_caps()
+		if GameSettings.inst().use_toggle.latched and game.lockpick == null:
+			_draw_hold_latch()
 		# the tablet and the ping wheel snap open and close (a short exit after the game shuts
 		# them: display only, ~0.1 s)
 		var now := Gfx.now()
@@ -426,6 +512,8 @@ func _draw_fast(t: float) -> void:
 		_modal_t0("tablet", false)
 	if st == "REWIND":
 		_draw_rewind(t)
+		if not _caps.is_empty():
+			_draw_sound_caps()      # ("Time rewinds")
 	_draw_spotted(t)
 	_draw_transition(t)
 	if st != "TITLE":
@@ -560,6 +648,7 @@ func _input(event: InputEvent) -> void:
 	if (event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]) \
 			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A):
 		_press_at = Gfx.now()      # (render only: the press squish on the selected menu row)
+		Ui.pressed_at = _press_at  # (and on the focused card, Ui.card)
 	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
 		return
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or game.get("settings_open") == true or game.intro != null:
@@ -1089,7 +1178,14 @@ func _draw_timeline(t: float) -> void:
 
 # ---------------------------------------------------------------- feed & minimap
 
+## Where the event feed's chips were last drawn (empty: none showing). The phone's move
+## stick (touch_controls.gd) keeps its faint home ring off them and draws its live ring
+## on a solid disc, so the stick never reads as being behind the feed.
+var feed_box := Rect2()
+
+
 func _draw_feed(t: float) -> void:
+	feed_box = Rect2()
 	var y := 106.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
 	if Ui.compact:
 		y = maxf(y, 146.0)      # a phone: under the kit tiles and the corner buttons
@@ -1112,6 +1208,8 @@ func _draw_feed(t: float) -> void:
 		var w := Gfx.text_w(f, s, 12) + 38
 		var gy := Ui.glide(["feed", e["time"], s], y, 30.0)     # older chips slide down, not jump
 		var r := Rect2(EDGE + dx, gy, w, 24)
+		if a > 0.05:
+			feed_box = r if feed_box.size == Vector2.ZERO else feed_box.merge(r)
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.8 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
 		Ui.hfade(ci, Rect2(r.position, Vector2(minf(w * 0.5, 90), r.size.y)), Color(e["color"], 0.12 * a))
 		var dc: Color = e["color"]
@@ -1619,7 +1717,7 @@ func _draw_keypad(t: float) -> void:
 	var good := fx.since("kp_ok")
 	var sx := 0.0
 	if bad < 0.42 and not Ui.calm_motion:
-		sx = sin(bad * 52.0) * 9.0 * (1.0 - bad / 0.42)
+		sx = sin(bad * 52.0) * 9.0 * (1.0 - bad / 0.42) * GameSettings.inst().shake_scale()
 	if good < 0.55:
 		var e := Ui.ease_out(good / 0.55)
 		Ui.edge_glow(ci, Rect2(-W * 0.02, 0, W * 1.04, H), Color(Gfx.GOOD, 0.22 * (1.0 - e) * (0.4 if Gfx.calm_fx else 1.0)), 0.14)
@@ -1752,7 +1850,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 	# controls: only during the first loop, fading out after ~12 s (not under an overlay)
 	var show := _hints_k() if not Touch.on else 0.0
 	var bar := _controls_bar(r)
-	if show > 0.0:
+	if show > 0.0 and bar.has_area():     # (no bar under a wheel, the lockpick, the keypad or the tablet)
 		Ui.rrect(ci, bar, Color(Ui.INK_1, 0.78 * show), 12, Color(1, 1, 1, 0.07 * show), 1)
 		var x := bar.position.x + 10
 		for k in control_keys():
@@ -1774,7 +1872,7 @@ func _controls_bar(r: Rect2) -> Rect2:
 	if Touch.on:
 		return Rect2()      # a phone: the touch buttons already say their names
 	if _hints_k() <= 0.0 or game.lockpick != null or game.get("keypad_open") == true or game.get("tablet_up") == true \
-			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true):
+			or game.get("ping_wheel") == true or game.get("emote_wheel") == true or game.get("note_wheel") == true:
 		return Rect2()
 	var total := -12.0
 	for k in control_keys():
@@ -1985,7 +2083,8 @@ func _draw_transition(t: float) -> void:
 func _draw_lockpick(t: float, lp: Lockpick) -> void:
 	var c := Vector2(W / 2.0, H / 2.0 + 10)
 	# a decaying random jolt (a pure sine at 60 fps aliases into a stutter)
-	_shake_off = randf_range(-1.0, 1.0) * lp.shake * 6.0 if lp.shake > 0.01 else 0.0
+	var shake_k := GameSettings.inst().shake_scale()     # Settings > Comfort > Screen shake
+	_shake_off = randf_range(-1.0, 1.0) * lp.shake * 6.0 * shake_k if lp.shake > 0.01 and shake_k > 0.0 else 0.0
 	var shake := Vector2(_shake_off, 0)
 	var r := Rect2(c.x - 230, c.y - 126, 460, 252)
 	ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(0, 0, 0, 0.35))
@@ -2075,7 +2174,7 @@ func _draw_lobby(t: float) -> void:
 		hgt = 262.0 + (Gfx.font().get_multiline_string_size(game.lobby_msg, HORIZONTAL_ALIGNMENT_LEFT, 528, 13).y + 8.0 if game.lobby_msg != "" else 0.0)
 	elif not game.net.active:
 		hgt = 230.0
-	var r := Rect2(W / 2.0 - 300 - OnlineHelp.lobby_shift(game), H / 2.0 - 180, 600, hgt)     # host: the invite card sits beside it
+	var r := Rect2(OnlineHelp.lobby_x(game, W), H / 2.0 - 180, OnlineHelp.lobby_w(game, W), hgt)     # host: the invite card sits beside it
 	var a := Ui.ease_out((Gfx.now() - _modal_t0("lobby", true)) / Ui.MED)
 	r.position.y += (1.0 - a) * 12.0
 	Ui.panel(ci, r, 1, a, Gfx.GOLD)
@@ -2364,7 +2463,16 @@ func once(key) -> bool:
 func _card_rect(t: float, height: float) -> Rect2:
 	var since: float = t - game.fx_card_at
 	var e := Ui.ease_out(since / 0.28)
+	if Ui.compact:      # a phone: centred on the short screen (the top bar steps aside, _result_card_up)
+		return Rect2(W / 2.0 - 300, roundf((H - height) / 2.0) + (1.0 - e) * 18.0, 600, height)
 	return Rect2(W / 2.0 - 300, H * 0.64 - height / 2.0 + (1.0 - e) * 18.0, 600, height)
+
+
+## A win / fail / out-of-loops card up (after the end scene): the top bar, the mode chips and
+## the timeline aren't drawn behind it (frozen at the escape moment they'd read "HAUL $0" or
+## the last police seconds beside the card's real take; a phone also needs the screen's height).
+func _result_card_up() -> bool:
+	return game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and not game.crew_beat_on()
 
 
 func _card_frame(t: float, r: Rect2, accent: Color) -> float:
@@ -2426,7 +2534,9 @@ func _draw_briefing(t: float) -> void:
 	Ui.check(ci, goal.position + Vector2(16, 15), 4.0, Color(Gfx.GOOD, e))
 	ci.draw_string(Gfx.bold(), goal.position + Vector2(30, 20), _goal_text(String(lv["goal"])), HORIZONTAL_ALIGNMENT_LEFT, goal.size.x - 40, 13,
 		Color(Gfx.GOOD.lightened(0.15), e))
-	y += 52
+	y += 40
+	y += TwistsHud.draw_briefing(ci, game, Vector2(x - 10, y), r.size.x - 36, e)     # the heist twist, if any (twists_hud.gd)
+	y += 12
 	Ui.eyebrow(ci, Vector2(x, y), "INTEL", Color(Gfx.TEXT_DIM, e))
 	y += 18
 	# the how-echoes-work line only on the first heist (or when the crew changed): later briefings stay lean
@@ -2868,23 +2978,47 @@ func _title_compact(t: float, since: float, a: float) -> void:
 		if not DemoMode.title_hidden(i):
 			rows.append(i)
 	var y0 := wy + 26.0
-	var rh := clampf((H - 30.0 - y0) / rows.size(), 44.0, 54.0)
 	var mw := clampf(W * 0.36, 260.0, 340.0)
+	# all rows in one column at 44 px or more; when they don't fit (a short screen, or every row
+	# shown off the web), two columns of label-only rows, the selected row's line under them
+	var cols := 1 if rows.size() * 44.0 <= H - 14.0 - y0 else 2
+	var per := ceili(rows.size() / float(cols))
+	var rh := clampf((H - (30.0 if cols == 1 else 44.0) - y0) / per, 44.0, 54.0)
+	var cwid := mw if cols == 1 else (mw - 6.0) / 2.0
 	var hits: Array = []
 	for n in rows.size():
 		var i: int = rows[n]
 		var sel: bool = i == game.menu_sel
 		var k := Ui.glide(["title_menu", i], 1.0 if sel else 0.0, 20.0)
-		var row := Rect2(L - 10, y0 + n * rh, mw, rh - 4)
+		var row := Rect2(L - 10 + (n / per) * (cwid + 6.0), y0 + (n % per) * rh, cwid, rh - 4)
+		if cols == 2:
+			k = minf(k, 0.49)      # (label only: the line goes under the columns)
+			if sel:
+				Ui.rrect(ci, row, Color(Ui.INK_1, 0.6), Ui.R_SM + 2)
+				Ui.row_select(ci, row, 1.0)
+				var did2 := Ui.scale_at(ci, Vector2(row.position.x + 14, row.get_center().y), Ui.hover_press(["title_menu", i], sel, Gfx.now() - _press_at))
+				ci.draw_string(Gfx.heading(), Vector2(row.position.x + 14, row.get_center().y + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
+					row.size.x - 20, 18, Color(Gfx.TEXT, a))
+				Ui.unscale(ci, did2)
+				ci.draw_string(Gfx.font(), Vector2(L, y0 + per * rh + 14), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, mw - 20),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), a))
+			else:
+				ci.draw_string(Gfx.heading(), Vector2(row.position.x + 14, row.get_center().y + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
+					row.size.x - 20, 18, Color(Gfx.TEXT_DIM, 0.9 * a))
+			hits.append([row, i])
+			continue
 		hits.append([row, i])
 		if k > 0.01:
 			Ui.rrect(ci, row, Color(Ui.INK_1, 0.6 * k), Ui.R_SM + 2)
 		Ui.row_select(ci, row, k)
 		var ty := row.get_center().y + (0.0 if k < 0.5 else -7.0)
+		# the row you land on hops; a tap squishes it (Ui.hover_press: still under Reduce motion)
+		var did := Ui.scale_at(ci, Vector2(row.position.x + 16, ty), Ui.hover_press(["title_menu", i], sel, Gfx.now() - _press_at))
 		ci.draw_string(Gfx.heading(), Vector2(row.position.x + 16, ty + 7), TITLE_ITEMS[i][0], HORIZONTAL_ALIGNMENT_LEFT,
 			-1, 20, Color(Color(Gfx.TEXT_DIM, 0.9).lerp(Gfx.TEXT, k), a))
+		Ui.unscale(ci, did)
 		if k >= 0.5:
-			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 28),
+			ci.draw_string(Gfx.font(), Vector2(row.position.x + 16, ty + 24), Ui.fit(Gfx.font(), title_sub(i), 12, row.size.x - 28),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * a))
 	_mhits["title"] = hits
 	# ---- jobs: a two-column grid of cards on the right
@@ -2902,7 +3036,11 @@ func _title_compact(t: float, since: float, a: float) -> void:
 	for i in n_jobs:
 		var r := Rect2(gx + (i % 2) * (cw + gap), gy + (i / 2) * (ch + gap), cw, ch)
 		jh.append([r, i])
-		_job_card(r, choices[i], i == posmod(title_sel, n_jobs))
+		var jsel := i == posmod(title_sel, n_jobs)
+		var tb := Ui.bump(Gfx.now() - _job_kick_at, 0.5) if jsel else 0.0
+		var did := Ui.tilt_at(ci, r.get_center() + Vector2(0, 30), -0.03 * tb, 1.0 + 0.02 * tb)     # (Enter: Ui.card squishes it)
+		_job_card(r, choices[i], jsel)
+		Ui.unscale(ci, did)
 	_mhits["jobs"] = jh
 	_mhits["title_keys"] = []
 	if game.title_msg != _title_msg:
@@ -2993,7 +3131,7 @@ func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 		ci.draw_set_transform(Vector2(0, oy))
 		if k > 0.02:
 			ci.draw_string(Gfx.font(), Vector2(row.position.x + 168, row.get_center().y + 5),
-				Ui.fit(Gfx.font(), TITLE_ITEMS[i][1], 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
+				Ui.fit(Gfx.font(), title_sub(i), 12, row.size.x - 168 - 12 - (guide_w if sel else 0.0)),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.18), k * ia))
 	_mhits["title"] = hits
 

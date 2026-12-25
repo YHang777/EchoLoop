@@ -137,6 +137,18 @@ static func press_k(since: float) -> float:
 	return 1.0 - 0.07 * sin(x * PI) * (1.0 - x * 0.5)
 
 
+## When a menu confirm was last pressed (Enter / A / a click; set by the HUD): the focused card's squish.
+static var pressed_at := -10.0
+
+
+## A menu button's scale: a little hop when it becomes selected (hover, keys, the stick) and a
+## squish when it is pressed (`press_since` s ago, only while selected). 1.0 at rest and always
+## under Reduce motion.
+static func hover_press(key, sel: bool, press_since: float, amount := 0.08) -> float:
+	var s := 1.0 + amount * sel_bump(key, sel)
+	return s * (press_k(press_since) if sel else 1.0)
+
+
 ## Draw with a scale `s` about the point `c` (pair with ci.draw_set_transform(base)).
 ## Returns false (and sets nothing) when there is nothing to do: at rest, no transform
 ## command goes in (each one can split the browser's 2D batches). Pair with unscale().
@@ -408,6 +420,10 @@ static func card(ci: CanvasItem, r: Rect2, k: float, accent := ACCENT, alpha := 
 	# focus lifts it 4 px; the moment it gains focus it hops a little higher and settles
 	var hop := sel_bump(["card", int(r.position.x), int(r.position.y), int(r.size.x)], k > 0.5, 0.3)
 	var lr := Rect2(r.position + Vector2(0, -4.0 * k - 3.0 * hop), r.size)
+	if k > 0.5:      # confirmed (Enter / A / a click): the focused card squishes and springs back
+		var pk := press_k(Gfx.now() - pressed_at)
+		if pk < 1.0:
+			lr = Rect2(lr.get_center() - lr.size * pk / 2.0, lr.size * pk)
 	shadow(ci, lr, radius, 28.0 + 14.0 * k, (0.28 + 0.14 * k) * alpha, Vector2(0, 4 + 4 * k))
 	if k > 0.01:
 		glow(ci, lr, radius, Color(accent, 0.16 * k * alpha), 18.0)
@@ -1199,6 +1215,7 @@ static func icon_for(label: String) -> String:
 		"DEVICE": "device", "HOLD OR TOGGLE": "toggle", "MOUSE": "mouse", "GAMEPAD": "gamepad", "KEY BINDINGS": "keys",
 		"INTERFACE": "interface", "ACCESSIBILITY": "accessibility", "CAPTIONS": "captions", "ONLINE": "online",
 		"GRAPHICS": "graphics", "AUDIO": "audio", "CONTROLS": "controls", "GAMEPLAY": "gameplay",
+		"COMFORT": "accessibility", "VISION": "accessibility", "MOTION": "camera", "SOUND": "captions",
 		"Contracts": "contracts", "Intel": "intel", "Armory": "armory", "Workshop": "workshop", "Echo Lab": "echo_lab",
 		"Crew": "crew", "Wardrobe": "wardrobe", "Fence": "fence", "Jobs": "jobs"}.get(label, "")
 

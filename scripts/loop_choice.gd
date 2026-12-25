@@ -45,6 +45,7 @@ var _layer: CanvasLayer
 var _ui: Control
 var _hits: Array = []           # [[Rect2, "replay" / "start" / "back"]]
 var _hover := ""
+var _tick_n := -1               # the countdown's last whole second sounded (a soft tick each; sound only)
 
 
 func _ready() -> void:
@@ -338,6 +339,11 @@ func update(delta: float) -> void:
 			return                  # offline the 3 s start counting then, too
 	var authority: bool = not game.net.active or game.net.is_host
 	var r := core_step(st, delta, authority, hold())
+	var sec := ceili(float(st["left"])) if mode() == CHOICE and not bool(st["fired"]) and not hold() else -1
+	if sec != _tick_n:
+		if sec > 0 and sec < _tick_n:
+			game._play_ui("choice_tick", 0.0, [1.0, 1.06, 1.12][clampi(3 - sec, 0, 2)])     # 2, 1: a little higher
+		_tick_n = sec
 	if r == "start":
 		stats["auto"] += 1
 		game.net.request("start")
@@ -444,10 +450,10 @@ func _input(event: InputEvent) -> void:
 func _pick(what: String) -> void:
 	match what:
 		"replay":
-			game._play_ui("button", -9.0, 1.1)
+			game._play_ui("rewind_whoosh")
 			choose_replay()
 		"start":
-			game._play_ui("button", -9.0, 1.3)
+			game._play_ui("start_swish")
 			choose_start()
 		"back":
 			game._play_ui("button", -11.0, 0.8)

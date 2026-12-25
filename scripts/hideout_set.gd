@@ -10,6 +10,8 @@ extends Node3D
 
 const ST := preload("res://scripts/hideout_stations.gd")
 const R := ST.ROOM
+const SIGN_AT := Vector3(8.0, R.y - 0.42, 4.93)     # the "THE PRINT SHOP" neon (the overlay keeps its pills off it)
+const SIGN_SIZE := Vector2(1.45, 0.22)              # (about: the quad's width follows the text)
 const WARM := Color(1.0, 0.76, 0.48)
 const WALNUT := Color(0.34, 0.21, 0.12)
 const OAK := Color(0.6, 0.43, 0.27)
@@ -36,6 +38,7 @@ var hint_target := Vector3(6.2, 2.26, 0.12)   # the first-visit arrow points her
 var _hint: Node3D
 var _life := {}             # cosy details (desktop only): mug steam, fish
 const TANK := Vector3(4.45, 0, 10.62)    # the fish tank stand, east of the sofa
+const SHELF_Y := [1.22, 1.68]            # the trophy case's shelf tops (the cabinet top is 0.75)
 
 
 ## `paint`: the new look's colour for it (docs/ART_BIBLE.md "Materials": no photo albedo; the
@@ -840,13 +843,22 @@ func _station_meshes(m: PropMesh, d: PropMesh) -> void:
 	m.col = Color.WHITE
 	m.box("glow:ffb040:4.5", Vector3(0.28, 0.06, 0.02), Vector3(0, 2.66, 0.13))
 	m.pop()
-	# TROPHY SHELF (right of the door): two walnut shelves (trophies are dynamic)
+	# TROPHY SHELF (right of the door): a walnut cabinet and an open case of two shelves with a
+	# dark back and warm strip lights (the trophies themselves are dynamic: _trophies)
 	m.col = WALNUT
-	for y in [0.95, 1.55]:
-		m.box("wood", Vector3(1.9, 0.05, 0.36), Vector3(10.3, y, R.z - 0.18), 0.01)
 	m.box("wood", Vector3(1.9, 0.75, 0.4), Vector3(10.3, 0.375, R.z - 0.2), 0.015)
+	for y in SHELF_Y:
+		m.box("wood", Vector3(1.86, 0.04, 0.34), Vector3(10.3, y - 0.02, R.z - 0.18), 0.008)
+	for x in [9.37, 11.23]:
+		m.box("wood", Vector3(0.05, 1.27, 0.36), Vector3(x, 1.385, R.z - 0.18), 0.01)
+	m.box("wood", Vector3(1.91, 0.05, 0.38), Vector3(10.3, 2.02, R.z - 0.19), 0.01)
+	m.col = Color(0.15, 0.1, 0.08)
+	m.box("wood", Vector3(1.82, 1.25, 0.02), Vector3(10.3, 1.375, R.z - 0.012))
+	m.col = Color.WHITE
+	for y in [1.18, 1.64, 1.975]:
+		m.box("glow:ffcf8a:1.6", Vector3(1.7, 0.012, 0.02), Vector3(10.3, y, R.z - 0.3))
 	m.col = Color(0.08, 0.06, 0.05)
-	m.box("wood", Vector3(1.6, 0.18, 0.01), Vector3(10.3, 2.05, R.z - 0.01))
+	m.box("wood", Vector3(1.6, 0.18, 0.01), Vector3(10.3, 2.2, R.z - 0.01))
 
 
 func _corkboard(m: PropMesh, p: Vector3, yaw: float, sz: Vector2) -> void:
@@ -862,7 +874,7 @@ func _corkboard(m: PropMesh, p: Vector3, yaw: float, sz: Vector2) -> void:
 
 func _station_nodes() -> void:
 	# neon signs: emissive text (rendered once into a texture), so the letters themselves glow
-	_neon_text("THE PRINT SHOP", Vector3(8.0, R.y - 0.42, 4.93), 0.0, 0.22, Color(1.0, 0.42, 0.55), 2.4)
+	_neon_text("THE PRINT SHOP", SIGN_AT, 0.0, SIGN_SIZE.y, Color(1.0, 0.42, 0.55), 2.4)
 	_neon_text("WE BUY", Vector3(13.4, 2.47, 10.04), PI, 0.34, Color(1.0, 0.3, 0.6), 3.2)
 	for st in ST.LIST:
 		var id: String = st["id"]
@@ -1511,29 +1523,30 @@ func _cash(m: PropMesh, prog) -> void:
 		.rotation = Vector3(-PI / 2.0 + 0.0, 0, 0)
 
 
-## Trophies for cleared contracts, gold stars for the best ratings.
-func _trophies(m: PropMesh, game, prog) -> void:
-	var names := ["brass_vase_03", "marble_bust_01", "bronze_whale_statue", "carved_wooden_elephant", "antique_ceramic_vase_01"]
-	var cleared := 0
-	for i in game.levels.size():
-		if int(prog.clears.get(str(i), 0)) > 0:
-			if cleared < names.size():
-				m.model(names[cleared], Vector3(9.55 + cleared * 0.38, 1.575, R.z - 0.18), Vector3(0, PI + 0.3, 0), 0.32 if cleared != 2 else 0.2)
-			cleared += 1
-	var stars := 0
-	for i in game.levels.size():
-		stars += game.best_stars(i)
-	for s in mini(stars, 12):
-		var p := Vector3(9.5 + s * 0.135, 1.1, R.z - 0.18)
-		var pts := PackedVector2Array()
-		for k in 10:
-			var a := -PI / 2.0 + TAU * k / 10.0
-			var r := 0.055 if k % 2 == 0 else 0.024
-			pts.append(Vector2(cos(a), -sin(a)) * r)
-		m.col = Color(0.95, 0.75, 0.3)
-		m.extrude("gold", pts, 0.015, p + Vector3(0, 0.06, 0), Vector3(0, PI, 0))
-	var tag := "%d CONTRACT%s CLEARED" % [cleared, "" if cleared == 1 else "S"] if cleared > 0 else "NO TROPHIES YET"
-	_dyn_label(tag, Vector3(10.3, 2.05, R.z - 0.02), PI, 28, Color(0.95, 0.85, 0.55), _font_b, 0.0022)
+## The trophy shelf (trophies.gd): a slot per trophy, five on each shelf and four on the
+## cabinet; an earned one stands on a little brass plaque, a locked one is a faint frosted
+## outline of the same shape.
+func _trophies(m: PropMesh, _game, prog) -> void:
+	var n := 0
+	for i in Trophies.LIST.size():
+		var id: String = Trophies.LIST[i]["id"]
+		var got: bool = prog.trophies.has(id)
+		n += 1 if got else 0
+		var p := trophy_slot(i)
+		m.col = Color(0.86, 0.66, 0.32) if got else Color(0.5, 0.45, 0.4, 1.0)
+		m.box("gilt" if got else "matte", Vector3(0.13, 0.022, 0.004), p + Vector3(0, 0.03, -0.14), 0.0, Vector3(-0.2, 0, 0))
+		Trophies.build(m, id, p, not got, 1.35)
+	var tag := "TROPHIES  %d / %d" % [n, Trophies.LIST.size()]
+	_dyn_label(tag, Vector3(10.3, 2.2, R.z - 0.02), PI, 28, Color(0.95, 0.85, 0.55), _font_b, 0.0022)
+
+
+## Where trophy slot i stands (its base), world space.
+static func trophy_slot(i: int) -> Vector3:
+	var row := i / 5
+	var k := i % 5
+	var y: float = SHELF_Y[1] if row == 0 else (SHELF_Y[0] if row == 1 else 0.75)
+	var per := 5 if row < 2 else 4
+	return Vector3(10.3 - (k - (per - 1) / 2.0) * 0.36, y, R.z - 0.2)     # (seen from the room, +X is on the left)
 
 
 ## The crew board: a photo per crew member (online: everyone in the crew), perk badges.

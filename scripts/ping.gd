@@ -215,8 +215,11 @@ func add_pin(p: Dictionary) -> Dictionary:
 		pins.erase(old)
 	pins.append(p)
 	_rebuild(p)
-	if game.get("sfx") != null and game.sfx != null:     # a little pop where it lands (the sim's ping sound already played)
-		game.sfx.play_at("wheel_tick", p["pos"], -8.0 if p["ghost"] else -3.0, [1.0, 1.25, 1.12, 0.9][int(p["ctx"])])
+	var snd: String = Sfx.PING_CTX[clampi(int(p["ctx"]), 0, Sfx.PING_CTX.size() - 1)]
+	if game.get("sfx") != null and game.sfx != null:     # what it says, as a little motif (the sim's ping sound already played)
+		game.sfx.play_at(snd, p["pos"], -7.0 if p["ghost"] else 0.0)
+	if game.get("hud") != null and game.hud != null and not p["ghost"]:     # Settings > Sound captions
+		game.hud.sound_caption(snd, p["pos"])
 	return p
 
 
@@ -228,11 +231,11 @@ static func words(ctx: int, kind: int) -> String:
 
 
 ## A pin's accent colour: the pinger's colour on the floor, red on a guard (and a Danger
-## ping), gold on loot (and a Wait ping), the interact mint on a door.
+## ping), the loot colour on loot (gold on a Wait ping), the interact mint on a door.
 static func accent(ctx: int, kind: int, col: Color) -> Color:
 	match ctx:
 		CTX_GUARD: return Gfx.DANGER
-		CTX_LOOT: return Gfx.GOLD
+		CTX_LOOT: return Art.LOOT        # (Palette: colour-blind modes)
 		CTX_DOOR: return Art.INTERACT
 	return [col, Gfx.DANGER, Gfx.GOLD][clampi(kind, 0, 2)]
 

@@ -1,6 +1,6 @@
 # Web demo (free browser demo)
 
-A free "try before you buy" build that runs in a desktop browser: the four training heists
+A free "try before you buy" build that runs in a desktop or phone browser: the four training heists
 plus Casing jobs, solo or online co-op with friends in their browsers (room codes over WebRTC,
 docs/WEB_ONLINE.md), with a "Get updates / wishlist soon" call to action. Nothing here is
 published automatically: hosting it (itch.io, GitHub Pages) needs the owner's go-ahead.
@@ -142,8 +142,10 @@ q3, or a custom web template built without unused engine modules (the stock `.wa
   to the page; mid-heist that pauses the game (the browser only grants the lock on a click).
 - Gamepads work (the browser's Gamepad API; press a button once so the browser exposes it).
 - Fullscreen: the **Fullscreen** button in the bar (or F11). The canvas follows window resizes.
-- Unsupported: without WebGL 2 the page says so and links the store page. Phones / tablets get
-  a "made for a desktop browser" message with a "Try anyway" button.
+- Unsupported: without WebGL 2 the page says so and links the store page.
+- Phones and tablets: touch controls (Settings > Touch: layout presets, size, opacity and a
+  drag-to-edit layout), the lighter phone pack (below) and a "Turn your phone sideways"
+  prompt in portrait.
 
 ## Test locally
 
@@ -189,7 +191,8 @@ COOP/COEP headers, only needed if a threaded export is ever tried.
   can't join browser rooms yet, and for the room server you deploy).
 - Compatibility renderer: no SSAO, volumetric fog, SSR or SDFGI; the heists keep their lights,
   shadows, glow and materials (see screenshots in build/web_shots after a local run).
-- Safari: WebGL 2 works on recent versions but it isn't tested; mobile isn't supported.
+- Safari: WebGL 2 works on recent versions; desktop Safari isn't tested. Phones are checked with
+  tools/web/phone_check.mjs (an emulated phone in Chromium), not yet on every real device.
 - Saves are per browser and per site (IndexedDB); private windows lose them on close.
 - Console on a clean run: the engine banner, one engine warning "Occlusion culling is disabled
   at build-time" (harmless: the web template has no occlusion culling) and one

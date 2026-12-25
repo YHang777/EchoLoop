@@ -162,7 +162,7 @@ func _noise_rings() -> void:
 		return
 	_noise_tick = level.tick
 	for p in level.noises:
-		spawn_ring(p, clatter_radius(level), Color(Gfx.GOLD, 0.6), 0.0)
+		spawn_ring(p, clatter_radius(level), Color(Gfx.NOISE, 0.6), 0.0)     # (Palette: colour-blind modes)
 
 
 ## A ring at sim position `pos` sweeping out to `r_px`. Returns the ring (or {} if skipped).
@@ -219,7 +219,7 @@ func _update_rings() -> void:
 static func sign_color(sus: float, alarm: bool) -> Color:
 	if alarm:
 		return Gfx.DANGER
-	return Gfx.GOLD.lerp(Color(1.0, 0.55, 0.2), smoothstep(0.0, 0.5, sus)).lerp(Gfx.DANGER, smoothstep(0.5, 1.0, sus))
+	return Gfx.GOLD.lerp(Gfx.WARN, smoothstep(0.0, 0.5, sus)).lerp(Gfx.DANGER, smoothstep(0.5, 1.0, sus))
 
 
 ## How full a cone is: its suspicion, or full once the alarm is up.

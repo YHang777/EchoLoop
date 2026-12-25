@@ -2,16 +2,24 @@ extends Control
 ## The payout receipt after a heist (or what a bust cost). The formula from
 ## docs/PROGRESSION.md 1.2, line by line: the receipt is part of the fun.
 
-const W := 1152.0
-const H := 648.0
+## The design canvas, or on a phone (Ui.compact) the screen itself: the receipt then starts as
+## the summary, and a longer one scrolls (drag); a tap acts on release (a drag never leaves).
+var W := 1152.0
+var H := 648.0
+var _scroll := 0.0
+var _press := Vector2.INF
+var _dragged := false
+var _keys: Array = []          # the last frame's key pills [Rect2, key] (a phone taps them)
 
 var prog                       # Progression
 var _t0 := 0.0
 var _end := 0.0                # where the last frame's content ended (the panel fits its content)
 var _stamped := false
+var _trophy_rang := false        # the "New trophy" line's sound played
 var _rank_sounded := false
 var _roll_n := -1              # the payout counter: last value a tick was played for (presentation)
 var _rolled := false
+var _rolled_at := 0.0            # (since) when the counter landed: the trophy chime waits for it
 var _collapsed := false        # a new crew's first receipts: the summary only, TAB for the line-by-line
 const WIN_HOLD := 2.0          # a win: the HUD's win card stays up this long before the receipt
 const COLLAPSE_FIRST := 3      # receipts shown collapsed while the crew's history is this short
@@ -28,9 +36,12 @@ func show_receipt() -> void:
 	var won: bool = not prog.last_payout.is_empty() and prog.last_payout.get("result", "") == "won"
 	var card_at: float = prog.game.fx_card_at if prog.game != null else Gfx.now()     # (after the crew-framing beat)
 	_t0 = (maxf(Gfx.now(), card_at) + WIN_HOLD) if won else Gfx.now()     # (the receipt waits; the win card has its moment)
-	_collapsed = won and prog.history.size() <= COLLAPSE_FIRST
+	_collapsed = won and (prog.history.size() <= COLLAPSE_FIRST or Ui.compact)     # (a phone: the summary fits the screen)
+	_scroll = 0.0
+	_press = Vector2.INF
 	_end = 0.0
 	_stamped = false
+	_trophy_rang = false
 	_rank_sounded = false
 	_roll_n = -1
 	_rolled = false
@@ -64,6 +75,8 @@ func handle(event: InputEvent) -> bool:
 				return true
 			_:
 				return true
+	elif Ui.compact and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return _compact_input(event)
 	elif event is InputEventMouseButton and event.pressed:
 		go = true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
@@ -79,6 +92,43 @@ func handle(event: InputEvent) -> bool:
 		prog.open_hideout(0)
 		return true
 	return false
+
+
+## A phone: drag scrolls a receipt taller than the screen; a tap on a key pill does its key,
+## anywhere else goes on to the hideout (like Enter).
+func _compact_input(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion:
+		if _press != Vector2.INF and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			if _dragged or event.position.distance_to(_press) > 10.0:
+				_dragged = true
+				_scroll = maxf(_scroll - event.relative.y, 0.0)
+		return true
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return true
+	if event.pressed:
+		_press = event.position
+		_dragged = false
+		return true
+	var was := _press
+	_press = Vector2.INF
+	if was == Vector2.INF or _dragged:
+		return true
+	var p: Vector2 = get_global_transform_with_canvas().affine_inverse() * was
+	for h in _keys:
+		if (h[0] as Rect2).has_point(p):
+			match String(h[1]):
+				"TAB":
+					_collapsed = not _collapsed
+					_scroll = 0.0
+				"ESC":
+					visible = false
+				_:
+					visible = false
+					prog.open_hideout(0)
+			return true
+	visible = false
+	prog.open_hideout(0)
+	return true
 
 
 func _can_expand() -> bool:
@@ -101,6 +151,9 @@ func _draw() -> void:
 	if since < 0.0:
 		return     # the win card's moment
 	var a := Ui.ease_out(since / Ui.MED)
+	if Ui.compact:
+		W = size.x
+		H = size.y
 	var full := Gfx.bleed(self, Rect2(0, 0, W, H))
 	Ui.scrim(self, full, a)
 	draw_rect(full, Color(Ui.INK_0, 0.55 * a))     # near-opaque: the menu behind never competes with the receipt
@@ -109,6 +162,11 @@ func _draw() -> void:
 	# the panel fits its content (measured last frame): no dead space on a short receipt
 	var hgt := clampf((_end + FOOT) if _end > 0.0 else (580.0 if won else 440.0), 360.0, 604.0)     # (the full receipt needs it; first receipts are collapsed and short)
 	var r := Rect2(W / 2.0 - 290, (H - hgt) / 2.0 + (1.0 - a) * 16.0, 580, hgt)
+	if Ui.compact and hgt > H - 16.0:     # a phone: taller than the screen: from the top, scrolled
+		_scroll = clampf(_scroll, 0.0, hgt - (H - 16.0))
+		r.position.y = 8.0 - _scroll + (1.0 - a) * 16.0
+	elif Ui.compact:
+		_scroll = 0.0
 	Ui.rrect(self, r, Color(Ui.INK_1, a), Ui.R_LG)     # opaque under the panel: the HUD never shows through
 	Ui.panel(self, r, 1, a, accent)
 	var x0 := r.position.x + 36
@@ -132,7 +190,18 @@ func _draw() -> void:
 	var ky := Ui.hint_baseline(r.end.y - 26)     # the keys centred S5 + 2 above the bottom edge
 	# what the Personal Cut can buy now (the wardrobe is one ENTER away)
 	var looks: int = prog.affordable_looks()
-	if looks > 0 or prog.personal > 0:     # (nothing to say about an empty cut)
+	var new_tr: Array = p.get("trophies", [])
+	if not new_tr.is_empty():     # a new trophy for the hideout's shelf (and the hat it unlocks) comes first
+		if not _trophy_rang and prog.game != null and since > (_rolled_at + 0.45 if _rolled else 3.0):
+			_trophy_rang = true
+			prog.game._play_ui("trophy_new")
+		var tr: String = Trophies.info(new_tr[0]).get("name", "")
+		var tline := "New trophy: %s" % tr if new_tr.size() == 1 else "New trophies: %s +%d" % [tr, new_tr.size() - 1]
+		var hats: Array = new_tr.map(func(id): return Trophies.hat_for(id).get("name", "")).filter(func(n): return n != "")
+		if not hats.is_empty():
+			tline += "  ·  Unlocked: %s" % ", ".join(PackedStringArray(hats))
+		Gfx.text_c(self, Gfx.bold(), Vector2(cx, r.end.y - 58), tline, 12, Color(Gfx.GOLD, 0.95 * a))
+	elif looks > 0 or prog.personal > 0:     # (nothing to say about an empty cut)
 		var nudge := "Your cut: %s" % Progression.money(prog.personal)
 		if looks > 0:
 			nudge += "  ·  %d new look%s you can afford in the Wardrobe" % [looks, "" if looks == 1 else "s"]
@@ -141,7 +210,11 @@ func _draw() -> void:
 	if _can_expand():
 		keys.append(["TAB", "Details" if _collapsed else "Summary"])
 	keys.append(["ESC", "Close"])
-	Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
+	_keys = Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
+	if Ui.compact and r.end.y > H - 4.0:     # a phone: more below: a fade and a nudge to drag
+		Ui.vfade(self, Rect2(r.position.x, H - 46, r.size.x, 46), Color(Ui.INK_1, 0.95 * a), true)
+		var bob := 0.0 if Ui.calm_motion else 3.0 * sin(Gfx.now() * 4.0)
+		Ui.chevron_v(self, Vector2(r.get_center().x, H - 16 + bob), 1.0, Color(Gfx.TEXT, 0.8 * a))
 	_fx.draw(self)
 
 
@@ -430,6 +503,7 @@ func _roll_sound(k: float, since: float) -> void:
 			prog.game._play_ui("ui_count", 0.0, 0.9 + 0.5 * k)
 	elif not _rolled:
 		_rolled = true
+		_rolled_at = since
 		prog.game._play_ui("ui_count_end", 0.0, 1.0)
 
 

@@ -33,6 +33,7 @@ var levels: Array = []
 var level_index := 0              # job id: 0-3 hand-made heists, LevelGen.JOB0 + tier = a dealt job
 var deal_solves := true           # host: prove every dealt job with the solver bot (tests may skip it)
 var curtain: LoadCurtain = null   # see scripts/load_curtain.gd
+var peek: MenuPeek = null         # the crew peeking in on the title (scripts/menu_peek.gd)
 var dealing := ""                 # shown while the host proves a fresh job (worker thread)
 var predeal := Predeal.new()      # host: proves dealt jobs on worker threads, ahead of time (scripts/predeal.gd)
 var _deal_wait := {}              # the proof the host is waiting on (a Predeal task), {} if none
@@ -182,11 +183,11 @@ func _web_title_snapshot(delta: float) -> void:
 	if _snap_on and not idle:
 		_snap_off()
 	_snap_idle = _snap_idle + delta if idle else 0.0
-	if idle and not _snap_on and not _snap_busy and _snap_idle > 0.5:
+	if idle and not _snap_on and not _snap_busy and _snap_idle > 0.5 and not (peek != null and peek.showing()):
 		_snap_busy = true
 		await RenderingServer.frame_post_draw
 		_snap_busy = false
-		if not _title_idle_web():
+		if not _title_idle_web() or (peek != null and peek.showing()):
 			return
 		var img := get_viewport().get_texture().get_image()
 		if img == null or img.is_empty():
@@ -347,6 +348,7 @@ func _ready() -> void:
 	modes.game = self
 	predeal.game = self
 	modes.load_from(_save)
+	prog.refresh_trophies(modes, false)     # the Daily / spree trophies need Modes' counters (trophies.gd)
 	add_child(prog)
 	WebBoot.step("progression")
 	online = OnlineHelp.new()     # direct IP: UPnP, invite card, paste, the online guide (scripts/online_help.gd)
@@ -359,6 +361,9 @@ func _ready() -> void:
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
 		add_child(curtain)
+		peek = MenuPeek.new()           # the crew peeks in on the title (visual only)
+		peek.game = self
+		add_child(peek)
 	hideout_world = HideoutWorld.new()   # last child: first to see input while you walk the hideout
 	hideout_world.game = self
 	add_child(hideout_world)
@@ -582,7 +587,17 @@ func deal_arg(job: int) -> int:
 		full = LevelGen.deal(t, _crew_now(), sd, deal_solves, 8, modes.mods(), 15 if forced else -1)   # (a mode's seed: every district)
 		if forced and deal_solves:
 			modes.cache_deal(t, sd, _crew_now(), full)
-	return (job & 255) | (full << 8)
+	return (job & 255) | (twisted(job, full) << 8)
+
+
+## A dealt job's heist twist (twists.gd) on top of its full seed: the Daily Job always has
+## one, contracts on the harder tiers sometimes. A pure function of the layout seed, so a
+## replay of the same job keeps it, and the "level" command carries it to every PC.
+func twisted(job: int, full: int) -> int:
+	if not LevelGen.is_dealt(job) or full < 0:
+		return full
+	var sd := modes.forced_seed(job)        # daily / weekly / spree: from the mode's seed (the board can show it ahead)
+	return Twists.with_twist(full, Twists.pick(LevelGen.tier_of(job), sd if sd >= 0 else full, modes.mode() == Modes.DAILY))
 
 
 ## Host side of a client's "level" request: -1 drops it. A client may restart the loaded job
@@ -622,7 +637,7 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 	var tk := {}
 	if forced:
 		if modes.cached_deal(t, sd, crew) >= 0:
-			then.call((job & 255) | (modes.cached_deal(t, sd, crew) << 8))
+			then.call((job & 255) | (twisted(job, modes.cached_deal(t, sd, crew)) << 8))
 			return
 		tk = predeal.running(t, crew, mods, sd)
 		if tk.is_empty():
@@ -642,7 +657,7 @@ func with_level_arg(job: int, then: Callable, fresh := false) -> void:
 			then.call((lm & 255) | ((randi() % 32768) << 8))
 			return
 		if not pre.is_empty() and int(pre["full"]) >= 0:
-			then.call((job & 255) | (int(pre["full"]) << 8))      # pre-dealt: instant
+			then.call((job & 255) | (twisted(job, int(pre["full"])) << 8))      # pre-dealt: instant
 			return
 		if tk.is_empty():
 			tk = predeal.start(t, crew, sd, mods, false)
@@ -717,7 +732,7 @@ func _poll_deal() -> void:
 				_push_feed("The fence couldn't prove this job fair. It may be very hard.")
 			var then := _deal_then
 			_deal_then = Callable()
-			then.call((_deal_job & 255) | (int(tk["full"]) << 8))
+			then.call((_deal_job & 255) | (twisted(_deal_job, int(tk["full"])) << 8))
 			if curtain != null:
 				curtain.unwait()       # (a level build covers it first; else it fades off)
 		else:
@@ -1032,7 +1047,7 @@ func load_level(i: int, crew := 0) -> void:
 	level.gear.mode_bits = Modes.sim_bits_of(modes.code)   # game modes: modifiers + spree boons (synced "mode")
 	modes.on_attempt()
 	minimap_vp.add_child(level)
-	level.level_seed = level_seed
+	level.level_seed = Twists.strip(level_seed)     # (keypad codes, variants: the twist bits stay out)
 	level.forced_variants = variant_override
 	level.load_level(def_for(level_index, level_seed, crew_lock))
 	fog.range_tiles = Fog.RANGE * (0.5 if level.gear.has_mod(Modes.M_LIGHTS) else 1.0)   # Lights Out: map only up close
@@ -1311,6 +1326,7 @@ func _read_input(v: PlayerView) -> int:
 		_ping_down = -1.0
 		ping_wheel = false
 		emote_wheel = false
+		GameSettings.inst().use_toggle.reset()     # (tap to toggle: busy hands let go)
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # hands busy: stand still
 	var fwd := (int(Input.is_action_pressed("p1_up")) - int(Input.is_action_pressed("p1_down"))) * Actor.AXIS
 	var strafe := (int(Input.is_action_pressed("p1_right")) - int(Input.is_action_pressed("p1_left"))) * Actor.AXIS
@@ -1327,6 +1343,14 @@ func _read_input(v: PlayerView) -> int:
 		fwd = clampi(fwd - roundi(ts.y * Actor.AXIS), -Actor.AXIS, Actor.AXIS)
 		strafe = clampi(strafe + roundi(ts.x * Actor.AXIS), -Actor.AXIS, Actor.AXIS)
 	var use := Input.is_action_just_pressed("p1_use")
+	var use_held := Input.is_action_pressed("p1_use")
+	if GameSettings.inst().get_i("use_mode") == 1:
+		# Settings > Comfort > Hold actions: tap to toggle. A tap on a "(hold)" action keeps Use
+		# held until the next tap: the same frames as holding the key (scripts/hold_toggle.gd)
+		var can_latch := use and not tablet_up and v.actor != null and bool(level.interact_info(v.actor).get("hold", false))
+		var uv: Array = GameSettings.inst().use_input(use_held, can_latch, v.actor == null or v.actor.cuffed)
+		use = uv[0]
+		use_held = uv[1]
 	var prompt := interact_prompt(v) if use and not tablet_up else ""
 	if prompt == "crack the safe":
 		lockpick = Lockpick.new()      # the safe needs the lock-picking puzzle, not a plain E
@@ -1342,7 +1366,7 @@ func _read_input(v: PlayerView) -> int:
 	if pk >= 0:
 		f |= Actor.ping_bits(pk)
 	_emote_input()
-	if Input.is_action_pressed("p1_use"):
+	if use_held:
 		f |= Actor.USE_HELD
 	if tablet_up:
 		f |= Actor.TABLET
@@ -1373,7 +1397,9 @@ func _ping_input() -> int:
 func _emote_input() -> void:
 	if not InputMap.has_action("p1_emote"):
 		return
-	if Input.is_action_just_pressed("p1_emote") and not ping_wheel and _ping_down < 0.0:
+	# (D-pad left is also "Rewind replay" on the loop choice, scripts/loop_choice.gd: that only
+	# shows in the briefing, where this never runs; the guard keeps it so)
+	if Input.is_action_just_pressed("p1_emote") and not ping_wheel and _ping_down < 0.0 and not loop_choice_up():
 		emote_wheel = true
 		ping_aim = Vector2.ZERO
 	elif emote_wheel and not Input.is_action_pressed("p1_emote"):
@@ -1527,6 +1553,8 @@ func sim_tick(inputs: Array) -> void:
 				_play("cuffs")           # (Sfx adds the egg's "eep!")
 		last_event = "[%s] %s" % [fmt_time(tick), e]
 		_push_feed(e)
+		if hud != null:
+			hud.caption_event(e)     # Settings > Comfort > Sound captions (display only)
 	# one voice per sound per tick (the nearest): a crew of echoes hitting the same plates and
 	# doors on the same tick used to stack the same sample up to a dozen times, very loud.
 	# Sfx pans and rolls them off against the local player (presentation only).
@@ -1771,6 +1799,8 @@ func _end_loop() -> void:
 		state = State.REWIND
 		_rewind_tick = 0
 		_play("rewind")
+		if hud != null:
+			hud.sound_caption("rewind")
 
 
 ## Visual only: everyone runs backwards along their path, then the next briefing.
@@ -2567,6 +2597,11 @@ func _layout_views() -> void:
 		v.active = v.index == net.local_idx
 		v.rect = Rect2(0, 0, Hud.W, Hud.H)
 		var want := Vector2i((v.rect.size * scale).round())
+		if not v.active:
+			# another seat's view: never drawn here (each PC shows only its own player), so it keeps
+			# a token size of the same shape, not three more full-screen render targets (~7 MB
+			# each at 1600 x 900; the phone's memory budget)
+			want = Vector2i(maxi(2, want.x / 16), maxi(2, want.y / 16))
 		if v.vp.size != want:
 			v.vp.size = want
 			_still_frames = 0
@@ -2803,9 +2838,7 @@ func _update_cameras(delta: float) -> void:
 			v.cam_xform = v.cam_xform.interpolate_with(target, 1.0 - exp(-delta * smooth))
 			v.cam.global_transform = v.cam_xform
 		var since := now - fx_spotted_at
-		if since < 0.4 and GameSettings.inst().get_b("camera_shake"):
-			var amp := 0.12 * (1.0 - since / 0.4)
-			v.cam.global_position += Vector3(randf_range(-amp, amp), randf_range(-amp, amp), randf_range(-amp, amp))
+		v.cam.global_position += GameSettings.inst().camera_shake(since)     # Settings > Comfort > Screen shake
 		var mask := ALL_LAYERS
 		for p in L_ARMS:
 			mask &= ~L_ARMS[p]

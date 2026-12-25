@@ -58,6 +58,8 @@ enum { G_PATROL, G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, G_RETURN, G_TALK }
 const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk", "track"]   # 6: GuardTypes.G_TRACK
 var scent := {}               # cell -> last tick a crew body (live or echo) stood there (only with a hound: GuardTypes)
 var has_hound := false
+var twist := {}               # a dealt job's heist twist (def "twist", scripts/twists.gd); empty: none
+var twist_state := {}         # its per-loop state (moved, dark, open): reset every loop
 const HEAR_TILES := 5.0       # smart guards hear a sprint / a landing item this far away (tiles)
 const SUSPICIOUS_TICKS := 36  # "?": stop and turn toward the noise before walking over
 const LOOK_TICKS := 150       # look around at the spot (head turns, flashlight sweeps)
@@ -233,6 +235,9 @@ func load_level(d: Dictionary) -> void:
 			"ch": int(cd.get("ch", 0)), "angle": 0.0, "on": true, "sus": 0.0,
 		})
 	dev.finish()              # seeded fuse patterns, the guards' keycards
+	twist = d.get("twist", {})
+	if not twist.is_empty():
+		Twists.setup(self)
 	if gear:
 		gear.apply_heat(self)   # progression hook: Heat modifiers
 		if gear.crew_has(Gear.C_TIP):
@@ -602,6 +607,8 @@ func reset() -> void:
 		it["got"] = -1
 		it["locked"] = it["safe"]
 	dev.reset()
+	if not twist.is_empty():
+		Twists.reset(self)
 	_place_residual()
 	if gear:
 		gear.reset(self)        # progression hook
@@ -1448,6 +1455,8 @@ func _update_world(actors: Array) -> void:
 	_update_coop(actors)
 	_update_talks(actors)
 	_update_crates(actors)
+	if not twist.is_empty():
+		Twists.channels(self, actors)   # the bonus room's door
 	for dr in doors:
 		var want: bool = true
 		for c in dr["chs"]:
@@ -1479,6 +1488,8 @@ func _update_world(actors: Array) -> void:
 		var k := 0.5 - 0.5 * DMath.cos(TAU * tick / float(c["period"]))
 		c["angle"] = lerpf(c["a0"], c["a1"], k)
 		c["on"] = not (c["ch"] != 0 and channels.get(c["ch"], false))
+	if not twist.is_empty():
+		Twists.world(self)      # power cut (lasers, cameras, guards' sight), the moving safe
 	if gear:
 		gear.world(self)        # progression hook: EMP puck, sticky goo
 	for it in items:
@@ -1641,6 +1652,8 @@ func hash_into(hv: int) -> int:
 	parts.append(noises.size())
 	dev.hash_parts(parts)
 	GuardTypes.hash_parts(self, parts)
+	if not twist.is_empty():
+		parts.append(Twists.hash_part(self))
 	if gear:
 		parts.append(gear.hash_state(self))   # progression hook: gadgets, wedges, charges
 	for p in parts:
@@ -2081,7 +2094,7 @@ func _detect(actors: Array) -> Dictionary:
 		var d: Dictionary = w[0]
 		var seen = null
 		var guard: bool = w[7]
-		var nose: bool = guard and GuardTypes.type_of(d) == "hound"
+		var nose: bool = guard and GuardTypes.has_nose(d)
 		var talker = _actors[d["talk_by"]] if guard and d["state"] == G_TALK and d["talk_by"] < _actors.size() else null
 		if w[6]:
 			# nobody beyond the eyes' reach can be seen (a drone looks `ahead` of itself): skip

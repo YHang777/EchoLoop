@@ -1,5 +1,5 @@
 extends Control
-## The Settings menu: GRAPHICS / AUDIO / CONTROLS / GAMEPLAY, drawn in code with the
+## The Settings menu: GRAPHICS / AUDIO / CONTROLS / GAMEPLAY / COMFORT (+ TOUCH on a phone), drawn in code with the
 ## hideout's look (gfx.gd: near-black panels, one amber accent, Bahnschrift / Segoe).
 ## Opens from the title, the lobby, the briefing, the Esc menu and the hideout.
 ## Keyboard: Q / E tabs, W / S select, A / D change, ENTER use, R reset tab, ESC back.
@@ -21,7 +21,7 @@ const CHIP_GAP := 8.0
 
 var settings                   # GameSettings
 var tab := 0
-var sel := [0, 0, 0, 0, 0]
+var sel := [0, 0, 0, 0, 0, 0]
 var col := 0                   # binding slot under the cursor: 0 key, 1 alternate, 2 gamepad
 var scroll := 0.0
 var _scroll_to := 0.0
@@ -57,8 +57,6 @@ const FPS_COST := {
 	"reflections": [2, "Screen-space reflections cost fps on laptops; probes are cheap."],
 	"gi": [3, "The most expensive option. Keep it Off on laptops."],
 	"fov": [1, "A wider view draws a little more of the room."],
-	"head_bob": [0, "Free."],
-	"camera_shake": [0, "Free."],
 	"film_grain": [0, "Nearly free."],
 	"brightness": [0, "Free."],
 	"fps_counter": [0, "Nearly free."],
@@ -256,8 +254,9 @@ func _input(event: InputEvent) -> void:
 			_set_tab(posmod(tab - 1, settings.TABS.size()))
 		KEY_E, KEY_PAGEDOWN, KEY_TAB:
 			_set_tab(posmod(tab + 1, settings.TABS.size()))
-		KEY_1, KEY_2, KEY_3, KEY_4:
-			_set_tab(k - KEY_1)
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+			if k - KEY_1 < settings.TABS.size():
+				_set_tab(k - KEY_1)
 		KEY_W, KEY_UP:
 			sel[tab] = posmod(sel[tab] - 1, n)
 			_moved()
@@ -1058,8 +1057,9 @@ func _side_palette(x: float, y: float, w: float) -> float:
 		var p: String = Gfx.SEATS[i]
 		var r := Rect2(x + i * (sw + 6), y, sw, 34)
 		Gfx.rrect(self, r, Color(Gfx.PLAYER[p], 0.18), 4, Color(Gfx.PLAYER[p], 0.7), 1)
-		Ui.crew_chip(self, r.position + Vector2(18, 17), p, 20.0)
-		draw_string(Gfx.bold(), r.position + Vector2(34, 22), "Crew " + p, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
+		# the seat's chip and its own shape (Gfx.SHAPE): crew colours never rest on hue alone
+		Ui.crew_chip(self, r.position + Vector2(sw * 0.32, 17), p, 20.0)
+		Gfx.player_shape(self, p, r.position + Vector2(sw * 0.7, 17), 6.0, Gfx.PLAYER[p])
 	y += 50
 	draw_string(Gfx.font(), Vector2(x, y), "Vision cone: calm → alert", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 	y += 10
@@ -1070,6 +1070,16 @@ func _side_palette(x: float, y: float, w: float) -> float:
 	var gw := Ui.badge_w("SAFE", 11)
 	Ui.badge(self, Vector2(x + dw / 2.0, y), "DANGER", Gfx.DANGER.lightened(0.15), 11)
 	Ui.badge(self, Vector2(x + w - gw / 2.0, y), "SAFE", Gfx.GOOD, 11)
+	y += 26
+	# the heist's other signals: a swatch each, with its word (the words, not colour alone)
+	var sigs := [[Gfx.LASER, "Laser"], [Art.LOOT, "Loot"], [Art.INTERACT, "Device"], [Gfx.NOISE, "Noise"]]
+	var cw := w / 4.0
+	for i in sigs.size():
+		var cx := x + i * cw
+		var sc: Color = sigs[i][0]
+		draw_circle(Vector2(cx + 8, y - 4), 6.0, sc)
+		draw_arc(Vector2(cx + 8, y - 4), 6.0, 0, TAU, 20, Color(1, 1, 1, 0.35), 1.0, true)
+		draw_string(Gfx.font(), Vector2(cx + 19, y), String(sigs[i][1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 20, 12, Gfx.TEXT_DIM.lightened(0.15))
 	return y + 20
 
 

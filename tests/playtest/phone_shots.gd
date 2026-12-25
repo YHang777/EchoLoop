@@ -79,6 +79,13 @@ func _phone() -> void:
 	gs.set_value("touch_opacity", 85.0, false)
 	tc.begin_edit()
 	await _u("31_touch_edit")
+	# a button held mid-drag: the panel steps back (faint) so the screen around it shows
+	if tc._edit_lay.has("p1_note"):
+		tc._edit_drag[0] = {"id": "p1_note", "off": Vector2.ZERO}
+		tc.queue_redraw()
+		await _u("31b_touch_edit_dragging")
+		tc._edit_drag.clear()
+		tc.queue_redraw()
 	var ping: Vector2 = tc._edit_lay["p1_ping"]["c"]
 	tc._edit_sel = "p1_ping"
 	tc.edit_drop("p1_ping", ping + Vector2(-140, -30))
@@ -86,7 +93,7 @@ func _phone() -> void:
 	await _u("32_touch_edit_moved")
 	tc.end_edit()
 	# Settings > Touch: layouts, button size and opacity, the stick
-	gs.open_menu(Callable(), 4)
+	gs.open_menu(Callable(), GameSettings.TOUCH_TAB)
 	await _u("33_touch_settings_touch")
 	gs.ui.close()
 	# Settings > Controls on a phone: the Touch rows, no key bindings

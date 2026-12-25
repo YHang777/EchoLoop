@@ -520,7 +520,8 @@ func _apply(time: float) -> void:
 		var s: Array = sh["shake"]
 		if _lt >= s[0]:
 			var a: float = s[1] * exp(-(_lt - s[0]) * 5.0)
-			_shake_off = Vector3(sin(time * 61.0), sin(time * 47.0 + 1.3), sin(time * 53.0 + 2.1)) * a
+			_shake_off = Vector3(sin(time * 61.0), sin(time * 47.0 + 1.3), sin(time * 53.0 + 2.1)) * a \
+				* GameSettings.inst().shake_scale()      # Settings > Comfort > Screen shake
 	pos += _shake_off
 	if pos.distance_to(look) > 0.001:
 		_cam.global_transform = Transform3D(Basis(), pos).looking_at(look, Vector3.UP)

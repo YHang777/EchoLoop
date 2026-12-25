@@ -286,7 +286,7 @@ func _answer(play: bool) -> void:
 	# mouse events (sent after touchend) would land on the title row or job card under the
 	# button once the question is gone: Skip picked a locked card, and Solo then did nothing
 	_swallow_until = Gfx.now() + 0.6
-	game._play_ui("button", -9.0, 1.3 if play else 0.8)
+	game._play_ui("button" if play else "guide_skip", -9.0 if play else 0.0, 1.3 if play else 1.0)
 	if play:
 		start()
 	else:
@@ -340,7 +340,7 @@ func _input(event: InputEvent) -> void:
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	if (tap or click) and _pill.size.x > 0.0 and _pill.grow(6.0).has_point(_local(event.position)) and _pill_on():
 		if not (click and Touch.on):    # (under touch the finger's own event does it)
-			game._play_ui("button", -11.0, 0.8)
+			game._play_ui("guide_skip")
 			skip()
 		vpt.set_input_as_handled()
 		return

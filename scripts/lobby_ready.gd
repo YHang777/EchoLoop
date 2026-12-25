@@ -18,7 +18,7 @@ extends Node
 ## sent to the crew in the hideout's presence packet (HideoutWorld.emote_tag).
 
 const ST := preload("res://scripts/hideout_stations.gd")
-const MAT := Vector2(10.3, 9.25)    # by the street door, clear of its use ring and the spawn
+const MAT := Vector2(10.9, 8.2)     # by the street door, clear of its use ring, the spawn and the trophy shelf
 const MAT_R := 0.95                 # m: standing within this readies you
 const MAT_OFF := 0.15               # m of hysteresis before stepping off unreadies you
 const COUNT := 3.0                  # s: the 3-2-1
@@ -52,6 +52,8 @@ var _light: OmniLight3D
 var _layer: CanvasLayer
 var _ui: Control
 var _pill := Rect2()
+var corner_r := Rect2()     # the crew corner panel, as last drawn (the station tags keep off it)
+var status_r := Rect2()     # the status line pill, as last drawn
 var _msg := ""
 var _msg_t := -10.0
 
@@ -160,7 +162,7 @@ func set_mine(r: bool) -> void:
 		_push()
 	else:
 		net.set_ready(r)
-	game._play_ui("ui_confirm" if r else "ui_back", -6.0 if r else -9.0, 1.1 if r else 1.0)
+	game._play_ui("ready_on" if r else "ui_back", 0.0 if r else -9.0)
 
 
 func toggle() -> void:
@@ -307,6 +309,7 @@ func _track_mat() -> void:
 	var d: float = hw.pos.distance_to(MAT)
 	if not on_mat and d < MAT_R:
 		on_mat = true
+		game._play_ui("ready_step")
 		set_mine(true)
 	elif on_mat and d > MAT_R + MAT_OFF:
 		on_mat = false
@@ -329,13 +332,13 @@ func _beats() -> void:
 		return
 	if b > 0 and (b < _beat or _beat <= 0):
 		_beat_t = _t
-		game._play_ui("ui_tick", -2.0, 0.9 + 0.12 * (3 - b))
+		game._play_ui("count_beep", 0.0, [1.0, 1.1225, 1.26][clampi(3 - b, 0, 2)])     # A, B, C#: then Go! lands on D
 		for f in _crew_figs():
 			_hop(f, BEAT_HOP, 0.34)
 			Cute.trigger(f, "jump")
 	elif b == 0 and _beat > 0:
 		_beat_t = _t
-		game._play_ui("go", -4.0)
+		game._play_ui("ready_go")
 		for f in _crew_figs():
 			_cheer(f, "victory")
 	_beat = b
@@ -493,13 +496,15 @@ func build_mat(room: Node3D) -> void:
 	_label = Label3D.new()
 	_label.text = "Ready up"
 	_label.font = Gfx.heading()
-	_label.font_size = 96
-	_label.pixel_size = 0.0032
+	_label.font_size = 72
+	_label.pixel_size = 0.0026
 	_label.outline_size = 0
 	_label.modulate = Color(1.0, 0.92, 0.7, 0.9)
-	# flat on the floor, reading the right way up for someone walking towards the door
+	# flat on the floor along the mat's near edge, reading the right way up from the hideout
+	# camera: at the centre it hid under the eggs standing on the mat, and floating over the
+	# mat it left the close hideout camera's frame
 	_label.basis = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -PI / 2.0)
-	_label.position = Vector3(0, 0.031, 0)
+	_label.position = Vector3(0, 0.031, -MAT_R * 0.7)
 	_mat.add_child(_label)
 	if not OS.has_feature("web"):
 		_light = OmniLight3D.new()     # a warm glow on the eggs standing on it (desktop only)
@@ -525,7 +530,8 @@ func _animate_mat() -> void:
 	_disc_m.emission = col
 	_disc_m.emission_energy_multiplier = e
 	_ring_m.albedo_color = Color(col.lightened(0.2 * pulse), 1.0)
-	_label.modulate = Color(col.lightened(0.45), 0.9)
+	_label.modulate = Color(col.darkened(0.78), 0.92)     # dark "paint" on the glowing mat (light text vanished on it)
+	_label.visible = not counting     # (the big HUD countdown counts; no second small number)
 	_label.text = "Ready up" if not counting else ("Go!" if cd_left == 0.0 else str(ceili(cd_left)))
 	if _light != null:
 		_light.light_color = col
@@ -597,6 +603,8 @@ func _draw_ui() -> void:
 	var walk_ui: bool = hw.active and hw.cam != null and not game.prog.hideout.visible and hw.mode in ["walk", "ease_out"] \
 		and not hw._modal()
 	_pill = Rect2()
+	corner_r = Rect2()
+	status_r = Rect2()
 	if walk_ui:
 		_draw_checks(c)
 		if game.net.active:
@@ -608,6 +616,11 @@ func _draw_ui() -> void:
 			_draw_wheel(c, sz)
 	if lobby_on() and cd_left >= 0.0 and not game.settings_open:
 		_draw_count(c, sz)
+
+
+## The overlay's panels as last drawn (crewmates' name tags hide under them).
+func hud_rects() -> Array:
+	return [corner_r, status_r, _pill]
 
 
 ## A ✓ badge over your own egg, and right beside each ready crewmate's name tag (the tag
@@ -627,8 +640,8 @@ func _draw_checks(c: Control) -> void:
 				check_badge(c, Vector2(q.x, q.y), 13.0 * pop)
 			continue
 		var e: Dictionary = hw.peers.get(s, {})
-		if e.is_empty():
-			continue
+		if e.is_empty() or hw.tag_hidden.has(s):
+			continue      # (its name tag is hidden under a HUD panel: so is the tick)
 		var p: Vector3 = hw._to_screen(Vector3(e["pos"].x, 1.55, e["pos"].y))
 		if p.z < 0.0:
 			continue
@@ -664,6 +677,7 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 	var w := 272.0
 	var h := 50.0 + rows.size() * 26.0
 	var r := Rect2(24, 96, w, h)
+	corner_r = r
 	Ui.panel(c, r, 1, 0.88, Gfx.GOLD if cd_left >= 0.0 else Color(0, 0, 0, 0), Ui.R_MD)
 	Ui.eyebrow(c, r.position + Vector2(14, 22), "ROOM CODE" if code != "" else "CREW", Color(Gfx.GOLD, 0.9))
 	if code != "":
@@ -715,13 +729,13 @@ func _draw_status(c: Control, sz: Vector2) -> void:
 		else:
 			var how := "tap Ready" if Touch.on and Touch.last else "press " + gs.menu_glyph("R")
 			s = "Step on the ready mat or %s" % how
-	elif not game.net.active and hw.pos.distance_to(MAT) < 2.4:
+	elif not game.net.active and hw.pos.distance_to(MAT) < 2.4 and not hw.near_shelf():     # (not over the trophy card)
 		s = "Step on the mat to start the heist"
 	if _msg != "" and _t - _msg_t < 2.4:
 		s = _msg
 		col = Gfx.DANGER.lightened(0.2)
 	if s != "":
-		Gfx.pill(c, Vector2(sz.x / 2.0, 76), s, 13, Color(Ui.INK_1, 0.85), col, 10)
+		status_r = Gfx.pill(c, Vector2(sz.x / 2.0, 76), s, 13, Color(Ui.INK_1, 0.85), col, 10)
 
 
 ## Under touch: one Ready pill (the phone layout's own controls are touch_controls.gd).

@@ -112,7 +112,10 @@ static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	if m in [Modes.DAILY, Modes.WEEKLY]:
 		var best := md.best_for(m)
 		var bs := ("Your best: %s" % Ui.num(int(best["score"]))) if not best.is_empty() else "First clear pays a bonus"
-		ci.draw_string(Gfx.font(), Vector2(r.position.x + 24, r.position.y + 76), bs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		if m == Modes.DAILY and md.streak_now() > 0:
+			bs += "  ·  Streak %d" % md.streak_now()
+		# (top right, on the eyebrow's line: under the title it ran into the modifiers)
+		ci.draw_string(Gfx.font(), Vector2(r.end.x - 22 - Gfx.text_w(Gfx.font(), bs, 11), r.position.y + 30), bs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Color(Gfx.TEXT_DIM.lightened(0.12), e))
 
 
@@ -146,6 +149,25 @@ static func draw_won(ci: CanvasItem, g, t: float, card: Rect2) -> void:
 		return
 	var m := int(run["mode"])
 	var acc: Color = Modes.MODE_INFO[m]["col"]
+	if Ui.compact:      # a phone: one short strip over the card (it shows the time and loops itself)
+		var sr := Rect2(card.position.x, card.position.y - 56 - (1.0 - a) * 6.0, card.size.x, 40)
+		Ui.panel(ci, sr, 1, a, acc)
+		var lab := "%s  ·  SCORE %s" % [String(Modes.MODE_INFO[m]["name"]).to_upper(), Ui.num(int(run["score"]))]
+		Ui.eyebrow(ci, Vector2(sr.position.x + 18, sr.position.y + 25), lab, Color(acc, 0.9 * a))
+		var cx2 := sr.end.x - 18
+		for i in range(Modes.CHALLENGES.size() - 1, -1, -1):
+			var c: Dictionary = Modes.CHALLENGES[i]
+			var ok2: bool = int(run["challenges"]) & int(c["bit"]) != 0
+			var nm := String(c["name"])
+			cx2 -= Gfx.text_w(Gfx.bold(), nm, 12)
+			ci.draw_string(Gfx.bold(), Vector2(cx2, sr.position.y + 25), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+				Color(Gfx.GOOD if ok2 else Gfx.TEXT_DIM.lightened(0.12), a))
+			if ok2:
+				Ui.check(ci, Vector2(cx2 - 10, sr.position.y + 21), 4.0, Gfx.GOOD, 1.8)
+			else:
+				ci.draw_arc(Vector2(cx2 - 10, sr.position.y + 21), 4.5, 0, TAU, 12, Color(Gfx.TEXT_DIM, 0.5 * a), 1.2)
+			cx2 -= 30
+		return
 	var r := Rect2(card.position.x, card.position.y - 148 - (1.0 - a) * 10.0, card.size.x, 116)
 	Ui.panel(ci, r, 1, a, acc)
 	var x := r.position.x + 22
