@@ -259,8 +259,8 @@ func _draw_slow(t: float) -> void:
 		for v in game.views:
 			if v.active and v.actor:
 				_draw_view_overlay_slow(v, t)
-	if _phone_card_up():
-		return      # a phone: the result card needs the screen's height (no top bar behind it)
+	if _result_card_up():
+		return      # a result card up: no frozen top bar behind it
 	_draw_top_bar(t)
 	ModesHud.draw_top(ci, game, t)      # game modes: mode chip, modifiers, speedrun clock
 	TwistsHud.draw_top(ci, game, t)     # heist twists: the next twist moment (twists_hud.gd)
@@ -275,7 +275,7 @@ func _draw_slow2(t: float) -> void:
 	if st == "TITLE" or st == "LOBBY":
 		return
 	var scene: bool = game.crew_beat_on()
-	if not scene and not _phone_card_up():
+	if not scene and not _result_card_up():
 		_draw_timeline(t)
 	if st != "BRIEFING" and game.get("tablet_up") != true and not scene:
 		_draw_feed(t)     # (hidden under the planning tablet)
@@ -2463,15 +2463,16 @@ func once(key) -> bool:
 func _card_rect(t: float, height: float) -> Rect2:
 	var since: float = t - game.fx_card_at
 	var e := Ui.ease_out(since / 0.28)
-	if Ui.compact:      # a phone: centred on the short screen (the top bar steps aside, _phone_card_up)
+	if Ui.compact:      # a phone: centred on the short screen (the top bar steps aside, _result_card_up)
 		return Rect2(W / 2.0 - 300, roundf((H - height) / 2.0) + (1.0 - e) * 18.0, 600, height)
 	return Rect2(W / 2.0 - 300, H * 0.64 - height / 2.0 + (1.0 - e) * 18.0, 600, height)
 
 
-## A phone with a win / fail / out-of-loops card up (after the end scene): the card takes the
-## screen's height, so the top bar, the mode chips and the timeline aren't drawn behind it.
-func _phone_card_up() -> bool:
-	return Ui.compact and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and not game.crew_beat_on()
+## A win / fail / out-of-loops card up (after the end scene): the top bar, the mode chips and
+## the timeline aren't drawn behind it (frozen at the escape moment they'd read "HAUL $0" or
+## the last police seconds beside the card's real take; a phone also needs the screen's height).
+func _result_card_up() -> bool:
+	return game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] and not game.crew_beat_on()
 
 
 func _card_frame(t: float, r: Rect2, accent: Color) -> float:

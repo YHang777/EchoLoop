@@ -471,7 +471,6 @@ func _edit_layout() -> Dictionary:
 	return out
 
 
-## The editor's panel: in the middle of the stick's side, where no button goes.
 ## The layout editor's buttons sized to their words at font size fs, the spare room shared
 ## out evenly; [] when they don't fit in `inner` px.
 func _edit_button_widths(items: Array, fs: int, inner: float) -> Array:
@@ -487,13 +486,13 @@ func _edit_button_widths(items: Array, fs: int, inner: float) -> Array:
 	return need.map(func(w: float) -> float: return w + extra)
 
 
+## The editor's panel: in the middle of the screen, where no button goes (on the stick's
+## side it covered the Move stick and the Note button, the ones you'd most want to drag).
 func _edit_panel() -> Rect2:
 	var sr := _sr()
 	var w := minf(340.0, sr.size.x * 0.46)
-	var r := Rect2(sr.position.x + 16.0, sr.get_center().y - 70.0, w, 140.0)
-	if TouchLayout.left_handed(_opts()):
-		r.position.x = sr.end.x - 16.0 - w
-	return r
+	var c := sr.get_center()
+	return Rect2(roundf(c.x - w / 2.0), roundf(c.y - 70.0), w, 140.0)
 
 
 ## Can button `id` sit at centre c with radius r? (on screen, GAP from the others, off the
@@ -686,6 +685,14 @@ func _draw_edit() -> void:
 	# the panel: what to do, the selected button's size, Reset / Cancel / Done
 	var pr := _edit_panel()
 	_edit_hits.clear()
+	# while a button is dragged the panel steps back, so you see what you're doing around it
+	var dragging := false
+	for f in _edit_drag.values():
+		dragging = dragging or f.has("id")
+	if dragging:
+		Ui.rrect(self, pr, Color(Ui.INK_1, 0.35), 14.0, Color(Ui.ACCENT, 0.3), 1.0)
+		Gfx.text_c(self, Gfx.font(), pr.get_center(), "Buttons can't go here", 12, Color(Gfx.TEXT_DIM, 0.7))
+		return
 	Ui.rrect(self, pr, Color(Ui.INK_1, 0.94), 14.0, Color(Ui.ACCENT, 0.5), 1.0)
 	var px := pr.position.x + 14.0
 	draw_string(Gfx.heading(), Vector2(px, pr.position.y + 24), "Edit layout", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)

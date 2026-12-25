@@ -91,6 +91,7 @@ var _rate := {}                 # host: peer id -> [window start ms, count]
 var stats := {"sim_writes": 0}  # tests
 var shot_cam = null             # screenshots: a fixed camera Transform3D instead of the player's
 var lobby: LobbyReady           # the waiting lobby's ready mat, countdown and emote wheel
+var tag_hidden := {}            # seat -> true: that crewmate's name tag sits under a HUD panel this frame
 var emote_tag := 0              # your last hideout emote: count * 8 + Cute.WHEEL index (0 = none yet)
 
 
@@ -922,6 +923,16 @@ func _to_screen(p: Vector3) -> Vector3:
 	return Vector3(s.x, s.y, -1.0 if behind else 1.0)
 
 
+## A crewmate's name tag at `at` (with its ready tick on the right): under any of `panels`?
+static func peer_tag_hidden(at: Vector2, nm: String, panels: Array) -> bool:
+	var w := Gfx.text_w(Gfx.bold(), nm, 12) + 14.0
+	var r := Rect2(at - Vector2(w / 2.0, 11.0), Vector2(w + 30.0, 22.0)).grow(4.0)
+	for b: Rect2 in panels:
+		if b.size.x > 0.0 and b.intersects(r):
+			return true
+	return false
+
+
 ## Station name tags: screen-space plates pinned above each station (so they never sink
 ## into furniture and always face you), the same size everywhere, in the UI fonts; a
 ## locked station adds its unlock line on a row of its own under the name.
@@ -1040,7 +1051,12 @@ func _draw_view() -> void:
 			pick_at.y = above if above >= 20.0 and below > 120.0 else below
 			pick_r.position.y = pick_at.y - pick_r.size.y / 2.0
 	_draw_station_tags(c, sz, prog, [pick_r, wallet_r], [lobby.corner_r])
-	# crewmates' name tags
+	# crewmates' name tags: hidden while they'd sit under a HUD panel (the crew corner, the
+	# wallet, the pick, the status line, the Ready pill), never peeking through it
+	tag_hidden.clear()
+	var panels: Array = [wallet_r, pick_r] + lobby.hud_rects()
+	if not focus.is_empty():
+		panels.append(Rect2(sz.x / 2.0 - 220.0, sz.y - 136.0, 440.0, 78.0))     # the station prompt
 	for s in peers:
 		var e: Dictionary = peers[s]
 		var p := _to_screen(Vector3(e["pos"].x, 1.55, e["pos"].y))
@@ -1050,6 +1066,9 @@ func _draw_view() -> void:
 		var nm: String = game.net.seat_name[s] if s < game.net.seat_name.size() else seat
 		if not e.get("in", false):
 			nm += "  ·  in the lobby"
+		if peer_tag_hidden(Vector2(p.x, p.y), nm, panels):
+			tag_hidden[s] = true
+			continue
 		Gfx.pill(c, Vector2(p.x, p.y), nm, 12, Color(0.03, 0.035, 0.05, 0.7), Gfx.PLAYER[seat], 7)
 	if pick_s != "":
 		Gfx.pill(c, pick_at, pick_s, 13, Color(Ui.INK_1, 0.95), Gfx.GOLD, 10)

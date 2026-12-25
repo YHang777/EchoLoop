@@ -53,6 +53,7 @@ var _layer: CanvasLayer
 var _ui: Control
 var _pill := Rect2()
 var corner_r := Rect2()     # the crew corner panel, as last drawn (the station tags keep off it)
+var status_r := Rect2()     # the status line pill, as last drawn
 var _msg := ""
 var _msg_t := -10.0
 
@@ -603,6 +604,7 @@ func _draw_ui() -> void:
 		and not hw._modal()
 	_pill = Rect2()
 	corner_r = Rect2()
+	status_r = Rect2()
 	if walk_ui:
 		_draw_checks(c)
 		if game.net.active:
@@ -614,6 +616,11 @@ func _draw_ui() -> void:
 			_draw_wheel(c, sz)
 	if lobby_on() and cd_left >= 0.0 and not game.settings_open:
 		_draw_count(c, sz)
+
+
+## The overlay's panels as last drawn (crewmates' name tags hide under them).
+func hud_rects() -> Array:
+	return [corner_r, status_r, _pill]
 
 
 ## A ✓ badge over your own egg, and right beside each ready crewmate's name tag (the tag
@@ -633,8 +640,8 @@ func _draw_checks(c: Control) -> void:
 				check_badge(c, Vector2(q.x, q.y), 13.0 * pop)
 			continue
 		var e: Dictionary = hw.peers.get(s, {})
-		if e.is_empty():
-			continue
+		if e.is_empty() or hw.tag_hidden.has(s):
+			continue      # (its name tag is hidden under a HUD panel: so is the tick)
 		var p: Vector3 = hw._to_screen(Vector3(e["pos"].x, 1.55, e["pos"].y))
 		if p.z < 0.0:
 			continue
@@ -728,7 +735,7 @@ func _draw_status(c: Control, sz: Vector2) -> void:
 		s = _msg
 		col = Gfx.DANGER.lightened(0.2)
 	if s != "":
-		Gfx.pill(c, Vector2(sz.x / 2.0, 76), s, 13, Color(Ui.INK_1, 0.85), col, 10)
+		status_r = Gfx.pill(c, Vector2(sz.x / 2.0, 76), s, 13, Color(Ui.INK_1, 0.85), col, 10)
 
 
 ## Under touch: one Ready pill (the phone layout's own controls are touch_controls.gd).

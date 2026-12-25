@@ -1397,7 +1397,9 @@ func _ping_input() -> int:
 func _emote_input() -> void:
 	if not InputMap.has_action("p1_emote"):
 		return
-	if Input.is_action_just_pressed("p1_emote") and not ping_wheel and _ping_down < 0.0:
+	# (D-pad left is also "Rewind replay" on the loop choice, scripts/loop_choice.gd: that only
+	# shows in the briefing, where this never runs; the guard keeps it so)
+	if Input.is_action_just_pressed("p1_emote") and not ping_wheel and _ping_down < 0.0 and not loop_choice_up():
 		emote_wheel = true
 		ping_aim = Vector2.ZERO
 	elif emote_wheel and not Input.is_action_pressed("p1_emote"):
