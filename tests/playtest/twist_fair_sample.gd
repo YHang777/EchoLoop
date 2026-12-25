@@ -5,7 +5,8 @@ extends SceneTree
 ##   godot ... -- --no-save --daily=60 [--day0=20800]
 ## --twist=K forces one twist (2: the guard pup) instead of cycling; with --daily it keeps only
 ## the days whose twist is K (scanning on from day0 until n such days). --quick=1 skips the
-## "played" checks (proof only). Each line reports the first proof's solver time.
+## "played" checks (proof only). Each line reports the first proof's solver time. --naive=1:
+## the old solver bots that ignore the guard pup (LevelSolver.pup_aware = false), for A/B.
 ## Contracts: per sample a fresh layout seed, the twist forced (cycling power / pup / safe /
 ## bonus), crew cycling 1-4 (or --crew). Per sample:
 ##   plain   LevelGen.deal_ex (no twist): the proven plain job and its tuned clocks
@@ -24,6 +25,8 @@ func _initialize() -> void:
 		if a.begins_with("--") and a.contains("="):
 			var kv := a.substr(2).split("=")
 			args[kv[0]] = kv[1]
+	if args.get("naive", "0") == "1":
+		LevelSolver.pup_aware = false     # the old bots, blind to the pup (A/B)
 	_main.call_deferred()
 
 

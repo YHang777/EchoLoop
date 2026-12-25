@@ -10,6 +10,8 @@ func _initialize() -> void:
 		if a.begins_with("--") and a.contains("="):
 			var kv := a.substr(2).split("=")
 			args[kv[0]] = kv[1]
+	if args.get("naive", "0") == "1":
+		LevelSolver.pup_aware = false     # the old bots, blind to the pup (A/B)
 	_main.call_deferred()
 
 
@@ -69,6 +71,6 @@ func _one(i: int) -> Array:
 		print("PLAIN %d ok=%s loop %s s ticks=%s alarm %s police_left %s" % [i, r0["ok"], p["loop_seconds"], r0.get("plan_ticks"), r0.get("alarm_tick"), r0.get("police_left")])
 		print("PUP   %d ok=%s alarm %s police_left %s" % [i, rep["ok"], rep.get("alarm_tick"), rep.get("police_left")])
 	var pr: Dictionary = rep.get("prof", {})
-	print("RESULT %d crew %d ok=%s reason=%s loops=%s ticks=%s  %d ms (step %d ms, sneak %d ms, plans %d in %d ms)" % [i, crew, rep["ok"], rep["reason"], rep.get("loops"), rep.get("plan_ticks"), ms,
-		int(pr.get("step", 0)) / 1000, int(pr.get("sneak", 0)) / 1000, int(pr.get("pup_plans", 0)), int(pr.get("pup_plan", 0)) / 1000])
+	print("RESULT %d crew %d ok=%s reason=%s loops=%s ticks=%s  %d ms (step %d ms, sneak %d ms, plans %d in %d ms, grab %d ms)" % [i, crew, rep["ok"], rep["reason"], rep.get("loops"), rep.get("plan_ticks"), ms,
+		int(pr.get("step", 0)) / 1000, int(pr.get("sneak", 0)) / 1000, int(pr.get("pup_plans", 0)), int(pr.get("pup_plan", 0)) / 1000, int(pr.get("pup_grab", 0)) / 1000])
 	return [rep["ok"], ms]

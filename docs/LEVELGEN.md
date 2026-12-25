@@ -131,12 +131,15 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
   played level has them). The moving safe is proved already moved (`at` = 0): the plain proof
   covers a crew that reaches it first, and it never rolls from under someone standing at it.
   The bot re-routes when the safe rolls (`LevelSolver._rehome`). If the twist fails:
-  1. a **softened** twist (soft bit 37 of the seed, `def.twist.soft`) with a **clock bonus**
-     (loop +20 %, police +3 s, in the tuned-clock bits): a sleepy pup (1.4 tiles/s, beat +-4
+  1. the twist at **full strength with a clock bonus** (loop +20 %, police +3 s, in the
+     tuned-clock bits; result "clock"): bots that plan round the guard pup lose time waiting
+     for it, so a full pup often needs a little more clock than the plain job's;
+  2. a **softened** twist (soft bit 37 of the seed, `def.twist.soft`) with the same clock bonus:
+     a sleepy pup (1.4 tiles/s, beat +-4
      cells on the other run, not smart, hears 2.5 tiles, only trails under 1.5 s old), a safe
      that rolls only to the nearest free spot;
-  2. a contract swaps it for the power cut, if that proves;
-  3. else the plain job, marked `Twists.DROPPED` (twist bits 7) so `game.twisted()` never
+  3. a contract swaps it for the power cut, if that proves;
+  4. else the plain job, marked `Twists.DROPPED` (twist bits 7) so `game.twisted()` never
      adds it back. A mode's job instead moves on to the next layout seed (the twist stays).
   A seed with twist bits set is settled (`Twists.decided`). Cost: one extra solve per twisted
   job (two or three when the twist has to be softened or swapped).

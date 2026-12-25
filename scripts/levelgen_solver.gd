@@ -43,7 +43,9 @@ var prof := {}
 var _cache := {}
 var _probe_keys: Array = []
 var _pups: Array = []          # guard pups (twists.gd) and their beats: _pup_setup
-var _esc_tries := 0            # ...replays of it this solve (at most 2: they cost a final loop each)
+static var pup_aware := true   # tests/playtest: false = the old bots that ignore the pup (A/B numbers)
+var _grab_cache := {}          # the pup twist's grab delays, per moment (the passes replay them)
+var _esc_tries := 0            # ...replays of it this solve (at most 1: each costs a final loop)
 var _esc := {}                 # the guard pup twist: the last final loop's escape (_esc_retry)
 var _esc_rec := {}             # ...as this final loop records it: grab tick, zone entry, target
 var _pup_seen := {}            # this loop: first tick a pup left its beat, per state (for reports)
@@ -416,7 +418,7 @@ func _robber_plan(steps: Array) -> Array:
 			"talk":
 				p += [{"go": s["cell"]}, {"arrive": s["group"]}, {"until_talk": 1}]
 	p += [{"loot": 1}, {"wait": crack_wait}, {"crack": 1}]
-	if int(def.get("twist", {}).get("id", 0)) == Twists.DOG:
+	if pup_aware and int(def.get("twist", {}).get("id", 0)) == Twists.DOG:
 		p.append({"pup_grab": 1})     # the guard pup twist: time the grab so the escape meets it least
 	p += [{"use": 1}]
 	p += after
@@ -490,8 +492,9 @@ func _run(plan: Dictionary) -> Dictionary:
 		var n_fl := frames_log.size()
 		_esc = {}
 		_esc_rec = {}
+		var arr0: Dictionary = arrivals.duplicate(true) if final and not _pups.is_empty() else {}
 		var res := _play_loop(loops[li], final)
-		if final and not _pups.is_empty() and _esc_rec.has("entry") and _esc_tries < 2 and _esc_retry(res):
+		if final and not _pups.is_empty() and _esc_rec.has("entry") and _esc_tries < 1 and _esc_retry(res):
 			_esc_tries += 1
 			# the guard pup twist: replay the final loop with the grab timed from the escape just
 			# seen (when the robber met the pup's zone), on the pup's timetable
@@ -499,6 +502,7 @@ func _run(plan: Dictionary) -> Dictionary:
 			_esc_rec = {}
 			recordings.resize(n_rec)
 			frames_log.resize(n_fl)
+			arrivals = arr0
 			res = _play_loop(loops[li], final)
 			_esc = {}
 		if not final and res["state"] == "DONE":
@@ -665,6 +669,8 @@ func _play_loop(plans: Array, final: bool) -> Dictionary:
 		for a in ghosts + lives:
 			pos_now.append(a.position)
 		still = still + 1 if pos_now == last_pos and not all_done else 0
+		if not _pups.is_empty() and still > 0 and _waiting_on_time(sts):
+			still = 0          # (the pup twist's long timed waits: the stall clock starts after them)
 		last_pos = pos_now
 		if still > 1200 and not _waiting_on_time(sts):
 			out["state"] = "STUCK"
@@ -837,7 +843,10 @@ func _step(st: Dictionary, a: Actor) -> int:
 		if not st.has("pg_t"):
 			var dl := 0
 			if not _pups.is_empty():
-				dl = _pup_grab_delay(a) if _esc.is_empty() else _pup_grab_delay2(a)
+				var gk := "%d|%s|%s" % [tick, a.cell(), str(_esc)]     # (passes replay the same moment)
+				if not _grab_cache.has(gk):
+					_grab_cache[gk] = _pup_grab_delay(a) if _esc.is_empty() else _pup_grab_delay2(a)
+				dl = int(_grab_cache[gk])
 			st["pg_t"] = tick + dl
 			if verbose:
 				print("  t%d %s grabs at t%d" % [tick, a.tag, st["pg_t"]])
@@ -1001,6 +1010,8 @@ func _fetch(st: Dictionary, a: Actor, s: Dictionary) -> int:
 ## Someone is waiting for a set tick (a dual-key moment, the crack wait): not a stall.
 func _waiting_on_time(sts: Array) -> bool:
 	for st in sts:
+		if st.has("pplan"):
+			return true          # (a timed path round the guard pup, waiting for its moment)
 		var plan: Array = st["plan"]
 		if int(st["step"]) < plan.size():
 			var s: Dictionary = plan[st["step"]]
@@ -1433,6 +1444,8 @@ func _pup_note() -> void:
 
 func _pup_setup() -> void:
 	_pups = []
+	if not pup_aware:
+		return
 	for gd in lv.guards:
 		if not GuardTypes.live_only(gd) or (gd["pts"] as Array).size() < 2 or float(gd["speed"]) <= 0.0:
 			continue
@@ -1702,7 +1715,7 @@ func _pup_step_ticks(mult: float) -> int:
 	return int(ceil(32.0 / (Actor.WALK * maxf(mult, 0.1)))) + 1
 
 
-func _pup_search(S: int, start: Vector2i, target: Vector2i, t0: int) -> Dictionary:
+func _pup_search(S: int, start: Vector2i, target: Vector2i, t0: int, h_max := 140) -> Dictionary:
 	var period := 0
 	var fresh := 0
 	var beat := {}
@@ -1749,7 +1762,7 @@ func _pup_search(S: int, start: Vector2i, target: Vector2i, t0: int) -> Dictiona
 	for gd in lv.guards:
 		if (gd["pos"] as Vector2).distance_to(mid) < reach + float(gd["range"]) + 400.0:
 			ws.append(gd)
-	var H := mini((2 * period + fresh) / S + 24, 140)
+	var H := mini((2 * period + fresh) / S + 24, h_max)
 	var layers: Array = [{start: start}]
 	var frontier: Array = [start]
 	var dirs := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -1828,15 +1841,18 @@ func _pup_grab_delay(a: Actor) -> int:
 	var target: Vector2i = cells[k1]
 	var S := _pup_step_ticks(float(Level.ITEMS["loot"]["weight"]))
 	var period := 0
+	var fresh := 0
 	for pp in _pups:
 		period = maxi(period, int(pp["period"]))
+		fresh = maxi(fresh, int(pp["fresh"]))
 	var best_d := 0
 	var best_cost := 1 << 30
 	var tu := Time.get_ticks_usec()
-	for d in range(0, period + 1, 30):
+	var hm := (period + fresh) / S + 16
+	for d in range(0, period + 1, 45):
 		var T := tick + d + HUMAN_BEAT + 2
 		var ta := T + k0 * S
-		var plan := _pup_search(S, start, target, ta)
+		var plan := _pup_search(S, start, target, ta, hm)
 		if plan.is_empty():
 			continue
 		var ex := int((plan["arr"] as Array).back())
@@ -1865,20 +1881,26 @@ func _pup_grab_delay2(a: Actor) -> int:
 	var off := int(_esc["entry_t"]) - int(_esc["grab"])
 	var S := _pup_step_ticks(float(Level.ITEMS["loot"]["weight"]))
 	var period := 0
+	var fresh := 0
 	for pp in _pups:
 		period = maxi(period, int(pp["period"]))
+		fresh = maxi(fresh, int(pp["fresh"]))
 	var best_d := 0
 	var best_cost := 1 << 30
 	var tu := Time.get_ticks_usec()
-	for d in range(0, period + 1, 15):
+	var hm := (period + fresh) / S + 16
+	for d in range(0, period + 1, 30):
 		var T := tick + d
-		var plan := _pup_search(S, _esc["entry"], _esc["target"], T + off)
+		var plan := _pup_search(S, _esc["entry"], _esc["target"], T + off, hm)
 		if plan.is_empty():
 			continue
-		var cost := int((plan["arr"] as Array).back()) - T + d / 4
+		var ex := int((plan["arr"] as Array).back())
+		var cost := ex - T + d / 4
 		if cost < best_cost:
 			best_cost = cost
 			best_d = d
+		if ex - (T + off) <= ((plan["cells"] as Array).size() - 1) * S:
+			break                 # (straight through, no waiting: can't do better)
 	prof["pup_grab"] = int(prof.get("pup_grab", 0)) + Time.get_ticks_usec() - tu
 	if verbose:
 		print("  t%d grab delay %d (escape meets the zone %d ticks after the grab)" % [tick, best_d, off])
