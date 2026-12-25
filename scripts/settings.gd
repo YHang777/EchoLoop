@@ -173,12 +173,14 @@ static func web_pace() -> int:
 	return 0
 
 
-const WEB_DEFAULTS := {"fps_limit": 1, "preset": 1, "aa": 1}
+## (fps_limit 6 "Unlimited": in a browser that is the screen's own refresh rate, one frame per
+## requestAnimationFrame, so a 144 Hz screen gets 144 when the frame fits, not a 60 cap)
+const WEB_DEFAULTS := {"fps_limit": 6, "preset": 1, "aa": 1}
 ## ...and on a built-in (integrated) GPU, as the page reports it (--web-gpu=integrated,
 ## packaging/web/shell.html): no MSAA, shadows and glow off and a lower 3D resolution, measured
 ## to hold 60 fps in a heist on an Intel UHD at 1080p. Only first-run defaults: the player's own
 ## Settings choices are kept.
-const WEB_INTEGRATED := {"fps_limit": 1, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
+const WEB_INTEGRATED := {"fps_limit": 6, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
 	"particles": 0, "reflections": 0, "render_scale": 60.0}
 ## ...and on a phone or tablet (--web-touch, scripts/touch.gd): the built-in GPU level with the
 ## 3D view at half resolution (the HUD stays sharp) and the frame rate capped at 30 fps, the

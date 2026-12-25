@@ -46,6 +46,12 @@ async function measure(name, secs = SECS, act = null) {
 	await sleep(1500);     // let a screen change settle (the first frames compile shaders)
 	const l0 = b.logs.length;
 	await js(b, 'window.__ft = []; window.__busy = [];');
+	const trace = (process.env.ECHO_TRACE_SCENES || '').split(',').includes(name);     // a Chrome trace: time by thread and event
+	let tev = [], tdone = null;
+	if (trace) {
+		b.onEvent = (d) => { if (d.method === 'Tracing.dataCollected') tev.push(...d.params.value); else if (d.method === 'Tracing.tracingComplete') tdone && tdone(); };
+		await send(b, 'Tracing.start', { traceConfig: { includedCategories: ['toplevel', 'gpu', 'viz', 'cc', 'blink', 'v8', 'disabled-by-default-devtools.timeline', 'disabled-by-default-gpu.service', 'gpu.angle'] }, transferMode: 'ReportEvents' });
+	}
 	const prof = (process.env.ECHO_PROF_SCENES || '').split(',').includes(name);     // a CPU profile of this screen
 	if (prof) { await send(b, 'Profiler.enable'); await send(b, 'Profiler.setSamplingInterval', { interval: 1000 }); await send(b, 'Profiler.start'); }
 	const t0 = Date.now();
@@ -54,6 +60,20 @@ async function measure(name, secs = SECS, act = null) {
 	while (Date.now() - t0 < secs * 1000) await sleep(250);
 	stop = true;
 	if (job) await job;
+	if (trace) {
+		await new Promise((r) => { tdone = r; send(b, 'Tracing.end'); });
+		const tn = new Map();     // pid:tid -> thread name
+		for (const e of tev) if (e.ph === 'M' && e.name === 'thread_name') tn.set(e.pid + ':' + e.tid, e.args.name);
+		const agg = new Map();
+		for (const e of tev) {
+			if (e.ph !== 'X' || !e.dur) continue;
+			const k = (tn.get(e.pid + ':' + e.tid) || e.tid) + ' | ' + e.name;
+			const a = agg.get(k) || [0, 0, 0]; a[0] += e.dur; a[1]++; a[2] = Math.max(a[2], e.dur); agg.set(k, a);
+		}
+		console.log(`  trace ${name}: ${tev.length} events; time by thread | event (ms total, count, max ms):`);
+		for (const [k, v] of [...agg].sort((a, c) => c[1][0] - a[1][0]).slice(0, 40)) console.log(`    ${(v[0] / 1000).toFixed(0)}  ${v[1]}  ${(v[2] / 1000).toFixed(1)}  ${k}`);
+		b.onEvent = null;
+	}
 	if (prof) {
 		const p = (await send(b, 'Profiler.stop')).result.profile;
 		const self = new Map(); const byId = new Map(p.nodes.map((n) => [n.id, n])); let tot = 0;
@@ -61,6 +81,12 @@ async function measure(name, secs = SECS, act = null) {
 			self.set(k, (self.get(k) || 0) + (p.timeDeltas[i] || 0)); tot += p.timeDeltas[i] || 0; }
 		console.log(`  CPU profile ${name}: ${(tot / 1e6).toFixed(1)} s`);
 		for (const [k, v] of [...self].sort((a, c) => c[1] - a[1]).slice(0, 30)) console.log(`    ${(100 * v / tot).toFixed(1)}%  ${k}`);
+	}
+	if (process.env.ECHO_GLCOUNT === '1') {
+		const gc = await js(b, 'window.__gc'); await js(b, 'window.__gc = {}');
+		const nf = Math.max(1, (await js(b, 'window.__ft.length')) || 1);
+		const tot = Object.values(gc || {}).reduce((a, x) => a + x, 0);
+		console.log(`  WebGL calls a drawn frame: ${(tot / nf).toFixed(0)}; ` + Object.entries(gc || {}).sort((a, c) => c[1] - a[1]).slice(0, 16).map(([k, v]) => `${k} ${(v / nf).toFixed(1)}`).join(', '));
 	}
 	if (process.env.ECHO_GLPARAM === '1') {
 		const gp = await js(b, 'window.__gp'); await js(b, 'window.__gp = {}');
@@ -109,6 +135,12 @@ try {
 		if (P) for (const f of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer']) {
 			const o = P[f]; P[f] = function () { drew = true; return o.apply(this, arguments); };
 		}
+		if (${process.env.ECHO_GLCOUNT === '1'}) {     // WebGL calls by name (each one is work in Chrome's GPU process)
+			window.__gc = {}; const P = WebGL2RenderingContext.prototype;
+			for (const k of Object.getOwnPropertyNames(P)) { let f; try { f = P[k]; } catch (e) { continue; }
+				if (typeof f !== 'function' || k === 'constructor') continue;
+				P[k] = function () { window.__gc[k] = (window.__gc[k] || 0) + 1; return f.apply(this, arguments); }; }
+		}
 		if (${process.env.ECHO_GLPARAM === '1'}) {     // which getParameter calls a frame makes (each can be a GPU-process round trip)
 			window.__gp = {}; const gp = WebGL2RenderingContext.prototype.getParameter;
 			WebGL2RenderingContext.prototype.getParameter = function (p) { const t = performance.now(); const r = gp.call(this, p);
@@ -121,6 +153,8 @@ try {
 			if (drew) { if (last) { window.__ft.push(s - last); window.__busy.push(e - s); } last = s; }
 		});
 	})();` });
+	// ECHO_CPU_SLOW=2: Chrome's CPU throttling (the page's main thread runs N times slower), for a slower PC
+	if (process.env.ECHO_CPU_SLOW) await send(b, 'Emulation.setCPUThrottlingRate', { rate: Number(process.env.ECHO_CPU_SLOW) });
 	await send(b, 'Page.navigate', { url: base + '?stats' + (process.env.ECHO_QUERY || '') });     // ECHO_QUERY: e.g. &hide=pools
 	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
 	const gpu = await js(b, 'JSON.stringify(window.echoGpu())');
@@ -141,6 +175,7 @@ try {
 	await measure('title_idle', 30);              // the still title shot, a peek or two over it
 	await measure('title_live', SECS, wiggle);    // the live title (mouse moving)
 	await measure('title_keys', 12, async () => { await key(walkT++ % 2 ? 'KeyA' : 'KeyD'); await sleep(500); });   // job cards changing
+	if (process.env.ECHO_ONLY === 'title') throw new Error('ECHO_ONLY=title: stopped after the title');
 	await key('KeyS'); await key('Enter');        // Jobs & hideout: the hideout loads, on its Job Board tab
 	await sleep(15000);
 	await measure('hideout', SECS, async () => { await mouse('mouseMoved', 300 + (walkT++ % 20) * 40, 500); await sleep(150); });
@@ -155,7 +190,7 @@ try {
 	await measure('training_walk', SECS, walk);
 	// back to the title: Esc, the pause menu's last row (Leave to title)
 	await key('Escape'); await sleep(800);
-	for (let i = 0; i < 4; i++) await key('KeyS');
+	for (let i = 0; i < 3; i++) await key('KeyS');     // Resume, Settings, Restart loop, Leave to title
 	await key('Enter');
 	await waitState('TITLE', 30000);
 	await sleep(2000);

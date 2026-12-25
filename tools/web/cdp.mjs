@@ -50,6 +50,8 @@ export async function launch(port, name) {
 			b.logs.push(`[${d.params.type}] ` + d.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
 		} else if (d.method === 'Runtime.exceptionThrown') {
 			b.logs.push('[exception] ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
+		} else if (b.onEvent) {
+			b.onEvent(d);     // (other events: Tracing.dataCollected for fps_check.mjs)
 		}
 	};
 	await send(b, 'Runtime.enable');

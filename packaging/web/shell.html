@@ -367,7 +367,9 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			const gpu = window.echoGpu();
 			if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
 			if (touch) extra.push('--web-touch', '--web-dpr=' + (canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2));     // on-screen controls, the phone level and its compact UI (scripts/touch.gd)
-			const pace = window.echoPace(gpu.integrated);
+			// no pacing: the game follows the screen's refresh (its web default is "Unlimited", one frame
+			// per refresh). echoPace stays for a cap the player picks, if that is ever wanted again.
+			const pace = 0;
 			if (pace) extra.push('--web-pace=' + pace);
 			if (q.has('demo_end')) extra.push('--demo-end-preview');
 			if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
