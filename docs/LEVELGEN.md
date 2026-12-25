@@ -141,7 +141,20 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
   A seed with twist bits set is settled (`Twists.decided`). Cost: one extra solve per twisted
   job (two or three when the twist has to be softened or swapped).
   `tests/playtest/twist_fair_sample.gd` samples jobs and reports the proof / played win
-  rates before and after (numbers below).
+  rates before and after. 2026-12-25 (twist forced, cycling the four; crew 1-4):
+
+  | Sample | Before: proof / played | After: proven | Twist kept (soft) / swapped to power |
+  |---|---|---|---|
+  | Casing, 40 | 32 / 32 (80 %) | 40 (100 %) | 37 (5) / 3 |
+  | Pro, 40 | 30 / 30 (75 %) | 40 (100 %) | 31 (1) / 9 |
+  | Mastermind, 32 | 23 / 24 (72 %) | 32 (100 %) | 25 (2) / 7 |
+  | Legend, 12 | 9 / 9 (75 %) | 12 (100 %) | 9 (0) / 3 |
+  | Daily, 40 dates | 33 / 33 (83 %) | 40 (100 %) | 40 (7 soft, 4 on the next seed) / - |
+
+  The guard pup caused nearly every failure (0-2 of 10 pups proved per tier; echoes cross its
+  hall and it follows their scent); the power cut, the bonus room and the moving safe (proved
+  moved) passed (one Mastermind safe ran out of time in the proof; softened with the clock bonus it proved). "Played" =
+  the bot on the level as played (scaled loop, real twist ticks): 100 % after.
 - Tests: `tests/daily_twist_test.gd`; online: `tests/net4.ps1 -Twist [-TwistKind move]` (a
   twisted dealt job over 4 copies). Shots: `tests/playtest/twist_shots.gd` -> `shots/twist_*.png`.
 - Presentation: once the moving safe rolls it gets a soft warm light and a gold floor ring
