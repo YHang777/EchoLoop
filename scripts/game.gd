@@ -151,6 +151,8 @@ var fx_card_at := -10.0
 
 var _web_stats := OS.has_feature("web") and "--web-stats" in OS.get_cmdline_user_args()     # ?stats on the page: draw/triangle counts in the console
 var _web_stats_t := 0.0
+var _ft := PackedFloat32Array()     # (?stats) this window's frame times, ms: average and 1 % low (phone_check.mjs)
+var _ft_at := 0
 var _web_hid_ui := false
 var _boot_reported := false     # the browser page hides its loading screen on the first frame
 
@@ -2361,6 +2363,11 @@ func _process_body(delta: float) -> void:
 		WebBoot.step("first_frame")
 	if OS.has_feature("web"):
 		_web_title_snapshot(delta)
+		if _web_stats:
+			var now_us := Time.get_ticks_usec()
+			if _ft_at > 0:
+				_ft.append((now_us - _ft_at) / 1000.0)
+			_ft_at = now_us
 		if _web_stats and not _web_hid_ui:
 			_web_hid_ui = true
 			WebProf.on = true
@@ -2403,7 +2410,12 @@ func _process_body(delta: float) -> void:
 			_web_stats_t -= delta
 			if _web_stats_t <= 0.0:
 				_web_stats_t = 2.0
-				print("[stats] %s fps %d  draws %d  tris %d  objects %d  process %.1f ms  physics %.1f ms" % [State.keys()[state],
+				var fts := PackedStringArray()
+				for v in _ft:
+					fts.append("%.1f" % v)
+				print("[stats] ft %s %s" % ["INTRO" if intro != null else State.keys()[state], " ".join(fts)])
+				_ft.clear()
+				print("[stats] %s fps %d  draws %d  tris %d  objects %d  process %.1f ms  physics %.1f ms" % ["INTRO" if intro != null else State.keys()[state],
 					Engine.get_frames_per_second(),
 					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 					Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),

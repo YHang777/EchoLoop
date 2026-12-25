@@ -4,7 +4,11 @@
 // training heist, then plays it by touch only (the move stick, drag to look, the Use button),
 // logging the game's [stats] fps lines and the peak memory (WebAssembly heap + JS heap).
 //   python tools/web/serve.py build/web_phone 8061     (in another shell)
-//   node tools/web/phone_check.mjs [out_dir] [cpu_throttle] [url]
+//   node tools/web/phone_check.mjs [out_dir] [cpu_throttle] [url] [guide]
+// A real phone's CPU is several times slower than a laptop's: run with cpu_throttle 4-6 (CDP
+// Emulation.setCPUThrottlingRate) for frame rates near a mid-range phone's. Without ECHO_GPU=1
+// the page renders on SwiftShader (software WebGL on the CPU): the worst case for fill rate.
+// The summary prints the median fps of each part (intro, title, briefing, heist).
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, send, js, waitFor, sleep, close } from './cdp.mjs';
@@ -76,6 +80,66 @@ const mem = async () => {
 	return m;
 };
 
+// a sampling CPU profile of the page's main thread for `ms`: the top functions by self time
+async function profile(name, ms) {
+	await send(b, 'Profiler.enable');
+	await send(b, 'Profiler.setSamplingInterval', { interval: 200 });
+	await send(b, 'Profiler.start');
+	await sleep(ms);
+	const r = await send(b, 'Profiler.stop');
+	const p = r.result?.profile;
+	if (!p) return;
+	writeFileSync(join(out, `profile_${name}.cpuprofile`), JSON.stringify(p));
+	const self = new Map();
+	const byId = new Map(p.nodes.map((n) => [n.id, n]));
+	const dt = new Map();
+	p.samples.forEach((id, i) => dt.set(id, (dt.get(id) || 0) + (p.timeDeltas[i] || 0)));
+	let total = 0;
+	for (const [id, t] of dt) { const n = byId.get(id); const k = n.callFrame.functionName || n.callFrame.url.split('/').pop() || '(anon)'; self.set(k, (self.get(k) || 0) + t); total += t; }
+	const top = [...self.entries()].sort((x, y) => y[1] - x[1]).slice(0, 40);
+	console.log(`profile ${name} (${(total / 1000).toFixed(0)} ms sampled):\n` + top.map(([k, t]) => `  ${(100 * t / total).toFixed(1)}%  ${k}`).join('\n'));
+}
+
+// the median frame rate of each state the game reported ([stats] INTRO / TITLE / BRIEFING /
+// PLAYING fps N, every 2 s; the first report of each run of a state is skipped: a load or a switch)
+// frame times per part: drained from the page every second, filed under the state the game last
+// reported (the intro marks for builds that report the intro as TITLE)
+const FT = {};
+let ftPhase = () => { const st = lastState(); const marks = b.logs.filter((l) => l.startsWith('[mark]')); return marks.length && marks[marks.length - 1] === '[mark] intro' && (st === 'TITLE' || st === 'INTRO' || st === '') ? 'INTRO' : st; };
+const ftTimer = setInterval(async () => {
+	try { const a = await js(b, 'window.__ft ? window.__ft.splice(0) : []'); const ph = ftPhase(); if (ph && a && a.length) (FT[ph] = FT[ph] || []).push(...a); } catch (e) {}
+}, 1000);
+function ftSummary() {
+	const rows = [];
+	for (const [k, a] of Object.entries(FT)) {
+		const v = a.slice(3);     // (a switch's first frames)
+		if (v.length < 20) continue;
+		const sum = v.reduce((x, y) => x + y, 0);
+		const s = [...v].sort((x, y) => y - x);
+		const worst = s.slice(0, Math.max(1, Math.floor(v.length / 100)));
+		const p99 = worst[worst.length - 1];
+		rows.push(`${k}: avg ${(1000 * v.length / sum).toFixed(1)} fps, 1% low ${(1000 / (worst.reduce((x, y) => x + y, 0) / worst.length)).toFixed(1)} fps (p99 ${p99} ms, worst ${s[0]} ms, ${v.length} frames)`);
+	}
+	console.log('frame times (CPU throttle ' + throttle + 'x):\n  ' + rows.join('\n  '));
+}
+function fpsSummary() {
+	ftSummary();
+	const runs = {};
+	let prev = '';
+	let inIntro = false;     // (older builds report the intro as TITLE: the marks below tell them apart)
+	for (const l of b.logs) {
+		if (l === '[mark] intro') inIntro = true;
+		if (l === '[mark] intro over') inIntro = false;
+		const m = l.match(/\[stats\] (\w+) fps (\d+)/);
+		if (!m) continue;
+		const st = inIntro && m[1] === 'TITLE' ? 'INTRO' : m[1];
+		if (st === prev) (runs[st] = runs[st] || []).push(Number(m[2]));
+		prev = st;
+	}
+	const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+	console.log('fps (median / min, CPU throttle ' + throttle + 'x): ' + Object.entries(runs).map(([k, a]) => `${k} ${med(a)} / ${Math.min(...a)} (${a.length})`).join(', '));
+}
+
 try {
 	await send(b, 'Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true,
 		screenOrientation: { type: 'landscapePrimary', angle: 90 } });
@@ -88,8 +152,13 @@ try {
 		const a = WebAssembly.instantiate, s = WebAssembly.instantiateStreaming;
 		WebAssembly.instantiate = function () { return a.apply(this, arguments).then(keep); };
 		if (s) WebAssembly.instantiateStreaming = function () { return s.apply(this, arguments).then(keep); };
+		// frame times as the page sees them: the gap between the starts of two animation-frame
+		// callbacks that did work (the engine's frame; a callback the engine skips takes ~0 ms)
+		window.__ft = []; let last = 0;
+		const R = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (cb) => R((ts) => { const t0 = performance.now(); cb(ts); if (performance.now() - t0 > 0.3) { if (last) window.__ft.push(+(t0 - last).toFixed(1)); last = t0; } });
 	})();` });
-	await send(b, 'Page.navigate', { url: base + '?stats' });
+	await send(b, 'Page.navigate', { url: base + '?stats' + (process.env.ECHO_QUERY || '') });     // (ECHO_QUERY="&hide=audio": probes, scripts/game.gd)
 	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
 	console.log('page: touch class', await js(b, "document.body.classList.contains('touch')"), '| start label:', await js(b, "document.getElementById('start').textContent"),
 		'| iOS hint shown:', await js(b, "getComputedStyle(document.getElementById('ios')).display"));
@@ -98,14 +167,26 @@ try {
 	await tap(r[0], r[1]);
 	const t0 = Date.now();
 	if (!await waitFor(b, "!document.getElementById('status')", 240000)) throw new Error('the game never showed');
+	// (under CPU throttling the page can drop its screen before the game's first frame: wait for it)
+	for (let i = 0; i < 240 && !b.logs.some((l) => l.includes('[boot] first_frame')); i++) await sleep(500);
 	console.log(`game up in ${((Date.now() - t0) / 1000).toFixed(1)} s`, await mem());
-	await sleep(8000);
+	b.logs.push('[mark] intro');
+	await js(b, 'window.__ft && window.__ft.splice(0)');     // (the boot's long frames are not the intro's)
+	await sleep(4000);
 	await shot('01_intro');
+	await sleep(8000);
+	await shot('01b_intro');
 	// hold a finger to skip the intro, where the title has nothing to tap (the browser's mouse
 	// events for the finger land on the title once it is up: over a card they would pick it)
-	await touch('touchStart', [[380, 20]]);
-	await sleep(4000);
-	await touch('touchEnd', []);
+	// (a build that reports INTRO: hold again until the film has gone)
+	for (let i = 0; i < 4; i++) {
+		await touch('touchStart', [[380, 20]]);
+		await sleep(4000);
+		await touch('touchEnd', []);
+		await sleep(2500);
+		if (lastState() !== 'INTRO') break;
+	}
+	b.logs.push('[mark] intro over');
 	await sleep(6000);
 	await shot('02_title');
 	await mem();
@@ -177,7 +258,8 @@ try {
 	await touch('touchEnd', []);
 	await sleep(2500);
 	await shot('10_emote_played');
-	// steady play for the frame rate
+	// steady play for the frame rate (ECHO_PROFILE=1: a CPU profile of it, self time per function)
+	if (process.env.ECHO_PROFILE === '1') await profile('heist', 8000);
 	await sleep(20000);
 	await mem();
 	await tap(...rare(0, 0));      // Menu: the pause menu
@@ -205,11 +287,13 @@ try {
 	console.log(b.logs.filter((l) => l.includes('[boot]')).join('\n'));
 	const stats = b.logs.filter((l) => l.includes('[stats]') && l.includes(' fps '));
 	console.log(stats.slice(-14).join('\n'));
+	fpsSummary();
 	const errs = b.logs.filter((l) => /error|exception/i.test(l) && !/eosg|gdextension/i.test(l));
 	console.log('errors:', errs.length ? errs.slice(0, 10).join('\n') : 'none');
 	console.log(`peak memory: wasm heap ${(peak.wasm / 1048576).toFixed(0)} MB, JS heap ${(peak.js / 1048576).toFixed(0)} MB, CPU throttle ${throttle}x`);
 	console.log('renderer:', await js(b, "(()=>{const g=document.createElement('canvas').getContext('webgl2');const d=g&&g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):''})()"));
 } catch (e) {
+	if (e.message === 'done') fpsSummary();
 	if (e.message !== 'done') {
 		console.log('FAILED', e.message);
 		console.log(b.logs.slice(-30).join('\n'));
@@ -226,6 +310,9 @@ try {
 	const miss = want.filter((w) => !reached.includes(w));
 	console.log(viewBad.length ? `VIEW CHANGED (was ${view0}):\n` + viewBad.join('\n') : `view steady: ${view0} (canvas px, CSS px, zoom, offset, window)`);
 	console.log(miss.length || viewBad.length ? `PHONE CHECK FAILED${miss.length ? ': missed ' + miss.join(', ') : ''}` : 'PHONE CHECK PASSED');
+	clearInterval(ftTimer);
+	writeFileSync(join(out, 'log.txt'), b.logs.join('\n'));
+	writeFileSync(join(out, 'frametimes.json'), JSON.stringify(FT));     // the whole console (the [stats] cpu ms/frame lines)
 	close(b);
 	setTimeout(() => process.exit(0), 2000);
 }

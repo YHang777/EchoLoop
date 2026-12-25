@@ -1533,12 +1533,20 @@ func _draw_fence(es: Array) -> void:
 			Ui.row_select(self, row, 1.0)
 		var ry := row.position.y + (frh - 34.0) / 2.0     # (the PC row's text, centred in a taller row)
 		ItemIcons.draw(self, id, Vector2(row.position.x + 24, ry + 17), 20, Gfx.GHOST_TINT if it["cat"] == "echo" else Gfx.TEXT)
-		draw_string(Gfx.bold() if on else Gfx.font(), Vector2(row.position.x + 46, ry + 22), it["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 		var q := "×%d in stock" % int(prog.stock[id]) if prog.is_consumable(id) else "Owned"
+		var nf := Gfx.bold() if on else Gfx.font()
 		var ps := "+" + Progression.money(prog.sell_price(id))
 		var amt_x := row.end.x - 14 - Gfx.text_w(Gfx.heading(), ps, 14)
-		draw_string(Gfx.font(), Vector2(row.end.x - 110 - Gfx.text_w(Gfx.font(), q, 12), ry + 22), q, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-			Gfx.TEXT_DIM.lightened(0.1))
+		# (a narrow phone: the name keeps clear of the stock label; with no room for both, the
+		# name stays whole and the stock label goes)
+		var name_w := row.end.x - 110 - Gfx.text_w(Gfx.font(), q, 12) - 10 - (row.position.x + 46)
+		var show_q := name_w >= Gfx.text_w(nf, it["name"], 13) or name_w >= 110.0
+		if not show_q:
+			name_w = amt_x - 10 - (row.position.x + 46)
+		draw_string(nf, Vector2(row.position.x + 46, ry + 22), Ui.fit(nf, it["name"], 13, name_w), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
+		if show_q:
+			draw_string(Gfx.font(), Vector2(row.end.x - 110 - Gfx.text_w(Gfx.font(), q, 12), ry + 22), q, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+				Gfx.TEXT_DIM.lightened(0.1))
 		draw_string(Gfx.heading(), Vector2(amt_x, ry + 23), ps, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.GOOD)
 		y += frh + 2.0
 	if first + vis < nsell:

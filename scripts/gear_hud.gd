@@ -74,10 +74,13 @@ func _draw() -> void:
 		"FAILED":
 			if g.spotted_by == "police" and g.spotted_actor == null and Gfx.now() - g.fx_card_at > 0.3:
 				if prog.bust_sticks(g):
-					_note_plate(Vector2(W / 2.0, H - 104), ["Walk away now and it counts as a bust: kit lost, Heat +2.", "Retrying costs nothing."],
+					_note_plate(Vector2(W / 2.0, (Results.card_rect(g.hud, Gfx.now(), Results.FAIL_H).end.y - 50.0 - 30.0) if Ui.compact else H - 104.0), ["Walk away now and it counts as a bust: kit lost, Heat +2.", "Retrying costs nothing."],
 						Gfx.DANGER.lightened(0.2))
 				else:
-					_note_plate(Vector2(W / 2.0, H - 96), ["First loop: retrying or walking away costs no Heat."], Gfx.TEXT_DIM.lightened(0.15))
+					var ny := H - 96.0
+					if Ui.compact:      # a phone: the card fills the short screen; the note goes just above its buttons
+						ny = Results.card_rect(g.hud, Gfx.now(), Results.FAIL_H).end.y - 50.0 - 18.0
+					_note_plate(Vector2(W / 2.0, ny), ["First loop: retrying or walking away costs no Heat."], Gfx.TEXT_DIM.lightened(0.15))
 
 
 ## A short note on a dark plate (at most 420 wide, one line per entry), centred on c.

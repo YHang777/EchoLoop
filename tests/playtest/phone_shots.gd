@@ -121,6 +121,21 @@ func _shots() -> void:
 	cur = "%dx%d" % [sizes[0].x, sizes[0].y]
 	if only == "" or not only.begins_with("2"):
 		await _screens()
+	# the story intro on a phone: the 2.39:1 picture fills the width, its captions above the
+	# bottom edge (a lower caption, a comic panel, the echo line), the skip ring in the corner
+	if only == "" or only.begins_with("14"):
+		game.play_intro()
+		var cin: Cinematic = game.intro
+		cin.playing = false
+		for at in [["14a_intro_caption", 3.0], ["14b_intro_tag", 11.5], ["14c_intro_panel", 23.5], ["14d_intro_echo", 53.5]]:
+			for k in 6:
+				cin.seek(at[1])
+				await process_frame
+			cin._hint = 3.0
+			await _u(at[0], 4)
+		cin.queue_free()
+		game.intro = null
+		await _wait(3)
 	await _phone()
 	print("UI SHOTS DONE")
 	quit()

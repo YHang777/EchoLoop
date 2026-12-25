@@ -151,7 +151,12 @@ static func draw_won(ci: CanvasItem, g, t: float, card: Rect2) -> void:
 	var acc: Color = Modes.MODE_INFO[m]["col"]
 	if Ui.compact:      # a phone: one short strip over the card (it shows the time and loops itself)
 		var sr := Rect2(card.position.x, card.position.y - 56 - (1.0 - a) * 6.0, card.size.x, 40)
-		Ui.panel(ci, sr, 1, a, acc)
+		if sr.position.y < 4.0:
+			# a short screen (a 360 px tall phone, a browser bar): no room above the card, so the
+			# strip's line sits inside the card, under its stamp, without a panel of its own
+			sr = Rect2(card.position.x + 4, card.position.y + 30, card.size.x - 8, 40)
+		else:
+			Ui.panel(ci, sr, 1, a, acc)
 		var lab := "%s  ·  SCORE %s" % [String(Modes.MODE_INFO[m]["name"]).to_upper(), Ui.num(int(run["score"]))]
 		Ui.eyebrow(ci, Vector2(sr.position.x + 18, sr.position.y + 25), lab, Color(acc, 0.9 * a))
 		var cx2 := sr.end.x - 18

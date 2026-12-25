@@ -173,6 +173,8 @@ static func web_pace() -> int:
 	return 0
 
 
+## The phone tier's version (load_file): bumped when WEB_TOUCH's graphics change.
+const PHONE_V := 2
 ## (fps_limit 6 "Unlimited": in a browser that is the screen's own refresh rate, one frame per
 ## requestAnimationFrame, so a 144 Hz screen gets 144 when the frame fits, not a 60 cap)
 const WEB_DEFAULTS := {"fps_limit": 6, "preset": 1, "aa": 1}
@@ -183,10 +185,10 @@ const WEB_DEFAULTS := {"fps_limit": 6, "preset": 1, "aa": 1}
 const WEB_INTEGRATED := {"fps_limit": 6, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
 	"particles": 0, "reflections": 0, "render_scale": 60.0}
 ## ...and on a phone or tablet (--web-touch, scripts/touch.gd): the built-in GPU level with the
-## 3D view at half resolution (the HUD stays sharp) and the frame rate capped at 30 fps, the
-## pace a phone holds steadily without heating up (Settings can raise it to 60). The hideout
+## 3D view at half resolution (the HUD stays sharp) and no frame cap: the game follows the
+## screen's refresh (60, 90 or 120 Hz; Settings can cap it at 30 to save battery). The hideout
 ## opens as the tap-friendly menu rather than the walkable room.
-const WEB_TOUCH := {"fps_limit": 0, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
+const WEB_TOUCH := {"fps_limit": 6, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
 	"particles": 0, "reflections": 0, "render_scale": 50.0, "hideout_mode": 1,
 	"sprint_mode": 1, "tablet_mode": 1}
 
@@ -619,6 +621,14 @@ func load_file() -> bool:
 	if not c.has_section_key("settings", "palette_v") and int(values.get("colorblind", 0)) == 2:
 		values["colorblind"] = 3
 	values["palette_v"] = PALETTE_V
+	# a phone's file from before the phone tier was re-tuned (PHONE_V): its graphics and frame
+	# cap go back to the phone defaults (the old ones capped every phone at 30 fps)
+	if Touch.on and int(c.get_value("settings", "phone_v", 0)) < PHONE_V:
+		for r in schema:
+			if WEB_TOUCH.has(r["id"]) and r["tab"] == 0:
+				values[r["id"]] = r["default"]
+	if Touch.on:
+		values["phone_v"] = PHONE_V
 	# a named preset means its current values: re-tuned presets reach existing configs
 	var pr := int(values.get("preset", 4))
 	if pr >= 0 and pr < 4:
