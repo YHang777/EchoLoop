@@ -164,6 +164,30 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	};
 }());
 
+// Frame pacing: the engine draws into an offscreen framebuffer and, at the end of every frame,
+// its WebGL glue (emscripten's blitOffscreenFramebuffer) asks gl.getParameter(SCISSOR_TEST)
+// before blitting it to the canvas. Chrome answers that query with a synchronous round trip to
+// its GPU process, so the page's thread waited for the GPU to finish the whole frame, every
+// frame: CPU and GPU never overlapped (15-35 ms a frame on an Intel UHD, most of the main
+// thread's time; tools/web/fps_check.mjs ECHO_GLPARAM=1). The scissor test's state is kept
+// here instead, from the page's own enable / disable calls, and the query never leaves the page.
+(function () {
+	const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+	if (!P) return;
+	const SCISSOR = 0x0C11;
+	const enable = P.enable, disable = P.disable, getParameter = P.getParameter, isEnabled = P.isEnabled;
+	P.enable = function (cap) { if (cap === SCISSOR) this.__echoScissor = true; return enable.call(this, cap); };
+	P.disable = function (cap) { if (cap === SCISSOR) this.__echoScissor = false; return disable.call(this, cap); };
+	const known = function (gl) {
+		if (gl.__echoScissor === undefined) gl.__echoScissor = !!isEnabled.call(gl, SCISSOR);     // (once: the real state)
+		return gl.__echoScissor;
+	};
+	P.getParameter = function (p) { return p === SCISSOR ? known(this) : getParameter.call(this, p); };
+	P.isEnabled = function (cap) { return cap === SCISSOR ? known(this) : isEnabled.call(this, cap); };
+	// a lost and restored context starts over with the defaults
+	document.addEventListener('webglcontextrestored', (e) => { if (e.target && e.target.getContext) { try { delete e.target.getContext('webgl2').__echoScissor; } catch (x) {} } }, true);
+}());
+
 // Shader start-up cost: Godot 4.8's scene shader always carries the area-light code (LTC quad
 // clipping), and on Windows Chrome compiles it through Direct3D, where it is ~85% of every lit
 // shader's compile time (~1.1 s each, ~9 s of the first load). Echo Loop has no area lights

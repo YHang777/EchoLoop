@@ -62,6 +62,10 @@ async function measure(name, secs = SECS, act = null) {
 		console.log(`  CPU profile ${name}: ${(tot / 1e6).toFixed(1)} s`);
 		for (const [k, v] of [...self].sort((a, c) => c[1] - a[1]).slice(0, 30)) console.log(`    ${(100 * v / tot).toFixed(1)}%  ${k}`);
 	}
+	if (process.env.ECHO_GLPARAM === '1') {
+		const gp = await js(b, 'window.__gp'); await js(b, 'window.__gp = {}');
+		for (const [k, v] of Object.entries(gp || {}).sort((a, c) => c[1][1] - a[1][1]).slice(0, 6)) console.log(`  getParameter 0x${(+k).toString(16)}: ${v[0]} calls, ${v[1].toFixed(0)} ms  ${v[2]}`);
+	}
 	const ft = (await js(b, 'window.__ft.slice(1)')) || [];
 	const busy = (await js(b, 'window.__busy.slice(1)')) || [];
 	const n = ft.length;
@@ -78,8 +82,8 @@ async function measure(name, secs = SECS, act = null) {
 	results.push(r);
 	console.log('MEASURE', JSON.stringify(r));
 	for (const x of statLines.slice(-2)) console.log('   ', x);
-	const prof = b.logs.slice(l0).filter((x) => x.includes('[stats] cpu ms') || x.includes('[stats] render cpu')).slice(-2);
-	for (const x of prof) console.log('   ', x.slice(0, 300));
+	const profl = b.logs.slice(l0).filter((x) => x.includes('[stats] cpu ms') || x.includes('[stats] render cpu')).slice(-2);
+	for (const x of profl) console.log('   ', x.slice(0, 300));
 	await shot(name);
 	return r;
 }
@@ -105,6 +109,11 @@ try {
 		if (P) for (const f of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer']) {
 			const o = P[f]; P[f] = function () { drew = true; return o.apply(this, arguments); };
 		}
+		if (${process.env.ECHO_GLPARAM === '1'}) {     // which getParameter calls a frame makes (each can be a GPU-process round trip)
+			window.__gp = {}; const gp = WebGL2RenderingContext.prototype.getParameter;
+			WebGL2RenderingContext.prototype.getParameter = function (p) { const t = performance.now(); const r = gp.call(this, p);
+				const e = window.__gp[p] || (window.__gp[p] = [0, 0, String(new Error().stack).split('\\n').slice(2, 5).join(' < ').replace(/\\s+/g, ' ').slice(0, 200)]); e[0]++; e[1] += performance.now() - t; return r; };
+		}
 		const R = window.requestAnimationFrame.bind(window);
 		window.requestAnimationFrame = (cb) => R((t) => {
 			drew = false;
@@ -112,7 +121,7 @@ try {
 			if (drew) { if (last) { window.__ft.push(s - last); window.__busy.push(e - s); } last = s; }
 		});
 	})();` });
-	await send(b, 'Page.navigate', { url: base + '?stats' });
+	await send(b, 'Page.navigate', { url: base + '?stats' + (process.env.ECHO_QUERY || '') });     // ECHO_QUERY: e.g. &hide=pools
 	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
 	const gpu = await js(b, 'JSON.stringify(window.echoGpu())');
 	console.log('GPU (page echoGpu):', gpu);
@@ -122,8 +131,9 @@ try {
 	console.log('canvas', await js(b, "(()=>{const c=document.getElementById('canvas');return c.width+'x'+c.height})()"));
 	await sleep(15000);
 	await mouse('mousePressed', W / 2, 40); await mouse('mouseReleased', W / 2, 40);
-	await key('Escape', 6000);       // hold Esc: skip the story intro
-	await sleep(4000);
+	// ECHO_INTRO=1: a build that opens with the story film (before 2026-12-25): hold Esc to skip it
+	if (process.env.ECHO_INTRO === '1') { await key('Escape', 6000); await sleep(4000); }
+	else await sleep(3000);
 	await key('Escape');             // the first-launch "Play the guide?" question: Skip
 	await sleep(3000);
 	await shot('00_title');

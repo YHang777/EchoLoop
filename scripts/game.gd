@@ -381,7 +381,10 @@ func _web_first_level() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if level == null:
-		load_level(0)
+		var st := state
+		load_level(0)     # (it opens the briefing, as in _ready, where the title state is set after it)
+		if st == State.TITLE:
+			state = State.TITLE
 		WebBoot.step("title_map")
 
 
