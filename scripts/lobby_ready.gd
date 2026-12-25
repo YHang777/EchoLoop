@@ -18,7 +18,7 @@ extends Node
 ## sent to the crew in the hideout's presence packet (HideoutWorld.emote_tag).
 
 const ST := preload("res://scripts/hideout_stations.gd")
-const MAT := Vector2(10.3, 9.25)    # by the street door, clear of its use ring and the spawn
+const MAT := Vector2(10.9, 8.2)     # by the street door, clear of its use ring, the spawn and the trophy shelf
 const MAT_R := 0.95                 # m: standing within this readies you
 const MAT_OFF := 0.15               # m of hysteresis before stepping off unreadies you
 const COUNT := 3.0                  # s: the 3-2-1

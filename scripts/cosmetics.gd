@@ -14,6 +14,8 @@ const SLOTS := ["hat", "mask", "body", "mitt", "back", "trail"]
 const SLOT_NAMES := {"hat": "HATS", "mask": "MASKS", "body": "PATTERN", "mitt": "MITTENS", "back": "BACK", "trail": "ECHO TRAIL"}
 const DEFAULT := {"hat": "beanie", "mask": "band", "body": "stripes", "mitt": "mitt_classic", "back": "back_none", "trail": "trail_echo"}
 
+## Trophy hats ("trophy": a trophies.gd id) are owned while that trophy is on the hideout's
+## shelf (Progression.owns_cosmetic); they are never sold.
 ## price 0 = everyone owns it. "col": the swatch (and the item's main colour); "col2": its accent.
 ## "kind" picks the builder in Cute (hats / masks / patterns / mittens / back accessories).
 const ITEMS := [
@@ -96,6 +98,23 @@ const ITEMS := [
 		"col": Color(0.95, 0.42, 0.42), "col2": Color(0.2, 0.2, 0.24), "desc": "Red knit with a black cuff. Finish a Crime Spree."},
 	{"id": "trail_violet", "slot": "trail", "name": "Violet Echo", "price": 300, "kind": "trail", "col": Color(0.7, 0.5, 1.0),
 		"desc": "Deep violet, like a paradox."},
+	# ---- trophy hats: unlocked by a trophy on the hideout's shelf (trophies.gd), never sold
+	{"id": "hat_party", "slot": "hat", "name": "Party Cone", "price": 1, "earn": true, "trophy": "first_score", "kind": "party",
+		"col": Color(0.98, 0.45, 0.6), "col2": Color(1.0, 0.86, 0.36), "desc": "Striped paper cone, fluffy pompom. Party time!"},
+	{"id": "hat_antenna", "slot": "hat", "name": "Boppers", "price": 1, "earn": true, "trophy": "graduate", "kind": "antenna",
+		"col": Color(0.3, 0.3, 0.36), "col2": Color(0.55, 1.0, 0.6), "desc": "Two springy boppers with glowing tips."},
+	{"id": "hat_propeller", "slot": "hat", "name": "Propeller Cap", "price": 1, "earn": true, "trophy": "casing", "kind": "propeller",
+		"col": Color(0.3, 0.6, 0.95), "col2": Color(1.0, 0.82, 0.3), "desc": "A little propeller that whirrs as you run."},
+	{"id": "hat_chef", "slot": "hat", "name": "Chef Hat", "price": 1, "earn": true, "trophy": "pro", "kind": "chef",
+		"col": Color(0.98, 0.97, 0.95), "col2": Color(0.9, 0.9, 0.92), "desc": "A puffy white toque. Now you're cooking."},
+	{"id": "hat_top", "slot": "hat", "name": "Top Hat", "price": 1, "earn": true, "trophy": "mastermind", "kind": "top",
+		"col": Color(0.12, 0.11, 0.14), "col2": Color(0.86, 0.28, 0.36), "desc": "A small velvet top hat with a ruby band."},
+	{"id": "hat_crown", "slot": "hat", "name": "Crown", "price": 1, "earn": true, "trophy": "legend", "kind": "crown",
+		"col": Color(1.0, 0.78, 0.3), "col2": Color(0.92, 0.25, 0.35), "desc": "A tiny gold crown with jewels. Legendary."},
+	{"id": "hat_flower", "slot": "hat", "name": "Flower Crown", "price": 1, "earn": true, "trophy": "first_star", "kind": "flower",
+		"col": Color(1.0, 0.62, 0.74), "col2": Color(0.5, 0.78, 0.42), "desc": "A ring of little blossoms. Superstar."},
+	{"id": "hat_halo", "slot": "hat", "name": "Halo", "price": 1, "earn": true, "trophy": "silent", "kind": "halo",
+		"col": Color(1.0, 0.88, 0.5), "col2": Color(1.0, 0.95, 0.75), "desc": "A soft glowing ring. Innocent, obviously."},
 ]
 
 ## Who wears what this session: seat letter -> outfit (set by Progression from the save

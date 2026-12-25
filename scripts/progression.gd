@@ -186,6 +186,7 @@ var coach_seen := {}              # coach card id -> true (Onboarding: shown onc
 var records := {}                 # local leaderboards: key -> {"ticks", "loops", "haul", "runs", "crew"} (record_run)
 var star_goals := {}              # "job id" -> bitmask of the heist's 3 star goals ever met (results.gd)
 var guide_state := 0              # the guided first heist (tutorial.gd): 0 never asked, 1 skipped, 2 finished
+var trophies := {}                # trophy id -> true (trophies.gd: the hideout's shelf; most unlock a hat)
 
 # ---- session
 var synced_code := 0              # the loadout every PC simulates with (set by the "loadout" command)
@@ -331,6 +332,7 @@ func reset_state() -> void:
 	records = {}
 	star_goals = {}
 	guide_state = 0
+	trophies = {}
 	synced_code = 0
 	attempt = {}
 	last_payout = {}
@@ -424,9 +426,8 @@ func load_from(c: ConfigFile) -> void:
 	wardrobe = {}
 	if wd is Dictionary:
 		for id in wd:
-			if id is String and int(Cosmetics.item(id).get("price", 0)) > 0:
+			if id is String and int(Cosmetics.item(id).get("price", 0)) > 0 and Cosmetics.item(id).get("trophy", "") == "":
 				wardrobe[id] = true
-	outfit = Cosmetics.sanitize(c.get_value(SECTION, "outfit", {}), wardrobe)
 	var pk = c.get_value(SECTION, "perks", {})
 	perks = pk.duplicate() if pk is Dictionary else {}
 	_sanitize_perks()
@@ -460,6 +461,15 @@ func load_from(c: ConfigFile) -> void:
 				if m > 0:
 					star_goals[str(int(str(k)))] = m
 	guide_state = SaveIO.num(c.get_value(SECTION, "guide", 0), 0, 0, 2)
+	# trophies (added later: older saves don't have the key, and earn what they already
+	# qualify for right here; the game-mode ones follow in refresh_trophies() once Modes loads)
+	var tr = c.get_value(SECTION, "trophies", {})
+	if tr is Dictionary:
+		for k in tr:
+			if k is String and Trophies.has(k):
+				trophies[k] = true
+	refresh_trophies(null, false)
+	outfit = Cosmetics.sanitize(c.get_value(SECTION, "outfit", {}), _owned_looks())
 	LevelGen.district_mask = district_mask()
 	if is_inside_tree():
 		push_profile()
@@ -484,6 +494,7 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "records", records)
 	c.set_value(SECTION, "star_goals", star_goals)
 	c.set_value(SECTION, "guide", guide_state)
+	c.set_value(SECTION, "trophies", trophies)
 	if game != null and game.get("modes") != null:
 		game.modes.save_to(c)            # game modes (modes.gd): boards, mastery, spree, modifiers
 
@@ -980,7 +991,20 @@ func is_boss() -> bool:
 
 func owns_cosmetic(id: String) -> bool:
 	var it := Cosmetics.item(id)
-	return not it.is_empty() and (int(it["price"]) == 0 or wardrobe.has(id))
+	if it.is_empty():
+		return false
+	if it.get("trophy", "") != "":
+		return trophies.has(it["trophy"])       # trophy hats: yours while the trophy is on the shelf
+	return int(it["price"]) == 0 or wardrobe.has(id)
+
+
+## Every look this save may wear (for Cosmetics.sanitize): bought + trophy hats unlocked.
+func _owned_looks() -> Dictionary:
+	var d := wardrobe.duplicate()
+	for it in Cosmetics.ITEMS:
+		if it.get("trophy", "") != "" and trophies.has(it["trophy"]):
+			d[it["id"]] = true
+	return d
 
 
 func is_equipped(id: String) -> bool:
@@ -995,6 +1019,8 @@ func cosmetic_reason(id: String) -> String:
 		return "Unknown item"
 	if owns_cosmetic(id):
 		return "Owned"
+	if it.get("trophy", "") != "":
+		return "Trophy: " + String(Trophies.info(it["trophy"]).get("how", "Earn its trophy"))
 	if it.get("earn", false):
 		return game.modes.earn_text(id) if game != null else "Earned in the game modes"
 	if int(it["price"]) > personal:
@@ -1019,6 +1045,25 @@ func equip(id: String) -> bool:
 	save()
 	push_profile()
 	return true
+
+
+## Trophies whose rule the saved progress now meets: put on the shelf (and their hats in the
+## wardrobe). `modes`: the Modes node for the game-mode trophies (null: the game's own, if
+## any). Returns the new trophy ids; saves when there are any and `persist_now`.
+func refresh_trophies(modes = null, persist_now := true) -> Array:
+	if modes == null and game != null and game.get("modes") != null:
+		modes = game.modes
+	var got: Array = []
+	for id in Trophies.ids():
+		if not trophies.has(id) and Trophies.met(id, self, modes):
+			trophies[id] = true
+			got.append(id)
+	for it in Cosmetics.ITEMS:
+		if it.get("trophy", "") != "" and trophies.has(it["trophy"]):
+			wardrobe[it["id"]] = true       # (the rail shows it; ownership itself reads the trophy)
+	if not got.is_empty() and persist_now:
+		save()
+	return got
 
 
 ## Looks you could buy right now (for the payout's nudge).
@@ -1536,6 +1581,7 @@ func _settle_won(g) -> void:
 		"time": Modes.run_ticks(g), "best": int(records.get(rkey, {}).get("ticks", 0)), "had_record": had_record,
 		"unlocked": _unlocked_between(rank_of(rep - rep_gain), rank())}
 	g.modes.on_won(g, last_payout)     # game modes: mastery, boards, spree, earned looks
+	last_payout["trophies"] = refresh_trophies(g.modes, false)     # the hideout's trophy shelf (saved by _finish)
 	_finish(g)
 
 

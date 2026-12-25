@@ -38,6 +38,11 @@ var idlers := {}                 # seat letter -> figure dict
 var idle_all := false            # shots only: fill your own seat's station too
 const GREET_R := 1.8             # m: a crewmate walking this close gets a wave (both ways)
 const GREET_CD := 10.0           # s between waves for the same two
+## The trophy shelf (hideout_set.gd _trophies, trophies.gd): not a station (it opens no tab);
+## walking up to it and looking at it shows a card listing every trophy.
+const SHELF := Vector2(10.3, 10.6)
+const SHELF_R := 1.3             # m from the shelf (clear of the ready mat, LobbyReady.MAT)
+var _shelf_k := 0.0              # the card's fade 0..1
 var _greet := {}                 # "a|b" -> {"d": last distance, "t": last wave}
 
 var game
@@ -270,6 +275,7 @@ func _process(delta: float) -> void:
 	_build_me()
 	_move(delta)
 	_update_focus(delta)
+	_shelf_k = move_toward(_shelf_k, 1.0 if near_shelf() else 0.0, delta * 6.0)
 	_update_figure(delta)
 	_update_peers(delta)
 	_update_idlers(delta)
@@ -366,6 +372,63 @@ func _update_focus(delta: float) -> void:
 		if walk_ui and id == near:
 			a = 0.78 * clampf((2.0 - nd) / 1.4, 0.0, 1.0)
 		room.set_ring(id, a)
+
+
+## Standing by the trophy shelf, facing it, at no station: the trophy card shows.
+func near_shelf() -> bool:
+	if mode != "walk" or not focus.is_empty() or game.prog.hideout.visible:
+		return false
+	var to := SHELF - pos
+	if to.length() > SHELF_R:
+		return false
+	return to.length() < 0.6 or Vector2(-sin(yaw), -cos(yaw)).dot(to.normalized()) > 0.35
+
+
+## The trophy card: every trophy on the shelf, earned (gold, with the hat it unlocked) or
+## locked (how to earn it, how far along). Bottom right, clear of the controls row.
+func _draw_trophy_card(c: Control, sz: Vector2, prog) -> void:
+	var a := Ui.ease_out(_shelf_k)
+	if a <= 0.01:
+		return
+	var rows: Array = Trophies.LIST
+	var n := 0
+	for t in rows:
+		n += 1 if prog.trophies.has(t["id"]) else 0
+	var rh := 25.0
+	var w := 470.0
+	var h := 66.0 + rows.size() * rh + 10.0
+	var r := Rect2(sz.x - 32.0 - w + (1.0 - a) * 24.0, maxf(84.0, sz.y - 86.0 - h), w, h)
+	Ui.panel(c, r, 1, 0.94 * a, Gfx.GOLD)
+	Ui.eyebrow(c, r.position + Vector2(20, 26), "TROPHY SHELF", Color(Gfx.TEXT_DIM, a))
+	var cnt := "%d / %d" % [n, rows.size()]
+	Ui.display(c, Vector2(r.end.x - 20 - Gfx.text_w(Gfx.display(), cnt, 18), r.position.y + 30), cnt, 18, Color(Gfx.GOLD, a))
+	Ui.meter(c, Rect2(r.position.x + 20, r.position.y + 42, w - 40, 4), float(n) / maxf(rows.size(), 1), Gfx.GOLD,
+		Color(1, 1, 1, 0.08 * a))
+	var y := r.position.y + 70.0
+	var bf: Font = Gfx.bold()
+	var ff: Font = Gfx.font()
+	for t in rows:
+		var got: bool = prog.trophies.has(t["id"])
+		var ic := Vector2(r.position.x + 28, y - 4)
+		if got:
+			Ui.sparkle(c, ic, 7.0, Color(Gfx.GOLD, a))
+		else:
+			Ui.lock(c, ic, 5.5, Color(Gfx.TEXT_DIM, 0.8 * a))
+		c.draw_string(bf, Vector2(r.position.x + 46, y), String(t["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+			Color(Gfx.TEXT, a) if got else Color(Gfx.TEXT_DIM.lightened(0.1), a))
+		var sub: String = t["how"]
+		var hat := Trophies.hat_for(t["id"])
+		if got:
+			sub = ("Unlocked: " + String(hat["name"])) if not hat.is_empty() else "Earned"
+		else:
+			var pr := Trophies.progress_text(t["id"], prog)
+			if pr != "":
+				sub += "  (%s)" % pr
+			if not hat.is_empty():
+				sub += "  ·  " + String(hat["name"])
+		var sc: Color = Color(Gfx.GOLD.lightened(0.15), a) if got else Color(Gfx.TEXT_DIM, 0.9 * a)
+		c.draw_string(ff, Vector2(r.position.x + 176, y), sub, HORIZONTAL_ALIGNMENT_LEFT, w - 176 - 18, 12, sc)
+		y += rh
 
 
 func _update_figure(delta: float) -> void:
@@ -948,6 +1011,7 @@ func _draw_view() -> void:
 			var pulse := 0.7 + 0.3 * sin(Gfx.now() * 5.0)
 			var pts := PackedVector2Array([at + dir * 18.0, at + dir.rotated(2.4) * 14.0, at + dir.rotated(-2.4) * 14.0])
 			c.draw_colored_polygon(pts, Color(Gfx.GOLD, pulse))
+	_draw_trophy_card(c, sz, prog)
 	# the station prompt
 	if not focus.is_empty():
 		var lk := ST.locked(focus, prog)

@@ -253,6 +253,18 @@ equipment and so are judged on "breaks one rule", not on power.
 | 49 | **Lounge decor** (vinyl player, leather sofa, neon crew sign) | $500–$3,000 | Hideout props. The vinyl player unlocks extra hideout music tracks (`sfx.gd` synth). | start | M |
 | 50 | **Trophy Case** | $2,000 | Shows each bonus valuable you carried out, plus a plaque for every 3-star / mastery-complete heist. | Rank 5 | M |
 
+**Built (Dec 2026): the trophy shelf and trophy hats** (`scripts/trophies.gd`). The walnut case right of
+the street door holds 14 small procedural trophies: First Score, Graduate (all four training heists),
+one per difficulty cleared (Casing / Pro / Mastermind / Legend), Gold Star, Triple Star (all three star
+goals on one heist), Star Jar (12 stars), Silent Night (a no-alarm clear), Regulars (10 clears), Record
+Keeper (5 record boards), Daily Grind and Spree Survivor. A locked slot is a faint frosted outline of its
+trophy; walking up to the case shows a card listing every trophy (how to earn it, progress, its hat).
+Eight of them unlock a hat in the wardrobe (Party Cone, Boppers, Propeller Cap, Chef Hat, Top Hat, Crown,
+Flower Crown, Halo: cosmetics.gd items with a `"trophy"` key, never sold; locked ones show a padlock and
+the unlock line). Trophies are earned from the saved progress (clears, star goals, records, the game-mode
+counters), so an old save earns what it already qualifies for on load; once earned they're kept in
+`[progression] trophies`. Visual and save only: never read by the sim; hats travel like every other look.
+
 ---
 
 ## 4. Loadout rules
