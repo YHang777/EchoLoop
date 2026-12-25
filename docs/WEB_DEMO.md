@@ -121,7 +121,7 @@ Root causes found (CDP CPU profile of the page, `ECHO_PROFILE=1 node tools/web/p
   emulation off (`renderViaOffscreenBackBuffer=false`); the browser shows each drawn frame
   as on any WebGL page. Logged as `[boot] engine: direct canvas`.
 - **A 30 fps cap on every phone** (`WEB_TOUCH.fps_limit`): now Unlimited, so a phone follows
-  its screen (60 / 90 / 120 Hz); the page's 72 Hz pacing is desktop only. Older phone settings
+  its screen (60 / 90 / 120 Hz); the desktop page no longer paces either (see the PC Chrome section below). Older phone settings
   files are moved to the new phone tier once (`PHONE_V`).
 - **Canvas size**: a phone's canvas keeps 2x but its long side stays within 1600 px, and
   it uses the visible viewport (`visualViewport`, the browser bars come and go) clear of the
@@ -159,6 +159,90 @@ did gave a heist median of 15 fps (30 cap). What still costs frame time:
   behind the loading screen.
 
 Try the demo gating on desktop without a web build: `godot --path . -- --demo --no-save`.
+
+#### PC Chrome: the hang after "Click to start", and frame rate on Intel and NVIDIA (2026-12-25)
+
+Measured in **headed** Chrome (a real window; the earlier headless runs hid both problems) on
+the laptop's two GPUs, proven by `WEBGL_debug_renderer_info`: **"ANGLE (Intel, Intel(R) UHD
+Graphics (0x00009BC4) Direct3D11)"** (`ECHO_GPU=intel`: `--use-angle=d3d11 --force_low_power_gpu`)
+and **"ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Ti with Max-Q Design) Direct3D11"**. Desktop pack
+("Web Demo"), 1920 x 1080 window, sound muted. Before: main at cf79891. Other agents' tests were
+running on the same CPU during some runs, so treat ±15 % as noise.
+
+**The hang after Click to start** (`tools/web/boot_check.mjs`, Long Tasks API from the click):
+Chrome compiles every shader program on the page's thread (ANGLE turns GLSL into HLSL and the
+D3D compiler runs on the CPU: 50-250 ms for each lit program). Godot compiles a material's
+programs the first time something draws with it, so the title map, the intro and the first
+heist each compiled hundreds of programs inside **one** frame: 479 program links and ~27 s of
+compiling on a first visit, in single tasks of 13-17 s. That is what Chrome reports as "Page
+unresponsive", and it was in old versions too.
+
+- `scripts/shader_warm.gd` (web only): after a scene is built its meshes are hidden and handed
+  back a few at a time (a budget that adapts so a frame stays near 120-350 ms), so the compiles
+  spread over many short frames. The loading curtain / page loading bar stays up and moving
+  until it's done. Used by the title map, the hideout room, the heist and the intro (each shot).
+- The browser starts on the title, not on the story film (the film is on the Story row and
+  warms up the same way when chosen). The title map is built two frames after the engine starts,
+  so the page can show "Preparing the graphics…".
+- The idle title no longer takes a `get_image()` snapshot (a GPU readback plus 10 MB); the root
+  viewport simply stops drawing and the browser keeps showing the last frame.
+
+| From the click (first visit, empty Chrome profile) | Intel before | Intel after | NVIDIA before | NVIDIA after |
+|---|---|---|---|---|
+| Longest task | 16.1 s | 4.7 s | 14.8 s | 4.2 s |
+| Long tasks, total | 41.4 s | 25.3 s | 39.0 s | 22.7 s |
+| Long tasks after the first frame +2 s | 28 (up to 16 s) | 0 | 10 (up to 15 s) | 0 |
+| Title ready | ~47 s (after the film) | 26 s | ~45 s | 23 s |
+
+The two tasks left above 2 s: the engine's own start (4.2-4.7 s, before any game script runs:
+wasm start-up, the pack, compiling every GDScript) and the title map's build (3.1-3.3 s: Godot
+compiles each new material's base programs when the material is made, not on first draw).
+Splitting those needs a small boot scene that loads the game in parts; not done yet. A second
+visit is faster (Chrome keeps compiled programs: 246 links instead of 479).
+
+**Frame rate** (`tools/web/fps_check.mjs`; frames that drew; "1 % low" = the mean of the slowest
+1 % of frame intervals; `ECHO_CPU_SLOW=2` = Chrome's 2x CPU throttling):
+
+| Scene | Intel before | Intel after | NVIDIA before | NVIDIA after | NVIDIA 2x CPU before | NVIDIA 2x CPU after |
+|---|---|---|---|---|---|---|
+| Title, live (mouse moving) | 53.8 / 24.9 | 54.7 / 8.8 * | 83.8 / 39.8 | 147.7 / 12.9 * | 71.4 / 32.0 | 101 / 11.6 * |
+| Title, changing job cards | 34.4 / 19.3 | 39.5 / 21.7 | 76.9 / 40.7 | 136.2 / 71.8 | 54.9 / 28.1 | 81.7 / 38.8 |
+| Hideout (job board) | 30.4 / 18.2 | 74.0 / 13.5 | 61.2 / 29.6 | 125.2 / 46.0 | 46.3 / 20.6 | 87.1 / 48.4 |
+| Training briefing | 55.2 / 31.0 | 67.1 / 20.3 | 75.9 / 38.4 | 138.2 / 80.7 | 54.5 / 29.4 | 65.9 / 36.1 |
+| Training heist, walking | 44.0 / 26.9 | 54.5 / 30.8 | 72.1 / 43.4 | 148.5 / 66.1 | 53.7 / 28.5 | 63.5 / 29.7 |
+| Game's own time a frame (heist) | 21.3 ms | 6.5 ms | 11.1 ms | 4.9 ms | 14.6 ms | 13.5 ms |
+
+avg fps / 1 % low. After = this branch with main's direct-canvas change merged (NVIDIA 2x CPU
+column: before that merge). Intel 2x CPU after: heist 42.8 / 24.0, hideout 65.6 / 36.0.
+\* The live title's low is the still-title hold ending (the first frame after a held, idle
+title counts as one long interval), not a stutter while it moves.
+
+What changed for the frame rate:
+
+- **A GPU round trip at the end of every frame** (all browsers): Emscripten's copy of its
+  offscreen back buffer to the canvas asked `gl.getParameter(SCISSOR_TEST)` first, and Chrome
+  answers that by waiting for its GPU process to finish the frame, so the CPU and GPU never
+  overlapped (15-35 ms a frame on the Intel UHD, 60-80 % of the page's thread). The shell keeps
+  the scissor state itself; main's change (engine draws straight into the canvas) removes the
+  copy altogether, and the shadow stays as the fallback.
+- **No 60 fps cap on high-refresh screens**: the web default frame limit is Unlimited (one
+  frame per refresh) and the page no longer paces the game to every Nth refresh, so a 144 or
+  180 Hz screen gets that rate when the frame fits (the NVIDIA runs above, on a 180 Hz panel).
+  Saved Settings choices are kept.
+- **The hideout room on a built-in GPU** (`Ui.lite`): every other omni light off, the four fill
+  lights brighter and wider.
+
+Not at 60 fps at the 1 % low yet, and why (left for the steady-state agent):
+
+- **Intel heist ~55 avg / ~30 low, title ~40-55**: Chrome's GPU process is the limit (a trace
+  shows its main thread busy the whole frame running WebGL commands, `ECHO_TRACE_SCENES`). The
+  title draws ~9 000 WebGL calls a frame for ~160 draws, mostly vertex attribute setup for the
+  2D HUD's batches (`ECHO_GLCOUNT=1`); with the HUD's menu layers hidden (`?stats&hide=layers`)
+  the title runs at 114 fps. The fix is fewer 2D batches (rounded boxes are separate polygon
+  draws, each rebuilt on a redraw) or the title HUD cached into a texture between changes.
+- **1 % lows on first show** (briefing, hideout): 100-200 ms frames when something new is drawn
+  for the first time (more shader compiles), and the still-title hold ending.
+- **2x CPU throttling**: the game's own frame time (sim catch-up, HUD, 3D update) is the limit.
 
 ### Sizes (4.8 stable, no-threads release template)
 

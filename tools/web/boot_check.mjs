@@ -80,8 +80,10 @@ try {
 	const marks = [];
 	const mark = async (m) => marks.push([await js(b, 'performance.now()'), m]);
 	await mark('click canvas'); await click(400, 40);
-	await mark('hold Esc');
-	await key('Escape', 6000);      // skip the story intro
+	if (process.env.ECHO_INTRO === '1') {     // a build that opens with the story film (before 2026-12-25)
+		await mark('hold Esc');
+		await key('Escape', 6000);      // skip the story intro
+	}
 	await sleep(3000);
 	await mark('Esc (guide question)'); await key('Escape');            // the guide question: Skip
 	await mark('title');
