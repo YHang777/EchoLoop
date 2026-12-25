@@ -76,6 +76,15 @@ static func _file(name: String, more: Array = []) -> Font:
 		ff.hinting = TextServer.HINTING_LIGHT
 		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
 		ff.generate_mipmaps = true
+		if Touch.on and OS.has_feature("web"):
+			# a phone (the browser demo, docs/WEB_DEMO.md): each glyph is drawn once as a distance
+			# field and scaled to every size, instead of a glyph cache per size and outline
+			# (~37 MB of glyph images, kept both in the game's memory and on the GPU, for the
+			# ~40 sizes the UI and the 3D labels use). Range 32: outlines up to 16 px (the
+			# intro's captions) stay whole. Desktop keeps the hinted per-size glyphs.
+			ff.multichannel_signed_distance_field = true
+			ff.msdf_pixel_range = 32
+			ff.generate_mipmaps = false
 	f.fallbacks = more + [_fallback_font()]
 	return f
 

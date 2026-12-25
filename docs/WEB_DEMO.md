@@ -75,6 +75,39 @@ as the game loads. Lowering that start would need a custom template, and it woul
 the peak. The 3D textures are now about 6 MB of the 116 MB of textures. The rest (render targets,
 UI textures, fonts) wasn't broken down.
 
+#### Phone memory (2026-12-25)
+
+Three cuts for the phone (web + touch), measured with phone_check.mjs as above (main before,
+this change after; the wasm heap only grows, in 20 % steps: 166, 199, 239, 286 MB):
+
+| | Before | After |
+|---|---|---|
+| Wasm heap (peak, the buffer) | 239 MB | 199 MB |
+| Wasm heap in use (title / heist) | ~146 / ~154 MB | ~128 / ~131 MB |
+| GPU buffers (Godot) | 122-147 MB | 20-23 MB |
+| GPU textures (Godot, heist) | 86 MB | 59 MB |
+| JS heap (peak) | 121 MB | 118-121 MB |
+
+- **Long audio loops stream** (`Sfx.long_loop`): a Web Audio sample is the whole file decoded
+  to float PCM inside the wasm heap, then copied into the browser (~20 MB a minute of music,
+  kept while the stream is cached). The first title cue after the intro pushed the heap from
+  199 to 239 MB. The score, ambience beds and the intro's music now stream on a phone; short
+  sounds stay samples. Needs a listen on a real phone (streamed audio is mixed on the main
+  thread: a long hitch can gap it).
+- **Fonts are MSDF on a phone** (`Gfx._file`): one distance-field glyph set per face instead
+  of a glyph cache per size and outline (~40 of them, mipmapped: 37 MB of glyph images in the
+  wasm heap, the same again on the GPU), now ~19 MB. Pixel range 32 so outlines up to 16 px
+  stay whole. Desktop keeps hinted glyphs. More 2D draw calls (~350 -> ~410 in a heist).
+- **`rendering/gl_compatibility/item_buffer_size.web=2048`** (default 16384): the 2D renderer
+  keeps ~60 instance buffers on WebGL (its fences never signal inside a frame), each
+  `item_buffer_size` x 128 bytes: 128 MB -> 16 MB. Draws and frame rate unchanged. Desktop
+  web gets this too; native builds don't.
+
+Left: the boot peak is the GDScript compile (all scripts are one dependency graph, compiled
+when `Settings` loads: in use ~46 -> ~86 MB, peak 166-199 MB); the idle title's still shot
+(`get_image()`, +10 MB kept) is what takes the heap from 166 to 199 now. Measure the heap in
+use, not only its size: tap `WebAssembly.Memory`, block `grow` and `malloc` until it fails.
+
 Try the demo gating on desktop without a web build: `godot --path . -- --demo --no-save`.
 
 ### Sizes (4.8 stable, no-threads release template)
