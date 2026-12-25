@@ -403,6 +403,8 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -80.0
 		p.bus = "Music" if n == "music" else "SFX"
+		if n == "music":
+			Sfx.long_loop(p)     # (a phone: the score streams, Sfx.long_loop)
 		add_child(p)
 		_audio[n] = p
 		_mix_target[n] = -80.0

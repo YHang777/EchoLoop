@@ -39,6 +39,7 @@ common/physics_ticks_per_second=60
 
 [rendering]
 
+gl_compatibility/item_buffer_size.web=2048
 limits/opengl/max_lights_per_object=32
 limits/opengl/max_renderable_lights=128
 

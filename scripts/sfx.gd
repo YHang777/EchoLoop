@@ -389,11 +389,13 @@ func _ready() -> void:
 		var m := AudioStreamPlayer.new()
 		m.bus = "Music"
 		m.volume_db = -80.0
+		long_loop(m)
 		add_child(m)
 		_slots.append({"p": m, "cue": "", "db": -80.0, "to": -80.0, "rate": 40.0})
 		var a := AudioStreamPlayer.new()
 		a.bus = "Ambience"
 		a.volume_db = -80.0
+		long_loop(a)
 		add_child(a)
 		_amb.append({"p": a, "name": "", "db": -80.0, "to": -80.0})
 	_sting = AudioStreamPlayer.new()
@@ -417,6 +419,7 @@ func _ready() -> void:
 		var a := AudioStreamPlayer.new()
 		a.bus = "Ambience"
 		a.volume_db = -80.0
+		long_loop(a)
 		add_child(a)
 		_room_amb.append({"p": a, "name": "", "db": -80.0, "to": -80.0})
 	_hold = AudioStreamPlayer.new()
@@ -426,6 +429,17 @@ func _ready() -> void:
 	_hold.stream = hs[0] if not hs.is_empty() else null
 	add_child(_hold)
 	log_transitions = "--audio-log" in OS.get_cmdline_user_args() or "--audio-log" in OS.get_cmdline_args()
+
+
+## Phones (the browser demo on a touch device, docs/WEB_DEMO.md): a long loop (the score, the
+## ambience beds) is mixed by the engine as it plays rather than handed to the browser as a Web
+## Audio sample. A sample is the whole file decoded at once: a minute of music is ~20 MB of PCM,
+## decoded inside the game's memory (a spike that grew its heap from 199 to 239 MB at the first
+## title cue) and then kept by the browser for as long as the stream is cached. Short sounds
+## stay samples. Elsewhere this changes nothing (streaming is the default off the web).
+static func long_loop(p: AudioStreamPlayer) -> void:
+	if Touch.on and OS.has_feature("web"):
+		p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 
 
 func _loop_player2d(file: String, bus: String) -> AudioStreamPlayer2D:
