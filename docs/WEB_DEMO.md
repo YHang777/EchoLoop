@@ -108,6 +108,56 @@ when `Settings` loads: in use ~46 -> ~86 MB, peak 166-199 MB); the idle title's 
 (`get_image()`, +10 MB kept) is what takes the heap from 166 to 199 now. Measure the heap in
 use, not only its size: tap `WebAssembly.Memory`, block `grow` and `malloc` until it fails.
 
+#### Phone and PC frame rate (2026-12-25, second pass)
+
+Root causes found (CDP CPU profile of the page, `ECHO_PROFILE=1 node tools/web/phone_check.mjs`):
+
+- **The emulated back buffer** (all browsers, desktop and phone): Godot asks Emscripten for
+  explicit swap control; on a page that makes Emscripten draw each frame into an extra
+  framebuffer and copy it to the canvas on commit, after reading GL state back with
+  `getParameter`, which waits for the GPU process to finish the frame. It was 14 % of all
+  main-thread time in a heist (~5 ms a frame on the GTX 1660 Ti, a third of the busy time).
+  The shell (`packaging/web/shell.html`) loads the engine script itself and turns the
+  emulation off (`renderViaOffscreenBackBuffer=false`); the browser shows each drawn frame
+  as on any WebGL page. Logged as `[boot] engine: direct canvas`.
+- **A 30 fps cap on every phone** (`WEB_TOUCH.fps_limit`): now Unlimited, so a phone follows
+  its screen (60 / 90 / 120 Hz); the page's 72 Hz pacing is desktop only. Older phone settings
+  files are moved to the new phone tier once (`PHONE_V`).
+- **Canvas size**: a phone's canvas keeps 2x but its long side stays within 1600 px, and
+  it uses the visible viewport (`visualViewport`, the browser bars come and go) clear of the
+  notch insets; only the bottom inset (home bar) is passed to the game.
+- **The intro on a phone** (`Cinematic.lite`): no MSAA, glow, shadow maps or depth of field,
+  the film at half the screen's pixels, the TV at half size. It is scaled to the phone's
+  canvas (it was drawn at 1152 x 648 and centred, so its captions fell off the bottom), the
+  captions keep to the visible part at 16+ CSS px, and it waits while the phone is upright.
+
+Measured with `phone_check.mjs` (844 x 390 at dpr 2, touch only, ANGLE / D3D11 on a GTX
+1660 Ti; frame times from the page's animation frames; "1 % low" is the mean of the slowest
+1 % of frames). Before: main at cf79891 (30 fps cap). After: this change.
+
+| Scene | Before, 1x CPU | After, 1x CPU | After, 4x CPU throttle |
+|---|---|---|---|
+| Intro | 19 avg / 0.5 low (p99 328 ms) | 44 avg (p50 5.6 ms, p99 15 ms) / 0.6 low | 5 avg (p50 51 ms) |
+| Title | 17 avg / 0.5 low | 161 avg (p99 8.6 ms) / 13.5 low | 31 avg (p50 19 ms) / 1.2 low |
+| Briefing | 25 avg / 0.7 low | 122 avg (p99 25 ms) / 4 low | 15 avg |
+| Heist | 30 avg / 7.5 low (p99 50 ms) | 141 avg (p99 11.9 ms) / 32.6 low | 14 avg (p50 67 ms) / 3.8 low |
+
+Before at 4x the run could not get past the intro (the hold-to-skip didn't land); one run that
+did gave a heist median of 15 fps (30 cap). What still costs frame time:
+
+- **1 % lows are one-off hitches**, not steady cost: shader compiles and loads (the intro's
+  first frame took 17-19 s at 1x, mostly compiling its materials; a few 100-600 ms frames
+  when the heist, the rewind and the briefing first show things). p99 is under 16 ms
+  everywhere but the briefing at 1x.
+- **At 4x the CPU is the limit**, a heist frame at ~67 ms: the sim's catch-up (60 Hz ticks, 3-4
+  a frame once the frame rate falls: 10-17 ms), the game's per-frame update ~10 ms, the 3D
+  update (`heist3d`) ~6 ms, HUD drawing ~5 ms, sound ~1.5 ms, then the render's own CPU
+  (GL calls from wasm and JS) 16-19 ms for the view plus 6-9 ms for the canvas. Draws ~410,
+  ~200 k triangles. 60 fps at the 1 % low with 4x throttling needs the frame's CPU under
+  ~4 ms unthrottled; it is ~6.6 ms (p50) now. Next: fewer draw calls (the heist's static props
+  merged per material), a cheaper per-frame game/HUD update, and the shaders compiled
+  behind the loading screen.
+
 Try the demo gating on desktop without a web build: `godot --path . -- --demo --no-save`.
 
 ### Sizes (4.8 stable, no-threads release template)
