@@ -719,7 +719,7 @@ func _draw_status(c: Control, sz: Vector2) -> void:
 		else:
 			var how := "tap Ready" if Touch.on and Touch.last else "press " + gs.menu_glyph("R")
 			s = "Step on the ready mat or %s" % how
-	elif not game.net.active and hw.pos.distance_to(MAT) < 2.4:
+	elif not game.net.active and hw.pos.distance_to(MAT) < 2.4 and not hw.near_shelf():     # (not over the trophy card)
 		s = "Step on the mat to start the heist"
 	if _msg != "" and _t - _msg_t < 2.4:
 		s = _msg
