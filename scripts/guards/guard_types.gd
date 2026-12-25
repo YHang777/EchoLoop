@@ -16,6 +16,9 @@ extends RefCounted
 ##            spots napping colleagues. The Signal Jammer cuts his radio.
 ##   drone    LAMP DRONE: flies its route over chasms and crates; sees a round pool of light
 ##            just ahead of it (not a cone). Deaf, can't be darted or gooed: EMP it.
+##   pup      GUARD PUP (the "guard dog" heist twist, twists.gd): a quick cartoon pup on a
+##            hall beat. Hears noise like a smart guard and follows fresh scent like the
+##            Sniffer (the same trail rules), a little slower on the trail, short sight.
 ##   watcher  NIGHT OWL: a posted lookout whose long, narrow gaze sweeps back and forth on
 ##            a timetable. Seeing two of the same crew member at once (you and your echo),
 ##            its suspicion fills three times as fast.
@@ -31,6 +34,9 @@ const TYPES := {
 	"hound": {"name": "Sniffer", "label": "the Sniffer", "range": 2.75, "fov": 120.0, "hear": 3.5, "smart": true,
 		"fresh": 7.0, "track_k": 1.25, "max_track": 40,
 		"tip": "Follows fresh scent trails, your echoes' too. Smoke wipes them."},
+	"pup": {"name": "Guard Pup", "label": "the guard pup", "range": 2.5, "fov": 110.0, "hear": 4.5, "smart": true,
+		"fresh": 6.0, "track_k": 1.1, "max_track": 30,
+		"tip": "A speedy pup on patrol. It hears noise and follows fresh footsteps."},
 	"chief": {"name": "Radio Chief", "label": "the Radio Chief", "range": 4.5, "fov": 75.0, "hear": 3.5, "smart": true,
 		"call": 9.0, "lure_k": 2.0,
 		"tip": "Whatever he hears, his whole crew comes to look. Jam his radio."},
@@ -51,6 +57,12 @@ static func info(t: String) -> Dictionary:
 
 static func label(g: Dictionary) -> String:
 	return String(info(type_of(g))["label"])
+
+
+## Sniffs scent trails (and isn't fooled by boxes and veils): the Sniffer and the guard pup.
+static func has_nose(g: Dictionary) -> bool:
+	var t := type_of(g)
+	return t == "hound" or t == "pup"
 
 
 ## Level.load_level: the archetype's defaults for anything the level entry doesn't set.
@@ -79,7 +91,7 @@ static func init(level: Level, g: Dictionary, gd: Dictionary) -> void:
 		"watcher":
 			g["sweep"] = deg_to_rad(float(gd.get("sweep", T["sweep"])))
 			g["period"] = maxf(1.0, float(gd.get("period", T["period"])) * 60.0)
-		"hound":
+		"hound", "pup":
 			level.has_hound = true
 	reset(g)
 
@@ -173,7 +185,7 @@ static func pre_update(level: Level, g: Dictionary, _actors: Array) -> bool:
 	if napping(level, g):
 		g["sus"] = 0.0
 		return true
-	if type_of(g) == "hound":
+	if has_nose(g):
 		return _hound(level, g)
 	return false
 
@@ -333,7 +345,7 @@ static func sees_at(level: Level, g: Dictionary, p: Vector2, t: int, pad_fov := 
 # ---------------------------------------------------------------- the hound
 
 static func _hound(level: Level, g: Dictionary) -> bool:
-	var T: Dictionary = TYPES["hound"]
+	var T: Dictionary = TYPES[type_of(g)]
 	var st: int = g["state"]
 	if st == Level.G_PATROL:
 		if int(g["radio_t"]) > 0:

@@ -323,6 +323,7 @@ static func generate(t: int, seed: int, crew: int) -> Dictionary:
 	var base := _generate_base(t, seed & SEED_MASK, crew)
 	var out := base
 	var tn := (seed >> SEED_BITS) & TUNE_MASK
+	var tw := Twists.of_seed(seed)     # a heist twist rides above the clocks (twists.gd)
 	if tn != 0 and base.has("gen"):
 		out = base.duplicate(true)
 		# a hand-made / buggy host seed can't decode to an impossible clock (tune() only makes
@@ -333,7 +334,12 @@ static func generate(t: int, seed: int, crew: int) -> Dictionary:
 		out["loop_seconds"] = maxi(int(ceil((tn & 63) * 5 * LOOP_SCALE / 5.0)) * 5, MIN_LOOP_S)
 		out["police_seconds"] = maxf(float((tn >> 6) & 255) * 0.5, MIN_POLICE_S)
 		out["gen"]["timers"] = "tuned"
-		out["gen"]["seed"] = seed
+		out["gen"]["seed"] = Twists.strip(seed)
+		out["hash"] = def_hash(out)
+	if tw != Twists.NONE and base.has("gen"):
+		if is_same(out, base):
+			out = base.duplicate(true)
+		out = Twists.apply(out, tw, seed)
 		out["hash"] = def_hash(out)
 	_lock.lock()
 	if _cache.size() > 64:
@@ -372,6 +378,8 @@ static func def_hash(d: Dictionary) -> int:
 	var s := "|".join(PackedStringArray(d.get("map", [])))
 	s += var_to_str(d.get("legend", {})) + var_to_str(d.get("guards", [])) + var_to_str(d.get("cameras", []))
 	s += str(d.get("police_seconds", 0)) + str(d.get("loop_seconds", 0)) + str(d.get("max_loops", 0))
+	if d.has("twist"):
+		s += var_to_str(d["twist"])      # (twists.gd: only twisted jobs; the others hash as before)
 	return Level.h3(0, s.sha256_text(), 1)
 
 

@@ -2496,7 +2496,7 @@ func _make_safe(it: Dictionary) -> Dictionary:
 	var itd: Dictionary = it
 	_hint(root, Vector3(0, 1.45, 0), Gfx.GOLD, func():
 		return "SAFE: CRACK IT  [E]" if itd["locked"] else "")
-	return {"it": it, "hinge": hinge, "led": led, "open": 0.0}
+	return {"it": it, "hinge": hinge, "led": led, "open": 0.0, "root": root}
 
 
 ## Security terminal: a desk with a glowing monitor. Whoever stands here sees the
@@ -2534,7 +2534,7 @@ func _make_guard(kind := "guard") -> Dictionary:
 	if kind == "drone":
 		spot.position = Vector3(0, -0.08, 0)
 		spot.rotation.x = deg_to_rad(-62)     # a pool of light just ahead of it
-	elif kind == "hound":
+	elif kind == "hound" or kind == "pup":
 		spot.position = Vector3(0, 0, -0.05)
 		spot.rotation.x = deg_to_rad(-20)
 	spot.shadow_blur = 1.5
@@ -3046,7 +3046,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			var riding: bool = not flying and level.dev != null and level.dev.belts.has(Level.cell_of(it["pos"]))
 			if riding:
 				y = 0.36      # on a mail belt: it sits on the slats and glides with them
-			if it["safe"] and it["pos"] == it["start"]:
+			if it["safe"] and it["pos"] == Twists.safe_home(level, it):     # (the moving-safe twist wheels it away)
 				node.visible = not it["locked"]     # inside the safe until it's cracked
 				y = 1.15 + sin(_t * 2.5) * 0.06
 			if flying:
@@ -3152,6 +3152,11 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 
 	for s in _safes:
 		var it: Dictionary = s["it"]
+		var home := p3(Twists.safe_home(level, it))     # the moving-safe twist (twists.gd): it rolls over
+		var sr: Node3D = s["root"]
+		if not sr.position.is_equal_approx(home):
+			sr.position = home if sr.position.distance_to(home) > 12.0 else sr.position.move_toward(home, delta * 3.0)
+			sr.rotation.z = sin(_t * 18.0) * 0.03 if not sr.position.is_equal_approx(home) else 0.0
 		s["open"] = move_toward(s["open"], 0.0 if it["locked"] else 1.0, delta * 2.5)
 		var e: float = s["open"]
 		s["hinge"].rotation.x = -e * e * (3.0 - 2.0 * e) * 1.9
