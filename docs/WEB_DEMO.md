@@ -350,7 +350,83 @@ Not there yet, and why:
   slow layers 12-20 times a second, so their batches still land on those frames.
 - **Title with the mouse moving** re-records every other frame; the cache only helps between.
 - A garbled "FREE DEMO · GET UPDATES" chip on the phone title (a block of solid glyph cells)
-  shows with the cache off too: it came with main's title changes, not from here.
+  shows with the cache off too: it came with main's title changes, not from here. (Fixed in
+  the frame-time pass below.)
+
+#### Where a heist frame's time goes, and the audio fix (2026-12-25, frame-time pass)
+
+**The "missing" process time was partly a misreading.** `Performance.TIME_PROCESS` (the
+`process N ms` in the `[stats] fps` line) is the *slowest* frame of the last second, and it
+includes the render (Godot times `process` from the scene tree's process through
+`RenderingServer.draw`). So the 38-80 ms at 4x was a worst frame, render included, set beside
+average per-step probes. The real gap was outside the engine's frame altogether.
+
+**The probe** (`scripts/frame_probe.gd`, on with `?stats`): marks every phase of a frame and
+adds them to the `[stats] cpu ms/frame` line: `f_ph_cb` (all `_physics_process`, the sim
+included), `f_ph_srv` (the physics server between steps), `f_pr_cb` (all `_process`), `f_tree`
+(after them: canvas `_draw` callbacks such as the HUD's, tweens, timers, transform and message
+flushes, `RenderingServer.sync`), `f_draw` (`RenderingServer.draw`: every viewport's render and
+its GL calls) and `f_out` (from the end of the draw to the next frame: everything the page's
+thread does outside the engine's frame, and idle). `?stats&hide=split` times every processing
+node on its own (`n_<script>`; it reorders process priorities, measurement only). The first
+heist `[stats]` also prints a census (`[stats] census:`): nodes processing by script, physics
+objects (none: the sim is its own grid code), Label3D, sounds playing. `phone_check.mjs` also
+times every animation-frame callback (busy ms a frame against the frame interval) and, with
+`ECHO_CPUPROFILE=1`, sums the CPU profile by kind (engine wasm, GL glue, other JS, browser).
+The stock web templates carry no wasm function names (no name section, debug included), so the
+profile shows `wasm-function[N]`; the callers (JS) still say what called them.
+
+Training heist, phone pack, 4x CPU throttle, median per frame over ~45 `[stats]` lines (other
+agents' jobs were running: +-15 %):
+
+| Phase (ms a frame, 4x) | Before (main + probe) | After |
+|---|---|---|
+| Physics callbacks (sim) | 1.7 | 2.4 (more frames a second, so more ticks) |
+| Physics server | 0.2 | 0.2 |
+| `_process` callbacks | 9.9 (game 5.7: heist3d 3.8; hud 0.7, sfx 0.7, ~25 others ~2.5) | 10.0 |
+| Tree flush (HUD `_draw` ~3.2, rest ~2) | 5.3 | 5.5 |
+| Render (`RenderingServer.draw`) | 14.2 | 14.0 |
+| **Outside the engine's frame** | **12.1** | **4.1** |
+| Sum (≈ frame interval) | 43.4 | 36.2 |
+
+Thread time by kind (CPU profile of 8 s of play, 4x): the audio callbacks
+(`node.port.onmessage -> RingBuffer.consumed`) **19.6 % before, 6.1 % after**; browser
+(`(program)`) ~8-10 %; idle under 1 % (the thread is saturated at 4x).
+
+What the outside time was: the no-threads build mixes the engine's audio on the page's thread.
+The audio worklet posted a message after every 128-frame block it played (375 a second); each
+one ran the engine's mixer for 128 frames, copied them and posted them back. Fixes:
+
+- **Worklet batching** (`html/head_include` in both web presets, `export_presets.cfg`; the shell
+  is untouched): the worklet's source is patched as it loads to report every quarter of its ring
+  (sooner if the ring runs low); the same samples are mixed, in bigger blocks. Phone: 4096
+  frames a message (85 ms) instead of 128; the desktop page a quarter of its smaller ring. `window.echoAudioBatch` is 1 when
+  it applied; if the template's worklet ever changes, the patch is skipped.
+- **Bus effects off in the browser** (`AudioBuses._web_trim`): short sounds are Web Audio
+  samples and bus effects don't apply to samples, so the reverbs and the delay ran on silence
+  (a reverb processes silence to ring out a tail): ~7 % of the thread at 4x. Master's
+  compressor and limiter, which only shaped the score there: ~5 %. Only the director's
+  low-pass on Music / Ambience stays. Desktop builds keep every effect.
+- **Phone score: three stems, not six** (`Sfx.PHONE_STEMS`): every stem of an
+  `AudioStreamSynchronized` is decoded and mixed all the time, silent or not. The phone plays
+  calm / tension / chase; the stalk, groove and lift ornaments are left out there.
+
+Smaller: the touch controls looked up seven settings and formatted them into a string every
+frame (now 4 times a second, every frame while editing); the static merge copied its node list
+every frame. The rest of the ~25 processing nodes cost 0.02-0.3 ms each at 4x.
+
+What is left, at 4x: the render ~14 ms (~190 3D draws + ~90 canvas draws; each GL call goes
+through JS glue and Chrome's command buffer), the game update ~6 (heist3d ~4), the HUD's
+`_draw` ~3, the sim ~2.
+
+**Garbled text on the phone** (the title's "FREE DEMO · GET UPDATES" chip as solid blocks):
+`Gfx._file` set up a font file each time it was asked for one, and a face loaded again as a
+fallback (`heading()` loads Inter SemiBold behind Barlow) toggled `generate_mipmaps` on the
+phone. Any FontFile property change drops its glyph cache and frees the glyph textures; text
+recorded before then and not redrawn since (the chip is re-recorded only on hover) drew from
+freed textures. A font file is now set up once. Checked on the phone title, settings tabs,
+hideout, briefing / loading card, heist HUD and pause menu: no garbled text. (The results
+screen wasn't shot.)
 
 ### Sizes (4.8 stable, no-threads release template)
 
