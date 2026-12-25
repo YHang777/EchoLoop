@@ -420,6 +420,7 @@ func play_intro(quit_after := false) -> void:
 	_write_save()
 	if sfx:
 		sfx.music(false)
+	Sfx.hush()                    # a phone: the intro's first shots stall; its score fades in once steady (sfx.gd)
 	intro = Cinematic.new()
 	intro.sfx = sfx
 	intro.finished.connect(_on_intro_finished)
@@ -454,6 +455,7 @@ func _on_intro_finished(_skipped: bool) -> void:
 		quit_game()
 		return
 	if sfx:
+		Sfx.hush()                # a phone: the title's first frames stall; its music fades in after (sfx.gd)
 		sfx.music(true)
 
 
@@ -1046,6 +1048,7 @@ func load_level(i: int, crew := 0) -> void:
 	_still_resets["level"] = int(_still_resets.get("level", 0)) + 1
 	if curtain != null:
 		curtain.cover()            # (client-side: the build's hitch happens behind it)
+		Sfx.hush(true, true)       # a phone: streamed music stays faded until the briefing is up (sfx.gd)
 	if prog and level:
 		prog.settle(self)          # progression hook: close the previous attempt (bust / walked away)
 	level_index = clampi(i, 0, maxi(levels.size(), LevelGen.JOB0 + LevelGen.TIER_COUNT) - 1)
@@ -1172,6 +1175,7 @@ func _show_briefing() -> void:
 	if not coach_cards.is_empty():
 		prog.mark_coach(coach_cards)
 	state = State.BRIEFING
+	Sfx.unhold()                  # (a phone: the music fades back once the briefing runs steady)
 	fx_card_at = Gfx.now()
 	message = "%s - loop %d - %d live - %d echo%s" % [level.def["name"], loop_no, lives.size(), ghosts.size(),
 		"" if ghosts.size() == 1 else "es"]
@@ -1189,6 +1193,7 @@ func start_turn(delay := 0) -> void:
 	_digit_queue.clear()
 	_pending_bits = 0
 	state = State.PLAYING
+	Sfx.hush()                    # a phone: the first frames of play stall; the heist cue fades in after (sfx.gd)
 	last_event = ""
 	freeze_ticks = 0 if test_mode else FREEZE_TICKS
 	fx_turn_start = Gfx.now()
@@ -1813,6 +1818,7 @@ func _end_loop() -> void:
 		state = State.REWIND
 		_rewind_tick = 0
 		_play("rewind")
+		Sfx.hush(true, true)   # a phone: the loop's end and the rewind stall: music stays down until the next briefing (sfx.gd)
 		if hud != null:
 			hud.sound_caption("rewind")
 

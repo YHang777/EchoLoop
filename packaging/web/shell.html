@@ -208,6 +208,41 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		document.body.classList.add('touch');
 		startBtn.textContent = 'Tap to start';
 	}
+	// ---- phones: the engine's mixed output (the streamed music and ambience, Sfx.long_loop) runs
+	// through one gain node, so the game can fade it out before a long synchronous step (a level
+	// build) and back in after (window.echoDuck, called from scripts/sfx.gd). The fade is Web Audio
+	// automation, played on the audio thread: it stays smooth while the game's thread is busy, and
+	// the stall's buffer underrun then lands in silence instead of cutting the music.
+	if (touch && window.AudioWorkletNode) {
+		const AWN = window.AudioWorkletNode;
+		window.AudioWorkletNode = class extends AWN {
+			constructor(ctx, name, opts) {
+				super(ctx, name, opts);
+				if (name !== 'godot-processor') return;
+				const connect = this.connect;
+				this.connect = function (dest, ...rest) {
+					if (!(dest instanceof AudioDestinationNode)) return connect.call(this, dest, ...rest);
+					if (!window.echoMix || window.echoMix.context !== this.context) {
+						window.echoMix = this.context.createGain();
+						window.echoMix.connect(dest);
+					}
+					connect.call(this, window.echoMix, ...rest);
+					return dest;
+				};
+			}
+		};
+	}
+	// out: true fades to silence, false back to full, over secs (from wherever it is now)
+	window.echoDuck = (out, secs) => {
+		const g = window.echoMix;
+		if (!g) return 0;
+		const t = g.context.currentTime, from = g.gain.value, to = out ? 0 : 1;
+		g.gain.cancelScheduledValues(t);
+		g.gain.setValueAtTime(from, t);
+		g.gain.linearRampToValueAtTime(to, t + Math.max(0.01, secs));
+		if (window.__echoDuckLog) window.__echoDuckLog.push([t, from, to, Math.max(0.01, secs)]);      // (tools/web/phone_check.mjs)
+		return 1;
+	};
 	{
 		const gpu = window.echoGpu();
 		if (gpu.integrated && /Windows/i.test(navigator.userAgent) && !/SwiftShader/i.test(gpu.name)) {

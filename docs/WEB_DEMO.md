@@ -92,8 +92,8 @@ this change after; the wasm heap only grows, in 20 % steps: 166, 199, 239, 286 M
   to float PCM inside the wasm heap, then copied into the browser (~20 MB a minute of music,
   kept while the stream is cached). The first title cue after the intro pushed the heap from
   199 to 239 MB. The score, ambience beds and the intro's music now stream on a phone; short
-  sounds stay samples. Needs a listen on a real phone (streamed audio is mixed on the main
-  thread: a long hitch can gap it).
+  sounds stay samples. Streamed audio is mixed on the main thread, so a long frame could gap
+  it: see "Phone music without gaps" below.
 - **Fonts are MSDF on a phone** (`Gfx._file`): one distance-field glyph set per face instead
   of a glyph cache per size and outline (~40 of them, mipmapped: 37 MB of glyph images in the
   wasm heap, the same again on the GPU), now ~19 MB. Pixel range 32 so outlines up to 16 px
@@ -109,6 +109,44 @@ when `Settings` loads: in use ~46 -> ~86 MB, peak 166-199 MB); the idle title's 
 use, not only its size: tap `WebAssembly.Memory`, block `grow` and `malloc` until it fails.
 
 Try the demo gating on desktop without a web build: `godot --path . -- --demo --no-save`.
+
+#### Phone music without gaps (2026-12-25)
+
+The no-threads web build mixes the engine's audio on the game's thread: an AudioWorklet plays a
+ring buffer and asks the page for more after every 128-frame chunk. A frame longer than the
+ring empties it and the worklet plays nothing: a hard cut in the music. With the score and the
+ambience streamed on a phone (above) that happened at every level build, the first frames of
+play, the first rewind, and at any slow frame during play (the ring was 43 ms). Three layers
+(`Sfx.hush` in scripts/sfx.gd, `window.echoDuck` in packaging/web/shell.html):
+
+1. **A bigger ring on a phone**: `audio/driver/output_latency.phone=340` (the web default is
+   50 ms; the "phone" feature is only in the phone pack). 32768 samples = 341 ms stereo at
+   48 kHz, 128 KB. Ordinary slow frames no longer empty it. Only streamed audio waits on it
+   (short sounds are Web Audio samples): the music starts / changes 0.34 s later.
+2. **Fade out before known long steps**: the page routes the engine's worklet through one
+   GainNode, and the game fades it to silence (0.15 s) right before a level build
+   (`LoadCurtain.cover`, held until the briefing is up), the intro, the title after it, the start
+   of play and the rewind (the music cue changes at those anyway). The fade is Web Audio
+   automation, run on the audio thread: it stays smooth while the game's thread is stalled, and
+   the stall's underrun then lands in silence.
+3. **Bursts**: a frame over 280 ms hushes too (shader compiles come in bursts). The mix fades
+   back in (0.8 s) after 0.7 s of frames under 100 ms (1.5 s after a build), 6 s at most.
+
+Desktop (native and the desktop browser) runs none of it. Measured with
+`tools/web/phone_check.mjs` (it taps the worklet: every underrun, the level playing into it and
+the fade gain at that moment; "audible" = above -54 dBFS after the fade), headless Chrome on
+the dev laptop, CPU throttle 1:
+
+| Run | Ring | Underruns | Audible gaps | Wasm heap peak |
+|---|---|---|---|---|
+| Before (training run) | 43 ms | 36 (12.8 s) | 35 (10.2 s, the longest 3.6 s) | 199 MB |
+| After (training run) | 341 ms | 14 | 2 (2.5 s: one intro stall) | 199 MB |
+| After (guide run) | 341 ms | 20 | 6 (3.2 s: the intro stall + two short ones) | - |
+
+Left: the intro's own mid-cinematic stall (~2-3 s, ten seconds into it) isn't at a point the
+game knows, so it still cuts once. Calling `Sfx.hush()` before a known heavy step is all it
+takes. The real fix for every stall is the threaded web build (the worklet reads a ring the
+engine's audio thread fills), which needs cross-origin isolation (COOP/COEP headers).
 
 ### Sizes (4.8 stable, no-threads release template)
 
