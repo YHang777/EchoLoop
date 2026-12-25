@@ -53,10 +53,10 @@ static func _preview() -> Array:
 const THREAT_CALM := Color(0.62, 0.86, 1.0)
 const THREAT_CURIOUS := Color(1.0, 0.68, 0.18)
 const THREAT_ALARM := Color(1.0, 0.2, 0.22)
-## Loot: warm gold, always the brightest warm thing in a room.
-const LOOT := Color(1.0, 0.78, 0.3)
-## Interactables: the cool mint accent of the co-op devices.
-const INTERACT := Color(0.42, 1.0, 0.82)
+## Loot: warm gold, always the brightest warm thing in a room (Palette swaps it: colour-blind modes).
+static var LOOT := Color(1.0, 0.78, 0.3)
+## Interactables: the cool mint accent of the co-op devices (Palette swaps it too).
+static var INTERACT := Color(0.42, 1.0, 0.82)
 ## The crew's heist kit: graphite gloves and soles.
 const GRAPHITE := Color(0.16, 0.165, 0.19)
 

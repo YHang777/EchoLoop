@@ -293,30 +293,89 @@ func _draw_slow2(t: float) -> void:
 				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])
 
 
-## Sound captions (Settings > Audio > Sound captions): the sounds that carry meaning in a heist,
-## as short pills over the hint bar, with an arrow to where each came from. Display only.
+## Sound captions (Settings > Comfort > Sound captions): the sounds that carry meaning in a
+## heist, as short pills over the hint bar, with an arrow to where each came from. Display only.
 const SOUND_CAPS := {"door": "Door", "unlock": "Lock clicks", "clunk": "Heavy clunk", "creak": "Creak",
 	"code_ok": "Keypad chime", "code_bad": "Keypad buzz", "power_off": "Power cut", "power_on": "Power back on",
 	"radio_on": "Radio call", "radio_off": "Radio goes quiet", "alarm": "Alarm!", "siren": "Police sirens",
 	"cuffs": "Cuffs snap", "paradox": "An echo got cuffed", "tape_end": "Tape loop ends", "relay_fail": "Relay fails",
-	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!"}
+	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!",
+	"huh": "Guard: \"Huh?\"", "guard_alert": "Guard: \"!\"", "steps": "Footsteps nearby", "laser": "Laser tripped!",
+	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns"}
+## Captions that mean trouble: drawn with the danger edge (their words say it too: not colour alone).
+const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox"]
 const CAP_S := 2.4
-var _caps: Array = []      # [text, world px or null, when]
+const STEPS_R := 6.0 * 32.0        # px (Level.TILE): a guard walking this close is "nearby"
+var _caps: Array = []      # [text, world px or null, when, name]
+var _steps_at := -10.0
+var _guard_last := {}      # guard index -> last seen position (the footsteps watcher)
 
 
-func sound_caption(name: String, pos = null) -> void:
+## Shows a caption for sound `name` (a SOUND_CAPS key) heard at sim position `pos` (or
+## null: no direction). `text` replaces the usual words. The same sound again refreshes
+## its pill instead of stacking a second one.
+func sound_caption(name: String, pos = null, text := "") -> void:
 	if not SOUND_CAPS.has(name) or not GameSettings.inst().get_b("sound_captions"):
 		return
 	var now := Gfx.now()
-	var txt: String = SOUND_CAPS[name]
+	var txt: String = text if text != "" else String(SOUND_CAPS[name])
 	for c in _caps:
-		if c[0] == txt:      # the same sound again: refresh it, don't stack it
-			c[1] = pos
-			c[2] = now
+		if c[3] == name:
+			if pos != null:
+				c[1] = pos
+			if text != "":
+				c[0] = text
+			c[2] = now - minf(0.12, now - float(c[2]))     # (already faded in: stays solid)
 			return
-	_caps.append([txt, pos, now])
+	_caps.append([txt, pos, now, name])
 	if _caps.size() > 3:
 		_caps.pop_front()
+
+
+## Captions read off the simulation's event lines (display only): a laser catching someone,
+## a guard's "!" (nearly spotted), picking something up.
+func caption_event(e: String) -> void:
+	if " by a laser" in e:
+		sound_caption("laser")
+	elif " was nearly spotted by " in e:
+		sound_caption("guard_alert")
+	elif " grabbed the " in e:
+		sound_caption("grab", null, "Picked up the " + e.get_slice(" grabbed the ", 1).trim_suffix("!"))
+	elif " caught the " in e:
+		sound_caption("grab", null, "Caught the " + e.get_slice(" caught the ", 1).trim_suffix("!"))
+
+
+## Footsteps nearby: a guard walking within STEPS_R of you, out of sight (behind you or off
+## to the side), gets a caption with its direction. Display only, a few times a second.
+func _watch_steps() -> void:
+	var now := Gfx.now()
+	if now - _steps_at < 0.3 or not GameSettings.inst().get_b("sound_captions"):
+		return
+	_steps_at = now
+	var v = game.local_view()
+	var me = v.actor if v != null else null
+	if me == null or game.level == null:
+		return
+	var best = null
+	var best_d := STEPS_R
+	var gs: Array = game.level.guards
+	for i in gs.size():
+		var p: Vector2 = gs[i]["pos"]
+		var last: Vector2 = _guard_last.get(i, p)
+		_guard_last[i] = p
+		if p.distance_to(last) < 2.0:
+			continue              # standing (or asleep): no steps
+		var d: float = p.distance_to(me.position)
+		if d >= best_d:
+			continue
+		if v.get("cam") != null:
+			var s: Vector3 = v.to_screen(Heist3D.p3(p, 1.0))
+			if s.z > 0.0 and absf(s.x - v.rect.get_center().x) < v.rect.size.x * 0.35:
+				continue          # in plain view: you can see them walking
+		best = p
+		best_d = d
+	if best != null:
+		sound_caption("steps", best)
 
 
 func _draw_sound_caps() -> void:
@@ -343,7 +402,7 @@ func _draw_sound_caps() -> void:
 		var tw := Gfx.text_w(Gfx.bold(), txt, 13)
 		var w := tw + 28.0 + (18.0 if dir != "" else 0.0)
 		var r := Rect2(W / 2.0 - w / 2.0, y - 13.0, w, 26.0)
-		var alarm := txt.ends_with("!") or txt == "Police sirens"
+		var alarm: bool = String(c[3]) in CAP_BAD
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.88 * a), 13.0, Color(Gfx.DANGER if alarm else Ui.ACCENT, 0.5 * a), 1.0)
 		var tx := r.position.x + 14.0
 		if dir != "":
@@ -354,6 +413,22 @@ func _draw_sound_caps() -> void:
 		ci.draw_string(Gfx.bold(), Vector2(tx, y + 4.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 			Color(Gfx.DANGER.lightened(0.3) if alarm else Gfx.TEXT, a))
 		y -= 32.0
+
+
+## Settings > Comfort > Hold actions: tap to toggle. While a tap holds Use for you, a pill
+## under the crosshair says so and how to let go.
+func _draw_hold_latch() -> void:
+	var key := GameSettings.inst().hint("p1_use")
+	var txt := "Holding"
+	var tail := "Tap %s to let go" % key if key != "" else "Tap Use to let go"
+	var f := Gfx.bold()
+	var w := Gfx.text_w(f, txt, 13) + 14.0 + Gfx.text_w(Gfx.font(), tail, 12) + 30.0
+	var r := Rect2(W / 2.0 - w / 2.0, H / 2.0 + 58.0, w, 26.0)
+	var p := 0.5 + 0.5 * sin(Gfx.now() * 4.0) if not Ui.calm_motion else 1.0
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.86), 13.0, Color(Ui.ACCENT, 0.45 + 0.35 * p), 1.0)
+	ci.draw_string(f, Vector2(r.position.x + 15.0, r.position.y + 18.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Ui.ACCENT_HI)
+	ci.draw_string(Gfx.font(), Vector2(r.position.x + 15.0 + Gfx.text_w(f, txt, 13) + 14.0, r.position.y + 18.0), tail,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 
 
 const SHUT := 0.1           # s: the tablet's and the ping wheel's exit
@@ -383,8 +458,11 @@ func _draw_fast(t: float) -> void:
 			_draw_lockpick(t, game.lockpick)
 		if game.get("keypad_open") == true:
 			_draw_keypad(t)
+		_watch_steps()
 		if not _caps.is_empty():
 			_draw_sound_caps()
+		if GameSettings.inst().use_toggle.latched and game.lockpick == null:
+			_draw_hold_latch()
 		# the tablet and the ping wheel snap open and close (a short exit after the game shuts
 		# them: display only, ~0.1 s)
 		var now := Gfx.now()
@@ -426,6 +504,8 @@ func _draw_fast(t: float) -> void:
 		_modal_t0("tablet", false)
 	if st == "REWIND":
 		_draw_rewind(t)
+		if not _caps.is_empty():
+			_draw_sound_caps()      # ("Time rewinds")
 	_draw_spotted(t)
 	_draw_transition(t)
 	if st != "TITLE":
@@ -1619,7 +1699,7 @@ func _draw_keypad(t: float) -> void:
 	var good := fx.since("kp_ok")
 	var sx := 0.0
 	if bad < 0.42 and not Ui.calm_motion:
-		sx = sin(bad * 52.0) * 9.0 * (1.0 - bad / 0.42)
+		sx = sin(bad * 52.0) * 9.0 * (1.0 - bad / 0.42) * GameSettings.inst().shake_scale()
 	if good < 0.55:
 		var e := Ui.ease_out(good / 0.55)
 		Ui.edge_glow(ci, Rect2(-W * 0.02, 0, W * 1.04, H), Color(Gfx.GOOD, 0.22 * (1.0 - e) * (0.4 if Gfx.calm_fx else 1.0)), 0.14)
@@ -1985,7 +2065,8 @@ func _draw_transition(t: float) -> void:
 func _draw_lockpick(t: float, lp: Lockpick) -> void:
 	var c := Vector2(W / 2.0, H / 2.0 + 10)
 	# a decaying random jolt (a pure sine at 60 fps aliases into a stutter)
-	_shake_off = randf_range(-1.0, 1.0) * lp.shake * 6.0 if lp.shake > 0.01 else 0.0
+	var shake_k := GameSettings.inst().shake_scale()     # Settings > Comfort > Screen shake
+	_shake_off = randf_range(-1.0, 1.0) * lp.shake * 6.0 * shake_k if lp.shake > 0.01 and shake_k > 0.0 else 0.0
 	var shake := Vector2(_shake_off, 0)
 	var r := Rect2(c.x - 230, c.y - 126, 460, 252)
 	ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(0, 0, 0, 0.35))

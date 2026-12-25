@@ -1311,6 +1311,7 @@ func _read_input(v: PlayerView) -> int:
 		_ping_down = -1.0
 		ping_wheel = false
 		emote_wheel = false
+		GameSettings.inst().use_toggle.reset()     # (tap to toggle: busy hands let go)
 		return Actor.encode(0, 0, yaw_q, false, false, false)   # hands busy: stand still
 	var fwd := (int(Input.is_action_pressed("p1_up")) - int(Input.is_action_pressed("p1_down"))) * Actor.AXIS
 	var strafe := (int(Input.is_action_pressed("p1_right")) - int(Input.is_action_pressed("p1_left"))) * Actor.AXIS
@@ -1327,6 +1328,14 @@ func _read_input(v: PlayerView) -> int:
 		fwd = clampi(fwd - roundi(ts.y * Actor.AXIS), -Actor.AXIS, Actor.AXIS)
 		strafe = clampi(strafe + roundi(ts.x * Actor.AXIS), -Actor.AXIS, Actor.AXIS)
 	var use := Input.is_action_just_pressed("p1_use")
+	var use_held := Input.is_action_pressed("p1_use")
+	if GameSettings.inst().get_i("use_mode") == 1:
+		# Settings > Comfort > Hold actions: tap to toggle. A tap on a "(hold)" action keeps Use
+		# held until the next tap: the same frames as holding the key (scripts/hold_toggle.gd)
+		var can_latch := use and not tablet_up and v.actor != null and bool(level.interact_info(v.actor).get("hold", false))
+		var uv: Array = GameSettings.inst().use_input(use_held, can_latch, v.actor == null or v.actor.cuffed)
+		use = uv[0]
+		use_held = uv[1]
 	var prompt := interact_prompt(v) if use and not tablet_up else ""
 	if prompt == "crack the safe":
 		lockpick = Lockpick.new()      # the safe needs the lock-picking puzzle, not a plain E
@@ -1342,7 +1351,7 @@ func _read_input(v: PlayerView) -> int:
 	if pk >= 0:
 		f |= Actor.ping_bits(pk)
 	_emote_input()
-	if Input.is_action_pressed("p1_use"):
+	if use_held:
 		f |= Actor.USE_HELD
 	if tablet_up:
 		f |= Actor.TABLET
@@ -1527,6 +1536,8 @@ func sim_tick(inputs: Array) -> void:
 				_play("cuffs")           # (Sfx adds the egg's "eep!")
 		last_event = "[%s] %s" % [fmt_time(tick), e]
 		_push_feed(e)
+		if hud != null:
+			hud.caption_event(e)     # Settings > Comfort > Sound captions (display only)
 	# one voice per sound per tick (the nearest): a crew of echoes hitting the same plates and
 	# doors on the same tick used to stack the same sample up to a dozen times, very loud.
 	# Sfx pans and rolls them off against the local player (presentation only).
@@ -1771,6 +1782,8 @@ func _end_loop() -> void:
 		state = State.REWIND
 		_rewind_tick = 0
 		_play("rewind")
+		if hud != null:
+			hud.sound_caption("rewind")
 
 
 ## Visual only: everyone runs backwards along their path, then the next briefing.
@@ -2803,9 +2816,7 @@ func _update_cameras(delta: float) -> void:
 			v.cam_xform = v.cam_xform.interpolate_with(target, 1.0 - exp(-delta * smooth))
 			v.cam.global_transform = v.cam_xform
 		var since := now - fx_spotted_at
-		if since < 0.4 and GameSettings.inst().get_b("camera_shake"):
-			var amp := 0.12 * (1.0 - since / 0.4)
-			v.cam.global_position += Vector3(randf_range(-amp, amp), randf_range(-amp, amp), randf_range(-amp, amp))
+		v.cam.global_position += GameSettings.inst().camera_shake(since)     # Settings > Comfort > Screen shake
 		var mask := ALL_LAYERS
 		for p in L_ARMS:
 			mask &= ~L_ARMS[p]

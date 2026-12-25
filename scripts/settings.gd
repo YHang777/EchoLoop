@@ -16,8 +16,11 @@ signal changed(key: String)
 
 const PATH := "user://settings.cfg"
 const LEGACY_SAVE := "user://echo_loop_save.cfg"
-## (a phone or tablet adds TOUCH: its on-screen controls, tab 4)
-var TABS: Array = ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY"] + (["TOUCH"] if Touch.on else [])
+## COMFORT (tab 4): colour-blind palettes, camera shake, sound captions, hold or toggle.
+## (a phone or tablet adds TOUCH: its on-screen controls, tab 5)
+var TABS: Array = ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY", "COMFORT"] + (["TOUCH"] if Touch.on else [])
+const COMFORT_TAB := 4
+const TOUCH_TAB := 5
 const BUSES := ["Music", "SFX", "Ambience", "UI", "World", "Voice"]
 const REVERT_SECONDS := 15.0
 const DISPLAY_KEYS := ["display_mode", "monitor", "resolution"]
@@ -74,23 +77,11 @@ const DEFAULT_BINDS := {
 ## Keys the menus need; they can't be bound to a gameplay action.
 const RESERVED_KEYS := [KEY_ESCAPE]
 
-## Colour-blind palettes: team colours, danger / good, guard vision cone calm -> alert.
-const PALETTES := [
-	{"PLAYER": {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3), "C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)},
-		"DANGER": Color(0.94, 0.3, 0.3), "GOOD": Color(0.38, 0.86, 0.6),
-		"CONE_CALM": Color(1, 0.85, 0.3), "CONE_ALERT": Color(1, 0.15, 0.1),
-		"THREAT": [Color(0.62, 0.86, 1.0), Color(1.0, 0.68, 0.18), Color(1.0, 0.2, 0.22)]},
-	# protanopia / deuteranopia (Okabe-Ito): blue vs orange instead of green vs red
-	{"PLAYER": {"A": Color(0.34, 0.71, 0.91), "B": Color(0.9, 0.62, 0.0), "C": Color(0.94, 0.89, 0.26), "D": Color(0.8, 0.47, 0.65)},
-		"DANGER": Color(0.95, 0.45, 0.05), "GOOD": Color(0.3, 0.62, 1.0),
-		"CONE_CALM": Color(0.55, 0.82, 1.0), "CONE_ALERT": Color(1.0, 0.45, 0.0),
-		"THREAT": [Color(0.55, 0.82, 1.0), Color(0.94, 0.89, 0.26), Color(1.0, 0.45, 0.0)]},
-	# tritanopia: red / cyan / white / magenta, no blue vs yellow
-	{"PLAYER": {"A": Color(0.3, 0.82, 0.9), "B": Color(0.95, 0.38, 0.32), "C": Color(0.9, 0.9, 0.9), "D": Color(0.88, 0.3, 0.75)},
-		"DANGER": Color(0.95, 0.2, 0.25), "GOOD": Color(0.3, 0.85, 0.9),
-		"CONE_CALM": Color(1.0, 0.86, 0.9), "CONE_ALERT": Color(1.0, 0.12, 0.2),
-		"THREAT": [Color(0.9, 0.92, 0.95), Color(1.0, 0.55, 0.78), Color(1.0, 0.12, 0.2)]},
-]
+## Colour-blind palettes (Off, Deuteranopia, Protanopia, Tritanopia): scripts/palette.gd.
+const PALETTES := Palette.SETS
+## settings.cfg's palette numbering: 1 had one red-green set and 2 was Tritanopia; version 2
+## splits red-green into Deuteranopia (1) and Protanopia (2), so Tritanopia moved to 3.
+const PALETTE_V := 2
 
 static var _inst: GameSettings
 
@@ -107,6 +98,7 @@ var revert_until := -1.0       # a display change waits to be kept (Time in s), 
 var _revert_vals := {}
 var _toggled := {}             # hold/toggle actions: action -> latched on
 var _was_pressed := {}
+var use_toggle := HoldToggle.new()   # Settings > Comfort > Hold actions: tap to toggle (USE held)
 var _vp: Array = []            # weakrefs: 3D SubViewports
 var _envs: Array = []          # weakrefs: WorldEnvironments
 var _pending: Array = []       # nodes that entered the tree this frame (configured next frame)
@@ -253,8 +245,6 @@ func _build_schema() -> void:
 		"desc": "Light bouncing off floors and walls into the shadows. SDFGI is the most expensive option."})
 	_row("fov", G, "CAMERA", "Field of view", "slider", 100.0, {"min": 70.0, "max": 110.0, "step": 1.0, "fmt": "%d°",
 		"desc": "Horizontal field of view in first person (measured at 16:9). Third person uses a little less."})
-	_row("head_bob", G, "CAMERA", "Head bob", "toggle", true, {"desc": "The first-person camera bobs a little with each step."})
-	_row("camera_shake", G, "CAMERA", "Camera shake", "toggle", true, {"desc": "The camera jolts when you're spotted."})
 	_row("film_grain", G, "CAMERA", "Film grain", "toggle", true, {"desc": "A fine film grain over the 3D view."})
 	_row("brightness", G, "CAMERA", "Brightness", "slider", 100.0, {"min": 50.0, "max": 150.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "Overall brightness of the 3D scene."})
@@ -283,21 +273,15 @@ func _build_schema() -> void:
 		{"desc": "Silence the game while another window has focus."})
 	_row("captions", A, "CAPTIONS", "Intro captions", "choice", 0, {"opts": ["All", "Story only", "Off"],
 		"desc": "Text in the intro film. Story only hides the sound-effect captions (KRSSH!)."})
-	_row("sound_captions", A, "CAPTIONS", "Sound captions", "toggle", false,
-		{"desc": "Short captions in a heist for sounds that matter (doors, locks, keypads, power, radio calls, the alarm), with an arrow to where each came from."})
 	# ---- controls
 	for a in ACTIONS:
 		_row(a[0], C, "KEY BINDINGS", a[1], "bind", null, {"desc": "Choose a slot (ENTER, A or a click), then press a key, mouse button or gamepad button. BACKSPACE (or X) clears a slot."})
 	_row("reset_binds", C, "KEY BINDINGS", "Reset bindings to defaults", "button", null, {"desc": "Puts every key and button back where it started."})
-	_row("sprint_mode", C, "HOLD OR TOGGLE", "Sprint", "choice", 0, {"opts": ["Hold", "Toggle"],
-		"desc": "Hold the key to sprint, or press it once to start and again to stop."})
-	_row("tablet_mode", C, "HOLD OR TOGGLE", "Planning tablet", "choice", 0, {"opts": ["Hold", "Toggle"],
-		"desc": "Hold to look at the tablet, or press once to open and again to close."})
 	_row("mouse_sens", C, "MOUSE", "Mouse sensitivity", "slider", 1.0, {"min": 0.1, "max": 3.0, "step": 0.05, "fmt": "%.2f×",
 		"desc": "How far the camera turns per mouse movement."})
 	_row("mouse_invert", C, "MOUSE", "Invert mouse Y", "toggle", false, {"desc": "Push the mouse forward to look down."})
 	# ---- touch (a phone or tablet only: the TOUCH tab; scripts/touch_layout.gd)
-	var T := 4
+	var T := TOUCH_TAB
 	_row("touch_preset", T, "LAYOUT", "Layout", "choice", 0, {"opts": ["Default", "Left-handed", "Compact"],
 		"desc": "Default: move on the left, buttons on the right. Left-handed: mirrored. Compact: smaller buttons, more view."})
 	_row("touch_edit", T, "LAYOUT", "Edit layout", "button", null,
@@ -330,15 +314,29 @@ func _build_schema() -> void:
 		{"desc": "Spell actions out (\"open the door\") instead of showing a key and an icon."})
 	_row("third_person", P, "CAMERA", "Start in third person", "toggle", false,
 		{"desc": "Use the over-the-shoulder camera by default. You can still switch any time."})
-	_row("colorblind", P, "ACCESSIBILITY", "Colour-blind palette", "choice", 0,
-		{"opts": ["Off", "Protanopia / Deuteranopia", "Tritanopia"],
-		"desc": "Recolours crew colours, guard vision cones and danger / safe signals. Only on your screen."})
-	_row("reduce_flashing", P, "ACCESSIBILITY", "Reduce flashing", "toggle", false,
-		{"desc": "Alarm lights and police lights pulse slowly instead of strobing, and the spotted flash is softer."})
-	_row("reduce_motion", P, "ACCESSIBILITY", "Reduce motion", "toggle", false,
-		{"desc": "Menus and the HUD fade instead of bouncing, shaking or sliding, and loot sparkles stay put."})
 	_row("upnp", P, "ONLINE", "Open port automatically (UPnP)", "toggle", true,
 		{"desc": "When you host by direct IP, ask your own router to open UDP port 24680, and close it again when you stop. Nothing is sent anywhere else."})
+	# ---- comfort (accessibility: only on this screen, never in the simulation)
+	var K := COMFORT_TAB
+	_row("colorblind", K, "VISION", "Colour-blind mode", "choice", 0, {"opts": Palette.MODES,
+		"desc": "Recolours the crew, echoes, pings, guard vision cones, lasers, loot, noise rings and danger / safe signals for your eyes. Only on your screen."})
+	_row("reduce_flashing", K, "VISION", "Reduce flashing", "toggle", false,
+		{"desc": "Alarm lights and police lights pulse slowly instead of strobing, and the spotted flash is softer."})
+	_row("camera_shake", K, "MOTION", "Screen shake", "toggle", true, {"desc": "The camera jolts when you're spotted, and the safe's dial jumps on a miss."})
+	_row("shake_amount", K, "MOTION", "Shake strength", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 10.0, "fmt": "%d%%",
+		"desc": "How hard every screen shake hits. 0% keeps the camera perfectly still."})
+	_row("head_bob", K, "MOTION", "Head bob", "toggle", true, {"desc": "The first-person camera bobs a little with each step."})
+	_row("reduce_motion", K, "MOTION", "Reduce motion", "toggle", false,
+		{"desc": "Menus and the HUD fade instead of bouncing, shaking or sliding, and loot sparkles stay put."})
+	_row("sound_captions", K, "SOUND", "Sound captions", "toggle", false,
+		{"desc": "Small captions in a heist for sounds that matter (a guard's \"!\", the alarm, footsteps nearby, doors, lasers, loot, the rewind), with an arrow to where each came from."})
+	_row("use_mode", K, "HOLD OR TOGGLE", "Hold actions", "choice", 0, {"opts": ["Hold", "Tap to toggle"],
+		"desc": "Hold Use for held actions (a spring lever, the vault wheel, a keycard, a chat, a crate), or tap once to start holding and tap again to let go."})
+	_row("sprint_mode", K, "HOLD OR TOGGLE", "Sprint", "choice", 0, {"opts": ["Hold", "Toggle"],
+		"desc": "Hold the key to sprint, or press it once to start and again to stop."})
+	_row("tablet_mode", K, "HOLD OR TOGGLE", "Planning tablet", "choice", 0, {"opts": ["Hold", "Toggle"],
+		"desc": "Hold to look at the tablet, or press once to open and again to close."})
+	_row("palette_v", K, "", "", "data", PALETTE_V)
 
 
 func row(id: String) -> Dictionary:
@@ -362,7 +360,7 @@ const FORWARD_ONLY := ["ssao", "vol_fog", "reflections", "gi"]
 func visible_row(r: Dictionary) -> bool:
 	if (OS.has_feature("web") or DemoMode.active()) and r["id"] in WEB_HIDDEN:
 		return false
-	if r["tab"] == 4 and not Touch.on:
+	if r["tab"] == TOUCH_TAB and not Touch.on:
 		return false      # the on-screen controls exist on a phone or tablet only
 	if r["type"] == "data":
 		return false      # (stored, never a row: the edited touch layout)
@@ -385,6 +383,9 @@ func disabled_reason(id: String) -> String:
 		"resolution":
 			if int(values.get("display_mode", 0)) != 0:
 				return "Fullscreen uses the monitor's resolution"
+		"shake_amount":
+			if not bool(values.get("camera_shake", true)):
+				return "Screen shake is off"
 		"upscaler":
 			if float(values.get("render_scale", 100.0)) >= 100.0 and int(values.get("upscaler", 0)) != 2:
 				return "Only used below 100% render scale"
@@ -612,6 +613,10 @@ func load_file() -> bool:
 				values[id] = clampf(float(values[id]), r["min"], r["max"]) if is_finite(float(values[id])) else float(r["default"])
 			elif r["type"] == "choice" and not options(id)[1].has(values[id]):
 				values[id] = r["default"]
+	# an older file's colour-blind numbering: its 2 (Tritanopia) is 3 now (PALETTE_V)
+	if not c.has_section_key("settings", "palette_v") and int(values.get("colorblind", 0)) == 2:
+		values["colorblind"] = 3
+	values["palette_v"] = PALETTE_V
 	# a named preset means its current values: re-tuned presets reach existing configs
 	var pr := int(values.get("preset", 4))
 	if pr >= 0 and pr < 4:
@@ -726,13 +731,9 @@ func apply_key(id: String) -> void:
 			if d in Array(AudioServer.get_output_device_list()):
 				AudioServer.output_device = d
 		"colorblind":
-			var p: Dictionary = PALETTES[clampi(get_i("colorblind"), 0, PALETTES.size() - 1)]
-			Gfx.PLAYER = p["PLAYER"].duplicate()
-			Gfx.DANGER = p["DANGER"]
-			Gfx.GOOD = p["GOOD"]
-			Gfx.CONE_CALM = p["CONE_CALM"]
-			Gfx.CONE_ALERT = p["CONE_ALERT"]
-			Gfx.THREAT = p["THREAT"].duplicate()
+			Palette.apply(get_i("colorblind"))     # every meaning-carrying colour at once (scripts/palette.gd)
+		"use_mode":
+			use_toggle.reset()
 		"reduce_flashing":
 			Gfx.calm_fx = get_b("reduce_flashing")
 		"reduce_motion":
@@ -1095,6 +1096,36 @@ func held_state(action: String) -> bool:
 
 func clear_toggles() -> void:
 	_toggled.clear()
+	use_toggle.reset()
+
+
+## Use / interact for this input frame, with Settings > Comfort > Hold actions applied:
+## [pressed this frame, held]. Tap to toggle turns taps into the very frames a held key
+## gives (pressed on the first tap, held until the second, which only lets go), so the
+## simulation receives exactly what it would from holding (scripts/hold_toggle.gd).
+## `can_latch`: whether a tap starts a held action (what Use would do is a "(hold)" one).
+## `cancel`: hands busy or cuffed: let go.
+func use_input(down: bool, can_latch: bool, cancel := false) -> Array:
+	use_toggle.toggle = get_i("use_mode") == 1
+	return use_toggle.step(down, can_latch, cancel)
+
+
+## The camera's jolt `since` seconds after a hit (spotted), scaled by shake_scale(): a
+## decaying random offset, Vector3.ZERO once it's over or with the shake off. Render-only.
+func camera_shake(since: float, dur := 0.4, amp := 0.12) -> Vector3:
+	var k := shake_scale()
+	if k <= 0.0 or since < 0.0 or since >= dur:
+		return Vector3.ZERO
+	var a := amp * (1.0 - since / dur) * k
+	return Vector3(randf_range(-a, a), randf_range(-a, a), randf_range(-a, a))
+
+
+## Screen shake strength, 0 (off) .. 1 (Settings > Comfort > Screen shake / Shake strength).
+## Every camera shake is multiplied by this.
+func shake_scale() -> float:
+	if not get_b("camera_shake"):
+		return 0.0
+	return clampf(get_f("shake_amount") / 100.0, 0.0, 1.0)
 
 
 # ---------------------------------------------------------------- labels (HUD hints follow the bindings)

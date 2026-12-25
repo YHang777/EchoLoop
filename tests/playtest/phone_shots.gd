@@ -86,7 +86,7 @@ func _phone() -> void:
 	await _u("32_touch_edit_moved")
 	tc.end_edit()
 	# Settings > Touch: layouts, button size and opacity, the stick
-	gs.open_menu(Callable(), 4)
+	gs.open_menu(Callable(), GameSettings.TOUCH_TAB)
 	await _u("33_touch_settings_touch")
 	gs.ui.close()
 	# Settings > Controls on a phone: the Touch rows, no key bindings

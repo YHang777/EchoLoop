@@ -1199,6 +1199,7 @@ static func icon_for(label: String) -> String:
 		"DEVICE": "device", "HOLD OR TOGGLE": "toggle", "MOUSE": "mouse", "GAMEPAD": "gamepad", "KEY BINDINGS": "keys",
 		"INTERFACE": "interface", "ACCESSIBILITY": "accessibility", "CAPTIONS": "captions", "ONLINE": "online",
 		"GRAPHICS": "graphics", "AUDIO": "audio", "CONTROLS": "controls", "GAMEPLAY": "gameplay",
+		"COMFORT": "accessibility", "VISION": "accessibility", "MOTION": "camera", "SOUND": "captions",
 		"Contracts": "contracts", "Intel": "intel", "Armory": "armory", "Workshop": "workshop", "Echo Lab": "echo_lab",
 		"Crew": "crew", "Wardrobe": "wardrobe", "Fence": "fence", "Jobs": "jobs"}.get(label, "")
 

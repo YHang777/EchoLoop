@@ -446,6 +446,21 @@ func _edit_layout() -> Dictionary:
 
 
 ## The editor's panel: in the middle of the stick's side, where no button goes.
+## The layout editor's buttons sized to their words at font size fs, the spare room shared
+## out evenly; [] when they don't fit in `inner` px.
+func _edit_button_widths(items: Array, fs: int, inner: float) -> Array:
+	var need: Array = []
+	var total := 0.0
+	for it in items:
+		var w := Gfx.text_w(Gfx.bold(), String(it[0]), fs) + 20.0
+		need.append(w)
+		total += w
+	if total > inner:
+		return []
+	var extra := (inner - total) / float(items.size())
+	return need.map(func(w: float) -> float: return w + extra)
+
+
 func _edit_panel() -> Rect2:
 	var sr := _sr()
 	var w := minf(340.0, sr.size.x * 0.46)
@@ -661,9 +676,20 @@ func _draw_edit() -> void:
 	draw_circle(Vector2(kx, tr.get_center().y), 9.0, Ui.ACCENT_HI)
 	draw_string(Gfx.font(), Vector2(tr.end.x + 8.0, pr.position.y + 66), "%d%%" % roundi(k * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
 	var inner := pr.size.x - 28.0 - 16.0
-	var widths := [inner * 0.44, inner * 0.28, inner * 0.28]
 	var by := pr.end.y - 54.0
 	var items := [["Reset to default", "reset"], ["Cancel", "cancel"], ["Done", "done"]]
+	# each button as wide as its words (never "Reset to defa…"): the font steps down, and on
+	# the narrowest screens the reset button says just "Reset"
+	var fs := 13
+	var widths := _edit_button_widths(items, fs, inner)
+	while widths.is_empty() and fs > 11:
+		fs -= 1
+		widths = _edit_button_widths(items, fs, inner)
+	if widths.is_empty():
+		items[0][0] = "Reset"
+		widths = _edit_button_widths(items, fs, inner)
+	if widths.is_empty():
+		widths = [inner / 3.0, inner / 3.0, inner / 3.0]
 	var bx := px
 	for i in 3:
 		var bw: float = widths[i]
@@ -672,7 +698,4 @@ func _draw_edit() -> void:
 		_edit_hits.append([br, items[i][1]])
 		var primary: bool = items[i][1] == "done"
 		Ui.rrect(self, br, Color(Ui.ACCENT, 0.9) if primary else Color(1, 1, 1, 0.06), 10.0, Color(1, 1, 1, 0.16), 1.0)
-		var fs := 13
-		while fs > 12 and Gfx.text_w(Gfx.bold(), items[i][0], fs) > bw - 10.0:
-			fs -= 1
 		Gfx.text_c(self, Gfx.bold(), br.get_center(), Ui.fit(Gfx.bold(), items[i][0], fs, bw - 8.0), fs, Ui.ACCENT_INK if primary else Gfx.TEXT)
