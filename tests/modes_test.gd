@@ -393,13 +393,15 @@ func _solo_daily() -> void:
 	md.day_override = d
 	game.set_players(1)
 	game.run_cmd("mode", md.code_for(Modes.DAILY))
-	var full := LevelGen.deal(0, 1, Modes.daily_seed(d), true)
-	var rep := {}
-	var tuned := LevelGen.tune(0, full & LevelGen.SEED_MASK, 1, rep)
 	var a: int = game.deal_arg(LevelGen.JOB0)
 	var t0 := Time.get_ticks_msec()
 	var b: int = game.deal_arg(LevelGen.JOB0)
+	# the plain layout and, on top, the day's heist twist (twists.gd) are both proven: the
+	# fairness gate keeps the twist (maybe softened, maybe on the next layout seed)
+	var rep := {}
+	var tuned := LevelGen.tune(0, (a >> 8) & LevelGen.SEED_MASK, 1, rep)
+	var tp := LevelGen.twist_proof(0, 1, a >> 8, game.modes.mods())
 	_ok("solo daily: the day's job is proven winnable solo by the solver (in its loop budget)", tuned >= 0 and rep.get("ok", false)
-		and Twists.strip(a >> 8) == full and Twists.of_seed(a >> 8) == Modes.daily_twist(d), "(%s)" % rep.get("reason", ""))   # (+ the day's heist twist: twists.gd)
+		and Twists.of_seed(a >> 8) == Modes.daily_twist(d) and tp.get("ok", false), "(%s / %s)" % [rep.get("reason", ""), tp.get("reason", "")])
 	_ok("solo daily: replays deal the proven job at once (cached)", b == a and Time.get_ticks_msec() - t0 < 200)
 	md.day_override = DAY

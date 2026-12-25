@@ -24,6 +24,7 @@ func _go() -> void:
 	_no_twist_tests()
 	for tw in [Twists.POWER, Twists.DOG, Twists.MOVE, Twists.BONUS]:
 		_twist_tests(tw)
+	_fair_tests()
 	game.modes.day_override = -1
 	print("daily_twist_test: %d failures, %.1f s" % [failures, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if failures > 0 else 0)
@@ -281,3 +282,62 @@ func _twist_tests(tw: int) -> void:
 			_put(a, Level.cell_of(lv.spawns["A"]))
 			_idle(4)
 			_ok("bonus: shuts once they are out", not dr["open"])
+
+
+# ---------------------------------------------------------------- fairness (LevelGen.fair_twist)
+
+func _fair_tests() -> void:
+	# a dropped twist: the plain job, settled (nobody adds the twist back)
+	var sd := 777 + 2 * 31 + 2
+	var dr := Twists.drop(sd)
+	var plain := LevelGen.generate(2, sd, 2)
+	var dd := LevelGen.generate(2, dr, 2)
+	_ok("fair: a dropped twist plays the plain job", Twists.of_seed(dr) == Twists.NONE and Twists.dropped(dr) and Twists.decided(dr)
+		and not dd.has("twist") and dd["map"] == plain["map"] and int(dd["hash"]) == int(plain["hash"]))
+	_ok("fair: twisted() keeps a settled seed", game.twisted(LevelGen.JOB0 + 2, dr) == dr
+		and game.twisted(LevelGen.JOB0 + 2, Twists.with_twist(sd, Twists.MOVE, true)) == Twists.with_twist(sd, Twists.MOVE, true))
+	_ok("fair: the level seed drops the twist and soft bits", Twists.strip(Twists.with_twist(sd, Twists.DOG, true)) == sd
+		and Twists.soft_of(Twists.with_twist(sd, Twists.DOG, true)) and not Twists.soft_of(Twists.with_twist(sd, Twists.DOG)))
+	# softened twists: a sleepy pup on a shorter beat, a safe that rolls a short way
+	var fd := _find(Twists.DOG)
+	if not fd.is_empty():
+		var hard := LevelGen.generate(fd[0], fd[1], 2)
+		var soft := LevelGen.generate(fd[0], Twists.with_twist(fd[1], Twists.DOG, true), 2)
+		var ph: Dictionary = hard["guards"][int(hard["twist"]["guard"])]
+		var ps: Dictionary = soft["guards"][int(soft["twist"]["guard"])]
+		var span := func(g: Dictionary) -> int: return absi(int(g["path"][1][0]) - int(g["path"][0][0]))
+		_ok("fair: a softened pup is slower, on a shorter beat, not smart", float(ps["speed"]) < float(ph["speed"])
+			and span.call(ps) <= 2 * Twists.PUP_BEAT_SOFT and not bool(ps.get("smart", true)) and bool(soft["twist"].get("soft", false))
+			and int(soft["hash"]) != int(hard["hash"]), "%s vs %s" % [ps, ph])
+	var fm := _find(Twists.MOVE)
+	if not fm.is_empty():
+		var hard := LevelGen.generate(fm[0], fm[1], 2)
+		var soft := LevelGen.generate(fm[0], Twists.with_twist(fm[1], Twists.MOVE, true), 2)
+		var c0 := Vector2i(int(hard["twist"]["from_cell"][0]), int(hard["twist"]["from_cell"][1]))
+		var d := func(tw: Dictionary) -> int: return absi(int(tw["to"][0]) - c0.x) + absi(int(tw["to"][1]) - c0.y)
+		_ok("fair: a softened safe rolls a shorter way", d.call(soft["twist"]) <= d.call(hard["twist"]), "%s vs %s" % [soft["twist"], hard["twist"]])
+		# the safe never rolls from under someone standing at it
+		_load(fm[0], fm[1])
+		var lv: Level = game.level
+		var loot: Dictionary = lv.items.filter(func(it): return it["kind"] == "loot")[0]
+		var a: Actor = game.lives[0]
+		var start: Vector2 = loot["pos"]
+		a.position = start + Vector2(20, 0)
+		lv._actors = [a]
+		lv.tick = int(lv.twist["at"])
+		Twists.world(lv)
+		_ok("fair: the safe waits while someone stands at it", loot["pos"] == start and not bool(lv.twist_state["moved"]))
+		a.position = start + Vector2(200, 0)
+		lv.tick += 30
+		Twists.world(lv)
+		_ok("fair: it rolls once they step away", loot["pos"] != start and bool(lv.twist_state["moved"]))
+	# the gate itself: deterministic, and what it deals is proven (Casing: a quick solve)
+	var full := LevelGen.deal(0, 2, 4242, true)
+	var r1 := {}
+	var f1 := LevelGen.fair_twist(0, 2, full, Twists.DOG, 0, r1)
+	var r2 := {}
+	LevelGen._cache.clear()
+	var f2 := LevelGen.fair_twist(0, 2, full, Twists.DOG, 0, r2)
+	_ok("fair: the gate is deterministic", f1 == f2 and r1 == r2, "%d %s / %d %s" % [f1, r1, f2, r2])
+	_ok("fair: what it deals is proven", Twists.dropped(f1) or bool(LevelGen.twist_proof(0, 2, f1).get("ok", false)), str(r1))
+

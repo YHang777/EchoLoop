@@ -2585,7 +2585,10 @@ func _safe_glow(s: Dictionary, rolling: bool, delta: float) -> void:
 	lt.visible = k > 0.01 and not web_lite
 	lt.light_energy = 1.8 * k
 	ring.visible = k > 0.01
-	(ring.material_override as StandardMaterial3D).albedo_color.a = 0.85 * k
+	var rm := ring.material_override as StandardMaterial3D
+	var col := rm.albedo_color
+	col.a = 0.85 * k
+	rm.albedo_color = col
 
 
 ## Security terminal: a desk with a glowing monitor. Whoever stands here sees the
