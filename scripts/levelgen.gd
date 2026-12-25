@@ -526,11 +526,13 @@ const TW_PICK := 8             # deal_ex twist rule: a contract's twist, picked 
 ## clocks); the twist goes on top only if the bot also wins the TWISTED job (twist_proof), on
 ## the proof's strict clock, so the twist can't make a job harder than its clock allows:
 ##   1. the twist as dealt, on the plain job's clocks
-##   2. else a softened twist (a slower pup on a shorter beat, a safe that rolls a short way)
-##      with a clock bonus (loop + 20 %, police + 3 s), carried in the tuned-clock bits
-##   3. else (a contract) the power cut instead, if that proves (a mode's twist is on its board:
+##   2. else the twist at full strength with a clock bonus (loop + 20 %, police + 3 s, carried
+##      in the tuned-clock bits): bots that plan round the guard pup lose time waiting for it
+##   3. else a softened twist (a slower pup on a shorter beat, a safe that rolls a short way)
+##      with the same clock bonus
+##   4. else (a contract) the power cut instead, if that proves (a mode's twist is on its board:
 ##      deal_ex tries the next layout instead)
-##   4. else no twist: the plain job, marked so nobody adds the twist again (Twists.dropped)
+##   5. else no twist: the plain job, marked so nobody adds the twist again (Twists.dropped)
 ## Pure function of its arguments (the solver is deterministic): every host deals the same.
 static func fair_twist(t: int, crew: int, full: int, tw: int, mods := 0, report := {}, contract := true) -> int:
 	var f1 := Twists.with_twist(full, tw)
@@ -544,7 +546,15 @@ static func fair_twist(t: int, crew: int, full: int, tw: int, mods := 0, report 
 	var pq := (tn >> 6) & 255
 	lq = mini(63, lq + maxi(2, (lq + 4) / 5))
 	pq = mini(255, pq + 6)
-	var f2 := Twists.with_twist((full & SEED_MASK) | ((lq | (pq << 6)) << SEED_BITS), tw, true)
+	var bonus := (full & SEED_MASK) | ((lq | (pq << 6)) << SEED_BITS)
+	# the twist at full strength, with the clock bonus (a crew planning round the pup waits)
+	var fb := Twists.with_twist(bonus, tw)
+	var rb := twist_proof(t, crew, fb, mods)
+	report["clock"] = rb.get("reason", "") if not rb.get("ok", false) else "ok"
+	if rb.get("ok", false):
+		report["result"] = "clock"
+		return fb
+	var f2 := Twists.with_twist(bonus, tw, true)
 	var r2 := twist_proof(t, crew, f2, mods)
 	report["soft"] = r2.get("reason", "") if not r2.get("ok", false) else "ok"
 	if r2.get("ok", false):
