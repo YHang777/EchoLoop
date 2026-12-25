@@ -232,6 +232,10 @@ func _net_main() -> void:
 	# 1. offline reference
 	_state("offline")
 	game.set_players(crew)
+	# the loadout the host will sync online (prog.sync_gear), not whatever start-up left in
+	# prog.synced_* (the browser's title map is built in test mode: see _hash_main)
+	game.prog.synced_code = game.prog.local_code(crew)
+	game.prog.synced_kit = game.prog.local_kits(crew)
 	game.run_cmd("level", level_arg)
 	for li in LOOPS:
 		game.start_turn()

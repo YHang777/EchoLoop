@@ -320,7 +320,7 @@ after the self-test has switched `test_mode` on, so its `synced_kit` stayed zero
 plays in test mode (Gear from the synced loadout), and `Gear.hash_state` hashes the kit codes
 (each carries its seat number, so even empty kits differ from 0). Online play was never
 affected: the host's `loadout` + `kit` commands set both on every PC before each heist. Fix:
-`?selftest=hash` starts from the empty synced loadout. Guard: `tests/xplay_boot_test.gd`
+`?selftest=hash` starts from the empty synced loadout, and `?selftest=net`'s offline reference from the loadout the host syncs online (`local_code` / `local_kits`, as `prog.sync_gear`): the browser joiner's reference had the same stale-kit offset and `xplay_net_test desk-web` failed on it although the online run itself matched. Guard: `tests/xplay_boot_test.gd`
 (~15 s) plays three scenarios after a desktop-style and a browser-style start-up in one
 process and requires identical lines.
 
