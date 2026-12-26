@@ -904,8 +904,9 @@ static func hint_baseline(cy: float, size := 12) -> float:
 
 ## Tabs with a sliding amber underline (glides between tabs) and the shoulder-button
 ## keycaps at both ends. Returns each tab's hit rect. `key` names the underline's motion.
+## gap: the space after each label (32; a phone's narrow screen passes less so the row fits).
 static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, key: String, locked: Array = [],
-		full_w := 0.0, bleed := Rect2(), lockable: Array = [], icons := false, nudge: Array = []) -> Array:
+		full_w := 0.0, bleed := Rect2(), lockable: Array = [], icons := false, nudge: Array = [], gap := 32.0) -> Array:
 	var hits: Array = []
 	var f := Gfx.heading()
 	var fs := 15
@@ -938,7 +939,9 @@ static func tabs(ci: CanvasItem, x: float, y: float, labels: Array, sel: int, ke
 		if on:
 			sx = x - 6 - iw
 			sw = w + 12 + iw
-		x += w + 32.0 + (16.0 if i in lockable else 0.0)     # lockable tabs keep the lock's room: no jump on unlock
+		x += w + gap + (16.0 if i in lockable else 0.0)     # lockable tabs keep the lock's room: no jump on unlock
+		if lk and gap < 26.0:
+			x += 26.0 - gap      # (a tight row: the lock keeps its room)
 	if not Touch.on:
 		keycap_c(ci, x - 20 + S3, y - 5, GameSettings.inst().menu_glyph("TAB_NEXT"), 11, 0.8)     # S3 clear of the last pill
 	# the underline glides to the selected tab

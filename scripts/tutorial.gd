@@ -74,7 +74,9 @@ var _reached := {}              # step id -> true (once done, never asked again 
 var _asked_session := false
 var _ask_sel := 0               # 0 play, 1 skip
 var _ask_at := -10.0
-var _swallow_until := -10.0     # after a tap answers the question: its trailing mouse events stay here
+var _swallow_until := -10.0     # safety cap on the swallow below (a release that never comes)
+var _swallow_idx := -1          # the finger that answered the question: its events stay here until it lifts
+var _swallow_mouse := false     # ...and the mouse press / release made from it (or the clicking mouse's release)
 var _layer: CanvasLayer
 var _ui: Control
 var _pill := Rect2()
@@ -282,12 +284,15 @@ func open_ask() -> void:
 	stats["asked"] += 1
 
 
-func _answer(play: bool) -> void:
+func _answer(play: bool, by: InputEvent = null) -> void:
 	asking = false
-	# the finger's own release, Godot's mouse copy of it and the browser's compatibility
-	# mouse events (sent after touchend) would land on the title row or job card under the
-	# button once the question is gone: Skip picked a locked card, and Solo then did nothing
-	_swallow_until = Gfx.now() + 0.6
+	# the finger's own release and Godot's mouse copy of it would land on the title row or job
+	# card under the button once the question is gone: Skip picked the locked card under it, and
+	# Solo then did nothing. Swallowed by event, not by time: the title's first frames can be
+	# longer than any window (the release came after it), and a window ate the player's next tap
+	_swallow_idx = by.index if by is InputEventScreenTouch else -1
+	_swallow_mouse = by is InputEventScreenTouch or by is InputEventMouseButton
+	_swallow_until = Gfx.now() + 3.0
 	game._play_ui("button" if play else "guide_skip", -9.0 if play else 0.0, 1.3 if play else 1.0)
 	if play:
 		start()
@@ -332,8 +337,7 @@ func _input(event: InputEvent) -> void:
 		_ask_input(event)
 		vpt.set_input_as_handled()      # the question is modal
 		return
-	if Gfx.now() < _swallow_until and (event is InputEventMouse or (event is InputEventScreenTouch and not event.pressed)
-			or event is InputEventScreenDrag):
+	if _swallow(event):
 		vpt.set_input_as_handled()
 		return
 	if not active or _modal():
@@ -356,6 +360,25 @@ func _input(event: InputEvent) -> void:
 		vpt.set_input_as_handled()
 
 
+## The answering finger's (or click's) trailing events, until it lifts: true = keep it here.
+func _swallow(event: InputEvent) -> bool:
+	if _swallow_idx < 0 and not _swallow_mouse:
+		return false
+	if Gfx.now() > _swallow_until:
+		_swallow_idx = -1
+		_swallow_mouse = false
+		return false
+	if (event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index == _swallow_idx:
+		if event is InputEventScreenTouch and not event.pressed:
+			_swallow_idx = -1
+		return true
+	if event is InputEventMouse and _swallow_mouse:
+		if event is InputEventMouseButton and not event.pressed:
+			_swallow_mouse = false     # (the last of them: the next tap or click is the player's)
+		return true
+	return false
+
+
 func _ask_input(event: InputEvent) -> void:
 	var tap: bool = event is InputEventScreenTouch and event.pressed
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
@@ -367,7 +390,7 @@ func _ask_input(event: InputEvent) -> void:
 					if not Touch.on:
 						_ask_sel = int(h[1])
 				elif not (click and Touch.on):
-					_answer(int(h[1]) == 0)
+					_answer(int(h[1]) == 0, event)
 				return
 		return
 	if not event.is_pressed() or event.is_echo():

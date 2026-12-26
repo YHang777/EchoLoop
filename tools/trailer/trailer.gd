@@ -1488,10 +1488,13 @@ func _s_players4() -> void:
 	game.prog.hideout.visible = false
 	game.prog.hideout.lounge.preview_yaw = NAN
 	game.prog.reset_state()
-	# the crew keeps the hats from the hideout (their echoes wear them too)
-	Cosmetics.seat_outfits = {"A": _outfit("A"), "B": _outfit("B"), "C": _outfit("C"), "D": _outfit("D")}
 	# loop 1: the 4-crew holds the wheel; loop 2: all four again, their four echoes crowding in beside them
 	_wheel_crew(4, 1)
+	# the crew keeps the hats from the hideout (their echoes wear them too). Set after the level
+	# loads: load_level's Progression.begin_attempt -> refresh_outfits() rebuilds seat_outfits from
+	# the save (offline: only seat A, in the default look), which is why setting it first did nothing.
+	# The figures are built on the next drawn frame (Heist3D._update_characters), so they wear these.
+	Cosmetics.seat_outfits = {"A": _outfit("A"), "B": _outfit("B"), "C": _outfit("C"), "D": _outfit("D")}
 	var wh: Dictionary = game.level.wheels[0]
 	var hub := Level.center(wh["cell"])
 	var sp: Array = wh["spokes"]
@@ -1761,7 +1764,6 @@ func _s_tw_pup() -> void:
 	_put(game.lives[1], Level.cell_of(lv.spawns["B"]))
 	_fresh_plans([[{"walk": true}, {"go": goal}], []])
 	S["pi"] = pi
-	print("  pup: guard %d at %s, A at %s, goal %s, path %d, type %s" % [pi, c0, A.cell(), goal, path.size(), GuardTypes.type_of(pup)])
 	S["yaw"] = (Heist3D.c3(goal, 0.0) - Heist3D.c3(c0, 0.0)).signed_angle_to(Vector3.FORWARD, Vector3.UP) + 2.2
 	_settle_visuals()
 
@@ -2077,18 +2079,60 @@ func _end_lobby() -> void:
 ## Phone pass: heist 1, loop 2, as a phone player sees it (first person, the compact HUD and
 ## the on-screen controls), with a thumb on the move stick.
 func _s_phone_game() -> void:
+	# the stretch of loop 2 where A walks the longest: the thumb pushes the stick the whole shot
+	var start := _phone_walk_start()
+	_phone_setup()
+	_sim(start)
+	_settle_visuals()
+	cam_mode = "game"
+	game.third_person = false
+	S["yaw"] = game.lives[0].facing.angle()
+	S["push"] = 0.7
+	S["dang"] = 0.0
+	_look(S["yaw"], -0.08)
+
+
+func _phone_setup() -> void:
 	game.prog.reset_state()
 	_new_attempt(0, 2)
 	var R: Dictionary = ref_plans(0, 2)
 	_run_loop(R["loops"][0])
 	_start_loop()
 	_fresh_plans(R["loops"][1])
-	_sim(60 * 7)
-	_settle_visuals()
-	cam_mode = "game"
-	game.third_person = false
-	S["yaw"] = game.lives[0].facing.angle()
-	_look(S["yaw"], -0.08)
+
+
+## The first tick of loop 2 (after 5 s) from which A walks through the whole shot (stops under
+## 0.1 s allowed), found on a dry run of the same deterministic loop; else the longest walk.
+func _phone_walk_start() -> int:
+	_phone_setup()
+	var need := n_frames + 12
+	var mv: Array = []
+	for t in 60 * 30:
+		if not game.is_playing():
+			break
+		_sim(1)
+		mv.append(game.lives[0].vel.length() > 0.2)
+	var best := 60 * 7
+	var best_run := 0
+	var t := 300      # (5 s in: past the loop's opening tip card)
+	while t < mv.size():
+		if not mv[t]:
+			t += 1
+			continue
+		var e := t
+		var gap := 0
+		while e < mv.size() and gap <= 6:
+			gap = 0 if mv[e] else gap + 1
+			e += 1
+		var run := e - gap - t
+		if run > best_run:
+			best_run = run
+			best = t
+		if run >= need:
+			break
+		t = e
+	print("phone: A walks from tick %d for %d ticks (the shot is %d frames)" % [best, best_run, n_frames])
+	return best
 
 
 func _f_phone_game() -> void:
@@ -2098,15 +2142,19 @@ func _f_phone_game() -> void:
 	var moving := a.vel.length() > 0.2
 	if moving:
 		S["yaw"] = lerp_angle(S["yaw"], a.vel.angle(), 0.12)
+		S["dang"] = wrapf(a.vel.angle() - S["yaw"], -PI, PI)     # (the walk against the view: a turn leans the knob)
 	_look(S["yaw"], -0.08)
+	# the thumb: it rests on the knob and eases (a thumb never snaps); pushed while A walks, in
+	# the direction A walks as the view sees it
+	S["push"] = lerpf(S["push"], 0.72 if moving else 0.1, 0.12)
 	var tc = game.touch_ui
 	if tc != null:
 		var st: Array = TouchLayout.stick(Vector2(tc._W(), tc._H()), tc._opts(), Touch.insets())
 		var home: Vector2 = st[0]
 		var R: float = st[1]
-		var push := 0.72 if moving else 0.08
-		var dir := Vector2(sin(lt * 1.7) * 0.18, -1.0).normalized()
-		tc._fingers = {0: {"kind": "stick", "c": home, "p": home + dir * R * push}}
+		var ang: float = S["dang"] * 0.8 + sin(lt * 1.7) * 0.06
+		var dir := Vector2(sin(ang), -cos(ang))
+		tc._fingers = {0: {"kind": "stick", "c": home, "p": home + dir * R * S["push"]}}
 
 
 ## Main pass: the phone pass's frame for this frame.

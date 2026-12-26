@@ -385,6 +385,8 @@ func _here_pos(v, cell: Vector2i, now: float, under_tip := false) -> Array:
 		if top > 0.0:
 			inner.position.y += top
 			inner.size.y -= top
+	# (a short phone screen, 360 px tall, under the tip card: nothing left; never a negative rect)
+	inner.size = inner.size.max(Vector2(2.0, 2.0))
 	var p := Vector2(s.x, s.y)
 	if s.z < 0.0:
 		p = vr.get_center() + (vr.get_center() - p).normalized() * 4000.0
