@@ -51,6 +51,7 @@ func _run_all() -> void:
 	_crate_echo_test()
 	_dualkey_echo_test()
 	_rescue_tests()
+	_throw_tests()
 	print("coop actions test: %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(1 if failures > 0 else 0)
@@ -155,6 +156,103 @@ func _rescue_tests() -> void:
 			break
 	_ok("rescue: an echo holding Use where you got caught frees you", freed_at > 0 and freed_at <= 60 + Level.RESCUE_TICKS + 3,
 		"freed at t%d" % freed_at)
+
+
+# ---------------------------------------------------------------- 3. pass and throw
+
+## An open hall: a curious guard posted at the far end (he hears landings within 5 tiles).
+const THROW_ROOM := {
+	"name": "T. Throw hall", "hint": "", "goal": "", "theme": "bank", "loop_seconds": 30, "police_seconds": 20,
+	"max_loops": 4, "par": 2, "par_solo": 3,
+	"map": [
+		"######################",
+		"#1...K...............#",
+		"#2...................#",
+		"#....................#",
+		"#.......#............#",
+		"#....................#",
+		"######################",
+	],
+	"guards": [{"post": [20, 3], "face": 180.0, "range": 0.5, "fov": 40.0, "smart": true, "hear": 5.0}],
+}
+
+
+func _key() -> Dictionary:
+	return game.level.items.filter(func(it): return it["kind"] == "key")[0]
+
+
+func _throw_tests() -> void:
+	_room(THROW_ROOM, 2)
+	var lv: Level = game.level
+	var a: Actor = game.lives[0]
+	var b: Actor = game.lives[1]
+	var key := _key()
+	# the arc preview lands where the sim lands it (open floor, and against a wall)
+	var ok_all := true
+	var info := ""
+	for case in [[V(3, 3), 0.0], [V(3, 4), 0.0], [V(10, 2), PI / 2], [V(6, 5), -0.6]]:
+		_put(a, case[0])
+		_put(b, V(1, 5))
+		key["carrier"] = a
+		key["fly"] = 0.0
+		a.held = key
+		var yaw := Actor.yaw_to_q(float(case[1]))
+		game.sim_tick([Actor.encode(0, 0, yaw, false, false, false), N])
+		var tp: Dictionary = lv.throw_path(a)
+		game.sim_tick([Actor.encode(0, 0, yaw, false, true, false), N])
+		for i in 40:
+			game.sim_tick([N, N])
+		var d: float = (tp["land"] as Vector2).distance_to(key["pos"])
+		if d > 0.5 or tp["catch"] != null:
+			ok_all = false
+			info += " %s: off by %.1f px" % [case[0], d]
+	_ok("throw: the aim arc lands exactly where the sim lands the item (open floor, a wall)", ok_all, info)
+	# the thrower walks over and picks it back up
+	_put(a, Level.cell_of(key["pos"]))
+	a.position = key["pos"] + Vector2(-10, 0)
+	game.sim_tick([Actor.encode(0, 0, 0, true, false, false), N])
+	_ok("throw: the thrower can pick it up again where it landed", a.held == key)
+	# a hand-off: E with an item, facing a crewmate right in front of you
+	_put(a, V(4, 2))
+	_put(b, V(5, 2))
+	var info2: Dictionary = lv.interact_info(a)
+	game.sim_tick([Actor.encode(0, 0, 0, true, false, false), N])
+	_ok("pass: E hands the key to the crewmate in front (the touch button says Pass)", b.held == key and a.held == null
+		and String(info2.get("touch", "")) == "Pass", str(info2))
+	# a landing near a curious guard: he hears it and comes to look
+	_put(b, V(13, 3))
+	game.sim_tick([N, Actor.encode(0, 0, 0, false, false, false)])
+	game.sim_tick([N, Actor.encode(0, 0, 0, false, true, false)])
+	var heard := false
+	for i in 60:
+		game.sim_tick([N, N])
+		if int(lv.guards[0]["state"]) != Level.G_PATROL:
+			heard = true
+	_ok("throw: it clatters down near a curious guard: he hears it and comes to look", heard,
+		"landed %s, guard state %d" % [Level.cell_of(key["pos"]), int(lv.guards[0]["state"])])
+	# an echo replays its throw: loop 1 A throws the key east; loop 2 A stands in its path and catches it
+	_room(THROW_ROOM, 1)
+	a = game.lives[0]
+	key = _key()
+	_put(a, V(3, 3))
+	key["carrier"] = a
+	a.held = key
+	_ticks(100, func(t): return [Actor.encode(0, 0, 0, false, t == 50, false)])
+	var landed: Vector2 = key["pos"]
+	game._end_loop()
+	_start_next()
+	key = _key()
+	var echo: Actor = game.ghosts[0]
+	_put(echo, V(3, 3))
+	key["carrier"] = echo
+	key["pos"] = echo.position
+	echo.held = key
+	a = game.lives[0]
+	a.position = Level.center(V(3, 3)).lerp(landed, 0.6)
+	a.prev_position = a.position
+	_ticks(80, func(_t): return [N])
+	_ok("throw: your echo replays its throw and you catch it (the key comes to you)", a.held == key and echo.held == null,
+		"held %s, key at %s" % [a.held != null, Level.cell_of(key["pos"])])
 
 
 # ---------------------------------------------------------------- 1. two-person actions

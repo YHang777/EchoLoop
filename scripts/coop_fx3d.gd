@@ -7,6 +7,9 @@ extends Node3D
 ##     cap while someone crouches there.
 ##   Rescue rings: on the floor round a crewmate held in cuffs (co-op), a red ring that runs
 ##     down with the time they have left and a green one that fills while someone frees them.
+##   Throw arc: while you carry something, a faint dotted arc (Level.throw_path, the sim's
+##     own flight) to where it would come down, and a ring there; mint and a name when a
+##     crewmate or an echo stands in its way to catch it.
 
 const RING_SHADER := """
 shader_type spatial;
@@ -38,6 +41,13 @@ var _ledges: Array = []         # {v (the sim's vent dict), cap (MeshInstance3D)
 var _t := 0.0
 var _rings: Array = []          # pool of floor rings round caught crewmates (MeshInstance3D)
 var _ring_mat: ShaderMaterial
+const ARC_DOTS := 14
+var _arc: Node3D                # the throw arc: dots + a landing ring + "B catches"
+var _arc_dots: Array = []
+var _arc_ring: MeshInstance3D
+var _arc_mat: StandardMaterial3D
+var _arc_label: Label3D
+var _arc_k := 0.0               # fades in after you've held something a moment
 
 
 func setup(h) -> void:
@@ -50,6 +60,7 @@ func setup(h) -> void:
 func update(delta: float, _playing: bool) -> void:
 	_t += delta
 	_update_rings()
+	_update_arc(delta)
 	for l in _ledges:
 		var v: Dictionary = l["v"]
 		var on: bool = int(v["brace"]) >= level.tick - 2
@@ -99,6 +110,70 @@ func _update_rings() -> void:
 			mi.set_instance_shader_parameter("pulse", 0.5 + 0.5 * sin(_t * (10.0 if left >= 0 and left < 240 else 4.0)))
 	for i in range(n, _rings.size()):
 		(_rings[i] as MeshInstance3D).visible = false
+
+
+# ---------------------------------------------------------------- throw arc
+
+func _build_arc() -> void:
+	_arc = Node3D.new()
+	add_child(_arc)
+	_arc_mat = StandardMaterial3D.new()
+	_arc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_arc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_arc_mat.no_depth_test = false
+	_arc_mat.albedo_color = Color(1, 1, 1, 0.5)
+	for i in ARC_DOTS:
+		var d := MeshInstance3D.new()
+		d.mesh = Cute.sphere(0.045)
+		d.material_override = _arc_mat
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_arc.add_child(d)
+		_arc_dots.append(d)
+	_arc_ring = MeshInstance3D.new()
+	_arc_ring.mesh = Cute.torus(0.34, 0.42)
+	_arc_ring.material_override = _arc_mat
+	_arc_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_arc.add_child(_arc_ring)
+	_arc_label = heist._label("", 30, Art.INTERACT if Art.new_look() else Gfx.GOOD, _arc, Vector3.ZERO)
+	_arc.visible = false
+
+
+func _update_arc(delta: float) -> void:
+	var me: Actor = heist.viewer
+	var show: bool = me != null and me.held != null and not me.cuffed and me.climb == 0 and not me.tablet \
+		and game != null and game.state_name() == "PLAYING" and not game.get("tablet_up") == true
+	_arc_k = move_toward(_arc_k, 1.0 if show else 0.0, delta * (2.5 if show else 8.0))
+	if _arc_k <= 0.0:
+		if _arc != null:
+			_arc.visible = false
+		return
+	if _arc == null:
+		_build_arc()
+	_arc.visible = true
+	var tp: Dictionary = level.throw_path(me) if me != null and me.held != null else {}
+	if tp.is_empty():
+		return
+	var pts: Array = tp["pts"]
+	var total: float = tp["total"]
+	var catcher = tp["catch"]
+	var col: Color = (Art.INTERACT if Art.new_look() else Gfx.GOOD) if catcher != null else Color(1.0, 0.95, 0.85)
+	_arc_mat.albedo_color = Color(col, (0.55 if catcher != null else 0.32) * _arc_k)
+	var start: Vector2 = pts[0]
+	for i in ARC_DOTS:
+		var d: MeshInstance3D = _arc_dots[i]
+		var f := (i + 1.5) / float(ARC_DOTS + 1)      # (the first dots sit out of your face)
+		var idx := clampi(roundi(f * (pts.size() - 1)), 0, pts.size() - 1)
+		var p: Vector2 = pts[idx]
+		var k := start.distance_to(p) / maxf(total, 1.0)
+		# the flying item's own height curve (heist3d: 0.8 + 1.4 sin(k pi)), a gentle bob
+		d.position = Heist3D.p3(p, 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4)
+		d.visible = idx > 0
+		d.scale = Vector3.ONE * (1.0 + 0.25 * sin(_t * 6.0 - i * 0.7))
+	var land: Vector2 = tp["land"]
+	_arc_ring.position = Heist3D.p3(land, 0.03 if catcher == null else 1.0)
+	_arc_ring.rotation.y = _t * 1.5
+	_arc_label.text = ("%s catches" % (catcher as Actor).tag) if catcher != null else ""
+	_arc_label.position = Heist3D.p3(land, 1.9)
 
 
 # ---------------------------------------------------------------- ledges

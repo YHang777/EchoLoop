@@ -1474,8 +1474,8 @@ func interact_info(a: Actor) -> Dictionary:
 	if held != null:
 		var r := _give_target(a)
 		if r != null:
-			return {"verb": "give the %s to %s" % [item_name(held["kind"]), r.tag], "icon": "give", "pos": r.position}
-		return {"verb": "drop the " + item_name(held["kind"]), "icon": "drop", "pos": a.position + a.facing * 20.0}
+			return {"verb": "give the %s to %s" % [item_name(held["kind"]), r.tag], "icon": "give", "pos": r.position, "touch": "Pass"}
+		return {"verb": "drop the " + item_name(held["kind"]), "icon": "drop", "pos": a.position + a.facing * 20.0, "touch": "Drop"}
 	var sf = locked_safe_near(a)
 	if sf != null:
 		return {"verb": "crack the safe", "icon": "safe", "pos": sf["pos"]}
@@ -1525,6 +1525,41 @@ func interact_preview(a: Actor) -> String:
 	return String(interact_info(a).get("verb", ""))
 
 
+## The throw's speed (px per tick) and range (px) for `a` (Pitching Arm Brace: x1.35).
+func _throw_arm(a: Actor) -> float:
+	return 1.35 if gear != null and gear.has_x(a.player, Gear.X_BRACE) else 1.0   # progression hook: Pitching Arm Brace
+
+
+## Read only, for the aim arc: where a throw from `a` right now would fly, tick by tick, the
+## same steps _update_item takes (a wall stops it; no chasm glide). {"pts": every tick's
+## position, "land": where it comes down, "catch": the first crewmate or echo it would fly
+## into (null if none), "total": its full range}.
+func throw_path(a: Actor) -> Dictionary:
+	var arm := _throw_arm(a)
+	var v := a.facing.normalized() * 7.0 * arm
+	var p := a.position
+	var fly := TILE * 6.0 * arm
+	var pts: Array = [p]
+	var catcher: Actor = null
+	for n in 64:
+		if fly <= 0.0:
+			break
+		var np := p + v
+		if blocks_item(cell_of(np)):
+			break
+		p = np
+		fly -= v.length()
+		pts.append(p)
+		if catcher == null:
+			for o in _actors:
+				if o != a and o.held == null and not o.cuffed and o.climb == 0 and o.position.distance_to(p) < 16.0:
+					catcher = o
+					break
+		if catcher != null:
+			break
+	return {"pts": pts, "land": p, "catch": catcher, "total": TILE * 6.0 * arm}
+
+
 ## F key: throw what you hold, or with empty hands, shove whoever is in front of you.
 func throw(a: Actor) -> String:
 	if a.cuffed or a.climb > 0:     # (hauled up into a vent: hands on the ledge)
@@ -1534,7 +1569,7 @@ func throw(a: Actor) -> String:
 		return shove(a)
 	it["carrier"] = null
 	it["pos"] = a.position
-	var arm := 1.35 if gear != null and gear.has_x(a.player, Gear.X_BRACE) else 1.0   # progression hook: Pitching Arm Brace
+	var arm := _throw_arm(a)
 	it["vel"] = a.facing.normalized() * 7.0 * arm
 	it["fly"] = TILE * 6.0 * arm
 	it["fly_total"] = TILE * 6.0 * arm

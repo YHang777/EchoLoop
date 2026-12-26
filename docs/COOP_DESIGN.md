@@ -70,6 +70,15 @@ does the job, so a solo crew does all of it with its own echoes.
    (red: the clock running down; green: the rescue filling), a HUD marker with an edge arrow
    over every caught crewmate ("Free B  9 s  · 12 m") and the time left on your own cuffed
    panel. Coach card "Rescue" in crews of 2+.
+3. **Pass and throw** (the F-GIVE hand-off and the throw were already sim; this pass makes
+   them readable). E with an item hands it to the crewmate in front of you (Pass on the
+   touch button); F throws it 12 m in an arc. While you carry something, a faint dotted arc
+   shows where it would come down: `Level.throw_path` steps the sim's own flight (read only,
+   no trig: the facing vector times the speed), so the preview lands exactly where the item
+   will; it turns mint with "B catches" when a crewmate or an echo stands in its way. A
+   landing is a noise (noise ring): curious guards within their "hear" range come to look.
+   Echoes replay their throws, so a past run can throw you the key. Coach card "Pass and
+   throw" in crews of 2+.
 
 Tone: cute-but-modern. A competent crew with soft round characters, clean UI, dry humour in props
 and signs, never in the controls.

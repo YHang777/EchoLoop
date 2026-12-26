@@ -52,6 +52,7 @@ const COACH := {
 	"watcher": {"title": "Night Owl", "rule": "A long sweeping gaze. Hates seeing double: you and your echo."},
 	# ---- rules everyone meets
 	"sprint": {"title": "Sprinting is loud", "rule": "Guards hear a sprint 4 tiles away. No sprinting with the money bag or gold. Stamina lasts 3 s."},
+	"pass": {"title": "Pass and throw", "rule": "E hands what you carry to the crewmate in front of you. F throws it: a crewmate or an echo can catch it. Where it lands, curious guards hear it."},
 	"rescue": {"title": "Rescue", "rule": "Caught with a crew, you wait in cuffs for 13 s. A crewmate (or an echo) holds E next to you for 1.5 s to free you."},
 	"echo": {"title": "Your echoes", "rule": "Every loop you play becomes an echo that does exactly the same again. A loop where you did nothing isn't kept."},
 }
@@ -120,6 +121,8 @@ static func mechanics(d: Dictionary, crew := 4) -> Array:
 	found["echo"] = true
 	if crew >= 2 and found.has("camera") or crew >= 2 and not (d.get("guards", []) as Array).is_empty():
 		found["rescue"] = true       # co-op: a caught crewmate waits in cuffs to be freed
+	if crew >= 2:
+		found["pass"] = true         # co-op: hand-offs and catches (echoes replay their throws)
 	if not (d.get("guards", []) as Array).is_empty():
 		found["sprint"] = true
 	var out: Array = []
