@@ -21,7 +21,7 @@ extends RefCounted
 ##                    the rooms round it (a BFS route over two far points), then they go back.
 ##                    Picks are by distance, then guard order: the same on every PC.
 ##   Guard the cuffed co-op: the guard who cuffs a crewmate stays within 2 tiles of them for
-##                    10 of the 13 s, facing them and scanning to both sides. Anything that
+##                    5 of the 7 s, facing them and scanning to both sides. Anything that
 ##                    would distract him works: a lure or a thrown item (even a plain guard
 ##                    on watch goes to look), a dart, goo on the way, smoke, an echo's noise.
 ##
@@ -43,7 +43,7 @@ const HOLD_ROUTE := 30
 const SWEEP_DEPTH := 7
 const SWEEP_PAUSE := 45           # a look round at every sweep point
 const SWEEP_POINTS := 2
-const WARD_TICKS := 600           # 10 s of the 13 s rescue window
+const WARD_TICKS := 300           # 5 s of the 7 s rescue window
 const WARD_R := 2.0 * 32.0
 const WARD_ROUTE := 12
 const LOOT_KINDS := ["loot", "gold", "gem"]

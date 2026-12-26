@@ -367,7 +367,7 @@ func _ward_tests() -> void:
 		far = maxf(far, d)
 		if d <= 3.0 * 32.0 and int(g["state"]) == GuardSmarts.G_WARD:
 			near += 1
-	_ok("ward: he stays within 3 tiles for most of the 13 s window, then goes back", near >= GuardSmarts.WARD_TICKS - 30
+	_ok("ward: he stays within 3 tiles for most of the 7 s window, then goes back", near >= GuardSmarts.WARD_TICKS - 30
 		and int(g["state"]) in [Level.G_RETURN, Level.G_PATROL], "near %d of %d ticks, max %.1f tiles, now %s" % [near, total,
 			far / 32.0, Level.G_NAMES[g["state"]]])
 	_caught_b(_sharp(GUARD_ROOM, false))
@@ -398,6 +398,9 @@ func _ward_tests() -> void:
 	b = game.lives[1]
 	g = lv.guards[0]
 	var key: Dictionary = lv.items.filter(func(it): return it["kind"] == "key")[0]
+	# (the test spends its own ticks setting up the throw: the clock is topped up so it tests the lure, not A's walk)
+	for k in lv.cuff_left:
+		lv.cuff_left[k] = 60 * 20
 	_put(a, Level.cell_of(key["pos"]))
 	game.sim_tick([Actor.encode(0, 0, 0, true, false, false), N])
 	var radio_wait := 0

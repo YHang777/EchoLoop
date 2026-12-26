@@ -124,7 +124,7 @@ puts every guard back on his timetable, so the start of every loop is identical
 |---|---|---|---|
 | Notice evidence | smart guards, not drone / pup | Pro+ dealt jobs | looked for every 3rd tick, own cone + range; 0.9 s "Huh?"; alert +1 (Radio Chief +2, max 3), suspicion x(1 + 0.2 alert); once per piece a loop; mark 8 s |
 | Search as a team | up to 2 smart guards, not drone / pup, within 8 tiles of the shouter | Pro+ | shout cooldown 10 s; hold a doorway / exit 2-10 cells from the spot for 6 s; sweep 2 far points within 7 cells, 0.75 s look at each |
-| Guard the cuffed | the guard who cuffed (any type but the drone) | Pro+, co-op | 10 s of the 13 s, within 2 tiles, facing them +-66 deg sweep |
+| Guard the cuffed | the guard who cuffed (any type but the drone) | Pro+, co-op | 5 s of the 7 s, within 2 tiles, facing them +-66 deg sweep |
 
 - **Evidence:** a door is evidence when it was shut at the loop start and is now open with
   nobody holding it (every channel latched, or a lever left ON; or an unlocked key door).

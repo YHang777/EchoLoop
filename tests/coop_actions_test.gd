@@ -76,7 +76,7 @@ func _rescue_tests() -> void:
 	var lv: Level = game.level
 	var a: Actor = game.lives[0]
 	var b: Actor = game.lives[1]
-	_ok("rescue: caught in co-op, B is held in cuffs on the clock, no alarm yet", b.cuffed and lv.cuff_ticks(b) > 60 * 12
+	_ok("rescue: caught in co-op, B is held in cuffs on the clock, no alarm yet", b.cuffed and lv.cuff_ticks(b) > 60 * 6
 		and lv.police_ticks < 0 and game.state_name() == "PLAYING", "clock %d police %d" % [lv.cuff_ticks(b), lv.police_ticks])
 	lv.guards[0]["range"] = 0.0       # (he looks away now: A walks up)
 	_put(a, V(15, 2))
@@ -119,6 +119,8 @@ func _rescue_tests() -> void:
 	var both := -1
 	for i in 600:
 		game.sim_tick([N, N])
+		for k in game.level.cuff_left:      # (the first one's clock mustn't run out before the second is caught)
+			game.level.cuff_left[k] = maxi(int(game.level.cuff_left[k]), 120)
 		if game.lives[0].cuffed and game.lives[1].cuffed and both < 0:
 			both = game.tick
 		if not game.is_playing():

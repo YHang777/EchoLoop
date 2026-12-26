@@ -60,7 +60,7 @@ does the job, so a solo crew does all of it with its own echoes.
      Use button names the action (Boost, Vault, Lift, Turn); coach card "Boost ledge".
 2. **Rescue a caught teammate** (co-op only: `Level.coop_rescue()`, crew of 2+). A guard,
    camera or laser that catches a *live* player cuffs them where they stand, quietly: no
-   alarm, and the guard holding them doesn't radio it in. They wait on a 13 s clock
+   alarm, and the guard holding them doesn't radio it in. They wait on a 7 s clock
    (`CUFF_HOLD_S`). A crewmate or an echo holding Use within reach for 1.5 s
    (`RESCUE_TICKS`) frees them; letting go starts it over. If the clock runs out, or every
    live player is caught at once, the loop is lost (`step()` returns the catch; the fail card
@@ -116,7 +116,7 @@ Details and tuning: docs/GADGETS.md "Sharper guards".
    route over two far points round the spot, a look round at each), the other holds the
    nearest doorway or exit by the spot for 6 s ("I'll cover the door!"). Then they go back.
 3. **Guard the cuffed** (co-op). The guard who cuffs a crewmate stands within 2 tiles of them
-   for 10 of the 13 s, facing them and scanning both ways: a walk-up in his sight is a second
+   for 5 of the 7 s, facing them and scanning both ways: a walk-up in his sight is a second
    catch. A lure, a thrown item (even a plain guard on watch goes to look), a dart, smoke or
    an echo's noise frees the way.
 

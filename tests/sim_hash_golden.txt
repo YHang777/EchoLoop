@@ -2996,20 +2996,14 @@ job tier 0 crew 4|t3960|3942011947
 job tier 0 crew 4|t4020|3182329353
 job tier 0 crew 4|t4080|2697744553
 job tier 0 crew 4|t4140|680435641
-job tier 0 crew 4|t4200|911500584
-job tier 0 crew 4|t4260|3605748190
-job tier 0 crew 4|t4320|3562454029
-job tier 0 crew 4|t4380|1734413668
-job tier 0 crew 4|t4440|3965756524
-job tier 0 crew 4|t4500|2914041970
-job tier 0 crew 4|t4560|3859685110
-job tier 0 crew 4|t4620|2864745159
-job tier 0 crew 4|t4680|3191796778
-job tier 0 crew 4|t4740|972130077
-job tier 0 crew 4|t4800|2313071393
-job tier 0 crew 4|t4860|2863445123
-job tier 0 crew 4|t4920|2142555205
-job tier 0 crew 4|end t4958|2024089212|FAILED
+job tier 0 crew 4|t4200|2770175910
+job tier 0 crew 4|t4260|443468161
+job tier 0 crew 4|t4320|3626535451
+job tier 0 crew 4|t4380|2297060807
+job tier 0 crew 4|t4440|2385877398
+job tier 0 crew 4|t4500|3347948842
+job tier 0 crew 4|t4560|1778096332
+job tier 0 crew 4|end t4598|643689248|FAILED
 job tier 1 crew 1|t60|2855219149
 job tier 1 crew 1|t120|1170314007
 job tier 1 crew 1|t180|3337164034
