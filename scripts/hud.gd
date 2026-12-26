@@ -1345,13 +1345,34 @@ func _draw_tablet(t: float, shut := 1.0) -> void:
 	# the 16:9 area, allowed up to 1.3x wider on ultrawide if the map is wide enough
 	var aw := minf(W - 140, (H - 130) * 16.0 / 9.0 * 1.3)
 	var area := Rect2(W / 2.0 - aw / 2.0, 70, aw, H - 130)
-	var k := minf(area.size.x / ts.x, (area.size.y - 60) / ts.y)
-	var mr := Rect2(area.get_center() - ts * k / 2.0 + Vector2(0, 14 + (1.0 - ta) * 14.0), ts * k)
-	var frame := mr.grow(18)
-	frame.position.y -= 34
-	frame.size.y += 34 + 22
-	frame.size.x = maxf(frame.size.x, 720.0)       # room for the header and the legend
-	frame.position.x = mr.get_center().x - frame.size.x / 2.0
+	# legend: each swatch is the shape it stands for on the map. It wraps into as many rows as
+	# its width needs (a narrow phone, a short tablet): the frame grows for them and the map
+	# gives up the height, so no row falls off the frame or the screen
+	var me: Actor = game.local_view().actor
+	var you_c: Color = me.color if me != null else Gfx.TEXT
+	var items := [["fog", Color(0.04, 0.045, 0.06), "Unscouted"], ["you", you_c, "You"], ["echo", Gfx.GHOST_TINT, "Echo paths"],
+		["guard", Gfx.DANGER, "Guard view"], ["cam", Gfx.DANGER, "Camera"], ["exit", Gfx.GOOD, "Exit"],
+		["ping", Gfx.GOLD, "Ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]
+	var touch_keys := Ui.compact and Touch.on      # (the TABLET button puts it away: no key hint)
+	var key_w := 0.0 if touch_keys else Ui.key_hint_w(GameSettings.inst().hint("p1_tablet"), "Put away", 12)
+	var btns: Array = game.touch_ui._buttons() if touch_keys and game.touch_ui != null else []
+	var mr := Rect2()
+	var frame := Rect2()
+	var legend: Array = []
+	var extra := 0.0
+	for _pass in 2:
+		var k := minf(area.size.x / ts.x, (area.size.y - 60 - extra) / ts.y)
+		mr = Rect2(area.get_center() - ts * k / 2.0 + Vector2(0, 14 - extra / 2.0 + (1.0 - ta) * 14.0), ts * k)
+		frame = mr.grow(18)
+		frame.position.y -= 34
+		frame.size.y += 34 + 22 + extra
+		frame.size.x = clampf(maxf(frame.size.x, 720.0), 0.0, W - 16.0)     # room for the header and the legend, on screen
+		frame.position.x = clampf(mr.get_center().x - frame.size.x / 2.0, 8.0, W - 8.0 - frame.size.x)
+		legend = _tablet_legend(items, frame, frame.end.y - 14 - extra, key_w, btns)
+		var want: float = float(legend[legend.size() - 1][1]) - (frame.end.y - 14 - extra) if not legend.is_empty() else 0.0
+		if want <= extra:
+			break
+		extra = want
 	ci.draw_rect(Rect2(-W, -H, W * 3, H * 3), Color(0.0, 0.0, 0.02, 0.55 * ta))
 	var pop := Ui.scale_at(ci, frame.get_center(), lerpf(0.97, 1.0, ta) if not Ui.calm_motion else 1.0)
 	# the device: a dark bezel with a soft shadow, the screen inset
@@ -1371,12 +1392,13 @@ func _draw_tablet(t: float, shut := 1.0) -> void:
 	var next_w := Ui.badge_w("NEXT: %s" % String(objs["label"]).to_upper(), 11) if not objs.is_empty() else 0.0
 	var dim_s := "·  Scouted map, kept between loops"
 	var dx := sx + Gfx.text_w(Gfx.bold(), left_s, 12) + 10
-	if dx + Gfx.text_w(Gfx.font(), dim_s, 12) < frame.end.x - 32 - next_w:     # (never under the NEXT badge)
+	var badge_r := _clear_of(btns, frame.end.x - 16, hy - 14, hy + 6)     # (a phone: left of the corner buttons over the header)
+	if dx + Gfx.text_w(Gfx.font(), dim_s, 12) < badge_r - 16 - next_w:     # (never under the NEXT badge)
 		ci.draw_string(Gfx.font(), Vector2(dx, hy), dim_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM.lightened(0.15), 0.95 * ta))
 	if not objs.is_empty():
 		var s := "NEXT: %s" % String(objs["label"]).to_upper()
 		var bw := next_w
-		Ui.badge(ci, Vector2(frame.end.x - 16 - bw / 2.0, hy - 4), s, objs["col"], 11, 8.0, ta)
+		Ui.badge(ci, Vector2(badge_r - bw / 2.0, hy - 4), s, objs["col"], 11, 8.0, ta)
 	if objs.has("p2"):     # only once the crew has seen it (never a ring in unscouted black)
 		var op: Vector2 = mr.position + Vector2(objs["p2"]) * (mr.size.x / (game.level.w * Level.TILE))
 		var pulse := 0.5 + 0.5 * sin(t * 5.0)
@@ -1390,27 +1412,10 @@ func _draw_tablet(t: float, shut := 1.0) -> void:
 		var a: float = v.yaw
 		var pts := PackedVector2Array([p, p + Vector2.from_angle(a - 0.45) * 26, p + Vector2.from_angle(a + 0.45) * 26])
 		ci.draw_colored_polygon(pts, Color(v.actor.color, 0.3))
-	# legend: each swatch is the shape it stands for on the map (wraps to a second row)
-	var me: Actor = game.local_view().actor
-	var you_c: Color = me.color if me != null else Gfx.TEXT
-	var items := [["fog", Color(0.04, 0.045, 0.06), "Unscouted"], ["you", you_c, "You"], ["echo", Gfx.GHOST_TINT, "Echo paths"],
-		["guard", Gfx.DANGER, "Guard view"], ["cam", Gfx.DANGER, "Camera"], ["exit", Gfx.GOOD, "Exit"],
-		["ping", Gfx.GOLD, "Ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]
-	var y := frame.end.y - 14
-	var x := frame.position.x + 18
-	var key_w := Ui.key_hint_w(GameSettings.inst().hint("p1_tablet"), "Put away", 12)
-	var right := frame.end.x - 24 - key_w
-	var row2 := false
-	for e in items:
-		var iw := 16.0 + Gfx.text_w(Gfx.font(), e[2], 12) + 22.0
-		if x + iw > right and not row2:
-			row2 = true
-			x = frame.position.x + 18
-			y += 20
-			frame.size.y += 0       # (the second row sits in the bottom margin)
-		_legend_swatch(String(e[0]), Vector2(x + 5, y - 4), Color(e[1], ta))
-		ci.draw_string(Gfx.font(), Vector2(x + 16, y), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, 0.85 * ta))
-		x += iw
+	for l in legend:
+		var e: Array = l[2]
+		_legend_swatch(String(e[0]), Vector2(l[0] + 5, l[1] - 4), Color(e[1], ta))
+		ci.draw_string(Gfx.font(), Vector2(l[0] + 16, l[1]), e[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, 0.85 * ta))
 	if game.fog != null and game.fog.intel != 0:     # bought intel (progression): what this tablet adds
 		var names: Array = []
 		for pair in [[Fog.I_BLUEPRINT, "Layout"], [Fog.I_GUARDS, "Guard routes"], [Fog.I_CAMS, "Cameras"], [Fog.I_TIP, "Tip"]]:
@@ -1419,8 +1424,40 @@ func _draw_tablet(t: float, shut := 1.0) -> void:
 		var s := "INTEL  ·  " + "  ·  ".join(names).to_upper()
 		var pw := Ui.badge_w(s, 11)
 		Ui.badge(ci, Vector2(frame.position.x + 18 + pw / 2.0, frame.position.y + 46), s, Gfx.GOLD, 11, 8.0, ta)
-	Ui.key_hint(ci, Vector2(frame.end.x - 16 - key_w, frame.end.y - 14), GameSettings.inst().hint("p1_tablet"), "Put away", 12, 0.95 * ta)
+	if not touch_keys:
+		Ui.key_hint(ci, Vector2(frame.end.x - 16 - key_w, frame.end.y - 14), GameSettings.inst().hint("p1_tablet"), "Put away", 12, 0.95 * ta)
 	Ui.unscale(ci, pop)
+
+
+## The tablet legend's places: [x, baseline y, item] per entry, in rows from `y0` down, each row
+## inside the frame, left of the key hint (`key_w`), and clear of any touch
+## button `btns` ([id, centre, radius, ...]) that sits over that row.
+func _tablet_legend(items: Array, frame: Rect2, y0: float, key_w: float, btns: Array) -> Array:
+	var out: Array = []
+	var y := y0
+	var x0 := frame.position.x + 18
+	var right := _clear_of(btns, frame.end.x - 24 - key_w, y - 12, y + 4)
+	var x := x0
+	for e in items:
+		var iw := 16.0 + Gfx.text_w(Gfx.font(), e[2], 12) + 22.0
+		if x + iw > right and x > x0:
+			x = x0
+			y += 20
+			right = _clear_of(btns, frame.end.x - 24 - key_w, y - 12, y + 4)
+		out.append([x, y, e])
+		x += iw
+	return out
+
+
+## The right edge `right`, moved left of every touch button that crosses the band y0..y1
+## (only buttons in the right half of the screen; none on a desktop).
+func _clear_of(btns: Array, right: float, y0: float, y1: float) -> float:
+	for b in btns:
+		var c: Vector2 = b[1]
+		var r := float(b[2])
+		if c.x > W / 2.0 and c.y + r > y0 and c.y - r < y1:
+			right = minf(right, c.x - r - 10.0)
+	return right
 
 
 ## A slim compass across the top of the view: headings, plus a diamond toward the objective.

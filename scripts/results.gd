@@ -190,11 +190,17 @@ static func recap(g, cuff := {}) -> String:
 
 static func card_rect(hud, t: float, h := CARD_H) -> Rect2:
 	var r: Rect2 = hud._card_rect(t, h)
-	r.position.y = minf(r.position.y, float(_hud().H) - 8.0 - h)
-	if Ui.compact and h == CARD_H:
+	var sh := float(_hud().H)
+	r.position.y = minf(r.position.y, sh - 8.0 - h)
+	if Ui.compact:
+		# a phone: centred, the stamp on its top edge kept on screen; with a mode run's strip
+		# (modes_hud.gd, 56 px over the card) the two are centred together
+		var glide: float = r.position.y - roundf((sh - h) / 2.0)
+		var y := roundf((sh - h) / 2.0)
 		var run: Dictionary = hud.game.modes.last_run if hud.game.get("modes") != null else {}
-		if not run.is_empty() and run.get("won", false):
-			r.position.y = float(_hud().H) - 8.0 - h     # a phone: the run strip (modes_hud.gd) goes above it
+		if h == CARD_H and not run.is_empty() and run.get("won", false):
+			y = roundf((sh - h - 56.0) / 2.0) + 56.0
+		r.position.y = clampf(y, minf(30.0, sh - 8.0 - h), sh - 8.0 - h) + glide
 	return r
 
 
@@ -314,7 +320,7 @@ static func draw_won(hud, t: float) -> void:
 	var ticks: int = int(pay.get("time", Modes.run_ticks(g))) if won_pay else Modes.run_ticks(g)
 	var best_t: int = int(pay.get("best", ticks)) if won_pay else ticks
 	var line := "Time %s  ·  Best %s  ·  Loop %d, par %d" % [g.fmt_time(ticks), g.fmt_time(best_t), g.loop_no, g.par()]
-	var ly := r.position.y + 232
+	var ly := r.position.y + (224.0 if Ui.compact else 232.0)     # (a phone: the record badge clear of the tap buttons)
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, ly), line, 13, Color(Gfx.TEXT_DIM.lightened(0.15), ta))
 	var news: Dictionary = pay.get("records", {}) if won_pay else {}
 	if news.get("ticks", false):
@@ -323,7 +329,7 @@ static func draw_won(hud, t: float) -> void:
 		var rs := since - 2.2
 		if rs > 0.0:
 			var sc := Ui.ease_out_back(clampf(rs / 0.3, 0.0, 1.0), 2.6) if not Ui.calm_motion else 1.0
-			var bc := Vector2(cx, ly + 26)
+			var bc := Vector2(cx, ly + (24.0 if Ui.compact else 26.0))
 			if hud.once(["won_record", g.fx_card_at]) and not first:
 				hud.fx.burst(bc, 12, Gfx.GOOD, 160.0)
 				g._play_ui("record_new")
