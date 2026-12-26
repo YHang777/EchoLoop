@@ -870,7 +870,42 @@ func _play_synth(name: String, vol_db: float, pitch: float) -> void:
 	if not _streams.has(name):
 		return
 	var e := ["", "SFX", 0.0, 5, 3, 0.0, 0.0, 0.0, 0]
-	_voice_flat(name, e, _streams[name], vol_db, pitch)
+	_voice_flat(name, e, _oneshot(name), vol_db, pitch)
+
+
+var _oneshots := {}
+
+
+## A cue is a one-shot: a looping bed (the film's sirens, rain, drone) fired as a cue plays its
+## loop once and ends, instead of wailing on through the rest of the film and the title after it.
+func _oneshot(name: String) -> AudioStream:
+	var st: AudioStream = _streams[name]
+	if not (st is AudioStreamWAV and (st as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED):
+		return st
+	if not _oneshots.has(name) or _oneshots[name][0] != st:
+		var w := (st as AudioStreamWAV).duplicate() as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		_oneshots[name] = [st, w]
+	return _oneshots[name][1]
+
+
+## The film's own sounds (its synthesised foley and recorded hits) still ringing in the shared
+## voices: stopped when the film ends, is skipped or is freed (scripts/cinematic.gd).
+func stop_intro() -> void:
+	for v in _flat:
+		var p: AudioStreamPlayer = v["p"]
+		if p.playing and (_intro_built.has(v["ev"]) or String(v["ev"]) in RECORDED_INTRO):
+			p.stop()
+			v["ev"] = ""
+
+
+## The film's sounds still playing in the shared voices (tests/intro_test.gd).
+func intro_voices() -> Array:
+	var out: Array = []
+	for v in _flat:
+		if (v["p"] as AudioStreamPlayer).playing and (_intro_built.has(v["ev"]) or String(v["ev"]) in RECORDED_INTRO):
+			out.append(v["ev"])
+	return out
 
 
 ## Crew voice for a seat (A-D each have their own pitch).

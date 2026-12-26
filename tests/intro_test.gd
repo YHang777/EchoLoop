@@ -13,11 +13,14 @@ var failures := 0
 var overlaps: Array = []
 var ended := false
 var was_skipped := false
+var cin_now: Cinematic
+var left_playing: Array = []
 
 
 func _on_finished(skipped: bool) -> void:
 	ended = true
 	was_skipped = skipped
+	left_playing = cin_now.audio_playing() if cin_now != null and is_instance_valid(cin_now) else []
 
 
 func _initialize() -> void:
@@ -84,8 +87,15 @@ func _intro_main() -> void:
 	_check(not bool(game._save.get_value("progress", "intro_seen", false)), "flag starts unset (tests never load the save)")
 
 	# full run, fast-forwarded at 30 fps of film time
+	if game.sfx == null:            # (test mode has no audio: the film's sounds, so its cues really fire here)
+		game.sfx = Sfx.new()
+		game.add_child(game.sfx)
+		await process_frame
+	game.sfx.build_intro(true)
+	game.sfx.muted = false
 	game.play_intro()
 	var cin: Cinematic = game.intro
+	cin_now = cin
 	_check(cin != null, "play_intro() starts the cinematic")
 	_check(cin.total > 80.0 and cin.total < 100.0, "film is ~90 s (%.1f s)" % cin.total)
 	cin.finished.connect(_on_finished)
@@ -105,6 +115,36 @@ func _intro_main() -> void:
 	_check(game.intro == null, "control returns to the game")
 	_check(game.state_name() == "TITLE", "back on the title screen (%s)" % game.state_name())
 	_check(bool(game._save.get_value("progress", "intro_seen", false)), "intro_seen flag is set")
+	_check(left_playing.is_empty(), "no film sound plays on past the end (%s)" % [left_playing])
+	await process_frame
+	_check(game.sfx.intro_voices().is_empty(), "back on the title: no siren or other film cue still playing (%s)" % [game.sfx.intro_voices()])
+
+	# skipped while the rooftop sirens wail: they stop with it, and none of the film's beds is left on
+	game.play_intro()
+	cin = game.intro
+	cin_now = cin
+	ended = false
+	cin.finished.connect(_on_finished)
+	var roof := 0
+	for i in Cinematic.SHOTS.size():
+		if Cinematic.SHOTS[i]["id"] == "rooftops":
+			roof = i
+	cin.seek(cin.shot_mid(roof) - float(Cinematic.SHOTS[roof]["dur"]) * 0.5 - 0.05)
+	for i in 30:
+		cin.advance(1.0 / 30.0)
+		cin._update_audio(1.0 / 30.0)
+		await process_frame
+	_check("sirens" in game.sfx.intro_voices(), "the rooftop siren cue fires (%s)" % [game.sfx.intro_voices()])
+	cin.skip()
+	_check(ended and was_skipped and left_playing.is_empty(), "skipped mid-siren: every film sound stops (%s)" % [left_playing])
+	await process_frame
+	await process_frame
+	_check(game.sfx.intro_voices().is_empty() and game.intro == null, "skipped: nothing of the film plays on the title")
+
+	# the siren cue is a one-shot: its looping bed is not looped when fired as a cue
+	var st: AudioStream = game.sfx._oneshot("sirens")
+	_check(st is AudioStreamWAV and (st as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED,
+		"the siren cue plays once (the film's ambience player keeps the loop)")
 
 	# seeking (used for screenshots) works anywhere without errors
 	game.play_intro()

@@ -537,9 +537,32 @@ func _finish(skipped: bool) -> void:
 		return
 	done = true
 	playing = false
+	_stop_audio()
+	finished.emit(skipped)
+
+
+## Every sound of the film stops: its own beds (music, rain, the sirens / drone ambience) and
+## the cues it fired into the game's shared voices (a siren cue used to loop on past the end).
+func _stop_audio() -> void:
 	for p in _audio.values():
 		p.stop()
-	finished.emit(skipped)
+		p.volume_db = -80.0
+	_amb_name = ""
+	for n in _mix_target:
+		_mix_target[n] = -80.0
+	if sfx != null and is_instance_valid(sfx):
+		sfx.stop_intro()
+
+
+## Any film sound still playing (tests/intro_test.gd): its own players and its shared-voice cues.
+func audio_playing() -> Array:
+	var out: Array = []
+	for n in _audio:
+		if (_audio[n] as AudioStreamPlayer).playing:
+			out.append(n)
+	if sfx != null and is_instance_valid(sfx):
+		out.append_array(sfx.intro_voices())
+	return out
 
 
 func shot_index_at(time: float) -> int:
@@ -2613,5 +2636,6 @@ class BlueprintArt extends Node2D:
 
 
 func _exit_tree() -> void:
+	_stop_audio()     # (freed any way at all: quit to the title, a new heist, the window closing)
 	if _warm_shot >= 0:
 		ShaderWarm.holding = false     # (freed mid warm-up: the curtain must not wait for it)
