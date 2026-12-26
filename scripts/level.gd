@@ -477,6 +477,16 @@ func _add_legend(cell: Vector2i, info: Dictionary) -> void:
 			var to: Array = info.get("to", [cell.x + 1, cell.y])
 			vents.append({"cell": cell, "front": cell + sides[0], "dir": -sides[0], "to": Vector2i(to[0], to[1]),
 				"brace": -9999, "brace_by": null, "uses": 0})
+		"ledge":
+			# Boost (two-person action): a waist-high wall. Nobody climbs it alone from the low
+			# side: one crouches at its foot (hold E, facing it), the other vaults over off their
+			# back. From the high side anyone hops down. Blocks people and items, never sight.
+			var lt: Array = info.get("to", [cell.x + 1, cell.y])
+			var tc := Vector2i(lt[0], lt[1])
+			var ld := tc - cell
+			_solid[cell] = true
+			vents.append({"cell": cell, "front": cell - ld, "dir": ld, "to": tc,
+				"brace": -9999, "brace_by": null, "uses": 0, "ledge": true})
 		"crawl":
 			crawl[cell] = true
 		"deadman":
@@ -1100,23 +1110,40 @@ func interact(a: Actor) -> String:
 	if dv != "":
 		return dv
 	for v in vents:
+		var ledge: bool = v.get("ledge", false)
+		if ledge and _hop_down_ok(a, v):
+			a.climb = CLIMB_TICKS
+			a.climb_len = CLIMB_TICKS      # (an arc over the wall, back down to the floor)
+			a.climb_from = a.position
+			a.climb_to = center(v["front"])
+			a.vel = Vector2.ZERO
+			events.append("%s hopped down off the ledge" % a.tag)
+			sounds.append(["climb", a.position])
+			return "hop down"
 		var to_front: Vector2 = center(v["front"]) - a.position
 		if to_front.length() > 1.4 * TILE:
 			continue
 		if v["brace"] >= tick - 1 and v["brace_by"] != a:
 			if held != null and not held["kind"] in LIGHT_ITEMS:
 				sounds.append(["drop", a.position])
-				return ""              # too bulky to squeeze through
+				return ""              # too bulky to squeeze through (or to vault with)
 			a.climb = CLIMB_TICKS
 			a.climb_from = a.position
 			a.climb_to = center(v["to"])
+			if ledge:
+				a.climb_len = CLIMB_TICKS
 			a.vel = Vector2.ZERO
 			v["uses"] += 1
-			events.append("%s climbed into the vent" % a.tag)
+			var booster: Actor = v["brace_by"]
+			if ledge:
+				events.append("%s vaulted over the ledge off %s's back" % [a.tag, booster.tag])
+			else:
+				events.append("%s climbed into the vent" % a.tag)
 			sounds.append(["climb", a.position])
-			return "climb"
+			_boost_combo(a, booster)
+			return "vault" if ledge else "climb"
 		if _bracing(a, v):
-			return "brace"
+			return "boost" if ledge else "brace"
 	if _on_spoke(a) != null:
 		return "hold"
 	if _talk_spot(a) != null:
@@ -1198,6 +1225,16 @@ func _bracing(a: Actor, v: Dictionary) -> bool:
 	return a.position.distance_to(center(v["front"])) <= 0.8 * TILE and a.facing.dot(Vector2(v["dir"])) > 0.7
 
 
+## On top of a ledge, right by it and facing it: hop down to the low side (no help needed).
+func _hop_down_ok(a: Actor, v: Dictionary) -> bool:
+	return a.position.distance_to(center(v["to"])) <= 1.2 * TILE and a.facing.dot(-Vector2(v["dir"])) > 0.5
+
+
+## Combo hook for a leg-up / boost (scripts/combos.gd adds the echo combos on top).
+func _boost_combo(_climber: Actor, _booster: Actor) -> void:
+	pass
+
+
 func _on_spoke(a: Actor) -> Variant:
 	var c := a.cell()
 	for wh in wheels:
@@ -1273,7 +1310,7 @@ func interact_info(a: Actor) -> Dictionary:
 			return {"verb": "flip the lever " + ("OFF" if l["on"] else "ON"), "icon": "gear", "pos": center(l["cell"]), "cell": l["cell"]}
 	for dk in dualkeys:
 		if _near(a, dk["cell"], 1.2):
-			return {"verb": "turn the key", "icon": "key", "pos": center(dk["cell"]), "cell": dk["cell"]}
+			return {"verb": "turn the key", "icon": "key", "pos": center(dk["cell"]), "cell": dk["cell"], "touch": "Turn"}
 	for kp in keypads:
 		if _near(a, kp["cell"], 1.4):
 			return {"verb": "use the keypad", "icon": "keypad", "pos": center(kp["cell"]), "cell": kp["cell"]}
@@ -1281,12 +1318,22 @@ func interact_info(a: Actor) -> Dictionary:
 	if not di.is_empty():
 		return di
 	for v in vents:
+		var ledge: bool = v.get("ledge", false)
+		if ledge and _hop_down_ok(a, v):
+			return {"verb": "hop down", "icon": "climb", "pos": center(v["cell"]), "cell": v["cell"], "touch": "Hop"}
 		if (center(v["front"]) - a.position).length() > 1.4 * TILE:
 			continue
 		if v["brace"] >= tick - 1 and v["brace_by"] != a:
-			return {"verb": "climb into the vent", "icon": "climb", "pos": center(v["cell"]), "cell": v["cell"]}
+			if ledge:
+				return {"verb": "vault over off %s's back" % (v["brace_by"] as Actor).tag, "icon": "climb", "pos": center(v["cell"]),
+					"cell": v["cell"], "touch": "Vault"}
+			return {"verb": "climb into the vent", "icon": "climb", "pos": center(v["cell"]), "cell": v["cell"], "touch": "Climb"}
 		if _bracing(a, v):
-			return {"verb": "brace for a leg-up (hold)", "icon": "hold", "pos": center(v["cell"]), "cell": v["cell"], "hold": true}
+			if ledge:
+				return {"verb": "crouch for a boost (hold)", "icon": "boost", "pos": center(v["cell"]), "cell": v["cell"], "hold": true,
+					"touch": "Boost"}
+			return {"verb": "brace for a leg-up (hold)", "icon": "hold", "pos": center(v["cell"]), "cell": v["cell"], "hold": true,
+				"touch": "Brace"}
 	var wh = _on_spoke(a)
 	if wh != null:
 		return {"verb": "push the wheel (hold)", "icon": "hold", "pos": center(wh["cell"]), "cell": wh["cell"], "hold": true}
@@ -1295,7 +1342,7 @@ func interact_info(a: Actor) -> Dictionary:
 		return {"verb": "chat up the guard (hold)", "icon": "talk", "pos": center(tk["cell"]), "cell": tk["cell"], "hold": true}
 	var cr = _crate_near(a) if held == null else null
 	if cr != null:
-		return {"verb": "grip the crate (hold, needs two)", "icon": "hold", "pos": cr["pos"], "hold": true}
+		return {"verb": "grip the crate (hold, needs two)", "icon": "hold", "pos": cr["pos"], "hold": true, "touch": "Lift"}
 	if held != null:
 		var r := _give_target(a)
 		if r != null:
@@ -2729,6 +2776,16 @@ func _draw_coop(t: float) -> void:
 		if not _known(v["cell"]) and not (fog != null and fog.found.has(v["cell"])):
 			continue
 		if fog != null and fog.hidden(v["cell"]):
+			continue
+		if v.get("ledge", false):
+			# a low wall: a brick strip with a cap, and a little "up" chevron on the low side
+			var lc := center(v["cell"])
+			draw_rect(Rect2(lc - Vector2(15, 15), Vector2(30, 30)), Color(0.55, 0.4, 0.32))
+			draw_rect(Rect2(lc - Vector2(15, 15), Vector2(30, 30)), Color(0.82, 0.7, 0.55), false, 2.0)
+			var up := Vector2(v["dir"])
+			var fp := center(v["front"]) + up * 6.0
+			draw_polyline(PackedVector2Array([fp - up * 4.0 + up.orthogonal() * 6.0, fp + up * 3.0, fp - up * 4.0 - up.orthogonal() * 6.0]),
+				Color(1, 0.86, 0.45), 2.0)
 			continue
 		var p := center(v["front"]) - Vector2(v["dir"]) * (TILE * 0.5)
 		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.4, 0.42, 0.48))

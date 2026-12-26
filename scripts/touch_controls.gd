@@ -32,6 +32,7 @@ var _fingers := {}              # touch index -> {"kind": "stick" | "look" | "bt
 var _sig := ""
 var _ctx_at := 0.0
 var _use_hot := false           # something to use right here: the Use button glows
+var _use_word := ""             # ...and a two-person action names itself on it ("Boost", "Free", "Lift")
 
 # ---- Edit layout (Settings > Touch): drag to move, pinch or the slider to resize
 var editing := false
@@ -511,11 +512,12 @@ func _process(_delta: float) -> void:
 		_ctx_at = now
 		var v = game.local_view()
 		_use_hot = v != null and v.actor != null and game.interact_prompt(v) != ""
+		_use_word = use_word(game.level.interact_info(v.actor)) if _use_hot else ""
 	elif walk:
 		_use_hot = not game.hideout_world.focus.is_empty()     # (at a station: Use opens it)
 	var gs := GameSettings.inst()
 	var sig := "%s|%s|%s|%s|%s|%s|%d|%s|%s" % [game.state, play, walk, _chip(), game.lockpick != null, game.keypad_open,
-		game._pending_bits & Actor.END, _use_hot, gs.held_state("p1_sprint") if gs.has_method("held_state") else false]
+		game._pending_bits & Actor.END, _use_hot, gs.held_state("p1_sprint") if gs.has_method("held_state") else false] + _use_word
 	for f in _fingers.values():
 		sig += "|%s%d,%d" % [f.get("id", f["kind"]), roundi(f["p"].x / 3.0), roundi(f["p"].y / 3.0)]
 	# the layout's inputs (screen size, Settings > Touch) change rarely: looked up 4 times a second
@@ -561,7 +563,7 @@ func _draw() -> void:
 			if on:      # (a kit tile: the HUD draws it; a pressed ring only)
 				draw_arc(c, r + 3.0, 0, TAU, 32, Color(Ui.ACCENT, 0.9), 3.0, true)
 			continue
-		_button(c, r, String(b[3]), on, lit, hot, s)
+		_button(c, r, _use_word if hot and _use_word != "" else String(b[3]), on, lit, hot, s)
 	var play := _play_mode()
 	if not (play or _walk_mode()) or (play and (game.lockpick != null or game.keypad_open)):
 		return
@@ -589,6 +591,11 @@ func _draw() -> void:
 		draw_arc(c, R, 0, TAU, 40, Color(1, 1, 1, 0.22), 2.0, true)
 		draw_circle(k, R * 0.44, Color(Ui.ACCENT, 0.85))
 		draw_arc(k, R * 0.44, 0, TAU, 28, Color(1, 1, 1, 0.5), 1.5, true)
+
+
+## The word a two-person action puts on the Use button (Level.interact_info "touch"), or "".
+static func use_word(info: Dictionary) -> String:
+	return String(info.get("touch", ""))
 
 
 ## The HUD's event feed is showing chips over r (hud.gd feed_box).

@@ -23,6 +23,7 @@ const COACH := {
 	"dualkey": {"title": "Dual keys", "rule": "Both keys must turn within half a second. Turn one with your echo."},
 	"wheel": {"title": "Vault wheel", "rule": "Needs several hands on its spokes at once, held until it latches."},
 	"vent": {"title": "Leg-up vent", "rule": "One crewmate braces under it (hold E), the other climbs in. Inside, nobody sees you."},
+	"ledge": {"title": "Boost ledge", "rule": "Too high to climb alone. One crouches at its foot (hold E), the other vaults over. An echo can crouch for you."},
 	"deadman": {"title": "Dead-man plate", "rule": "Once someone stands on it, leaving it empty trips the alarm."},
 	"talk": {"title": "Small talk", "rule": "Hold E at the hatch facing the guard: he chats and ignores you, until he gets bored."},
 	"crate": {"title": "Heavy crate", "rule": "Two people hold E on opposite sides to carry it. It blocks sight."},
@@ -66,7 +67,7 @@ static func card(id: String) -> Dictionary:
 
 const LEGEND_IDS := {"plate": "plate", "button": "button", "lever": "lever", "laser": "laser", "dualkey": "dualkey",
 	"keypad": "keypad", "monitor": "keypad", "note": "keypad", "wheel_hub": "wheel", "wheel_spoke": "wheel", "vent": "vent",
-	"crawl": "vent", "deadman": "deadman", "talk": "talk", "crate": "crate", "emitter": "mirror", "mirror": "mirror",
+	"crawl": "vent", "ledge": "ledge", "deadman": "deadman", "talk": "talk", "crate": "crate", "emitter": "mirror", "mirror": "mirror",
 	"receiver": "mirror", "twin": "twin", "reader": "keycard", "tape": "tape", "fuse": "breaker", "fusemap": "breaker",
 	"relay": "relay", "radio": "radio", "belt": "mail_chute", "cryptex": "cryptex", "cryptex_sight": "cryptex", "scale": "scale"}
 

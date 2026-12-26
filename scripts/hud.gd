@@ -1626,6 +1626,11 @@ func _icon(kind: String, p: Vector2, col: Color) -> void:
 		"talk":   # two speech bubbles
 			Gfx.rrect(ci, Rect2(p + Vector2(-8, -7), Vector2(11, 8)), col, 3)
 			Gfx.rrect(ci, Rect2(p + Vector2(-1, -1), Vector2(10, 8)), Color(col, 0.6), 3)
+		"boost":   # a crouched egg with a hand-up arrow over it
+			ci.draw_arc(p + Vector2(-2, 4), 4.5, PI, TAU, 10, col, 1.6)
+			ci.draw_line(p + Vector2(-6.5, 4), p + Vector2(2.5, 4), col, 1.6)
+			ci.draw_line(p + Vector2(5, 5), p + Vector2(5, -6), col, 1.6)
+			ci.draw_polyline(PackedVector2Array([p + Vector2(2, -3), p + Vector2(5, -6), p + Vector2(8, -3)]), col, 1.6)
 		"climb":
 			ci.draw_polyline(PackedVector2Array([p + Vector2(-6, 3), p + Vector2(0, -4), p + Vector2(6, 3)]), col, 1.8)
 			ci.draw_line(p + Vector2(0, -4), p + Vector2(0, 7), col, 1.6)

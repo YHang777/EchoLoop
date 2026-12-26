@@ -41,6 +41,24 @@ What shipped, and where it differs from the proposal below:
 - Content: Heist 4's spring-lever stand-in is now a Small Talk hatch with a posted guard, plus
   an $800 crate in the vault; Heist 3's night guard is a smart guard.
 
+### Co-op interaction pass (2026-12, built)
+
+More player-to-player moments without changing the core heist or the loop. An **echo always
+counts as the second person**: a recorded run standing or acting at the right spot and time
+does the job, so a solo crew does all of it with its own echoes.
+
+1. **Two-person actions.**
+   - **Boost ledge** (`{"type": "ledge", "to": [x, y]}`): a waist-high wall (solid for people
+     and items, never for sight). One crouches at its foot (hold E, facing it), the other
+     presses E and vaults over (a 0.5 s arc). From the high side anyone hops down alone. Gold
+     and the money bag don't go up (as the vent). Dealt as the `ledge_lever` gate from Pro up
+     (registry odds 0.6 / 0.5 / 0.5): a control room's doorway is bricked up to the waist, the
+     lever inside opens the gate; the solver plays it as the vent (`solve_vent`).
+   - **Heavy crate** (Two-Person Carry, above) and **twin keys** (dual keys, 0.5 s window) are
+     unchanged; tests now prove both work with your own echo as the partner.
+   - Prompts: "Crouch for a boost (hold)", "Vault over off B's back", "Hop down"; the touch
+     Use button names the action (Boost, Vault, Lift, Turn); coach card "Boost ledge".
+
 Tone: cute-but-modern. A competent crew with soft round characters, clean UI, dry humour in props
 and signs, never in the controls.
 

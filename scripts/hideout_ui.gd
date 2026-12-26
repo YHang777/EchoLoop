@@ -997,7 +997,7 @@ const DEVICE_WORDS := {
 	"twin": ["palm", "Palm scanner"], "reader": ["palm", "Card reader"], "tape": ["tape", "Tape deck"],
 	"fuse": ["relay", "Fuse box"], "relay": ["relay", "Relays"], "radio": ["talk", "Radio"],
 	"plate_door": ["plate", "Pressure plates"], "laser_plate": ["laser", "Lasers"], "keypad_door": ["keypad", "Keypads"],
-	"relay_door": ["relay", "Relays"], "deadman_door": ["plate", "Dead-man plates"], "vent_lever": ["vent", "Vents"],
+	"relay_door": ["relay", "Relays"], "deadman_door": ["plate", "Dead-man plates"], "vent_lever": ["vent", "Vents"], "ledge_lever": ["vent", "Boost ledge"], "ledge": ["vent", "Boost ledge"],
 	"breaker_laser": ["laser", "Breakers"], "wheel_vault": ["wheel", "Vault wheel"], "dualkey_vault": ["key", "Key consoles"],
 	"plate_vault": ["plate", "Plate vault"],
 }
