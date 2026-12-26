@@ -479,6 +479,58 @@ freed textures. A font file is now set up once. Checked on the phone title, sett
 hideout, briefing / loading card, heist HUD and pause menu: no garbled text. (The results
 screen wasn't shot.)
 
+#### Phone score: six stems, only the heard ones decoded (2026-12-26)
+
+The phone plays the whole adaptive score again (calm, tension, chase, stalk, groove, lift) for
+less audio work than the three-stem score cost. Desktop builds and the desktop browser are
+unchanged (`AudioStreamSynchronized`, as before).
+
+- **Split stems** (`Sfx.split_stems`, on when `Sfx.phone_web()`): a synchronized stream decodes
+  and mixes every stem all the time, silent or not. On a phone the heist cue plays its stems on
+  separate players: the calm stem on the slot's own player (it is the clock, and never silent),
+  each other stem on a stem player that runs only while that stem is heard. A stem player
+  starts at the calm player's position when the stem's level starts to rise (from -80 dB: no
+  click) and stops once it has been under -50 dB for a second (`STEM_QUIET`, `STEM_REST`). The
+  start position is the calm player's position less half a resampler block (`STEM_LEAD`, 64
+  frames): a playback's position counts what its decoder has made, 0-128 frames ahead of what
+  the mixer has used. Checked offline by mixing a stem started that way against the running one
+  (24 random states, `AudioStreamPlayback.mix_audio`): within +-55 samples (1.25 ms) of each
+  other; without the lead 14-119 samples late. Same files, same notes, same gains (the stem
+  gains are the ones the synchronized stream gets elsewhere); nothing was re-rendered.
+- **At most four at once** (`STEM_MAX`): only a chase with the loot by the exit wants five
+  (calm, tension, chase, groove, lift); the quietest extra (the groove, at 75 % there) fades
+  out over a beat. Usually only the calm stem decodes: the training run never started another
+  (`?stats` shows `stems N.NN`, the average number of extra stem players decoding).
+- **A bigger ring** (`audio/driver/output_latency.phone` 340 -> 600: 32768 frames, 683 ms at
+  48 kHz, 256 KB): at 4x the heist's stalls of 270-600 ms emptied the 341 ms ring (each one
+  an audible cut); they now play through. `Sfx.HUSH_HITCH` 280 -> 500 ms to match. Music cues
+  start / change ~0.68 s after they are asked for (they fade in anyway; short sounds are Web
+  Audio samples and don't wait on it).
+- **The last-10-s clock on the heard beat** (`Sfx.ring_s`): the engine's
+  `get_output_latency()` leaves the ring out on the web, so the score's beat grid is the
+  mixer's. That is right for the stems' gains (they apply in the mix) but put the clock tick
+  (a sample, heard at once) a ring early: 0.34 s before the beat on a phone until now. The
+  tick now follows the mixer grid less the ring.
+
+Measured with `phone_check.mjs`, `ECHO_GPU=1` (the GTX 1660 Ti: the throttle stands for the
+phone's CPU, the render is not on SwiftShader), `ECHO_CPUPROFILE=1`; "audio" is the inclusive
+time under the worklet's `node.port.onmessage` (the mix) in the 8 s heist profile. Other
+agents' jobs loaded the laptop the whole time (fps varied +-40 % between identical runs; the
+audio share is steadier).
+
+| Build | Throttle | Audio (of the main thread) | PLAYING avg / 1 % low fps | Audible gaps in PLAYING |
+|---|---|---|---|---|
+| Before (3 stems, 341 ms ring) | 2x | 5.1 % | 44.2 / 2.8 | 0 |
+| Split stems, 341 ms ring | 2x | 2.3 % | 32.0 / 3.3 (a loaded run) | 2 (179, 224 ms) |
+| Before | 4x | 6.4 %, 8.1 % | 9.4 / 0.9, 17.8 / 2.5 | 32, 10 (after 270-600 ms frames) |
+| Split stems, 341 ms ring | 4x | 4.1 % | 14.1 / 1.3 | not counted |
+| Split stems, 683 ms ring | 4x | 5.4 %, 3.6 % | 19.0 / 1.9, 20.0 / 1.5 | 3, 3 (each after a 700-860 ms frame) |
+
+Natively (headless, `mix_audio`, one core of the dev laptop) one phone-quality Vorbis stem
+mixes in ~3.3 ms per second of audio; a synchronized stream of 3 stems ~12-16 ms, of 6 ~40 ms.
+Left: frames longer than the ring (shader compiles, the title's warm-up, stalls under load)
+still cut the music; the cure is the threaded web build (see "Phone music without gaps").
+
 ### Sizes (4.8 stable, no-threads release template)
 
 | File | Raw | gzip -9 |
