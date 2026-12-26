@@ -241,7 +241,14 @@ func _twist_tests(tw: int) -> void:
 			var p0: Vector2 = pup["pos"]
 			_idle(240)
 			_ok("dog: it trots its beat", (pup["pos"] as Vector2).distance_to(p0) > 32.0)
-			_ok("dog: quicker than the guards", float(pup["speed"]) > float(lv.guards[0]["speed"]) or pi == 0)
+			# (against the patrols that walk: a posted guard's "speed" is the unused default)
+			var fastest := 0.0
+			for gi in lv.guards.size():
+				var gg: Dictionary = lv.guards[gi]
+				if gi != pi and (gg["pts"] as Array).size() >= 2 and float(gg["total"]) > 0.0:
+					fastest = maxf(fastest, float(gg["speed"]))
+			_ok("dog: quicker than the patrols", float(pup["speed"]) > fastest,
+				"pup %s, fastest patrol %s, job %d/%d" % [pup["speed"], fastest, t, full])
 			# it follows a fresh trail: lay scent next to it
 			_load(t, full)
 			lv = game.level

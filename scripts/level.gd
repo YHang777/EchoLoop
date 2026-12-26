@@ -52,6 +52,19 @@ var crates: Array = []        # heavy crates: {cell, start, pos, ca, cb, gone, v
 var _crate_cells := {}        # cells a crate sits over this tick: they block guard / camera sight
 var noises: Array = []        # positions guards may hear this tick (thrown items landing, crates dropped)
 var reported := {}            # actor index -> true: a guard already radioed this cuffed body in
+# Rescue (co-op, crew of 2+): a caught live player is held in cuffs where they stand, quietly,
+# for CUFF_HOLD_S; a crewmate (or an echo) holding Use next to them for RESCUE_TICKS frees them.
+# Time out, or every live player caught, and the loop is lost (step() returns the catch).
+var cuff_left := {}           # actor index -> ticks until the guards haul them off (co-op live catches)
+var cuff_by := {}             # actor index -> who caught them ("the guard", "a camera"...)
+var rescue_k := {}            # actor index -> ticks a crewmate has held Use on them
+const CUFF_HOLD_S := 13.0
+var combos: Array = []        # echo combos this loop (scripts/combos.gd): {kind, tick, tag, echo, pos}
+var combo_keys := {}          # each combo moment counts once a loop: "kind|tag|subject" -> true
+var ghost_noise := {}         # this tick's noises an echo made (a throw landing): position -> actor index
+var _heard_by := {}           # ...last tick's, as the guards hear them
+const RESCUE_TICKS := 90      # 1.5 s
+const RESCUE_R := 46.0        # px: reach to free someone (Quick Hands: x1.5)
 var variant := {}             # seeded layout picks for this attempt: key -> index ("vault", "guards", "cameras")
 var forced_variants := {}     # tests: key -> index, overrides the seed
 enum { G_PATROL, G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, G_RETURN, G_TALK }
@@ -477,6 +490,16 @@ func _add_legend(cell: Vector2i, info: Dictionary) -> void:
 			var to: Array = info.get("to", [cell.x + 1, cell.y])
 			vents.append({"cell": cell, "front": cell + sides[0], "dir": -sides[0], "to": Vector2i(to[0], to[1]),
 				"brace": -9999, "brace_by": null, "uses": 0})
+		"ledge":
+			# Boost (two-person action): a waist-high wall. Nobody climbs it alone from the low
+			# side: one crouches at its foot (hold E, facing it), the other vaults over off their
+			# back. From the high side anyone hops down. Blocks people and items, never sight.
+			var lt: Array = info.get("to", [cell.x + 1, cell.y])
+			var tc := Vector2i(lt[0], lt[1])
+			var ld := tc - cell
+			_solid[cell] = true
+			vents.append({"cell": cell, "front": cell - ld, "dir": ld, "to": tc,
+				"brace": -9999, "brace_by": null, "uses": 0, "ledge": true})
 		"crawl":
 			crawl[cell] = true
 		"deadman":
@@ -541,6 +564,13 @@ func reset() -> void:
 	theft_alarm = false
 	noises.clear()
 	reported.clear()
+	cuff_left.clear()
+	cuff_by.clear()
+	rescue_k.clear()
+	combos.clear()
+	combo_keys.clear()
+	ghost_noise.clear()
+	_heard_by.clear()
 	grace_left = grace_per_loop()
 	last_catch = {}
 	alarm_src = {}
@@ -560,6 +590,8 @@ func reset() -> void:
 		g["radio_t"] = 0
 		g["saw"] = false
 		g["dir"] = g["face"]
+		g["lured_by"] = -1
+		g["seen_by"] = -1
 		GuardTypes.reset(g)
 	scent.clear()
 	scent_live.clear()
@@ -583,6 +615,7 @@ func reset() -> void:
 	latched.clear()
 	for dk in dualkeys:
 		dk["last"] = -9999
+		dk["by"] = -1
 	for kp in keypads:
 		kp["entered"] = []
 		kp["strikes"] = 0
@@ -922,9 +955,107 @@ func _reach_k(a: Actor) -> float:
 
 func _cuffed_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0 * _reach_k(a) and _reach(a.position, o.position):
+		if o != a and o.cuffed and a.position.distance_to(o.position) < RESCUE_R * _reach_k(a) and _reach(a.position, o.position):
 			return o
 	return null
+
+
+## Co-op rules for catches (a crew of 2+ this attempt): held in cuffs, freed by a held Use.
+## Solo keeps the old rule (cuffed, the police called, one press frees).
+func coop_rescue() -> bool:
+	return crew_size >= 2
+
+
+## Ticks left before the guards haul caught actor `a` off (-1: not on the clock).
+func cuff_ticks(a: Actor) -> int:
+	var i := _actors.find(a)
+	return int(cuff_left.get(i, -1)) if i >= 0 else -1
+
+
+## 0..1: how far a crewmate's held Use has got freeing `a` (0 when nobody is at it).
+func rescue_progress(a: Actor) -> float:
+	var i := _actors.find(a)
+	return clampf(float(rescue_k.get(i, 0)) / RESCUE_TICKS, 0.0, 1.0) if i >= 0 else 0.0
+
+
+## The first actor (processing order: echoes, then live crew by seat) holding Use within
+## reach of cuffed `c`: the one freeing them. Never someone in cuffs or mid-climb.
+func _rescuer(c: Actor) -> Actor:
+	for o in _actors:
+		if o != c and not o.cuffed and o.use_held and o.climb == 0 and o.position.distance_to(c.position) < RESCUE_R * _reach_k(o) \
+				and _reach(o.position, c.position):
+			return o
+	return null
+
+
+func _free(c: Actor, by: Actor) -> void:
+	var i := _actors.find(c)
+	c.cuffed = false
+	reported.erase(i)
+	cuff_left.erase(i)
+	cuff_by.erase(i)
+	rescue_k.erase(i)
+	events.append("%s freed %s!" % [by.tag, c.tag])
+	sounds.append(["unlock", c.position])
+	_rescue_combo(c, by)
+
+
+## Freed by an echo: an echo combo (scripts/combos.gd).
+func _rescue_combo(freed: Actor, by: Actor) -> void:
+	EchoCombos.add(self, "rescue", freed, by, freed.position, "rescue")
+
+
+## Co-op: a held Use frees a cuffed crewmate (echoes too); the held-in-cuffs clocks run down.
+func _update_rescues(actors: Array) -> void:
+	if not coop_rescue():
+		return
+	for i in actors.size():
+		var c: Actor = actors[i]
+		if not c.cuffed:
+			continue
+		var by := _rescuer(c)
+		if by == null:
+			rescue_k.erase(i)
+		else:
+			var k := int(rescue_k.get(i, 0)) + 1
+			rescue_k[i] = k
+			if k == 1 or k % 30 == 0:
+				sounds.append(["rattle", c.position])     # the bolt cutters on the cuffs
+			if k >= RESCUE_TICKS:
+				_free(c, by)
+				continue
+		if cuff_left.has(i):
+			cuff_left[i] = int(cuff_left[i]) - 1
+
+
+## The catch that ends a co-op loop ({} if none): a held-in-cuffs clock ran out, or every
+## live player is caught (nobody left to come). Checked after this tick's catches.
+func _rescue_lost(actors: Array) -> Dictionary:
+	if not coop_rescue() or cuff_left.is_empty():
+		return {}
+	var lives := 0
+	var caught: Actor = null
+	var out := {}
+	for i in actors.size():
+		var a: Actor = actors[i]
+		if a.is_ghost:
+			continue
+		lives += 1
+		if a.cuffed:
+			caught = a if caught == null or cuff_left.has(i) else caught
+			if cuff_left.has(i) and int(cuff_left[i]) <= 0 and out.is_empty():
+				out = {"actor": a, "by": String(cuff_by.get(i, "the guard")), "why": "time"}
+	if out.is_empty() and lives > 0 and caught != null:
+		var all_caught := true
+		for a in actors:
+			if not a.is_ghost and not a.cuffed:
+				all_caught = false
+		if all_caught and cuff_left.has(actors.find(caught)):
+			out = {"actor": caught, "by": String(cuff_by.get(actors.find(caught), "the guard")), "why": "all"}
+	if not out.is_empty():
+		events.append("Nobody got to %s in time: the guards took them away" % (out["actor"] as Actor).tag
+			if out["why"] == "time" else "The whole crew is in cuffs: the guards took them away")
+	return out
 
 
 ## A crewmate (not cuffed) holding something you could snatch. Not if they only got it
@@ -951,7 +1082,7 @@ func _drop(a: Actor) -> void:
 
 ## Someone got caught: they're cuffed where they stand, drop what they carry,
 ## and the police are called (if they weren't already).
-func cuff(a: Actor, by: String, at := Vector2.INF) -> void:
+func cuff(a: Actor, by: String, at := Vector2.INF, hold := false) -> void:
 	last_catch = {"cause": catch_cause(by), "by": by, "pos": a.position, "at": a.position if at == Vector2.INF else at,
 		"tick": tick, "tag": a.tag, "ghost": a.is_ghost}
 	a.cuffed = true
@@ -961,6 +1092,20 @@ func cuff(a: Actor, by: String, at := Vector2.INF) -> void:
 		a.push = (back.normalized() if back.length() > 0.01 else -a.facing) * 4.0
 	var had = a.held
 	_drop(a)
+	var i := _actors.find(a)
+	rescue_k.erase(i)
+	if hold and i >= 0:
+		# co-op: held where they stand, quietly; a crewmate has CUFF_HOLD_S to come and free them
+		cuff_left[i] = int(CUFF_HOLD_S * 60)
+		cuff_by[i] = by
+		reported[i] = true       # (the guard holding them doesn't radio it in while the clock runs)
+		last_catch["held"] = true
+		events.append("%s got cuffed by %s!%s Hold [use] next to them within %d s to free them" % [a.tag, by,
+			(" (dropped the %s)" % item_name(had["kind"])) if had != null else "", int(CUFF_HOLD_S)])
+		sounds.append(["alarm", a.position])
+		if gear:
+			gear.damp(a)          # (Glass Cannon / Ghost: still one cuff and it's over)
+		return
 	events.append("%s got cuffed by %s!%s Free them: [use] next to them" % [a.tag, by,
 		(" (dropped the %s)" % item_name(had["kind"])) if had != null else ""])
 	sounds.append(["alarm", a.position])
@@ -1052,10 +1197,13 @@ func interact(a: Actor) -> String:
 	var held = a.held
 	var friend := _cuffed_near(a)
 	if friend != null:
+		if coop_rescue():
+			return "rescue"        # co-op: freeing takes a held Use (_update_rescues); the press starts it
 		friend.cuffed = false
 		reported.erase(_actors.find(friend))
 		events.append("%s freed %s!" % [a.tag, friend.tag])
 		sounds.append(["unlock", a.position])
+		_rescue_combo(friend, a)
 		return "rescue"
 	if held != null and held["kind"] == "key":
 		for lk in locks:
@@ -1091,6 +1239,7 @@ func interact(a: Actor) -> String:
 	for dk in dualkeys:
 		if _near(a, dk["cell"], 1.2):
 			dk["last"] = tick
+			dk["by"] = _actors.find(a)
 			sounds.append(["keyturn", center(dk["cell"])])
 			return "key turn"
 	for kp in keypads:
@@ -1100,23 +1249,40 @@ func interact(a: Actor) -> String:
 	if dv != "":
 		return dv
 	for v in vents:
+		var ledge: bool = v.get("ledge", false)
+		if ledge and _hop_down_ok(a, v):
+			a.climb = CLIMB_TICKS
+			a.climb_len = CLIMB_TICKS      # (an arc over the wall, back down to the floor)
+			a.climb_from = a.position
+			a.climb_to = center(v["front"])
+			a.vel = Vector2.ZERO
+			events.append("%s hopped down off the ledge" % a.tag)
+			sounds.append(["climb", a.position])
+			return "hop down"
 		var to_front: Vector2 = center(v["front"]) - a.position
 		if to_front.length() > 1.4 * TILE:
 			continue
 		if v["brace"] >= tick - 1 and v["brace_by"] != a:
 			if held != null and not held["kind"] in LIGHT_ITEMS:
 				sounds.append(["drop", a.position])
-				return ""              # too bulky to squeeze through
+				return ""              # too bulky to squeeze through (or to vault with)
 			a.climb = CLIMB_TICKS
 			a.climb_from = a.position
 			a.climb_to = center(v["to"])
+			if ledge:
+				a.climb_len = CLIMB_TICKS
 			a.vel = Vector2.ZERO
 			v["uses"] += 1
-			events.append("%s climbed into the vent" % a.tag)
+			var booster: Actor = v["brace_by"]
+			if ledge:
+				events.append("%s vaulted over the ledge off %s's back" % [a.tag, booster.tag])
+			else:
+				events.append("%s climbed into the vent" % a.tag)
 			sounds.append(["climb", a.position])
-			return "climb"
+			_boost_combo(a, booster)
+			return "vault" if ledge else "climb"
 		if _bracing(a, v):
-			return "brace"
+			return "boost" if ledge else "brace"
 	if _on_spoke(a) != null:
 		return "hold"
 	if _talk_spot(a) != null:
@@ -1132,6 +1298,7 @@ func interact(a: Actor) -> String:
 			a.held = null
 			events.append("%s handed the %s to %s" % [a.tag, item_name(held["kind"]), r.tag])
 			sounds.append(["give", a.position])
+			EchoCombos.add(self, "handoff", r, a, r.position, String(held["kind"]))
 			return "give"
 		held["carrier"] = null
 		held["pos"] = a.position
@@ -1198,6 +1365,16 @@ func _bracing(a: Actor, v: Dictionary) -> bool:
 	return a.position.distance_to(center(v["front"])) <= 0.8 * TILE and a.facing.dot(Vector2(v["dir"])) > 0.7
 
 
+## On top of a ledge, right by it and facing it: hop down to the low side (no help needed).
+func _hop_down_ok(a: Actor, v: Dictionary) -> bool:
+	return a.position.distance_to(center(v["to"])) <= 1.2 * TILE and a.facing.dot(-Vector2(v["dir"])) > 0.5
+
+
+## A leg-up / boost off an echo's back is an echo combo (scripts/combos.gd).
+func _boost_combo(climber: Actor, booster: Actor) -> void:
+	EchoCombos.add(self, "boost", climber, booster, climber.position, "boost")
+
+
 func _on_spoke(a: Actor) -> Variant:
 	var c := a.cell()
 	for wh in wheels:
@@ -1258,7 +1435,9 @@ func interact_info(a: Actor) -> Dictionary:
 	var held = a.held
 	var friend := _cuffed_near(a)
 	if friend != null:
-		return {"verb": "free " + friend.tag, "icon": "free", "pos": friend.position}
+		if coop_rescue():
+			return {"verb": "free " + friend.tag + " (hold)", "icon": "free", "pos": friend.position, "hold": true, "touch": "Free"}
+		return {"verb": "free " + friend.tag, "icon": "free", "pos": friend.position, "touch": "Free"}
 	if held != null and held["kind"] == "key":
 		for lk in locks:
 			if not lk["open"] and _near(a, lk["cell"], 1.6):
@@ -1273,7 +1452,7 @@ func interact_info(a: Actor) -> Dictionary:
 			return {"verb": "flip the lever " + ("OFF" if l["on"] else "ON"), "icon": "gear", "pos": center(l["cell"]), "cell": l["cell"]}
 	for dk in dualkeys:
 		if _near(a, dk["cell"], 1.2):
-			return {"verb": "turn the key", "icon": "key", "pos": center(dk["cell"]), "cell": dk["cell"]}
+			return {"verb": "turn the key", "icon": "key", "pos": center(dk["cell"]), "cell": dk["cell"], "touch": "Turn"}
 	for kp in keypads:
 		if _near(a, kp["cell"], 1.4):
 			return {"verb": "use the keypad", "icon": "keypad", "pos": center(kp["cell"]), "cell": kp["cell"]}
@@ -1281,12 +1460,22 @@ func interact_info(a: Actor) -> Dictionary:
 	if not di.is_empty():
 		return di
 	for v in vents:
+		var ledge: bool = v.get("ledge", false)
+		if ledge and _hop_down_ok(a, v):
+			return {"verb": "hop down", "icon": "climb", "pos": center(v["cell"]), "cell": v["cell"], "touch": "Hop"}
 		if (center(v["front"]) - a.position).length() > 1.4 * TILE:
 			continue
 		if v["brace"] >= tick - 1 and v["brace_by"] != a:
-			return {"verb": "climb into the vent", "icon": "climb", "pos": center(v["cell"]), "cell": v["cell"]}
+			if ledge:
+				return {"verb": "vault over off %s's back" % (v["brace_by"] as Actor).tag, "icon": "climb", "pos": center(v["cell"]),
+					"cell": v["cell"], "touch": "Vault"}
+			return {"verb": "climb into the vent", "icon": "climb", "pos": center(v["cell"]), "cell": v["cell"], "touch": "Climb"}
 		if _bracing(a, v):
-			return {"verb": "brace for a leg-up (hold)", "icon": "hold", "pos": center(v["cell"]), "cell": v["cell"], "hold": true}
+			if ledge:
+				return {"verb": "crouch for a boost (hold)", "icon": "boost", "pos": center(v["cell"]), "cell": v["cell"], "hold": true,
+					"touch": "Boost"}
+			return {"verb": "brace for a leg-up (hold)", "icon": "hold", "pos": center(v["cell"]), "cell": v["cell"], "hold": true,
+				"touch": "Brace"}
 	var wh = _on_spoke(a)
 	if wh != null:
 		return {"verb": "push the wheel (hold)", "icon": "hold", "pos": center(wh["cell"]), "cell": wh["cell"], "hold": true}
@@ -1295,12 +1484,12 @@ func interact_info(a: Actor) -> Dictionary:
 		return {"verb": "chat up the guard (hold)", "icon": "talk", "pos": center(tk["cell"]), "cell": tk["cell"], "hold": true}
 	var cr = _crate_near(a) if held == null else null
 	if cr != null:
-		return {"verb": "grip the crate (hold, needs two)", "icon": "hold", "pos": cr["pos"], "hold": true}
+		return {"verb": "grip the crate (hold, needs two)", "icon": "hold", "pos": cr["pos"], "hold": true, "touch": "Lift"}
 	if held != null:
 		var r := _give_target(a)
 		if r != null:
-			return {"verb": "give the %s to %s" % [item_name(held["kind"]), r.tag], "icon": "give", "pos": r.position}
-		return {"verb": "drop the " + item_name(held["kind"]), "icon": "drop", "pos": a.position + a.facing * 20.0}
+			return {"verb": "give the %s to %s" % [item_name(held["kind"]), r.tag], "icon": "give", "pos": r.position, "touch": "Pass"}
+		return {"verb": "drop the " + item_name(held["kind"]), "icon": "drop", "pos": a.position + a.facing * 20.0, "touch": "Drop"}
 	var sf = locked_safe_near(a)
 	if sf != null:
 		return {"verb": "crack the safe", "icon": "safe", "pos": sf["pos"]}
@@ -1350,6 +1539,41 @@ func interact_preview(a: Actor) -> String:
 	return String(interact_info(a).get("verb", ""))
 
 
+## The throw's speed (px per tick) and range (px) for `a` (Pitching Arm Brace: x1.35).
+func _throw_arm(a: Actor) -> float:
+	return 1.35 if gear != null and gear.has_x(a.player, Gear.X_BRACE) else 1.0   # progression hook: Pitching Arm Brace
+
+
+## Read only, for the aim arc: where a throw from `a` right now would fly, tick by tick, the
+## same steps _update_item takes (a wall stops it; no chasm glide). {"pts": every tick's
+## position, "land": where it comes down, "catch": the first crewmate or echo it would fly
+## into (null if none), "total": its full range}.
+func throw_path(a: Actor) -> Dictionary:
+	var arm := _throw_arm(a)
+	var v := a.facing.normalized() * 7.0 * arm
+	var p := a.position
+	var fly := TILE * 6.0 * arm
+	var pts: Array = [p]
+	var catcher: Actor = null
+	for n in 64:
+		if fly <= 0.0:
+			break
+		var np := p + v
+		if blocks_item(cell_of(np)):
+			break
+		p = np
+		fly -= v.length()
+		pts.append(p)
+		if catcher == null:
+			for o in _actors:
+				if o != a and o.held == null and not o.cuffed and o.climb == 0 and o.position.distance_to(p) < 16.0:
+					catcher = o
+					break
+		if catcher != null:
+			break
+	return {"pts": pts, "land": p, "catch": catcher, "total": TILE * 6.0 * arm}
+
+
 ## F key: throw what you hold, or with empty hands, shove whoever is in front of you.
 func throw(a: Actor) -> String:
 	if a.cuffed or a.climb > 0:     # (hauled up into a vent: hands on the ledge)
@@ -1359,7 +1583,7 @@ func throw(a: Actor) -> String:
 		return shove(a)
 	it["carrier"] = null
 	it["pos"] = a.position
-	var arm := 1.35 if gear != null and gear.has_x(a.player, Gear.X_BRACE) else 1.0   # progression hook: Pitching Arm Brace
+	var arm := _throw_arm(a)
 	it["vel"] = a.facing.normalized() * 7.0 * arm
 	it["fly"] = TILE * 6.0 * arm
 	it["fly_total"] = TILE * 6.0 * arm
@@ -1405,10 +1629,13 @@ func shove(a: Actor) -> String:
 func step(actors: Array) -> Dictionary:
 	_actors = actors
 	_update_world(actors)
+	_update_rescues(actors)
 	var free_ones := actors.filter(func(a): return not a.cuffed)
 	var seen := _detect(free_ones)
 	if not seen.is_empty():
-		cuff(seen["actor"], seen["by"], seen.get("at", Vector2.INF))
+		# co-op: a live player is held in cuffs on the clock (a crewmate can free them); solo and
+		# echoes: the old rule (cuffed, the police called)
+		cuff(seen["actor"], seen["by"], seen.get("at", Vector2.INF), coop_rescue() and not (seen["actor"] as Actor).is_ghost)
 		if seen.has("type"):
 			last_catch["type"] = seen["type"]
 		if seen.has("guard"):
@@ -1416,6 +1643,7 @@ func step(actors: Array) -> Dictionary:
 			reported[actors.find(seen["actor"])] = true
 			seen["guard"]["radio_t"] = RADIO_TICKS
 		seen = {}
+	var lost := _rescue_lost(actors)
 	_spot_cuffed(actors)
 	for g in guards:
 		if g["state"] == G_PATROL and not (g["smart"] and g["radio_t"] > 0) and GuardTypes.clock_runs(self, g):
@@ -1429,6 +1657,9 @@ func step(actors: Array) -> Dictionary:
 			last_catch = {"cause": "police", "by": "police", "pos": alarm_src.get("pos", Vector2.ZERO),
 				"at": alarm_src.get("pos", Vector2.ZERO), "tick": tick, "tag": alarm_src.get("tag", ""),
 				"alarm": alarm_src.get("cause", ""), "alarm_tick": int(alarm_src.get("tick", -1))}
+	if seen.is_empty() and not lost.is_empty():
+		seen = lost              # co-op: nobody came in time (or nobody was left): the loop is lost
+		last_catch["held_out"] = String(lost["why"])
 	tick += 1
 	return seen
 
@@ -1437,6 +1668,8 @@ func _update_world(actors: Array) -> void:
 	channels.clear()
 	var heard := noises.duplicate()   # last tick's noises (crates dropped, items landing)
 	noises.clear()
+	_heard_by = ghost_noise.duplicate()
+	ghost_noise.clear()
 	for p in plates:
 		for a in actors:
 			if a.cell() == p["cell"]:
@@ -1501,6 +1734,7 @@ func _update_world(actors: Array) -> void:
 	if gear:
 		_update_drills(actors)
 	_settle_props()
+	EchoCombos.update(self, actors)    # moves about where people are: plate held for you, slip past
 
 
 ## Nothing rests inside a wall or a shut door: an item or crate left in a doorway that just
@@ -1555,6 +1789,16 @@ func _update_coop(actors: Array) -> void:
 			latched[ch] = true
 			events.append("The keys turned together: the console unlocked")
 			sounds.append(["clunk", center(groups[ch][0]["cell"])])
+			var live_t: Actor = null       # a live player and an echo turned them: an echo combo
+			var echo_t: Actor = null
+			for dk in groups[ch]:
+				var bi := int(dk.get("by", -1))
+				if bi >= 0 and bi < _actors.size():
+					if (_actors[bi] as Actor).is_ghost:
+						echo_t = _actors[bi] if echo_t == null else echo_t
+					else:
+						live_t = _actors[bi] if live_t == null else live_t
+			EchoCombos.add(self, "keys", live_t, echo_t, center(groups[ch][0]["cell"]), "keys%d" % ch)
 	for wh in wheels:
 		var n := 0
 		for sc in wh["spokes"]:
@@ -1650,6 +1894,17 @@ func hash_into(hv: int) -> int:
 		parts.append((_actors.find(cr["ca"]) + 2) * 64 + _actors.find(cr["cb"]) + 2 + int(cr["gone"]) * 7)
 	for k in reported:
 		parts.append(int(k) * 13 + 5)
+	for k in cuff_left:        # co-op rescue: the held-in-cuffs clocks and the bolt cutters
+		parts.append(int(k) * 100003 + int(cuff_left[k]))
+	for k in rescue_k:
+		parts.append(int(k) * 1009 + int(rescue_k[k]) + 77)
+	for a in _actors:
+		parts.append(int(a.cuffed) + 3)
+	parts.append(combos.size() * 7 + 1)
+	for c in combos:
+		parts.append(int(c["tick"]) * 16 + EchoCombos.KINDS.keys().find(c["kind"]))
+	for g in guards:
+		parts.append(int(g.get("lured_by", -1)) + 11)
 	for k in variant:
 		parts.append(int(variant[k]) + 17)
 	parts.append(noises.size())
@@ -1819,7 +2074,7 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 		return
 	for p in heard:
 		if (p as Vector2).distance_to(g["pos"]) <= g["hear"]:
-			_investigate(g, p)
+			_investigate(g, p, false, int(_heard_by.get(p, -1)))
 			return
 	for lure in dev.lures():   # a radio playing: he goes to switch it off
 		if (lure[0] as Vector2).distance_to(g["pos"]) <= float(lure[1]) * GuardTypes.lure_k(g):   # the Radio Chief: x2
@@ -1850,11 +2105,12 @@ func _sprint_heard(g: Dictionary, actors: Array) -> Variant:
 	return null
 
 
-func _investigate(g: Dictionary, p: Vector2, force := false) -> void:
+func _investigate(g: Dictionary, p: Vector2, force := false, by := -1) -> void:
 	var st: int = g["state"]
 	if (not g["smart"] and not force) or st in [G_TALK, G_SUSPICIOUS, G_INVESTIGATE, GuardTypes.G_TRACK] or g["radio_t"] > 0 \
 			or not GuardTypes.can_hear(self, g):
 		return
+	g["lured_by"] = by          # who drew him off (an actor index; an echo's lure: combo "slip")
 	if st == G_PATROL:
 		g["home"] = g["pos"]
 	g["state"] = G_SUSPICIOUS
@@ -1998,6 +2254,7 @@ func _update_crates(actors: Array) -> void:
 						cr["cb"] = grips[j]
 						events.append("%s and %s lifted the crate" % [grips[i].tag, grips[j].tag])
 						sounds.append(["grab", cr["pos"]])
+						EchoCombos.pair(self, "carry", grips[i], grips[j], cr["pos"], "crate%s" % cell_of(cr["start"]))
 						done = true
 						break
 				if done:
@@ -2059,12 +2316,16 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 			a.held = it
 			events.append("%s caught the %s!" % [a.tag, item_name(it["kind"])])
 			sounds.append(["catch", a.position])
+			if it["thrower"] is Actor:
+				EchoCombos.add(self, "catch", a, it["thrower"], a.position, String(it["kind"]))
 			_took(a, it)
 			return
 	if it["fly"] <= 0.0:
 		it["fly"] = 0.0
 		if tile_at(cell_of(it["pos"])) != CHASM:
 			noises.append(it["pos"])   # it clatters down: smart guards come to look
+			if it["thrower"] is Actor and (it["thrower"] as Actor).is_ghost:
+				ghost_noise[it["pos"]] = _actors.find(it["thrower"])   # an echo's lure (combo: slip past)
 			sounds.append(["land_heavy" if float(ITEMS.get(it["kind"], {}).get("weight", 1.0)) < 0.8 else "land", it["pos"]])
 		if tile_at(cell_of(it["pos"])) == CHASM:
 			if not hit_wall:
@@ -2133,6 +2394,7 @@ func _detect(actors: Array) -> Dictionary:
 			if guard:
 				d["saw"] = true
 				d["last_seen"] = seen.position
+				d["seen_by"] = _actors.find(seen)
 			var fill := sus_fill(seen.position.distance_to(w[1]), float(w[4]))
 			d["sus"] = minf(1.0, before + fill * (gear.sus_mult(seen) if gear else 1.0) \
 				* (GuardTypes.sus_k(self, d, seen, actors) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl
@@ -2158,7 +2420,7 @@ func _detect(actors: Array) -> Dictionary:
 				# Ghost Bait: half-seen, then gone: a smart guard goes to the last place he saw you
 				d["saw"] = false
 				if before >= 0.5:
-					_investigate(d, d["last_seen"])
+					_investigate(d, d["last_seen"], false, int(d.get("seen_by", -1)))
 	return {}
 
 
@@ -2729,6 +2991,16 @@ func _draw_coop(t: float) -> void:
 		if not _known(v["cell"]) and not (fog != null and fog.found.has(v["cell"])):
 			continue
 		if fog != null and fog.hidden(v["cell"]):
+			continue
+		if v.get("ledge", false):
+			# a low wall: a brick strip with a cap, and a little "up" chevron on the low side
+			var lc := center(v["cell"])
+			draw_rect(Rect2(lc - Vector2(15, 15), Vector2(30, 30)), Color(0.55, 0.4, 0.32))
+			draw_rect(Rect2(lc - Vector2(15, 15), Vector2(30, 30)), Color(0.82, 0.7, 0.55), false, 2.0)
+			var up := Vector2(v["dir"])
+			var fp := center(v["front"]) + up * 6.0
+			draw_polyline(PackedVector2Array([fp - up * 4.0 + up.orthogonal() * 6.0, fp + up * 3.0, fp - up * 4.0 - up.orthogonal() * 6.0]),
+				Color(1, 0.86, 0.45), 2.0)
 			continue
 		var p := center(v["front"]) - Vector2(v["dir"]) * (TILE * 0.5)
 		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.4, 0.42, 0.48))

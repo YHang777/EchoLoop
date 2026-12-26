@@ -382,6 +382,7 @@ var _pings_root: Node3D
 var pings_fx: CrewPings        # aimed pings + crewmates' name tags (scripts/ping.gd)
 var echo_fx: EchoMarks         # echo badges, action warnings, paradox wobble, echo notes (scripts/echo_marks.gd)
 var stealth_fx: StealthFx      # noise rings, cone fill, footsteps by floor (scripts/stealth_fx.gd)
+var coop_fx: CoopFx3D          # ledges, rescue rings, throw arcs, echo combos (scripts/coop_fx3d.gd)
 var _ceiling_root: Node3D
 var _t := 0.0
 var self_layers := {}     # live Actor -> render layer (hidden from their own first-person camera)
@@ -762,6 +763,9 @@ func build(lv: Level) -> void:
 	stealth_fx = StealthFx.new()
 	stealth_fx.setup(self)
 	add_child(stealth_fx)
+	coop_fx = CoopFx3D.new()
+	add_child(coop_fx)
+	coop_fx.setup(self)
 	_fan_mesh = ArrayMesh.new()
 	_fan = MeshInstance3D.new()
 	_fan.mesh = _fan_mesh
@@ -3365,6 +3369,8 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		_prof("h3d_echo")
 		stealth_fx.update(delta, playing)
 		_prof("h3d_stealth")
+		coop_fx.update(delta, playing)
+		_prof("h3d_coop")
 	else:
 		_update_pings(pings)
 	_update_fog()
@@ -4680,6 +4686,8 @@ func _build_coop() -> void:
 
 	# ---- leg-up vent: a grille high in the wall; the crawl space behind it is a low duct
 	for v in level.vents:
+		if v.get("ledge", false):
+			continue          # a ledge (Boost) is a low wall: scripts/coop_fx3d.gd builds it
 		var sides: Array = level.mounted.get(v["cell"], [Vector2i(-1, 0)])
 		var n := Node3D.new()
 		var d: Vector2i = sides[0]

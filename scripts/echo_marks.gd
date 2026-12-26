@@ -36,7 +36,8 @@ const NOTES := ["Go now", "Look out", "Wait here", "Hide"]      # wheel: up, rig
 const NOTE_GLYPH := [">", "!", "II", "~"]
 const NOTE_TAP := 2            # a tap: "Wait here"
 const WARN_WORDS := {"grab": "Grab", "snatch": "Grab", "button": "Press", "lever": "Lever", "unlock": "Unlock",
-	"key turn": "Turn key", "code": "Code", "rescue": "Free", "give": "Pass", "climb": "Climb", "drop": "Drop"}
+	"key turn": "Turn key", "code": "Code", "rescue": "Free", "give": "Pass", "climb": "Climb", "drop": "Drop",
+	"vault": "Vault", "hop down": "Hop down", "throw": "Throw"}
 
 var heist
 var game

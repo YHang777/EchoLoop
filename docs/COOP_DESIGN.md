@@ -41,6 +41,57 @@ What shipped, and where it differs from the proposal below:
 - Content: Heist 4's spring-lever stand-in is now a Small Talk hatch with a posted guard, plus
   an $800 crate in the vault; Heist 3's night guard is a smart guard.
 
+### Co-op interaction pass (2026-12, built)
+
+More player-to-player moments without changing the core heist or the loop. An **echo always
+counts as the second person**: a recorded run standing or acting at the right spot and time
+does the job, so a solo crew does all of it with its own echoes.
+
+1. **Two-person actions.**
+   - **Boost ledge** (`{"type": "ledge", "to": [x, y]}`): a waist-high wall (solid for people
+     and items, never for sight). One crouches at its foot (hold E, facing it), the other
+     presses E and vaults over (a 0.5 s arc). From the high side anyone hops down alone. Gold
+     and the money bag don't go up (as the vent). Dealt as the `ledge_lever` gate from Pro up
+     (registry odds 0.6 / 0.5 / 0.5): a control room's doorway is bricked up to the waist, the
+     lever inside opens the gate; the solver plays it as the vent (`solve_vent`).
+   - **Heavy crate** (Two-Person Carry, above) and **twin keys** (dual keys, 0.5 s window) are
+     unchanged; tests now prove both work with your own echo as the partner.
+   - Prompts: "Crouch for a boost (hold)", "Vault over off B's back", "Hop down"; the touch
+     Use button names the action (Boost, Vault, Lift, Turn); coach card "Boost ledge".
+2. **Rescue a caught teammate** (co-op only: `Level.coop_rescue()`, crew of 2+). A guard,
+   camera or laser that catches a *live* player cuffs them where they stand, quietly: no
+   alarm, and the guard holding them doesn't radio it in. They wait on a 13 s clock
+   (`CUFF_HOLD_S`). A crewmate or an echo holding Use within reach for 1.5 s
+   (`RESCUE_TICKS`) frees them; letting go starts it over. If the clock runs out, or every
+   live player is caught at once, the loop is lost (`step()` returns the catch; the fail card
+   says "Nobody came in time" / "The whole crew got caught"). Another guard who spots the
+   cuffed body still radios it in (police on the way). Echo catches and solo keep the old
+   rule (cuffed, the police called, one press frees). Shown: the cuffed pose, a floor ring
+   (red: the clock running down; green: the rescue filling), a HUD marker with an edge arrow
+   over every caught crewmate ("Free B  9 s  · 12 m") and the time left on your own cuffed
+   panel. Coach card "Rescue" in crews of 2+.
+3. **Pass and throw** (the F-GIVE hand-off and the throw were already sim; this pass makes
+   them readable). E with an item hands it to the crewmate in front of you (Pass on the
+   touch button); F throws it 12 m in an arc. While you carry something, a faint dotted arc
+   shows where it would come down: `Level.throw_path` steps the sim's own flight (read only,
+   no trig: the facing vector times the speed), so the preview lands exactly where the item
+   will; it turns mint with "B catches" when a crewmate or an echo stands in its way. A
+   landing is a noise (noise ring): curious guards within their "hear" range come to look.
+   Echoes replay their throws, so a past run can throw you the key. Coach card "Pass and
+   throw" in crews of 2+.
+4. **Echo combos** (`scripts/combos.gd`, sim). A live player and an echo pulling off a
+   timed move together: Echo boost (vault/climb off your echo's back), In sync (twin keys
+   turned with your echo inside the window), Echo catch (you catch your echo's throw), Echo
+   hand-off, Heavy lifting (the crate with your echo), Echo rescue (your echo frees you),
+   Held for you (you walk through a door only your echo's plate holds open) and Slipped
+   past (you pass within 3 tiles of a guard your echo is chatting up, or lured off with a
+   throw). Each moment counts once a loop (kind + player + subject) into `Level.combos`,
+   which the world hash folds in, so online every PC agrees. A combo plays a bright sting
+   and cheer, pops an "ECHO COMBO" toast on the HUD and a burst of gold and mint stars with
+   a bouncy label in 3D. The winning loop's combos pay +5 % of the take each (at most 6:
+   +30 %, "Echo Combos" on the payout); the win card says the heist's count; a new trophy
+   "In Sync" for 3 in one heist (save: `combo_best`, `combo_total`).
+
 Tone: cute-but-modern. A competent crew with soft round characters, clean UI, dry humour in props
 and signs, never in the controls.
 

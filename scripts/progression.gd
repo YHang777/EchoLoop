@@ -186,6 +186,8 @@ var coach_seen := {}              # coach card id -> true (Onboarding: shown onc
 var records := {}                 # local leaderboards: key -> {"ticks", "loops", "haul", "runs", "crew"} (record_run)
 var star_goals := {}              # "job id" -> bitmask of the heist's 3 star goals ever met (results.gd)
 var guide_state := 0              # the guided first heist (tutorial.gd): 0 never asked, 1 skipped, 2 finished
+var combo_best := 0               # most echo combos pulled off in one heist (the "In Sync" trophy)
+var combo_total := 0              # echo combos ever (stats)
 var trophies := {}                # trophy id -> true (trophies.gd: the hideout's shelf; most unlock a hat)
 
 # ---- session
@@ -332,6 +334,8 @@ func reset_state() -> void:
 	records = {}
 	star_goals = {}
 	guide_state = 0
+	combo_best = 0
+	combo_total = 0
 	trophies = {}
 	synced_code = 0
 	attempt = {}
@@ -461,6 +465,8 @@ func load_from(c: ConfigFile) -> void:
 				if m > 0:
 					star_goals[str(int(str(k)))] = m
 	guide_state = SaveIO.num(c.get_value(SECTION, "guide", 0), 0, 0, 2)
+	combo_best = SaveIO.num(c.get_value(SECTION, "combo_best", 0), 0, 0, 999)
+	combo_total = SaveIO.num(c.get_value(SECTION, "combo_total", 0), 0, 0, 1 << 24)
 	# trophies (added later: older saves don't have the key, and earn what they already
 	# qualify for right here; the game-mode ones follow in refresh_trophies() once Modes loads)
 	var tr = c.get_value(SECTION, "trophies", {})
@@ -494,6 +500,8 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "records", records)
 	c.set_value(SECTION, "star_goals", star_goals)
 	c.set_value(SECTION, "guide", guide_state)
+	c.set_value(SECTION, "combo_best", combo_best)
+	c.set_value(SECTION, "combo_total", combo_total)
 	c.set_value(SECTION, "trophies", trophies)
 	if game != null and game.get("modes") != null:
 		game.modes.save_to(c)            # game modes (modes.gd): boards, mastery, spree, modifiers
@@ -1511,6 +1519,8 @@ static func compute_payout(d: Dictionary) -> Dictionary:
 		bonus["Clean Plan"] = roundi(take * 0.15)
 	if d.get("no_cuffs", false):
 		bonus["No Cuffs"] = roundi(take * 0.10)
+	if int(d.get("combos", 0)) > 0:      # echo combos in the winning loop (scripts/combos.gd)
+		bonus["Echo Combos"] = EchoCombos.bonus(take, int(d["combos"]))
 	var extra = d.get("extra", {})        # game modes: modifiers, mastery, daily / weekly (modes.gd)
 	if extra is Dictionary:
 		for k in extra:
@@ -1545,8 +1555,11 @@ func _settle_won(g) -> void:
 	var d := {"loot": loot, "haul": haul, "coins": g.level.coins_taken,
 		"contract": contract_mult(g.level_index), "heat": gear.heat if gear else 0,
 		"ghost_job": ghost_job, "clean": g.loop_no <= g.par(), "no_cuffs": cuffs == 0,
-		"cuffed": cuffed_end, "crew": g.players.size()}
+		"cuffed": cuffed_end, "crew": g.players.size(), "combos": g.level.combos.size()}
 	d["extra"] = g.modes.payout_extra(g, loot + haul + int(g.level.coins_taken) * 10)
+	var heist_combos: int = (g.combo_log.size() if g.get("combo_log") != null else 0)
+	combo_best = maxi(combo_best, heist_combos)
+	combo_total = mini(combo_total + heist_combos, 1 << 24)
 	if perks.has("silver_tongue"):
 		d["fence"] = FENCE_CUT - 0.05          # Silver Tongue (perk): the fence takes 5% less
 	var p := compute_payout(d)

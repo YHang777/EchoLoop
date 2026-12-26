@@ -29,7 +29,9 @@ const LIST := [
 	{"id": "records", "name": "Record Keeper", "how": "Set times on 5 record boards", "kind": "watch", "col": Color(0.9, 0.92, 0.96)},
 	{"id": "daily", "name": "Daily Grind", "how": "Clear a Daily Job", "kind": "calendar", "col": Color(0.95, 0.35, 0.32)},
 	{"id": "spree", "name": "Spree Survivor", "how": "Finish a Crime Spree", "kind": "medal", "col": Color(0.66, 0.42, 0.9)},
+	{"id": "in_sync", "name": "In Sync", "how": "Pull off 3 echo combos in one heist", "kind": "stars3", "col": Color(0.42, 1.0, 0.82)},
 ]
+const IN_SYNC := 3
 
 const TRAINING := 4                # hand-made heists 0..3 (LevelGen.JOB0)
 const STAR_JAR := 12
@@ -126,6 +128,8 @@ static func met(id: String, prog, modes = null) -> bool:
 			return modes != null and int(modes.counters.get("dailies", 0)) >= 1
 		"spree":
 			return modes != null and int(modes.counters.get("sprees", 0)) >= 1
+		"in_sync":
+			return int(prog.get("combo_best") if prog.get("combo_best") != null else 0) >= IN_SYNC
 	return false
 
 
@@ -146,6 +150,9 @@ static func progress_text(id: String, prog) -> String:
 			return "%d / %d" % [mini(n, REGULARS), REGULARS]
 		"records":
 			return "%d / %d" % [mini(prog.records.size(), RECORD_BOARDS), RECORD_BOARDS]
+		"in_sync":
+			var b: int = int(prog.get("combo_best") if prog.get("combo_best") != null else 0)
+			return "%d / %d" % [mini(b, IN_SYNC), IN_SYNC]
 	return ""
 
 

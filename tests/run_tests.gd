@@ -579,8 +579,12 @@ func _crew_tests() -> void:
 		game.sim_tick([N, Actor.encode(1, 0, 0, false, false, false)])
 	_ok("a cuffed crewmate can't move", absf(b.position.x - bx2) < 0.5 and game.level.police_ticks > 0)
 	a.position = b.position - Vector2(20, 0)
-	game.sim_tick([face_b | Actor.INTERACT, N])
-	_ok("E next to a cuffed crewmate frees them", not b.cuffed, "(%s)" % game.last_event)
+	game.sim_tick([face_b | Actor.INTERACT | Actor.USE_HELD, N])
+	var after_press: bool = b.cuffed
+	for i in Level.RESCUE_TICKS:
+		game.sim_tick([face_b | Actor.USE_HELD, N])
+	_ok("co-op: one press doesn't free a cuffed crewmate, holding E next to them for 1.5 s does", after_press and not b.cuffed,
+		"(%s)" % game.last_event)
 	# spotter
 	_ok("nobody at the terminal: cracking blind", game.level.spotter_for(a) == null)
 	b.position = Level.center(game.level.terminals[0])

@@ -23,6 +23,7 @@ const COACH := {
 	"dualkey": {"title": "Dual keys", "rule": "Both keys must turn within half a second. Turn one with your echo."},
 	"wheel": {"title": "Vault wheel", "rule": "Needs several hands on its spokes at once, held until it latches."},
 	"vent": {"title": "Leg-up vent", "rule": "One crewmate braces under it (hold E), the other climbs in. Inside, nobody sees you."},
+	"ledge": {"title": "Boost ledge", "rule": "Too high to climb alone. One crouches at its foot (hold E), the other vaults over. An echo can crouch for you."},
 	"deadman": {"title": "Dead-man plate", "rule": "Once someone stands on it, leaving it empty trips the alarm."},
 	"talk": {"title": "Small talk", "rule": "Hold E at the hatch facing the guard: he chats and ignores you, until he gets bored."},
 	"crate": {"title": "Heavy crate", "rule": "Two people hold E on opposite sides to carry it. It blocks sight."},
@@ -51,6 +52,8 @@ const COACH := {
 	"watcher": {"title": "Night Owl", "rule": "A long sweeping gaze. Hates seeing double: you and your echo."},
 	# ---- rules everyone meets
 	"sprint": {"title": "Sprinting is loud", "rule": "Guards hear a sprint 4 tiles away. No sprinting with the money bag or gold. Stamina lasts 3 s."},
+	"pass": {"title": "Pass and throw", "rule": "E hands what you carry to the crewmate in front of you. F throws it: a crewmate or an echo can catch it. Where it lands, curious guards hear it."},
+	"rescue": {"title": "Rescue", "rule": "Caught with a crew, you wait in cuffs for 13 s. A crewmate (or an echo) holds E next to you for 1.5 s to free you."},
 	"echo": {"title": "Your echoes", "rule": "Every loop you play becomes an echo that does exactly the same again. A loop where you did nothing isn't kept."},
 }
 
@@ -66,7 +69,7 @@ static func card(id: String) -> Dictionary:
 
 const LEGEND_IDS := {"plate": "plate", "button": "button", "lever": "lever", "laser": "laser", "dualkey": "dualkey",
 	"keypad": "keypad", "monitor": "keypad", "note": "keypad", "wheel_hub": "wheel", "wheel_spoke": "wheel", "vent": "vent",
-	"crawl": "vent", "deadman": "deadman", "talk": "talk", "crate": "crate", "emitter": "mirror", "mirror": "mirror",
+	"crawl": "vent", "ledge": "ledge", "deadman": "deadman", "talk": "talk", "crate": "crate", "emitter": "mirror", "mirror": "mirror",
 	"receiver": "mirror", "twin": "twin", "reader": "keycard", "tape": "tape", "fuse": "breaker", "fusemap": "breaker",
 	"relay": "relay", "radio": "radio", "belt": "mail_chute", "cryptex": "cryptex", "cryptex_sight": "cryptex", "scale": "scale"}
 
@@ -116,6 +119,10 @@ static func mechanics(d: Dictionary, crew := 4) -> Array:
 		if t == "guard" and bool(gd.get("smart", gd.has("post"))):
 			found["smart_guard"] = true
 	found["echo"] = true
+	if crew >= 2 and found.has("camera") or crew >= 2 and not (d.get("guards", []) as Array).is_empty():
+		found["rescue"] = true       # co-op: a caught crewmate waits in cuffs to be freed
+	if crew >= 2:
+		found["pass"] = true         # co-op: hand-offs and catches (echoes replay their throws)
 	if not (d.get("guards", []) as Array).is_empty():
 		found["sprint"] = true
 	var out: Array = []
@@ -215,6 +222,8 @@ const ADVICE := {
 	"police_theft": "Taking the loot calls the police. Get everything else ready first, then grab it and run.",
 	"timer": "The loop ran out. Use your echoes for the setup and save the last loop for the job itself.",
 	"loops": "Out of loops. Fewer, busier loops: every echo should hold or press something.",
+	"held": "In a crew, a caught crewmate waits in cuffs. Someone has to get there and hold Use next to them before the guards take them.",
+	"held_all": "Everyone was caught at once, so nobody could come. Keep one crewmate (or an echo) out of sight to do the rescuing.",
 	"echo": "Your echo was caught replaying an old loop. The world changed since: undo that loop or plan around it.",
 }
 
@@ -244,6 +253,9 @@ static func fail_info(catch: Dictionary, state := "FAILED") -> Dictionary:
 			title = "The police arrived"
 			key = "police_theft" if String(catch.get("alarm", "")) == "theft" else "police"
 	var advice: String = ADVICE.get(key, ADVICE["guard"])
+	if catch.has("held_out"):        # co-op: held in cuffs and nobody came in time
+		advice = ADVICE["held_all" if String(catch["held_out"]) == "all" else "held"]
+		title = "Nobody came in time" if String(catch["held_out"]) != "all" else "The whole crew got caught"
 	if bool(catch.get("ghost", false)) and cause != "police":
 		advice = ADVICE["echo"] + " " + advice
 	var p: Vector2 = catch.get("at", catch.get("pos", Vector2.INF))

@@ -325,6 +325,12 @@ func _draw_won(p: Dictionary, r: Rect2, x0: float, x1: float, cx: float, since: 
 		var amt: int = int(q["bonus"].get(b[0], 0))
 		_row(y, x0, x1, b[0], ("+" + Progression.money(amt)) if got else "—", Gfx.GOOD if got else Gfx.TEXT_DIM, i,
 			"+%d%%" % b[3])     # (what each bonus asks for is on the briefing's mastery card)
+	if int(q["bonus"].get("Echo Combos", 0)) > 0:      # echo combos in the winning loop (scripts/combos.gd)
+		y += 20
+		i += 1
+		var nc := int(d.get("combos", 0))
+		_row(y, x0, x1, "Echo Combos", "+" + Progression.money(int(q["bonus"]["Echo Combos"])), Gfx.GOOD, i,
+			"%d × +%d%%" % [mini(nc, EchoCombos.BONUS_MAX), roundi(EchoCombos.BONUS_PCT * 100)])
 	# game modes (modes.gd): modifiers, mastery, daily / weekly first clear, on one line
 	var ex: Dictionary = d.get("extra", {}) if d.get("extra", {}) is Dictionary else {}
 	if not ex.is_empty():

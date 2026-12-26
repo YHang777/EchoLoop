@@ -38,6 +38,7 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	_layouts(n_gen)
 	_registry()
+	_ledges(_arg(args, "--ledges", 12 if long else 3))
 	_solved(n_solve)
 	_game_replay()
 	print("levelgen test: %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
@@ -74,7 +75,7 @@ func _layouts(n: int) -> void:
 			for i in n:
 				var sd := 1000 + i * 37
 				var tu := Time.get_ticks_usec()
-				var d := LevelGen.generate(t, sd, crew)
+				var d := LevelGen.generate(t, sd, int(crew))
 				m["ms"].append((Time.get_ticks_usec() - tu) / 1000.0)
 				if not d.has("gen"):
 					fallback += 1
@@ -143,6 +144,47 @@ func _registry() -> void:
 				won += 1
 	LevelGen.unregister("test_twin_plates")
 	_ok("a registered device kind is dealt and the solver plays it", seen == 3 and won >= 2, "dealt %d/3, won %d" % [seen, won])
+
+
+## Boost ledges (two-person action): forced into every Pro+ job (odds 1000), each dealt job
+## must still be proved by the solver's bots (one crouches, one vaults over and throws the
+## lever; solo: an echo crouches) for crews 1, 2 and 4, across seeds.
+func _ledges(n: int) -> void:
+	print("== boost ledges: %d seeds x tiers 1-3 x crews 1, 2, 4 (forced in, solved by the bots)" % n)
+	var spec: Dictionary = LevelGen.registry()["ledge_lever"].duplicate(true)
+	spec["odds"] = 1000.0
+	LevelGen.register("ledge_lever", spec)
+	for t in range(1, LevelGen.TIER_COUNT):
+		var tried := 0
+		var dealt := 0
+		var won := 0
+		var why := {}
+		for crew in [1, 2, 4]:
+			for i in n:
+				var sd: int = 7300 + i * 53 + int(crew) * 11 + t * 1000
+				var d := LevelGen.generate(t, sd, int(crew))
+				if not d.has("gen"):
+					continue
+				tried += 1
+				if not d["gen"]["devices"].any(func(dv): return dv["kind"] == "ledge_lever"):
+					continue
+				dealt += 1
+				var res := LevelSolver.solve(d, int(crew))
+				if res.get("ok", false):
+					won += 1
+				else:
+					var w := String(res.get("state", "?")) + ":" + String(res.get("why", "")).left(30)
+					why[w] = int(why.get(w, 0)) + 1
+		print("  %-10s dealt with a ledge %d/%d, solved %d  %s" % [LevelGen.tier_info(t)["name"], dealt, tried, won,
+			str(why) if not why.is_empty() else ""])
+		# (Pro's one-deep wings seldom have a back room to seal: there the gate falls back to plates)
+		_ok("%s: ledge jobs are dealt (a back room to seal)" % LevelGen.tier_info(t)["name"], dealt > 0 and (t == 1 or dealt * 2 >= tried),
+			"%d/%d" % [dealt, tried])
+		_ok("%s: the bots solve the ledge jobs (crouch, vault, lever)" % LevelGen.tier_info(t)["name"], won * 10 >= dealt * 8,
+			"%d/%d" % [won, dealt])
+	LevelGen.unregister("ledge_lever")
+	_ok("ledge: the forced kind is gone again (the registry's own odds are back)",
+		float(LevelGen.registry()["ledge_lever"]["odds"][1]) < 1.0)
 
 
 # ---------------------------------------------------------------- solved jobs (the fairness gate)

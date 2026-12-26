@@ -159,6 +159,11 @@ static func registry() -> Dictionary:
 			"place": "place_keypad_door", "solve": "solve_keypad", "intel": "Security never remembers the codes: half on a screen, half on a note."},
 		"vent_lever": {"role": "gate", "min_tier": 2, "weight": 1.8, "hands": 2, "needs": ["gate_wall", "back_room"],
 			"place": "place_vent_lever", "solve": "solve_vent", "intel": "There's a control room nobody walks into. Nobody said anything about climbing."},
+		# Boost (two-person action): a waist-high wall seals a control room; one crouches, one
+		# vaults over (an echo can be the one who crouches). Dealt from Pro up, now and then.
+		"ledge_lever": {"role": "gate", "min_tier": 1, "weight": 1.6, "hands": 2, "needs": ["gate_wall", "back_room"],
+			"odds": [0.0, 0.6, 0.5, 0.5], "place": "place_ledge_lever", "solve": "solve_vent",
+			"intel": "The control room's doorway is bricked up to the waist. One of you crouches, one of you jumps."},
 		# co-op unlock devices (scripts/devices.gd, docs/DEVICES.md); the solver works them
 		# through Devices.plan_for
 		"relay_door": {"role": "gate", "min_tier": 0, "weight": 1.4, "hands": "var", "needs": ["gate_wall", "wall_spot"],
@@ -1323,7 +1328,7 @@ func _place_devices() -> bool:
 	var talk := chance(float(T["talk"])) and tier >= int(reg["talk_guard"]["min_tier"])
 	# vents need a back room in a zone at or before the gate
 	for i in kinds.size():
-		if kinds[i] == "vent_lever" and _back_rooms_before(i).is_empty():
+		if kinds[i] in ["vent_lever", "ledge_lever"] and _back_rooms_before(i).is_empty():
 			kinds[i] = "plate_door"
 		# a breaker's fuse banks need a wide stretch of spine wall on both sides of the gate
 		var b: int = gate_b[i]
@@ -2061,6 +2066,17 @@ func _device_cells() -> Array:
 
 
 func place_vent_lever(ctx: Dictionary) -> Dictionary:
+	return _place_climb_lever(ctx, false)
+
+
+## Boost ledge (two-person action): the control room's doorway is walled up to waist height.
+## One crewmate (or an echo) crouches at its foot, another vaults over and throws the lever.
+## The solver plays it exactly like the vent (solve_vent: a bracer post, a climber).
+func place_ledge_lever(ctx: Dictionary) -> Dictionary:
+	return _place_climb_lever(ctx, true)
+
+
+func _place_climb_lever(ctx: Dictionary, ledge: bool) -> Dictionary:
 	var zb := int(ctx["zone_before"])
 	var cands: Array = shuffle(areas.filter(func(a): return a["type"] == "room" and a.get("back", false) and int(a["zone"]) <= zb \
 		and int(a["zone"]) >= maxi(0, zb - 1) and not a.get("sealed", false) and int(a["posts"]) == 0 and a["col"] != 0 \
@@ -2086,15 +2102,21 @@ func place_vent_lever(ctx: Dictionary) -> Dictionary:
 		var behind := vc - fdir
 		if not is_floor(front_cell) or reserved.has(front_cell):
 			continue
-		put(behind, "#")
-		var to := behind + Vector2i(1, 0) if is_floor(behind + Vector2i(1, 0)) else behind + Vector2i(-1, 0)
+		var to := behind
+		if ledge:
+			# Boost: a waist-high wall in the doorway line; you land right behind it
+			if not is_floor(behind) or reserved.has(behind):
+				continue
+		else:
+			put(behind, "#")
+			to = behind + Vector2i(1, 0) if is_floor(behind + Vector2i(1, 0)) else behind + Vector2i(-1, 0)
 		if not is_floor(to):
 			continue
 		var lever := free_cell(bk, 1, [to, behind], 1.5)
 		if lever.x < 0:
 			continue
 		var c_ := ch()
-		put(vc, lg({"type": "vent", "to": [to.x, to.y]}))
+		put(vc, lg({"type": "ledge" if ledge else "vent", "to": [to.x, to.y]}))
 		wallish[vc] = true
 		put(lever, lg({"type": "lever", "ch": c_}))
 		reserved[lever] = true
@@ -3117,7 +3139,7 @@ func _check_reach(lv: Level) -> bool:
 		if not seen.has(c):
 			return false
 	for dv in devices:
-		if dv.has("lever") and dv["kind"] == "vent_lever":
+		if dv.has("lever") and dv["kind"] in ["vent_lever", "ledge_lever"]:
 			# the control room is only reachable through the vent
 			if seen.has(dv["lever"]):
 				return false
