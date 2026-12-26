@@ -95,7 +95,7 @@ static func draw_combo_toast(hud, t: float) -> void:
 	var out := clampf((since - (TOAST_S - 0.4)) / 0.4, 0.0, 1.0)
 	var a := Ui.ease_out(x) * (1.0 - out)
 	var s := 1.0 if Ui.calm_motion else lerpf(0.6, 1.0, Ui.ease_out_back(x, 2.6))
-	var c := Vector2(Hud.W / 2.0, 168.0 - 14.0 * out)
+	var c := Vector2(Hud.W / 2.0, 300.0 - 14.0 * out)     # (under the tip bar and the compass, over the crosshair)
 	var did := Ui.scale_at(ci, c, s)
 	var nw := maxf(Gfx.text_w(Gfx.display(), name, 24), Gfx.text_w(Gfx.font(), line, 13)) + 64.0
 	var r := Rect2(c.x - nw / 2.0, c.y - 30, nw, 62)

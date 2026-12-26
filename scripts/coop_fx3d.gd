@@ -177,6 +177,7 @@ func _burst(c: Dictionary) -> void:
 	l.no_depth_test = true
 	l.pixel_size = 0.0001
 	l.position = Vector3(0, 2.1, 0)
+	l.visible = heist.viewer == null or String(c["tag"]) != (heist.viewer as Actor).tag   # yours: the HUD toast says it
 	root.add_child(l)
 	_bursts.append({"root": root, "parts": parts, "label": l, "born": _t})
 

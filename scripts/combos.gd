@@ -15,14 +15,14 @@ extends RefCounted
 ## Pure static helpers: nothing here keeps state of its own.
 
 const KINDS := {
-	"boost": {"name": "Echo boost", "line": "%s vaulted off %s's back"},
-	"keys": {"name": "In sync", "line": "%s and %s turned the keys together"},
-	"catch": {"name": "Echo catch", "line": "%s caught %s's throw"},
-	"handoff": {"name": "Echo hand-off", "line": "%s took it from %s's hands"},
-	"carry": {"name": "Heavy lifting", "line": "%s and %s lifted the crate"},
-	"rescue": {"name": "Echo rescue", "line": "%s was freed by %s"},
-	"plate": {"name": "Held for you", "line": "%s went through the door %s held"},
-	"slip": {"name": "Slipped past", "line": "%s slipped past while %s kept the guard busy"},
+	"boost": {"name": "Echo boost", "line": "%s vaulted off echo %s's back"},
+	"keys": {"name": "In sync", "line": "%s and echo %s turned the keys together"},
+	"catch": {"name": "Echo catch", "line": "%s caught echo %s's throw"},
+	"handoff": {"name": "Echo hand-off", "line": "%s took it from echo %s's hands"},
+	"carry": {"name": "Heavy lifting", "line": "%s and echo %s lifted the crate"},
+	"rescue": {"name": "Echo rescue", "line": "%s was freed by echo %s"},
+	"plate": {"name": "Held for you", "line": "%s went through the door echo %s held"},
+	"slip": {"name": "Slipped past", "line": "%s slipped past while echo %s kept the guard busy"},
 }
 const BONUS_PCT := 0.05        # +5 % of the take per combo in the winning loop...
 const BONUS_MAX := 6           # ...for up to 6 of them (+30 %)

@@ -27,7 +27,7 @@ func _shots() -> void:
 	var A: Actor = game.lives[0]
 	var B: Actor = game.lives[1]
 	_put(B, V(5, 4))
-	_put(A, V(3, 5))
+	_put(A, V(8, 5))
 	B.facing = Vector2.UP
 	for i in 10:
 		game.sim_tick([N, Actor.encode(0, 0, Actor.yaw_to_q(-PI / 2), false, false, false) | Actor.USE_HELD])
