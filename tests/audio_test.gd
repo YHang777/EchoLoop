@@ -20,6 +20,7 @@ func _audio() -> void:
 	_pool()
 	_director()
 	_interactive()
+	_split()
 	_presentation_only()
 	print("\naudio_test: %d failure(s)" % failures)
 	quit(0 if failures == 0 else 1)
@@ -320,6 +321,84 @@ func _interactive() -> void:
 
 ## Plays H1 (duo) and H2 through the real game twice, without and with the audio director
 ## listening (and its per-frame update run every tick): the per-tick world_hash must match.
+## The phone's split stems (Sfx.split_stems, docs/WEB_DEMO.md): all six stems, but only the
+## audible ones on a playing player; a stem joins in step with the calm stem and stops once silent.
+func _split() -> void:
+	var sfx := Sfx.new()
+	sfx.split_stems = true
+	game.add_child(sfx)
+	game.sfx = sfx
+	game.set_players(1)
+	game.load_level(1)
+	game.start_turn()
+	game.state = game.State.PLAYING
+	game.views[0].active = true
+	var run := func(frames: int) -> void:
+		for i in frames:
+			sfx._process(1.0 / 60.0)
+	run.call(30)
+	var slot: Dictionary = {}
+	for sl in sfx._slots:
+		if String(sl["cue"]).begins_with("heist_") and sl["p"].playing:
+			slot = sl
+	var ok: bool = not slot.is_empty() and slot["p"].stream is AudioStreamOggVorbis and slot["stems"].size() == 5
+	var lens: Array = []
+	if ok:
+		lens.append(snappedf(slot["p"].stream.get_length(), 0.01))
+		for sp in slot["stems"]:
+			ok = ok and sp.stream != null
+			lens.append(snappedf(sp.stream.get_length(), 0.01) if sp.stream != null else -1.0)
+	_ok("split stems: the calm stem on the slot's player, the other five on its stem players", ok, str(lens))
+	if not ok:
+		sfx.queue_free()
+		return
+	_ok("split stems: a calm heist decodes the calm stem alone", sfx.stems_playing() == 0, str(sfx.stems_playing()))
+	var me: Actor = game.lives[0]
+	var g: Dictionary = game.level.guards[0]
+	var gpos0: Vector2 = g["pos"]
+	g["pos"] = me.position + Vector2(48, 0)
+	var n0 := sfx.stems_started
+	var stalk: AudioStreamPlayer = slot["stems"][2]
+	var p: AudioStreamPlayer = slot["p"]
+	for i in 120:
+		run.call(1)
+		if stalk.playing:
+			break
+	var started: bool = sfx.stems_started > n0 and stalk.playing
+	var d: float = absf(stalk.get_playback_position() - p.get_playback_position()) if started else 99.0
+	_ok("split stems: a guard close by starts the stalk stem in step with the calm one", started and d < 0.004,
+		"started %s, %.3f s apart" % [started, d])
+	run.call(60)
+	var want_db: float = p.volume_db - linear_to_db(maxf(float(sfx._layers[0]), 0.0001)) + linear_to_db(maxf(float(sfx._layers[3]), 0.0001))
+	_ok("split stems: the stalk player's gain is the stem's layer gain on the slot's level", stalk.playing
+		and absf(stalk.volume_db - want_db) < 0.1, "%.2f vs %.2f dB" % [stalk.volume_db, want_db])
+	g["pos"] = gpos0
+	game.level.police_ticks = 900
+	run.call(200)
+	var chase: AudioStreamPlayer = slot["stems"][1]
+	_ok("split stems: the police call starts the chase stem", sfx._intensity == 2 and chase.playing, str(sfx.stems_playing()))
+	game.level.police_ticks = -1
+	for gg in game.level.guards:
+		gg["sus"] = 0.0
+	sfx.sig["section"] = 0
+	sfx.tension = 0.0
+	sfx._intensity = 0
+	var n_hot := sfx.stems_playing()
+	run.call(60 * 25)
+	var stalk_rest := not stalk.playing
+	_ok("split stems: silent stems stop (%d playing when hot, %d after 25 s calm)" % [n_hot, sfx.stems_playing()],
+		stalk_rest and sfx.stems_playing() < n_hot, "%d -> %d, stalk %s" % [n_hot, sfx.stems_playing(), stalk.playing])
+	game.state = game.State.REWIND
+	run.call(120)
+	_ok("split stems: the rewind stops every stem player", sfx.stems_playing() == 0 and not p.playing,
+		"%d stems, calm %s" % [sfx.stems_playing(), p.playing])
+	game.state = game.State.TITLE
+	run.call(5)
+	game.views[0].active = false
+	game.sfx = null
+	sfx.queue_free()
+
+
 func _presentation_only() -> void:
 	var a := _hash_run(false)
 	var b := _hash_run(true)
