@@ -329,10 +329,12 @@ var _probe := ""
 func _look_probe() -> void:
 	var v = game.local_view() if game.views.size() > 0 else null
 	var st: String = "INTRO" if game.intro != null else game.state_name()
-	var s := "%.5f %.5f %s %s" % [v.yaw if v != null else 0.0, v.pitch if v != null else 0.0, st, _chip()]
+	var d := {"yaw": snappedf(v.yaw, 0.00001) if v != null else 0.0, "pitch": snappedf(v.pitch, 0.00001) if v != null else 0.0,
+		"state": st, "chip": _chip(), "ask": game.guide != null and game.guide.asking}
+	var s := JSON.stringify(d)
 	if s != _probe:
 		_probe = s
-		JavaScriptBridge.eval("window.__echoLook = %s" % JSON.stringify(s), true)
+		JavaScriptBridge.eval("window.__echoLook = %s" % s, true)
 
 
 # ---------------------------------------------------------------- drawing

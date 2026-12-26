@@ -40,11 +40,13 @@ for (const [W, H] of sizes) {
 	const b = await phone('back', W, H, 2);
 	const st = async () => (await look(b));
 	try {
-		await bootToTitle(b, base);
-		await shot(b, join(out, `${tag}_00_guide_question.png`));
-		check(`${tag}: no Back over the first-launch question`, (await st()).chip === '');
-		await tap(b, Math.round(W / 2 + 117), Math.round(H * 0.685));       // Skip (the question's right button)
-		await sleep(1500);
+		let asked = false;
+		await bootToTitle(b, base, async () => {
+			asked = true;
+			await shot(b, join(out, `${tag}_00_guide_question.png`));
+			check(`${tag}: no Back over the first-launch question (its own Skip)`, (await st()).chip === '');
+		});
+		check(`${tag}: the first-launch question came up and was skipped`, asked && !(await st()).ask);
 		let s = await st();
 		await shot(b, join(out, `${tag}_01_title.png`));
 		check(`${tag}: no Back on the bare title (state ${s.state}, chip '${s.chip}')`, s.state === 'TITLE' && s.chip === '');
@@ -72,8 +74,11 @@ for (const [W, H] of sizes) {
 		check(`${tag}: the browser's back closes Settings (state ${s.state}, chip '${s.chip}')`, s.state === 'TITLE' && s.chip === '' && (await js(b, "!!document.getElementById('canvas')")) === true);
 		await shot(b, join(out, `${tag}_02_after_browser_back.png`));
 		if (heist) {
-			await tap(b, ...titleRow(W, H, ROW.solo));
 			const t0 = Date.now();
+			for (let i = 0; i < 6 && (await st()).state !== 'BRIEFING'; i++) {
+				await tap(b, Math.round(W * 0.545), Math.round(H * 0.31));     // the Training card plays it (844 x 390 layout)
+				for (let k = 0; k < 8 && (await st()).state !== 'BRIEFING'; k++) await sleep(1000);
+			}
 			while (Date.now() - t0 < 90000 && (await st()).state !== 'BRIEFING') await sleep(1000);
 			await sleep(2500);
 			s = await st();

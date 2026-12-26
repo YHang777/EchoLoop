@@ -47,8 +47,9 @@ async function run(name, stick, steps = 10, dx = 12, gap = 40) {
 		await touch(b, 'touchStart', [[LK, lp[0], lp[1]]]); await sleep(gap);
 	}
 	for (let i = 0; i < steps; i++) {
-		// (the stick lifts with the look finger where it is: a touchend moves no other finger)
-		if (stick === 'lift' && i === Math.floor(steps / 2)) { stickDown = false; await touch(b, 'touchEnd', pts(false, true)); await sleep(gap); }
+		// (the stick lifts, the look finger stays: CDP's touchEnd ends every finger, so a touchMove
+		// without the stick finger, which CDP turns into the stick's own touchend)
+		if (stick === 'lift' && i === Math.floor(steps / 2)) { stickDown = false; await touch(b, 'touchMove', pts(false, true)); await sleep(gap); }
 		lp = [lp[0] + dx, lp[1]];
 		if (stick === 'move' || stick === 'first') sp = [sp[0], sp[1] - 6];
 		await touch(b, 'touchMove', pts(stickDown, true));
@@ -65,10 +66,9 @@ async function run(name, stick, steps = 10, dx = 12, gap = 40) {
 
 try {
 	await bootToTitle(b, base);
-	await tap(b, Math.round(W * 0.64), Math.round(H * 0.685));     // the guide question: Skip
-	await sleep(1500);
-	await tap(b, 60, 100);                // Solo: the training heist
-	if (!await waitState('BRIEFING', 90000)) throw new Error('no briefing');
+	await shot(b, join(out, 'title.png'));
+	for (let i = 0; i < 6 && !await waitState('BRIEFING', 1); i++) { if ((await look(b)).ask) { await tap(b, Math.round(W / 2 + 117), Math.round(H / 2 + 72)); await sleep(1500); } await tap(b, Math.round(W * 0.545), Math.round(H * 0.31)); await waitState('BRIEFING', 8000); }   // the Training card: plays it
+	if (!await waitState('BRIEFING', 60000)) { await shot(b, join(out, 'no_briefing.png')); throw new Error(`no briefing (${JSON.stringify(await look(b))})`); }
 	for (let i = 0; i < 12 && !await waitState('PLAYING', 1); i++) { await tap(b, 210, H - 83); await sleep(4000); }
 	if (!await waitState('PLAYING', 20000)) throw new Error('not playing');
 	await sleep(3000);

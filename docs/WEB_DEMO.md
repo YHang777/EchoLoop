@@ -478,6 +478,55 @@ freed textures. A font file is now set up once. Checked on the phone title, sett
 hideout, briefing / loading card, heist HUD and pause menu: no garbled text. (The results
 screen wasn't shot.)
 
+#### Touch look and the Back button (2026-12-26)
+
+**Touch look** (scripts/touch_controls.gd). A player on a flagship phone said the turn "isn't
+controllable" with the stick and the look finger both down. The engine's web layer gives each
+drag's `relative` from the slot the finger had in the browser's `changedTouches`, not from the
+same finger, so with two fingers down a look drag could carry the stick finger's motion. Since
+0d33f85 the look turns by each finger's own step (its position minus its last position).
+Measured with `tools/web/touch_feel_check.mjs` (two CDP fingers in the training heist, the yaw
+read from `window.__echoLook` under `?stats`):
+
+| Build | Alone | Stick still | Stick moving | Stick lifted | Look first | Long steps (8x slow CPU) | Stick alone |
+|---|---|---|---|---|---|---|---|
+| 0d33f85 (K 0.0055, step cap 80 px) | 5.49 | 5.49 | 5.49 | 5.49 | 5.49 | 4.40 | 0 |
+| now (K 0.0043, step cap 400 px) | 4.29 | 4.29 | 4.29 | 4.29 | 4.29 | 4.29 | 0 |
+
+(mrad of yaw per CSS px of the look finger, 844 x 390 at dpr 2; 915 x 412 at dpr 2 gives the
+same 4.30: the drag arrives in UI px and the phone's UI px is a CSS px, whatever the canvas's
+dpr cap.) Changes: the step guard is 400 px (80 px dropped turn when the browser sent fewer,
+longer steps through dropped frames: 20 % lost above), and the default speed is 0.0043 rad
+per px: a swipe across the right half of a phone held sideways turns ~104 degrees on an
+844 px wide screen, ~113 on 915 px (it was 133 / 144: the swipe overshot). No smoothing or
+acceleration anywhere. The page's body has `touch-action: none` (so the canvas too) and
+`overflow: hidden`, and the engine cancels every touch event: no pull-to-refresh, overscroll or
+zoom takes a drag (phone_check.mjs checks the view never zooms or moves). The walkable hideout has no touch look (phones open
+the hideout as the menu: `hideout_mode` defaults to Menu on a phone).
+
+**Back on touch** (scripts/touch_back.gd). A phone has no Esc. The old corner chip sat on the
+touch controls' layer (4), under Settings (60), Play online (55) and the hideout menu (5): a
+tap there worked, but over a menu nobody could see it. Settings' footer "Back" pill drew but did
+nothing (the footer's hit rects were thrown away), so from the title only the X closed it.
+Now:
+- One "‹ Back" button, bottom-left of the safe area (44 px tall), drawn over every menu (layer
+  89, under the load curtain), for every screen that Esc closes: Settings, Play online and its
+  pages, the online guide, the hideout (menu and walkable), the payout receipt, the pause menu,
+  confirms, the kit editor, the deal curtain, IP typing, the loop replay, the demo's end screen
+  and the online lobby. A tap sends Esc, so each screen does what its Esc does (from the title
+  or a heist alike). On a result / briefing card (not a phone's briefing) it says "Menu". Never
+  on the bare title or in play (the heist has its own Menu), never when Touch is off.
+- Footer hints are tappable / clickable in Settings, Play online, the online guide and the
+  hideout (Esc "Back" on a PC too). On touch a footer leaves its own "Back" / "Close" out while
+  the corner button is up.
+- The browser's back (Android's back gesture): while anything but the bare title is up (a
+  screen, a briefing, a heist) the page holds one history entry; back pops it and the game gets
+  Esc (in play that opens the pause menu). On the bare title there's no entry, so back leaves
+  the site as usual. All in JavaScriptBridge (no shell.html change).
+- Checked by `tools/web/touch_back_check.mjs` (8 phone sizes and a tablet: title, Settings,
+  Play online, hideout, browser back; with `heist`: the pause menu, browser back in play) and
+  tests/touch_test.gd.
+
 ### Sizes (4.8 stable, no-threads release template)
 
 | File | Raw | gzip -9 |
