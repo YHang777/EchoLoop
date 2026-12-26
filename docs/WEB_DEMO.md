@@ -756,6 +756,97 @@ the click (longest 1.4 s, script compilation, unchanged). The prelink itself cos
 shader links (no frame there waits > 75 ms on links on the phone pack): the title map's first
 frames, texture uploads and the title camera; and the Intel GPU's fill rate.
 
+#### Hitches: long-frame probe, baked phone fonts, read-ahead audio (2026-12-26)
+
+**The long-frame probe** (`frame_probe.gd`, with `?stats`): a frame over 50 ms prints
+`[stats] long frame N ms (<state>, frame F):` and its biggest phases and probes. Sub-step
+probes (`WebProf.mark()` / `lap(key)`, one bool test when off): `g_web`, `g_mouse`, `g_turn`,
+`g_pre`, `g_layout`, `g_cams`, `g_bob`, `g_minimap` in `game.gd`, `s_pre` .. `s_interact` in
+the sound director. `[stats]` lines say `LOADING` while the load curtain or the page's start
+screen is up (the frames behind it no longer count as TITLE / BRIEFING). A heist with the
+static merge on prints `[stats] unmerged surfaces:` once: what still draws on its own, and why
+(`static_merge.gd report()`; on the phone training heist mostly `no_merge` objects, one-material
+prop MultiMeshes and the lamp pools).
+
+What the long frames were, and the fixes:
+
+- **Phone text: glyphs generated while drawing.** The phone's fonts are MSDF (see "Phone
+  memory"); the engine renders a distance-field glyph the first time it is drawn, **~45 ms a
+  glyph** in the browser at 1x (the full UI charset: ~14.5 s over 4 faces). Every new screen
+  (title, briefing, first play frame, pause, results) drew 10-30 new glyphs in one frame: 0.4-1.2
+  s at 1x, several seconds at 4x. Now **baked**: `tools/bake_phone_fonts.gd` renders the glyphs
+  the UI uses (ASCII for Inter, capitals / digits / punctuation for Barlow, plus every glyph a
+  phone run used: `tools/phone_glyphs.txt`, dumped with `--web-hide=glyphs`) with the phone's
+  font settings and packs each face onto **one atlas page** (glyphs spread over 512 px pages
+  broke the 2D batches: 91 -> ~150 canvas draws). `assets/fonts/msdf/*.res` (4.1 MB, phone pack
+  only: 37.9 -> 42.2 MB; the desktop pack excludes them); `Gfx._file` loads them on a phone.
+  A glyph not in the bake is still generated at run time as before. Re-run the bake after
+  changing a font or adding UI text in a new script:
+  `godot --headless --path . -s res://tools/bake_phone_fonts.gd -- --no-save`.
+- **Heist audio read on first play**: a stream's first `load()` reads and parses the file
+  (~2 ms natively a file, a variation set of 6-12 files at once): the hideout's / briefing's
+  music and bed started with 80-190 ms frames on the Intel laptop, the first footstep or door
+  mid-heist 25-40 ms. A new heist now loads its briefing cue, its theme's stems and beds while
+  the curtain is up (`Sfx._preload_level`), and in the browser its effect files are read one a
+  frame through the briefing (not during play; held, so the later `load()` is a cache hit;
+  ~4 MB of compressed audio).
+- **Text shaping in the HUD**: a `Font` keeps its last 64 shaped strings; the HUD's layers and
+  the menus draw well over 64 strings a face between them, so each re-record shaped every string
+  again (natively 0.6 us a cache hit, 60-90 us a miss). `Gfx.font_context(key)` gives each HUD
+  layer and menu Control its own `FontVariation` copies of the faces (the same font files and
+  glyphs: no visual change), each with its own cache. Desktop too.
+- **Shader warm-up on slow CPUs** (`shader_warm.gd`): the frame budget is now on top of the
+  warm-up's own shortest frame; at 4x the absolute budget left one mesh a frame and the heist
+  warm-up ran 26 s into play.
+- Smaller: the held title shot skips `heist3d.update` (nothing moves); the briefing camera fit
+  is reused while its inputs are unchanged; the vision-cone fans append whole arrays.
+- Tried and dropped: the depth prepass off on the web (no change in draws or frame rate on the
+  Intel laptop: the renderer reads the setting once at start-up); a run-time glyph warm-up
+  (single tasks over 2 s).
+
+Measured back to back on the dev laptop (main a411520 = before, this branch = after; idle
+machine except one headless test process). Phone: a copy of `phone_check.mjs` without its
+screenshots (a CDP screenshot stalls the page 100-900 ms and lands in the 1 % low), training
+heist played through to the end, GTX 1660 Ti. avg / 1 % low fps (worst frame ms). Before has
+no LOADING state: its TITLE includes the frames behind the start screen.
+
+| Phone pack | TITLE | BRIEFING | PLAYING | REWIND |
+|---|---|---|---|---|
+| 1x before (2 runs) | 134 / 7.0 (761), 160 / 16.2 (128) | 128 / 16.5 (193), 143 / 22.8 (107) | 121 / 29.6 (160), 167 / 58.5 (109) | 100 / 20.9, 163 / 26.0 |
+| 1x after (2 runs) | 180 / 145 (13), 180 / 143 (12) | 169 / 61.9 (49), 167 / 45.8 (58) | 173 / 78.6 (156), 174 / 85.4 (37) | 166 / 36.7, 169 / 47.9 |
+| 2x before | 125 / 7.3 (1143) | 86 / 35.0 (39) | 78 / 13.9 (265, 11 > 100 ms) | 80 / 13.5 |
+| 2x after | 165 / 26.5 (283) | 86 / 21.9 (147) | 78 / 30.8 (102, 1 > 100 ms) | 82 / 24.7 |
+| 4x before | 42 / 2.2 (2634) | 30 / 3.3 (602) | 28 / 5.5 (392, 29 > 100 ms) | 23 / 1.5 |
+| 4x after | 82 / 7.0 (629) | 31 / 8.6 (137) | 27 / 11.0 (199, 7 > 100 ms) | 29 / 4.6 |
+
+Steady-state cost a frame barely moved (1x PLAYING median: `_process` 1.84 -> 1.89 ms, tree
+0.51 -> 0.41, render 2.06 -> 1.94; 4x BRIEFING tree flush 11.7 -> 8.7 ms, `hud_draw_slow2`
+5.6 -> 3.7). Draws, phone heist: 191 + 91 canvas -> 185 + 74; briefing canvas 33 -> 21. The
+gain is the hitches: the 1x title and briefing no longer have a frame over 60 ms. The 2x
+briefing's 1 % low was lower in the after run (one run each; its warm-up frames vary).
+
+Desktop page (`fps_check.mjs`, headed, default window), avg / 1 % low (worst ms), two runs each on the
+Intel UHD:
+
+| | title_live | title_keys | hideout | training_briefing | training_walk |
+|---|---|---|---|---|---|
+| Intel before | 85.7 / 16.0, 90.0 / 13.7 | 71.1 / 36.0, 62.6 / 24.5 | 61.2 / 12.8 (173), 62.8 / 12.3 (173) | 86.3 / 17.4 (79), 84.7 / 17.0 (77) | 67.9 / 32.6, 67.3 / 32.8 |
+| Intel after | 93.6 / 15.4, 83.9 / 15.6 | 64.1 / 24.5, 69.2 / 34.6 | 63.7 / 12.3 (169), 60.3 / 11.6 (201) | 90.6 / 44.1 (26), 90.2 / 44.5 (24) | 67.3 / 31.4, 67.0 / 31.9 |
+| GTX 1660 Ti before | 166.5 / 27.9 | 168.4 / 79.5 | 135.3 / 66.5 | 180.0 / 131.6 | 178.9 / 94.3 |
+| GTX 1660 Ti after | 164.4 / 25.9 | 166.5 / 69.8 | 135.0 / 69.7 | 179.8 / 118.3 | 178.9 / 98.3 |
+
+The Intel briefing regression is gone (17 -> 44 fps 1 % low: its music and bed were read on the
+first briefing frame). Start-up (boot_check, Intel): click -> first frame 11.3 s before, 11.5 s
+after; the longest task after the click is the engine's start (2159 / 2244 ms, both; it is on
+main too); no new long task.
+
+**Not met:** the 60 fps 1 % low on average hardware. Left, by size: the Intel hideout (1 %
+low ~12: frames of 50-150 ms spent outside the engine, the GPU process presenting; the room
+already renders at 60 % without MSAA there); the Intel title (1 % low ~15, the same kind);
+the Intel heist itself (~67 avg, fill-bound); the phone at 4x is CPU-bound in every phase
+(render ~13 ms, `_process` ~10, HUD flush ~4, sim ~3); the heist's shader warm-up still hands
+meshes back in 50-80 ms frames during the first seconds of a briefing.
+
 ### Sizes (4.8 stable, no-threads release template)
 
 | File | Raw | gzip -9 |
