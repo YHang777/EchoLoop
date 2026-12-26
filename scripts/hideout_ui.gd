@@ -292,9 +292,21 @@ func _cy() -> float:
 
 
 ## A phone: how far the content can scroll (its bottom, plus room to lift the last row clear
-## of the corner Back button).
+## of the corner Back button, or of the strip it sits on under touch).
 func _max_scroll() -> float:
-	return maxf(0.0, content_end + 60.0 - TOP - (H - C_TOP - 6.0)) if Ui.compact else 0.0
+	var foot := _foot_h()
+	return maxf(0.0, content_end + (12.0 + foot if foot > 0.0 else 60.0) - TOP - (H - C_TOP - 6.0)) if Ui.compact else 0.0
+
+
+## A phone under touch: the bottom strip the corner "‹ Back" button sits on (TouchBack.rect: 8 px
+## over the safe area's bottom, 44 px tall, 8 px of air above), a solid plate the content scrolls
+## under, so the button never covers a tile (it sat on the Jobs tab's first modifier until you
+## scrolled). 0 without touch (a PC's compact window keeps its full height).
+func _foot_h() -> float:
+	if not Ui.compact or not Touch.on:
+		return 0.0
+	var sr := TouchLayout.safe_rect(Vector2(W, H), Touch.insets())
+	return (H - sr.end.y) + 8.0 + TouchBack.H_PX + 8.0
 
 
 ## A phone: a finger drags the content to scroll it; a tap (no drag) acts on release, as a
@@ -313,6 +325,9 @@ func _compact_input(event: InputEvent) -> bool:
 			return true
 		var was := _press
 		_press = Vector2.INF
+		var foot := _foot_h()
+		if foot > 0.0 and was != Vector2.INF and (get_global_transform_with_canvas().affine_inverse() * was).y > H - foot:
+			return true     # (a tap on the Back strip: the content scrolled under it isn't there)
 		if was != Vector2.INF and not _dragged:
 			var click: InputEventMouseButton = event.duplicate()
 			click.pressed = true
@@ -515,6 +530,12 @@ func _draw_body() -> void:
 	if Ui.compact:
 		scroll = clampf(scroll, 0.0, _max_scroll())     # (this frame's content height: for the next frame)
 		_follow_sel()
+		var foot := _foot_h()
+		if foot > 0.0:      # the corner Back's strip: the content scrolls under it
+			if scroll < _max_scroll() - 1.0:
+				Ui.vfade(self, Rect2(0, H - foot - 14.0, W, 14), Color(0, 0, 0, 0.45), true)
+			draw_rect(Rect2(0, H - foot, W, foot), Ui.INK_0)
+			draw_line(Vector2(0, H - foot), Vector2(W, H - foot), Color(1, 1, 1, 0.06), 1.0)
 		_draw_header_compact()
 		_draw_tabs()
 	_draw_footer()
@@ -525,7 +546,7 @@ func _follow_sel() -> void:
 	if not _follow:
 		return
 	_follow = false
-	var view := Rect2(0, TOP - 6.0 + scroll, W, H - C_TOP - 6.0)
+	var view := Rect2(0, TOP - 6.0 + scroll, W, H - C_TOP - 6.0 - _foot_h())
 	for h in _hits:
 		if h[1] == sel[tab]:
 			var r: Rect2 = h[0]
@@ -624,12 +645,26 @@ func _heat_bars(p: Vector2, lv: int, scale: float) -> void:
 func _draw_tabs() -> void:
 	var locked: Array = [T_LAB] if prog.rank() < Progression.LAB_RANK else []
 	if Ui.compact:      # a phone: labels only, each tab 44 px tall to tap; kept in content space
-		_tab_hits = Ui.tabs(self, 22.0, 72.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], false, _nudges())
+		_tab_hits = Ui.tabs(self, 22.0, 72.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], false, _nudges(),
+			_tab_gap(locked))
 		for i in _tab_hits.size():
 			var r: Rect2 = _tab_hits[i]
 			_tab_hits[i] = Rect2(r.position.x, 48.0 - _cy(), r.size.x, 44.0)
 		return
 	_tab_hits = Ui.tabs(self, 32.0, 108.0, TABS, tab, "hideout_tabs", locked, 0.0, Gfx.bleed(self, Rect2(0, 0, W, H)), [], true, _nudges())
+
+
+## A phone's tab row: the usual 32 px after each label, less on a narrow screen (568 px wide:
+## Fence and Jobs ran off the right edge, out of reach) so every tab stays on screen.
+func _tab_gap(locked: Array) -> float:
+	var words := 0.0
+	for t in TABS:
+		words += Gfx.text_w(Gfx.heading(), String(t), 15)
+	var room := Gfx.ui_size(self).x - 22.0 - 12.0
+	for g in range(32, 13, -1):
+		if words + g * TABS.size() + maxf(0.0, 26.0 - g) * locked.size() <= room:
+			return float(g)
+	return 14.0
 
 
 ## "What do I do next": tabs with something waiting get a small dot (an empty kit with money
@@ -678,8 +713,17 @@ func _draw_footer() -> void:
 	keys.append_array([["O", "Settings"], ["ESC", "Back"]])
 	var age := Gfx.now() - _toast_t
 	if Ui.compact:      # a phone: no key hints (taps say it all; the corner chip is Back)
-		if _toast != "":
-			Ui.toast(self, Vector2(W / 2.0, H - 34), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
+		if _toast != "":     # (on the Back strip under touch: beside the button, else just over the strip)
+			var at := Vector2(W / 2.0, H - 34)
+			var foot := _foot_h()
+			if foot > 0.0:
+				var sr := TouchLayout.safe_rect(Vector2(W, H), Touch.insets())
+				var tw := Ui.toast_w(_toast)
+				var left := sr.position.x + 12.0 + 120.0 + 12.0      # (the Back button: 88-120 px wide)
+				at = Vector2(maxf(W / 2.0, left + tw / 2.0), H - foot / 2.0 - (H - sr.end.y) / 2.0)
+				if at.x + tw / 2.0 > sr.end.x - 8.0:
+					at = Vector2(W / 2.0, H - foot - 26.0)
+			Ui.toast(self, at, _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
 		_foot = []
 		return
 	_foot = Ui.footer(self, Rect2(0, 592, W, 52), keys)

@@ -187,7 +187,10 @@ const WEB_INTEGRATED := {"fps_limit": 6, "preset": 4, "aa": 0, "shadows": 0, "sh
 ## ...and on a phone or tablet (--web-touch, scripts/touch.gd): the built-in GPU level with the
 ## 3D view at half resolution (the HUD stays sharp) and no frame cap: the game follows the
 ## screen's refresh (60, 90 or 120 Hz; Settings can cap it at 30 to save battery). The hideout
-## opens as the tap-friendly menu rather than the walkable room.
+## opens as the tap-friendly menu rather than the walkable room: the room takes touch (stick,
+## drag-to-look, Use / Menu buttons) and Settings > Gameplay > Hideout turns it on, but its first
+## entry compiles its own shaders (4 fps at a 4x-throttled CPU, docs/WEB_DEMO.md) and warm it
+## runs at ~60 % of the title's frame rate.
 const WEB_TOUCH := {"fps_limit": 6, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
 	"particles": 0, "reflections": 0, "render_scale": 50.0, "hideout_mode": 1,
 	"sprint_mode": 1, "tablet_mode": 1}

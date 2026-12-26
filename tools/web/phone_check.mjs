@@ -1,10 +1,17 @@
 // The web demo on an emulated phone (docs/WEB_DEMO.md): headless Chrome as an iPhone-sized
 // landscape touch screen (844 x 390 CSS px at 2x, touch events, a phone user agent, optional
-// CPU throttling). Taps start the game, holds a finger to skip the intro, taps into the first
-// training heist, then plays it by touch only (the move stick, drag to look, the Use button),
-// logging the game's [stats] fps lines and the peak memory (WebAssembly heap + JS heap).
+// CPU throttling). Taps start the game, holds a finger to skip the intro, answers the guide
+// question, taps into the first training heist, then plays it by touch only (the move stick,
+// drag to look, the Use button), logging the game's [stats] fps lines and the peak memory
+// (WebAssembly heap + JS heap). Every tap aims at a named UI element whose place the game
+// reports under ?stats (window.__echoUi, scripts/touch_controls.gd): the title's rows and job
+// cards, the guide question's buttons, the briefing's Start, the touch buttons and the corner
+// Back, never a fixed coordinate (a layout change moved those onto other rows before).
+// The training run also asks for a pretend chase (?chase: scripts/sfx.gd TEST_CHASE, the score
+// only, from 8 s to 30 s of play): a phone's split stems start (`stems N.NN` in ?stats) and the
+// report counts the audio gaps in it.
 //   python tools/web/serve.py build/web_phone 8061     (in another shell)
-//   node tools/web/phone_check.mjs [out_dir] [cpu_throttle] [url] [guide|story]
+//   node tools/web/phone_check.mjs [out_dir] [cpu_throttle] [url] [guide|story|nochase]
 // A real phone's CPU is several times slower than a laptop's: run with cpu_throttle 4-6 (CDP
 // Emulation.setCPUThrottlingRate) for frame rates near a mid-range phone's. Without ECHO_GPU=1
 // the page renders on SwiftShader (software WebGL on the CPU): the worst case for fill rate.
@@ -22,6 +29,7 @@ const base = process.argv[4] || 'http://127.0.0.1:8061/';
 const guide = process.argv[5] === 'guide';
 // "story": Settings by touch, then the story film from the title's Story row (its audio gaps)
 const story = process.argv[5] === 'story';
+const chase = !guide && !story && process.argv[5] !== 'nochase';
 mkdirSync(out, { recursive: true });
 const W = 844, H = 390;
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -34,6 +42,8 @@ const VIEW = "(()=>{const c=document.getElementById('canvas');const v=window.vis
 let view0 = '';
 const viewBad = [];
 const reached = [];
+const dead = [];          // taps on a named button that did nothing (a game bug: the run retried)
+let chaseGaps = null;
 const checkView = async (when) => {
 	const v = await js(b, VIEW);
 	if (!view0) view0 = v;
@@ -81,24 +91,56 @@ const audioReport = async () => {
 		console.log(`film shader links over 5 ms: ${ln.length}, ${ln.reduce((a, x) => a + x[1], 0).toFixed(0)} ms`);
 		for (const [t0, d] of ln.slice(0, 60)) console.log(`  film +${(t0 - film[0]).toFixed(2)} s: link ${d.toFixed(0)} ms`);
 	}
+	// per screen: every gap, the audible ones and their length
+	const per = {};
+	for (const r of runs) { const k = state(r.t) || '-'; per[k] = per[k] || [0, 0, 0]; per[k][0]++; if (r.lvl > 0.002) { per[k][1]++; per[k][2] += r.ms; } }
+	console.log('gaps by state (all / audible / audible ms): ' + Object.entries(per).map(([k, v]) => `${k} ${v[0]}/${v[1]}/${v[2].toFixed(0)}`).join(', '));
+	// an audible gap in play: the long frames around it (the audio clock), and what the game was doing
+	for (const r of runs.filter((r) => r.lvl > 0.002 && state(r.t) === 'PLAYING')) console.log(`  PLAYING audible gap at ${r.t.toFixed(2)} s: ${r.ms.toFixed(0)} ms, level ${r.pk.toFixed(3)}, gain ${gainAt(r.t).toFixed(2)} | long frames before it: ${au.gaps.filter((g) => g[2] > r.t - 2 && g[2] < r.t + 1).map((g) => g[1] + ' ms @' + (g[2] - r.t).toFixed(2)).join(', ') || 'none'} | ${before(r.t)}`);
+	// the pretend chase (?chase): its window on the audio clock
+	const con = (au.log || []).find(([, m]) => m.includes('[audio] test chase: on'));
+	if (con) {
+		const coff = (au.log || []).find(([t0, m]) => t0 >= con[0] && m.includes('[audio] test chase: off'));
+		const t1 = coff ? coff[0] : Infinity;
+		const cr = runs.filter((r) => r.t >= con[0] && r.t < t1);
+		chaseGaps = { all: cr.length, audible: cr.filter((r) => r.lvl > 0.002).length, ms: Number(sum(cr.filter((r) => r.lvl > 0.002))), len: (coff ? t1 - con[0] : -1) };
+		console.log(`chase (${coff ? (t1 - con[0]).toFixed(1) + ' s' : 'no end seen'}): audio gaps ${cr.length} (${sum(cr)} ms), audible ${chaseGaps.audible} (${chaseGaps.ms} ms)`);
+	}
 	for (const r of runs.slice(0, story ? 160 : 40)) console.log(`  gap at ${r.t.toFixed(2)} s: ${r.ms.toFixed(0)} ms, level before ${r.pk.toFixed(3)}, gain ${gainAt(r.t).toFixed(2)}${r.lvl > 0.002 ? '  AUDIBLE' : ''} | ${state(r.t)} | ${before(r.t)}`);
 	const g = au.gaps.slice().sort((x, y) => y[1] - x[1]);
 	console.log(`frames over 100 ms: ${g.length}, the longest: ${g.slice(0, 8).map((x) => x[1] + ' ms').join(', ')}`);
 };
 const touch = async (type, pts) => send(b, 'Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
 const tap = async (x, y, hold = 90) => { await touch('touchStart', [[x, y]]); await sleep(hold); await touch('touchEnd', []); await sleep(400); };
-// the game's UI space (1152 x 648, wider here) -> CSS px: the height fits 390 px
-const K = H / 648;
-const uiR = (x, y) => [W - x * K, y * K];        // from the right edge
-// the phone's compact canvas (scripts/touch.gd): one UI px per CSS px; the Default touch
-// layout (scripts/touch_layout.gd) at Button size 100 %: Use in the bottom-right corner, the arc
-// around it, the rare buttons in the top-right corner
-const USE = [W - 100, H - 100];
-const arc = (deg) => [USE[0] + Math.cos(deg * Math.PI / 180) * 112, USE[1] + Math.sin(deg * Math.PI / 180) * 112];
-const rare = (col, row) => [W - 36 - col * 70, 38 + row * 70];
-// the move stick's resting centre (TouchLayout.stick: 12 + 28 + R from the left, 124 + R up
-// from the bottom, R 56): a drag from there works with the fixed and the floating stick
-const STICK = [12 + 28 + 56, H - 124 - 56];
+// Where things are: window.__echoUi (?stats, scripts/touch_controls.gd) in the canvas's pixels;
+// k = canvas px per CSS px. rect = [x, y, w, h]; a touch button or the stick = [cx, cy, r].
+const UI = "(()=>{const c=document.getElementById('canvas');if(!c)return null;const r=c.getBoundingClientRect();" +
+	"const u=window.__echoUi||null;return {u,k:(u&&u.vw?u.vw:c.width)/Math.max(1,r.width),x:r.left,y:r.top}})()";     // (k: viewport px per CSS px)
+const ui = async () => (await js(b, UI)) || { u: null, k: 1, x: 0, y: 0 };
+const mid = (q, a) => a && a.length >= 4 ? [q.x + (a[0] + a[2] / 2) / q.k, q.y + (a[1] + a[3] / 2) / q.k] : null;
+const ctr = (q, a) => a && a.length >= 2 ? [q.x + a[0] / q.k, q.y + a[1] / q.k] : null;
+// polls until pick(u, q) gives a CSS point (or ms runs out: null)
+async function where(pick, ms = 15000) {
+	const t0 = Date.now();
+	do {
+		const q = await ui();
+		const p = q.u ? pick(q.u, q) : null;
+		if (p) return p.map((v) => Math.round(v));
+		await sleep(250);
+	} while (Date.now() - t0 < ms);
+	return null;
+}
+async function tapUi(name, pick, ms = 15000, hold = 90) {
+	const p = await where(pick, ms);
+	if (!p) throw new Error(`no ${name} on screen (state ${await uiState()})`);
+	await tap(p[0], p[1], hold);
+	return p;
+}
+const uiState = async () => ((await ui()).u || {}).state || lastState();
+const btn = (id) => (u, q) => ctr(q, (u.touch || {})[id]);
+const back = (u, q) => mid(q, u.back);
+// the training card: the first hand-made heist (level 0) on the title's job grid
+const trainingCard = (u) => (u.jobs || []).findIndex((j) => j[4] === 0 && !j[5]);
 
 // the game's [stats] lines name its state ("[stats] TITLE fps 5 ..."): wait for one
 const lastState = () => { const l = b.logs.filter((x) => x.includes('[stats]') && x.includes(' fps ')).pop() || ''; return (l.match(/\[stats\] (\w+) fps/) || [])[1] || ''; };
@@ -108,12 +150,17 @@ async function waitState(st, ms) {
 	console.log(`timeout waiting for ${st} (now ${lastState()})`);
 	return false;
 }
-// the briefing's go: the card's "Start loop" button (bottom of the left card); tap until playing
-async function tapState(st, ms, x = 210, y = H - 83) {      // the briefing's Start button
+// the briefing's go: its "Start loop" button (the card's ENTER); tapped until the state comes
+// (between loops the game may get there on its own: the rewind-or-start choice auto-starts)
+async function tapState(st, ms) {
 	const t0 = Date.now();
-	while (Date.now() - t0 < ms && lastState() !== st) { await tap(x, y); await sleep(4000); }
-	console.log('state:', lastState());
-	return lastState() === st;
+	while (Date.now() - t0 < ms && (await uiState()) !== st) {
+		const p = await where((u, q) => u.state === 'BRIEFING' && mid(q, (u.card || {}).ENTER), 1500);
+		if (p) await tap(p[0], p[1]);
+		await sleep(p ? 4000 : 1000);
+	}
+	console.log('state:', await uiState());
+	return (await uiState()) === st;
 }
 let peak = { wasm: 0, js: 0 };
 const mem = async () => {
@@ -273,7 +320,7 @@ try {
 			};
 		}
 		let last = 0;
-		const frame = (t) => { if (last && t - last > 100) au.gaps.push([Math.round(t), Math.round(t - last)]); last = t; requestAnimationFrame(frame); };
+		const frame = (t) => { if (last && t - last > 100) au.gaps.push([Math.round(t), Math.round(t - last), au.ctx ? +au.ctx.currentTime.toFixed(3) : -1]); last = t; requestAnimationFrame(frame); };
 		requestAnimationFrame(frame);
 	})();` });
 	// every animation-frame callback timed (the engine's whole iteration runs in one): busy ms a
@@ -283,7 +330,7 @@ try {
 		window.__raf = { busy: 0, n: 0, max: 0 };
 		window.requestAnimationFrame = (cb) => raf((t) => { const t0 = performance.now(); try { cb(t); } finally { const d = performance.now() - t0; const r = window.__raf; if (d > 0.3) { r.busy += d; r.n++; if (d > r.max) r.max = d; } } });
 	})();` });
-	await send(b, 'Page.navigate', { url: base + '?stats' + (process.env.ECHO_QUERY || '') });     // (ECHO_QUERY="&hide=audio": probes, scripts/game.gd)
+	await send(b, 'Page.navigate', { url: base + '?stats' + (chase ? '&chase' : '') + (process.env.ECHO_QUERY || '') });     // (ECHO_QUERY="&hide=audio": probes, scripts/game.gd)
 	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
 	console.log('page: touch class', await js(b, "document.body.classList.contains('touch')"), '| start label:', await js(b, "document.getElementById('start').textContent"),
 		'| iOS hint shown:', await js(b, "getComputedStyle(document.getElementById('ios')).display"));
@@ -315,16 +362,14 @@ try {
 	await sleep(6000);
 	await shot('02_title');
 	await mem();
-	// "Solo" (the title's first row: 60, 100 CSS px on an 844 x 390 screen) starts the selected
-	// training heist; wait for the briefing rather than a fixed time
-	await tap(60, 100);
-	await sleep(1500);
-	await shot('02b_after_tap');
-	// a first launch asks "Play the guide?" over the title (scripts/tutorial.gd): its buttons
-	// are Play the guide (305, 267 CSS px) and Skip (539, 267). Skip leaves the title up, then
-	// Solo again for the training heist; the title must stay unzoomed and take the next tap.
+	// the title (its rows reported by the game), then the first-launch question ("Play the
+	// guide?", scripts/tutorial.gd) over it
+	if (!await where((u) => u.state === 'TITLE' && u.title && u.title.Solo && [0, 0], 60000)) throw new Error(`no title (state ${await uiState()})`);
+	const askAt = await where((u, q) => mid(q, (u.ask || {}).Skip), 20000);
+	await shot('02b_question');
 	if (guide) {
-		await tap(305, 267); await sleep(1500); await shot('02c_guide_play');
+		await tapUi('Play the guide', (u, q) => mid(q, (u.ask || {})['Play the guide']));
+		await sleep(1500); await shot('02c_guide_play');
 		const ok = await waitState('BRIEFING', 60000) || lastState() === 'PLAYING';
 		await sleep(2500);
 		await shot('03_guide_briefing');
@@ -332,7 +377,7 @@ try {
 			reached.push('PLAYING (the guide)');
 			await sleep(3000);
 			await shot('04_guide_step1');
-			const [sx, sy] = STICK;      // step 1 is moving: push the stick forward for 3 s
+			const [sx, sy] = await where((u, q) => ctr(q, u.stick));      // step 1 is moving: push the stick forward for 3 s
 			await touch('touchStart', [[sx, sy]]);
 			for (let i = 0; i < 12; i++) { await touch('touchMove', [[sx + 4, sy - 45]]); await sleep(250); }
 			await touch('touchEnd', []);
@@ -343,20 +388,31 @@ try {
 		}
 		throw new Error('done');      // (the summary below runs in finally)
 	}
-	await tap(539, 267); await sleep(1500); await shot('02c_guide_skipped');
-	// "story": Settings (its first pages shot, then closed by its X), then the Story row: the film
-	// plays ~40 s (the intro's audio gaps are the report's INTRO lines), then it is skipped
+	// Skip, then (a human's pause later) the training heist: Solo when the training card is the
+	// selected one, else its card. A tap that does nothing is a game bug (the guide question's
+	// finger once leaked onto the locked card under Skip, and Solo then played nothing)
+	if (askAt) {
+		// (the title's shader warm-up runs 1-2 s frames: the answer shows once the game's next frame runs)
+		await tap(askAt[0], askAt[1]);
+		const gone = await where((u) => !(u.ask || {}).Skip && [0, 0], 15000);
+		if (!gone) { dead.push('Skip on the guide question did nothing'); throw new Error('the guide question stayed up'); }
+		await sleep(500);
+		await shot('02c_guide_skipped');
+	}
+	else console.log('no guide question (a returning visitor?)');
 	if (story) {
-		await tap(60, 240); await sleep(2500); await shot('S1_settings');
+		// "story": Settings (its first pages shot, then closed by the corner Back), then the Story row:
+		// the film plays ~60 s (the intro's audio gaps are the report's INTRO lines), then it is skipped
+		await tapUi('Settings', (u, q) => mid(q, (u.title || {}).Settings)); await sleep(2500); await shot('S1_settings');
 		for (let i = 0; i < 3; i++) {     // scroll the one-column page by a finger drag
 			await touch('touchStart', [[W * 0.5, H * 0.8]]);
 			for (let k = 1; k <= 8; k++) { await touch('touchMove', [[W * 0.5, H * 0.8 - k * 25]]); await sleep(30); }
 			await touch('touchEnd', []); await sleep(1500);
 			await shot(`S${i + 2}_settings_scrolled`);
 		}
-		await tap(W - 34, 34); await sleep(2000); await shot('S5_settings_closed');
+		await tapUi('Back', back); await sleep(2000); await shot('S5_settings_closed');
 		b.logs.push('[mark] intro');
-		await tap(50, 287); await sleep(1000);
+		await tapUi('Story', (u, q) => u.state === 'TITLE' && mid(q, (u.title || {}).Story)); await sleep(1000);
 		const ti = Date.now();
 		while (Date.now() - ti < 120000 && lastState() !== 'INTRO') await sleep(500);
 		console.log(`story: INTRO after ${((Date.now() - ti) / 1000).toFixed(1)} s`);
@@ -372,29 +428,41 @@ try {
 		await sleep(4000); await shot('S8_after_story');
 		throw new Error('done');
 	}
-	await sleep(4000); await shot('02d_title_idle');      // the idle title's still shot (web lite) is up by now
-	await tap(60, 100); await sleep(1500);
+	for (let attempt = 0; attempt < 3 && (await uiState()) === 'TITLE'; attempt++) {
+		const q = await ui();
+		const tc = trainingCard(q.u || {});
+		if (tc < 0) throw new Error('no training card on the title');
+		const solo = attempt === 0 && q.u.sel === tc;
+		console.log(solo ? 'tap Solo (the training card is selected)' : `tap the training card (selected ${q.u.sel}, training ${tc})`);
+		if (solo) await tapUi('Solo', (u, qq) => mid(qq, (u.title || {}).Solo));
+		else await tapUi('the training card', (u, qq) => mid(qq, (u.jobs || [])[tc]));
+		const t0 = Date.now();
+		while (Date.now() - t0 < 20000 && (await uiState()) === 'TITLE') await sleep(500);
+		if ((await uiState()) === 'TITLE') {
+			await shot(`02e_tap_did_nothing_${attempt}`);
+			dead.push(`${solo ? 'Solo' : 'the training card'} (tap ${attempt + 1}) did nothing: ${b.logs.filter((l) => !l.includes('[stats]')).slice(-2).join(' | ')}`);
+		}
+	}
 	if (await waitState('BRIEFING', 90000)) reached.push('BRIEFING (after Skip)');
 	await shot('03_briefing');
 	await mem();
-	// the briefing's go button: bottom-right of the card; tap the card's Enter hint, else the screen
 	await shot('04_briefing_settled');
 	if (await tapState('PLAYING', 60000)) reached.push('PLAYING (loop 1)');
 	await sleep(3000);
 	await shot('05_heist');
 	// touch play: stick forward 4 s while dragging to look, then press Use
-	const [sx, sy] = STICK;
+	const [sx, sy] = await where((u, q) => u.state === 'PLAYING' && ctr(q, u.stick));
 	await touch('touchStart', [[sx, sy]]);
 	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40]]); await sleep(250); }
 	await touch('touchStart', [[sx + 4, sy - 40], [W * 0.7, H * 0.4]]);
 	for (let i = 0; i < 8; i++) { await touch('touchMove', [[sx + 4, sy - 40], [W * 0.7 + i * 6, H * 0.4]]); await sleep(250); }
 	await shot('06_stick_and_look');
 	await touch('touchEnd', []);
-	await tap(...USE);     // Use
+	await tapUi('Use', btn('p1_use'));
 	await sleep(1500);
 	await shot('07_after_use');
 	// hold Ping and slide left: the wheel
-	const [px, py] = arc(260);
+	const [px, py] = await where(btn('p1_ping'));
 	await touch('touchStart', [[px, py]]);
 	await sleep(700);
 	await touch('touchMove', [[px - 40, py]]);
@@ -402,7 +470,7 @@ try {
 	await shot('08_ping_wheel');
 	await touch('touchEnd', []);
 	await sleep(1000);
-	const [ex, ey] = rare(1, 1);
+	const [ex, ey] = await where(btn('p1_emote'));
 	await touch('touchStart', [[ex, ey]]);
 	await sleep(300);
 	await touch('touchMove', [[ex, ey + 40]]);
@@ -417,24 +485,24 @@ try {
 	await sleep(20000);
 	console.log('heist animation frames:', await js(b, "(()=>{const r=window.__raf;if(!r||!r.n)return 'none';const el=performance.now()-r.t0;return `${r.n} frames, busy ${(r.busy/r.n).toFixed(1)} ms a frame (max ${r.max.toFixed(0)}), interval ${(el/r.n).toFixed(1)} ms`})()"));
 	await mem();
-	await tap(...rare(0, 0));      // Menu: the pause menu
+	await tapUi('Menu', btn('esc'));      // the pause menu
 	await sleep(1500);
 	await shot('11_pause');
 	await mem();
-	await tap(40, H - 30);        // the Back chip: closes the pause menu
+	await tapUi('Back', back);        // the corner Back: closes the pause menu
 	await sleep(1500);
 	await shot('12_resumed');
 	// hold Use for 1.5 s (a hold action: the ring fills when there is something to hold)
-	const [ux, uy] = USE;
+	const [ux, uy] = await where(btn('p1_use'));
 	await touch('touchStart', [[ux, uy]]);
 	await sleep(1500);
 	await shot('13_use_held');
 	await touch('touchEnd', []);
 	// Done: this loop ends (solo: the rewind), the next loop starts with the echo
-	await tap(...rare(0, 1));
+	await tapUi('Done', btn('p1_done'));
 	await sleep(6000);
 	await shot('14_after_done');
-	console.log('state after Done:', lastState());
+	console.log('state after Done:', await uiState());
 	if (await tapState('PLAYING', 60000)) reached.push('PLAYING (loop 2)');
 	await sleep(3000);
 	await shot('15_loop2');
@@ -478,6 +546,21 @@ try {
 	if (badStill.length) viewBad.push('title still shot: ' + badStill[0]);
 	console.log(`title still shots: ${stills.length}${stills.length ? ' (' + stills[0].replace(/.*still shot /, '') + ')' : ''}`);
 	const miss = want.filter((w) => !reached.includes(w));
+	// the split stems in play (?stats `stems N.NN`: the average number of extra stem players a
+	// frame, per [stats] report): with the pretend chase they must have started
+	const stemsAt = [];
+	let st0 = '';
+	for (const l of b.logs) {
+		const m = l.match(/\[stats\] (\w+) fps/);
+		if (m) st0 = m[1];
+		const k = l.match(/\bstems (\d+\.\d+)/);
+		if (k && st0 === 'PLAYING') stemsAt.push(Number(k[1]));
+	}
+	const chaseOn = b.logs.some((l) => l.includes('[audio] test chase: on'));
+	console.log(`split stems in play: ${stemsAt.length} reports, max ${stemsAt.length ? Math.max(...stemsAt).toFixed(2) : '-'}, mean ${stemsAt.length ? (stemsAt.reduce((x, y) => x + y, 0) / stemsAt.length).toFixed(2) : '-'}` +
+		` (${stemsAt.map((x) => x.toFixed(2)).join(' ')})${chase ? ` | pretend chase ${chaseOn ? 'ran' : 'NEVER STARTED'}` : ''}`);
+	if (chase && reached.includes('PLAYING (loop 1)') && !(chaseOn && stemsAt.some((x) => x > 0))) miss.push('split stems in the chase (stems > 0)');
+	if (dead.length) { console.log('TAPS THAT DID NOTHING:\n  ' + dead.join('\n  ')); miss.push(`${dead.length} tap(s) that did nothing`); }
 	console.log(viewBad.length ? `VIEW CHANGED (was ${view0}):\n` + viewBad.join('\n') : `view steady: ${view0} (canvas px, CSS px, zoom, offset, window)`);
 	console.log(miss.length || viewBad.length ? `PHONE CHECK FAILED${miss.length ? ': missed ' + miss.join(', ') : ''}` : 'PHONE CHECK PASSED');
 	clearInterval(ftTimer);

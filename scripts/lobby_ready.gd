@@ -744,7 +744,10 @@ func _draw_pill(c: Control, sz: Vector2) -> void:
 	var txt := "Not ready" if r_on else "Ready"
 	var f := Gfx.heading()
 	var w := Gfx.text_w(f, txt, 18) + 56.0
-	_pill = Rect2(sz.x - w - 28.0, sz.y - 190.0, w, 48.0)
+	# top right of the safe area: clear of the touch buttons (Use and its arc bottom right, Emote
+	# and View in the row under it) and of the crew corner and the status line
+	var sr := TouchLayout.safe_rect(sz, Touch.insets())
+	_pill = Rect2(sr.end.x - w - 10.0, sr.position.y + 10.0, w, 48.0)
 	Ui.rrect(c, _pill, Color(Gfx.GOOD.darkened(0.45), 0.92) if not r_on else Color(Ui.INK_1, 0.9), 24.0,
 		Color(Gfx.GOOD, 0.9), 2)
 	if r_on:

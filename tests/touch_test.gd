@@ -58,6 +58,7 @@ func _run() -> void:
 	_edit_tests(tc)
 	tc.queue_free()
 	await _back_tests()
+	_guide_swallow_tests()
 	Touch.on = was_on
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(0 if failures == 0 else 1)
@@ -353,6 +354,50 @@ func _look_tests(tc: TouchControls) -> void:
 	gs.set_value("touch_sens", sens0, false)
 	v.yaw = 0.0
 	v.pitch = 0.0
+
+
+## The first-launch question's answering finger (scripts/tutorial.gd): its own release and the
+## mouse copy of it stay with the question (else they land on the job card under Skip), and the
+## very next tap is the player's, however soon (a time window used to eat a quick Solo tap, and
+## missed a release that came after a long frame).
+func _guide_swallow_tests() -> void:
+	var gd = game.guide
+	if gd == null:
+		_ok("guide: the tutorial node exists", false)
+		return
+	var keep: int = game.prog.guide_state
+	var tap := InputEventScreenTouch.new()
+	tap.index = 0
+	tap.pressed = true
+	gd.asking = true
+	gd._answer(false, tap)
+	var mouse := func(down: bool, emu := true) -> InputEventMouseButton:
+		var m := InputEventMouseButton.new()
+		m.button_index = MOUSE_BUTTON_LEFT
+		m.pressed = down
+		m.device = InputEvent.DEVICE_ID_EMULATION if emu else 0
+		return m
+	var up := InputEventScreenTouch.new()
+	up.index = 0
+	up.pressed = false
+	_ok("guide: the answering tap's mouse copy stays with the question", gd._swallow(mouse.call(true)))
+	_ok("guide: ...and its release", gd._swallow(mouse.call(false)) and gd._swallow(up))
+	var next := InputEventScreenTouch.new()
+	next.index = 0
+	next.pressed = true
+	_ok("guide: the next tap goes through at once (Solo right after Skip)", not gd._swallow(next) and not gd._swallow(mouse.call(true)))
+	# a second finger while the first is still down is never eaten
+	gd._answer(false, tap)
+	var other := InputEventScreenTouch.new()
+	other.index = 1
+	other.pressed = true
+	_ok("guide: another finger is never swallowed", not gd._swallow(other))
+	gd._swallow(mouse.call(false))
+	gd._swallow(up)
+	# a key answer swallows nothing
+	gd._answer(false, null)
+	_ok("guide: a key answer swallows no tap", not gd._swallow(next) and not gd._swallow(mouse.call(true)))
+	game.prog.guide_state = keep
 
 
 ## The corner Back button (scripts/touch_back.gd): up over every screen Esc closes, never on the

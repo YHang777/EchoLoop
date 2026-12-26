@@ -108,6 +108,9 @@ func _ready() -> void:
 
 
 static func setting_walkable() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--web-hideout="):      # (?stats&hideout=walk|menu: the browser checks' override)
+			return a.get_slice("=", 1) == "walk"
 	return GameSettings.inst().get_i("hideout_mode") == 0
 
 
@@ -331,6 +334,8 @@ func _move(delta: float) -> void:
 		var s := _stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 		if s != Vector2.ZERO:
 			wish += Vector2(s.x, -s.y)
+		if game.touch_move != Vector2.ZERO:
+			wish += Vector2(game.touch_move.x, -game.touch_move.y)     # the on-screen stick (touch_controls.gd)
 		var look := _stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 		if look != Vector2.ZERO:
 			var gs := GameSettings.inst()
@@ -550,8 +555,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			pitch = _clamp_pitch(pitch - event.relative.y * k * (-1.0 if game.invert_y else 1.0))
 		vpt.set_input_as_handled()
 		return
-	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton):
-		return
+	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton or event is InputEventAction):
+		return      # (InputEventAction: the touch buttons, touch_controls.gd)
 	vpt.set_input_as_handled()        # nothing leaks to the title / briefing under us
 	if not event.is_pressed() or event.is_echo() or mode != "walk":
 		return

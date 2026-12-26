@@ -34,6 +34,7 @@ var ldR := PackedFloat32Array()
 var fxL := PackedFloat32Array()     # risers, impacts, sweeps
 var fxR := PackedFloat32Array()
 var sfL := PackedFloat32Array()     # game sounds
+var _joins: Array = []              # every game sound's first and last sample (the report checks them for steps)
 var sfR := PackedFloat32Array()
 var rvL := PackedFloat32Array()     # reverb send
 var rvR := PackedFloat32Array()
@@ -203,6 +204,8 @@ func place(name: String, at_s: float, db: float, pan := 0.0, verb := 0.15, rate 
 	var pp := _pan(pan)
 	var s0 := int(at_s * SR)
 	var n := int(d.size() / rate)
+	_joins.append([s0, name])
+	_joins.append([s0 + n, name])
 	for i in n:
 		var j := s0 + i
 		if j < 0 or j >= N:
@@ -638,6 +641,10 @@ func _report(L: PackedFloat32Array, R: PackedFloat32Array) -> void:
 		dcl += L[i]
 		dcr += R[i]
 	lines.append("DC offset: L %.6f  R %.6f" % [dcl / N, dcr / N])
+	# clicks in the tonal parts (pads + bass, after the sidechain): a click there is a fault (a sample
+	# join or an envelope step). The game sounds are left out: a creak is a run of stick-slip
+	# pulses and a clunk an impact, and the detector flagged exactly those (beats 49-51, the wheel's
+	# creaks) as ~30 "clicks". The game sounds' own joins are checked on their own below.
 	var clicks: Array = []
 	var win := 480
 	var tonal := []
@@ -646,14 +653,13 @@ func _report(L: PackedFloat32Array, R: PackedFloat32Array) -> void:
 		t.resize(N)
 		var mu: PackedFloat32Array = muL if ch == 0 else muR
 		var bb: PackedFloat32Array = bsL if ch == 0 else bsR
-		var ss: PackedFloat32Array = sfL if ch == 0 else sfR
 		for i in N:
-			t[i] = (mu[i] + bb[i]) * duck[i] + ss[i]
+			t[i] = (mu[i] + bb[i]) * duck[i]
 		tonal.append(t)
+	var n_clicks := 0
 	for ch in 2:
 		var x: PackedFloat32Array = tonal[ch]
 		# a click is an isolated spike in the curvature: far above the 10 ms before AND after it
-		# (a cymbal or noise onset stays rough afterwards, so it is not counted)
 		var d2a := PackedFloat32Array()
 		d2a.resize(N)
 		for i in range(2, N):
@@ -667,10 +673,29 @@ func _report(L: PackedFloat32Array, R: PackedFloat32Array) -> void:
 		avg = 0.0
 		for i in range(N - 1, -1, -1):
 			var d2 := d2a[i]
-			if d2 > 0.05 and d2 > pre[i] * 12.0 and d2 > avg * 12.0 and clicks.size() < 30:
-				clicks.append("%s %.3f s = beat %.2f (%.3f)" % ["L" if ch == 0 else "R", float(i) / SR, float(i) / SR / BEAT, d2])
+			if d2 > 0.05 and d2 > pre[i] * 12.0 and d2 > avg * 12.0:
+				n_clicks += 1
+				if clicks.size() < 30:
+					clicks.append("%s %.3f s = beat %.2f (%.3f)" % ["L" if ch == 0 else "R", float(i) / SR, float(i) / SR / BEAT, d2])
 			avg += (d2 - avg) / win
-	lines.append("click candidates (pads + bass + game sfx): %d %s" % [clicks.size(), str(clicks.slice(0, 12))])
+	lines.append("click candidates (pads + bass): %d %s" % [n_clicks, str(clicks.slice(0, 12))])
+	# the game sounds' joins: the step from the sample before a sound starts (or ends) to the one
+	# after it, against the sound bus's own sample-to-sample motion around it (soft edges: none)
+	var steps: Array = []
+	for jn in _joins:
+		var j: int = jn[0]
+		if j < 64 or j >= N - 64:
+			continue
+		for ch in 2:
+			var x: PackedFloat32Array = sfL if ch == 0 else sfR
+			var jump := absf(x[j] - x[j - 1]) + absf(x[j + 1] - x[j])
+			var loc := 0.0
+			for i in range(j - 48, j + 48):
+				loc += absf(x[i + 1] - x[i])
+			loc /= 96.0
+			if jump > 0.02 and jump > loc * 8.0:
+				steps.append("%s %s %.3f s = beat %.2f (%.3f)" % [jn[1], "L" if ch == 0 else "R", float(j) / SR, float(j) / SR / BEAT, jump])
+	lines.append("game sound joins: %d, with a step: %d %s" % [_joins.size(), steps.size(), str(steps.slice(0, 12))])
 	var pk_all := 0.0
 	var clip := 0
 	for i in N:

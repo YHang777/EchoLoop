@@ -503,8 +503,8 @@ per px: a swipe across the right half of a phone held sideways turns ~104 degree
 844 px wide screen, ~113 on 915 px (it was 133 / 144: the swipe overshot). No smoothing or
 acceleration anywhere. The page's body has `touch-action: none` (so the canvas too) and
 `overflow: hidden`, and the engine cancels every touch event: no pull-to-refresh, overscroll or
-zoom takes a drag (phone_check.mjs checks the view never zooms or moves). The walkable hideout has no touch look (phones open
-the hideout as the menu: `hideout_mode` defaults to Menu on a phone).
+zoom takes a drag (phone_check.mjs checks the view never zooms or moves). The walkable hideout takes the same touch look
+(below), but phones still open the hideout as the menu by default.
 
 **Back on touch** (scripts/touch_back.gd). A phone has no Esc. The old corner chip sat on the
 touch controls' layer (4), under Settings (60), Play online (55) and the hideout menu (5): a
@@ -528,6 +528,83 @@ Now:
 - Checked by `tools/web/touch_back_check.mjs` (8 phone sizes and a tablet: title, Settings,
   Play online, hideout, browser back; with `heist`: the pause menu, browser back in play) and
   tests/touch_test.gd.
+- **Never over content** (2026-12-26). The compact hideout menu scrolled its cards under the
+  corner button: on every phone size "‹ Back" sat on the first modifier tile ("Lights out")
+  until you scrolled. The menu now keeps a solid strip at the bottom when Touch is on
+  (`HideoutUi._foot_h()`: the safe area's bottom inset + 8 + 44 + 8 px), with a hairline and a
+  fade above it while more content waits below; the scroll range ends above the strip, a tap
+  inside it never reaches a card, and the toast sits on the strip beside the button. Settings,
+  Play online and the 2D lobby already had a footer row the button sits in. touch_back_check
+  now walks every hideout tab and fails if the button's rect meets any card or tile the menu
+  drew (the game reports them, clipped to the scrolled view: `window.__echoUi.hideout.hits`),
+  and in the walkable hideout if it meets a touch button. Also found on a phone: the title's
+  "Free demo · Get updates" chip (demo_end.gd) stayed up over the walkable hideout, on top of
+  its crew fund and rank; it now hides there on a phone (a PC's walkable hideout still shows it
+  mid-right, unchanged here). And at 568 x 320 the hideout's tab row ran off the right edge
+  (Fence half, Jobs entirely: no way to reach them by touch); a phone's row now tightens the
+  space between labels until all nine fit (`HideoutUi._tab_gap`, 32 px where it fits, as
+  before), and touch_back_check fails if any tab is off screen.
+
+#### Touch in the walkable hideout, and the online ready on a phone (2026-12-26)
+
+The walkable Print Shop (and the online waiting lobby, the same room) now plays on touch like a
+heist: the floating move stick on the left, drag-to-look on the right with the heist's own code
+and speed (`TouchControls.LOOK_K` x Touch sensitivity, 4.29 mrad per CSS px; the room's yaw turns
+the other way round, as its mouse look does), and five buttons from the heist layout: Use
+(station / door, lit when one is in reach), Run, Menu (the hideout's tabs, as Tab), Emote (hold
+and drag to aim the wheel) and View. The touch buttons send the same actions as the keys
+(`hideout_world.gd` now takes `InputEventAction`); a station's tab, Settings or any menu over the
+room hands the screen back to the menu taps.
+
+**Online ready on a phone.** Three ways, all checked between two real processes
+(tests/hideout_net.ps1: the client readies with Touch on and the host sees each change): the
+2D lobby's footer "Ready" (a phone whose hideout is the menu gets that lobby), the Ready pill in
+the walkable lobby (now top right of the safe area, clear of the Use arc), and walking onto the
+ready mat with the stick. Before this change a phone set to the walkable lobby could tap the
+Ready pill but had no way to move or look.
+
+**Phones keep the menu hideout by default** (`WEB_TOUCH["hideout_mode"] = 1`; Settings >
+Gameplay > Hideout: Walkable turns the room on; the menu stays one tap away from the room, its
+Menu button). Measured with `tools/web/hideout_touch_check.mjs` (844 x 390, dpr 2, ECHO_GPU=1,
+`?hideout=walk`):
+
+| CPU throttle | Title | Room, first 8 s | First walk | Room, warm |
+|---|---|---|---|---|
+| 1x | 180 avg / 134 1 % low | 76 / 1.2 | 98 / 3.8 | 167 / 76 |
+| 4x | 37 / 14 | 4.4 / 0.1 | 15 / 3.9 | 22 / 9.4 |
+
+The first entry compiles the room's own shaders (the title's warm-up covers the heist's), so on
+a phone-class CPU the room opens at a few fps for several seconds, and warm it runs at about
+60 % of the title. Worth switching once the shader warm-up covers the hideout's materials.
+
+#### Solo right after Skip, and taps the checks aim through the game (2026-12-26)
+
+**"Tap Solo right after skipping the guide does nothing" was a real bug.** Reproduced with CDP
+touch taps at human timing (`tools/web/solo_skip_repro.mjs`: Skip on the first-launch question,
+then the Training card D ms after the finger lifts, 844 x 390 at dpr 2). Before: 250 ms did
+nothing, 500 ms worked, 800 ms did nothing (the toast "Pro, Mastermind and Legend jobs are in
+the full game"), 1500 ms worked. Two faults in tutorial.gd's `_answer`, which swallowed input
+for 0.6 s of game time after the answer:
+- the Skip button sits over the locked Pro job card. The title's first frames are long, so the
+  0.6 s ran out before the Skip finger's mouse copy (the engine's emulated click) arrived; it
+  landed on the Pro card and selected it, and the Solo tap then started nothing;
+- a tap inside the window was simply eaten.
+Now the swallow follows the answering event, not a clock: that finger's touch and drag events
+until it lifts, and mouse events until one button release (a 3 s cap as a safety net); every
+other finger and the next tap go straight through. After: 150, 250, 500 and 800 ms all start
+the heist. tests/touch_test.gd covers it ("guide: ...").
+
+**Taps aim at what the game reports.** Under `?stats` scripts/touch_controls.gd publishes
+`window.__echoUi` five times a second, in canvas px: the state and title selection, the title's
+rows and job cards (`title`, `jobs`: level, locked), the briefing / result card's footer keys
+(`card`, `ENTER` = Start loop), the guide question's buttons (`ask`), the touch buttons
+(`touch`: id -> centre and radius) and the stick, the corner Back (`back`), the hideout menu's
+tabs and every card / tile it drew (`hideout`), and the walkable hideout's egg (`walk`: pos,
+yaw, mode, focused station, the Ready pill). `tools/web/phone_boot.mjs` turns those into CSS
+points (`ui`, `where`, `tapUi`, `training`); phone_check, touch_back_check, touch_feel_check and
+hideout_touch_check tap through them instead of fixed coordinates, so a layout change no longer
+silently moves a tap off its button. phone_check fails on a dead tap (a tap that changed
+nothing) and retries the title's Solo up to three times.
 
 #### Phone score: six stems, only the heard ones decoded (2026-12-26)
 
@@ -575,6 +652,22 @@ audio share is steadier).
 | Before | 4x | 6.4 %, 8.1 % | 9.4 / 0.9, 17.8 / 2.5 | 32, 10 (after 270-600 ms frames) |
 | Split stems, 341 ms ring | 4x | 4.1 % | 14.1 / 1.3 | not counted |
 | Split stems, 683 ms ring | 4x | 5.4 %, 3.6 % | 19.0 / 1.9, 20.0 / 1.5 | 3, 3 (each after a 700-860 ms frame) |
+
+**The stems in a browser run** (`?stats&chase`, on in phone_check unless `guide` / `story` /
+`nochase`): the training run never starts a stem on its own, so the page asks the score for a
+pretend chase (`Sfx._test_chase_tick`, score only: the simulation never sees it). 8 s after the
+first heist cue it sets the chase section (spotted, police, carry: the chase and groove stems),
+from 18 s the escape lift too, and ends at 30 s. phone_check reports the `stems` values and the
+audio gaps inside that window, and fails if the stems never rise above 0. 844 x 390, dpr 2,
+ECHO_GPU=1, 2026-12-26 (build with this change):
+
+| Throttle | stems (max / mean over the run) | Gaps in the 22 s chase window | PLAYING gaps (audible) | PLAYING avg / 1 % low fps |
+|---|---|---|---|---|
+| 1x | 3.29 / 1.56 (3.00 through the chase) | 0 | 1 (0) | 106 / 13 |
+| 2x | 3.30 / 1.52 | 0 | 1 (0) | 74 / 9 |
+
+Every audible gap came before play: 2 on the title at 1x (its shader warm-up's 1-4 s frames), 5
+during the boot at 2x.
 
 Natively (headless, `mix_audio`, one core of the dev laptop) one phone-quality Vorbis stem
 mixes in ~3.3 ms per second of audio; a synchronized stream of 3 stems ~12-16 ms, of 6 ~40 ms.

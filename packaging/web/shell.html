@@ -678,6 +678,8 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			if (q.has('demo_end')) extra.push('--demo-end-preview');
 			if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
 			if (q.has('stats') && /^[a-z,]{1,40}$/.test(q.get('hide') || '')) extra.push('--web-hide=' + q.get('hide'));
+			if (q.has('stats') && /^(walk|menu)$/.test(q.get('hideout') || '')) extra.push('--web-hideout=' + q.get('hideout'));     // the hideout's mode for a test run (hideout_world.gd)
+			if (q.has('stats') && q.has('chase')) extra.push('--web-chase');     // a pretend chase for the score (sfx.gd, phone_check.mjs)
 			if (q.has('force_relay') && q.has('selftest')) extra.push('--force-relay');   // relay test
 			for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
 				const v = q.get(k);

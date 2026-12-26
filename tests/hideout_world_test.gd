@@ -27,6 +27,8 @@ func _run_all() -> void:
 	var bad := HideoutWorld._clean(PackedFloat32Array([7.0, NAN, 1e9, INF, -3.0]))
 	_ok("packet sanitiser clamps and drops NaN / INF", bad[0] == 1.0 and bad[1] == 0.0 and bad[2] == ST.ROOM.z and bad[3] == 0.0
 		and bad[4] == 0.0, str(bad))
+	print("== touch: the stick, the look and the buttons in the walkable hideout")
+	_touch()
 	print("== waiting lobby: the ready mat, spawn spots, emotes")
 	_lobby_bits()
 	print("ALL HIDEOUT WORLD TESTS PASSED" if failures == 0 else "%d HIDEOUT WORLD TEST(S) FAILED" % failures)
@@ -127,6 +129,99 @@ func _stations() -> void:
 	_ok("the door starts the contract", hw.use_station(hw.focus))
 	_tick(2)
 	_ok("the heist loaded and the hideout left", not hw.active and game.state == game.State.BRIEFING, game.state_name())
+
+
+## TouchControls (scripts/touch_controls.gd) with its button presses recorded.
+class SpyTouch extends TouchControls:
+	var acts: Array = []
+
+	func _act(action: String, down: bool) -> void:
+		acts.append([action, down])
+
+
+func _tev(tc: TouchControls, i: int, p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = tc.get_global_transform_with_canvas() * p
+	e.pressed = down
+	tc._input(e)
+
+
+func _dev(tc: TouchControls, i: int, p: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = tc.get_global_transform_with_canvas() * p
+	tc._input(e)
+
+
+## A phone walks the hideout like a PC: the same floating stick and drag-to-look as a heist
+## (LOOK_K; the hideout's yaw turns the other way round, as its mouse look), Use / Run / Menu /
+## Emote / View buttons, and the touch buttons' actions reach the hideout.
+func _touch() -> void:
+	var prog: Progression = game.prog
+	game.state = game.State.TITLE
+	if not hw.active:
+		prog.open_hideout(-1)
+	hw.mode = "walk"
+	hw.pos = ST.SPAWN
+	_tick(1)
+	var was_on := Touch.on
+	Touch.on = true
+	var tc := SpyTouch.new()
+	tc.game = game
+	game.add_child(tc)
+	_ok("touch: the walkable hideout takes the touch controls", tc._walk_mode() and not tc._play_mode())
+	var ids: Array = tc._buttons().map(func(b): return String(b[0]))
+	ids.sort()
+	var want: Array = TouchControls.HIDEOUT_IDS.duplicate()
+	want.sort()
+	_ok("touch: Use, Run, Menu, Emote and View in the hideout", ids == want, str(ids))
+	# the look: a right-side drag turns the hideout's own yaw by LOOK_K per px
+	var gs := GameSettings.inst()
+	var sens0 := gs.get_f("touch_sens")
+	gs.set_value("touch_sens", 1.0, false)
+	var look0 := Vector2(Hud.W * 0.6, Hud.H * 0.4)
+	hw.yaw = 0.0
+	_tev(tc, 1, look0, true)
+	for k in 10:
+		_dev(tc, 1, look0 + Vector2(10.0 * (k + 1), 0))
+	_tev(tc, 1, look0 + Vector2(100, 0), false)
+	_ok("touch: a look drag turns the hideout view by LOOK_K a px", absf(hw.yaw + 100.0 * TouchControls.LOOK_K) < 1e-5, str(hw.yaw))
+	gs.set_value("touch_sens", sens0, false)
+	# the stick: a thumb on the left pushed up walks forward
+	var st: Array = TouchLayout.stick(Vector2(tc._W(), tc._H()), tc._opts(), Touch.insets())
+	var s0: Vector2 = st[0]
+	var p0 := hw.pos
+	_tev(tc, 0, s0, true)
+	_dev(tc, 0, s0 + Vector2(0, -50))
+	_ok("touch: the stick drives the hideout walk", game.touch_move.y < -0.5, str(game.touch_move))
+	_tick(4, 0.1)
+	_ok("touch: the egg walks", hw.pos.distance_to(p0) > 0.3, "%s -> %s" % [p0, hw.pos])
+	_tev(tc, 0, s0 + Vector2(0, -50), false)
+	_ok("touch: lifting the thumb stops it", game.touch_move == Vector2.ZERO)
+	# Use: the button press is the p1_use action, and an action reaches the hideout (a station opens)
+	var use_c := Vector2.INF
+	for b in tc._buttons():
+		if b[0] == "p1_use":
+			use_c = b[1]
+	_tev(tc, 2, use_c, true)
+	_tev(tc, 2, use_c, false)
+	_ok("touch: the Use button sends p1_use", tc.acts.has(["p1_use", true]) and tc.acts.has(["p1_use", false]), str(tc.acts))
+	var fence := ST.by_id("fence")
+	hw.pos = fence["use"]
+	_tick(1)
+	var ev := InputEventAction.new()
+	ev.action = "p1_use"
+	ev.pressed = true
+	hw._unhandled_input(ev)
+	_ok("touch: a Use action at a station opens it", hw.mode == "ease_in" or prog.hideout.visible, hw.mode)
+	_tick(3)
+	_ok("touch: the station's tab is up and the touch controls step back", prog.hideout.visible and not tc._walk_mode() and tc._buttons().is_empty())
+	prog.hideout.close()
+	_tick(4)
+	tc.queue_free()
+	Touch.on = was_on
+	hw.leave()
 
 
 ## The ready mat (scripts/lobby_ready.gd) sits on free, reachable floor clear of the door's
