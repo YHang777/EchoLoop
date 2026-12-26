@@ -4,6 +4,7 @@ extends "res://tests/shots.gd"
 ##   godot --path . --script res://tests/shots_coop_pass.gd -- --no-save
 
 const CA := preload("res://tests/coop_actions_test.gd")
+const GS := preload("res://tests/guard_smarts_test.gd")
 const N := Actor.NEUTRAL
 
 
@@ -37,8 +38,11 @@ func _shots() -> void:
 	game.third_person = true
 	await _snap("pass_2_ledge_tp")
 	game.third_person = false
-	# ---- rescue: B held in cuffs, A walking up (marker, ring, the clock)
-	_room(GUARD_ROOM, 2)
+	# ---- rescue: B held in cuffs, the (sharp) guard standing over them, A walking up
+	# (marker, ring, the clock, his speech: none on top of another)
+	var sharp_room: Dictionary = GUARD_ROOM.duplicate(true)
+	sharp_room["sharp"] = true
+	_room(sharp_room, 2)
 	_start()
 	A = game.lives[0]
 	B = game.lives[1]
@@ -73,7 +77,36 @@ func _shots() -> void:
 	game.sim_tick([N, N])
 	await _wait(10)
 	await _snap("pass_5_throw_catch_hint")
+	# ---- evidence: the guard found a key door left open ("?" mark, his line)
+	_room(GS.EV_ROOM, 1)
+	_start()
+	A = game.lives[0]
+	_put(A, V(15, 5))
+	game.level.locks[0]["open"] = true
+	game.level.locks[0]["used"] = true
+	for i in 120:
+		game.sim_tick([N])
+		if int(game.level.guards[0]["state"]) == Level.G_SUSPICIOUS:
+			break
+	game.level.guards[0]["range"] = 0.0
+	_put(A, V(1, 6))
+	for i in 20:
+		game.sim_tick([N])
+	A.facing = (Level.center(V(9, 2)) - A.position).normalized()
+	_look(A.facing.angle(), -0.08)
+	await _snap("pass_7_evidence")
 	# ---- an echo combo: the toast and the 3D burst, a moment after
+	_room(CA.THROW_ROOM, 2)
+	_start()
+	A = game.lives[0]
+	B = game.lives[1]
+	key = game.level.items.filter(func(it): return it["kind"] == "key")[0]
+	_put(A, V(4, 3))
+	key["carrier"] = A
+	A.held = key
+	_put(B, V(8, 3))
+	game.sim_tick([N, N])
+	_look(0.0, -0.1)
 	game.third_person = true
 	var g := Actor.new()
 	g.is_ghost = true

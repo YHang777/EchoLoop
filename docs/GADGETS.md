@@ -113,3 +113,27 @@ Hand-made: Heist 2's dock guard is a Snoozer. Generated jobs: registry entries
 `GuardTypes.gen_assign`, seeded from the job seed. Sniffers and Owls only take side-room guards
 (the solver doesn't model scent). The solver reads sight through `GuardTypes.sees_at` and
 hearing through `GuardTypes.ear`.
+
+## Sharper guards (2026-12)
+
+`scripts/guards/guard_smarts.gd` (sim, DMath only, hashed). Reactions only: `Level.reset`
+puts every guard back on his timetable, so the start of every loop is identical
+(tests/guard_smarts_test.gd checks two seconds of every guard's pose against the last loop's).
+
+| | Who | Where | Numbers |
+|---|---|---|---|
+| Notice evidence | smart guards, not drone / pup | Pro+ dealt jobs | looked for every 3rd tick, own cone + range; 0.9 s "Huh?"; alert +1 (Radio Chief +2, max 3), suspicion x(1 + 0.2 alert); once per piece a loop; mark 8 s |
+| Search as a team | up to 2 smart guards, not drone / pup, within 8 tiles of the shouter | Pro+ | shout cooldown 10 s; hold a doorway / exit 2-10 cells from the spot for 6 s; sweep 2 far points within 7 cells, 0.75 s look at each |
+| Guard the cuffed | the guard who cuffed (any type but the drone) | Pro+, co-op | 10 s of the 13 s, within 2 tiles, facing them +-66 deg sweep |
+
+- **Evidence:** a door is evidence when it was shut at the loop start and is now open with
+  nobody holding it (every channel latched, or a lever left ON; or an unlocked key door).
+  Plate doors, wedged doors and doors open from the start never count. Loot / gold / gems
+  off their spot, and a darted or gooed guard (not a Snoozer's own nap), count too.
+- **Counter:** shut the door behind you ([use], facing it). The bots (levelgen_solver.gd)
+  push a hand-shut door open again with [use] when it is in their way. Measured: the fairness
+  bots trigger next to no evidence (they're never seen and leave gates open where no smart
+  guard looks: `GuardSmarts.tally` is printed by levelgen_test), so solvability is unchanged.
+- **Why Pro and up:** Casing, the training heists and the web demo (training + Casing) teach
+  the basics with plain guards; nothing there gets harder without being taught. Pro deals
+  smart guards in 30 % of slots, Mastermind 60 %, Legend all.

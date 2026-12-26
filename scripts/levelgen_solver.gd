@@ -1110,6 +1110,9 @@ func _blocked(st: Dictionary, a: Actor) -> bool:
 	for k in range(i + 1, mini(i + 3, cells.size())):
 		var c: Vector2i = cells[k]
 		if lv._door_at.has(c) and not lv._door_at[c]["open"]:
+			if lv._door_at[c].get("shut", false):
+				st["reopen"] = c       # pulled shut by hand (an echo closing it behind them): push it open
+				return true
 			var kp := _keypad_for(lv._door_at[c])
 			if not kp.is_empty() and not st.has("detour"):
 				st["detour"] = {"keypad": kp}
@@ -1232,6 +1235,8 @@ func _follow(st: Dictionary, a: Actor) -> int:
 	if _blocked(st, a):
 		if st.has("detour"):
 			return _do_breaker(st, a) if st["detour"].has("breaker") else _do_detour(st, a)
+		if st.has("reopen"):
+			return _reopen(st, a)
 		return _brake(a)
 	if not _pups.is_empty():
 		var pf := _pup_plan_follow(st, a)
@@ -1251,6 +1256,18 @@ func _follow(st: Dictionary, a: Actor) -> int:
 			print("  t%d %s pup-wait" % [tick, a.tag])
 		return _brake(a)
 	return _seek(path, a, run)
+
+
+## A door someone shut by hand (guards/guard_smarts.gd) on the way: face it, step up, [use].
+func _reopen(st: Dictionary, a: Actor) -> int:
+	var c: Vector2i = st["reopen"]
+	st.erase("reopen")
+	var to: Vector2 = Level.center(c) - a.position
+	var yaw := Actor.yaw_to_q(DMath.angle(to))
+	var dn := GuardSmarts.door_near(lv, a)
+	if not dn.is_empty() and dn["d"]["cell"] == c and tick % 2 == 0:
+		return Actor.encode(0, 0, yaw, true, false, false)
+	return Actor.encode(1 if to.length() > 34.0 else 0, 0, yaw, false, false, false)
 
 
 ## Detour to a keypad's front, type the code, then pick the old route up again.

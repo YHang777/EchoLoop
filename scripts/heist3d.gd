@@ -55,6 +55,18 @@ const THEMES := {
 
 const TALK_LINES := ["Weather, huh?", "Did you see the match?", "My cat does that too!", "Ha! No way.",
 	"...and then he said...", "Tell me about it."]
+## Sharper guards (guards/guard_smarts.gd): what they say, by the sim's g["say"].
+const SHARP_LINES := {
+	"door": ["Who left this open?", "This was shut a minute ago..."],
+	"vault": ["The vault's open!", "Who opened the vault?!"],
+	"safe": ["The safe's empty!", "Where's the loot?!"],
+	"case": ["The case is empty!", "Hey, where did that go?"],
+	"colleague": ["Hey! Wake up!", "Man down?!"],
+	"hold_door": ["I'll cover the door!", "Nobody gets past me."],
+	"hold_exit": ["I've got the exit!", "Exit's covered!"],
+	"sweep": ["I'll check the rooms!", "Sweeping this wing."],
+	"ward": ["Don't move!", "Nobody's getting you out.", "Stay right there!"],
+}
 const GUARD_LINES := ["Quiet night.", "Control, all clear.", "...", "Copy that.", "Did something move?",
 	"Two more hours.", "Checking the east wing.", "Radio check."]
 
@@ -3248,7 +3260,9 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		n["root"].rotation.y = lerp_angle(n["root"].rotation.y, yaw_of(g["dir"]), delta * 10.0)
 		var sus: float = g.get("sus", 0.0)
 		var st: int = g.get("state", Level.G_PATROL)
-		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK, GuardTypes.G_TRACK]
+		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK, GuardTypes.G_TRACK,
+			GuardSmarts.G_HOLD, GuardSmarts.G_SWEEP, GuardSmarts.G_WARD]
+		var say := String(g.get("say", ""))
 		var out: bool = not GuardTypes.can_see(level, g)      # darted, napping, EMP'd: eyes shut, lamp off
 		var is_drone: bool = GuardTypes.type_of(g) == "drone"
 		var reach := 3.2 if is_drone else float(g["range"]) * S * 1.3
@@ -3294,6 +3308,9 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 			line = bark
 		elif g.get("radio_t", 0) > 0:
 			line = "Control, I've got one in cuffs!"
+		elif say != "" and SHARP_LINES.has(say) and st != Level.G_RETURN:
+			var ls: Array = SHARP_LINES[say]
+			line = ls[int((_t + i * 2.0) / 3.0) % ls.size()]
 		elif st == Level.G_TALK:
 			line = TALK_LINES[int((_t + i * 2.0) / 2.6) % TALK_LINES.size()]
 		elif st == Level.G_SUSPICIOUS:
@@ -3961,11 +3978,13 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			if not c.has("trail"):
 				_echo_trail(c)
 			_update_trail(c, delta, true)
-		var alert_s := (2 if a.cuffed else 0) + (1 if a.alert else 0)
+		# held in cuffs on the co-op clock: the HUD's "Free B" marker says it (one label, not two)
+		var marked: bool = a.cuffed and not a.is_ghost and level.coop_rescue() and level.cuff_ticks(a) >= 0
+		var alert_s := (2 if a.cuffed else 0) + (1 if a.alert else 0) + (4 if marked else 0)
 		if c.get("alert_sig", -1) != alert_s:
 			c["alert_sig"] = alert_s
 			var al: Label3D = c["alert"]
-			al.visible = a.alert or a.cuffed
+			al.visible = (a.alert or a.cuffed) and not marked
 			al.text = "HELP" if a.cuffed else "!"
 			al.font_size = 40 if a.cuffed else 80
 			al.outline_size = 14 if a.cuffed else 10

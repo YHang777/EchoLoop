@@ -14,6 +14,7 @@ const SIM := {
 	"res://scripts/devices.gd": ["draw*", "_draw*"],
 	"res://scripts/devices_gen.gd": [],
 	"res://scripts/guards/guard_types.gd": [],
+	"res://scripts/guards/guard_smarts.gd": [],
 	"res://scripts/actor.gd": ["_draw", "_process", "_draw_*"],
 	"res://scripts/gadgets.gd": [],
 	"res://scripts/gear.gd": [],

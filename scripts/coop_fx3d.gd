@@ -9,6 +9,9 @@ extends Node3D
 ##     down with the time they have left and a green one that fills while someone frees them.
 ##   Echo combos: where a combo lands, a burst of little gold stars and hearts pops out and a
 ##     bouncy "ECHO COMBO!" floats up (desktop and phones alike: a handful of meshes, 1.2 s).
+##   Evidence marks (guards/guard_smarts.gd): where a guard found an open door, an empty case or
+##     a colleague out cold, an amber "?" bobs over it and an amber ring lies on the floor for
+##     8 s, then they fade.
 ##   Throw arc: while you carry something, a faint dotted arc (Level.throw_path, the sim's
 ##     own flight) to where it would come down, and a ring there; mint and a name when a
 ##     crewmate or an echo stands in its way to catch it.
@@ -53,6 +56,8 @@ var _arc_k := 0.0               # fades in after you've held something a moment
 var _combo_n := 0               # level.combos already shown this loop
 var _bursts: Array = []         # {root, parts: [[node, velocity]], label, born}
 const BURST_S := 1.25
+var _marks: Array = []          # pool: {root, ring, label}
+const MARK_S := 8.0
 
 
 func setup(h) -> void:
@@ -67,6 +72,7 @@ func update(delta: float, _playing: bool) -> void:
 	_update_rings()
 	_update_arc(delta)
 	_update_bursts(delta)
+	_update_marks()
 	for l in _ledges:
 		var v: Dictionary = l["v"]
 		var on: bool = int(v["brace"]) >= level.tick - 2
@@ -116,6 +122,60 @@ func _update_rings() -> void:
 			mi.set_instance_shader_parameter("pulse", 0.5 + 0.5 * sin(_t * (10.0 if left >= 0 and left < 240 else 4.0)))
 	for i in range(n, _rings.size()):
 		(_rings[i] as MeshInstance3D).visible = false
+
+
+# ---------------------------------------------------------------- evidence marks
+
+func _mark(i: int) -> Dictionary:
+	while _marks.size() <= i:
+		var root := Node3D.new()
+		add_child(root)
+		var ring := MeshInstance3D.new()
+		ring.mesh = Cute.torus(0.36, 0.46)
+		ring.material_override = Heist3D.glow_mat(Gfx.GOLD, 1.6)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.position = Vector3(0, 0.04, 0)
+		root.add_child(ring)
+		var l := Label3D.new()
+		l.text = "?"
+		l.font = Gfx.bold()
+		l.font_size = 56
+		l.outline_size = 14
+		l.modulate = Gfx.GOLD.lightened(0.15)
+		l.outline_modulate = Color(0.25, 0.12, 0.02, 0.85)
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true        # (over a door frame's lintel too)
+		l.fixed_size = true           # (readable across the room, like the guards' signs)
+		l.pixel_size = 0.0011
+		l.position = Vector3(0, 1.55, 0)
+		root.add_child(l)
+		root.visible = false
+		_marks.append({"root": root, "ring": ring, "label": l})
+	return _marks[i]
+
+
+func _update_marks() -> void:
+	var n := 0
+	for m in level.marks:
+		var age := float(level.tick - int(m["tick"])) / 60.0
+		if age > MARK_S or age < 0.0:
+			continue
+		var mk := _mark(n)
+		n += 1
+		var root: Node3D = mk["root"]
+		root.visible = true
+		root.position = Heist3D.p3(m["pos"], 0.0)
+		var fade := 1.0 - clampf((age - (MARK_S - 1.0)) / 1.0, 0.0, 1.0)
+		var l: Label3D = mk["label"]
+		var pop := 1.0 if Ui.calm_motion else Ui.ease_out_back(clampf(age / 0.3, 0.0, 1.0), 2.4)
+		l.pixel_size = 0.0011 * maxf(pop, 0.01)
+		l.position.y = 1.55 + (0.0 if Ui.calm_motion else 0.08 * sin(_t * 3.0 + n))
+		l.modulate.a = fade
+		l.outline_modulate.a = fade * 0.85
+		(mk["ring"] as MeshInstance3D).rotation.y = _t * 0.8
+		(mk["ring"] as MeshInstance3D).scale = Vector3.ONE * (1.0 + 0.08 * sin(_t * 4.0)) * maxf(fade, 0.05)
+	for i in range(n, _marks.size()):
+		(_marks[i]["root"] as Node3D).visible = false
 
 
 # ---------------------------------------------------------------- echo combo bursts
@@ -243,7 +303,9 @@ func _update_arc(delta: float) -> void:
 	_arc_ring.position = Heist3D.p3(land, 0.03 if catcher == null else 1.0)
 	_arc_ring.rotation.y = _t * 1.5
 	_arc_label.text = ("%s catches" % (catcher as Actor).tag) if catcher != null else ""
-	_arc_label.position = Heist3D.p3(land, 1.9)
+	# under the catcher's feet: their name tag owns the space over their head
+	_arc_label.position = Heist3D.p3(land, 0.02)
+	_arc_label.offset = Vector2(0, -30)
 
 
 # ---------------------------------------------------------------- ledges

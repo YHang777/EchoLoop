@@ -92,6 +92,34 @@ does the job, so a solo crew does all of it with its own echoes.
    +30 %, "Echo Combos" on the payout); the win card says the heist's count; a new trophy
    "In Sync" for 3 in one heist (save: `combo_best`, `combo_total`).
 
+### Sharper guards (2026-12, built)
+
+Three reactions to what the crew does during a loop (`scripts/guards/guard_smarts.gd`, sim,
+protocol 10). Every loop still starts with the same patrols, so echoes keep working; the
+reactions only follow from this loop's events. On in dealt jobs from Pro up (`Level.sharp`,
+or a level's own `"sharp"`); Casing, the training heists and the web demo keep the plain guards.
+Details and tuning: docs/GADGETS.md "Sharper guards".
+
+1. **Notice evidence.** A smart guard (not the Lamp Drone or the guard pup) who sees, in his
+   own cone and range, a door left open that was shut at the start of the loop (a key door, a
+   solved keypad / vault / dual-key door, a lever door; never a plate someone holds), an empty
+   display or safe, or a darted / gooed colleague: a 0.9 s "Huh?" with a line ("Who left
+   this open?", "The case is empty!", "Hey! Wake up!"), an amber "?" mark on it (3D, tablet),
+   he walks up to it, looks round, wakes a colleague, and the alert goes up a step (0-3:
+   suspicion fills 20 % faster per step). The Radio Chief radios it in: two steps, and his
+   crew comes to look. Once a loop per piece. **Doors shut by hand:** [use] by an open key
+   door, keypad door or lever door (facing it, not in it) pulls it shut; [use] again opens
+   it (no key or code again). Touch button: Close / Open.
+2. **Search as a team.** A guard who cuffs someone, or goes to look where he nearly saw
+   someone (a forgiven spot, Ghost Bait), shouts. Up to two smart guards within 8 tiles who
+   can hear join, picked by distance to the spot then guard order: the nearer sweeps (a BFS
+   route over two far points round the spot, a look round at each), the other holds the
+   nearest doorway or exit by the spot for 6 s ("I'll cover the door!"). Then they go back.
+3. **Guard the cuffed** (co-op). The guard who cuffs a crewmate stands within 2 tiles of them
+   for 10 of the 13 s, facing them and scanning both ways: a walk-up in his sight is a second
+   catch. A lure, a thrown item (even a plain guard on watch goes to look), a dart, smoke or
+   an echo's noise frees the way.
+
 Tone: cute-but-modern. A competent crew with soft round characters, clean UI, dry humour in props
 and signs, never in the controls.
 

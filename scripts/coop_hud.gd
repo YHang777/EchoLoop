@@ -44,6 +44,7 @@ static func draw_caught_marks(hud, v: PlayerView, t: float) -> void:
 	if lv == null or not lv.coop_rescue() or v.actor == null or v.cam == null or game.state_name() != "PLAYING":
 		return
 	var ci: CanvasItem = hud.ci
+	var bubbles := _bubble_rects(game, v)
 	for o in game.lives:
 		if o == v.actor or not o.cuffed:
 			continue
@@ -52,6 +53,8 @@ static func draw_caught_marks(hud, v: PlayerView, t: float) -> void:
 			continue
 		var cp: Array = clamp_to(v, v.to_screen(Heist3D.p3(o.position, 1.5)))
 		var p: Vector2 = cp[0]
+		if not cp[1]:
+			p = _clear_of(p, bubbles)      # a guard standing over them: his speech stays readable
 		var col: Color = Gfx.PLAYER.get(o.player, Gfx.TEXT)
 		var urgent := left < 4 * 60
 		var pulse := 0.5 + 0.5 * sin(t * (9.0 if urgent else 4.0))
@@ -81,6 +84,39 @@ static func draw_caught_marks(hud, v: PlayerView, t: float) -> void:
 				Color(Gfx.DANGER, 0.75 + 0.25 * pulse))
 
 
+## The guards' speech bubbles in view v (screen rects, like LabelLayout.world_blocks).
+static func _bubble_rects(game, v: PlayerView) -> Array:
+	var out: Array = []
+	var h = game.get("heist")
+	if h == null or not ("_guards" in h):
+		return out
+	for n in h._guards:
+		var b = n.get("bubble") if n is Dictionary else null
+		if b == null or not is_instance_valid(b) or not (b as Label3D).is_visible_in_tree() or (b as Label3D).text == "":
+			continue
+		var s: Vector3 = v.to_screen((b as Label3D).global_position)
+		if s.z < 0.0:
+			continue
+		var w := Gfx.text_w(Gfx.bold(), (b as Label3D).text, 13) + 8.0
+		out.append(Rect2(s.x - w / 2.0, s.y - 11.0, w, 22.0))
+	return out
+
+
+## The marker (its ring and the "Free B" pill under it: 58 px tall) moved down until it
+## touches no bubble.
+static func _clear_of(p: Vector2, blocks: Array) -> Vector2:
+	for k in 3:
+		var m := Rect2(p.x - 70.0, p.y - 19.0, 140.0, 62.0)
+		var hit := false
+		for b in blocks:
+			if m.intersects(b):
+				p.y = (b as Rect2).end.y + 22.0
+				hit = true
+		if not hit:
+			break
+	return p
+
+
 ## Fast layer: the echo-combo toast (HudFx moment "combo", its text "Echo boost: A vaulted...").
 static func draw_combo_toast(hud, t: float) -> void:
 	var since: float = hud.fx.since("combo")
@@ -108,7 +144,7 @@ static func draw_combo_toast(hud, t: float) -> void:
 		Ui.badge(ci, Vector2(r.end.x - 10, r.position.y + 2), "×%d" % n, Gfx.GOLD, 11, 7.0, a)
 	Ui.unscale(ci, did)
 	if since < 0.1 and hud.fx.once(["combo_burst", hud.fx.at("combo")]):
-		hud.fx.burst(c, 10, Gfx.GOLD, 150.0)
+		hud.fx.burst_ring(Rect2(c.x - nw / 2.0, c.y - 30, nw, 62), 12, Gfx.GOLD, 150.0)   # (from the edge out: never over the words)
 
 
 ## The cuffed panel's line while you wait on the co-op clock ("" when it doesn't apply).

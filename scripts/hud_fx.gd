@@ -213,6 +213,28 @@ func burst(c: Vector2, n: int, col: Color, speed := 120.0, kind := "spark") -> v
 			"rot": _rng.randf() * PI, "spin": _rng.randf_range(-6.0, 6.0), "kind": kind})
 
 
+## Sparks that start on the edge of r and fly outwards (a toast's celebration that never
+## crosses its own text).
+func burst_ring(r: Rect2, n: int, col: Color, speed := 120.0) -> void:
+	var k := density()
+	if k <= 0.0:
+		return
+	n = maxi(1, roundi(n * k))
+	if Ui.calm_motion:
+		n = mini(n, 3)
+		speed *= 0.15
+	var c := r.get_center()
+	for i in n:
+		if _parts.size() >= MAX_PARTS:
+			_parts.pop_front()
+		var a := TAU * (float(i) + _rng.randf() * 0.5) / n
+		var u := Vector2(cos(a), sin(a))
+		var p := c + Vector2(u.x * (r.size.x / 2.0 + 8.0), u.y * (r.size.y / 2.0 + 8.0))
+		var sp := speed * _rng.randf_range(0.55, 1.0)
+		_parts.append({"p": p, "v": u * sp, "age": 0.0, "life": _rng.randf_range(0.45, 0.75),
+			"r": _rng.randf_range(4.0, 7.0), "col": col, "rot": _rng.randf() * PI, "spin": _rng.randf_range(-6.0, 6.0), "kind": "spark"})
+
+
 func _fly(amount: int) -> void:
 	var start := Vector2(Hud.W / 2.0, Hud.H * 0.74)
 	if Ui.calm_motion:

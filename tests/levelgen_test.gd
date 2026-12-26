@@ -194,8 +194,14 @@ var _replay: Array = []      # a few solved jobs to replay through the real game
 
 func _solved(n: int) -> void:
 	print("== fairness gate: %d jobs x 4 tiers x crews 1-4 (solver bot, echoes, real Level sim)" % n)
+	var sharp_ok := true
+	for t in LevelGen.TIER_COUNT:
+		var dd := LevelGen.generate(t, 4242 + t, 2)
+		sharp_ok = sharp_ok and GuardSmarts.sharp_for(dd) == (t >= 1)
+	_ok("sharper guards (evidence, team search, guarding the cuffed): on from PRO up, off on CASING", sharp_ok)
 	var slack_by_tier := []
 	for t in LevelGen.TIER_COUNT:
+		GuardSmarts.tally = {}
 		var T: Dictionary = LevelGen.tier_info(t)
 		var firsts := 0
 		var tries := 0
@@ -242,6 +248,8 @@ func _solved(n: int) -> void:
 			_range(crack), _range(ms)])
 		if not reasons.is_empty():
 			print("      fail reasons: %s" % str(reasons))
+		if not GuardSmarts.tally.is_empty():
+			print("      sharper guards reacted: %s" % str(GuardSmarts.tally))
 		_ok("%s: every job dealt (a passing seed within 4)" % T["name"], dealt == total)
 		_ok("%s: first seed passes most of the time" % T["name"], firsts * 10 >= total * 6, "%d/%d" % [firsts, total])
 		if not crack.is_empty():

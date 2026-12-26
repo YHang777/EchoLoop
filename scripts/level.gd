@@ -68,7 +68,13 @@ const RESCUE_R := 46.0        # px: reach to free someone (Quick Hands: x1.5)
 var variant := {}             # seeded layout picks for this attempt: key -> index ("vault", "guards", "cameras")
 var forced_variants := {}     # tests: key -> index, overrides the seed
 enum { G_PATROL, G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, G_RETURN, G_TALK }
-const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk", "track"]   # 6: GuardTypes.G_TRACK
+const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk", "track", "hold", "sweep", "ward"]   # 6: GuardTypes.G_TRACK; 7-9: GuardSmarts
+var sharp := false            # sharper guards this level (guards/guard_smarts.gd): evidence, team search, guarding the cuffed
+var alert_lvl := 0            # 0..3 this loop: evidence the guards found (suspicion fills faster)
+var evidence_seen := {}       # evidence key -> guard index: each piece is noticed once a loop
+var marks: Array = []         # evidence the guards found this loop: {pos, kind, tick, guard} (drawn as marks)
+var _ev: Array = []           # (this tick's evidence list, built on demand)
+var _ev_at := -1
 var scent := {}               # cell -> last tick a crew body (live or echo) stood there (only with a hound: GuardTypes)
 var has_hound := false
 var scent_live := {}          # the same for live crew only: the guard pup's nose (only with a pup: GuardTypes)
@@ -236,6 +242,7 @@ func load_level(d: Dictionary) -> void:
 			"clock": 0, "state": G_PATROL, "timer": 0, "route": [], "ri": 0, "home": pts[0], "target": pts[0],
 			"talk_by": -1, "talked": 0, "bored": false, "radio_t": 0, "saw": false, "last_seen": pts[0], "look0": 0.0,
 		})
+		guards[-1]["gi"] = guards.size() - 1
 		GuardTypes.init(self, guards[-1], gd)   # archetypes: sleepy, hound, chief, drone, watcher (guards/guard_types.gd)
 
 	for cd in eff["cameras"]:
@@ -250,6 +257,7 @@ func load_level(d: Dictionary) -> void:
 			"ch": int(cd.get("ch", 0)), "angle": 0.0, "on": true, "sus": 0.0,
 		})
 	dev.finish()              # seeded fuse patterns, the guards' keycards
+	sharp = GuardSmarts.sharp_for(d)
 	twist = d.get("twist", {})
 	if not twist.is_empty():
 		Twists.setup(self)
@@ -593,6 +601,8 @@ func reset() -> void:
 		g["lured_by"] = -1
 		g["seen_by"] = -1
 		GuardTypes.reset(g)
+		GuardSmarts.reset_guard(g)
+	GuardSmarts.reset(self)
 	scent.clear()
 	scent_live.clear()
 	for cr in crates:
@@ -649,6 +659,7 @@ func reset() -> void:
 	if gear:
 		gear.reset(self)        # progression hook
 	_update_world([])
+	GuardSmarts.note_start(self)   # (doors shut now count as evidence once left open)
 	for g in guards:
 		g["prev"] = g["pos"]
 	queue_redraw()
@@ -894,7 +905,7 @@ static func watch_stage(d: Dictionary) -> int:
 		return 2
 	if float(d.get("sus", 0.0)) > 0.0:
 		return 1
-	if d.has("state") and int(d["state"]) in [G_SUSPICIOUS, G_INVESTIGATE, G_LOOK]:
+	if d.has("state") and int(d["state"]) in [G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, GuardSmarts.G_HOLD, GuardSmarts.G_SWEEP, GuardSmarts.G_WARD]:
 		return 1
 	return 0
 
@@ -1209,6 +1220,7 @@ func interact(a: Actor) -> String:
 		for lk in locks:
 			if not lk["open"] and _near(a, lk["cell"], 1.6):
 				lk["open"] = true
+				lk["used"] = true         # (unlocked: [use] shuts it and opens it again, no key)
 				held["gone"] = true
 				held["carrier"] = null
 				a.held = null
@@ -1242,6 +1254,9 @@ func interact(a: Actor) -> String:
 			dk["by"] = _actors.find(a)
 			sounds.append(["keyturn", center(dk["cell"])])
 			return "key turn"
+	var dn := GuardSmarts.door_near(self, a)
+	if not dn.is_empty():
+		return GuardSmarts.toggle_door(self, a, dn)
 	for kp in keypads:
 		if _near(a, kp["cell"], 1.4):
 			return "keypad"        # digits come in through the DIGIT input bits
@@ -1453,6 +1468,10 @@ func interact_info(a: Actor) -> Dictionary:
 	for dk in dualkeys:
 		if _near(a, dk["cell"], 1.2):
 			return {"verb": "turn the key", "icon": "key", "pos": center(dk["cell"]), "cell": dk["cell"], "touch": "Turn"}
+	var dn := GuardSmarts.door_near(self, a)
+	if not dn.is_empty():
+		return {"verb": "close the door" if dn["open"] else "open the door", "icon": "hand", "pos": center(dn["d"]["cell"]),
+			"cell": dn["d"]["cell"], "touch": "Close" if dn["open"] else "Open"}
 	for kp in keypads:
 		if _near(a, kp["cell"], 1.4):
 			return {"verb": "use the keypad", "icon": "keypad", "pos": center(kp["cell"]), "cell": kp["cell"]}
@@ -1642,6 +1661,9 @@ func step(actors: Array) -> Dictionary:
 			# the guard who cuffed you radios it in himself (that is the alarm cuff() raised)
 			reported[actors.find(seen["actor"])] = true
 			seen["guard"]["radio_t"] = RADIO_TICKS
+			if coop_rescue() and not (seen["actor"] as Actor).is_ghost:
+				GuardSmarts.ward(self, seen["guard"], actors.find(seen["actor"]), actors)   # he stands over them
+			GuardSmarts.call_team(self, seen["guard"], (seen["actor"] as Actor).position)
 		seen = {}
 	var lost := _rescue_lost(actors)
 	_spot_cuffed(actors)
@@ -1699,6 +1721,8 @@ func _update_world(actors: Array) -> void:
 			if not channels.get(c, false):
 				want = false
 		want = want != dr["invert"]
+		if dr.get("shut", false):     # pulled shut by hand (guards/guard_smarts.gd), until pushed open again
+			want = false
 		if not want and dr["open"]:
 			for a in actors:  # never close a door on someone
 				if a.overlaps_cell(dr["cell"]):
@@ -1910,6 +1934,7 @@ func hash_into(hv: int) -> int:
 	parts.append(noises.size())
 	dev.hash_parts(parts)
 	GuardTypes.hash_parts(self, parts)
+	GuardSmarts.hash_parts(self, parts)
 	if not twist.is_empty():
 		parts.append(Twists.hash_part(self))
 	if gear:
@@ -1951,6 +1976,7 @@ func _update_guard(g: Dictionary, actors: Array) -> void:
 		g["radio_t"] -= 1
 	if GuardTypes.pre_update(self, g, actors):   # darted, gooed, EMP'd, napping, tracking a scent
 		return
+	GuardSmarts.look(self, g)       # an open door, an empty case, a colleague out cold
 	_guard_state(g, actors)
 	GuardTypes.post_update(self, g)
 
@@ -1964,7 +1990,8 @@ func _guard_state(g: Dictionary, actors: Array) -> void:
 		G_SUSPICIOUS:
 			g["timer"] -= 1
 			if g["timer"] <= 0:
-				g["route"] = _guard_route(cell_of(g["pos"]), cell_of(g["target"]))
+				g["route"] = GuardSmarts.route_near(self, cell_of(g["pos"]), cell_of(g["target"]), MAX_ROUTE) \
+					if String(g.get("ev", "")) != "" else _guard_route(cell_of(g["pos"]), cell_of(g["target"]))
 				g["ri"] = 0
 				g["state"] = G_INVESTIGATE if not g["route"].is_empty() else G_LOOK
 				g["timer"] = LOOK_TICKS
@@ -1980,6 +2007,7 @@ func _guard_state(g: Dictionary, actors: Array) -> void:
 			var k := float(LOOK_TICKS - int(g["timer"]))
 			g["dir"] = DMath.from_angle(float(g["look0"]) + 1.1 * DMath.sin(k * TAU / 75.0))
 			if g["timer"] <= 0:
+				GuardSmarts.look_done(self, g)   # evidence: the alert goes up
 				# the way home may be longer than any investigation route (two noises in a row):
 				# no length cap, or he would walk straight there through the walls
 				g["route"] = _guard_route(cell_of(g["pos"]), cell_of(g["home"]), 1 << 30) + [g["home"]]
@@ -1990,12 +2018,15 @@ func _guard_state(g: Dictionary, actors: Array) -> void:
 				g["state"] = G_PATROL
 				var pose := guard_pose(g, g["clock"])
 				g["dir"] = pose[1]
+				g["say"] = ""
 		G_TALK:
 			var by: int = g["talk_by"]
 			if by >= 0 and by < actors.size():
 				var to: Vector2 = actors[by].position - g["pos"]
 				if to.length() > 1.0:
 					g["dir"] = to.normalized()
+		_:
+			GuardSmarts.update(self, g, actors)   # team search, guarding the cuffed
 
 
 ## Walks the guard along g["route"] (positions) at patrol speed. True once at the end.
@@ -2064,7 +2095,8 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 		GuardTypes.hear_wake(self, g, heard, actors)   # a napping Snoozer wakes on noise
 		return
 	var runner = _sprint_heard(g, actors)
-	if not g["smart"]:
+	var on_watch: bool = int(g["state"]) == GuardSmarts.G_WARD   # (standing over a cuffed crewmate: any guard goes to look)
+	if not g["smart"] and not on_watch:
 		if runner != null and int(g["state"]) == G_PATROL:
 			# a plain guard turns to stare at the footsteps (his patrol clock keeps running)
 			g["look_at"] = runner.position
@@ -2074,14 +2106,14 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 		return
 	for p in heard:
 		if (p as Vector2).distance_to(g["pos"]) <= g["hear"]:
-			_investigate(g, p, false, int(_heard_by.get(p, -1)))
+			_investigate(g, p, on_watch, int(_heard_by.get(p, -1)))
 			return
 	for lure in dev.lures():   # a radio playing: he goes to switch it off
 		if (lure[0] as Vector2).distance_to(g["pos"]) <= float(lure[1]) * GuardTypes.lure_k(g):   # the Radio Chief: x2
-			_investigate(g, lure[0])
+			_investigate(g, lure[0], on_watch)
 			return
 	if runner != null:
-		_investigate(g, runner.position)
+		_investigate(g, runner.position, on_watch)
 
 
 ## The first actor (in actor order) whose sprint this guard hears: within SPRINT_NOISE
@@ -2113,6 +2145,9 @@ func _investigate(g: Dictionary, p: Vector2, force := false, by := -1) -> void:
 	g["lured_by"] = by          # who drew him off (an actor index; an echo's lure: combo "slip")
 	if st == G_PATROL:
 		g["home"] = g["pos"]
+	g["ev"] = ""
+	g["say"] = ""
+	g["ward"] = -1
 	g["state"] = G_SUSPICIOUS
 	g["timer"] = SUSPICIOUS_TICKS
 	g["target"] = p
@@ -2397,7 +2432,7 @@ func _detect(actors: Array) -> Dictionary:
 				d["seen_by"] = _actors.find(seen)
 			var fill := sus_fill(seen.position.distance_to(w[1]), float(w[4]))
 			d["sus"] = minf(1.0, before + fill * (gear.sus_mult(seen) if gear else 1.0) \
-				* (GuardTypes.sus_k(self, d, seen, actors) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl
+				* (GuardTypes.sus_k(self, d, seen, actors) * GuardSmarts.sus_k(self) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl; evidence
 			if before == 0.0:
 				sounds.append(["huh", w[1]])
 			if d["sus"] >= 1.0:
@@ -2421,6 +2456,8 @@ func _detect(actors: Array) -> Dictionary:
 				d["saw"] = false
 				if before >= 0.5:
 					_investigate(d, d["last_seen"], false, int(d.get("seen_by", -1)))
+					if int(d["state"]) == G_SUSPICIOUS:
+						GuardSmarts.call_team(self, d, d["last_seen"])   # a sighting: backup comes
 	return {}
 
 
@@ -2436,6 +2473,7 @@ func _forgive(d: Dictionary, guard: bool, seen: Actor, w: Array) -> void:
 	events.append("%s was nearly spotted by %s! They're coming to look. Next time it's the cuffs" % [seen.tag, w[5]])
 	if guard:
 		_investigate(d, seen.position, true)
+		GuardSmarts.call_team(self, d, seen.position)
 		return
 	var best = null
 	var bd := INF
@@ -2448,6 +2486,7 @@ func _forgive(d: Dictionary, guard: bool, seen: Actor, w: Array) -> void:
 			best = g
 	if best != null:
 		_investigate(best, seen.position, true)
+		GuardSmarts.call_team(self, best, seen.position)
 
 
 func _sees(eye: Vector2, facing: float, fov: float, rng: float, p: Vector2) -> bool:
@@ -2953,6 +2992,13 @@ func _draw_cone(eye: Vector2, ang: float, fov: float, rng: float, col: Color) ->
 ## The co-op props on the tablet: small symbols, so the plan reads at a glance.
 func _draw_coop(t: float) -> void:
 	var ink := Color(0.85, 0.88, 0.95)
+	for m in marks:           # evidence a guard found this loop (guards/guard_smarts.gd): an amber "?"
+		if tick - int(m["tick"]) > 8 * 60:
+			continue
+		var mp: Vector2 = m["pos"]
+		draw_circle(mp, 9.0, Color(0.12, 0.1, 0.06, 0.85))
+		draw_arc(mp, 9.0, 0, TAU, 20, Color(Gfx.GOLD, 0.9), 1.5, true)
+		Gfx.text_c(self, Gfx.bold(), mp + Vector2(0, 4), "?", 11, Gfx.GOLD)
 	for dk in dualkeys:
 		if not _known(dk["cell"]):
 			continue

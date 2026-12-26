@@ -1285,6 +1285,8 @@ func _draw_feed(t: float) -> void:
 		if t - float(e["time"]) <= life:
 			live.append(e)
 	var shown := live.slice(0, 3)
+	# chips stop short of the compass strip (centred under the top bar) on a wide screen
+	var max_w := maxf(260.0, W / 2.0 - COMPASS_HALF - 8.0 - 14.0 - EDGE) if not Ui.compact else W * 0.5
 	for i in shown.size():
 		var e: Dictionary = shown[i]
 		var life := 5.0 if e["color"] == Gfx.DANGER else 4.0
@@ -1294,9 +1296,12 @@ func _draw_feed(t: float) -> void:
 			a *= clampf((age - 0.06) / 0.12, 0.0, 1.0)     # the newest waits for the others to slide down
 		var dx := (1.0 - Ui.ease_out(age / Ui.MED)) * -18.0
 		var s: String = e["text"]
-		var w := Gfx.text_w(f, s, 12) + 38
+		var lines := _feed_lines(f, s, max_w - 38.0)     # a long line wraps: never under the compass strip
+		var w := 0.0
+		for ln in lines:
+			w = maxf(w, Gfx.text_w(f, ln, 12) + 38)
 		var gy := Ui.glide(["feed", e["time"], s], y, 30.0)     # older chips slide down, not jump
-		var r := Rect2(EDGE + dx, gy, w, 24)
+		var r := Rect2(EDGE + dx, gy, w, 24 + 16 * (lines.size() - 1))
 		if a > 0.05:
 			feed_box = r if feed_box.size == Vector2.ZERO else feed_box.merge(r)
 		Ui.rrect(ci, r, Color(Ui.INK_1, 0.8 * a), 6, Color(1, 1, 1, 0.06 * a), 1)
@@ -1306,8 +1311,27 @@ func _draw_feed(t: float) -> void:
 			ci.draw_circle(r.position + Vector2(12, 12), 4.5, Color(1, 1, 1, 0.8 * a))
 			dc = Gfx.DANGER.lightened(0.1)
 		ci.draw_circle(r.position + Vector2(12, 12), 3.0, Color(dc, a))
-		ci.draw_string(f, r.position + Vector2(24, 16), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, a))
-		y += 32     # S2 between feed chips
+		for li in lines.size():
+			ci.draw_string(f, r.position + Vector2(24, 16 + 16 * li), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, a))
+		y += 32 + 16 * (lines.size() - 1)     # S2 between feed chips
+
+
+## A feed line broken into lines no wider than `mw` px (12 px text), at most 3.
+func _feed_lines(f: Font, s: String, mw: float) -> Array:
+	if Gfx.text_w(f, s, 12) <= mw:
+		return [s]
+	var out: Array = []
+	var cur := ""
+	for word in s.split(" "):
+		var t := word if cur == "" else cur + " " + word
+		if cur != "" and Gfx.text_w(f, t, 12) > mw:
+			out.append(cur)
+			cur = word
+		else:
+			cur = t
+	if cur != "":
+		out.append(cur)
+	return out.slice(0, 3)
 
 
 func _legend_swatch(kind: String, c: Vector2, col: Color) -> void:
