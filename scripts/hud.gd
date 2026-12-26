@@ -1214,7 +1214,9 @@ func _draw_timeline(t: float) -> void:
 	if game.state_name() == "BRIEFING" and game.recordings.is_empty():
 		return      # loop 1's briefing: no echoes yet, nothing to show
 	var tw := minf(960.0, W - 240.0) if Ui.compact else 960.0     # (a phone: clear of the touch buttons)
-	var r := Rect2(W / 2.0 - tw / 2.0, H - 30, tw, 20)
+	# touch: above the safe area's bottom (the home bar, Android's gesture bar: Touch.insets)
+	var bi := float(Touch.insets()[3]) if Touch.on else 0.0
+	var r := Rect2(W / 2.0 - tw / 2.0, H - bi - 30, tw, 20)
 	var bar := Rect2(r.position.x + 72, r.position.y + 4, r.size.x - 72, 10)
 	# up to 4 rows (one per seat: its latest echo bright, older ones fainter); taller with more
 	var seats: Array = []
@@ -1223,8 +1225,8 @@ func _draw_timeline(t: float) -> void:
 			seats.append(rec["player"])
 	var rows: int = clampi(seats.size(), 1, 4)
 	bar.size.y = maxf(10.0, rows * 4.0)
-	bar.position.y = H - 16 - bar.size.y
-	Ui.vfade(ci, Rect2(0, H - 64, W, 64), Color(0, 0, 0, 0.55), true)
+	bar.position.y = H - bi - 16 - bar.size.y
+	Ui.vfade(ci, Rect2(0, H - bi - 64, W, 64 + bi), Color(0, 0, 0, 0.55), true)
 	Ui.rrect(ci, Rect2(r.position.x - 10, bar.position.y - 6, 78, bar.size.y + 12), Color(Ui.INK_1, 0.6), 6)
 	Ui.eyebrow(ci, Vector2(r.position.x, bar.get_center().y + 4), "TIMELINE", Gfx.TEXT_DIM.lightened(0.15))
 	Ui.rrect(ci, bar.grow(2), Color(0, 0, 0, 0.5), 5, Color(1, 1, 1, 0.06), 1)

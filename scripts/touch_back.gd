@@ -76,6 +76,16 @@ func rect(label: String = "Back") -> Rect2:
 	return Rect2(roundf(sr.position.x + 12.0), roundf(sr.end.y - 8.0 - H_PX), roundf(w), H_PX)
 
 
+## A phone under touch: the bottom strip a menu keeps free for the button (rect: 8 px over the safe
+## area's bottom, 44 px tall, 8 px of air above), on a `size` canvas. 0 without touch or off a
+## phone's compact UI. The hideout and Settings end their scrolled content above it.
+static func foot_h(size: Vector2) -> float:
+	if not Ui.compact or not Touch.on:
+		return 0.0
+	var sr := TouchLayout.safe_rect(size, Touch.insets())
+	return (size.y - sr.end.y) + 8.0 + H_PX + 8.0
+
+
 func _local(p: Vector2) -> Vector2:
 	return _d.get_global_transform_with_canvas().affine_inverse() * p
 

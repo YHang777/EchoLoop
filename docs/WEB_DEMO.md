@@ -847,6 +847,52 @@ the Intel heist itself (~67 avg, fill-bound); the phone at 4x is CPU-bound in ev
 (render ~13 ms, `_process` ~10, HUD flush ~4, sim ~3); the heist's shader warm-up still hands
 meshes back in 50-80 ms frames during the first seconds of a briefing.
 
+#### Short phone screens and lost graphics (2026-12-26, Android Chrome findings)
+
+From an Android Chrome run at 944 x 340 CSS px (3x); checked at 944 x 340, 844 x 390 and
+568 x 320 in desktop Chrome's phone emulation:
+
+- **Lost WebGL context.** An emulator lost the context on the full-screen switch after "Tap to
+  start" and showed a black screen with the music still playing; no `webglcontextlost` reached the
+  page. `shell.html` now remembers the game's context (`window.__echoGL`), listens for
+  `webglcontextlost` / `webglcontextrestored` on the canvas (capture phase, ahead of the engine's own
+  handler, which would block the page with an `alert()`), and also asks `isContextLost()` once a
+  second. Either way the page shows "The graphics stopped. Tap to reload" and a tap reloads it. On a
+  phone the engine now starts only once the full-screen request has settled (two frames after it,
+  900 ms at most), so its framebuffers are made at their final size. A desktop starts at once, as
+  before. To check it: `WEBGL_lose_context.loseContext()` on `window.__echoGL`, with and without the
+  event reaching the page.
+- **Heist touch buttons** (`touch_layout.gd`). At 340 px tall the whole set used to shrink to 55 %
+  (30 px circles) because the Note button and the rare corner's third column could never clear the
+  HUD. View, Emote and Done touched, and the Ping and Tablet labels spilled. Now every button keeps
+  `min_r`: 44 px across, and wide enough for its label at 12 px caps (Tablet and Emote come out
+  bigger). A short screen also gets a lower thumb cluster (Use just above the timeline). The rare
+  corner's rows and columns are as big as their largest button, Note stays above the carried-item
+  card (and below the crew vote), and the layout with the fewest problems wins. Results are cached
+  per size. `touch_test` now covers 944 x 340, 844 x 390 and 568 x 320. 844 x 390 is unchanged.
+- **Hideout Jobs tab** (`modes_ui.gd`). On a phone each mode card is as tall as its wrapped text
+  needs: the line ("Mastermind · Glass cannon, Greedy"), the whole blurb and the sub line, with no
+  "…" and no cut-off "Full game". Below 760 px wide the cards go two by two. The modifier tiles span
+  the panel (two per row on a narrow phone), so names like "Double patrols" fit. The focused
+  modifier's text, the daily / weekly board and the spree rules wrap and stack, and the panel grows
+  to fit (its height is measured on the previous frame). The page scrolls. The desktop layout is
+  unchanged.
+- **Hideout Intel tab** (`hideout_lounge.gd`). Below 760 px wide the list runs full width and the
+  tablet preview sits under it, so names and prices no longer overlap at 568 px. On a phone, a panel
+  subtitle that doesn't fit keeps only its first part (or is left out) rather than being cut off.
+- **Settings Back pill** (`settings_ui.gd`). Under touch the list now ends above the corner Back
+  button's strip (`TouchBack.foot_h`, which the hideout's `_foot_h` uses too), and the footer pills
+  share that strip. The pill no longer sits on the "Quality" heading.
+- **Gesture bar.** The heist timeline sits above the bottom safe-area inset. Out of full screen,
+  `window.echoSafe` reports at least 14 px at the bottom on Android Chrome, because the gesture bar
+  can overlap the page while `env(safe-area-inset-bottom)` still says 0. The timeline, touch buttons,
+  Back pill and hideout strip all keep clear of it.
+
+Still open: at 568 x 320 with that 14 px Android strip (out of full screen only), Ping sits
+closer than 12 px to Emote (the circles don't overlap, and the
+labels stay inside them). The guide's tip card at 568 px is wider than the gap between Note and Run
+(this was already the case before).
+
 ### Sizes (4.8 stable, no-threads release template)
 
 | File | Raw | gzip -9 |

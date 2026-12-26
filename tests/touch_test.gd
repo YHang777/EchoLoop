@@ -130,6 +130,26 @@ func _layout_tests() -> void:
 		and not TouchLayout.stick_zone(sz, {"preset": 1}).has_point(Vector2(20, 200)))
 	var c := TouchLayout.resolve(sz, {"preset": 2, "custom": {}})
 	_ok("compact: smaller buttons than Default", c["p1_use"]["r"] < a["p1_use"]["r"] and c["p1_ping"]["r"] < a["p1_ping"]["r"])
+	# short phones in landscape (Android Chrome with its bars, an SE-sized phone): every button a
+	# fingertip wide with its label inside, never on another (Ping / Tablet spilled, View / Emote /
+	# Done touched at 944 x 340 when the whole set shrank to fit)
+	var short_ok := true
+	var short_info := ""
+	for ssz in [Vector2(944, 340), Vector2(844, 390), Vector2(568, 320)]:
+		for p in TouchLayout.PRESETS.size():
+			var so := {"preset": p, "size": 100.0, "custom": {}}
+			var sl := TouchLayout.resolve(ssz, so, [], TouchLayout.BUTTONS.keys())
+			for id in sl:
+				if sl[id]["r"] < TouchLayout.MIN_R - 0.01 or sl[id]["r"] < TouchLayout.min_r(id) - 0.01:
+					short_ok = false
+					short_info += " %s %s %s r %.1f" % [ssz, TouchLayout.PRESETS[p], id, sl[id]["r"]]
+			for bp in TouchLayout.problems(sl, ssz, so):
+				if not " on the HUD " in String(bp):
+					short_ok = false
+					short_info += " %s %s: %s" % [ssz, TouchLayout.PRESETS[p], bp]
+	_ok("touch layout: short phones (944 x 340, 844 x 390, 568 x 320): buttons at least 44 px, labels inside, none on another", short_ok, short_info)
+	_ok("touch layout: 944 x 340 has room for all of it (nothing on the HUD's text either)",
+		TouchLayout.problems(TouchLayout.resolve(Vector2(944, 340), {"preset": 0, "custom": {}}), Vector2(944, 340), {"preset": 0}).is_empty())
 	var big := TouchLayout.resolve(Vector2(667, 375), {"preset": 0, "size": 140.0, "custom": {}})
 	_ok("button size 140% on the smallest phone: shrunk to fit, still no overlaps",
 		TouchLayout.problems(big, Vector2(667, 375), {"preset": 0}).is_empty())

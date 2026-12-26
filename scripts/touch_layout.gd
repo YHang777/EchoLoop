@@ -61,6 +61,23 @@ static func radius_of(id: String) -> float:
 	return R_RARE
 
 
+## The least radius a button keeps however small the screen: 44 px across (a fingertip), and
+## room for its label at the phone's smallest text (12 px caps, touch_controls.gd _button) with
+## 3 px of air each side at the label's cap height, so a label never touches the rim or spills.
+const MIN_R := 22.0
+const LABEL_PX := 12
+static var _min_r := {}
+
+
+static func min_r(id: String) -> float:
+	if _min_r.has(id):
+		return _min_r[id]
+	var w := Gfx.text_w(Gfx.caps(), String(BUTTONS[id][0]), LABEL_PX)
+	var r := maxf(MIN_R, ceilf(sqrt(pow((w + 6.0) / 2.0, 2.0) + 20.0)))
+	_min_r[id] = r
+	return r
+
+
 ## The settings this layout reads: {"preset", "size" (70..140), "opacity", "stick" (0 floating,
 ## 1 fixed), "stick_size", "custom" ({preset: {id: [side_x, side_y, ox, oy, k]}})}.
 static func opts_from(gs) -> Dictionary:
@@ -112,11 +129,12 @@ static func hud_zones(size: Vector2, o: Dictionary, insets: Array = []) -> Dicti
 	kit.position.x = (sr.end.x - EDGE - kit.size.x) if lh else sr.position.x + EDGE
 	kit.position.y += sr.position.y
 	z["kit"] = kit
-	z["objective"] = Rect2(W / 2.0 - OBJ_W / 2.0, 88, OBJ_W, 38)
+	var ow := minf(OBJ_W, roundf(W * 0.3))      # (a narrow phone: the rare corner's third column comes close)
+	z["objective"] = Rect2(W / 2.0 - ow / 2.0, 88, ow, 38)
 	z["vote"] = Rect2(W / 2.0 - 130, 140, 260, 34)
 	z["guide"] = z["vote"]      # the guide's Skip tutorial pill and step dots (tutorial.gd): solo, so never with a vote
 	z["prompt"] = Rect2(W / 2.0 - 160, H - 70, 320, 38)
-	z["timeline"] = Rect2(0, H - 30, W, 30)
+	z["timeline"] = Rect2(0, sr.end.y - 30, W, 30)
 	var carry := Rect2(sr.position.x + EDGE, sr.end.y - 112, 250, 66)
 	if lh:
 		carry.position.x = sr.end.x - EDGE - carry.size.x
@@ -127,47 +145,98 @@ static func hud_zones(size: Vector2, o: Dictionary, insets: Array = []) -> Dicti
 ## Every button now: id -> {"c": centre, "r": radius, "label"}. `show` limits it to the ids
 ## on screen (Throw only while carrying). Shrinks the whole set (down to MIN_K) when the screen
 ## is too small for it, so buttons never overlap each other or the HUD's text.
+## A short screen (a phone in landscape under 380 px tall, a browser's bars showing) can't fit
+## the full set at any scale: then the right thumb's cluster sits lower (Use just over the
+## timeline) and every button keeps its min_r. The layout with the fewest problems wins (two
+## buttons touching or a button off the safe area worst; one on the HUD's text next), the
+## largest scale on a tie. Cached: the touch controls ask several times a frame.
+static var _cache := {}
+
+
 static func resolve(size: Vector2, o: Dictionary, insets: Array = [], show: Array = []) -> Dictionary:
+	var key := str([size, o, insets, show])
+	if _cache.has(key):
+		return _cache[key]
 	var k0 := float(o.get("size", 100.0)) / 100.0 * float(PRESET_K[clampi(int(o.get("preset", 0)), 0, 2)])
-	var k := k0
-	var out := {}
-	while true:
-		out = _place(size, o, insets, k, show)
-		if problems(out, size, o, insets).is_empty() or k <= MIN_K:
+	var best := {}
+	var best_score := INF
+	for low in [false, true]:
+		var k := k0
+		while true:
+			var out := _place(size, o, insets, k, show, low)
+			var sc := _score(problems(out, size, o, insets))
+			if sc < best_score:
+				best = out
+				best_score = sc
+			if sc == 0.0 or k <= MIN_K:
+				break
+			k = maxf(k - 0.05, MIN_K)
+		if best_score == 0.0:
 			break
-		k = maxf(k - 0.05, MIN_K)
-	return out
+	if _cache.size() > 48:
+		_cache.clear()
+	_cache[key] = best
+	return best
 
 
-static func _place(size: Vector2, o: Dictionary, insets: Array, k: float, show: Array) -> Dictionary:
+static func _score(bad: Array) -> float:
+	var sc := 0.0
+	for b in bad:
+		sc += 1.0 if " on the HUD " in String(b) else 1000.0
+	return sc
+
+
+static func _place(size: Vector2, o: Dictionary, insets: Array, k: float, show: Array, low := false) -> Dictionary:
 	var sr := safe_rect(size, insets)
 	var lh := left_handed(o)
 	var custom: Dictionary = o.get("custom", {}).get(str(int(o.get("preset", 0))), {})
 	var out := {}
 	var use := Vector2(sr.end.x - EDGE - 60.0 * k - 28.0, sr.end.y - 70.0 - 30.0 * k)    # the right thumb's rest
+	if low:      # (a short screen: just over the timeline)
+		use.y = maxf(use.y, sr.end.y - 32.0 - maxf(R_PRIMARY * k, min_r("p1_use")))
+	# the arc keeps GAP between neighbours (40 degrees apart) and off Use at any size
+	var arc := ARC * k
+	var arc_ids := ARC_ANGLES.keys()
+	var r_use := maxf(R_PRIMARY * k, min_r("p1_use"))
+	for i in arc_ids.size():
+		var ra := maxf(R_SECOND * k, min_r(arc_ids[i]))
+		arc = maxf(arc, r_use + ra + GAP + 1.0)
+		if i + 1 < arc_ids.size():
+			var rb := maxf(R_SECOND * k, min_r(arc_ids[i + 1]))
+			arc = maxf(arc, (ra + rb + GAP + 1.0) / (2.0 * sin(deg_to_rad(20.0))))
+	# the rare corner's grid: each row as tall as its widest button (Menu alone on the first), each
+	# column as wide as its widest, GAP apart at any size
+	var row_r := [R_RARE * k, R_RARE * k]
+	var col_r := [R_RARE * k, R_RARE * k, R_RARE * k]
+	for id in RARE_AT:
+		var ri := roundi((float(RARE_AT[id].y) - 38.0) / 70.0)
+		var ci := roundi((float(RARE_AT[id].x) - 36.0) / 70.0)
+		row_r[ri] = maxf(row_r[ri], min_r(id))
+		col_r[ci] = maxf(col_r[ci], min_r(id))
 	for id in BUTTONS:
 		if not show.is_empty() and not id in show:
 			continue
-		var r := radius_of(id) * k
+		var r := maxf(radius_of(id) * k, min_r(id))
 		var c: Vector2
 		if id == "p1_use":
 			c = use
 		elif id == "p1_note":
 			c = note_at(size, o, insets, r)
 		elif ARC_ANGLES.has(id):
-			# the arc keeps GAP between its buttons at any size (20 degrees apart)
-			var rs := R_SECOND * k
-			var arc := maxf(ARC * k, maxf((2.0 * rs + GAP + 1.0) / (2.0 * sin(deg_to_rad(20.0))), R_PRIMARY * k + rs + GAP + 1.0))
 			var ang := deg_to_rad(float(ARC_ANGLES[id]))
 			c = use + Vector2(cos(ang), sin(ang)) * arc
 		else:
 			# the rare corner: a column and a row from the top-right corner, GAP apart at any size
 			var at: Vector2 = RARE_AT[id]
-			var rr := R_RARE * k
-			var step := 2.0 * rr + GAP + 2.0
 			var col := roundi((at.x - 36.0) / 70.0)
 			var row := roundi((at.y - 38.0) / 70.0)
-			c = Vector2(sr.end.x - (8.0 + rr) - col * step, sr.position.y + 10.0 + rr + row * step)
+			var y := sr.position.y + 10.0 + float(row_r[0])
+			if row == 1:
+				y += float(row_r[0]) + GAP + 2.0 + float(row_r[1])
+			var x := sr.end.x - 8.0 - float(col_r[0])
+			for j in col:
+				x -= float(col_r[j]) + GAP + 1.0 + float(col_r[j + 1])
+			c = Vector2(x, y)
 		if lh and id != "p1_note":       # (note_at mirrors with the stick)
 			c.x = sr.position.x + sr.end.x - c.x
 		if custom.has(id):
@@ -175,7 +244,7 @@ static func _place(size: Vector2, o: Dictionary, insets: Array, k: float, show: 
 			if e.size() == 5:
 				var cx: float = sr.position.x + float(e[2]) if String(e[0]) == "l" else sr.end.x - float(e[2])
 				var cy: float = sr.position.y + float(e[3]) if String(e[1]) == "t" else sr.end.y - float(e[3])
-				r = radius_of(id) * k * clampf(float(e[4]), 0.7, 1.4)
+				r = maxf(radius_of(id) * k * clampf(float(e[4]), 0.7, 1.4), min_r(id))
 				c = Vector2(cx, cy)
 		c = clamp_in(c, r, sr)
 		out[id] = {"c": c, "r": r, "label": String(BUTTONS[id][0])}
@@ -232,7 +301,14 @@ static func stick(size: Vector2, o: Dictionary, insets: Array = []) -> Array:
 static func note_at(size: Vector2, o: Dictionary, insets: Array, r: float) -> Vector2:
 	var st: Array = stick(size, o, insets)
 	var dx: float = st[1] + 8.0 + r + 6.0
-	return st[0] + Vector2(-dx if left_handed(o) else dx, NOTE_DY)
+	# (a short screen: no lower than the carried-item card's top, hud_zones "carry"; but never up
+	# on the crew vote / the guide's Skip pill: a narrow screen keeps those clear first)
+	var dy := minf(NOTE_DY, safe_rect(size, insets).end.y - 112.0 - 2.0 - r - float(st[0].y))
+	var c: Vector2 = st[0] + Vector2(-dx if left_handed(o) else dx, dy)
+	var vote := Rect2(size.x / 2.0 - 130, 140, 260, 34)      # (hud_zones "vote")
+	if c.x + r > vote.position.x and c.x - r < vote.end.x:
+		c.y = maxf(c.y, vote.end.y + 1.0 + r)
+	return c
 
 
 ## The part of the screen where a thumb starts the floating stick.

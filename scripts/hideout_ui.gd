@@ -53,6 +53,7 @@ var _follow := false           # a key moved the selection: scroll it into view
 var content_end := BOTTOM      # a phone: where the tab's content ends (it stacks taller than the design)
 const C_GAP := 12.0            # a phone: the gap between cards and panels
 const C_CARD_COLS := 3         # a phone: contract cards per row
+const NARROW_W := 760.0        # a phone narrower than this (568 x 320): side-by-side panels stack
 const C_WS_COLS := 5           # a phone: Workshop cards per row
 
 
@@ -303,10 +304,7 @@ func _max_scroll() -> float:
 ## under, so the button never covers a tile (it sat on the Jobs tab's first modifier until you
 ## scrolled). 0 without touch (a PC's compact window keeps its full height).
 func _foot_h() -> float:
-	if not Ui.compact or not Touch.on:
-		return 0.0
-	var sr := TouchLayout.safe_rect(Vector2(W, H), Touch.insets())
-	return (H - sr.end.y) + 8.0 + TouchBack.H_PX + 8.0
+	return TouchBack.foot_h(Vector2(W, H))
 
 
 ## A phone: a finger drags the content to scroll it; a tap (no drag) acts on release, as a
@@ -772,9 +770,15 @@ func _panel(r: Rect2, title := "", sub := "") -> void:
 		Ui.dossier_tab(self, r, 1.0, cols)
 	if title != "":
 		Ui.eyebrow(self, r.position + Vector2(18, 26), title, Color(Gfx.GOLD, 0.85))
+		var sw := r.size.x - 40 - Ui.eyebrow_w(title)
+		if Ui.compact and Gfx.text_w(Gfx.font(), sub, 11) > sw:
+			# a phone's narrow panel: the subtitle's first part ("A  ·  B"), or none, never cut off
+			sub = sub.get_slice("  ·  ", 0)
+			if Gfx.text_w(Gfx.font(), sub, 11) > sw:
+				sub = ""
 		if sub != "":
 			draw_string(Gfx.font(), r.position + Vector2(18 + Ui.eyebrow_w(title) + 12, 26), sub,
-				HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40 - Ui.eyebrow_w(title), 11, Color(Gfx.TEXT_DIM, 0.75))
+				HORIZONTAL_ALIGNMENT_LEFT, sw, 11, Color(Gfx.TEXT_DIM, 0.75))
 
 
 func _lock_glyph(c: Vector2, s: float, col: Color) -> void:

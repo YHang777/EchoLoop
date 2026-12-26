@@ -173,6 +173,9 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	HTMLCanvasElement.prototype.getContext = function (type, attrs) {
 		if (type === 'webgl2' || type === 'webgl') {
 			attrs = Object.assign({}, attrs || {}, { powerPreference: 'high-performance' });
+			const g = get.call(this, type, attrs);
+			if (g && this.id === 'canvas') window.__echoGL = g;     // the game's own context (the lost-graphics check, below)
+			return g;
 		}
 		return get.call(this, type, attrs);
 	};
@@ -560,10 +563,41 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	}
 	// the safe area left inside the canvas, for the touch layout and the intro's captions
 	// (scripts/touch.gd): a phone's canvas is already clear of the left, top and right insets
+	// Android Chrome out of full screen (the full-screen request refused or left): the gesture bar can
+	// sit over the page's bottom edge while env(safe-area-inset-bottom) still says 0, so the game
+	// keeps a small strip there free too (its timeline, touch buttons and Back pill sit above it)
+	const android = /Android/i.test(ua);
 	window.echoSafe = () => {
 		const v = insets();
+		if (touch && android && !standalone && !document.fullscreenElement) v[3] = Math.max(v[3], 14);
 		return (touch ? [0, 0, 0, v[3]] : v).join(',');
 	};
+	// ---- the graphics stopped (the WebGL context lost: a GPU reset, a driver crash, an emulator's
+	// full-screen switch). The engine can't rebuild its GPU resources, so the screen would stay black
+	// while the game and its music go on: a plain note over it instead, and a tap reloads the page.
+	// Chrome doesn't always fire webglcontextlost, so the game's context is also asked once a second.
+	let glLost = false;
+	const graphicsLost = (why) => {
+		if (glLost) return;
+		glLost = true;
+		console.error('[echo] WebGL context lost (' + why + ')');
+		const d = document.createElement('div');
+		d.id = 'gllost';
+		d.setAttribute('role', 'alert');
+		d.style.cssText = 'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;' +
+			'background:rgba(6,7,10,0.94);color:#f4efe2;font:600 20px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+			'text-align:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent';
+		d.textContent = touch ? 'The graphics stopped. Tap to reload' : 'The graphics stopped. Click to reload';
+		d.addEventListener('click', () => location.reload());
+		document.body.appendChild(d);
+	};
+	// (capture, and first: the engine's own handler would block the page with an alert() first)
+	canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); e.stopImmediatePropagation(); graphicsLost('event'); }, true);
+	canvas.addEventListener('webglcontextrestored', () => graphicsLost('restored'), false);     // (restored but empty: still a reload)
+	setInterval(() => {
+		const g = window.__echoGL;
+		if (g && !glLost && g.isContextLost()) graphicsLost('poll');
+	}, 1000);
 	window.addEventListener('resize', fit);
 	if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 	document.addEventListener('fullscreenchange', fit);
@@ -647,14 +681,20 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			startBtn.disabled = true;
 			startBtn.style.display = 'none';
 			document.getElementById('ios').style.display = 'none';
+			// a phone: the engine starts once the full-screen switch has settled (or after 900 ms at
+			// most), so it makes its framebuffers at the final size and never resizes them mid-switch
+			// (an Android emulator lost the WebGL context on that resize). A desktop starts at once.
+			let settled = Promise.resolve();
 			if (touch) {
 				// Android Chrome: full screen and landscape from the start tap (iOS Safari has neither
 				// for pages: "Add to Home Screen" is the way there). Either may be refused: fine.
 				const el = document.documentElement;
 				if (el.requestFullscreen && !standalone) {
-					el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+					const frames = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+					const fs = el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
 						if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-					}, () => {});
+					}, () => {}).then(() => { fit(); return frames(); }).then(() => fit());
+					settled = Promise.race([fs, new Promise((res) => setTimeout(res, 900))]);
 				}
 			}
 			// the game builds its first scene on this thread: the bar (a compositor animation) keeps
@@ -663,49 +703,51 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			progress.classList.add('indet');
 			progress.style.display = 'block';
 			label.textContent = 'Setting up the heist… this takes a few seconds';
-			// ?demo_end previews the end screen (docs/WEB_DEMO.md); ?selftest=... runs the automated
-			// checks (docs/WEB_ONLINE.md; online ones only against a localhost room server). Nothing
-			// else is read from the URL.
-			const q = new URLSearchParams(location.search);
-			const extra = ['--'];
-			const gpu = window.echoGpu();
-			if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
-			if (touch) extra.push('--web-touch', '--web-dpr=' + (canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2));     // on-screen controls, the phone level and its compact UI (scripts/touch.gd)
-			// no pacing: the game follows the screen's refresh on every device (its web default is
-			// "Unlimited", one frame per refresh). echoPace stays for a cap, if that is ever wanted again.
-			const pace = 0;
-			if (pace) extra.push('--web-pace=' + pace);
-			if (q.has('demo_end')) extra.push('--demo-end-preview');
-			if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
-			if (q.has('stats') && /^[a-z,]{1,40}$/.test(q.get('hide') || '')) extra.push('--web-hide=' + q.get('hide'));
-			if (q.has('stats') && /^(walk|menu)$/.test(q.get('hideout') || '')) extra.push('--web-hideout=' + q.get('hideout'));     // the hideout's mode for a test run (hideout_world.gd)
-			if (q.has('stats') && q.has('chase')) extra.push('--web-chase');     // a pretend chase for the score (sfx.gd, phone_check.mjs)
-			if (q.has('force_relay') && q.has('selftest')) extra.push('--force-relay');   // relay test
-			for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
-				const v = q.get(k);
-				if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);
-			}
-			let shown = false;
-			const reveal = () => {
-				if (shown) return;
-				shown = true;
-				status.style.transition = 'opacity 0.35s';
-				status.style.opacity = '0';
-				setTimeout(() => status.remove(), 400);
-				canvas.focus();
-			};
-			const STEPS = { scripts: 'Loading the game…', scripts_done: 'Preparing the graphics…', shaders: 'Loading the game…', engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
-				audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…',
-				// the title's map: its shaders compile a few at a time (scripts/shader_warm.gd); a browser
-				// keeps them, so a second visit is quicker
-				title_map: 'Preparing the graphics… the first visit takes longest' };
-			window.echoBoot = (step) => {
-				if (step === 'first_frame') reveal();
-				else if (STEPS[step]) label.textContent = STEPS[step];
-			};
-			engine.start({ args: ['--main-pack', pack].concat(extra), canvas: canvas }).then(() => {
-				setTimeout(reveal, 60000);     // never stuck behind the screen if the game never reports
-			}, fail);
+			settled.then(() => {
+				// ?demo_end previews the end screen (docs/WEB_DEMO.md); ?selftest=... runs the automated
+				// checks (docs/WEB_ONLINE.md; online ones only against a localhost room server). Nothing
+				// else is read from the URL.
+				const q = new URLSearchParams(location.search);
+				const extra = ['--'];
+				const gpu = window.echoGpu();
+				if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
+				if (touch) extra.push('--web-touch', '--web-dpr=' + (canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2));     // on-screen controls, the phone level and its compact UI (scripts/touch.gd)
+				// no pacing: the game follows the screen's refresh on every device (its web default is
+				// "Unlimited", one frame per refresh). echoPace stays for a cap, if that is ever wanted again.
+				const pace = 0;
+				if (pace) extra.push('--web-pace=' + pace);
+				if (q.has('demo_end')) extra.push('--demo-end-preview');
+				if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
+				if (q.has('stats') && /^[a-z,]{1,40}$/.test(q.get('hide') || '')) extra.push('--web-hide=' + q.get('hide'));
+				if (q.has('stats') && /^(walk|menu)$/.test(q.get('hideout') || '')) extra.push('--web-hideout=' + q.get('hideout'));     // the hideout's mode for a test run (hideout_world.gd)
+				if (q.has('stats') && q.has('chase')) extra.push('--web-chase');     // a pretend chase for the score (sfx.gd, phone_check.mjs)
+				if (q.has('force_relay') && q.has('selftest')) extra.push('--force-relay');   // relay test
+				for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
+					const v = q.get(k);
+					if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);
+				}
+				let shown = false;
+				const reveal = () => {
+					if (shown) return;
+					shown = true;
+					status.style.transition = 'opacity 0.35s';
+					status.style.opacity = '0';
+					setTimeout(() => status.remove(), 400);
+					canvas.focus();
+				};
+				const STEPS = { scripts: 'Loading the game…', scripts_done: 'Preparing the graphics…', shaders: 'Loading the game…', engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
+					audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…',
+					// the title's map: its shaders compile a few at a time (scripts/shader_warm.gd); a browser
+					// keeps them, so a second visit is quicker
+					title_map: 'Preparing the graphics… the first visit takes longest' };
+				window.echoBoot = (step) => {
+					if (step === 'first_frame') reveal();
+					else if (STEPS[step]) label.textContent = STEPS[step];
+				};
+				engine.start({ args: ['--main-pack', pack].concat(extra), canvas: canvas }).then(() => {
+					setTimeout(reveal, 60000);     // never stuck behind the screen if the game never reports
+				}, fail);
+			});
 		};
 		startBtn.addEventListener('click', go, { once: true });
 	}

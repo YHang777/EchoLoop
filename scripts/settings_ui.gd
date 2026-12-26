@@ -122,12 +122,17 @@ func _process(delta: float) -> void:
 
 ## A phone (Ui.compact): the menu fills the small screen: one full-width list of 46 px rows
 ## under a short header, the focused row's description in the header, no side panel.
+## Under touch the list ends over the corner "‹ Back" button's strip (TouchBack.foot_h, as the
+## hideout does), so the button never sits on a section heading or a row; the footer's pills
+## share that strip, beside the button, above the safe area's bottom (the gesture bar).
 func _fit_compact() -> void:
-	if not Ui.compact or (W == size.x and H == size.y):
+	var foot := maxf(52.0, TouchBack.foot_h(size))
+	if not Ui.compact or (W == size.x and H == size.y and foot == _foot_hc):
 		return
 	W = size.x
 	H = size.y
-	LIST = Rect2(10, 84, W - 20, H - 84 - 52)
+	_foot_hc = foot
+	LIST = Rect2(10, 84, W - 20, H - 84 - foot)
 	SIDE = Rect2()
 	ROW_H = 46.0
 	CTRL_X = LIST.size.x - CTRL_W - 26.0
@@ -136,6 +141,7 @@ func _fit_compact() -> void:
 
 
 var _press_at := Vector2.INF     # a phone: where a row tap began (a drag scrolls instead)
+var _foot_hc := 52.0             # a phone: the bottom strip under the list (the footer, the corner Back)
 
 
 func _rows() -> Array:
@@ -1179,7 +1185,11 @@ func _draw_footer() -> void:
 		if c.get("type") == "bind":
 			keys.append(["BACKSPACE", "Clear"])
 		keys.append_array([["R", "Reset tab"], ["ESC", "Back"]])
-	_foot = Ui.footer(self, Rect2(0, H - 52 if Ui.compact else 592.0, W, 52), keys)
+	if Ui.compact:      # (the strip under the list, less the safe area's bottom)
+		var bi := H - TouchLayout.safe_rect(Vector2(W, H), Touch.insets()).end.y if Touch.on else 0.0
+		_foot = Ui.footer(self, Rect2(0, LIST.end.y, W, H - LIST.end.y - bi), keys)
+	else:
+		_foot = Ui.footer(self, Rect2(0, 592.0, W, 52), keys)
 
 
 func _draw_revert(ci: CanvasItem) -> void:

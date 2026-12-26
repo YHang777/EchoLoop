@@ -187,10 +187,16 @@ func draw_intel(es: Array) -> void:
 	var lvl: int = ui.intel_level
 	var lr := Rect2(32, TOP + 8, 540, BOTTOM - TOP - 8)
 	var rx := 588.0
+	var rr := Rect2(rx, TOP + 8, W - 32 - rx, BOTTOM - TOP - 8)      # what the tablet will show
 	if Ui.compact:      # a phone: the tablet preview keeps 310 px; the list runs as tall as it needs
 		rx = W - 32 - 310
-		lr = Rect2(32, TOP + 8, rx - 16 - 32, maxf(BOTTOM - TOP - 8, 150 + (es.size() - 1) * 74))
-		ui.content_end = lr.end.y
+		var lh := maxf(BOTTOM - TOP - 8, 150 + (es.size() - 1) * 74)
+		lr = Rect2(32, TOP + 8, rx - 16 - 32, lh)
+		rr = Rect2(rx, TOP + 8, W - 32 - rx, BOTTOM - TOP - 8)
+		if W < ui.NARROW_W:     # a narrow phone (568 px): the list full width, the preview under it
+			lr = Rect2(32, TOP + 8, W - 64, lh)
+			rr = Rect2(32, lr.end.y + ui.C_GAP, W - 64, 300)
+		ui.content_end = maxf(lr.end.y, rr.end.y)
 	ui._panel(lr, "INTEL", "Per contract, used up when it pays out or busts")
 	# contract picker
 	var on0: bool = ui.sel[ui.tab] == 0
@@ -272,8 +278,6 @@ func draw_intel(es: Array) -> void:
 		var mx := lr.end.x - 18 - Gfx.text_w(Gfx.font(), more, 12)
 		ui.draw_string(Gfx.font(), Vector2(mx, lr.end.y - 16), more, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
 		Ui.chevron_v(ui, Vector2(mx - 12, lr.end.y - 20), 1.0, Color(Gfx.TEXT_DIM, 0.8))
-	# what the tablet will show
-	var rr := Rect2(rx, TOP + 8, W - 32 - rx, BOTTOM - TOP - 8)
 	ui._panel(rr, "ON THE TABLET", "At the start of the job")
 	var mask: int = prog.intel_mask(lvl)
 	var preview := 0

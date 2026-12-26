@@ -113,7 +113,7 @@ func _buttons() -> Array:
 	var lay := TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), _shown_ids())
 	if game.lockpick != null:
 		var e: Dictionary = TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), ["esc"])["esc"]
-		out.append(["esc", e["c"], maxf(e["r"], 30.0), "Give up"])
+		out.append(["esc", e["c"], maxf(e["r"], 32.0), "Give up"])
 		return out
 	if game.keypad_open:
 		return out        # (the keypad's own keys, CLR and ESC included)
