@@ -15,12 +15,21 @@ extends Node
 ## The load curtain and the page's start screen stay up while it runs (busy()). Several warm-ups
 ## take turns (the first one queued runs first), and one waits while its scene isn't being drawn
 ## (`gate`), so its meshes never come back unseen and all compile later in one frame.
+##
+## With the page's shader prelink (packaging/web/shell.html, window.echoPrelink; docs/WEB_DEMO.md
+## "Shader first use") a warm-up for a `group` first waits, every mesh held, until the page has
+## linked that part of its list ahead (at most PRELINK_MAX_S): the curtain's frames stay short
+## while Chrome's worker threads compile. The game's own links are then cache hits (~10-20 ms
+## each instead of 50-250), so more new materials go back a frame and the frame budget is lower.
 
 const FRAME_HI_MS := 350.0     # a frame longer than this: half the weight in the next one
 const FRAME_LO_MS := 120.0     # shorter: a little more
 const MAX_W := 48
 const FRESH := 4               # weight of each material not drawn yet
 const MAX_S := 40.0            # never longer than this: whatever is left goes back at once
+const PRELINK_MAX_S := 20.0    # the longest wait for the page's prelink
+const PRE_HI_MS := 110.0       # prelinked: the frame budget (links are cache hits)
+const PRE_LO_MS := 55.0
 
 static var _live: Array = []      # queued warm-ups, the first one runs
 static var holding := false        # a multi-step warm-up (the film's shots) between two steps: still busy
@@ -33,6 +42,9 @@ var _gate := Callable()        # true while the scene is drawn this frame (unset
 var _last_us := 0
 var _t0 := 0
 var _frames := 0
+var _group := ""
+var _pre_wait := true          # waiting for the page's prelink of _group
+var _pre := false              # prelinked: cheap links
 
 
 ## True while any warm-up runs (the curtain and the boot screen wait for it).
@@ -49,10 +61,12 @@ static func busy() -> bool:
 ## frame. Elsewhere it does nothing (the desktop compiles fast and has its own pipeline caches).
 ## `seen`: materials already compiled by an earlier warm-up of the same world (shared, filled in).
 ## `gate`: returns true while the scene is being drawn (otherwise the warm-up waits).
-static func stagger(root: Node, seen = null, gate := Callable()) -> ShaderWarm:
+static func stagger(root: Node, seen = null, gate := Callable(), group := "") -> ShaderWarm:
 	if not OS.has_feature("web") or root == null or not root.is_inside_tree():
 		return null
 	var w := ShaderWarm.new()
+	w._group = group
+	w._pre_wait = group != ""
 	w.name = "ShaderWarm"
 	for g in root.find_children("*", "GeometryInstance3D", true, false):
 		var gi := g as GeometryInstance3D
@@ -117,15 +131,25 @@ func _process(_delta: float) -> void:
 	if not all and ((not _live.is_empty() and _live[0] != self) or (_gate.is_valid() and not _gate.call())):
 		_frames = 0      # another warm-up's turn, or the scene isn't drawn this frame
 		return
+	if _pre_wait and not all:
+		var left := WebBoot.prelink_left(_group)
+		if left > 0 and Time.get_ticks_msec() - _t0 < PRELINK_MAX_S * 1000.0:
+			return      # (every mesh held: the page's worker threads link this group's programs)
+		_pre_wait = false
+		_pre = WebBoot.prelinked()
+		_frames = 0
+		if _stats:
+			print("[stats] warm %s: waited %d ms for the prelink (%d left; %s)" % [_group, Time.get_ticks_msec() - _t0, left, WebBoot.prelink_stats()])
 	_frames += 1
 	if _stats and ms > 1000.0:
 		print("[stats] warm: last frame %d ms (%s, weight %d, %d left)" % [ms, get_parent().name, _w, _items.size()])
-	if _frames > 1 and ms > FRAME_HI_MS * 3.0:
+	var hi := PRE_HI_MS if _pre else FRAME_HI_MS
+	if _frames > 1 and ms > hi * 3.0:
 		_w = maxi(1, _w / 4)      # (a very long frame: far fewer next time, whatever was learnt before)
 	elif _frames > 2:      # (the first frames carry the build itself)
-		if ms > FRAME_HI_MS:
+		if ms > hi:
 			_w = maxi(1, _w / 2)
-		elif ms < FRAME_LO_MS:
+		elif ms < (PRE_LO_MS if _pre else FRAME_LO_MS):
 			_w = mini(MAX_W, _w + 2)
 	var added := 0
 	var keep: Array = []
@@ -150,7 +174,8 @@ func _process(_delta: float) -> void:
 		var wt := 1 + fresh * FRESH
 		# one mesh with materials not drawn yet a frame: a new shader is 1-2 s of compiling on a
 		# laptop's Intel GPU by itself (Direct3D), two in one frame froze the page past 2 s
-		if all or added == 0 or (fresh == 0 and not fresh_out and added + wt <= _w):
+		# (prelinked: new materials are cache hits, several go back a frame within the weight)
+		if all or added == 0 or ((fresh == 0 or _pre) and (_pre or not fresh_out) and added + wt <= _w):
 			fresh_out = fresh_out or fresh > 0
 			if (g as GeometryInstance3D).layers == 0:     # (left alone if the game set its layers meanwhile)
 				(g as GeometryInstance3D).layers = it[1]

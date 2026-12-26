@@ -27,6 +27,7 @@ const MINIMAP_HZ := 12.0
 enum State { TITLE, LOBBY, BRIEFING, PLAYING, REWIND, FAILED, WON, OUT_OF_TURNS }
 
 var test_mode := false
+var title_map_build := false  # (render only) the level being built is the map behind the title, not a heist
 var bot_driven := false       # screenshots: visuals on, input off
 var persist_save := true      # false for tests, bots and `-- --no-save`: never write the save file
 var levels: Array = []
@@ -389,7 +390,9 @@ func _web_first_level() -> void:
 	await get_tree().process_frame
 	if level == null:
 		var st := state
+		title_map_build = true
 		load_level(0)     # (it opens the briefing, as in _ready, where the title state is set after it)
+		title_map_build = false
 		if st == State.TITLE:
 			state = State.TITLE
 		WebBoot.step("title_map")

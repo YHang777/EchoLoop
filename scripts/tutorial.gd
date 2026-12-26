@@ -134,7 +134,9 @@ func skip(mark := true) -> void:
 		_set_state(1)
 	if was:
 		game._reset_ui()
+		game.title_map_build = true
 		game.load_level(0)          # the real first heist behind the title again
+		game.title_map_build = false
 		game.state = game.State.TITLE
 
 

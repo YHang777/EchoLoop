@@ -581,6 +581,88 @@ mixes in ~3.3 ms per second of audio; a synchronized stream of 3 stems ~12-16 ms
 Left: frames longer than the ring (shader compiles, the title's warm-up, stalls under load)
 still cut the music; the cure is the threaded web build (see "Phone music without gaps").
 
+#### Shader first use: never-drawn stubs and the prelink list (2026-12-26)
+
+The bad 1 % lows were single 0.5-3 s frames: a shader program linked the first time something
+drew with it (Chrome compiles and links on the page's thread; ANGLE -> Direct3D, 50-250 ms a lit
+program on the GTX 1660 Ti, 200-1000 ms on the Intel UHD). Counted with `tools/web/glprog.mjs`
+(now in `phone_check.mjs` and `fps_check.mjs`: every `linkProgram`, the ms the page waited on
+its compile / link status, its frame, its shader body and its `#define`s; `program links by
+scene` in the summary, `links.json` in the out dir).
+
+**What the programs were** (training run on the phone pack, 246 links): only **34 distinct shader
+bodies** (StandardMaterial3D feature sets, Label3D MSDF, the kit's ShaderMaterials, sky, canvas,
+copy), each linked in 5-12 variants. And **136 of the 246 could never be drawn**: the first time a
+material's shader is bound, Godot's Compatibility renderer compiles each of its variants (colour,
+colour + instancing, depth, depth + instancing) with the *default* specialization, then the one the
+draw needs. Every scene draw carries `DISABLE_LIGHTMAP` (or a lightmap define, and the game has no
+lightmaps), and the default set has none, so those 4 programs per shader are dead weight. The
+runtime variants left: instancing (MultiMesh) x which light types reach the mesh
+(`DISABLE_LIGHT_OMNI` / `DISABLE_LIGHT_SPOT`) x fog x the depth prepass; no shadow variants on the
+web (no shadowed lights there).
+
+1. **Never-drawn programs get a stub** (`packaging/web/shell.html`, the prelink block): a scene
+   program source without `DISABLE_LIGHTMAP` / a lightmap define is swapped for a two-line shader
+   (links in ~1-2 ms). A draw with a stub bound is counted (`echoPrelink.stubDrawn`, a console
+   warning; none in any run). `?nostub` turns it off.
+2. **The prelink list** (`tools/web/shader_manifest.mjs` -> `packaging/web/shaders_desktop.txt`,
+   `shaders_phone.txt`; the export plugin copies each next to its pack as `index.shaders.txt` /
+   `index-phone.shaders.txt`): every program a captured run linked, with the scene it was first
+   needed in (`boot`, `title`, `hideout`, `heist`, `intro`: `WebBoot.scene()` names it), its
+   sources stored as copies of earlier text plus new lines (~20 MB of GLSL -> ~250 KB). Chrome
+   keeps linked programs in its GPU process's program cache, shared by every WebGL context of the
+   page, and with `KHR_parallel_shader_compile` a link runs on its worker threads without the page
+   waiting. From the splash screen on the page links the list in a context of its own, 3 at a
+   time, polling `COMPLETION_STATUS_KHR` (never a blocking query); the engine's own link of the
+   same program is then a cache hit, **~10-20 ms instead of 100-1000**. The cache key includes the
+   context's enabled extensions (measured: a program linked in a context without the engine's
+   extensions misses), so the page's context enables the engine's set (Emscripten enables its
+   whole list) and re-links everything if the engine's context turns out different. A list that
+   matches nothing (another engine build, other GPU limits: 12 misses, no hit) stops itself.
+   `?noprelink` turns it off. The console says `[prelink] ...` (ready / still linking / not
+   reached / not in the list / stubbed).
+3. **The warm-ups wait for it** (`scripts/shader_warm.gd`): the title map, the hideout room and a
+   heist's build hold every mesh behind the loading screen / curtain until the page has linked
+   their group (`echoPrelink.left`, at most 20 s), then hand meshes back several new materials a
+   frame (cache hits) with a 110 ms frame budget instead of one new material a frame at 350 ms.
+4. **Heists warm their mid-heist effects too**: `heist3d.gd` skipped `_build_warmup` (mittens,
+   smoke, rings, gadget effects drawn tiny behind the briefing) for every web heist, because a
+   heist is built while the state is still TITLE; the title map is now told apart by
+   `game.title_map_build`.
+
+Capture a new list after changing materials, lights or the engine (programs not in the list
+compile as before; nothing breaks, it is only slower):
+
+```
+ECHO_GLSRC=1 ECHO_RESULTS=1 ECHO_GPU=1 node tools/web/phone_check.mjs out_p 1 <url>
+ECHO_GLSRC=1 ECHO_CASING=1 ECHO_GPU=1 node tools/web/fps_check.mjs out_d <url> 12
+node tools/web/shader_manifest.mjs packaging/web/shaders_phone.txt out_p/shader_src.json
+node tools/web/shader_manifest.mjs packaging/web/shaders_desktop.txt out_d/shader_src.json
+```
+
+(`ECHO_RESULTS=1`: phone_check also plays loops until the end screen.) Desktop native is
+untouched (Forward+; none of this runs outside the browser); the web draws the same.
+
+Measured 2026-12-26 on the dev laptop (other test agents shared the machine part of the time, so
+single numbers are noisy; the link counts are not). Before = the same commit without these
+changes, after = with them, same tools, back to back:
+
+| | program links: page waited | worst frame | 1 % low |
+|---|---|---|---|
+| phone pack 1x (1660 Ti), title | 15.9 s -> 1.0 s | 1860 -> 1271 ms | 1.7 -> 7.8 fps |
+| phone 1x, briefing | 2.6 s -> 0.26 s | 1286 -> 126 ms | 3.3 -> 13.7 fps |
+| phone 1x, playing / rewind | 1.0 s -> 0.07 s | 665 -> 161 ms | 25.4 -> 39.6 fps (rewind 7.5) |
+| phone 2x, title / briefing / playing | 20 s -> 1.3 s | 1895 -> 1451 / 1457 -> 63 / 761 -> 256 ms | 1.4 -> 5.9 / 2.0 -> 18.8 / 10.8 -> 10.7 |
+| phone 4x, title / briefing / playing | 22 s -> 1.4 s | 2470 -> 690 / 1459 -> 463 / 443 -> 442 ms | 0.8 -> 4.1 / 0.7 -> 2.5 / 4.7 -> 5.0 |
+| desktop, Intel UHD, title..walk | 32 s -> 3.8 s | (link frames: 3100 -> 236 ms) | see the report; noise > effect |
+| desktop, GTX 1660 Ti | 34 s -> 2.4 s | title_keys link frame 7864 -> 430 ms | hideout 56.8 -> 65.8, walk 88 -> 103 |
+
+Start-up (boot_check, Intel): click -> first frame 29.1 s -> 13.4 s; no task over 2 s after
+the click (longest 1.4 s, script compilation, unchanged). The prelink itself costs the page
+~150-250 ms of its thread spread over 15-25 s. What is left in the title's 1 % low is not
+shader links (no frame there waits > 75 ms on links on the phone pack): the title map's first
+frames, texture uploads and the title camera; and the Intel GPU's fill rate.
+
 ### Sizes (4.8 stable, no-threads release template)
 
 | File | Raw | gzip -9 |

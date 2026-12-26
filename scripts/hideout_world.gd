@@ -189,6 +189,7 @@ func _modal() -> bool:
 func _ensure_built() -> void:
 	if room != null:
 		return
+	WebBoot.scene("hideout")     # (the browser: the page's shader prelink, the room's programs first)
 	vp = SubViewport.new()
 	vp.own_world_3d = true
 	vp.size = Vector2i(1152, 648)
@@ -200,7 +201,7 @@ func _ensure_built() -> void:
 	room.build()
 	lobby.build_mat(room)
 	_warm_spin = 4
-	ShaderWarm.stagger.call_deferred(room, null, func() -> bool: return vp.render_target_update_mode != SubViewport.UPDATE_DISABLED)     # the browser: first-draw shader compiles spread over frames
+	ShaderWarm.stagger.call_deferred(room, null, func() -> bool: return vp.render_target_update_mode != SubViewport.UPDATE_DISABLED, "hideout")     # the browser: first-draw shader compiles spread over frames
 	cam = Camera3D.new()
 	cam.near = 0.03
 	cam.fov = 62.0

@@ -22,6 +22,13 @@ const OGG_DIRS := ["res://assets/audio/music/", "res://assets/audio/amb/"]
 var _ffmpeg := -1          # -1 unknown, 0 missing, 1 found
 
 var _on := false
+var _path := ""
+var _phone := false
+var _web := false
+## The shader prelink list (packaging/web/shell.html, window.echoPrelink; built by
+## tools/web/shader_manifest.mjs): copied next to the export as <name>.shaders.txt, e.g.
+## index.shaders.txt beside index.html, index-phone.shaders.txt beside index-phone.pck.
+const SHADER_LISTS := {false: "res://packaging/web/shaders_desktop.txt", true: "res://packaging/web/shaders_phone.txt"}
 var stats := {"n": 0, "before": 0, "after": 0}
 
 
@@ -29,8 +36,11 @@ func _get_name() -> String:
 	return "EchoWebDemoTextures"
 
 
-func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, _flags: int) -> void:
+func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
 	_on = "demo" in features
+	_path = path
+	_phone = "phone" in features
+	_web = "web" in features
 	_max = PHONE_MAX if "phone" in features else MAX_SIZE
 	_mode = PortableCompressedTexture2D.COMPRESSION_MODE_ETC2 if "phone" in features and OS.get_environment("ECHO_PHONE_TEX") != "s3tc" \
 		else PortableCompressedTexture2D.COMPRESSION_MODE_S3TC
@@ -41,6 +51,15 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, _path: String, 
 
 
 func _export_end() -> void:
+	if _on and _web and _path != "":
+		var src := ProjectSettings.globalize_path(String(SHADER_LISTS[_phone]))
+		var dst := _path.get_base_dir().path_join(_path.get_file().get_basename() + ".shaders.txt")
+		if not dst.is_absolute_path():
+			dst = ProjectSettings.globalize_path("res://").path_join(dst)
+		if FileAccess.file_exists(src):
+			print("web demo shader list: %s -> %s (%s)" % [src.get_file(), dst, "ok" if DirAccess.copy_absolute(src, dst) == OK else "FAILED"])
+		else:
+			print("web demo shader list: %s missing, no prelink" % src)
 	if _on:
 		PortableCompressedTexture2D.set_keep_all_compressed_buffers(false)
 		print("web demo textures: %d downsized to %d px, %.1f MB -> %.1f MB" % [stats["n"], _max,
