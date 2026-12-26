@@ -55,6 +55,12 @@ Beats 108–136 of the film (14.93 s, its own music): RUN., the chase, ESCAPED, 
 
 `render.ps1` first renders the phone pass: the trailer script with `--phone --touch --web-dpr=2` in a 1560x720 window (a 780x360 CSS phone in landscape at 2x), which turns on the real touch mode (compact UI canvas, on-screen controls) and writes PNG frames to `build/trailer/work/phone/`. The main pass draws those frames, frame for frame, inside the phone outline it draws itself.
 
+The phone pass plays loop 2 of Heist 1 from a window where robber A walks the whole shot (`_phone_walk_start`: a dry run from tick 300 finds the first tick that A keeps walking for the shot's length plus 12 ticks), and the drawn thumb pushes the stick knob in A's walking direction, relative to the view, eased (72 % of the throw while walking, 10 % at rest), so the knob stays under the thumb while the egg walks.
+
+The 4-player shot gives the crew the same varied hats as the lobby shot (crown, top hat, propeller, halo): `Cosmetics.seat_outfits` is set after `_wheel_crew` loads the level, because `load_level` -> `Progression.begin_attempt` -> `refresh_outfits()` rebuilds it from the profile (the old assignment came first and was overwritten, so every robber wore the default).
+
+`music.gd`'s click check runs on the pads and bass only (the score's own joins); the game sounds mixed on top are checked separately for a step at each join ("game sound joins: N, with a step: M"). The ~30 candidates near beat 50 the old check flagged were the vault creak sample's own stick-slip pulses and the clunk's impact (the raw creak files hold hundreds of the same spikes): no join in the mix, so the music was left as it was (score.wav byte-identical).
+
 ## Transitions
 
 | Name | Effect |
