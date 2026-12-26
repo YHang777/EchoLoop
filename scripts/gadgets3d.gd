@@ -1008,7 +1008,7 @@ func _update_marks(g, gear: Gear, show: bool) -> void:
 	var idx: Array = Gadgets.watched_guards(gear, g.level) if show else []
 	while _marks.size() < idx.size():
 		var l := Label3D.new()
-		l.text = "◉"
+		l.text = "●" if OS.has_feature("web") else "◉"     # (the browser has no system font with ◉: the UI font's dot)
 		l.font = Gfx.bold()
 		l.font_size = 64
 		l.pixel_size = 0.006
