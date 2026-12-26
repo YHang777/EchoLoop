@@ -43,6 +43,7 @@ var _toast_t := -10.0
 var _toast_bad := false
 var _hits: Array = []          # [Rect2, entry index] from the last draw (mouse)
 var _tab_hits: Array = []
+var _foot: Array = []          # the footer's hints as drawn (a PC: a click on "Back" is Esc)
 var _code_at_open := 0
 var scroll := 0.0              # a phone: how far the content area is scrolled (content px)
 var _press := Vector2.INF      # a phone: where the finger came down (a tap acts on release)
@@ -189,6 +190,10 @@ func handle(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var p := _to_local(event.position)
+		var fk := Ui.hint_key_at(_foot, p)
+		if fk > 0:
+			Ui.send_key(fk)       # the footer's hints: "Back" is Esc
+			return
 		for i in _tab_hits.size():
 			if (_tab_hits[i] as Rect2).has_point(p):
 				_set_tab(i)
@@ -669,8 +674,9 @@ func _draw_footer() -> void:
 	if Ui.compact:      # a phone: no key hints (taps say it all; the corner chip is Back)
 		if _toast != "":
 			Ui.toast(self, Vector2(W / 2.0, H - 34), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
+		_foot = []
 		return
-	Ui.footer(self, Rect2(0, 592, W, 52), keys)
+	_foot = Ui.footer(self, Rect2(0, 592, W, 52), keys)
 	if _toast != "":     # above the footer, on its own solid plate (never over the bottom row)
 		Ui.toast(self, Vector2(W / 2.0, BOTTOM - 26), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
 

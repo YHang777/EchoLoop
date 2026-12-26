@@ -24,6 +24,7 @@ const GAP := 16.0
 
 var game      # game.gd
 var help_open := false
+var _foot: Array = []            # the guide's footer hints as drawn (a tap or click on one is its key)
 var help_sel := 0
 var hide_public := false
 var upnp_state := "idle"         # idle, off, disabled, checking, ready, manual, cgnat
@@ -360,6 +361,12 @@ static func lobby_x(g, w: float) -> float:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if game == null or not _visible_now():
+		return
+	if help_open and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var fk := Ui.hint_key_at(_foot, _c.get_global_transform_with_canvas().affine_inverse() * event.position)
+		if fk > 0:
+			Ui.send_key(fk)       # the guide's footer: "Close" is Esc
+			get_viewport().set_input_as_handled()
 		return
 	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed() or event.is_echo():
 		return
@@ -706,7 +713,7 @@ func _draw_help(W: float, H: float, t: float) -> void:
 		var tw := pw - 36.0
 		_c.draw_multiline_string(f, Vector2(px + 36, y + 7), s, HORIZONTAL_ALIGNMENT_LEFT, tw, 15, -1, Color(Gfx.TEXT, 0.92 * a))
 		y += f.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, tw, 15).y + Ui.S5
-	Ui.footer(_c, Rect2(r.position.x, r.end.y - 52, r.size.x, 52),
+	_foot = Ui.footer(_c, Rect2(r.position.x, r.end.y - 52, r.size.x, 52),
 		[["W / S", "topic"], [_k("ESC", JOY_BUTTON_B), "close"]], a)
 
 

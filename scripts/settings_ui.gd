@@ -28,6 +28,7 @@ var _scroll_to := 0.0
 var listening := false
 var _listen_at := 0.0
 var _on_close: Callable
+var _foot: Array = []          # the footer's hints as drawn: a tap or click on one is its key ("Back" = Esc)
 var _t0 := 0.0
 var _toast := ""
 var _toast_t := -10.0
@@ -244,6 +245,11 @@ func _input(event: InputEvent) -> void:
 	var k := _menu_key(event)
 	if k < 0:
 		return
+	handle_key(k)
+
+
+## A menu key (keyboard, gamepad or a tapped footer hint): Esc closes, back to whatever opened it.
+func handle_key(k: int) -> void:
 	var c := _cur()
 	var n := _rows().size()
 	match k:
@@ -282,6 +288,14 @@ func _input(event: InputEvent) -> void:
 			else:
 				_reset_armed = Gfx.now()
 				toast("Press again to reset %s to defaults." % settings.TABS[tab])
+
+
+static func _key_event(kc: int) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = kc as Key
+	e.keycode = kc as Key
+	e.pressed = true
+	return e
 
 
 ## Keys from the keyboard or a gamepad (D-pad = arrows, A = Enter, B = Esc, LB / RB = tabs,
@@ -394,6 +408,11 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 		return
 	if e.button_index != MOUSE_BUTTON_LEFT:
 		return
+	var fk := Ui.hint_key_at(_foot, e.position)
+	if fk > 0:
+		_press_at = Vector2.INF     # (not a row tap on release)
+		handle_key(fk)              # the footer's "Back" is Esc: the same close() from the title or a heist
+		return
 	for j in range(_hits.size() - 1, -1, -1):     # widgets were added after their row: they win
 		var h: Array = _hits[j]
 		if not (h[0] as Rect2).has_point(e.position):
@@ -500,6 +519,9 @@ func _listen_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if Gfx.now() - _listen_at < 0.15:
 			return          # the click that started listening
+		if event.button_index == MOUSE_BUTTON_LEFT and Ui.hint_key_at(_foot, event.position) in [KEY_ESCAPE, KEY_BACKSPACE]:
+			_listen_input(_key_event(Ui.hint_key_at(_foot, event.position)))      # (the footer's Cancel / Clear slot)
+			return
 		if pad_slot:
 			toast("Press a gamepad button for this slot.", true)
 			return
@@ -1136,7 +1158,7 @@ func _draw_footer() -> void:
 		var kw := Ui.key_hint_w("ESC", "Cancel", 12) + 22.0 + Ui.key_hint_w("BACKSPACE", "Clear slot", 12)
 		var x0 := W / 2.0 - (tw + 28.0 + kw) / 2.0
 		Ui.badge(self, Vector2(x0 + tw / 2.0, 618), t.to_upper(), Gfx.GOLD, 11)
-		Ui.hint_row(self, x0 + tw + 28.0, Ui.hint_baseline(618), kw, [["ESC", "Cancel"], ["BACKSPACE", "Clear slot"]], 12, 22.0)
+		_foot = Ui.hint_row(self, x0 + tw + 28.0, Ui.hint_baseline(618), kw, [["ESC", "Cancel"], ["BACKSPACE", "Clear slot"]], 12, 22.0)
 		return
 	elif pad:
 		var c := _cur()
@@ -1151,7 +1173,7 @@ func _draw_footer() -> void:
 		if c.get("type") == "bind":
 			keys.append(["BACKSPACE", "Clear"])
 		keys.append_array([["R", "Reset tab"], ["ESC", "Back"]])
-	Ui.footer(self, Rect2(0, H - 52 if Ui.compact else 592.0, W, 52), keys)
+	_foot = Ui.footer(self, Rect2(0, H - 52 if Ui.compact else 592.0, W, 52), keys)
 
 
 func _draw_revert(ci: CanvasItem) -> void:

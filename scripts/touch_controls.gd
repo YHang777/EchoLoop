@@ -12,8 +12,13 @@ extends Node2D
 
 var game        # game.gd
 
-const LOOK_K := 0.0055          # radians per UI pixel of drag at Touch look speed 1.0
-const LOOK_STEP_MAX := 80.0     # UI pixels: the most one drag event may turn the view by
+# radians per UI pixel (= CSS px on a phone's compact canvas) at Touch look speed 1.0: a swipe
+# across the right half of a phone held sideways (~420-460 CSS px) turns about 105-115 degrees
+const LOOK_K := 0.0043
+# UI px: the most one drag event may turn the view by. Only a guard (a finger's own step is
+# real): a browser that skipped frames sends one long step, and it must all count, or a fast
+# swipe through a hitch turns less than the same swipe without one
+const LOOK_STEP_MAX := 400.0
 const STICK_R := 64.0           # how far the knob travels (UI px at Button size 100%)
 const LEFT_ZONE := 0.42         # the left part of the screen where a thumb starts the stick
 const NOTE_SLACK := 16.0        # the Note button's tap slack (it sits inside the floating stick's zone)
@@ -65,19 +70,9 @@ func _play_mode() -> bool:
 	return true
 
 
-## The corner chip outside a heist: "Back" over a menu, "Menu" on a screen that has one.
+## The corner chip outside a heist (TouchBack.target): "Back" over a menu, "Menu" on a card.
 func _chip() -> String:
-	if game == null or game.level == null or game.intro != null:
-		return ""
-	var over: bool = game.pause_open or game.settings_open or not game.confirm.is_empty() \
-		or (game.prog != null and game.prog.ui_blocking())
-	if over:
-		return "Back"
-	if game.state == game.State.PLAYING:
-		return ""         # (the heist's own Menu button)
-	if game.state == game.State.TITLE or (Ui.compact and game.state == game.State.BRIEFING):
-		return ""         # (the title is a menu; a phone's briefing has its own Menu button)
-	return "Menu"
+	return TouchBack.target(game)
 
 
 ## The layout settings (TouchLayout.opts_from) and the safe-area insets.
@@ -97,12 +92,7 @@ func _buttons() -> Array:
 	var sr := _sr()
 	var out: Array = []
 	if not _play_mode():
-		var chip := _chip()
-		if chip != "":
-			# bottom-left corner: clear of every screen's title and cards (48 px to tap)
-			var cr := maxf(22.0 * _s(), 24.0) if Ui.compact else 22.0 * _s()
-			out.append(["esc", Vector2(sr.position.x + 16.0 + cr, sr.end.y - 6.0 - cr), cr, chip])
-		return out
+		return out        # (menus: the corner Back / Menu button is TouchBack, over every menu)
 	var lay := TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), _shown_ids())
 	if game.lockpick != null:
 		var e: Dictionary = TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), ["esc"])["esc"]
@@ -331,6 +321,20 @@ func _release_all() -> void:
 	game.touch_move = Vector2.ZERO
 
 
+## ?stats on the page (web only): the view's yaw / pitch, the state and the corner button, for
+## tools/web/touch_feel_check.mjs and touch_back_check.mjs (window.__echoLook).
+var _probe := ""
+
+
+func _look_probe() -> void:
+	var v = game.local_view() if game.views.size() > 0 else null
+	var st: String = "INTRO" if game.intro != null else game.state_name()
+	var s := "%.5f %.5f %s %s" % [v.yaw if v != null else 0.0, v.pitch if v != null else 0.0, st, _chip()]
+	if s != _probe:
+		_probe = s
+		JavaScriptBridge.eval("window.__echoLook = %s" % JSON.stringify(s), true)
+
+
 # ---------------------------------------------------------------- drawing
 
 var _cfg_at := -1.0
@@ -340,6 +344,8 @@ var _cfg_sig := ""
 func _process(_delta: float) -> void:
 	if game == null or not Touch.on:
 		return
+	if game._web_stats:
+		_look_probe()
 	var play := _play_mode()
 	if not play and not _fingers.is_empty():
 		var keep := false

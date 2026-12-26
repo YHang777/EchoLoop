@@ -314,6 +314,9 @@ func _ready() -> void:
 		tl.layer = 4
 		add_child(tl)
 		tl.add_child(tc)
+		touch_back = TouchBack.new()      # the corner "‹ Back" over every menu, and the browser's back
+		touch_back.game = self
+		get_tree().root.add_child.call_deferred(touch_back)     # (last in the tree: its taps come first)
 	WebBoot.step("hud")
 	if not test_mode:
 		var dh := DesignHud.new()     # design pass 2 draw hooks: "?" / "!", sprint ring, stamina, tutorial
@@ -339,7 +342,9 @@ func _ready() -> void:
 		load_level(0)
 	WebBoot.step("level")
 	if DemoMode.active():
-		add_child(load("res://scripts/demo_end.gd").new())     # the browser demo's end screen + CTA
+		var de: CanvasLayer = load("res://scripts/demo_end.gd").new()
+		de.name = "DemoEnd"      # (TouchBack: its Esc is "Keep playing")
+		add_child(de)     # the browser demo's end screen + CTA
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
 		add_child(curtain)
@@ -1325,6 +1330,7 @@ func _fit_compact() -> void:
 ## The on-screen move stick on a phone (scripts/touch_controls.gd), -1..1 per axis, y down.
 var touch_move := Vector2.ZERO
 var touch_ui = null     # TouchControls (a phone or tablet), for Settings > Touch > Edit layout
+var touch_back: TouchBack = null     # the corner Back button over menus (a phone or tablet)
 
 
 func _read_input(v: PlayerView) -> int:

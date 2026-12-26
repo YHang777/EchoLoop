@@ -48,11 +48,16 @@ func _run() -> void:
 	game.add_child(tc)
 	await _frames(1)
 	_ok("touch: heist controls are up while playing", tc._play_mode())
+	game.pause_open = true
+	_ok("touch: a menu over the heist leaves the corner to TouchBack (no chip of its own)", tc._buttons().is_empty())
+	game.pause_open = false
 	_lockpick_tests(tc)
 	_keypad_tap_tests(tc)
 	_button_tests(tc)
+	_look_tests(tc)
 	_edit_tests(tc)
 	tc.queue_free()
+	await _back_tests()
 	Touch.on = was_on
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(0 if failures == 0 else 1)
@@ -267,3 +272,184 @@ func _button_tests(tc: SpyControls) -> void:
 	var moved: Vector2 = game.touch_move
 	tc._up(2, p + Vector2(60, 0))
 	_ok("heist: the move stick steers and lets go", moved.x > 0.5 and absf(moved.y) < 0.1 and game.touch_move == Vector2.ZERO, str(moved))
+
+
+## A drag event as a browser sends it: `rel` is what the engine's web layer reports, which
+## with two fingers down can be the other finger's motion (tc must use each finger's own step).
+func _drag_ev(tc: TouchControls, i: int, p: Vector2, rel: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = p
+	e.relative = rel
+	tc._input(e)
+
+
+func _touch_ev(tc: TouchControls, i: int, p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = p
+	e.pressed = down
+	tc._input(e)
+
+
+## The look drag: the same turn per pixel of the look finger whether the stick is idle, moving,
+## lifted mid-drag, or the look finger came first; the stick finger never turns the view.
+func _look_tests(tc: TouchControls) -> void:
+	var v = game.local_view()
+	var gs := GameSettings.inst()
+	var sens0 := gs.get_f("touch_sens")
+	gs.set_value("touch_sens", 1.0, false)
+	var stick := Vector2(Hud.W * 0.2, Hud.H * 0.6)
+	var look0 := Vector2(Hud.W * 0.62, Hud.H * 0.45)
+	var rates := {}
+	for case_name in ["alone", "stick idle", "stick moving", "stick lifted", "look first"]:
+		tc._release_all()
+		v.yaw = 0.0
+		v.pitch = 0.0
+		var look_i := 1
+		var stick_i := 0
+		if case_name == "look first":
+			look_i = 0
+			stick_i = 1
+		if case_name == "look first":
+			_touch_ev(tc, look_i, look0, true)
+		if case_name != "alone":
+			_touch_ev(tc, stick_i, stick, true)
+		if case_name != "look first":
+			_touch_ev(tc, look_i, look0, true)
+		var lp := look0
+		var sp := stick
+		for k in 10:
+			lp += Vector2(12, 0)
+			if case_name in ["stick moving", "look first"]:
+				sp += Vector2(0, -7)
+				# the browser's relative for the stick finger carries the look finger's step and back
+				_drag_ev(tc, stick_i, sp, Vector2(12, -7))
+			if case_name == "stick lifted" and k == 4:
+				_touch_ev(tc, stick_i, sp, false)
+			_drag_ev(tc, look_i, lp, Vector2(-30, 9) if case_name != "alone" else Vector2(12, 0))
+		rates[case_name] = v.yaw / (lp.x - look0.x)
+		tc._release_all()
+	var same := true
+	for c in rates:
+		same = same and absf(rates[c] - TouchControls.LOOK_K) < 1e-6
+	_ok("touch look: the same turn per pixel in every case (stick idle / moving / lifted, look finger first)", same, str(rates))
+	# the stick finger alone never turns the view
+	v.yaw = 0.3
+	_touch_ev(tc, 0, stick, true)
+	for k in 8:
+		_drag_ev(tc, 0, stick + Vector2(5 * k, -6 * k), Vector2(40, 0))
+	_touch_ev(tc, 0, stick + Vector2(40, -48), false)
+	_ok("touch look: the move stick never turns the view", absf(v.yaw - 0.3) < 1e-6, str(v.yaw))
+	# a long step (the browser skipped frames) counts in full, up to the guard
+	v.yaw = 0.0
+	_touch_ev(tc, 1, look0, true)
+	_drag_ev(tc, 1, look0 + Vector2(200, 0), Vector2.ZERO)
+	_touch_ev(tc, 1, look0 + Vector2(200, 0), false)
+	_ok("touch look: a long step through a hitch turns in full", absf(v.yaw - 200.0 * TouchControls.LOOK_K) < 1e-6, str(v.yaw))
+	# the default: a swipe across the right half of a phone (844 x 390 CSS px) turns 90-120 degrees
+	var deg := rad_to_deg(422.0 * TouchControls.LOOK_K)
+	_ok("touch look: the default turns %.0f degrees for a swipe across the right half of a phone" % deg, deg >= 90.0 and deg <= 120.0)
+	gs.set_value("touch_sens", sens0, false)
+	v.yaw = 0.0
+	v.pitch = 0.0
+
+
+## The corner Back button (scripts/touch_back.gd): up over every screen Esc closes, never on the
+## bare title or in play; a tap is the screen's own Esc (from the title as from a heist); the
+## footers' "Back" hint taps / clicks do the same.
+func _back_tests() -> void:
+	var tb := TouchBack.new()
+	tb.game = game
+	root.add_child(tb)
+	game.touch_back = tb
+	game.state = game.State.TITLE
+	game.pause_open = false
+	game.lockpick = null
+	await _frames(2)
+	_ok("back: none on the bare title", TouchBack.target(game) == "" and not TouchBack.showing)
+	# Settings from the title: the corner button closes it, back on the title
+	game._open_settings()
+	await _frames(2)
+	_ok("back: up over Settings opened from the title", TouchBack.target(game) == "Back" and TouchBack.showing)
+	tb.press()
+	await _frames(2)
+	_ok("back: closes Settings opened from the title", not game.settings_open and not GameSettings.inst().menu_open() and game.state == game.State.TITLE)
+	# the Settings footer's Back (a PC's ESC keycap / a phone's pill): the same close, from the title
+	Touch.on = false
+	game._open_settings()
+	await _frames(2)
+	var ui = GameSettings.inst().ui
+	ui.queue_redraw()
+	await _frames(2)
+	var esc_r := Rect2()
+	for h in ui._foot:
+		if h[1] == "ESC":
+			esc_r = h[0]
+	_ok("back: the Settings footer has a Back hint (PC)", esc_r.size != Vector2.ZERO, str(ui._foot))
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = ui.get_global_transform_with_canvas() * esc_r.get_center()
+	ui._input(click)
+	await _frames(2)
+	_ok("back: clicking the Settings footer's Back closes it from the title", not game.settings_open and not ui.visible and game.state == game.State.TITLE)
+	Touch.on = true
+	# Play online from the title
+	game._open_online()
+	await _frames(2)
+	_ok("back: up over Play online", TouchBack.target(game) == "Back")
+	tb.press()
+	await _frames(2)
+	_ok("back: closes Play online from the title", not game.settings_open and not game.online_ui.visible and game.state == game.State.TITLE)
+	# the hideout menu from the title
+	game.prog.open_hideout(game.prog.hideout.T_JOBS)
+	await _frames(2)
+	var hid: bool = game.prog.hideout.visible
+	_ok("back: up over the hideout", hid and TouchBack.target(game) == "Back")
+	tb.press()
+	await _frames(2)
+	_ok("back: closes the hideout from the title", not game.prog.hideout.visible and game.state == game.State.TITLE)
+	# a confirm (title: Quit?)
+	game._ask_quit()
+	_ok("back: up over a confirm", TouchBack.target(game) == "Back")
+	tb.press()
+	await _frames(2)
+	_ok("back: cancels the confirm", game.confirm.is_empty() and game.state == game.State.TITLE)
+	# a heist: none in play, the pause menu closes, Settings from the pause menu goes back to it
+	game.state = game.State.PLAYING
+	await _frames(1)
+	_ok("back: none in play (the heist's own Menu button)", TouchBack.target(game) == "")
+	game.open_pause()
+	_ok("back: up over the pause menu", TouchBack.target(game) == "Back")
+	game._open_settings()
+	await _frames(1)
+	tb.press()
+	await _frames(2)
+	_ok("back: Settings from the pause menu goes back to the pause menu", not game.settings_open and game.pause_open)
+	tb.press()
+	await _frames(2)
+	_ok("back: then the pause menu closes (play goes on)", not game.pause_open and game.state == game.State.PLAYING)
+	# kit editor (Echo Trim) in a heist
+	game.prog.gear_hud.editing = true
+	_ok("back: up over the kit editor", TouchBack.target(game) == "Back")
+	game.prog.gear_hud.editing = false
+	# a result card: Menu
+	game.state = game.State.FAILED
+	_ok("back: a result card says Menu", TouchBack.target(game) == "Menu")
+	# on screen, in the safe area, 44 px tall, on every phone size, clear of the heist buttons
+	var fit := true
+	var info := ""
+	for px in SIZES + [Vector2i(1792, 828), Vector2i(2532, 1170), Vector2i(1600, 720), Vector2i(2340, 1080)]:
+		var sz := Vector2(px) / 2.0
+		var r: Rect2 = TouchLayout.safe_rect(sz, [47.0, 0.0, 47.0, 21.0])
+		var w := maxf(Gfx.text_w(Gfx.bold(), "Back", 15) + 44.0, 88.0)
+		var br := Rect2(r.position.x + 12.0, r.end.y - 8.0 - TouchBack.H_PX, w, TouchBack.H_PX)
+		if not r.encloses(br) or br.size.y < 44.0:
+			fit = false
+			info += " %s %s" % [px, br]
+	_ok("back: the button fits the safe area at 44 px on every phone size", fit, info)
+	game.state = game.State.TITLE
+	tb.queue_free()
+	game.touch_back = null
+	await _frames(1)

@@ -809,7 +809,9 @@ static func hint_row(ci: CanvasItem, x: float, y: float, width: float, keys: Arr
 		var kept: Array = []
 		var nd := -1
 		for i in keys.size():
-			if not String(keys[i][0]) in TOUCH_HIDDEN_KEYS:
+			# (the corner "‹ Back" button is up: no second Back / Close in the footer)
+			var dup: bool = TouchBack.showing and String(keys[i][0]) == "ESC" and String(keys[i][1]).to_lower() in ["back", "close"]
+			if not String(keys[i][0]) in TOUCH_HIDDEN_KEYS and not dup:
 				if i == danger:
 					nd = kept.size()
 				kept.append(keys[i])
@@ -850,6 +852,39 @@ static func _pill_row(ci: CanvasItem, x: float, y: float, width: float, keys: Ar
 		hits.append([Rect2(px - gap / 2.0, r.get_center().y - 22, w + gap, 44), k[0]])
 		px += w + gap
 	return hits
+
+
+## The key a hint's name stands for ("ESC" -> KEY_ESCAPE, "R" -> KEY_R), -1 for the
+## hints that are no single key (pairs, ranges).
+static func hint_keycode(k: String) -> int:
+	match k:
+		"ENTER": return KEY_ENTER
+		"ESC": return KEY_ESCAPE
+		"BACKSPACE": return KEY_BACKSPACE
+		"TAB": return KEY_TAB
+		"W / S", "A / D", "Q / E", "W A S D", "[ ]", "0-9": return -1
+	return OS.find_keycode_from_string(k) if k.length() == 1 else -1
+
+
+## The key of the hint (a footer pill on a phone, a keycap on a PC) under p, -1 if none:
+## `hits` as hint_row / footer return them. A tap on "Back" is the Esc the screen handles.
+static func hint_key_at(hits: Array, p: Vector2) -> int:
+	for h in hits:
+		if (h[0] as Rect2).has_point(p):
+			return hint_keycode(String(h[1]))
+	return -1
+
+
+## Presses and lets go of a key, as the keyboard would (the screen's own key handler acts).
+static func send_key(kc: int) -> void:
+	if kc <= 0:
+		return
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = kc as Key
+		e.keycode = kc as Key
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 ## The menus' footer: a thin rule and the key hints, centred. The keycaps sit in the middle

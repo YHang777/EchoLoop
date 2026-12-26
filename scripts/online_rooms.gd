@@ -50,6 +50,7 @@ var _toast := ""
 var _toast_t := -10.0
 var _toast_col := Gfx.GOOD
 var _hits: Array = []            # [Rect2, index]
+var _foot: Array = []            # the footer's hints as drawn: a tap or click on one is its key ("Back" = Esc)
 var _press := [-10.0, -1]        # [Gfx.now(), card index] of the last press: the card squishes
 var _deny_at := -10.0            # a locked card pressed: it shakes its head
 var _typed := [-10.0, 0]         # JOIN: [when the code last grew, its length then]: the new letter pops
@@ -355,6 +356,10 @@ func _input(event: InputEvent) -> void:
 				sel = h[1]
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var fk := Ui.hint_key_at(_foot, _local(event.position))
+		if fk > 0:
+			Ui.send_key(fk)       # the footer's hints: "Back" is Esc (back a page, or closed from the title)
+			return
 		for h in _hits:
 			if h[0].has_point(_local(event.position)):
 				sel = h[1]
@@ -689,4 +694,4 @@ func _draw_footer(a: float) -> void:
 		keys = [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Back"]]
 		if page == Page.HOST and room != "":
 			keys.insert(2, ["CTRL+C", "Copy invite"])
-	Ui.footer(self, Rect2(0, H - 52 if Ui.compact else minf(panel_rect().end.y + 36, 592), W, 52), keys, a)
+	_foot = Ui.footer(self, Rect2(0, H - 52 if Ui.compact else minf(panel_rect().end.y + 36, 592), W, 52), keys, a)
