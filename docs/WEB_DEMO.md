@@ -540,7 +540,25 @@ node tools/web/shader_manifest.mjs packaging/web/shaders_desktop.txt out_d/shade
 (`ECHO_RESULTS=1`: phone_check also plays loops until the end screen.) Desktop native is
 untouched (Forward+; none of this runs outside the browser); the web draws the same.
 
-RESULTS_PLACEHOLDER
+Measured 2026-12-26 on the dev laptop (other test agents shared the machine part of the time, so
+single numbers are noisy; the link counts are not). Before = the same commit without these
+changes, after = with them, same tools, back to back:
+
+| | program links: page waited | worst frame | 1 % low |
+|---|---|---|---|
+| phone pack 1x (1660 Ti), title | 15.9 s -> 1.0 s | 1860 -> 1271 ms | 1.7 -> 7.8 fps |
+| phone 1x, briefing | 2.6 s -> 0.26 s | 1286 -> 126 ms | 3.3 -> 13.7 fps |
+| phone 1x, playing / rewind | 1.0 s -> 0.07 s | 665 -> 161 ms | 25.4 -> 39.6 fps (rewind 7.5) |
+| phone 2x, title / briefing / playing | 20 s -> 1.3 s | 1895 -> 1451 / 1457 -> 63 / 761 -> 256 ms | 1.4 -> 5.9 / 2.0 -> 18.8 / 10.8 -> 10.7 |
+| phone 4x, title / briefing / playing | 22 s -> 1.4 s | 2470 -> 690 / 1459 -> 463 / 443 -> 442 ms | 0.8 -> 4.1 / 0.7 -> 2.5 / 4.7 -> 5.0 |
+| desktop, Intel UHD, title..walk | 32 s -> 3.6 s | (link frames: 3100 -> 236 ms) | see the report; noise > effect |
+| desktop, GTX 1660 Ti | 34 s -> 2.4 s | title_keys link frame 7864 -> 430 ms | hideout 56.8 -> 65.8, walk 88 -> 103 |
+
+Start-up (boot_check, Intel): click -> first frame 29.1 s -> 13.4 s; no task over 2 s after
+the click (longest 1.4 s, script compilation, unchanged). The prelink itself costs the page
+~150-250 ms of its thread spread over 15-25 s. What is left in the title's 1 % low is not
+shader links (no frame there waits > 75 ms on links on the phone pack): the title map's first
+frames, texture uploads and the title camera; and the Intel GPU's fill rate.
 
 ### Sizes (4.8 stable, no-threads release template)
 
