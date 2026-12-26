@@ -478,6 +478,12 @@ func _change(e: Dictionary, dir: int) -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
+	Gfx.font_context(get_instance_id())     # (its own shaped-text cache: Gfx.font_context)
+	_draw_body()
+	Gfx.font_context_end()
+
+
+func _draw_body() -> void:
 	_hits.clear()
 	_tab_hits.clear()
 	if Ui.compact:

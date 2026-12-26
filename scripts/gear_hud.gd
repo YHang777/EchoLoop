@@ -49,6 +49,12 @@ func _g():
 
 
 func _draw() -> void:
+	Gfx.font_context(get_instance_id())     # (its own shaped-text cache: Gfx.font_context)
+	_draw_body()
+	Gfx.font_context_end()
+
+
+func _draw_body() -> void:
 	var g = _g()
 	if g == null or g.level == null or g.intro != null or prog.ui_blocking():
 		return

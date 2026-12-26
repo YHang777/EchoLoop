@@ -2440,8 +2440,6 @@ func _process_body(delta: float) -> void:
 								for d in c.get_children():
 									if d is DesignHud:
 										d.visible = false
-					if "prepass" in want:     # (measurement: the depth prepass off, if the renderer reads it live)
-						ProjectSettings.set_setting("rendering/driver/depth_prepass/enable", false)
 					if "busfx" in want:
 						for b in AudioServer.bus_count:
 							for e in AudioServer.get_bus_effect_count(b):
@@ -2778,6 +2776,11 @@ func _briefing_xform() -> Transform3D:
 		bottom = (Hud.H - 50.0 - 108.0 - 22.0 * mini(players.size(), 3) - 14.0) / Hud.H
 	var goal := Rect2(Vector2(436.0 / Hud.W, 74.0 / Hud.H), Vector2.ZERO)
 	goal.end = Vector2(1.0 - 20.0 / Hud.W, bottom)
+	# the same view every frame of a briefing: fitted again only when its inputs change
+	var key := [level, c, aspect, vfov, goal]
+	if key == _brief_key:
+		return _brief_xf
+	_brief_key = key
 	var basis := Transform3D().looking_at(Vector3(0, -38, -24), Vector3.UP).basis
 	var fwd := -basis.z
 	var tan_v := tan(deg_to_rad(vfov) * 0.5)
@@ -2802,7 +2805,12 @@ func _briefing_xform() -> Transform3D:
 		var off := (lo + hi) * 0.5 - goal.get_center()
 		pos += basis.x * (off.x * 2.0 * d * tan_h) - basis.y * (off.y * 2.0 * d * tan_v)
 		pos -= fwd * (d * (k - 1.0))
-	return Transform3D(basis, pos)
+	_brief_xf = Transform3D(basis, pos)
+	return _brief_xf
+
+
+var _brief_key: Array = []
+var _brief_xf := Transform3D()
 
 
 ## Head bob and footsteps, driven by distance actually walked (render-only).

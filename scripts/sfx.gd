@@ -936,6 +936,8 @@ func _process_body(delta: float) -> void:
 func _director_frame(delta: float) -> void:
 	WebProf.mark()
 	_t += delta
+	if not _preload_q.is_empty() and game.state != S_PLAYING and delta < 0.03:
+		_preload_some()
 	if not _delayed.is_empty():
 		var due := _delayed.filter(func(d): return d[0] <= _t)
 		if not due.is_empty():
@@ -964,6 +966,7 @@ func _director_frame(delta: float) -> void:
 		world = AudioWorld.new(game.level)
 		_lcell = Vector2i(-999, -999)
 		_vault_door = null
+		_preload_level()
 	WebProf.lap("s_pre")
 	_signals_tick(st)
 	WebProf.lap("s_signals")
@@ -1090,6 +1093,49 @@ func _cue_stream(cue: String) -> AudioStream:
 		return sync
 	var s := _load("music/" + cue)
 	return s[0] if not s.is_empty() else null
+
+
+## A new level was built (behind the load curtain): the briefing cue, this theme's stems and its
+## ambience beds are read now, not on the frame each first plays (a stream's first load parses
+## the whole file: ~30 ms on a laptop's browser for the heist stems, 70-190 ms for a bed or a
+## cue, several times that on a phone). _load keeps them (_bank).
+func _preload_level() -> void:
+	if not _full or not _music_on or game.get("curtain") == null or not game.curtain.is_up():
+		return     # (the title's map at start-up: no curtain, and its frames are the boot screen's)
+	var th := String(game.level.def.get("theme", "bank"))
+	th = th if th in THEMES else "bank"
+	_load("music/briefing")
+	stem_streams(th)
+	_load("amb/amb_" + th)
+	_load("amb/amb_vent")
+	# the browser: the heist's effects too (a first footstep or door read mid-heist: 25-40 ms),
+	# a few a frame through the briefing (_preload_some), each file once a session
+	if OS.has_feature("web") and not _effects_queued:
+		_effects_queued = true
+		var stems: Array = [SURFACE.get(th, "step_wood")]
+		for ev: String in EVENTS:
+			if EVENTS[ev][1] != "UI" and not EVENTS[ev][0] in stems:
+				stems.append(EVENTS[ev][0])
+		for f: String in stems:
+			if _bank.has(f):
+				continue
+			var base := DIR + (f if "/" in f else "sfx/" + f)
+			if ResourceLoader.exists(base + ".ogg"):
+				_preload_q.append(base + ".ogg")
+			else:
+				for i in range(1, 9):
+					if not ResourceLoader.exists("%s_%d.ogg" % [base, i]):
+						break
+					_preload_q.append("%s_%d.ogg" % [base, i])
+
+
+var _preload_q: Array = []     # file paths, read one a frame outside play (_preload_some)
+var _preloaded: Array = []     # held, so _load's own load() of them is a cache hit
+var _effects_queued := false
+
+
+func _preload_some() -> void:
+	_preloaded.append(load(_preload_q.pop_front()))
 
 
 ## A theme's stems in STEMS order (the first three are needed; the ornaments are optional).

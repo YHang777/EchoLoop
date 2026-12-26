@@ -186,6 +186,41 @@ static func caps() -> Font:
 	return _caps
 
 
+## Text shaping cache per drawing context. A Font keeps the last 64 strings it shaped (text and
+## size); the HUD's layers draw well over 64 strings a face between them, so every re-record
+## shaped every string again (HarfBuzz: ~60-90 us a string natively, several times that in the
+## browser: 100x a cache hit). font_context(key) makes the faces returned below a set of its own
+## for `key` (FontVariation copies over the same font files: the same glyphs, the same look),
+## each with its own 64 strings; font_context_end() goes back to the shared set. Render only.
+static var _ctx_sets := {}       # key -> [bold, regular, heading, display, caps]
+static var _ctx_base: Array = []
+
+
+static func font_context(key) -> void:
+	if _ctx_base.is_empty():
+		_ctx_base = [bold(), font(), heading(), display(), caps()]
+	var set_: Array = _ctx_sets.get(key, [])
+	if set_.is_empty():
+		for f: Font in _ctx_base:
+			set_.append(f.duplicate())     # (a FontVariation: base font, features and spacing shared)
+		_ctx_sets[key] = set_
+	_bold = set_[0]
+	_regular = set_[1]
+	_heading = set_[2]
+	_display = set_[3]
+	_caps = set_[4]
+
+
+static func font_context_end() -> void:
+	if _ctx_base.is_empty():
+		return
+	_bold = _ctx_base[0]
+	_regular = _ctx_base[1]
+	_heading = _ctx_base[2]
+	_display = _ctx_base[3]
+	_caps = _ctx_base[4]
+
+
 static func now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 

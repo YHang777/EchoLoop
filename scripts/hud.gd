@@ -171,7 +171,9 @@ func _layer(c: CanvasItem, fn: Callable) -> void:
 	ci = c
 	if game != null and game.level != null:
 		var t0 := Time.get_ticks_usec()
+		Gfx.font_context(c.get_instance_id())     # (each layer its own shaped-text cache: Gfx.font_context)
 		fn.call(Gfx.now())
+		Gfx.font_context_end()
 		if WebProf.on:
 			WebProf.add("hud_draw_" + str(fn.get_method()).trim_prefix("_draw_"), Time.get_ticks_usec() - t0)
 	ci = self

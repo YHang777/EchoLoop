@@ -144,6 +144,12 @@ const FOOT := 182.0
 
 
 func _draw() -> void:
+	Gfx.font_context(get_instance_id())     # (its own shaped-text cache: Gfx.font_context)
+	_draw_body()
+	Gfx.font_context_end()
+
+
+func _draw_body() -> void:
 	var p: Dictionary = prog.last_payout
 	if p.is_empty():
 		return

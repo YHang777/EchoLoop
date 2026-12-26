@@ -204,6 +204,12 @@ var _prompt_memo := {}
 
 
 func _draw() -> void:
+	Gfx.font_context(get_instance_id())     # (its own shaped-text cache: Gfx.font_context)
+	_draw_body()
+	Gfx.font_context_end()
+
+
+func _draw_body() -> void:
 	for rg in _rings:
 		draw_polyline(rg[0], Color(1.0, 0.85, 0.4, rg[1]), 2.0, not Ui.lite)
 	for b in _bubbles:

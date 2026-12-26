@@ -571,6 +571,12 @@ func _revert_input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- drawing
 
 func _draw() -> void:
+	Gfx.font_context(get_instance_id())     # (its own shaped-text cache: Gfx.font_context)
+	_draw_body()
+	Gfx.font_context_end()
+
+
+func _draw_body() -> void:
 	_hits = _hits.filter(func(h): return h[1] in ["row", "chip", "slider", "arrow", "keep", "revert"])
 	var a := Ui.ease_out((Gfx.now() - _t0) / Ui.MED)
 	var in_game: bool = settings.game != null and is_instance_valid(settings.game) and settings.game.state_name() not in ["TITLE", "LOBBY"]
