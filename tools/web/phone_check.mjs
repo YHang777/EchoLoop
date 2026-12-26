@@ -4,7 +4,7 @@
 // training heist, then plays it by touch only (the move stick, drag to look, the Use button),
 // logging the game's [stats] fps lines and the peak memory (WebAssembly heap + JS heap).
 //   python tools/web/serve.py build/web_phone 8061     (in another shell)
-//   node tools/web/phone_check.mjs [out_dir] [cpu_throttle] [url] [guide]
+//   node tools/web/phone_check.mjs [out_dir] [cpu_throttle] [url] [guide|story]
 // A real phone's CPU is several times slower than a laptop's: run with cpu_throttle 4-6 (CDP
 // Emulation.setCPUThrottlingRate) for frame rates near a mid-range phone's. Without ECHO_GPU=1
 // the page renders on SwiftShader (software WebGL on the CPU): the worst case for fill rate.
@@ -19,6 +19,8 @@ const base = process.argv[4] || 'http://127.0.0.1:8061/';
 // "guide": answer the first-launch question with "Play the guide" and shoot its first steps
 // (otherwise Skip, then the training heist by touch)
 const guide = process.argv[5] === 'guide';
+// "story": Settings by touch, then the story film from the title's Story row (its audio gaps)
+const story = process.argv[5] === 'story';
 mkdirSync(out, { recursive: true });
 const W = 844, H = 390;
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -65,7 +67,20 @@ const audioReport = async () => {
 	const sum = (rs) => rs.reduce((s, r) => s + r.ms, 0).toFixed(0);
 	console.log(`audio: worklet tap ${au.patch || '?'}, ring ${au.buf} samples (${(au.buf / 2 * 1000 / rate).toFixed(0)} ms stereo at ${rate} Hz), fades ${duck.length}`);
 	console.log(`audio gaps: ${runs.length} (${sum(runs)} ms), audible ${loud.length} (${sum(loud)} ms, the longest ${loud.length ? Math.max(...loud.map((r) => r.ms)).toFixed(0) : 0} ms)`);
-	for (const r of runs.slice(0, 40)) console.log(`  gap at ${r.t.toFixed(2)} s: ${r.ms.toFixed(0)} ms, level before ${r.pk.toFixed(3)}, gain ${gainAt(r.t).toFixed(2)}${r.lvl > 0.002 ? '  AUDIBLE' : ''} | ${state(r.t)} | ${before(r.t)}`);
+	// story: the film's own gaps and stalls, timed from its start ("[intro] film starts", scripts/cinematic.gd)
+	const film = story ? (au.log || []).find(([, m]) => m.startsWith('[intro] film starts')) : null;
+	if (film) {
+		console.log(`film starts at ${film[0].toFixed(2)} s (audio clock); film time = clock - that`);
+		for (const [t0, m] of au.log) if (t0 >= film[0] && m.startsWith('[intro] slow')) console.log(`  +${(t0 - film[0]).toFixed(2)} s ${m}`);
+		const fr = runs.filter((r) => r.t >= film[0] && r.t < film[0] + 59.5);     // (before the first screenshot)
+		console.log(`film audio gaps: ${fr.length} (${sum(fr)} ms), audible ${fr.filter((r) => r.lvl > 0.002).length} (${sum(fr.filter((r) => r.lvl > 0.002))} ms)`);
+		for (const r of fr.slice(0, 120)) console.log(`  film +${(r.t - film[0]).toFixed(2)} s: gap ${r.ms.toFixed(0)} ms, gain ${gainAt(r.t).toFixed(2)}${r.lvl > 0.002 ? '  AUDIBLE' : ''}`);
+		for (const [t0, from, to, d] of duck) if (t0 >= film[0] - 2 && t0 < film[0] + 70) console.log(`  film +${(t0 - film[0]).toFixed(2)} s: fade ${from}->${to} over ${d} s`);
+		const ln = (au.links || []).filter(([t0]) => t0 >= film[0] && t0 < film[0] + 70);
+		console.log(`film shader links over 5 ms: ${ln.length}, ${ln.reduce((a, x) => a + x[1], 0).toFixed(0)} ms`);
+		for (const [t0, d] of ln.slice(0, 60)) console.log(`  film +${(t0 - film[0]).toFixed(2)} s: link ${d.toFixed(0)} ms`);
+	}
+	for (const r of runs.slice(0, story ? 160 : 40)) console.log(`  gap at ${r.t.toFixed(2)} s: ${r.ms.toFixed(0)} ms, level before ${r.pk.toFixed(3)}, gain ${gainAt(r.t).toFixed(2)}${r.lvl > 0.002 ? '  AUDIBLE' : ''} | ${state(r.t)} | ${before(r.t)}`);
 	const g = au.gaps.slice().sort((x, y) => y[1] - x[1]);
 	console.log(`frames over 100 ms: ${g.length}, the longest: ${g.slice(0, 8).map((x) => x[1] + ' ms').join(', ')}`);
 };
@@ -239,6 +254,16 @@ try {
 			try { if (au.ctx && au.log.length < 4000) au.log.push([au.ctx.currentTime, String(arguments[0]).slice(0, 90)]); } catch (e) {}
 			return cl.apply(this, arguments);
 		};
+		// story: every WebGL program link that blocks (a shader compiling mid-film), on the audio clock
+		au.links = [];
+		if (${story}) {
+			const gp = WebGL2RenderingContext.prototype.getProgramParameter;
+			WebGL2RenderingContext.prototype.getProgramParameter = function (p, n) {
+				const s0 = performance.now(); const r = gp.call(this, p, n); const d = performance.now() - s0;
+				if (n === 0x8B82 && d > 5 && au.ctx && au.links.length < 4000) au.links.push([au.ctx.currentTime, d]);
+				return r;
+			};
+		}
 		let last = 0;
 		const frame = (t) => { if (last && t - last > 100) au.gaps.push([Math.round(t), Math.round(t - last)]); last = t; requestAnimationFrame(frame); };
 		requestAnimationFrame(frame);
@@ -311,6 +336,34 @@ try {
 		throw new Error('done');      // (the summary below runs in finally)
 	}
 	await tap(539, 267); await sleep(1500); await shot('02c_guide_skipped');
+	// "story": Settings (its first pages shot, then closed by its X), then the Story row: the film
+	// plays ~40 s (the intro's audio gaps are the report's INTRO lines), then it is skipped
+	if (story) {
+		await tap(60, 240); await sleep(2500); await shot('S1_settings');
+		for (let i = 0; i < 3; i++) {     // scroll the one-column page by a finger drag
+			await touch('touchStart', [[W * 0.5, H * 0.8]]);
+			for (let k = 1; k <= 8; k++) { await touch('touchMove', [[W * 0.5, H * 0.8 - k * 25]]); await sleep(30); }
+			await touch('touchEnd', []); await sleep(1500);
+			await shot(`S${i + 2}_settings_scrolled`);
+		}
+		await tap(W - 34, 34); await sleep(2000); await shot('S5_settings_closed');
+		b.logs.push('[mark] intro');
+		await tap(50, 287); await sleep(1000);
+		const ti = Date.now();
+		while (Date.now() - ti < 120000 && lastState() !== 'INTRO') await sleep(500);
+		console.log(`story: INTRO after ${((Date.now() - ti) / 1000).toFixed(1)} s`);
+		const tw = Date.now();     // the film rolls once its shaders are warm (scripts/cinematic.gd web_warm)
+		while (Date.now() - tw < 180000 && !b.logs.some((l) => l.includes('[intro] film starts'))) await sleep(250);
+		console.log(`story: film starts after ${((Date.now() - tw) / 1000).toFixed(1)} s of warm-up`);
+		// (a screenshot stalls the page for ~1 s: none inside the first 60 s of film, whose frames
+		// and audio gaps are the point)
+		await sleep(60000); await shot('S6_intro_60s');
+		await sleep(4000); await shot('S7_intro_64s');
+		await touch('touchStart', [[380, 20]]); await sleep(4000); await touch('touchEnd', []);
+		b.logs.push('[mark] intro over');
+		await sleep(4000); await shot('S8_after_story');
+		throw new Error('done');
+	}
 	await sleep(4000); await shot('02d_title_idle');      // the idle title's still shot (web lite) is up by now
 	await tap(60, 100); await sleep(1500);
 	if (await waitState('BRIEFING', 90000)) reached.push('BRIEFING (after Skip)');
@@ -395,8 +448,9 @@ try {
 } finally {
 	// the checks: the page's view never changed, and the run got through the guide question to play
 	try { await audioReport(); } catch (e) { console.log('audio report failed', e.message); }
+	if (story && b.logs.some((l) => /\[stats\] INTRO fps/.test(l))) reached.push('INTRO (Story)');
 	console.log('reached:', reached.join(', ') || 'nothing');
-	const want = guide ? ['PLAYING (the guide)'] : ['BRIEFING (after Skip)', 'PLAYING (loop 1)', 'PLAYING (loop 2)'];
+	const want = guide ? ['PLAYING (the guide)'] : story ? ['INTRO (Story)'] : ['BRIEFING (after Skip)', 'PLAYING (loop 1)', 'PLAYING (loop 2)'];
 	// the idle title's still shot (web lite, scripts/game.gd) must cover the UI canvas exactly
 	const stills = b.logs.filter((l) => l.includes('[stats] still shot'));
 	const badStill = stills.filter((l) => { const m = l.match(/(\d+)x(\d+) on canvas (\d+)x(\d+)/); return !m || m[1] !== m[3] || m[2] !== m[4]; });

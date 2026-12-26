@@ -626,7 +626,7 @@ static func tier_emblem(ci: CanvasItem, c: Vector2, tier: int, s: float, col: Co
 
 # ================================================================ keycaps + gamepad glyphs
 
-const PAD_FACE := {"A": 0, "B": 1, "X": 2, "Y": 3, "✕": 0, "○": 1, "□": 2, "△": 3}
+const PAD_FACE := {"A": 0, "B": 1, "X": 2, "Y": 3, "×": 0, "○": 1, "□": 2, "△": 3}
 
 
 ## Face-button colours (Xbox letters, or the PlayStation shapes' colours).
@@ -639,7 +639,7 @@ static func pad_color(n: int, ps: bool) -> Color:
 ## A gamepad face button as a coloured disc with its letter / shape.
 static func pad_button(ci: CanvasItem, c: Vector2, label: String, r: float, alpha := 1.0) -> void:
 	var n: int = PAD_FACE.get(label, 0)
-	var ps := label in ["✕", "○", "□", "△"]
+	var ps := label in ["×", "○", "□", "△"]
 	var col := pad_color(n, ps)
 	ci.draw_circle(c + Vector2(0, 1.2), r, Color(0, 0, 0, 0.35 * alpha))
 	ci.draw_circle(c, r, Color(col.darkened(0.55), 0.95 * alpha))

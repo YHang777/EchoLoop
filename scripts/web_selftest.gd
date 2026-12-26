@@ -287,7 +287,7 @@ func _net_main() -> void:
 	if (role == "host" and game.net.seat_count() < crew) or not game.net.active:
 		_finish(false, "no connection (%d seats)" % game.net.seat_count())
 		return
-	_out("CONNECTED seat %s crew %s transport %s" % [Gfx.SEATS[game.net.local_idx], str(game.net.occupied()), game.net.transport])
+	_out("CONNECTED seat %s crew %s transport %s" % [Gfx.SEATS[game.net.local_idx], str(game.net.occupied()), game.net.link_kind()])
 	# (test_mode stays on, as in tests/net_test.gd: the HUD draws but not the 3D world, so four
 	# software-rendered tabs on one CPU keep up; the lockstep and net.gd run exactly as for players)
 	if game.net.local_idx >= 2:

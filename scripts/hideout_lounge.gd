@@ -19,6 +19,7 @@ const PREVIEW_SS := 1.5              # the 3D preview renders supersampled
 
 var ui                               # hideout_ui.gd (Control): draws, entries, sel, toast
 var wslot := 0                       # WARDROBE: category (Cosmetics.SLOTS index)
+var _intel_first := 0                # INTEL: the first row shown (desktop: a window of the list)
 var preview_yaw := NAN               # screenshots: fixed yaw instead of the slow turn
 var _vp: SubViewport
 var _stage: Node3D
@@ -212,9 +213,19 @@ func draw_intel(es: Array) -> void:
 			nbuy += 1
 	Gfx.pill(ui, Vector2(pr.end.x - 96, pr.position.y + 31), "%d / %d BOUGHT" % [nb, nbuy], 11,
 		Color(Gfx.GOOD, 0.14) if nb > 0 else Color(1, 1, 1, 0.06), Gfx.GOOD if nb > 0 else Gfx.TEXT_DIM, 8)
-	# the four intel rows
+	# the intel rows: on a desktop screen a window of them that keeps the selection in view
+	# (eight kinds since the rank unlocks: they ran past the panel, under its note); a phone
+	# shows every row (the page scrolls)
 	var y := pr.end.y + 12
-	for i in range(1, es.size()):
+	var n := es.size() - 1
+	var vis := n if Ui.compact else maxi(1, int((lr.end.y - 34.0 - y + 4.0) / 74.0))
+	var first := clampi(_intel_first, 0, maxi(0, n - vis))
+	if ui.sel[ui.tab] >= 1:
+		first = clampi(ui.sel[ui.tab] - 1 - vis + 2, 0, maxi(0, n - vis))
+	_intel_first = first
+	if first > 0:
+		Ui.chevron_v(ui, Vector2(lr.get_center().x, y - 6), -1.0, Color(Gfx.TEXT_DIM, 0.8))
+	for i in range(1 + first, 1 + mini(n, first + vis)):
 		var id: String = es[i]["id"]
 		var it := Progression.item(id)
 		var on: bool = ui.sel[ui.tab] == i
@@ -256,6 +267,11 @@ func draw_intel(es: Array) -> void:
 	ui.draw_string(Gfx.font(), Vector2(lr.position.x + 18, lr.end.y - 16),
 		"Shows on every crew tablet (hold %s)." % GameSettings.inst().hint("p1_tablet"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Gfx.TEXT_DIM.lightened(0.1))
+	if first + vis < n:     # more below: a chevron and the count, at the note's right end
+		var more := "%d more" % (n - first - vis)
+		var mx := lr.end.x - 18 - Gfx.text_w(Gfx.font(), more, 12)
+		ui.draw_string(Gfx.font(), Vector2(mx, lr.end.y - 16), more, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
+		Ui.chevron_v(ui, Vector2(mx - 12, lr.end.y - 20), 1.0, Color(Gfx.TEXT_DIM, 0.8))
 	# what the tablet will show
 	var rr := Rect2(rx, TOP + 8, W - 32 - rx, BOTTOM - TOP - 8)
 	ui._panel(rr, "ON THE TABLET", "At the start of the job")

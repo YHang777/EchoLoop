@@ -210,7 +210,7 @@ func _binding_tests() -> void:
 	gs.using_pad = true
 	_ok("gamepad glyphs in hints", gs.hint("p1_use") == "A" and gs.move_hint().contains("STICK"), gs.hint("p1_use"))
 	gs.values["glyphs"] = 2
-	_ok("PlayStation glyphs", gs.hint("p1_use") == "✕" and gs.hint("p1_sprint") == "L2", gs.hint("p1_use"))
+	_ok("PlayStation glyphs", gs.hint("p1_use") == "×" and gs.hint("p1_sprint") == "L2", gs.hint("p1_use"))
 	gs.values["glyphs"] = 0
 	gs.using_pad = false
 

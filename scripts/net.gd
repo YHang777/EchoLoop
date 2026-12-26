@@ -129,6 +129,16 @@ var transport := "enet"          # the peer in use: "enet" (direct IP), "eos" or
 var _on_close := Callable()      # transport clean-up leave() runs (EOS: leave / close the lobby)
 
 
+## For logs and diagnostics only: the transport as the traffic actually goes. A room-code
+## session whose links all go through the room server's relay (scripts/ws_relay_peer.gd) says
+## "relay", a crew mixing direct and relayed links "webrtc+relay", else `transport`.
+func link_kind() -> String:
+	var n := relayed_count()
+	if transport != "webrtc" or n == 0:
+		return transport
+	return "relay" if n >= multiplayer.get_peers().size() else "webrtc+relay"
+
+
 func host(port := PORT) -> String:
 	leave()
 	var peer := ENetMultiplayerPeer.new()
