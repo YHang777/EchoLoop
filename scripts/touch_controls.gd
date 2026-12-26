@@ -13,6 +13,7 @@ extends Node2D
 var game        # game.gd
 
 const LOOK_K := 0.0055          # radians per UI pixel of drag at Touch look speed 1.0
+const LOOK_STEP_MAX := 80.0     # UI pixels: the most one drag event may turn the view by
 const STICK_R := 64.0           # how far the knob travels (UI px at Button size 100%)
 const LEFT_ZONE := 0.42         # the left part of the screen where a thumb starts the stick
 const NOTE_SLACK := 16.0        # the Note button's tap slack (it sits inside the floating stick's zone)
@@ -216,8 +217,12 @@ func _down(i: int, p: Vector2, play: bool) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _drag(i: int, p: Vector2, rel: Vector2) -> void:
+func _drag(i: int, p: Vector2, _rel: Vector2) -> void:
 	var f: Dictionary = _fingers[i]
+	# this finger's own step since its last event: the event's `relative` is unreliable with two
+	# fingers down in browsers (it can carry the other finger's motion, so a look drag while the
+	# stick moves jumped); a capped step also keeps one late event from flinging the view round
+	var rel: Vector2 = (p - Vector2(f["p"])).limit_length(LOOK_STEP_MAX)
 	f["p"] = p
 	match String(f["kind"]):
 		"stick":
