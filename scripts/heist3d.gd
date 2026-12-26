@@ -2723,7 +2723,8 @@ func _make_guard(kind := "guard") -> Dictionary:
 	c["rhand"].add_child(spot)
 	c["spot"] = spot
 	c["sign"] = _label("", 80, Gfx.GOLD, c["root"], Vector3(0, 2.0, 0))
-	c["bubble"] = _label("", 26, Color(0.9, 0.92, 0.95), c["root"], Vector3(0, 1.75, 0))
+	c["bubble"] = _label("", SpeechBubble.FONT, Color(0.95, 0.96, 0.98), c["root"], Vector3(0, 1.75, 0))
+	SpeechBubble.attach(c["bubble"])     # his lines on a rounded bubble (readable over bright lamps)
 	if Art.new_look():
 		Cute.guard_rim(c["root"])
 	if kind == "drone":
@@ -3328,7 +3329,8 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		# no world speech over menus, nor from a guard right at the camera (it would draw through the top bar)
 		var close: bool = Vector2(n["root"].global_position.x - view_pos.x, n["root"].global_position.z - view_pos.z).length() < 2.2 \
 			if n.has("root") else false
-		n["bubble"].text = line if playing and not hide_all_actors and not close else ""
+		SpeechBubble.show(n["bubble"], line if playing and not hide_all_actors and not close else "", level.alarm and not out)
+		SpeechBubble.clear_of_sign(n["bubble"], n["sign"], view_pos)
 
 	_prof("h3d_guards")
 	for i in _cams.size():
