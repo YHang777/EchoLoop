@@ -909,6 +909,8 @@ func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_body(delta)
 	WebProf.add("sfx", Time.get_ticks_usec() - t0)
+	if split_stems:     # (not a time: the average number of extra stem players decoding, as "stems N.NN")
+		WebProf.add("stems", stems_playing() * 1000)
 
 
 func _process_body(delta: float) -> void:
