@@ -53,6 +53,7 @@ const COACH := {
 	# ---- rules everyone meets
 	"sprint": {"title": "Sprinting is loud", "rule": "Guards hear a sprint 4 tiles away. No sprinting with the money bag or gold. Stamina lasts 3 s."},
 	"pass": {"title": "Pass and throw", "rule": "E hands what you carry to the crewmate in front of you. F throws it: a crewmate or an echo can catch it. Where it lands, curious guards hear it."},
+	"door_shut": {"title": "Close doors", "rule": "Close doors behind you. Guards notice doors left open. Press E to shut it."},
 	"rescue": {"title": "Rescue", "rule": "Caught with a crew, you wait in cuffs for 13 s. A crewmate (or an echo) holds E next to you for 1.5 s to free you."},
 	"echo": {"title": "Your echoes", "rule": "Every loop you play becomes an echo that does exactly the same again. A loop where you did nothing isn't kept."},
 }
