@@ -92,13 +92,11 @@ static func _bubble_rects(game, v: PlayerView) -> Array:
 		return out
 	for n in h._guards:
 		var b = n.get("bubble") if n is Dictionary else null
-		if b == null or not is_instance_valid(b) or not (b as Label3D).is_visible_in_tree() or (b as Label3D).text == "":
+		if b == null or not is_instance_valid(b):
 			continue
-		var s: Vector3 = v.to_screen((b as Label3D).global_position)
-		if s.z < 0.0:
-			continue
-		var w := Gfx.text_w(Gfx.bold(), (b as Label3D).text, 13) + 8.0
-		out.append(Rect2(s.x - w / 2.0, s.y - 11.0, w, 22.0))
+		var r := SpeechBubble.screen_rect(b as Label3D, v)     # the line on its bubble, tail and all
+		if r.has_area():
+			out.append(r)
 	return out
 
 

@@ -38,6 +38,8 @@ func _run() -> void:
 	game.sfx = sfx
 	print("== files")
 	_files()
+	print("== the echo-combo sting")
+	_combo_sting()
 	print("== hooks in the source")
 	_hooks()
 	print("== pings, notes, the warning ring")
@@ -103,6 +105,41 @@ func _files() -> void:
 	_ok("on the Interface / World buses (Settings sliders), never louder than a stinger", loud.is_empty(), str(loud))
 	_ok("the approved files are untouched by the generator", not "code_bad" in Sfx.FEATURE_EVENTS and not "intro" in Sfx.FEATURE_EVENTS)
 	_ok("the peek's boop is the quietest thing in the table", float(Sfx.EVENTS["peek_boop"][2]) <= -20.0)
+
+
+## The echo-combo sting (Sfx._combo_sting): made in code, a short one-shot (never a loop,
+## ends on silence), levelled like the feature sounds, on the Interface bus, and the game
+## plays it (not the results card's star) when a combo lands.
+func _combo_sting() -> void:
+	var t0 := Time.get_ticks_usec()
+	var tmp := Sfx.new()
+	var st: Array = tmp._synth_event("combo_sting")
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	tmp.free()
+	var w: AudioStreamWAV = st[0] if not st.is_empty() else null
+	_ok("the combo sting exists and is in the mix table", w != null and Sfx.EVENTS.has("combo_sting")
+		and not sfx.streams_of("combo_sting").is_empty())
+	if w == null:
+		return
+	var n := w.data.size() / 2
+	var peak := 0
+	var sum := 0.0
+	for i in n:
+		var v := absi(w.data.decode_s16(i * 2))
+		peak = maxi(peak, v)
+		sum += float(v) * v
+	var rms_db := linear_to_db(sqrt(sum / n) / 32000.0)
+	var tail := 0
+	for i in range(n - 40, n):
+		tail = maxi(tail, absi(w.data.decode_s16(i * 2)))
+	print("   combo sting %.2f s, peak %.2f, RMS %.1f dBFS, built in %.1f ms" % [w.get_length(), peak / 32000.0, rms_db, ms])
+	_ok("the combo sting is a one-shot, 0.6-0.9 s, ending on silence", w.loop_mode == AudioStreamWAV.LOOP_DISABLED
+		and w.get_length() >= 0.6 and w.get_length() <= 0.9 and tail < 200 and not Sfx.is_loop(String(Sfx.EVENTS["combo_sting"][0])))
+	_ok("the combo sting sits at the feature sounds' level (no clipping, on the Interface bus)", peak < 30000 and peak > 8000
+		and rms_db > -30.0 and rms_db < -14.0 and String(Sfx.EVENTS["combo_sting"][1]) == "UI" and float(Sfx.EVENTS["combo_sting"][2]) <= -5.0)
+	var src := FileAccess.get_file_as_string("res://scripts/game.gd")
+	_ok("a combo plays its own sting (not the results card's star)", src.contains("_play(\"combo_sting\")")
+		and not src.contains("_play(\"star_hi\""))
 
 
 ## Each feature script asks for its sound (cheap guard against a hook going missing in a merge).

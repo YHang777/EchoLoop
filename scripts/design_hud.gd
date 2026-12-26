@@ -23,6 +23,10 @@ const SIGHT_TIPS := {
 	"camera": "A camera. Stay out of its cone while it sweeps, or blind it with a tape loop or its switch.",
 	"keypad": "A keypad. Its code is split: half on a screen, half on a sticky note. Find both.",
 }
+## Sharp levels (Pro and up, Level.sharp): the first time you walk through a door left open
+## (a guard would notice it), or a guard finds one, whichever comes first: how to shut it
+## (Onboarding.COACH "door_shut", once per save, like the sight tips). Touch: the button's word.
+const DOOR_TIP_TOUCH := "Close doors behind you. Guards notice doors left open. Tap Close to shut it."
 const SIGHT_S := 7.0          # how long the tip stays up
 const SIGHT_TILES := 7.0      # how near it must be
 var _sight_kind := ""
@@ -30,6 +34,8 @@ var _sight_at := -100.0
 var _sight_cell := Vector2i(-1, -1)
 var _sight_next := 0.0
 var _sight_level := 0
+var _door_in := Vector2i(-1, -1)     # the open doorway you stand in (the tip comes as you leave it)
+var _door_level := 0
 
 
 ## Redraw budget (the browser on built-in GPUs): everything this layer shows is worked out in
@@ -180,8 +186,9 @@ func _collect(now: float) -> void:
 		_beat_id = ""
 		if playing and v != null and v.get("cam") != null:
 			_sight_check(v, now)
+			_door_check(v, now)
 		if _sight_kind != "" and now - _sight_at < SIGHT_S:
-			_tip_line("TIP", String(SIGHT_TIPS[_sight_kind]), _sight_at, _sight_at + SIGHT_S, now)
+			_tip_line("TIP", tip_text(_sight_kind), _sight_at, _sight_at + SIGHT_S, now)
 			if playing and v != null and now - _sight_at < SIGHT_S - 0.4:
 				_here_at = _here_pos(v, _sight_cell, now, not _tips.is_empty())
 	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
@@ -349,6 +356,53 @@ func _sight_check(v, now: float) -> void:
 			_sight_at = now
 			_sight_cell = sp[1]
 			return
+
+
+## A first-time tip's words: a sight tip, or the door one (its touch wording on a phone).
+static func tip_text(kind: String) -> String:
+	if kind == "door_shut":
+		return DOOR_TIP_TOUCH if Touch.on and Touch.last else String(Onboarding.COACH["door_shut"]["rule"])
+	return String(SIGHT_TIPS.get(kind, ""))
+
+
+## Sharp levels: the door tip (see DOOR_TIP_TOUCH), once per save. Every frame it runs (cheap:
+## a few doors), read-only on the sim. Waits while another tip is up.
+func _door_check(v, now: float) -> void:
+	var lv: Level = game.level
+	if lv.get_instance_id() != _door_level:
+		_door_level = lv.get_instance_id()
+		_door_in = Vector2i(-1, -1)
+	var prog = game.prog
+	if not lv.sharp or prog == null or prog.coach_seen.has("door_shut") or (_sight_kind != "" and now - _sight_at < SIGHT_S):
+		return
+	var me: Actor = v.actor
+	if me == null or me.cuffed or me.is_ghost:
+		return
+	var at := Vector2i(-1, -1)
+	for mk in lv.marks:      # a guard found a door left open (guards/guard_smarts.gd evidence)
+		if String(mk.get("kind", "")) in ["door", "vault"]:
+			at = Level.cell_of(mk["pos"])
+			break
+	if at.x < 0:
+		var c: Vector2i = me.cell()
+		var open_here := false
+		for dr in lv.doors:
+			if dr["cell"] == c and not dr.get("open0", false) and GuardSmarts.persist_open(lv, dr):
+				open_here = true
+		for lk in lv.locks:
+			if lk["cell"] == c and lk["open"]:
+				open_here = true
+		if open_here:
+			_door_in = c
+		elif _door_in.x >= 0 and c != _door_in:
+			at = _door_in          # through it and out the other side: it stays open behind you
+			_door_in = Vector2i(-1, -1)
+	if at.x < 0:
+		return
+	prog.coach_seen["door_shut"] = true
+	_sight_kind = "door_shut"
+	_sight_at = now
+	_sight_cell = at
 
 
 ## A speech bubble over a watcher: "?" (amber, round, fills with suspicion) or "!" (red, a

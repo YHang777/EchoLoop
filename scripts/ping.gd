@@ -363,7 +363,7 @@ func _quiet_pinned_guards() -> void:
 			continue
 		var b = heist._guards[ref].get("bubble")
 		if b != null and is_instance_valid(b) and (b as Label3D).text in Heist3D.GUARD_LINES:
-			(b as Label3D).text = ""
+			SpeechBubble.show(b as Label3D, "")      # (its bubble goes with it)
 
 
 ## A pin's words for the label layout: "Guard!" with a dot in the pinger's colour; the

@@ -62,6 +62,7 @@ func _run_all() -> void:
 	var t0 := Time.get_ticks_msec()
 	_patrol_invariant()
 	_evidence_tests()
+	_door_tip_tests()
 	_team_tests()
 	_ward_tests()
 	print("guard smarts test: %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
@@ -278,6 +279,67 @@ func _evidence_tests() -> void:
 	_ok("evidence: the Radio Chief radios it in (alert +2)", lv.alert_lvl == 2, "alert %d" % lv.alert_lvl)
 	var k0 := GuardSmarts.sus_k(lv)
 	_ok("evidence: alert makes suspicion fill faster (x1.4 at 2)", absf(k0 - 1.4) < 0.001, str(k0))
+
+
+## The first-time door tip (DesignHud._door_check, presentation only): walking through a door
+## left open on a sharp level, or a guard finding one, raises it once per save.
+func _door_tip_tests() -> void:
+	var seen0: Dictionary = game.prog.coach_seen.duplicate()
+	var touch0 := [Touch.on, Touch.last]
+	game.prog.coach_seen.erase("door_shut")
+	var walk := func(sharp: bool) -> DesignHud:
+		_room(_sharp(EV_ROOM, sharp), 1)
+		var lv: Level = game.level
+		lv.guards[0]["range"] = 0.0          # (he sees nothing: only the walk can raise it)
+		lv.locks[0]["open"] = true
+		lv.locks[0]["used"] = true
+		var a: Actor = game.lives[0]
+		_put(a, V(11, 2))
+		var dh := DesignHud.new()
+		dh.game = game
+		var west := Actor.encode(1, 0, _yaw(PI), false, false, false)
+		for i in 150:
+			game.sim_tick([west])
+			dh._door_check(game.local_view(), float(i) / 60.0)
+		return dh
+	var dh: DesignHud = walk.call(true)
+	_ok("door tip: walking through a door left open on a sharp level raises it, at the door, once per save",
+		dh._sight_kind == "door_shut" and dh._sight_cell == V(9, 2) and game.prog.coach_seen.has("door_shut")
+		and game.lives[0].cell().x < 9, "kind %s cell %s at %s" % [dh._sight_kind, dh._sight_cell, game.lives[0].cell()])
+	dh.free()
+	dh = walk.call(true)
+	_ok("door tip: never twice (the seen-tips save)", dh._sight_kind == "")
+	dh.free()
+	game.prog.coach_seen.erase("door_shut")
+	dh = walk.call(false)
+	_ok("door tip: not on a plain level", dh._sight_kind == "" and not game.prog.coach_seen.has("door_shut"))
+	dh.free()
+	# a guard finds it first: the tip comes with his mark, wherever you are
+	_room(EV_ROOM, 1)
+	var lv: Level = game.level
+	_put(game.lives[0], V(15, 5))
+	lv.locks[0]["open"] = true
+	lv.locks[0]["used"] = true
+	dh = DesignHud.new()
+	dh.game = game
+	for i in 120:
+		game.sim_tick([N])
+		dh._door_check(game.local_view(), float(i) / 60.0)
+		if not lv.marks.is_empty():
+			break
+	_ok("door tip: or the first time a guard finds an open door", dh._sight_kind == "door_shut" and dh._sight_cell == V(9, 2),
+		"kind %s marks %d" % [dh._sight_kind, lv.marks.size()])
+	dh.free()
+	Touch.last = false
+	var keys := DesignHud.tip_text("door_shut")
+	Touch.on = true
+	Touch.last = true
+	var tap := DesignHud.tip_text("door_shut")
+	Touch.on = touch0[0]
+	Touch.last = touch0[1]
+	_ok("door tip: the keyboard and touch wording", keys == "Close doors behind you. Guards notice doors left open. Press E to shut it."
+		and tap.contains("Tap Close") and tap.begins_with("Close doors"), tap)
+	game.prog.coach_seen = seen0
 
 
 # ---------------------------------------------------------------- 2. search as a team

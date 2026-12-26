@@ -196,6 +196,11 @@ func world_blocks(v) -> Array:
 		if b == null or not is_instance_valid(b) or not (b as Label3D).is_visible_in_tree() or (b as Label3D).text == "" \
 				or (b as Label3D).modulate.a < 0.15:
 			continue
+		if (b as Label3D).has_meta("speech_bg"):      # a guard's line on its bubble (SpeechBubble): its real size
+			var br := SpeechBubble.screen_rect(b as Label3D, v)
+			if br.has_area():
+				out.append(br)
+			continue
 		var s: Vector3 = v.to_screen((b as Label3D).global_position)
 		if s.z < 0.0:
 			continue
