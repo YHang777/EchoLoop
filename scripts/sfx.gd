@@ -441,6 +441,8 @@ func _ready() -> void:
 	_full = game != null and "views" in game and "prog" in game and "ghosts" in game and "loop_ticks" in game
 	_rng.seed = 7
 	split_stems = split_stems or phone_web() or "--split-stems" in OS.get_cmdline_user_args()
+	if "--web-chase" in OS.get_cmdline_user_args() or "--test-chase" in OS.get_cmdline_user_args():
+		_test_chase = 0.0
 	if phone_web():
 		ring_s = web_ring_s()
 	_listener = AudioListener2D.new()
@@ -1504,7 +1506,38 @@ func _signals_tick(st: int) -> void:
 	sig["police"] = police
 	sig["section"] = 2 if (lv.police_ticks >= 0 or lv.alarm) else (1 if _t < _tension_until else 0)
 	sig["spotted"] = spotted or lv.police_ticks >= 0 or lv.alarm
+	_test_chase_tick()
 	_vault_watch(lv)
+
+
+## A pretend chase for the score only (the page's ?stats&chase, tools/web/phone_check.mjs; or
+## --test-chase): from TEST_CHASE[0] s of play the signals say "police coming, the loot in hand",
+## from [1] s "and by the exit", until [2] s, then back to whatever the heist says. The chase,
+## groove and lift stems start (a phone's split stems, `stems N.NN` in ?stats) and stop again.
+## Never the simulation: the heist itself goes on untouched.
+const TEST_CHASE := [8.0, 18.0, 30.0]
+var _test_chase := -1.0          # s since the first heist's play began, under the test chase (-1: off)
+var _test_chase_t0 := -1.0
+
+
+func _test_chase_tick() -> void:
+	if _test_chase < 0.0:
+		return
+	if _test_chase_t0 < 0.0:
+		_test_chase_t0 = _t
+	var was := _test_chase
+	_test_chase = _t - _test_chase_t0
+	if was < TEST_CHASE[0] and _test_chase >= TEST_CHASE[0]:
+		print("[audio] test chase: on")
+	elif was < TEST_CHASE[2] and _test_chase >= TEST_CHASE[2]:
+		print("[audio] test chase: off")
+	if _test_chase < TEST_CHASE[0] or _test_chase >= TEST_CHASE[2]:
+		return
+	sig["section"] = 2
+	sig["spotted"] = true
+	sig["police"] = 0.6
+	sig["carry"] = 1.0
+	sig["escape"] = 1.0 if _test_chase >= TEST_CHASE[1] else 0.0
 
 
 ## A guard (or camera) half-saw you and it faded away: a held-breath sting.

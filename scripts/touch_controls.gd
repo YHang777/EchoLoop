@@ -1,6 +1,8 @@
 class_name TouchControls
 extends Node2D
-## On-screen controls for phones and tablets (Touch.on: the browser page's "--web-touch").
+## On-screen controls for phones and tablets (Touch.on: the browser page's "--web-touch"), in a
+## heist and in the walkable hideout (the same stick and the same look, LOOK_K; there: Use, Run,
+## Menu, Emote and View, and the waiting lobby's Ready pill is lobby_ready.gd's).
 ## Left thumb: a floating move stick wherever it lands. Right half: drag to look. Buttons:
 ## Use (hold works), Run, Throw / shove, Ping, Emote and Note (press and slide to the wheel,
 ## let go to pick; a quick tap on Note drops "Wait here"), Tablet, Done, Camera, the kit slots
@@ -22,6 +24,9 @@ const LOOK_STEP_MAX := 400.0
 const STICK_R := 64.0           # how far the knob travels (UI px at Button size 100%)
 const LEFT_ZONE := 0.42         # the left part of the screen where a thumb starts the stick
 const NOTE_SLACK := 16.0        # the Note button's tap slack (it sits inside the floating stick's zone)
+## The walkable hideout's buttons: Use a station, Run, Menu (the hideout's tabs, as Tab), the
+## emote wheel and the camera. Back (leave) is the corner TouchBack button.
+const HIDEOUT_IDS := ["p1_use", "p1_sprint", "p1_tablet", "p1_emote", "p1_camera"]
 
 var _fingers := {}              # touch index -> {"kind": "stick" | "look" | "btn" | "tap", "id", "c", "p"}
 var _sig := ""
@@ -70,6 +75,14 @@ func _play_mode() -> bool:
 	return true
 
 
+## Walking the walkable hideout (hideout_world.gd): no station's tab, menu or film over it.
+func _walk_mode() -> bool:
+	if game == null or editing or _play_mode():
+		return false
+	var hw = game.get("hideout_world")
+	return hw != null and hw.walking()
+
+
 ## The corner chip outside a heist (TouchBack.target): "Back" over a menu, "Menu" on a card.
 func _chip() -> String:
 	return TouchBack.target(game)
@@ -92,6 +105,10 @@ func _buttons() -> Array:
 	var sr := _sr()
 	var out: Array = []
 	if not _play_mode():
+		if _walk_mode():
+			var hl := TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), HIDEOUT_IDS)
+			for id in hl:
+				out.append([id, hl[id]["c"], hl[id]["r"], "MENU" if id == "p1_tablet" else String(hl[id]["label"])])
 		return out        # (menus: the corner Back / Menu button is TouchBack, over every menu)
 	var lay := TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), _shown_ids())
 	if game.lockpick != null:
@@ -167,15 +184,18 @@ func _input(event: InputEvent) -> void:
 		_edit_input(event)
 		return
 	var play := _play_mode()
-	# the mouse events a browser makes from a touch: in a heist the fingers are handled here
-	# (else a tap on a button would also click, and a lock-pick tap count twice)
-	if play and event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+	var walk := not play and _walk_mode()
+	# the mouse events a browser makes from a touch: in a heist (and walking the hideout) the
+	# fingers are handled here (else a tap on a button would also click, and a lock-pick tap count twice)
+	if (play or walk) and event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:
 		var p := _local(event.position)
 		if event.pressed:
-			_down(event.index, p, play)
+			if walk and _on_lobby_pill(event.position):
+				return      # (the waiting lobby's Ready pill takes it: lobby_ready.gd)
+			_down(event.index, p, play or walk)
 		else:
 			_up(event.index, p)
 		queue_redraw()
@@ -192,10 +212,11 @@ func _down(i: int, p: Vector2, play: bool) -> void:
 		return
 	if not play:
 		return          # menus: the tap reaches them as a mouse click
-	if game.lockpick != null:
+	var heist := _play_mode()       # (else the walkable hideout: only the stick and the look below)
+	if heist and game.lockpick != null:
 		_fingers[i] = {"kind": "tap", "id": "p1_use", "c": p, "p": p}
 		_act("p1_use", true)        # lock picking: a tap anywhere sets the pin
-	elif game.keypad_open:
+	elif heist and game.keypad_open:
 		var k: int = game.hud.keypad_key_at(p) if game.hud.has_method("keypad_key_at") else -1
 		if k > 0:
 			_key(k)
@@ -218,7 +239,16 @@ func _drag(i: int, p: Vector2, _rel: Vector2) -> void:
 		"stick":
 			_stick(i)
 		"look":
-			if game.ping_wheel or game.emote_wheel or game.note_wheel:
+			var hw = game.get("hideout_world")
+			if hw != null and hw.active and not _play_mode():
+				if hw.lobby != null and hw.lobby.wheel:
+					hw.lobby._aim = (hw.lobby._aim + rel).limit_length(LobbyReady.WHEEL_R)
+				elif _walk_mode():
+					# the hideout's own yaw turns the other way round (its mouse look: yaw - x)
+					var hk: float = LOOK_K * GameSettings.inst().get_f("touch_sens")
+					hw.yaw = wrapf(hw.yaw - rel.x * hk, -PI, PI)
+					hw.pitch = hw._clamp_pitch(hw.pitch - rel.y * hk * (-1.0 if game.invert_y else 1.0))
+			elif game.ping_wheel or game.emote_wheel or game.note_wheel:
 				game.ping_aim = (game.ping_aim + rel).limit_length(90.0)
 			elif _play_mode() and game.lockpick == null:
 				var v = game.local_view()
@@ -226,7 +256,10 @@ func _drag(i: int, p: Vector2, _rel: Vector2) -> void:
 				v.yaw = wrapf(v.yaw + rel.x * k, -PI, PI)
 				v.pitch = game._clamp_pitch(v.pitch - rel.y * k * (-1.0 if game.invert_y else 1.0))
 		"btn":
-			if f["id"] in ["p1_ping", "p1_emote", "p1_note"]:
+			var hw2 = game.get("hideout_world")
+			if f["id"] == "p1_emote" and hw2 != null and hw2.active and hw2.lobby != null and hw2.lobby.wheel:
+				hw2.lobby._aim = ((p - f["c"]) * 1.4).limit_length(LobbyReady.WHEEL_R)    # the hideout's wheel
+			elif f["id"] in ["p1_ping", "p1_emote", "p1_note"]:
 				game.ping_aim = ((p - f["c"]) * 1.4).limit_length(90.0)    # slide from the button towards a wedge
 	get_viewport().set_input_as_handled()
 
@@ -244,6 +277,16 @@ func _up(i: int, _p: Vector2) -> void:
 		"tap":
 			_act(String(f["id"]), false)
 	get_viewport().set_input_as_handled()
+
+
+## The waiting lobby's Ready pill (lobby_ready.gd, its own canvas) is under the finger at `at`
+## (the event's position).
+func _on_lobby_pill(at: Vector2) -> bool:
+	var hw = game.get("hideout_world")
+	if hw == null or hw.lobby == null:
+		return false
+	var pr: Rect2 = hw.lobby._pill
+	return pr.size.x > 0.0 and pr.grow(10.0).has_point(hw.lobby._local(at))
 
 
 ## Where a thumb at p starts the stick (INF: not a stick touch). Floating: anywhere in the
@@ -337,6 +380,112 @@ func _look_probe() -> void:
 		JavaScriptBridge.eval("window.__echoLook = %s" % s, true)
 
 
+## ?stats on the page (web only): where the things a test taps are now, in the viewport's pixels
+## (window.__echoUi; "vw" x "vh" is the viewport, which fills the canvas: tools/web/phone_boot.mjs
+## scales by the canvas's CSS size over vw for CSS px; a phone's compact UI px is about one CSS px), so
+## a test taps a button by name, never a fixed coordinate that a layout change moves:
+## {"title": {"Solo": [x, y, w, h], ...}, "jobs": [[x, y, w, h, level, locked], ...],
+##  "ask": {"Play the guide": [...], "Skip": [...]}, "card": {"ENTER": [...], ...},
+##  "touch": {"p1_use": [cx, cy, r], ...}, "back": [...] or [], "stick": [cx, cy, r], "state", "sel"}
+var _ui_probe := ""
+var _ui_probe_t := 0.0
+
+
+func _ui_probe_now() -> void:
+	var now := Gfx.now()
+	if now - _ui_probe_t < 0.2:
+		return
+	_ui_probe_t = now
+	var hud = game.hud
+	var vr := get_viewport().get_visible_rect().size
+	var d := {"state": game.state_name(), "sel": hud.title_sel if hud != null else -1, "vw": roundi(vr.x), "vh": roundi(vr.y)}
+	if hud != null:
+		var hx: Transform2D = hud.get_global_transform_with_canvas()
+		var mh: Dictionary = hud._mhits
+		var title := {}
+		for h in mh.get("title", []):
+			title[String(Hud.TITLE_ITEMS[int(h[1])][0])] = _px(hx, h[0])
+		d["title"] = title
+		var jobs: Array = []
+		for h in mh.get("jobs", []):
+			var job: int = game.choice_job(int(h[1]))
+			var locked: bool = LevelGen.is_dealt(job) and not game.prog.tier_unlocked(LevelGen.tier_of(job))
+			jobs.append(_px(hx, h[0]) + [job, locked])
+		d["jobs"] = jobs
+		var card := {}
+		for h in mh.get("card_keys", []):
+			card[String(h[1])] = _px(hx, h[0])
+		d["card"] = card
+	var ask := {}
+	var gd = game.guide
+	if gd != null and gd.asking and gd._ui != null:
+		var gx: Transform2D = gd._ui.get_global_transform_with_canvas()
+		for h in gd._ask_hits:
+			ask["Play the guide" if int(h[1]) == 0 else "Skip"] = _px(gx, h[0])
+	d["ask"] = ask
+	# the walkable hideout: where the egg is, its view, the focused station, the lobby's Ready pill
+	var hw = game.get("hideout_world")
+	if hw != null and hw.active:
+		var w := {"pos": [snappedf(hw.pos.x, 0.01), snappedf(hw.pos.y, 0.01)], "yaw": snappedf(hw.yaw, 0.0001),
+			"pitch": snappedf(hw.pitch, 0.0001), "mode": String(hw.mode), "focus": String(hw.focus.get("id", ""))}
+		if hw.lobby != null and hw.lobby._pill.size.x > 0.0:
+			w["pill"] = _px(hw.lobby._ui.get_global_transform_with_canvas(), hw.lobby._pill)
+			w["ready"] = hw.lobby.my_ready()
+		d["walk"] = w
+	# the hideout menu: its tabs and every card / tile it drew, on screen (a phone: the part of
+	# each in the scrolled view, between the header and the corner Back's strip)
+	var hd = game.prog.hideout if game.prog != null else null
+	if hd != null and hd.visible:
+		var hx2: Transform2D = hd.get_global_transform_with_canvas()
+		var cy: float = hd._cy()
+		var view := Rect2(0, 0, hd.W, hd.H)
+		if Ui.compact:
+			view = Rect2(0, hd.C_TOP, hd.W, hd.H - hd.C_TOP - hd._foot_h())
+		var tabs := {}
+		for ti in hd._tab_hits.size():
+			var tr: Rect2 = hd._tab_hits[ti]
+			if Ui.compact:
+				tr.position.y += cy      # (a phone keeps the tabs' rects in content space)
+			tabs[String(hd.TABS[ti])] = _px(hx2, tr)
+		var hits: Array = []
+		var lists: Array = [hd._hits]
+		if hd.tab == hd.T_JOBS and hd.board != null:
+			lists.append(hd.board._hits)
+		for lst in lists:
+			for h in lst:
+				var r: Rect2 = (h[0] as Rect2)
+				r.position.y += cy
+				r = r.intersection(view)
+				if r.size.x > 1.0 and r.size.y > 1.0:
+					hits.append(_px(hx2, r))
+		d["hideout"] = {"tab": int(hd.tab), "tabs": tabs, "hits": hits}
+	var tx := get_global_transform_with_canvas()
+	var touch := {}
+	for b in _buttons():
+		var c: Vector2 = tx * Vector2(b[1])
+		touch[String(b[0])] = [roundi(c.x), roundi(c.y), roundi(float(b[2]) * tx.get_scale().x)]
+	d["touch"] = touch
+	var st: Array = TouchLayout.stick(Vector2(_W(), _H()), _opts(), Touch.insets())
+	var sc: Vector2 = tx * Vector2(st[0])
+	d["stick"] = [roundi(sc.x), roundi(sc.y), roundi(float(st[1]) * tx.get_scale().x)]
+	var tb = game.get("touch_back")
+	d["back"] = []
+	if tb != null and is_instance_valid(tb) and TouchBack.showing:
+		var t := TouchBack.target(game)
+		if t != "":
+			d["back"] = _px(tb._d.get_global_transform_with_canvas(), tb.rect(t))
+	var j := JSON.stringify(d)
+	if j != _ui_probe:
+		_ui_probe = j
+		JavaScriptBridge.eval("window.__echoUi = %s" % j, true)
+
+
+static func _px(xf: Transform2D, r: Rect2) -> Array:
+	var a: Vector2 = xf * r.position
+	var b: Vector2 = xf * r.end
+	return [roundi(a.x), roundi(a.y), roundi(b.x - a.x), roundi(b.y - a.y)]
+
+
 # ---------------------------------------------------------------- drawing
 
 var _cfg_at := -1.0
@@ -348,8 +497,10 @@ func _process(_delta: float) -> void:
 		return
 	if game._web_stats:
 		_look_probe()
+		_ui_probe_now()
 	var play := _play_mode()
-	if not play and not _fingers.is_empty():
+	var walk := not play and _walk_mode()
+	if not play and not walk and not _fingers.is_empty():
 		var keep := false
 		for f in _fingers.values():
 			keep = keep or f["kind"] == "btn"
@@ -360,8 +511,10 @@ func _process(_delta: float) -> void:
 		_ctx_at = now
 		var v = game.local_view()
 		_use_hot = v != null and v.actor != null and game.interact_prompt(v) != ""
+	elif walk:
+		_use_hot = not game.hideout_world.focus.is_empty()     # (at a station: Use opens it)
 	var gs := GameSettings.inst()
-	var sig := "%s|%s|%s|%s|%s|%d|%s|%s" % [game.state, play, _chip(), game.lockpick != null, game.keypad_open,
+	var sig := "%s|%s|%s|%s|%s|%s|%d|%s|%s" % [game.state, play, walk, _chip(), game.lockpick != null, game.keypad_open,
 		game._pending_bits & Actor.END, _use_hot, gs.held_state("p1_sprint") if gs.has_method("held_state") else false]
 	for f in _fingers.values():
 		sig += "|%s%d,%d" % [f.get("id", f["kind"]), roundi(f["p"].x / 3.0), roundi(f["p"].y / 3.0)]
@@ -409,7 +562,8 @@ func _draw() -> void:
 				draw_arc(c, r + 3.0, 0, TAU, 32, Color(Ui.ACCENT, 0.9), 3.0, true)
 			continue
 		_button(c, r, String(b[3]), on, lit, hot, s)
-	if not _play_mode() or game.lockpick != null or game.keypad_open:
+	var play := _play_mode()
+	if not (play or _walk_mode()) or (play and (game.lockpick != null or game.keypad_open)):
 		return
 	# the move stick: where the thumb landed, or a faint home ring until it does
 	var stick = null
@@ -421,7 +575,7 @@ func _draw() -> void:
 	var op := _op()
 	if stick == null:
 		var home: Vector2 = st[0]     # (clear of the kit tiles and the carried-item card)
-		if _feed_on(Rect2(home - Vector2(R, R), Vector2(R, R) * 2.0)):
+		if play and _feed_on(Rect2(home - Vector2(R, R), Vector2(R, R) * 2.0)):
 			return      # the faint home ring would only show through the feed's chips: it waits
 		draw_arc(home, R, 0, TAU, 40, Color(1, 1, 1, 0.16 * op), 2.0, true)
 		draw_circle(home, R * 0.42, Color(1, 1, 1, 0.08 * op))
@@ -430,7 +584,7 @@ func _draw() -> void:
 		var c: Vector2 = stick["c"]
 		var k: Vector2 = c + (stick["p"] - c).limit_length(R)
 		# over the feed: a solid disc first, so the ring reads on top of the chips under it
-		draw_circle(c, R, Color(Ui.INK_0, 0.55 if _feed_on(Rect2(c - Vector2(R, R), Vector2(R, R) * 2.0)) else 0.0))
+		draw_circle(c, R, Color(Ui.INK_0, 0.55 if play and _feed_on(Rect2(c - Vector2(R, R), Vector2(R, R) * 2.0)) else 0.0))
 		draw_circle(c, R, Color(Ui.INK_1, 0.35))
 		draw_arc(c, R, 0, TAU, 40, Color(1, 1, 1, 0.22), 2.0, true)
 		draw_circle(k, R * 0.44, Color(Ui.ACCENT, 0.85))
