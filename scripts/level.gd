@@ -59,6 +59,10 @@ var cuff_left := {}           # actor index -> ticks until the guards haul them 
 var cuff_by := {}             # actor index -> who caught them ("the guard", "a camera"...)
 var rescue_k := {}            # actor index -> ticks a crewmate has held Use on them
 const CUFF_HOLD_S := 13.0
+var combos: Array = []        # echo combos this loop (scripts/combos.gd): {kind, tick, tag, echo, pos}
+var combo_keys := {}          # each combo moment counts once a loop: "kind|tag|subject" -> true
+var ghost_noise := {}         # this tick's noises an echo made (a throw landing): position -> actor index
+var _heard_by := {}           # ...last tick's, as the guards hear them
 const RESCUE_TICKS := 90      # 1.5 s
 const RESCUE_R := 46.0        # px: reach to free someone (Quick Hands: x1.5)
 var variant := {}             # seeded layout picks for this attempt: key -> index ("vault", "guards", "cameras")
@@ -563,6 +567,10 @@ func reset() -> void:
 	cuff_left.clear()
 	cuff_by.clear()
 	rescue_k.clear()
+	combos.clear()
+	combo_keys.clear()
+	ghost_noise.clear()
+	_heard_by.clear()
 	grace_left = grace_per_loop()
 	last_catch = {}
 	alarm_src = {}
@@ -582,6 +590,8 @@ func reset() -> void:
 		g["radio_t"] = 0
 		g["saw"] = false
 		g["dir"] = g["face"]
+		g["lured_by"] = -1
+		g["seen_by"] = -1
 		GuardTypes.reset(g)
 	scent.clear()
 	scent_live.clear()
@@ -605,6 +615,7 @@ func reset() -> void:
 	latched.clear()
 	for dk in dualkeys:
 		dk["last"] = -9999
+		dk["by"] = -1
 	for kp in keypads:
 		kp["entered"] = []
 		kp["strikes"] = 0
@@ -989,9 +1000,9 @@ func _free(c: Actor, by: Actor) -> void:
 	_rescue_combo(c, by)
 
 
-## Combo hook for a rescue (scripts/combos.gd adds the echo combos on top).
-func _rescue_combo(_freed: Actor, _by: Actor) -> void:
-	pass
+## Freed by an echo: an echo combo (scripts/combos.gd).
+func _rescue_combo(freed: Actor, by: Actor) -> void:
+	EchoCombos.add(self, "rescue", freed, by, freed.position, "rescue")
 
 
 ## Co-op: a held Use frees a cuffed crewmate (echoes too); the held-in-cuffs clocks run down.
@@ -1192,6 +1203,7 @@ func interact(a: Actor) -> String:
 		reported.erase(_actors.find(friend))
 		events.append("%s freed %s!" % [a.tag, friend.tag])
 		sounds.append(["unlock", a.position])
+		_rescue_combo(friend, a)
 		return "rescue"
 	if held != null and held["kind"] == "key":
 		for lk in locks:
@@ -1227,6 +1239,7 @@ func interact(a: Actor) -> String:
 	for dk in dualkeys:
 		if _near(a, dk["cell"], 1.2):
 			dk["last"] = tick
+			dk["by"] = _actors.find(a)
 			sounds.append(["keyturn", center(dk["cell"])])
 			return "key turn"
 	for kp in keypads:
@@ -1285,6 +1298,7 @@ func interact(a: Actor) -> String:
 			a.held = null
 			events.append("%s handed the %s to %s" % [a.tag, item_name(held["kind"]), r.tag])
 			sounds.append(["give", a.position])
+			EchoCombos.add(self, "handoff", r, a, r.position, String(held["kind"]))
 			return "give"
 		held["carrier"] = null
 		held["pos"] = a.position
@@ -1356,9 +1370,9 @@ func _hop_down_ok(a: Actor, v: Dictionary) -> bool:
 	return a.position.distance_to(center(v["to"])) <= 1.2 * TILE and a.facing.dot(-Vector2(v["dir"])) > 0.5
 
 
-## Combo hook for a leg-up / boost (scripts/combos.gd adds the echo combos on top).
-func _boost_combo(_climber: Actor, _booster: Actor) -> void:
-	pass
+## A leg-up / boost off an echo's back is an echo combo (scripts/combos.gd).
+func _boost_combo(climber: Actor, booster: Actor) -> void:
+	EchoCombos.add(self, "boost", climber, booster, climber.position, "boost")
 
 
 func _on_spoke(a: Actor) -> Variant:
@@ -1654,6 +1668,8 @@ func _update_world(actors: Array) -> void:
 	channels.clear()
 	var heard := noises.duplicate()   # last tick's noises (crates dropped, items landing)
 	noises.clear()
+	_heard_by = ghost_noise.duplicate()
+	ghost_noise.clear()
 	for p in plates:
 		for a in actors:
 			if a.cell() == p["cell"]:
@@ -1718,6 +1734,7 @@ func _update_world(actors: Array) -> void:
 	if gear:
 		_update_drills(actors)
 	_settle_props()
+	EchoCombos.update(self, actors)    # moves about where people are: plate held for you, slip past
 
 
 ## Nothing rests inside a wall or a shut door: an item or crate left in a doorway that just
@@ -1772,6 +1789,16 @@ func _update_coop(actors: Array) -> void:
 			latched[ch] = true
 			events.append("The keys turned together: the console unlocked")
 			sounds.append(["clunk", center(groups[ch][0]["cell"])])
+			var live_t: Actor = null       # a live player and an echo turned them: an echo combo
+			var echo_t: Actor = null
+			for dk in groups[ch]:
+				var bi := int(dk.get("by", -1))
+				if bi >= 0 and bi < _actors.size():
+					if (_actors[bi] as Actor).is_ghost:
+						echo_t = _actors[bi] if echo_t == null else echo_t
+					else:
+						live_t = _actors[bi] if live_t == null else live_t
+			EchoCombos.add(self, "keys", live_t, echo_t, center(groups[ch][0]["cell"]), "keys%d" % ch)
 	for wh in wheels:
 		var n := 0
 		for sc in wh["spokes"]:
@@ -1873,6 +1900,11 @@ func hash_into(hv: int) -> int:
 		parts.append(int(k) * 1009 + int(rescue_k[k]) + 77)
 	for a in _actors:
 		parts.append(int(a.cuffed) + 3)
+	parts.append(combos.size() * 7 + 1)
+	for c in combos:
+		parts.append(int(c["tick"]) * 16 + EchoCombos.KINDS.keys().find(c["kind"]))
+	for g in guards:
+		parts.append(int(g.get("lured_by", -1)) + 11)
 	for k in variant:
 		parts.append(int(variant[k]) + 17)
 	parts.append(noises.size())
@@ -2042,7 +2074,7 @@ func _hear(g: Dictionary, heard: Array, actors: Array) -> void:
 		return
 	for p in heard:
 		if (p as Vector2).distance_to(g["pos"]) <= g["hear"]:
-			_investigate(g, p)
+			_investigate(g, p, false, int(_heard_by.get(p, -1)))
 			return
 	for lure in dev.lures():   # a radio playing: he goes to switch it off
 		if (lure[0] as Vector2).distance_to(g["pos"]) <= float(lure[1]) * GuardTypes.lure_k(g):   # the Radio Chief: x2
@@ -2073,11 +2105,12 @@ func _sprint_heard(g: Dictionary, actors: Array) -> Variant:
 	return null
 
 
-func _investigate(g: Dictionary, p: Vector2, force := false) -> void:
+func _investigate(g: Dictionary, p: Vector2, force := false, by := -1) -> void:
 	var st: int = g["state"]
 	if (not g["smart"] and not force) or st in [G_TALK, G_SUSPICIOUS, G_INVESTIGATE, GuardTypes.G_TRACK] or g["radio_t"] > 0 \
 			or not GuardTypes.can_hear(self, g):
 		return
+	g["lured_by"] = by          # who drew him off (an actor index; an echo's lure: combo "slip")
 	if st == G_PATROL:
 		g["home"] = g["pos"]
 	g["state"] = G_SUSPICIOUS
@@ -2221,6 +2254,7 @@ func _update_crates(actors: Array) -> void:
 						cr["cb"] = grips[j]
 						events.append("%s and %s lifted the crate" % [grips[i].tag, grips[j].tag])
 						sounds.append(["grab", cr["pos"]])
+						EchoCombos.pair(self, "carry", grips[i], grips[j], cr["pos"], "crate%s" % cell_of(cr["start"]))
 						done = true
 						break
 				if done:
@@ -2282,12 +2316,16 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 			a.held = it
 			events.append("%s caught the %s!" % [a.tag, item_name(it["kind"])])
 			sounds.append(["catch", a.position])
+			if it["thrower"] is Actor:
+				EchoCombos.add(self, "catch", a, it["thrower"], a.position, String(it["kind"]))
 			_took(a, it)
 			return
 	if it["fly"] <= 0.0:
 		it["fly"] = 0.0
 		if tile_at(cell_of(it["pos"])) != CHASM:
 			noises.append(it["pos"])   # it clatters down: smart guards come to look
+			if it["thrower"] is Actor and (it["thrower"] as Actor).is_ghost:
+				ghost_noise[it["pos"]] = _actors.find(it["thrower"])   # an echo's lure (combo: slip past)
 			sounds.append(["land_heavy" if float(ITEMS.get(it["kind"], {}).get("weight", 1.0)) < 0.8 else "land", it["pos"]])
 		if tile_at(cell_of(it["pos"])) == CHASM:
 			if not hit_wall:
@@ -2356,6 +2394,7 @@ func _detect(actors: Array) -> Dictionary:
 			if guard:
 				d["saw"] = true
 				d["last_seen"] = seen.position
+				d["seen_by"] = _actors.find(seen)
 			var fill := sus_fill(seen.position.distance_to(w[1]), float(w[4]))
 			d["sus"] = minf(1.0, before + fill * (gear.sus_mult(seen) if gear else 1.0) \
 				* (GuardTypes.sus_k(self, d, seen, actors) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl
@@ -2381,7 +2420,7 @@ func _detect(actors: Array) -> Dictionary:
 				# Ghost Bait: half-seen, then gone: a smart guard goes to the last place he saw you
 				d["saw"] = false
 				if before >= 0.5:
-					_investigate(d, d["last_seen"])
+					_investigate(d, d["last_seen"], false, int(d.get("seen_by", -1)))
 	return {}
 
 

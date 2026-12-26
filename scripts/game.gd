@@ -90,6 +90,7 @@ var _pending_bits := 0         # CRACK / END to send with the next input
 const FP_GADGET_K := 0.42      # a gadget in your first-person mitten (models are ~0.2 m, the view's mittens ~0.08 m)
 var gadget_aim := {}           # visual only: {slot, t0} while a thrown / aimed gadget's key is held (Progression)
 var deferred_cmds: Array = []
+var combo_log: Array = []      # echo combos of this attempt's finished loops, each with its "loop" (scripts/combos.gd)
 var caught_log: Array = []     # tags cuffed this loop (tests + end-of-loop recap)  # online commands waiting for this PC to finish the loop
 var recordings: Array = []     # {player, loop, frames, path, marks}
 # design pass 2 data hooks (scripts/onboarding.gd; the HUD draws them)
@@ -1101,6 +1102,7 @@ func load_level(i: int, crew := 0) -> void:
 	level.residual = []
 	fail_info = {}
 	recordings.clear()
+	combo_log.clear()
 	loop_no = 1
 	feed.clear()
 	if hud:
@@ -1219,6 +1221,7 @@ func undo_turn() -> void:
 	if loop_no > 1:
 		loop_no -= 1
 		recordings = recordings.filter(func(r): return r["loop"] != loop_no)
+		combo_log = combo_log.filter(func(c): return int(c["loop"]) != loop_no)
 	_show_briefing()
 
 
@@ -1578,6 +1581,11 @@ func sim_tick(inputs: Array) -> void:
 	for e in level.take_events():
 		if loop_choice != null:
 			loop_choice.note(tick, e)
+		if e.begins_with("Echo combo!"):
+			_play("star_hi", -2.0, 1.12)        # the combo sting: a bright pop and a little cheer
+			_play("crew_yay", -7.0, 1.18)
+			if hud != null and hud.get("fx") != null:
+				hud.fx.fire("combo", e.substr(12).strip_edges())    # the HUD's combo toast (coop_hud.gd)
 		if " got cuffed by " in e:
 			caught_log.append(e.get_slice(" ", 0))
 			if e.get_slice(" ", 0).length() > 1:
@@ -1764,6 +1772,7 @@ func _on_emote(a: Actor, k: int) -> void:
 
 
 func _fail(seen: Dictionary) -> void:
+	_bank_combos()
 	state = State.FAILED
 	lockpick = null
 	keypad_open = false
@@ -1791,6 +1800,7 @@ func _fail(seen: Dictionary) -> void:
 
 
 func _end_loop() -> void:
+	_bank_combos()
 	lockpick = null
 	keypad_open = false
 	if loop_choice != null:
@@ -1910,7 +1920,16 @@ func _skip_crew_beat() -> void:
 		prog.payout_ui._t0 -= maxf(rem, 0.0)     # the receipt keeps its place after the card
 
 
+## A loop is over (won, lost or ended): keep its echo combos for the heist's count.
+func _bank_combos() -> void:
+	for c in level.combos:
+		var e: Dictionary = c.duplicate()
+		e["loop"] = loop_no
+		combo_log.append(e)
+
+
 func _win() -> void:
+	_bank_combos()
 	state = State.WON
 	lockpick = null
 	keypad_open = false

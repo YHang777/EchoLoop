@@ -21,6 +21,7 @@ const SIM := {
 	"res://scripts/modes.gd": [],
 	"res://scripts/progression.gd": [],
 	"res://scripts/web_selftest.gd": [],
+	"res://scripts/combos.gd": [],
 }
 const BANNED := "(?<![\\w.])(sin|cos|tan|asin|acos|atan|atan2|exp|log|pow|sinh|cosh|tanh|lerp_angle|angle_difference)\\(" \
 	+ "|(?<!DMath)\\.(angle|angle_to|angle_to_point|rotated|slerp|from_angle|from_euler|looking_at)\\("

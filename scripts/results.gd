@@ -320,6 +320,9 @@ static func draw_won(hud, t: float) -> void:
 	var ticks: int = int(pay.get("time", Modes.run_ticks(g))) if won_pay else Modes.run_ticks(g)
 	var best_t: int = int(pay.get("best", ticks)) if won_pay else ticks
 	var line := "Time %s  ·  Best %s  ·  Loop %d, par %d" % [g.fmt_time(ticks), g.fmt_time(best_t), g.loop_no, g.par()]
+	var nc: int = g.combo_log.size() if g.get("combo_log") != null else 0
+	if nc > 0:                       # echo combos of the whole heist (scripts/combos.gd)
+		line += "  ·  %d echo combo%s" % [nc, "" if nc == 1 else "s"]
 	var ly := r.position.y + (224.0 if Ui.compact else 232.0)     # (a phone: the record badge clear of the tap buttons)
 	Gfx.text_c(ci, Gfx.font(), Vector2(cx, ly), line, 13, Color(Gfx.TEXT_DIM.lightened(0.15), ta))
 	var news: Dictionary = pay.get("records", {}) if won_pay else {}

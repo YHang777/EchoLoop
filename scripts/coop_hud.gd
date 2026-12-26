@@ -5,6 +5,10 @@ extends RefCounted
 ##     to the screen edge with an arrow: their seat, a ring that empties with the time they
 ##     have left and fills (green) while someone frees them, "Free B  9 s" and the distance.
 ##   Your own cuffs: the seconds left and the rescue's progress, for the cuffed panel.
+##   Echo combos: a toast pops in under the top bar ("ECHO COMBO  Echo boost", the line under
+##     it) with a burst of sparkles, then floats off; the combo count of the heist so far.
+
+const TOAST_S := 2.4
 
 
 ## The time a caught crewmate has left, as the panel and the marker say it ("9 s").
@@ -75,6 +79,36 @@ static func draw_caught_marks(hud, v: PlayerView, t: float) -> void:
 			var tip := p + dir * 26.0
 			ci.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 10 + dir.orthogonal() * 6, tip - dir * 10 - dir.orthogonal() * 6]),
 				Color(Gfx.DANGER, 0.75 + 0.25 * pulse))
+
+
+## Fast layer: the echo-combo toast (HudFx moment "combo", its text "Echo boost: A vaulted...").
+static func draw_combo_toast(hud, t: float) -> void:
+	var since: float = hud.fx.since("combo")
+	if since > TOAST_S or hud.game.state_name() != "PLAYING":
+		return
+	var ci: CanvasItem = hud.ci
+	var text := String(hud.fx.value("combo", ""))
+	var name := text.get_slice(":", 0)
+	var line := text.substr(name.length() + 1).strip_edges()
+	var n: int = hud.game.combo_log.size() + hud.game.level.combos.size()
+	var x := clampf(since / 0.22, 0.0, 1.0)
+	var out := clampf((since - (TOAST_S - 0.4)) / 0.4, 0.0, 1.0)
+	var a := Ui.ease_out(x) * (1.0 - out)
+	var s := 1.0 if Ui.calm_motion else lerpf(0.6, 1.0, Ui.ease_out_back(x, 2.6))
+	var c := Vector2(Hud.W / 2.0, 168.0 - 14.0 * out)
+	var did := Ui.scale_at(ci, c, s)
+	var nw := maxf(Gfx.text_w(Gfx.display(), name, 24), Gfx.text_w(Gfx.font(), line, 13)) + 64.0
+	var r := Rect2(c.x - nw / 2.0, c.y - 30, nw, 62)
+	Ui.glow(ci, r, 14, Color(Art.INTERACT if Art.new_look() else Gfx.GOOD, 0.22 * a), 16.0)
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.86 * a), 16, Color(Gfx.GOLD, 0.6 * a), 1.5)
+	Ui.eyebrow(ci, Vector2(c.x - Ui.eyebrow_w("ECHO COMBO", 11) / 2.0, r.position.y + 15), "ECHO COMBO", Color(Gfx.GOLD, a), 11)
+	Ui.display_c(ci, Vector2(c.x, r.position.y + 37), name, 24, Color(Art.INTERACT if Art.new_look() else Gfx.GOOD, a))
+	Gfx.text_c(ci, Gfx.font(), Vector2(c.x, r.position.y + 55), line, 13, Color(Gfx.TEXT, a))
+	if n > 1:
+		Ui.badge(ci, Vector2(r.end.x - 10, r.position.y + 2), "×%d" % n, Gfx.GOLD, 11, 7.0, a)
+	Ui.unscale(ci, did)
+	if since < 0.1 and hud.fx.once(["combo_burst", hud.fx.at("combo")]):
+		hud.fx.burst(c, 10, Gfx.GOLD, 150.0)
 
 
 ## The cuffed panel's line while you wait on the co-op clock ("" when it doesn't apply).

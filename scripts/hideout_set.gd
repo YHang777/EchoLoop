@@ -1561,7 +1561,7 @@ static func trophy_slot(i: int) -> Vector3:
 	var row := i / 5
 	var k := i % 5
 	var y: float = SHELF_Y[1] if row == 0 else (SHELF_Y[0] if row == 1 else 0.75)
-	var per := 5 if row < 2 else 4
+	var per := 5 if row < 2 else clampi(Trophies.LIST.size() - 10, 1, 5)
 	return Vector3(10.3 - (k - (per - 1) / 2.0) * 0.36, y, R.z - 0.2)     # (seen from the room, +X is on the left)
 
 

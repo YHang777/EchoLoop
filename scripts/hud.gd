@@ -2064,6 +2064,8 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	var a: Actor = v.actor
 	_draw_objective(v, t)
 	CoopHud.draw_caught_marks(self, v, t)     # co-op: caught crewmates on the clock (scripts/coop_hud.gd)
+	if v == game.local_view():
+		CoopHud.draw_combo_toast(self, t)      # an echo combo just landed
 	_draw_compass(v)     # (the police ETA lives in the top bar)
 	# someone is watching you: a thin ring fills around the crosshair
 	var watch := 0.0

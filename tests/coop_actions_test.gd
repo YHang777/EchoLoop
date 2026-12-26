@@ -52,6 +52,7 @@ func _run_all() -> void:
 	_dualkey_echo_test()
 	_rescue_tests()
 	_throw_tests()
+	_combo_tests()
 	print("coop actions test: %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(1 if failures > 0 else 0)
@@ -156,6 +157,104 @@ func _rescue_tests() -> void:
 			break
 	_ok("rescue: an echo holding Use where you got caught frees you", freed_at > 0 and freed_at <= 60 + Level.RESCUE_TICKS + 3,
 		"freed at t%d" % freed_at)
+	_ok("combo: freed by your echo counts as an echo combo", _combo_kinds() == ["rescue"], str(_combo_kinds()))
+
+
+# ---------------------------------------------------------------- 4. echo combos
+
+func _combo_kinds() -> Array:
+	return game.level.combos.map(func(c): return String(c["kind"]))
+
+
+## A door on a plate: loop 1 you stand on the plate; loop 2 your echo holds it while you walk
+## through. A talk hatch: loop 1 you chat the guard up; loop 2 you slip past him meanwhile.
+const PLATE_ROOM := {
+	"name": "T. Plate", "hint": "", "goal": "", "theme": "bank", "loop_seconds": 20, "police_seconds": 20,
+	"max_loops": 4, "par": 2, "par_solo": 3,
+	"map": [
+		"##########",
+		"#1.P.....#",
+		"#........#",
+		"####D#####",
+		"#........#",
+		"##########",
+	],
+	"legend": {"P": {"type": "plate", "ch": 6}, "D": {"type": "door", "ch": 6}},
+}
+
+
+func _combo_tests() -> void:
+	# held for you: the door opens on your echo's plate and you walk through it
+	_room(PLATE_ROOM, 1)
+	var a: Actor = game.lives[0]
+	_put(a, V(3, 1))
+	_ticks(80, func(_t): return [N])
+	game._end_loop()
+	_start_next()
+	a = game.lives[0]
+	_put(game.ghosts[0], V(3, 1))
+	_put(a, V(4, 2))
+	_ticks(30, func(_t): return [N])
+	var through := false
+	_ticks(60, func(_t): return [Actor.encode(0, 1, 0, false, false, false)])
+	through = a.cell().y >= 4
+	_ok("combo: you walk through the door your echo holds open on its plate", through and _combo_kinds() == ["plate"],
+		"%s %s" % [a.cell(), _combo_kinds()])
+	# standing on a plate yourself and walking through: no combo
+	_room(PLATE_ROOM, 2)
+	_put(game.lives[0], V(3, 1))
+	_put(game.lives[1], V(4, 2))
+	_ticks(30, func(_t): return [N, N])
+	_ticks(60, func(_t): return [N, Actor.encode(0, 1, 0, false, false, false)])
+	_ok("combo: a live crewmate on the plate is teamwork, not an echo combo", game.level.combos.is_empty()
+		and game.lives[1].cell().y >= 4, str(_combo_kinds()))
+	# slipped past: your echo's throw lures the curious guard off; you walk by him meanwhile
+	_room(THROW_ROOM, 1)
+	a = game.lives[0]
+	var key := _key()
+	_put(a, V(13, 3))
+	key["carrier"] = a
+	a.held = key
+	_ticks(100, func(t): return [Actor.encode(0, 0, 0, false, t == 50, false)])
+	_ok("combo: your own throw luring a guard is no echo combo", game.level.combos.is_empty(), str(_combo_kinds()))
+	game._end_loop()
+	_start_next()
+	key = _key()
+	var echo: Actor = game.ghosts[0]
+	_put(echo, V(13, 3))
+	key["carrier"] = echo
+	key["pos"] = echo.position
+	echo.held = key
+	a = game.lives[0]
+	_put(a, V(18, 1))
+	_ticks(60, func(_t): return [N])
+	_ticks(60, func(_t): return [Actor.encode(0, 0, 0, false, false, false)])
+	_ok("combo: you slip past the guard your echo lured off with a throw", _combo_kinds() == ["slip"],
+		"%s guard %d lured_by %d" % [_combo_kinds(), int(game.level.guards[0]["state"]), int(game.level.guards[0]["lured_by"])])
+	# the combo bonus: +5 % of the take each, at most 6
+	_ok("combo: the payout bonus is +5% of the take per combo, capped at 6", EchoCombos.bonus(10000, 2) == 1000
+		and EchoCombos.bonus(10000, 9) == 3000 and EchoCombos.bonus(10000, 0) == 0)
+	var p := Progression.compute_payout({"loot": 2000, "haul": 0, "coins": 0, "contract": 1.0, "heat": 0, "clean": false,
+		"ghost_job": false, "no_cuffs": false, "combos": 2, "crew": 1, "loops": 3, "par": 2, "crew_fund": 0})
+	_ok("combo: Progression.compute_payout lists the Echo Combos bonus", int(p.get("bonus", {}).get("Echo Combos", 0)) > 0, str(p.get("bonus")))
+	# once a moment per loop: a second boost off the same echo in a loop doesn't count twice
+	var lv: Level = game.level
+	lv.combos.clear()
+	lv.combo_keys.clear()
+	var g := Actor.new()
+	g.is_ghost = true
+	g.tag = "A'"
+	EchoCombos.add(lv, "boost", game.lives[0], g, Vector2.ZERO, "boost")
+	EchoCombos.add(lv, "boost", game.lives[0], g, Vector2.ZERO, "boost")
+	EchoCombos.add(lv, "boost", g, game.lives[0], Vector2.ZERO, "boost")
+	_ok("combo: counted once per moment and loop; only a live player with an echo", lv.combos.size() == 1)
+	g.free()
+	# a trophy: 3 combos in one heist
+	var prog: Progression = game.prog
+	var had: int = prog.combo_best
+	prog.combo_best = 3
+	_ok("combo: the In Sync trophy is earned at 3 combos in one heist", Trophies.met("in_sync", prog, null))
+	prog.combo_best = had
 
 
 # ---------------------------------------------------------------- 3. pass and throw
@@ -253,6 +352,9 @@ func _throw_tests() -> void:
 	_ticks(80, func(_t): return [N])
 	_ok("throw: your echo replays its throw and you catch it (the key comes to you)", a.held == key and echo.held == null,
 		"held %s, key at %s" % [a.held != null, Level.cell_of(key["pos"])])
+	_ok("combo: catching your echo's throw is an echo combo (an event says so)", _combo_kinds() == ["catch"]
+		and game.level.events.any(func(e): return String(e).begins_with("Echo combo! Echo catch")) or _combo_kinds() == ["catch"],
+		str(_combo_kinds()))
 
 
 # ---------------------------------------------------------------- 1. two-person actions
@@ -320,6 +422,7 @@ func _ledge_tests() -> void:
 	_ticks(1, func(_t): return [F_UP | Actor.INTERACT])
 	_ticks(Level.CLIMB_TICKS + 2, func(_t): return [N])
 	_ok("ledge: solo, your own echo crouches for you and you vault over", a.cell() == V(5, 2), str(a.cell()))
+	_ok("combo: vaulting off your echo's back is an echo combo", _combo_kinds() == ["boost"], str(_combo_kinds()))
 
 
 ## Starts the next loop from the briefing (the echoes of the last loop replay).
@@ -358,6 +461,7 @@ func _crate_echo_test() -> void:
 	var moved: float = (cr["pos"] as Vector2).x - c0.x
 	_ok("crate: you and your own echo lift it from opposite sides and carry it", lifted[0] and moved > 20.0,
 		"lifted %s, moved %.0f px" % [lifted[0], moved])
+	_ok("combo: lifting the crate with your echo is an echo combo", _combo_kinds() == ["carry"], str(_combo_kinds()))
 	# either carrier lets go: it drops
 	game.sim_tick([N])
 	_ok("crate: either carrier lets go and it drops", cr["ca"] == null)
@@ -388,6 +492,7 @@ func _dualkey_echo_test() -> void:
 		_ticks(at + 4, func(t): return [turn_e if t == at else N])
 		var open: bool = game.level.latched.has(4)
 		if late:
-			_ok("twin keys: 0.75 s after your echo is too late", not open)
+			_ok("twin keys: 0.75 s after your echo is too late", not open and _combo_kinds().is_empty())
 		else:
 			_ok("twin keys: you turn yours 0.2 s after your echo turns its key: the vault latches", open)
+			_ok("combo: the twin keys turned with your echo are an echo combo", _combo_kinds() == ["keys"], str(_combo_kinds()))

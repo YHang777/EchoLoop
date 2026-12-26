@@ -7,6 +7,8 @@ extends Node3D
 ##     cap while someone crouches there.
 ##   Rescue rings: on the floor round a crewmate held in cuffs (co-op), a red ring that runs
 ##     down with the time they have left and a green one that fills while someone frees them.
+##   Echo combos: where a combo lands, a burst of little gold stars and hearts pops out and a
+##     bouncy "ECHO COMBO!" floats up (desktop and phones alike: a handful of meshes, 1.2 s).
 ##   Throw arc: while you carry something, a faint dotted arc (Level.throw_path, the sim's
 ##     own flight) to where it would come down, and a ring there; mint and a name when a
 ##     crewmate or an echo stands in its way to catch it.
@@ -48,6 +50,9 @@ var _arc_ring: MeshInstance3D
 var _arc_mat: StandardMaterial3D
 var _arc_label: Label3D
 var _arc_k := 0.0               # fades in after you've held something a moment
+var _combo_n := 0               # level.combos already shown this loop
+var _bursts: Array = []         # {root, parts: [[node, velocity]], label, born}
+const BURST_S := 1.25
 
 
 func setup(h) -> void:
@@ -61,6 +66,7 @@ func update(delta: float, _playing: bool) -> void:
 	_t += delta
 	_update_rings()
 	_update_arc(delta)
+	_update_bursts(delta)
 	for l in _ledges:
 		var v: Dictionary = l["v"]
 		var on: bool = int(v["brace"]) >= level.tick - 2
@@ -110,6 +116,69 @@ func _update_rings() -> void:
 			mi.set_instance_shader_parameter("pulse", 0.5 + 0.5 * sin(_t * (10.0 if left >= 0 and left < 240 else 4.0)))
 	for i in range(n, _rings.size()):
 		(_rings[i] as MeshInstance3D).visible = false
+
+
+# ---------------------------------------------------------------- echo combo bursts
+
+func _update_bursts(delta: float) -> void:
+	if level.combos.size() < _combo_n:
+		_combo_n = 0                  # a new loop
+	while _combo_n < level.combos.size():
+		_burst(level.combos[_combo_n])
+		_combo_n += 1
+	for b in _bursts.duplicate():
+		var age: float = _t - float(b["born"])
+		var root: Node3D = b["root"]
+		if age > BURST_S:
+			root.queue_free()
+			_bursts.erase(b)
+			continue
+		var k := age / BURST_S
+		for pv in b["parts"]:
+			var n: Node3D = pv[0]
+			var v: Vector3 = pv[1]
+			n.position += v * delta
+			pv[1] = v + Vector3(0, -5.5, 0) * delta         # a soft fall
+			n.scale = Vector3.ONE * maxf(0.01, 1.0 - k * k)
+			n.rotation.y += delta * 6.0
+		var l: Label3D = b["label"]
+		var pop := 1.0 if Ui.calm_motion else Ui.ease_out_back(clampf(age / 0.25, 0.0, 1.0), 2.8)
+		l.position.y = 2.1 + 0.6 * Ui.ease_out(k)
+		l.modulate.a = 1.0 - clampf((age - 0.8) / 0.45, 0.0, 1.0)
+		l.outline_modulate.a = l.modulate.a * 0.85
+		l.pixel_size = 0.0016 * maxf(pop, 0.01)
+
+
+func _burst(c: Dictionary) -> void:
+	var root := Node3D.new()
+	root.position = Heist3D.p3(c["pos"], 0.0)
+	add_child(root)
+	var gold := Heist3D.glow_mat(Gfx.GOLD, 2.2)
+	var mint := Heist3D.glow_mat(Art.INTERACT if Art.new_look() else Gfx.GOOD, 2.0)
+	var parts: Array = []
+	var n := 5 if heist.web_lite else 9
+	for i in n:
+		var mi := MeshInstance3D.new()
+		mi.mesh = Cute.sphere(0.07 if i % 3 else 0.1)
+		mi.material_override = gold if i % 2 == 0 else mint
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(0, 1.4, 0)
+		root.add_child(mi)
+		var ang := TAU * i / float(n) + 0.3
+		parts.append([mi, Vector3(cos(ang) * 2.2, 3.2 + 0.6 * (i % 3), sin(ang) * 2.2)])
+	var l := Label3D.new()
+	l.text = "ECHO COMBO!"
+	l.font = Gfx.bold()
+	l.font_size = 64
+	l.outline_size = 14
+	l.modulate = Gfx.GOLD.lightened(0.2)
+	l.outline_modulate = Color(0.25, 0.12, 0.02, 0.85)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = 0.0001
+	l.position = Vector3(0, 2.1, 0)
+	root.add_child(l)
+	_bursts.append({"root": root, "parts": parts, "label": l, "born": _t})
 
 
 # ---------------------------------------------------------------- throw arc

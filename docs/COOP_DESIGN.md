@@ -79,6 +79,18 @@ does the job, so a solo crew does all of it with its own echoes.
    landing is a noise (noise ring): curious guards within their "hear" range come to look.
    Echoes replay their throws, so a past run can throw you the key. Coach card "Pass and
    throw" in crews of 2+.
+4. **Echo combos** (`scripts/combos.gd`, sim). A live player and an echo pulling off a
+   timed move together: Echo boost (vault/climb off your echo's back), In sync (twin keys
+   turned with your echo inside the window), Echo catch (you catch your echo's throw), Echo
+   hand-off, Heavy lifting (the crate with your echo), Echo rescue (your echo frees you),
+   Held for you (you walk through a door only your echo's plate holds open) and Slipped
+   past (you pass within 3 tiles of a guard your echo is chatting up, or lured off with a
+   throw). Each moment counts once a loop (kind + player + subject) into `Level.combos`,
+   which the world hash folds in, so online every PC agrees. A combo plays a bright sting
+   and cheer, pops an "ECHO COMBO" toast on the HUD and a burst of gold and mint stars with
+   a bouncy label in 3D. The winning loop's combos pay +5 % of the take each (at most 6:
+   +30 %, "Echo Combos" on the payout); the win card says the heist's count; a new trophy
+   "In Sync" for 3 in one heist (save: `combo_best`, `combo_total`).
 
 Tone: cute-but-modern. A competent crew with soft round characters, clean UI, dry humour in props
 and signs, never in the controls.
