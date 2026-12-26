@@ -1526,7 +1526,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		fid = int(n + seed * 7.0) % 7
 		fenv = _bump(fx, 1.6)
 		if fid >= 4:          # some fidgets are emotes: a wave, a thumbs-up, a "shh"
-			if c.get("fid_n", -1) != n and delta > 0.0:
+			if c.get("fid_n", -1) != n and delta > 0.0 and not emoting(c):     # (never over a wheel emote)
 				emote(c, ["wave", "thumbs", "shh"][fid - 4])
 			fid = -1
 		c["fid_n"] = n
@@ -1669,9 +1669,12 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	for i in 2:
 		var sw := sin(ph) * (1.0 if i == 0 else -1.0)
 		var f: Node3D = feet[i]
+		# every frame from the rest pose under the body: the Faint's legs-up blend below used to
+		# leave both feet stuck out to one side, turned on edge, for good once it ended
+		f.position.x = 0.16 * (-1.0 if i == 0 else 1.0)
 		f.position.y = 0.06 + maxf(0.0, sw) * 0.09 * amp + rhop * 0.85
 		f.position.z = -0.03 + sw * 0.16 * amp
-		f.rotation.x = maxf(0.0, sw) * 0.35 * amp
+		f.rotation = Vector3(maxf(0.0, sw) * 0.35 * amp, 0.0, 0.0)
 		if fid == 1 and i == 0:
 			f.rotation.x += absf(sin(fx * 9.0)) * 0.3 * fenv      # a toe tap while wobbling
 		if eenv > 0.0 and em == "slide":   # feet slide alternately, one up on its toe

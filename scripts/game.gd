@@ -1758,6 +1758,8 @@ func _on_emote(a: Actor, k: int) -> void:
 	if heist:
 		heist.emote(a, kind)
 	for v in views:          # first person: your own emote shows on your mitts
+		if v.actor == a:
+			v.emote_left = float(Cute.EMOTES.get(kind, 0.0))     # (the camera steps out to show it: _auto_tp)
 		if v.actor == a and _fp_fx.has(v):
 			_fp_fx[v]["em"] = kind
 			_fp_fx[v]["em_t"] = Gfx.now()
@@ -1949,6 +1951,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pending_bits ^= Actor.END     # toggles "I'm done"; the loop ends when every live player is done
 		return
 	if not typing_ip and not keypad_open and event.is_action_pressed("p1_camera") and state not in [State.TITLE, State.LOBBY]:
+		var lv := local_view()
+		if lv.auto_run > 0.0 or lv.auto_raw > 0.0:
+			lv.auto_veto = true          # mid-action: the player's choice wins until the action ends
+			if not third_person and lv.auto_raw > 0.0:
+				return                   # (the auto third-person view: V goes back to first person)
 		third_person = not third_person
 		local_view().pitch = _clamp_pitch(local_view().pitch)
 		local_view().tp_dist = 0.6
@@ -2649,7 +2656,7 @@ func _process_body(delta: float) -> void:
 	for v in views:
 		if v.active and v.actor and playing:
 			var cam: Vector3 = v.cam.global_position
-			var focus: Vector3 = Heist3D.p3(heist.render_pos(v.actor), TP_PIVOT) if third_person else cam
+			var focus: Vector3 = Heist3D.p3(heist.render_pos(v.actor), TP_PIVOT) if third_person or v.auto_k > 0.0 else cam
 			heist.eyes.append({"cam": cam, "focus": focus, "me": v.actor})
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
 	if heist.web_lite:
@@ -2860,7 +2867,8 @@ func _tp_xform(v: PlayerView, delta: float) -> Transform3D:
 	v.duct = move_toward(v.duct, 1.0 if in_duct else 0.0, delta * 3.0)
 	var k := v.duct * v.duct * (3.0 - 2.0 * v.duct)
 	var t := Transform3D()
-	t.basis = Basis.from_euler(Vector3(v.pitch - 0.1 * (1.0 - k), Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
+	var pitch := clampf(v.pitch, -1.1, 0.6)     # (first person looks further; its auto third-person view keeps this range)
+	t.basis = Basis.from_euler(Vector3(pitch - 0.1 * (1.0 - k), Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
 	var head := Heist3D.p3(p, lerpf(TP_PIVOT, TP_DUCT_PIVOT, k))
 	var side := _cam_cast(head, t.basis.x, lerpf(TP_SHOULDER, TP_DUCT_SHOULDER, k))
 	var pivot := head + t.basis.x * side
@@ -2954,8 +2962,15 @@ func _update_cameras(delta: float) -> void:
 		if cut:
 			v.cam_xform = target
 		if playing and v.actor:
-			var fpx := _tp_xform(v, delta) if third_person else _fps_xform(v)
-			v.cam.fov = _aspect_fov(fov - 6.0 if third_person else fov, v)
+			var ak := _auto_tp(v, delta)
+			var fpx: Transform3D
+			if third_person:
+				fpx = _tp_xform(v, delta)
+			elif ak > 0.0:     # first person, mid-action: blended out to the third-person camera
+				fpx = _fps_xform(v).interpolate_with(_tp_xform(v, delta), ak)
+			else:
+				fpx = _fps_xform(v)
+			v.cam.fov = _aspect_fov(fov - 6.0 * (1.0 if third_person else ak), v)
 			if freeze_ticks > 0:
 				var k := 1.0 - float(freeze_ticks) / FREEZE_TICKS
 				k = k * k * (3.0 - 2.0 * k)
@@ -2974,14 +2989,64 @@ func _update_cameras(delta: float) -> void:
 			mask &= ~L_ARMS[p]
 		if playing and v.actor:
 			mask |= L_ARMS[v.player]
-			if not third_person:
+			if not third_person and v.auto_k <= 0.0:
 				mask &= ~L_SELF[v.player]
 			elif v.tp_dist < 0.4:
 				mask &= ~L_SELF[v.player]    # camera right against you: hide (it dithers out from ~1.75 m, Heist3D.SELF_FADE)
 		v.cam.cull_mask = mask
+	for v in views:
+		if not (playing and v.active and v.actor):
+			_auto_reset(v)
 
 
 var _beat_cut := false
+
+
+## First person can't see its own body: while this player emotes or does a timed / held
+## action (E held at a device, drilling, picking a lock) the camera blends out to the
+## third-person view, and back once it ends, only if first person was the view. Presentation
+## only: reads the actor, never writes the sim or the View setting; a V press mid-action wins
+## until the action ends (PlayerView.auto_veto). Returns the eased 0..1 blend.
+const AUTO_TP_HOLD := 0.3     # s a held action must last before the camera leaves (a tap never does)
+const AUTO_TP_BACK := 0.35    # s after it ends before the camera comes back
+const AUTO_TP_BLEND := 0.4    # s for the blend each way
+
+
+func _auto_tp(v: PlayerView, delta: float) -> float:
+	var a := v.actor
+	var emote := v.emote_left > 0.0
+	v.emote_left = maxf(0.0, v.emote_left - delta)
+	var held := not a.cuffed and a.climb == 0 and (a.drill_t > 0 or (v == local_view() and lockpick != null)
+		or (a.use_held and a.held == null and not a.walking and level.crate_of(a) == null))
+	if emote or held:
+		v.auto_run += delta
+		v.auto_off = 0.0
+	elif v.auto_run > 0.0 or v.auto_off > 0.0:
+		v.auto_off += delta
+		if v.auto_off >= AUTO_TP_BACK or v.auto_raw <= 0.0:
+			v.auto_run = 0.0
+			v.auto_off = 0.0
+			v.auto_veto = false      # the action is over: the next one blends out again
+	var want := (emote or (held and v.auto_run >= AUTO_TP_HOLD) or (v.auto_run > 0.0 and v.auto_raw > 0.0)) \
+		and not third_person and not v.auto_veto and not v.actor.cuffed
+	if Ui.calm_motion:
+		v.auto_raw = 1.0 if want else 0.0     # Reduce motion: a cut, not a fly
+	else:
+		v.auto_raw = move_toward(v.auto_raw, 1.0 if want else 0.0, delta / AUTO_TP_BLEND)
+	if third_person:
+		v.auto_raw = 0.0
+	v.auto_k = smoothstep(0.0, 1.0, v.auto_raw)
+	return v.auto_k
+
+
+func _auto_reset(v: PlayerView) -> void:
+	v.auto_raw = 0.0
+	v.auto_k = 0.0
+	v.auto_run = 0.0
+	v.auto_off = 0.0
+	v.auto_veto = false
+	if state != State.PLAYING:
+		v.emote_left = 0.0
 
 
 ## The crew-framing shot: in front of the local player (or `who`, the one caught), at face
@@ -3097,7 +3162,8 @@ static func _fp_bump(x: float, d: float) -> float:
 
 
 func _update_fp_arms(v: PlayerView) -> void:
-	var show := state == State.PLAYING and v.actor != null and v.active and not third_person and not v.actor.cuffed
+	var show := state == State.PLAYING and v.actor != null and v.active and not third_person and not v.actor.cuffed \
+		and v.auto_k < 0.12     # (blending out to third person: the body takes over from the mitts)
 	v.arms.visible = show
 	if not show:
 		return
@@ -3305,13 +3371,13 @@ func _fp_emote_pose(em: String, ex: float, side: float, now: float) -> Array:
 func _update_held_view(v: PlayerView) -> void:
 	var kind := ""
 	var thr_t := (Gfx.now() - v.throw_at) / 0.5
-	if state == State.PLAYING and v.actor and not third_person:
+	if state == State.PLAYING and v.actor and not third_person and v.auto_k < 0.12:
 		if v.actor.held != null:
 			kind = v.actor.held["kind"]
 		elif thr_t >= 0.0 and thr_t < 0.3:
 			kind = v.throw_kind                 # keep it in the mittens through the wind-up
 	var gad: Dictionary = {}
-	if kind == "" and state == State.PLAYING and v.actor and not third_person and prog != null and prog.get("gadgets_fx") != null:
+	if kind == "" and state == State.PLAYING and v.actor and not third_person and v.auto_k < 0.12 and prog != null and prog.get("gadgets_fx") != null:
 		gad = prog.gadgets_fx.fp_item(v)
 		if not gad.is_empty():
 			kind = "g:%s:%s" % [gad["id"], "dim" if gad["dim"] else ""]
