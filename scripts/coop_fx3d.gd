@@ -5,12 +5,39 @@ extends Node3D
 ##   Ledges (Boost): the waist-high wall a crewmate (or an echo) crouches by so another can
 ##     vault over, with painted hand-up footprints on the low side and a soft glow on the
 ##     cap while someone crouches there.
+##   Rescue rings: on the floor round a crewmate held in cuffs (co-op), a red ring that runs
+##     down with the time they have left and a green one that fills while someone frees them.
+
+const RING_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, blend_mix;
+instance uniform float left = 1.0;      // the held-in-cuffs clock, 1 -> 0
+instance uniform float rescue = 0.0;    // the rescue, 0 -> 1
+instance uniform float pulse = 0.0;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float d = length(p);
+	float ang = fract(atan(p.x, -p.y) / 6.2831853 + 1.0);     // 0 at the top, clockwise
+	float aa = fwidth(d) * 1.5;
+	float outer = smoothstep(0.80 - aa, 0.80, d) * (1.0 - smoothstep(0.96, 0.96 + aa, d));
+	float inner = smoothstep(0.60 - aa, 0.60, d) * (1.0 - smoothstep(0.72, 0.72 + aa, d));
+	float dash = step(0.18, fract(ang * 24.0));
+	vec3 red = mix(vec3(1.0, 0.32, 0.36), vec3(1.0, 0.75, 0.7), pulse);
+	float on_t = step(ang, left);
+	float a_out = outer * (on_t * (0.85 + 0.15 * pulse) + (1.0 - on_t) * 0.12) * dash;
+	float a_in = inner * step(ang, rescue) * 0.95;
+	ALBEDO = mix(red, vec3(0.45, 1.0, 0.6), step(0.001, a_in) * step(a_out, a_in));
+	ALPHA = max(a_out, a_in);
+}
+"""
 
 var heist                       # Heist3D
 var game
 var level: Level
 var _ledges: Array = []         # {v (the sim's vent dict), cap (MeshInstance3D), glow (StandardMaterial3D)}
 var _t := 0.0
+var _rings: Array = []          # pool of floor rings round caught crewmates (MeshInstance3D)
+var _ring_mat: ShaderMaterial
 
 
 func setup(h) -> void:
@@ -22,12 +49,56 @@ func setup(h) -> void:
 
 func update(delta: float, _playing: bool) -> void:
 	_t += delta
+	_update_rings()
 	for l in _ledges:
 		var v: Dictionary = l["v"]
 		var on: bool = int(v["brace"]) >= level.tick - 2
 		var m: StandardMaterial3D = l["glow"]
 		var want := 2.6 + 0.8 * sin(_t * 6.0) if on else 0.35 + 0.25 * sin(_t * 2.0)
 		m.emission_energy_multiplier = lerpf(m.emission_energy_multiplier, want, minf(1.0, delta * 10.0))
+
+
+# ---------------------------------------------------------------- rescue rings
+
+func _ring(i: int) -> MeshInstance3D:
+	while _rings.size() <= i:
+		if _ring_mat == null:
+			var sh := Shader.new()
+			sh.code = RING_SHADER
+			_ring_mat = ShaderMaterial.new()
+			_ring_mat.shader = sh
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(1.9, 1.9)
+		mi.mesh = pm
+		mi.material_override = _ring_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_rings.append(mi)
+	return _rings[i]
+
+
+func _update_rings() -> void:
+	var n := 0
+	if level.coop_rescue():
+		for a: Actor in level._actors:
+			if not a.cuffed:
+				continue
+			var left := level.cuff_ticks(a)
+			var rk := level.rescue_progress(a)
+			if left < 0 and rk <= 0.0:
+				continue
+			var mi := _ring(n)
+			n += 1
+			mi.visible = true
+			mi.position = Heist3D.p3(a.position, 0.03)
+			var k := clampf(left / (Level.CUFF_HOLD_S * 60.0), 0.0, 1.0) if left >= 0 else 1.0
+			mi.set_instance_shader_parameter("left", k)
+			mi.set_instance_shader_parameter("rescue", rk)
+			mi.set_instance_shader_parameter("pulse", 0.5 + 0.5 * sin(_t * (10.0 if left >= 0 and left < 240 else 4.0)))
+	for i in range(n, _rings.size()):
+		(_rings[i] as MeshInstance3D).visible = false
 
 
 # ---------------------------------------------------------------- ledges

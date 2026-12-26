@@ -58,6 +58,18 @@ does the job, so a solo crew does all of it with its own echoes.
      unchanged; tests now prove both work with your own echo as the partner.
    - Prompts: "Crouch for a boost (hold)", "Vault over off B's back", "Hop down"; the touch
      Use button names the action (Boost, Vault, Lift, Turn); coach card "Boost ledge".
+2. **Rescue a caught teammate** (co-op only: `Level.coop_rescue()`, crew of 2+). A guard,
+   camera or laser that catches a *live* player cuffs them where they stand, quietly: no
+   alarm, and the guard holding them doesn't radio it in. They wait on a 13 s clock
+   (`CUFF_HOLD_S`). A crewmate or an echo holding Use within reach for 1.5 s
+   (`RESCUE_TICKS`) frees them; letting go starts it over. If the clock runs out, or every
+   live player is caught at once, the loop is lost (`step()` returns the catch; the fail card
+   says "Nobody came in time" / "The whole crew got caught"). Another guard who spots the
+   cuffed body still radios it in (police on the way). Echo catches and solo keep the old
+   rule (cuffed, the police called, one press frees). Shown: the cuffed pose, a floor ring
+   (red: the clock running down; green: the rescue filling), a HUD marker with an edge arrow
+   over every caught crewmate ("Free B  9 s  · 12 m") and the time left on your own cuffed
+   panel. Coach card "Rescue" in crews of 2+.
 
 Tone: cute-but-modern. A competent crew with soft round characters, clean UI, dry humour in props
 and signs, never in the controls.

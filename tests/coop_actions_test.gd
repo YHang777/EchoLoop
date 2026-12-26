@@ -50,9 +50,111 @@ func _run_all() -> void:
 	_ledge_tests()
 	_crate_echo_test()
 	_dualkey_echo_test()
+	_rescue_tests()
 	print("coop actions test: %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	print("ALL TESTS PASSED" if failures == 0 else "%d TEST(S) FAILED" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+# ---------------------------------------------------------------- 2. rescue
+
+## Duo in the guard room: B walks into the guard's view and is caught.
+func _caught_b(n := 2) -> void:
+	_room(GUARD_ROOM, n)
+	var b: Actor = game.lives[n - 1]
+	_put(b, V(16, 2))
+	for i in 90:
+		game.sim_tick([N, N] if n == 2 else [N])
+		if b.cuffed:
+			break
+
+
+func _rescue_tests() -> void:
+	_caught_b()
+	var lv: Level = game.level
+	var a: Actor = game.lives[0]
+	var b: Actor = game.lives[1]
+	_ok("rescue: caught in co-op, B is held in cuffs on the clock, no alarm yet", b.cuffed and lv.cuff_ticks(b) > 60 * 12
+		and lv.police_ticks < 0 and game.state_name() == "PLAYING", "clock %d police %d" % [lv.cuff_ticks(b), lv.police_ticks])
+	lv.guards[0]["range"] = 0.0       # (he looks away now: A walks up)
+	_put(a, V(15, 2))
+	a.position = b.position - Vector2(18, 0)
+	var info: Dictionary = lv.interact_info(a)
+	_ok("rescue: the prompt says hold to free, the touch button says Free", info.get("hold", false) and String(info.get("touch", "")) == "Free"
+		and String(info.get("verb", "")).begins_with("free B"), str(info))
+	var hold := Actor.encode(0, 0, 0, false, false, false) | Actor.USE_HELD
+	game.sim_tick([hold | Actor.INTERACT, N])
+	var half := false
+	for i in Level.RESCUE_TICKS / 2:
+		game.sim_tick([hold, N])
+	half = b.cuffed and lv.rescue_progress(b) > 0.4
+	game.sim_tick([N, N])
+	var reset: bool = lv.rescue_progress(b) == 0.0 and b.cuffed
+	for i in Level.RESCUE_TICKS + 1:
+		game.sim_tick([hold, N])
+	_ok("rescue: letting go starts it over; holding Use 1.5 s frees B", half and reset and not b.cuffed and lv.cuff_ticks(b) < 0,
+		"half %s reset %s cuffed %s" % [half, reset, b.cuffed])
+	_ok("rescue: a quiet catch, freed in time: no police, still playing", lv.police_ticks < 0 and game.state_name() == "PLAYING")
+	# nobody comes: the loop is lost when the clock runs out
+	_caught_b()
+	lv = game.level
+	lv.guards[0]["range"] = 0.0
+	var left: int = lv.cuff_ticks(game.lives[1])
+	for i in left - 2:
+		game.sim_tick([N, N])
+	var still: String = game.state_name()
+	for i in 4:
+		game.sim_tick([N, N])
+	_ok("rescue: nobody comes in time: the guards take them, the loop is lost", still == "PLAYING" and game.state_name() == "FAILED"
+		and game.message.begins_with("CAUGHT"), "%s -> %s %s" % [still, game.state_name(), game.message])
+	var fi: Dictionary = Onboarding.fail_info(game.level.last_catch)
+	_ok("rescue: the fail card says nobody came and how rescues work", String(fi["title"]) == "Nobody came in time"
+		and String(fi["advice"]).contains("hold Use"), str(fi))
+	# everyone caught: nobody is left to come
+	_room(GUARD_ROOM, 2)
+	_put(game.lives[0], V(16, 2))
+	_put(game.lives[1], V(16, 3))
+	var both := -1
+	for i in 600:
+		game.sim_tick([N, N])
+		if game.lives[0].cuffed and game.lives[1].cuffed and both < 0:
+			both = game.tick
+		if not game.is_playing():
+			break
+	_ok("rescue: every live player caught: the loop is lost at once", game.state_name() == "FAILED"
+		and game.level.last_catch.get("held_out", "") == "all" and both > 0 and game.tick == both, "%s t%d both t%d" % [game.state_name(), game.tick, both])
+	# solo: the old rule (cuffed, the police called, no clock)
+	_caught_b(1)
+	lv = game.level
+	_ok("rescue: solo is unchanged (cuffed, the police called, no clock)", game.lives[0].cuffed and lv.police_ticks > 0
+		and lv.cuff_ticks(game.lives[0]) < 0 and not lv.coop_rescue())
+	# an echo frees you: loop 1 A holds Use where B will be caught; loop 2 A's echo frees B
+	_room(GUARD_ROOM, 2)
+	lv = game.level
+	lv.guards[0]["range"] = 0.0
+	var spot := Level.center(V(16, 2))
+	game.lives[0].position = spot - Vector2(18, 0)
+	game.lives[0].prev_position = game.lives[0].position
+	_ticks(300, func(_t): return [Actor.encode(0, 0, 0, false, false, false) | (Actor.USE_HELD if _t > 60 else 0), N])
+	game._end_loop()
+	_start_next()
+	lv = game.level
+	var echo: Actor = game.ghosts[0]
+	echo.position = spot - Vector2(18, 0)
+	echo.prev_position = echo.position
+	lv.guards[0]["range"] = 0.0
+	b = game.lives[1]
+	_put(b, V(16, 2))
+	game.sim_tick([N, N])
+	lv.cuff(b, "the guard", Vector2.INF, true)
+	var freed_at := -1
+	for i in 260:
+		game.sim_tick([N, N])
+		if not b.cuffed:
+			freed_at = game.tick
+			break
+	_ok("rescue: an echo holding Use where you got caught frees you", freed_at > 0 and freed_at <= 60 + Level.RESCUE_TICKS + 3,
+		"freed at t%d" % freed_at)
 
 
 # ---------------------------------------------------------------- 1. two-person actions

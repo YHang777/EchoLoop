@@ -52,6 +52,7 @@ const COACH := {
 	"watcher": {"title": "Night Owl", "rule": "A long sweeping gaze. Hates seeing double: you and your echo."},
 	# ---- rules everyone meets
 	"sprint": {"title": "Sprinting is loud", "rule": "Guards hear a sprint 4 tiles away. No sprinting with the money bag or gold. Stamina lasts 3 s."},
+	"rescue": {"title": "Rescue", "rule": "Caught with a crew, you wait in cuffs for 13 s. A crewmate (or an echo) holds E next to you for 1.5 s to free you."},
 	"echo": {"title": "Your echoes", "rule": "Every loop you play becomes an echo that does exactly the same again. A loop where you did nothing isn't kept."},
 }
 
@@ -117,6 +118,8 @@ static func mechanics(d: Dictionary, crew := 4) -> Array:
 		if t == "guard" and bool(gd.get("smart", gd.has("post"))):
 			found["smart_guard"] = true
 	found["echo"] = true
+	if crew >= 2 and found.has("camera") or crew >= 2 and not (d.get("guards", []) as Array).is_empty():
+		found["rescue"] = true       # co-op: a caught crewmate waits in cuffs to be freed
 	if not (d.get("guards", []) as Array).is_empty():
 		found["sprint"] = true
 	var out: Array = []
@@ -216,6 +219,8 @@ const ADVICE := {
 	"police_theft": "Taking the loot calls the police. Get everything else ready first, then grab it and run.",
 	"timer": "The loop ran out. Use your echoes for the setup and save the last loop for the job itself.",
 	"loops": "Out of loops. Fewer, busier loops: every echo should hold or press something.",
+	"held": "In a crew, a caught crewmate waits in cuffs. Someone has to get there and hold Use next to them before the guards take them.",
+	"held_all": "Everyone was caught at once, so nobody could come. Keep one crewmate (or an echo) out of sight to do the rescuing.",
 	"echo": "Your echo was caught replaying an old loop. The world changed since: undo that loop or plan around it.",
 }
 
@@ -245,6 +250,9 @@ static func fail_info(catch: Dictionary, state := "FAILED") -> Dictionary:
 			title = "The police arrived"
 			key = "police_theft" if String(catch.get("alarm", "")) == "theft" else "police"
 	var advice: String = ADVICE.get(key, ADVICE["guard"])
+	if catch.has("held_out"):        # co-op: held in cuffs and nobody came in time
+		advice = ADVICE["held_all" if String(catch["held_out"]) == "all" else "held"]
+		title = "Nobody came in time" if String(catch["held_out"]) != "all" else "The whole crew got caught"
 	if bool(catch.get("ghost", false)) and cause != "police":
 		advice = ADVICE["echo"] + " " + advice
 	var p: Vector2 = catch.get("at", catch.get("pos", Vector2.INF))

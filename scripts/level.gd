@@ -52,6 +52,15 @@ var crates: Array = []        # heavy crates: {cell, start, pos, ca, cb, gone, v
 var _crate_cells := {}        # cells a crate sits over this tick: they block guard / camera sight
 var noises: Array = []        # positions guards may hear this tick (thrown items landing, crates dropped)
 var reported := {}            # actor index -> true: a guard already radioed this cuffed body in
+# Rescue (co-op, crew of 2+): a caught live player is held in cuffs where they stand, quietly,
+# for CUFF_HOLD_S; a crewmate (or an echo) holding Use next to them for RESCUE_TICKS frees them.
+# Time out, or every live player caught, and the loop is lost (step() returns the catch).
+var cuff_left := {}           # actor index -> ticks until the guards haul them off (co-op live catches)
+var cuff_by := {}             # actor index -> who caught them ("the guard", "a camera"...)
+var rescue_k := {}            # actor index -> ticks a crewmate has held Use on them
+const CUFF_HOLD_S := 13.0
+const RESCUE_TICKS := 90      # 1.5 s
+const RESCUE_R := 46.0        # px: reach to free someone (Quick Hands: x1.5)
 var variant := {}             # seeded layout picks for this attempt: key -> index ("vault", "guards", "cameras")
 var forced_variants := {}     # tests: key -> index, overrides the seed
 enum { G_PATROL, G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, G_RETURN, G_TALK }
@@ -551,6 +560,9 @@ func reset() -> void:
 	theft_alarm = false
 	noises.clear()
 	reported.clear()
+	cuff_left.clear()
+	cuff_by.clear()
+	rescue_k.clear()
 	grace_left = grace_per_loop()
 	last_catch = {}
 	alarm_src = {}
@@ -932,9 +944,107 @@ func _reach_k(a: Actor) -> float:
 
 func _cuffed_near(a: Actor) -> Actor:
 	for o in _actors:
-		if o != a and o.cuffed and a.position.distance_to(o.position) < 46.0 * _reach_k(a) and _reach(a.position, o.position):
+		if o != a and o.cuffed and a.position.distance_to(o.position) < RESCUE_R * _reach_k(a) and _reach(a.position, o.position):
 			return o
 	return null
+
+
+## Co-op rules for catches (a crew of 2+ this attempt): held in cuffs, freed by a held Use.
+## Solo keeps the old rule (cuffed, the police called, one press frees).
+func coop_rescue() -> bool:
+	return crew_size >= 2
+
+
+## Ticks left before the guards haul caught actor `a` off (-1: not on the clock).
+func cuff_ticks(a: Actor) -> int:
+	var i := _actors.find(a)
+	return int(cuff_left.get(i, -1)) if i >= 0 else -1
+
+
+## 0..1: how far a crewmate's held Use has got freeing `a` (0 when nobody is at it).
+func rescue_progress(a: Actor) -> float:
+	var i := _actors.find(a)
+	return clampf(float(rescue_k.get(i, 0)) / RESCUE_TICKS, 0.0, 1.0) if i >= 0 else 0.0
+
+
+## The first actor (processing order: echoes, then live crew by seat) holding Use within
+## reach of cuffed `c`: the one freeing them. Never someone in cuffs or mid-climb.
+func _rescuer(c: Actor) -> Actor:
+	for o in _actors:
+		if o != c and not o.cuffed and o.use_held and o.climb == 0 and o.position.distance_to(c.position) < RESCUE_R * _reach_k(o) \
+				and _reach(o.position, c.position):
+			return o
+	return null
+
+
+func _free(c: Actor, by: Actor) -> void:
+	var i := _actors.find(c)
+	c.cuffed = false
+	reported.erase(i)
+	cuff_left.erase(i)
+	cuff_by.erase(i)
+	rescue_k.erase(i)
+	events.append("%s freed %s!" % [by.tag, c.tag])
+	sounds.append(["unlock", c.position])
+	_rescue_combo(c, by)
+
+
+## Combo hook for a rescue (scripts/combos.gd adds the echo combos on top).
+func _rescue_combo(_freed: Actor, _by: Actor) -> void:
+	pass
+
+
+## Co-op: a held Use frees a cuffed crewmate (echoes too); the held-in-cuffs clocks run down.
+func _update_rescues(actors: Array) -> void:
+	if not coop_rescue():
+		return
+	for i in actors.size():
+		var c: Actor = actors[i]
+		if not c.cuffed:
+			continue
+		var by := _rescuer(c)
+		if by == null:
+			rescue_k.erase(i)
+		else:
+			var k := int(rescue_k.get(i, 0)) + 1
+			rescue_k[i] = k
+			if k == 1 or k % 30 == 0:
+				sounds.append(["rattle", c.position])     # the bolt cutters on the cuffs
+			if k >= RESCUE_TICKS:
+				_free(c, by)
+				continue
+		if cuff_left.has(i):
+			cuff_left[i] = int(cuff_left[i]) - 1
+
+
+## The catch that ends a co-op loop ({} if none): a held-in-cuffs clock ran out, or every
+## live player is caught (nobody left to come). Checked after this tick's catches.
+func _rescue_lost(actors: Array) -> Dictionary:
+	if not coop_rescue() or cuff_left.is_empty():
+		return {}
+	var lives := 0
+	var caught: Actor = null
+	var out := {}
+	for i in actors.size():
+		var a: Actor = actors[i]
+		if a.is_ghost:
+			continue
+		lives += 1
+		if a.cuffed:
+			caught = a if caught == null or cuff_left.has(i) else caught
+			if cuff_left.has(i) and int(cuff_left[i]) <= 0 and out.is_empty():
+				out = {"actor": a, "by": String(cuff_by.get(i, "the guard")), "why": "time"}
+	if out.is_empty() and lives > 0 and caught != null:
+		var all_caught := true
+		for a in actors:
+			if not a.is_ghost and not a.cuffed:
+				all_caught = false
+		if all_caught and cuff_left.has(actors.find(caught)):
+			out = {"actor": caught, "by": String(cuff_by.get(actors.find(caught), "the guard")), "why": "all"}
+	if not out.is_empty():
+		events.append("Nobody got to %s in time: the guards took them away" % (out["actor"] as Actor).tag
+			if out["why"] == "time" else "The whole crew is in cuffs: the guards took them away")
+	return out
 
 
 ## A crewmate (not cuffed) holding something you could snatch. Not if they only got it
@@ -961,7 +1071,7 @@ func _drop(a: Actor) -> void:
 
 ## Someone got caught: they're cuffed where they stand, drop what they carry,
 ## and the police are called (if they weren't already).
-func cuff(a: Actor, by: String, at := Vector2.INF) -> void:
+func cuff(a: Actor, by: String, at := Vector2.INF, hold := false) -> void:
 	last_catch = {"cause": catch_cause(by), "by": by, "pos": a.position, "at": a.position if at == Vector2.INF else at,
 		"tick": tick, "tag": a.tag, "ghost": a.is_ghost}
 	a.cuffed = true
@@ -971,6 +1081,20 @@ func cuff(a: Actor, by: String, at := Vector2.INF) -> void:
 		a.push = (back.normalized() if back.length() > 0.01 else -a.facing) * 4.0
 	var had = a.held
 	_drop(a)
+	var i := _actors.find(a)
+	rescue_k.erase(i)
+	if hold and i >= 0:
+		# co-op: held where they stand, quietly; a crewmate has CUFF_HOLD_S to come and free them
+		cuff_left[i] = int(CUFF_HOLD_S * 60)
+		cuff_by[i] = by
+		reported[i] = true       # (the guard holding them doesn't radio it in while the clock runs)
+		last_catch["held"] = true
+		events.append("%s got cuffed by %s!%s Hold [use] next to them within %d s to free them" % [a.tag, by,
+			(" (dropped the %s)" % item_name(had["kind"])) if had != null else "", int(CUFF_HOLD_S)])
+		sounds.append(["alarm", a.position])
+		if gear:
+			gear.damp(a)          # (Glass Cannon / Ghost: still one cuff and it's over)
+		return
 	events.append("%s got cuffed by %s!%s Free them: [use] next to them" % [a.tag, by,
 		(" (dropped the %s)" % item_name(had["kind"])) if had != null else ""])
 	sounds.append(["alarm", a.position])
@@ -1062,6 +1186,8 @@ func interact(a: Actor) -> String:
 	var held = a.held
 	var friend := _cuffed_near(a)
 	if friend != null:
+		if coop_rescue():
+			return "rescue"        # co-op: freeing takes a held Use (_update_rescues); the press starts it
 		friend.cuffed = false
 		reported.erase(_actors.find(friend))
 		events.append("%s freed %s!" % [a.tag, friend.tag])
@@ -1295,7 +1421,9 @@ func interact_info(a: Actor) -> Dictionary:
 	var held = a.held
 	var friend := _cuffed_near(a)
 	if friend != null:
-		return {"verb": "free " + friend.tag, "icon": "free", "pos": friend.position}
+		if coop_rescue():
+			return {"verb": "free " + friend.tag + " (hold)", "icon": "free", "pos": friend.position, "hold": true, "touch": "Free"}
+		return {"verb": "free " + friend.tag, "icon": "free", "pos": friend.position, "touch": "Free"}
 	if held != null and held["kind"] == "key":
 		for lk in locks:
 			if not lk["open"] and _near(a, lk["cell"], 1.6):
@@ -1452,10 +1580,13 @@ func shove(a: Actor) -> String:
 func step(actors: Array) -> Dictionary:
 	_actors = actors
 	_update_world(actors)
+	_update_rescues(actors)
 	var free_ones := actors.filter(func(a): return not a.cuffed)
 	var seen := _detect(free_ones)
 	if not seen.is_empty():
-		cuff(seen["actor"], seen["by"], seen.get("at", Vector2.INF))
+		# co-op: a live player is held in cuffs on the clock (a crewmate can free them); solo and
+		# echoes: the old rule (cuffed, the police called)
+		cuff(seen["actor"], seen["by"], seen.get("at", Vector2.INF), coop_rescue() and not (seen["actor"] as Actor).is_ghost)
 		if seen.has("type"):
 			last_catch["type"] = seen["type"]
 		if seen.has("guard"):
@@ -1463,6 +1594,7 @@ func step(actors: Array) -> Dictionary:
 			reported[actors.find(seen["actor"])] = true
 			seen["guard"]["radio_t"] = RADIO_TICKS
 		seen = {}
+	var lost := _rescue_lost(actors)
 	_spot_cuffed(actors)
 	for g in guards:
 		if g["state"] == G_PATROL and not (g["smart"] and g["radio_t"] > 0) and GuardTypes.clock_runs(self, g):
@@ -1476,6 +1608,9 @@ func step(actors: Array) -> Dictionary:
 			last_catch = {"cause": "police", "by": "police", "pos": alarm_src.get("pos", Vector2.ZERO),
 				"at": alarm_src.get("pos", Vector2.ZERO), "tick": tick, "tag": alarm_src.get("tag", ""),
 				"alarm": alarm_src.get("cause", ""), "alarm_tick": int(alarm_src.get("tick", -1))}
+	if seen.is_empty() and not lost.is_empty():
+		seen = lost              # co-op: nobody came in time (or nobody was left): the loop is lost
+		last_catch["held_out"] = String(lost["why"])
 	tick += 1
 	return seen
 
@@ -1697,6 +1832,12 @@ func hash_into(hv: int) -> int:
 		parts.append((_actors.find(cr["ca"]) + 2) * 64 + _actors.find(cr["cb"]) + 2 + int(cr["gone"]) * 7)
 	for k in reported:
 		parts.append(int(k) * 13 + 5)
+	for k in cuff_left:        # co-op rescue: the held-in-cuffs clocks and the bolt cutters
+		parts.append(int(k) * 100003 + int(cuff_left[k]))
+	for k in rescue_k:
+		parts.append(int(k) * 1009 + int(rescue_k[k]) + 77)
+	for a in _actors:
+		parts.append(int(a.cuffed) + 3)
 	for k in variant:
 		parts.append(int(variant[k]) + 17)
 	parts.append(noises.size())

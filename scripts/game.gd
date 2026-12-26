@@ -1780,7 +1780,11 @@ func _fail(seen: Dictionary) -> void:
 		return
 	spotted_actor.alert = true
 	_play("paradox" if spotted_actor.is_ghost else "alarm")
-	if spotted_actor.is_ghost:
+	if level.last_catch.has("held_out"):     # co-op: held in cuffs and nobody came in time
+		message = ("CAUGHT! Nobody freed Player %s in time (%s)." if String(level.last_catch["held_out"]) == "time"
+			else "CAUGHT! The whole crew is in cuffs (%s).") % ([spotted_actor.player, fmt_time(tick)]
+			if String(level.last_catch["held_out"]) == "time" else [fmt_time(tick)])
+	elif spotted_actor.is_ghost:
 		message = "PARADOX! Echo %s was spotted by %s at %s." % [spotted_actor.tag, spotted_by, fmt_time(tick)]
 	else:
 		message = "SPOTTED! Player %s was caught by %s at %s." % [spotted_actor.player, spotted_by, fmt_time(tick)]

@@ -1961,16 +1961,20 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		Ui.glow(ci, cr, 10, Color(Gfx.DANGER, 0.25), 14.0)
 		Ui.rrect(ci, cr, Color(0.07, 0.02, 0.03, 0.88), 10, Color(Gfx.DANGER, 0.7), 1)
 		var near := _nearest_crewmate(a)
+		var held := CoopHud.cuffed_line(game.level, a)      # co-op: the time left before the guards take you
+		var rk: float = game.level.rescue_progress(a)
+		if rk > 0.0:
+			Ui.meter(ci, Rect2(cr.position.x + 16, cr.end.y - 7, cr.size.x - 32, 3), rk, Gfx.GOOD, Color(0, 0, 0, 0.5), true)
 		if small:
 			Ui.eyebrow(ci, Vector2(cr.position.x + 16, cr.get_center().y + 4), "CUFFED", Gfx.DANGER.lightened(0.25), 12)
-			var s := "Waiting for a crewmate or an echo" + ("  ·  %s %d m away" % [near[0], near[1]] if near[0] != "" else "")
+			var s := (held if held != "" else "Waiting for a crewmate or an echo") + ("  ·  %s %d m away" % [near[0], near[1]] if near[0] != "" else "")
 			ci.draw_string(Gfx.font(), Vector2(cr.position.x + 24 + Ui.eyebrow_w("CUFFED", 12), cr.get_center().y + 5), s,
 				HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 120 - Ui.eyebrow_w("CUFFED", 12), 12, Gfx.TEXT)
 			Ui.key_hint(ci, Vector2(cr.end.x - 16 - Ui.key_hint_w(gs.hint("p1_done"), "I'm done", 12), Ui.hint_baseline(cr.get_center().y)),
 				gs.hint("p1_done"), "I'm done", 12)
 		else:
 			Ui.display_c(ci, cr.position + Vector2(cr.size.x / 2.0, 26), "Cuffed", 26, Gfx.DANGER.lightened(0.15))
-			Gfx.text_c(ci, Gfx.font(), cr.position + Vector2(cr.size.x / 2.0, 52), "A crewmate or an echo can free you", 13, Gfx.TEXT)
+			Gfx.text_c(ci, Gfx.font(), cr.position + Vector2(cr.size.x / 2.0, 52), held if held != "" else "A crewmate or an echo can free you", 13, Gfx.TEXT)
 			Ui.hint_row(ci, cr.position.x, cr.position.y + 78, cr.size.x,
 				[[gs.hint("p1_use"), "Free (crewmate)"], [gs.hint("p1_done"), "I'm done"]], 12, 22.0)
 	else:
@@ -2059,6 +2063,7 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	var c := v.rect.get_center()
 	var a: Actor = v.actor
 	_draw_objective(v, t)
+	CoopHud.draw_caught_marks(self, v, t)     # co-op: caught crewmates on the clock (scripts/coop_hud.gd)
 	_draw_compass(v)     # (the police ETA lives in the top bar)
 	# someone is watching you: a thin ring fills around the crosshair
 	var watch := 0.0
