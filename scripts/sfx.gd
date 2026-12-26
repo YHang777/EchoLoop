@@ -221,7 +221,13 @@ const EVENTS := {
 	"guide_step": ["guide_step", "UI", -8.0, 5, 1, 0.4, 0.0, 0.0, 0],
 	"guide_skip": ["guide_skip", "UI", -9.0, 4, 1, 0.3, 0.0, 0.0, 0],
 	"peek_boop": ["peek_boop", "UI", -22.0, 1, 1, 2.0, 0.04, 1.0, 0],
+	# synthesised here at runtime ("@": no file, see _synth_event): the echo-combo sting
+	"combo_sting": ["@combo_sting", "UI", -7.0, 7, 1, 0.3, 0.0, 0.0, 0],
 }
+
+## Events that pull the score down a little while they ring (dB, seconds), off the Sting bus:
+## the combo sting is a flat voice (it never cuts a stinger off), with a short soft duck.
+const SOFT_DUCK := {"combo_sting": [4.0, 0.6]}
 
 ## The newer features' sounds (tools/audio/feature_sfx.py; tests/sound_pass_test.gd).
 const FEATURE_EVENTS := ["trophy_new", "trophy_card", "hat_on", "wear_on", "ping_here", "ping_guard", "ping_loot",
@@ -653,6 +659,9 @@ func _loop_player(file: String, bus: String) -> AudioStreamPlayer:
 func _load(file: String) -> Array:
 	if _bank.has(file):
 		return _bank[file]
+	if file.begins_with("@"):          # synthesised in code, built once and kept (no file)
+		_bank[file] = _synth_event(file.substr(1))
+		return _bank[file]
 	var out: Array = []
 	var base := DIR + (file if "/" in file else "sfx/" + file)
 	if ResourceLoader.exists(base + ".ogg"):
@@ -766,6 +775,8 @@ func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 		_voice(name, e, st, db, pit, pos, range_t, bus_over)
 	else:
 		_voice_flat(name, e, st, db, pit)
+	if SOFT_DUCK.has(name):
+		_duck(float(SOFT_DUCK[name][0]), float(SOFT_DUCK[name][1]))
 	for l in LAYERS.get(name, []):
 		if _rng.randf() < float(l[1]):
 			if float(l[2]) <= 0.0:
@@ -1070,6 +1081,8 @@ func _update_listener() -> void:
 func _on_state(from: int, to: int) -> void:
 	if game.level != null:
 		_theme = String(game.level.def.get("theme", "bank"))
+	if to == S_BRIEFING:
+		streams_of("combo_sting")      # (synthesised once, here, never mid-heist)
 	if to == S_PLAYING and from == S_BRIEFING and not game.ghosts.is_empty():
 		play("echo_spawn")
 	if to in [S_FAILED, S_OUT] and from == S_PLAYING:
@@ -2055,6 +2068,97 @@ func _step_track(key: String, pos: Vector2, ev: String, stride_tiles: float) -> 
 		if pos.distance_to(_lpos) < float(EVENTS[ev][8]) * 32.0:
 			play_at(ev, pos, 0.0, 1.0)
 	_gpos[key] = rec
+
+
+# ---------------------------------------------------------------- synthesised events
+
+## The events made in code ("@name" in EVENTS): one variation each, never looping.
+func _synth_event(name: String) -> Array:
+	match name:
+		"combo_sting":
+			return [_combo_sting()]
+	return []
+
+
+## The echo-combo sting (about 0.85 s, D major like the newer UI sounds): a bright mallet
+## arpeggio up D-F#-A-D with a high A on top, a sprinkle of tiny pentatonic pings, a soft
+## rising "whoosh" of air, all fed through a short darkening echo (the echo is the point).
+## Cheap enough to build on the main thread (sine recurrences, no sin() per sample: ~19k
+## samples); built on the first briefing (_on_state), not mid-heist. RMS levelled to about
+## -20 dBFS like the feature sounds (tools/audio/feature_sfx.py: -20 LUFS short-term).
+func _combo_sting() -> AudioStreamWAV:
+	var dur := 0.86
+	var b := _buf(dur)
+	# [start s, Hz, amp, decay time constant s]
+	var notes := [[0.0, 587.33, 0.55, 0.16], [0.065, 739.99, 0.55, 0.16], [0.13, 880.0, 0.58, 0.17],
+		[0.195, 1174.66, 0.62, 0.34], [0.26, 1760.0, 0.3, 0.3]]
+	for nt in notes:
+		_bell(b, nt[0], nt[1], nt[2], nt[3])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2412
+	var sparkle := [2349.3, 2637.0, 2960.0, 3520.0, 3951.1, 4698.6]
+	for i in 7:
+		_bell(b, 0.22 + i * 0.045 + rng.randf_range(0.0, 0.02), sparkle[rng.randi() % sparkle.size()], 0.07, 0.05)
+	# a breath of air rising under the top notes (filtered noise, soft in and out)
+	var y := 0.0
+	var s0 := int(0.08 * RATE)
+	var sn := int(0.32 * RATE)
+	for i in sn:
+		var k := float(i) / sn
+		y = lerpf(y, rng.randf_range(-1.0, 1.0), lerpf(0.05, 0.35, k))
+		b[s0 + i] += y * 0.09 * sin(k * PI) * sin(k * PI)
+	# the echo: a 125 ms feedback delay, each repeat darker and quieter
+	var d := int(0.125 * RATE)
+	var lp := 0.0
+	for i in range(d, b.size()):
+		lp = lerpf(lp, b[i - d], 0.45)
+		b[i] += lp * 0.42
+	# level: RMS of the sounding part to about -20 dBFS, the peak kept under 0.8, then a
+	# short fade so it ends on silence (a one-shot: no click, never a loop seam)
+	var sum := 0.0
+	var peak := 0.0
+	var m := int(0.5 * RATE)
+	for i in m:
+		sum += b[i] * b[i]
+		peak = maxf(peak, absf(b[i]))
+	for i in range(m, b.size()):
+		peak = maxf(peak, absf(b[i]))
+	var g := 0.1 / maxf(sqrt(sum / m), 1e-5)
+	g = minf(g, 0.8 / maxf(peak, 1e-5))
+	var fade := int(0.12 * RATE)
+	for i in b.size():
+		var f := 1.0
+		if i > b.size() - fade:
+			f = float(b.size() - i) / fade
+		b[i] *= g * f * f
+	return _wav(b)
+
+
+## A small bell / mallet note: three partials (1, 2, 3x, the upper ones dying faster), a 3 ms
+## attack and an exponential decay of time constant `tau`, mixed into buf. Each partial is a
+## sine recurrence (y[n] = 2cos(w) y[n-1] - y[n-2]): two multiplies a sample, no sin().
+func _bell(buf: PackedFloat32Array, start: float, hz: float, amp: float, tau: float) -> void:
+	var s0 := int(start * RATE)
+	var n0 := mini(int(tau * 5.0 * RATE), buf.size() - s0)
+	if n0 <= 0:
+		return
+	var att := 0.003 * RATE
+	for pk in [[1.0, 1.0, 1.0], [2.0, 0.32, 2.2], [3.0, 0.1, 3.5]]:
+		var w: float = TAU * hz * float(pk[0]) / RATE
+		if w >= PI:
+			continue
+		var c2 := 2.0 * cos(w)
+		var y1 := 0.0
+		var y2 := -sin(w)          # (y[-1] for y[n] = sin(n w))
+		var a: float = amp * float(pk[1])
+		var dk := exp(-float(pk[2]) / (tau * RATE))
+		var e := 1.0
+		for i in int(n0 / float(pk[2])):      # (each partial until it has died away: e^-5)
+			var y0 := c2 * y1 - y2
+			y2 = y1
+			y1 = y0
+			e *= dk
+			buf[s0 + i] += y2 * a * e * minf(1.0, i / att)
 
 
 # ---------------------------------------------------------------- synthesis (the story intro)

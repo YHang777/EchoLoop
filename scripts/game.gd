@@ -1582,8 +1582,8 @@ func sim_tick(inputs: Array) -> void:
 		if loop_choice != null:
 			loop_choice.note(tick, e)
 		if e.begins_with("Echo combo!"):
-			_play("star_hi", -2.0, 1.12)        # the combo sting: a bright pop and a little cheer
-			_play("crew_yay", -7.0, 1.18)
+			_play("combo_sting")                # its own sting (Sfx._combo_sting: arpeggio, sparkle, echo tail)
+			_play("crew_yay", -9.0, 1.18)       # and a little cheer under it
 			if hud != null and hud.get("fx") != null:
 				hud.fx.fire("combo", e.substr(12).strip_edges())    # the HUD's combo toast (coop_hud.gd)
 		if " got cuffed by " in e:

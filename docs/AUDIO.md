@@ -317,6 +317,15 @@ leaves the sim hash unchanged.
 | The guide | `guide_step` each time its tip moves on to something new (`Sfx._guide_watch`, read-only, 10 Hz); `guide_skip` |
 | The title's peeking crew | `peek_boop`, one tiny boop as the mitten waves, the quietest sound in the table (-22 dB) |
 
+**The echo-combo sting** (`combo_sting`, `Sfx._combo_sting`) is the one sound made in code
+at runtime ("@combo_sting" in the mix table, built once on the first briefing, about 25 ms):
+0.86 s in D major, a bright mallet arpeggio up D-F#-A-D with a high A on top, a sprinkle of
+tiny pentatonic pings, a soft rising breath of air, all through a 125 ms darkening echo. RMS
+levelled to about -20 dBFS like the feature sounds, a one-shot (never looped, it ends on
+silence), on the Interface bus as a flat voice (it never cuts a stinger off) with a 4 dB,
+0.6 s duck of the score. The crew's little cheer (`crew_yay`, -9 dB) still plays under it.
+`tests/sound_pass_test.gd` checks it.
+
 The menus' hover and press ticks (`ui_hover`, the alias set) already cover the title rows the
 peek works around.
 
