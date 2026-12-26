@@ -1275,7 +1275,7 @@ func interact(a: Actor) -> String:
 			v["uses"] += 1
 			var booster: Actor = v["brace_by"]
 			if ledge:
-				events.append("%s vaulted over the ledge off %s's back" % [a.tag, booster.tag])
+				events.append("%s vaulted over the ledge, boosted by %s" % [a.tag, booster.tag])
 			else:
 				events.append("%s climbed into the vent" % a.tag)
 			sounds.append(["climb", a.position])
@@ -1467,7 +1467,7 @@ func interact_info(a: Actor) -> Dictionary:
 			continue
 		if v["brace"] >= tick - 1 and v["brace_by"] != a:
 			if ledge:
-				return {"verb": "vault over off %s's back" % (v["brace_by"] as Actor).tag, "icon": "climb", "pos": center(v["cell"]),
+				return {"verb": "vault over, boosted by %s" % (v["brace_by"] as Actor).tag, "icon": "climb", "pos": center(v["cell"]),
 					"cell": v["cell"], "touch": "Vault"}
 			return {"verb": "climb into the vent", "icon": "climb", "pos": center(v["cell"]), "cell": v["cell"], "touch": "Climb"}
 		if _bracing(a, v):

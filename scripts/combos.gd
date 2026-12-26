@@ -15,10 +15,10 @@ extends RefCounted
 ## Pure static helpers: nothing here keeps state of its own.
 
 const KINDS := {
-	"boost": {"name": "Echo boost", "line": "%s vaulted off echo %s's back"},
+	"boost": {"name": "Echo boost", "line": "%s vaulted off the back of echo %s"},
 	"keys": {"name": "In sync", "line": "%s and echo %s turned the keys together"},
-	"catch": {"name": "Echo catch", "line": "%s caught echo %s's throw"},
-	"handoff": {"name": "Echo hand-off", "line": "%s took it from echo %s's hands"},
+	"catch": {"name": "Echo catch", "line": "%s caught the throw from echo %s"},
+	"handoff": {"name": "Echo hand-off", "line": "%s took it from the hands of echo %s"},
 	"carry": {"name": "Heavy lifting", "line": "%s and echo %s lifted the crate"},
 	"rescue": {"name": "Echo rescue", "line": "%s was freed by echo %s"},
 	"plate": {"name": "Held for you", "line": "%s went through the door echo %s held"},
