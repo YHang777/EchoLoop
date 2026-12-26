@@ -121,6 +121,13 @@ listed were copied from the downloads; nothing else from them ships.
 Tabular figures (`tnum`) are switched on for every face, so clocks, money and counters
 don't change width as they count.
 
+The three Inter files are changed in one place (2026-12-26, with fontTools): Inter's `tnum`
+lookup also swaps the hyphen for a figure-wide one (`hyphen.tf`), so with `tnum` on, every
+word hyphen showed as a spaced dash ("Anti - aliasing", "Hand - built"). The `hyphen` entry
+is removed from that one substitution (GSUB single substitution used only by `tnum`);
+nothing else in the files changed. (The OFL allows changed versions; Inter has no Reserved
+Font Name.) Redo this if the files are ever replaced by a newer Inter.
+
 ## Adding more
 
 Use only Poly Haven, ambientCG, Kenney or Quaternius (all CC0). Prefer Poly Haven for props
