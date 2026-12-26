@@ -490,6 +490,7 @@ read from `window.__echoLook` under `?stats`):
 
 | Build | Alone | Stick still | Stick moving | Stick lifted | Look first | Long steps (8x slow CPU) | Stick alone |
 |---|---|---|---|---|---|---|---|
+| before 0d33f85 (event `relative`) | 5.49 | 5.49 | **24.8** | 5.49 | **0** | 3.84 | 0 |
 | 0d33f85 (K 0.0055, step cap 80 px) | 5.49 | 5.49 | 5.49 | 5.49 | 5.49 | 4.40 | 0 |
 | now (K 0.0043, step cap 400 px) | 4.29 | 4.29 | 4.29 | 4.29 | 4.29 | 4.29 | 0 |
 

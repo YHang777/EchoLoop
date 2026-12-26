@@ -21,6 +21,9 @@ const b = await phone('feel', W, H, DPR);
 let ok = true;
 const STICK = [12 + 28 + 56, H - 124 - 56];      // the stick's resting centre (TouchLayout.stick)
 const L0 = [Math.round(W * 0.5), Math.round(H * 0.4)];    // the look finger's start: clear of every button
+// the Training job card on the title (hud.gd _title_compact): a phone's grid sits beside the
+// menu, a tablet's (4:3 to 16:10) lower right
+const CARD = W / H > 1.8 ? [Math.round(W * 0.545), Math.round(H * 0.31)] : [Math.round(W * 0.704), Math.round(H * 0.656)];
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
 async function waitState(st, ms) {
@@ -67,7 +70,7 @@ async function run(name, stick, steps = 10, dx = 12, gap = 40) {
 try {
 	await bootToTitle(b, base);
 	await shot(b, join(out, 'title.png'));
-	for (let i = 0; i < 6 && !await waitState('BRIEFING', 1); i++) { if ((await look(b)).ask) { await tap(b, Math.round(W / 2 + 117), Math.round(H / 2 + 72)); await sleep(1500); } await tap(b, Math.round(W * 0.545), Math.round(H * 0.31)); await waitState('BRIEFING', 8000); }   // the Training card: plays it
+	for (let i = 0; i < 6 && !await waitState('BRIEFING', 1); i++) { if ((await look(b)).ask) { await tap(b, Math.round(W / 2 + 117), Math.round(H / 2 + 72)); await sleep(1500); } await tap(b, ...CARD); await waitState('BRIEFING', 8000); }   // the Training card: plays it
 	if (!await waitState('BRIEFING', 60000)) { await shot(b, join(out, 'no_briefing.png')); throw new Error(`no briefing (${JSON.stringify(await look(b))})`); }
 	for (let i = 0; i < 12 && !await waitState('PLAYING', 1); i++) { await tap(b, 210, H - 83); await sleep(4000); }
 	if (!await waitState('PLAYING', 20000)) throw new Error('not playing');
