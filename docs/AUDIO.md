@@ -94,7 +94,8 @@ Soft and warm for the menus; the tension and chase layers are urgent but stay mu
   rolls and horn stabs for the alarm; sixteenth shaker, spiccato strings and the hook up an
   octave for the escape; a bossa for the hideout; the hook on piano over warm strings for the
   end card. `tools/trailer/music.gd` lays the game's own sounds on top (decoded from the .ogg
-  files by ffmpeg) and writes `packaging/trailer/work/score.wav`; to swap the audio of an
+  files by ffmpeg) and writes `build/trailer/work/score.wav` (the v3 cut of 2026-12-26 kept the
+  length and the section bars, so the same score plays under it); to swap the audio of an
   existing film: `ffmpeg -i film.mp4 -i score.wav -map 0:v -map 1:a -c:v copy -c:a aac out.mp4`.
 * **Heists** (`tools/audio/heists.py`): each theme is one 24-bar song in three 8-bar sections
   (A, B, C) with its own band and key, rendered as six stems of identical length played in sync

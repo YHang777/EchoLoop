@@ -1,7 +1,7 @@
 extends SceneTree
 ## The trailer's sound: the score (an original caper in D minor at 112.5 BPM, played on recorded
 ## CC0 instruments and written note by note against the cue sheet; tools/audio/trailer_score.py
-## renders it to packaging/trailer/work/score_music.f32) with the game's own sounds laid on top
+## renders it to build/trailer/work/score_music.f32) with the game's own sounds laid on top
 ## at the cue sheet's beats: the intro film's cues, lockpick clicks, keypad, alarm, footsteps...
 ## No third-party audio beyond the CC0 samples (docs/ASSETS.md). Output: a stereo 48 kHz 16-bit
 ## WAV, the beat / cut grid (CSV), the .srt of the on-screen text, and a numeric report (peak /
@@ -9,16 +9,16 @@ extends SceneTree
 ## Run (headless is fine), after the score:
 ##   python tools/audio/trailer_score.py
 ##   godot --headless --path . --script res://tools/trailer/music.gd -- --no-save
-## Writes packaging/trailer/work/score.wav, beats.csv, cuts.csv, music_report.txt and
-## packaging/trailer/EchoLoop_Trailer.srt
+## Writes build/trailer/work/score.wav, beats.csv, cuts.csv, music_report.txt and
+## build/trailer/EchoLoop_Trailer.srt
 
 const Sheet := preload("res://tools/trailer/sheet.gd")
 const SR := 48000
 const BPM := Sheet.BPM
 const BEAT := 60.0 / BPM
-const OUT_DIR := "res://packaging/trailer/work/"
-const SRT_PATH := "res://packaging/trailer/EchoLoop_Trailer.srt"
-const SCORE := "res://packaging/trailer/work/score_music.f32"
+const OUT_DIR := "res://build/trailer/work/"
+const SRT_PATH := "res://build/trailer/EchoLoop_Trailer.srt"
+const SCORE := "res://build/trailer/work/score_music.f32"
 const GAME_DB := 8.0                # the game's sfx/ files sit at -20 LUFS: lift them to the sheet's levels
 
 var N := 0
