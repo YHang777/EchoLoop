@@ -4,7 +4,7 @@ every section change and hit lands on the picture's cuts (one beat = 32 frames a
 
     python tools/audio/trailer_score.py      (needs the sample sets, numpy, scipy)
 
-Writes packaging/trailer/work/score_music.f32 (48 kHz stereo float32, interleaved, exactly 164
+Writes build/trailer/work/score_music.f32 (48 kHz stereo float32, interleaved, exactly 164
 beats) for tools/trailer/music.gd, which lays the game's sounds on top, mixes and writes the WAV.
 
 Sections (bars of 4 beats), each with its own rhythm:
@@ -40,7 +40,7 @@ from dsp import SR, lp  # noqa: E402
 BPM = 112.5
 SHIFT = -3               # the whole score sounds a minor third below where it is written
 BARS = 41
-OUT = os.path.abspath(os.path.join(HERE, "..", "..", "packaging", "trailer", "work", "score_music.f32"))
+OUT = os.path.abspath(os.path.join(HERE, "..", "..", "build", "trailer", "work", "score_music.f32"))
 TARGET = -14.5           # the score alone; music.gd adds the game's sounds and limits to -1.6 dBFS
 
 V = {   # root (bass) and a close voicing

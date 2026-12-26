@@ -48,11 +48,11 @@ skippable six-step guide teaches the basics on a practice vault.
 ## 🎬 Trailer
 
 <p align="center">
-  <img src="packaging/trailer/EchoLoop_Teaser.gif" alt="Echo Loop teaser: the alarm, the chase, the escape and a four-player crew on the vault wheel" width="800">
+  <img src="docs/media/EchoLoop_Teaser.gif" alt="Echo Loop teaser: a guard pup sniffing the trail, the chase to the exit and the crew on the ready mat in the hideout lobby" width="560">
 </p>
 
 <p align="center">
-  <b><a href="docs/media/EchoLoop_Trailer.mp4">▶ Watch the full trailer (1:27, 1080p)</a></b><br>
+  <b><a href="docs/media/EchoLoop_Trailer.mp4">▶ Watch the full trailer (1:27, 720p)</a></b><br>
   <sub>All in-engine gameplay, with music composed for the game.</sub>
 </p>
 

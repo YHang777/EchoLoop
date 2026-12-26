@@ -7,9 +7,12 @@ extends "res://tests/shots_phase2.gd"
 ## `--fixed-fps 60` renders it frame-exact; one beat is 32 frames (112.5 BPM).
 ##
 ## Full render (tools/trailer/render.ps1 does this plus the music and the encode):
-##   godot --path . --write-movie packaging/trailer/work/trailer.avi --fixed-fps 60 --fullscreen
+##   godot --path . --write-movie build/trailer/work/trailer.avi --fixed-fps 60 --fullscreen
 ##         --resolution 1920x1080 --script res://tools/trailer/trailer.gd -- trailer --no-save
-## Preview stills (no movie): add `--shots id,id --snap` (or `--snap-all`) -> packaging/trailer/work/snaps/
+## Preview stills (no movie): add `--shots id,id --snap` (or `--snap-all`) -> build/trailer/work/snaps/
+## The phone shot is two passes: `--phone --touch --web-dpr=2` at 1560x720 renders the game as a
+## phone shows it (the compact layout and the on-screen controls) to build/trailer/work/phone/,
+## and the main pass draws those frames inside a plain phone outline.
 
 const Sheet := preload("res://tools/trailer/sheet.gd")
 const CYAN := Color(0.5, 0.93, 1.0)
@@ -19,13 +22,15 @@ const RED := Color(0.96, 0.3, 0.28)
 const GREEN := Color(0.38, 0.86, 0.6)
 const UW := 1152.0          # overlay drawing space (the project's base size; stretched to 1920x1080)
 const UH := 648.0
-const SNAP_DIR := "res://packaging/trailer/work/snaps/"
+const WORK := "res://build/trailer/work/"
+const SNAP_DIR := WORK + "snaps/"
+const PHONE_DIR := WORK + "phone/"
 
 ## Shots that continue the previous shot's simulation (a preview of one also runs these).
 const CHAIN := {
 	"short_talk": "short_wheel", "short_clock": "short_talk", "rewind": "short_clock", "wheel_win": "rewind",
-	"tablet_ui": "tablet_top", "dualkey_b": "dualkey", "cuffed": "guard", "rescue": "cuffed",
-	"police": "grab", "run1": "police", "run2": "run1", "run3": "run2", "escaped": "run3", "payout": "escaped",
+	"tablet_ui": "tablet_top", "cuffed": "guard", "rescue": "cuffed",
+	"police": "grab", "run1": "police", "run2": "run1", "run3": "run2", "escaped": "run3", "results": "escaped",
 }
 
 const FX_SHADER := """
@@ -155,9 +160,12 @@ var rim: DirectionalLight3D       # a cool moonlight rim for the top-down map sh
 var _labels: Array = []           # billboard Label3Ds of the current level (speech, tags, marks)
 var _hidden: Array = []           # labels hidden this frame (outside the title-safe area)
 const SAFE := 0.05                # every speech bubble / tag stays 5 % inside each edge, or is hidden
-const RIM_SHOTS := ["tablet_top", "short_clock", "rewind"]
+const RIM_SHOTS := ["tablet_top", "short_clock", "rewind", "tw_pup", "tw_move", "tw_bonus"]
 const NO_LABELS := ["tablet_top", "short_clock", "rewind"]   # top-down: speech is clutter at this scale
 var _cin_idx := {}
+var phone_pass := false           # rendering the phone screen (the game in its compact touch layout)
+var _phone_tex: ImageTexture      # main pass: the phone pass's frame for this frame
+var _phone_off := -1
 
 
 func _initialize() -> void:
@@ -176,6 +184,8 @@ func _initialize() -> void:
 				for s in args[i + 1].split(","):
 					snap_beats.append(float(s))
 				i += 1
+			"--phone":
+				phone_pass = true
 		i += 1
 	game = load("res://scenes/main.tscn").instantiate()
 	game.bot_driven = true
@@ -187,6 +197,10 @@ func _initialize() -> void:
 	late.process_priority = 1000
 	root.add_child(late)
 	_fonts()
+	if phone_pass:
+		only = ["phone"]
+		for l in [fx_rect.get_parent(), ui_layer, ui_under.get_parent()]:
+			l.visible = false
 	_plan_frames()
 	print("trailer: %d frames (%.2f s), %d shots" % [frames.size(), frames.size() / 60.0, Sheet.SHOTS.size()])
 
@@ -299,7 +313,21 @@ func _boot() -> void:
 	game.show_paths = false
 	game.prog.persist = false
 	game.guided_labels = false
+	# the first-loop tip cards (training heist 1's coach, first-sight tips) are for players, not the film
+	for d in game.find_children("*", "DesignHud", true, false):
+		if d.get("_tip_layer") != null:
+			d._tip_layer.visible = false
 	_booted = true
+
+
+## The load curtain fades on the wall clock (Movie Maker renders slower than real time): the
+## film cuts straight to each shot instead.
+func _no_curtain() -> void:
+	var cu = game.get("curtain")
+	if cu != null and cu.is_up():
+		cu._up = false
+		cu._wait = false
+		cu._hide()
 
 
 func _process(_delta: float) -> bool:
@@ -324,21 +352,26 @@ func _process(_delta: float) -> bool:
 		ui.queue_redraw()
 		ui_under.queue_redraw()
 		if _calls == WARMUP:
-			var f := FileAccess.open("res://packaging/trailer/work/trailer_offset.txt", FileAccess.WRITE)
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(WORK))
+			var f := FileAccess.open(WORK + ("phone_offset.txt" if phone_pass else "trailer_offset.txt"), FileAccess.WRITE)
 			f.store_string(str(_calls))
 			f.close()
 			print("trailer: film starts at movie frame ", _calls)
 		return false
 	if fi >= frames.size():
 		return true
+	_no_curtain()
 	frame = frames[fi]
 	var i := Sheet.shot_at_frame(frame)
 	if i != shot_i or (fi > 0 and frames[fi - 1] != frame - 1):
 		_enter(i)
+		_no_curtain()
 	var f0 := int(sh["b"]) * Sheet.BEAT_F
 	lt = (frame - f0) / 60.0
 	lb = float(frame - f0) / Sheet.BEAT_F
 	var fn := "_f_" + String(sh["act"])
+	if phone_pass and fn == "_f_phone":
+		fn = "_f_phone_game"
 	if has_method(fn):
 		call(fn)
 	_hud_mode()
@@ -367,8 +400,10 @@ func _enter(i: int) -> void:
 	cin._ui.visible = act == "story"
 	game.hud.visible = not is_cin and act != "title"
 	game.prog.payout_ui.visible = false
-	if game.prog.hideout.visible and act not in ["armory", "wardrobe"]:
+	if game.prog.hideout.visible and act not in ["armory", "wardrobe", "daily"]:
 		game.prog.hideout.visible = false
+	if act != "lobby":
+		_end_lobby()
 	game.tablet_up = false
 	game.keypad_open = false
 	game.third_person = false
@@ -376,6 +411,8 @@ func _enter(i: int) -> void:
 	if act not in ["lockpick"]:
 		game.lockpick = null
 	var t0 := Time.get_ticks_msec()
+	if phone_pass and act == "phone":
+		act = "phone_game"
 	var fn := "_s_" + act
 	if has_method(fn):
 		call(fn)
@@ -388,6 +425,7 @@ func _enter(i: int) -> void:
 func _hud_mode() -> void:
 	var mode: String = sh.get("hud", "none")
 	game.hud._slow.visible = mode == "all"
+	game.hud._slow2.visible = mode == "all"     # (timeline, feed, vote pill, result cards)
 	game.hud._fast.visible = mode in ["all", "fast"]
 	game.fx_turn_start = -10.0
 	game.feed.clear()
@@ -426,7 +464,7 @@ func _cull_labels(cam: Camera3D) -> void:
 	if sh.is_empty() or cam == null or not cam.is_inside_tree():
 		return
 	var act: String = sh["act"]
-	if act in ["story", "title", "endcard", "armory", "wardrobe"]:
+	if act in ["story", "title", "endcard", "armory", "wardrobe", "daily", "lobby", "phone"]:
 		return
 	var vs := cam.get_viewport().get_visible_rect().size
 	var k := vs.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
@@ -889,6 +927,14 @@ func _s_legup() -> void:
 	S["yaw"] = Actor.yaw_to_q(Vector2(v["cell"] - front).angle())
 	_fresh_plans([[], [{"walk": true}, front + Vector2i(-1, 1), front + Vector2i(0, 1)]])
 	S["pressed"] = false
+	# (a 2-beat shot: B walks up before the cut)
+	var yq: int = S["yaw"]
+	for k in 240:
+		if sts[1]["step"] >= 3:
+			break
+		var ins := _bot()
+		ins[0] = Actor.NEUTRAL & ~1023 | yq | Actor.USE_HELD
+		game.sim_tick(ins)
 
 
 func _f_legup() -> void:
@@ -898,7 +944,7 @@ func _f_legup() -> void:
 		ins[0] = Actor.NEUTRAL & ~1023 | yq | Actor.USE_HELD
 		if sts[1]["step"] >= 3:
 			ins[1] = Actor.NEUTRAL & ~1023 | yq
-			if lb >= 2.0 and not S["pressed"]:
+			if lb >= 0.5 and not S["pressed"]:
 				ins[1] |= Actor.INTERACT
 				S["pressed"] = true
 		return ins)
@@ -958,6 +1004,11 @@ func _f_dualkey() -> void:
 	_dolly(W(39.7, 14.3, 1.3), W(38.0, 16.5, 0.75), W(39.3, 14.8, 1.15), W(38.0, 16.5, 0.8), 48.0, 44.0)
 
 
+func _s_dualkey_b() -> void:
+	_s_dualkey()
+	S.erase("pressed")      # both keys turn on the cut
+
+
 func _f_dualkey_b() -> void:
 	var dq := Actor.yaw_to_q(PI / 2)
 	var press := not S.has("pressed")
@@ -1000,10 +1051,10 @@ func _f_crate() -> void:
 	var hc: int = S["hc"]
 	var a_face := N & ~1023 | Actor.yaw_to_q(Vector2(1, 0.4).angle())
 	_sim_frame(func():
-		if lb < 1.0:
-			# grab on beat 1
+		if lb < 0.25:
+			# grab on the quarter beat
 			return [a_face, N & ~1023 | Actor.yaw_to_q(PI / 2), N & ~1023 | Actor.yaw_to_q(-PI / 2)]
-		if lb < 1.6:
+		if lb < 0.6:
 			return [a_face, hb, hc]
 		# carry it south together: B walks forward, C backs up
 		return [a_face, Actor.encode(1, 0, Actor.yaw_to_q(PI / 2), false, false, false) | Actor.USE_HELD,
@@ -1029,7 +1080,7 @@ func _s_plate() -> void:
 func _f_plate() -> void:
 	_sim_frame()
 	var a: Actor = game.lives[0]
-	var e := _ease(lb / 4.0)
+	var e := _ease(lt * 60.0 / n_frames)
 	var pos := W(20.9, 11.0, 0.55).lerp(W(20.2, 10.5, 0.6), e)
 	cam_xf = _look_xf(pos, W(18.0, 7.8, 1.0).lerp(AP(a, 0.9), 0.35))
 	cam_fov = 52.0
@@ -1043,20 +1094,27 @@ func _s_lockpick() -> void:
 	_start_loop()
 	var rob: Array = R["loops"][1][0]
 	_fresh_plans([rob, []])
-	var at_safe := rob.find({"crack": 1})
-	_until(func(): return sts[0]["step"] >= at_safe, 4000)
+	# (the robber walks up to the safe; it is picked the moment it is in reach)
+	var A0: Actor = game.lives[0]
+	_until(func(): return game.level.locked_safe_near(A0) != null, 4000)
 	_place(game.lives[1], Level.center(game.level.terminals[0]))
 	game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL])
 	cam_mode = "game"
 	game.third_person = false
-	_look(-PI / 2 + 0.4, 0.06)
+	# face the safe being picked (the layout moved it since the first cut)
+	var A: Actor = game.lives[0]
+	var safe = game.level.locked_safe_near(A)
+	S["yaw0"] = (Vector2(safe["pos"]) - A.position).angle() if safe != null else -PI / 2 + 0.4
+	if safe == null:
+		push_warning("lockpick: no locked safe in reach at %s" % A.cell())
+	_look(S["yaw0"], 0.06)
 	var lp := Lockpick.new()
 	lp._zones = [0.62, 0.3, 0.71, 0.45]
 	lp.pin = 0
 	lp._new_pin()
 	game.lockpick = lp
 	S["pick"] = true
-	S["pins_at"] = [1.0, 2.0, 3.0, 3.5]
+	S["pins_at"] = [0.5, 1.0, 1.5, 1.75]
 	S["cracked"] = false
 
 
@@ -1090,7 +1148,7 @@ func _f_lockpick() -> void:
 		game.sim_tick([N | Actor.CRACK, N])
 	else:
 		game.sim_tick([N, N])
-	_look(-PI / 2 + 0.4 - 0.05 * _ease(lt * 60.0 / n_frames), 0.06)
+	_look(float(S["yaw0"]) - 0.05 * _ease(lt * 60.0 / n_frames), 0.02)
 	S["zoom"] = lerpf(1.0, 1.035, _ease(lt * 60.0 / n_frames))
 
 
@@ -1147,7 +1205,7 @@ func _f_cuffed() -> void:
 	var by: int = S["byaw"]
 	_sim_frame(func():
 		return [Actor.NEUTRAL, Actor.NEUTRAL & ~1023 | by])
-	if lb >= 1.0 and not B.cuffed:
+	if lb >= 0.5 and not B.cuffed:
 		game.level.cuff(B, "the guard")
 	var gp: Vector3 = Heist3D.p3(S["gp"], 0.0)
 	var bp: Vector3 = Heist3D.p3(S["bp"], 0.0)
@@ -1169,9 +1227,10 @@ func _s_rescue() -> void:
 	var bc := B.cell()
 	var best := bc
 	var bd := 0.0
-	for o in [Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3), Vector2i(3, 0), Vector2i(-2, 2), Vector2i(2, 2)]:
+	for o in [Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(2, 0), Vector2i(-1, 1), Vector2i(1, 1)]:
 		var c: Vector2i = bc + o
-		if lv.tile_at(c) == Level.FLOOR and not lv.blocks_sight(c) and bfs_path(c, bc).size() <= 2:
+		var pth := bfs_path(c, bc)
+		if lv.tile_at(c) == Level.FLOOR and not lv.blocks_sight(c) and pth.size() > 0 and pth.size() <= 3:
 			best = c
 			break
 	_put(A, best)
@@ -1190,7 +1249,7 @@ func _f_rescue() -> void:
 		var ins := _bot()
 		if sts[0]["step"] >= 2:
 			ins[0] = Actor.NEUTRAL & ~1023 | Actor.yaw_to_q((B.position - game.lives[0].position).angle())
-			if lb >= 2.0 and not S["freed"]:
+			if lb >= 1.0 and not S["freed"]:
 				ins[0] |= Actor.INTERACT
 				S["freed"] = true
 		ins[1] = Actor.NEUTRAL
@@ -1216,6 +1275,8 @@ func _s_grab() -> void:
 	prog.heat = 2
 	game.run_cmd("loadout", Gear.encode([{"tools": Gear.T_HARNESS, "smoke": 1}, {}], 0, false, 2))
 	prog.synced_code = Gear.encode([{"tools": Gear.T_HARNESS, "smoke": 1}, {}], 0, false, 2)
+	# an older, slower best time on this board: the win card can say "New record!"
+	prog.records[prog.record_key(0, 2)] = {"ticks": 60 * 160, "loops": 3, "haul": 900, "runs": 3, "crew": 2}
 	_new_attempt(0, 2)
 	var R: Dictionary = ref_plans(0, 2)
 	_run_loop(R["loops"][0])
@@ -1360,8 +1421,8 @@ func _demo_wallet(prog: Progression) -> void:
 	prog.heat = 2
 	prog.owned = {"tension_wrench": true, "carry_harness": true}
 	prog.stock = {"smoke_charge": 3, "door_wedge": 2, "extra_loop_cell": 1}
-	prog.loadout["seats"][0] = {"tools": ["tension_wrench", "carry_harness"], "smoke": 1, "wedge": 1}
-	prog.loadout["seats"][1] = {"tools": ["carry_harness"], "smoke": 1, "wedge": 0}
+	prog.loadout["seats"][0] = {"tools": ["tension_wrench", "carry_harness"], "kit": [["", 0], ["", 0], ["", 0]]}
+	prog.loadout["seats"][1] = {"tools": ["carry_harness"], "kit": [["", 0], ["", 0], ["", 0]]}
 	prog.loadout["cell"] = true
 	prog.clears = {"0": 2, "1": 1}
 
@@ -1426,8 +1487,9 @@ func _f_wardrobe() -> void:
 func _s_players4() -> void:
 	game.prog.hideout.visible = false
 	game.prog.hideout.lounge.preview_yaw = NAN
-	game.prog.outfit = Cosmetics.DEFAULT.duplicate()
 	game.prog.reset_state()
+	# the crew keeps the hats from the hideout (their echoes wear them too)
+	Cosmetics.seat_outfits = {"A": _outfit("A"), "B": _outfit("B"), "C": _outfit("C"), "D": _outfit("D")}
 	# loop 1: the 4-crew holds the wheel; loop 2: all four again, their four echoes crowding in beside them
 	_wheel_crew(4, 1)
 	var wh: Dictionary = game.level.wheels[0]
@@ -1547,6 +1609,578 @@ func _wheel_cam(a0: float, a1: float, rx: float, rz: float, h: float, fov0: floa
 	cam_fov = lerpf(fov0, fov1, e)
 
 
+# ------------------------------------------------------------------ PINGS AND ECHO NOTES (heist 4, loop 2)
+
+func _s_notes() -> void:
+	_new_attempt(H4, 2)
+	var P: Dictionary = h4_plans()
+	_run_loop([P["a1"], P["b1"]], 60 * 12)
+	_start_loop()
+	_fresh_plans([[{"walk": true}, {"go": Vector2i(8, 6)}], [{"walk": true}, {"go": Vector2i(7, 4)}, {"go": Vector2i(9, 4)}]])
+	# A's note from loop 1 ("Wait here") stands where the crew walks out; it bounces at its moment
+	var fx: EchoMarks = game.heist.echo_fx
+	if fx != null:
+		fx.add_note("A", Level.center(Vector2i(8, 5)), EchoMarks.NOTE_TAP, 1, 70, true)
+	_sim(36)
+	_settle_visuals()
+	S["pinged"] = false
+
+
+func _f_notes() -> void:
+	_sim_frame(func():
+		var ins := _bot()
+		if lb >= 1.5 and not S["pinged"]:
+			S["pinged"] = true
+			ins[1] |= Actor.ping_bits(Actor.PING_DANGER)
+		return ins)
+	var c := _crowd(3.5)
+	_follow(_safe_cam(c + Vector3(0, 0.8, 0), c + Vector3(-1.2, 1.25, 4.6)), c + Vector3(0, 0.6, 0), 50.0, 2.5)
+
+
+# ------------------------------------------------------------------ HEIST TWISTS (dealt jobs)
+
+## A dealt job whose layout really takes this twist (as daily_twist_test.gd finds one): [tier, full seed].
+func _twist_job(tw: int) -> Array:
+	for t in [2, 3]:
+		for i in 40:
+			var sd := (4242 + i * 7919 + tw * 131) & LevelGen.SEED_MASK
+			var d := LevelGen.generate(t, Twists.with_twist(sd, tw), 2)
+			if int(d.get("twist", {}).get("id", 0)) == tw:
+				return [t, Twists.with_twist(sd, tw)]
+	return []
+
+
+func _load_twist(tw: int) -> void:
+	var f := _twist_job(tw)
+	if f.is_empty():
+		push_warning("twist %d: no layout takes it" % tw)
+		return
+	game.deal_solves = false
+	game.variant_override = {}
+	game.set_players(2)
+	for k in ["laser", "camera", "keypad"]:
+		game.prog.coach_seen["sight_" + k] = true
+	game.run_cmd("level", (LevelGen.JOB0 + int(f[0])) | (int(f[1]) << 8))
+	_yaw.clear()
+	_start_loop()
+	_fresh_plans([[], []])
+	if int(game.level.twist.get("id", 0)) != tw:
+		push_warning("twist %d: the level has %s" % [tw, str(game.level.twist)])
+
+
+## The crew stands still until the level clock reaches `t`.
+func _idle_to(t: int) -> void:
+	var cap := 0
+	while game.is_playing() and game.level.tick < t and cap < 20000:
+		cap += 1
+		var ins: Array = []
+		for l in game.lives:
+			ins.append(Actor.NEUTRAL)
+		game.sim_tick(ins)
+	if not game.is_playing():
+		push_warning("%s: the loop ended while idling (%s)" % [sh["id"], game.state_name()])
+
+
+## A walk of `d` steps out from c0 (cells, c0 first), on the first breadth-first branch that long.
+func _walk_from(c0: Vector2i, d: int) -> Array:
+	var lv: Level = game.level
+	var prev := {c0: c0}
+	var dist := {c0: 0}
+	var q: Array = [c0]
+	var end := c0
+	while not q.is_empty():
+		var c: Vector2i = q.pop_front()
+		if dist[c] > dist[end]:
+			end = c
+		if dist[c] >= d:
+			break
+		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + o
+			if dist.has(n) or lv.tile_at(n) != Level.FLOOR or lv._solid.has(n):
+				continue
+			dist[n] = dist[c] + 1
+			prev[n] = c
+			q.append(n)
+	var out: Array = [end]
+	while out[0] != c0:
+		out.push_front(prev[out[0]])
+	return out
+
+
+## Floor cells exactly `d` steps from c0 (breadth first, the order is fixed).
+func _cells_at(c0: Vector2i, d: int) -> Array:
+	var lv: Level = game.level
+	var dist := {c0: 0}
+	var q: Array = [c0]
+	var out: Array = []
+	while not q.is_empty():
+		var c: Vector2i = q.pop_front()
+		if dist[c] == d:
+			out.append(c)
+			continue
+		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + o
+			if dist.has(n) or lv.tile_at(n) != Level.FLOOR or lv._solid.has(n) or lv._closed(n):
+				continue
+			dist[n] = dist[c] + 1
+			q.append(n)
+	return out
+
+
+## A high three-quarter view (ceiling off) that eases after a point.
+func _doll_follow(at: Vector3, yaw: float, d: float, h: float, fov := 46.0, k := 3.0) -> void:
+	ceiling = false
+	var want := at + Vector3(sin(yaw) * d, h, cos(yaw) * d)
+	if not _cf_init:
+		_cf_pos = want
+		_cf_look = at
+		_cf_init = true
+	var a := 1.0 - exp(-k / 60.0)
+	_cf_pos = _cf_pos.lerp(want, a)
+	_cf_look = _cf_look.lerp(at, a)
+	cam_xf = _look_xf(_cf_pos, _cf_look)
+	cam_fov = fov
+
+
+func _s_tw_pup() -> void:
+	_load_twist(Twists.DOG)
+	var lv: Level = game.level
+	_blind_guards()                  # (a showcase: the pup only follows its nose)
+	_idle_to(60 * 15)                # (past the first loop's controls bar)
+	var pi := int(lv.twist.get("guard", 0))
+	var pup: Dictionary = lv.guards[pi]
+	var c0 := Level.cell_of(pup["pos"])
+	var path := _walk_from(c0, 9)
+	var goal: Vector2i = path[path.size() - 1]
+	var A: Actor = game.lives[0]
+	var start: Vector2i = path[mini(1, path.size() - 1)]
+	_put(A, start)
+	# A has just walked past: a fresh trail from the pup's nose to A's heels
+	lv.scent_live[c0] = lv.tick
+	lv.scent_live[start] = lv.tick + 1
+	_put(game.lives[1], Level.cell_of(lv.spawns["B"]))
+	_fresh_plans([[{"walk": true}, {"go": goal}], []])
+	S["pi"] = pi
+	print("  pup: guard %d at %s, A at %s, goal %s, path %d, type %s" % [pi, c0, A.cell(), goal, path.size(), GuardTypes.type_of(pup)])
+	S["yaw"] = (Heist3D.c3(goal, 0.0) - Heist3D.c3(c0, 0.0)).signed_angle_to(Vector3.FORWARD, Vector3.UP) + 2.2
+	_settle_visuals()
+
+
+func _f_tw_pup() -> void:
+	_sim_frame()
+	var pup: Dictionary = game.level.guards[int(S["pi"])]
+	var at := Heist3D.p3(pup["pos"], 0.0).lerp(AP(game.lives[0]), 0.45)
+	_doll_follow(at, float(S["yaw"]), 2.6, 6.4, 46.0, 4.0)
+
+
+func _s_tw_power() -> void:
+	_load_twist(Twists.POWER)
+	var lv: Level = game.level
+	_idle_to(int(lv.twist["from"]) - 32)        # the lights go out on beat 1
+	var g: Dictionary = lv.guards[0]
+	S["at"] = Heist3D.p3(g["pos"], 0.0)
+
+
+func _f_tw_power() -> void:
+	_sim_frame()
+	var g: Dictionary = game.level.guards[0]
+	var at: Vector3 = (S["at"] as Vector3).lerp(Heist3D.p3(g["pos"], 0.0), 0.6)
+	_doll_follow(at, 0.7 - lt * 0.08, 4.0, 4.6, 48.0, 2.0)
+
+
+func _s_tw_move() -> void:
+	_load_twist(Twists.MOVE)
+	var lv: Level = game.level
+	_idle_to(int(lv.twist["at"]) - 32)          # it starts rolling on beat 1
+	var loot: Array = lv.items.filter(func(it): return it["kind"] == "loot")
+	var p0: Vector2 = loot[0]["pos"] if not loot.is_empty() else Level.center(Vector2i(int(lv.twist["to"][0]), int(lv.twist["to"][1])))
+	var p1 := Level.center(Vector2i(int(lv.twist["to"][0]), int(lv.twist["to"][1])))
+	S["mid"] = Heist3D.p3(p0.lerp(p1, 0.5), 0.0)
+	S["yaw"] = (Heist3D.p3(p1, 0.0) - Heist3D.p3(p0, 0.0)).signed_angle_to(Vector3.FORWARD, Vector3.UP) + PI / 2.0
+
+
+func _f_tw_move() -> void:
+	_sim_frame()
+	ceiling = false
+	var e := _ease(lt * 60.0 / n_frames)
+	var c: Vector3 = S["mid"]
+	var y: float = S["yaw"] + lerpf(-0.12, 0.12, e)
+	cam_xf = _look_xf(c + Vector3(sin(y) * lerpf(5.2, 4.4, e), lerpf(6.2, 5.4, e), cos(y) * lerpf(5.2, 4.4, e)), c)
+	cam_fov = 46.0
+
+
+func _s_tw_bonus() -> void:
+	_load_twist(Twists.BONUS)
+	var lv: Level = game.level
+	_blind_guards()
+	var dc := Vector2i(int(lv.twist["door"][0]), int(lv.twist["door"][1]))
+	var room: Array = lv.twist["room"]
+	var rc := Vector2i(int(room[0]), int(room[1]))
+	# A waits outside the side room's door; it opens on beat 1 and A walks in
+	var outside := dc + (dc - rc).sign()
+	if lv.tile_at(outside) != Level.FLOOR:
+		outside = dc + Vector2i(signi(dc.x - rc.x), 0) if dc.x != rc.x else dc + Vector2i(0, signi(dc.y - rc.y))
+	_idle_to(int(lv.twist["from"]) - 32)
+	_put(game.lives[0], outside)
+	game.lives[0].facing = Vector2(rc - outside).normalized()
+	_fresh_plans([[{"walk": true}, {"wait": 40}, dc, rc], []])
+	S["at"] = Heist3D.c3(dc, 0.0).lerp(Heist3D.c3(rc, 0.0), 0.4)
+	S["yaw"] = (Heist3D.c3(rc, 0.0) - Heist3D.c3(outside, 0.0)).signed_angle_to(Vector3.FORWARD, Vector3.UP) + PI + 0.6
+	_settle_visuals()
+
+
+func _f_tw_bonus() -> void:
+	_sim_frame()
+	var e := _ease(lt * 60.0 / n_frames)
+	ceiling = false
+	var c: Vector3 = S["at"]
+	var y: float = S["yaw"]
+	var d := lerpf(5.0, 4.2, e)
+	cam_xf = _look_xf(c + Vector3(sin(y) * d, lerpf(5.6, 4.9, e), cos(y) * d), c + Vector3(0, 0.4, 0))
+	cam_fov = 46.0
+
+
+# ------------------------------------------------------------------ THE FAIL RECAP (heist 3, solo)
+
+func _s_recap() -> void:
+	_new_attempt(2, 1)
+	_start_loop()
+	var lv: Level = game.level
+	var A: Actor = game.lives[0]
+	var g: Dictionary = lv.guards[0]
+	var gp: Vector2 = g["pos"]
+	var dir: Vector2 = (g["dir"] as Vector2).normalized()
+	var ap := gp + dir * 2.6 * Level.TILE
+	if lv.blocks_actor(Rect2(ap - Vector2(6, 6), Vector2(12, 12))):
+		ap = gp - dir * 2.6 * Level.TILE
+	_place(A, ap)
+	A.facing = -dir
+	_fresh_plans([[]])
+	# spotted, cuffed with nobody to free them, then the police: the loop is lost
+	var cap := 0
+	while game.is_playing() and cap < 6000:
+		cap += 1
+		game.sim_tick([Actor.NEUTRAL])
+	if game.state_name() != "FAILED":
+		push_warning("recap: state %s" % game.state_name())
+	S["gp"] = Heist3D.p3(g["pos"], 0.0)
+	S["ap"] = AP(A)
+
+
+func _f_recap() -> void:
+	# the fail card, already in (the caught beat played before the cut)
+	game.fx_spotted_at = Gfx.now() - 1.4 - lt
+	game.fx_card_at = Gfx.now() - 0.35 - lt
+	var gp: Vector3 = S["gp"]
+	var ap: Vector3 = S["ap"]
+	var mid := (gp + ap) * 0.5
+	var side := (ap - gp).cross(Vector3.UP).normalized()
+	var e := _ease(lt * 60.0 / n_frames)
+	var pos := mid + side * lerpf(4.6, 4.0, e) + Vector3(0, lerpf(1.6, 1.3, e), 0)
+	cam_xf = _look_xf(_safe_cam(mid + Vector3(0, 1.0, 0), pos), mid + Vector3(0, 0.6, 0))
+	cam_fov = 52.0
+	S["zoom"] = lerpf(1.0, 1.03, e)
+
+
+# ------------------------------------------------------------------ RESULTS (the escape's win card)
+
+func _s_results() -> void:
+	S["c"] = AP(game.lives[0])
+	if game.state_name() != "WON":
+		push_warning("results: state %s" % game.state_name())
+
+
+func _f_results() -> void:
+	game.prog.payout_ui.visible = false
+	# the card is in; its stars pop on the beat, then "New record!"
+	game.fx_card_at = Gfx.now() - (0.9 + lt * 1.15)
+	_f_escaped_cam()
+
+
+# ------------------------------------------------------------------ THE DAILY JOB (the hideout's Jobs board)
+
+## A day whose Daily Job deals the guard pup (the twist shown a shot earlier). A fixed past
+## date, so the board never says how long is left.
+func _daily_day() -> int:
+	for d in range(20810, 20860):
+		if Modes.daily_twist(d) == Twists.DOG:
+			return d
+	return 20810
+
+
+func _s_daily() -> void:
+	cam_mode = "none"
+	var prog: Progression = game.prog
+	_demo_wallet(prog)
+	var md: Modes = game.modes
+	var day := _daily_day()
+	md.day_override = day
+	md.streak = {}
+	for d in [day - 3, day - 2, day - 1, day]:
+		md._streak_clear(d)
+	md.boards.erase(md.board_key(Modes.DAILY, day))
+	for r in [[6420, 3310, 2, 2150, "S", 3, 2], [5180, 3790, 2, 1840, "A", 2, 3], [4460, 4420, 3, 1600, "B", 2, 1]]:
+		md._record(Modes.DAILY, {"score": r[0], "ticks": r[1], "loops": r[2], "loot": r[3], "stealth": r[4], "crew": r[5],
+			"stars": r[6], "day": day})
+	game.set_players(2)
+	game.load_level(0)
+	game.state = game.State.TITLE
+	prog.hideout.open(HideoutBoard.T_JOBS)
+	if prog.hideout.board != null:
+		prog.hideout.board.focus_mode = Modes.DAILY
+		prog.hideout.board.row = 1
+
+
+func _f_daily() -> void:
+	var h = game.prog.hideout
+	h.visible = true
+	h._t0 = Gfx.now() - 0.6 - lt * 1.4
+
+
+# ------------------------------------------------------------------ THE HIDEOUT LOBBY (trophies, hats, the ready mat)
+
+const LR := preload("res://scripts/lobby_ready.gd")
+const HideoutBoard := preload("res://scripts/hideout_ui.gd")
+const HATS := {"A": "hat_crown", "B": "hat_propeller", "C": "hat_top", "D": "hat_halo"}
+var _lobby_up := false
+
+
+func _outfit(seat: String) -> Dictionary:
+	var o: Dictionary = Cosmetics.DEFAULT.duplicate()
+	o["hat"] = HATS.get(seat, o["hat"])
+	return o
+
+
+## A pretend room on this PC: we host seat A; B, C and D are "here" (peer 1: nothing is ever
+## sent, and there is no room code, so no code or address shows anywhere).
+func _s_lobby() -> void:
+	cam_mode = "none"
+	var prog: Progression = game.prog
+	prog.reset_state()
+	for t in Trophies.ids():
+		prog.trophies[t] = true
+	prog.outfit = _outfit("A")
+	var hw: HideoutWorld = game.hideout_world
+	hw.force = true
+	hw.visited = true
+	GameSettings.inst().set_value("hideout_mode", 0, false)
+	var net = game.net
+	net.active = true
+	net.is_host = true
+	net.local_idx = 0
+	net.transport = "webrtc"
+	if game.online_ui != null:
+		game.online_ui.room = ""
+	net.seat_peer = [1, 1, 1, 1]
+	net.seat_name = ["Ace", "Bo", "Cy", "Dot"]
+	net.seat_ready = [false, false, false, false]
+	for s in 4:
+		net.seat_style[s] = _outfit(Gfx.SEATS[s])
+	prog.refresh_outfits()
+	game.set_players(4)
+	game.state = game.State.LOBBY
+	game.players = net.occupied()
+	hw._ensure_built()                 # (built up front: no load curtain over the shot)
+	hw.pos = Vector2(10.3, 9.85)
+	hw.yaw = PI
+	hw.pitch = -0.15
+	hw.vel = Vector2.ZERO
+	hw.enter()
+	hw.room.refresh(prog, game)
+	hw._me_key = ""
+	_lobby_up = true
+	S["paths"] = {
+		1: [[0.0, Vector2(8.3, 6.1)], [1.4, Vector2(9.6, 6.9)], [2.4, Vector2(9.1, 7.6)], [3.9, LR.MAT + Vector2(0.42, 0.12)]],
+		2: [[0.0, Vector2(12.6, 6.6)], [1.8, Vector2(12.1, 7.4)], [3.0, Vector2(12.4, 8.6)], [4.4, LR.MAT + Vector2(0.05, -0.46)]],
+		3: [[0.0, Vector2(7.7, 8.9)], [2.2, Vector2(8.6, 9.1)], [4.3, LR.MAT + Vector2(-0.02, 0.5)]],
+	}
+	S["me"] = [[0.0, Vector2(10.3, 9.85)], [2.7, Vector2(10.3, 9.85)], [3.5, LR.MAT + Vector2(-0.4, 0.06)]]
+	S["emotes"] = {1: [[1.6, 8]], 2: [[2.6, 2]], 3: [[3.0, 1]]}
+	S["em_done"] = {}
+
+
+## Piecewise-linear [beat, point] keys, eased between keys.
+func _path_at(keys: Array, b: float) -> Vector2:
+	if b <= float(keys[0][0]):
+		return keys[0][1]
+	for k in range(1, keys.size()):
+		if b <= float(keys[k][0]):
+			var a: float = keys[k - 1][0]
+			var u := (b - a) / maxf(float(keys[k][0]) - a, 0.001)
+			u = u * u * (3.0 - 2.0 * u)
+			return (keys[k - 1][1] as Vector2).lerp(keys[k][1], u)
+	return keys[keys.size() - 1][1]
+
+
+func _f_lobby() -> void:
+	var hw: HideoutWorld = game.hideout_world
+	var net = game.net
+	var dt := 1.0 / 60.0
+	# you: at the shelf (its card up), then over to the mat
+	var me_keys: Array = S["me"]
+	var p := _path_at(me_keys, lb)
+	var nxt := _path_at(me_keys, lb + dt * Sheet.BPM / 60.0)
+	if nxt.distance_to(p) > 0.0005:
+		hw.vel = (nxt - p) * 60.0 * 1.6
+		hw.yaw = lerp_angle(hw.yaw, atan2(-(nxt - p).x, -(nxt - p).y), 0.25)
+	else:
+		hw.vel = Vector2.ZERO
+	hw.pos = p
+	# the crew runs about, then onto the mat (ready when they reach it)
+	var paths: Dictionary = S["paths"]
+	for s in paths:
+		var keys: Array = paths[s]
+		var q := _path_at(keys, lb)
+		var q2 := _path_at(keys, lb + 0.05)
+		var yaw := atan2(-(q2 - q).x, -(q2 - q).y) if q2.distance_to(q) > 0.0005 else PI
+		var tag := 0
+		for em in S["emotes"].get(s, []):
+			if lb >= float(em[0]):
+				tag = int(em[1])
+		hw._net_in[s] = PackedFloat32Array([1.0, q.x, q.y, yaw, 1.0 if q2.distance_to(q) > 0.0005 else 0.0, float(tag)])
+		if lb >= float(keys[keys.size() - 1][0]) - 0.05:
+			net.seat_ready[s] = true
+	if lb >= 3.6 and not S["em_done"].has("me"):
+		S["em_done"]["me"] = true
+		hw.play_emote(1)             # a twirl on the mat
+	# the camera: over your shoulder at the shelf, then back to take in the mat and the crew
+	var a0 := _look_xf(Vector3(9.75, 1.55, 8.55), Vector3(10.35, 0.95, 10.75))
+	var a1 := _look_xf(Vector3(9.95, 1.5, 8.85), Vector3(10.35, 0.95, 10.75))
+	var b0 := _look_xf(Vector3(10.6, 2.15, 5.7), Vector3(10.85, 0.62, 8.5))
+	var b1 := _look_xf(Vector3(10.8, 2.0, 6.0), Vector3(10.9, 0.62, 8.45))
+	if lb < 2.6:
+		hw.shot_cam = a0.interpolate_with(a1, _ease(lb / 2.6))
+	elif lb < 4.2:
+		hw.shot_cam = a1.interpolate_with(b0, _ease((lb - 2.6) / 1.6))
+	else:
+		hw.shot_cam = b0.interpolate_with(b1, _ease((lb - 4.2) / 1.8))
+
+
+func _end_lobby() -> void:
+	if not _lobby_up:
+		return
+	_lobby_up = false
+	var hw: HideoutWorld = game.hideout_world
+	hw.shot_cam = null
+	hw._net_in.clear()
+	hw.leave()
+	hw._clear_peers()
+	hw.force = false
+	if hw.lobby != null:
+		hw.lobby._reset()
+	game.net.leave()
+	game.state = game.State.TITLE
+
+
+# ------------------------------------------------------------------ THE PHONE (two passes)
+
+## Phone pass: heist 1, loop 2, as a phone player sees it (first person, the compact HUD and
+## the on-screen controls), with a thumb on the move stick.
+func _s_phone_game() -> void:
+	game.prog.reset_state()
+	_new_attempt(0, 2)
+	var R: Dictionary = ref_plans(0, 2)
+	_run_loop(R["loops"][0])
+	_start_loop()
+	_fresh_plans(R["loops"][1])
+	_sim(60 * 7)
+	_settle_visuals()
+	cam_mode = "game"
+	game.third_person = false
+	S["yaw"] = game.lives[0].facing.angle()
+	_look(S["yaw"], -0.08)
+
+
+func _f_phone_game() -> void:
+	_sim_frame()
+	cam_mode = "game"
+	var a: Actor = game.lives[0]
+	var moving := a.vel.length() > 0.2
+	if moving:
+		S["yaw"] = lerp_angle(S["yaw"], a.vel.angle(), 0.12)
+	_look(S["yaw"], -0.08)
+	var tc = game.touch_ui
+	if tc != null:
+		var st: Array = TouchLayout.stick(Vector2(tc._W(), tc._H()), tc._opts(), Touch.insets())
+		var home: Vector2 = st[0]
+		var R: float = st[1]
+		var push := 0.72 if moving else 0.08
+		var dir := Vector2(sin(lt * 1.7) * 0.18, -1.0).normalized()
+		tc._fingers = {0: {"kind": "stick", "c": home, "p": home + dir * R * push}}
+
+
+## Main pass: the phone pass's frame for this frame.
+func _s_phone() -> void:
+	cam_mode = "none"
+	if _phone_off < 0:
+		var op := WORK + "phone_offset.txt"
+		_phone_off = int(FileAccess.get_file_as_string(op)) if FileAccess.file_exists(op) else 0
+		if not FileAccess.file_exists(op):
+			push_warning("phone: no phone pass in %s (render.ps1 renders it first)" % PHONE_DIR)
+
+
+func _f_phone() -> void:
+	var idx := _phone_off + int(round(lt * 60.0))
+	var img := Image.load_from_file(ProjectSettings.globalize_path(PHONE_DIR + "phone%08d.png" % idx))
+	if img == null or img.is_empty():
+		return
+	if _phone_tex == null or Vector2i(_phone_tex.get_size()) != img.get_size():
+		_phone_tex = ImageTexture.create_from_image(img)
+	else:
+		_phone_tex.update(img)
+
+
+## A rounded rectangle as a polygon (for the textured screen).
+func _rrect_pts(r: Rect2, rad: float, steps := 8) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var cs := [[r.end.x - rad, r.position.y + rad, -PI / 2.0], [r.end.x - rad, r.end.y - rad, 0.0],
+		[r.position.x + rad, r.end.y - rad, PI / 2.0], [r.position.x + rad, r.position.y + rad, PI]]
+	for c in cs:
+		for i in steps + 1:
+			var a: float = float(c[2]) + PI / 2.0 * i / steps
+			pts.append(Vector2(c[0], c[1]) + Vector2(cos(a), sin(a)) * rad)
+	return pts
+
+
+## The phone shot's art: night backdrop with the title's echo rings, and a plain phone (a
+## rounded slab, a camera dot, two side keys: no real device) with the phone pass on its screen.
+func _draw_phone() -> void:
+	ci.draw_rect(Rect2(0, 0, UW, UH), Color(0.012, 0.016, 0.028))
+	var c := Vector2(UW * 0.5, UH * 0.5 - 44.0)
+	for i in 10:
+		var k := float(i) / 10.0
+		ci.draw_circle(c, 560.0 * (1.0 - k), Color(0.04, 0.07, 0.12, 0.07))
+	for b in range(0, 5):
+		var age := lb - b
+		if age < 0.0 or age > 2.5:
+			continue
+		ci.draw_arc(c, 300.0 + age * 160.0, 0, TAU, 96, Color(CYAN, 0.12 * (1.0 - age / 2.5)), 2.0, true)
+	var e := _ease(lt * 60.0 / n_frames)
+	var sc := lerpf(1.035, 1.0, _out_back(clampf(lt / 0.5, 0.0, 1.0))) * lerpf(1.0, 1.015, e)
+	ci.draw_set_transform(c, lerpf(-0.012, 0.0, e), Vector2.ONE * sc)
+	var scr := Rect2(Vector2(-374.4, -172.8), Vector2(748.8, 345.6))   # 1560 x 720 at 0.48
+	var body := scr.grow(15.0)
+	Gfx.rrect(ci, body, Color(0.07, 0.075, 0.09), 38, Color(0.32, 0.35, 0.42, 0.9), 2.0)
+	Gfx.rrect(ci, body.grow(-3.0), Color(0, 0, 0, 0), 35, Color(1, 1, 1, 0.06), 1.0)
+	# two keys on the top edge, a camera dot in the left bezel
+	ci.draw_rect(Rect2(body.position + Vector2(body.size.x * 0.62, -3.0), Vector2(58, 3.5)), Color(0.24, 0.26, 0.31))
+	ci.draw_rect(Rect2(body.position + Vector2(body.size.x * 0.75, -3.0), Vector2(30, 3.5)), Color(0.24, 0.26, 0.31))
+	ci.draw_circle(Vector2(body.position.x + 7.5, 0.0), 3.4, Color(0.02, 0.02, 0.03))
+	ci.draw_circle(Vector2(body.position.x + 7.5, 0.0), 1.4, Color(0.16, 0.2, 0.3))
+	var pts := _rrect_pts(scr, 22.0)
+	if _phone_tex != null:
+		var uvs := PackedVector2Array()
+		for q in pts:
+			uvs.append((q - scr.position) / scr.size)
+		ci.draw_colored_polygon(pts, Color.WHITE, uvs, _phone_tex)
+	else:
+		ci.draw_colored_polygon(pts, Color(0.02, 0.03, 0.05))
+	# a soft glass sheen across the top corner
+	ci.draw_colored_polygon(PackedVector2Array([scr.position + Vector2(scr.size.x * 0.55, 0), scr.position + Vector2(scr.size.x * 0.75, 0),
+		scr.position + Vector2(scr.size.x * 0.42, scr.size.y), scr.position + Vector2(scr.size.x * 0.22, scr.size.y)]), Color(1, 1, 1, 0.025))
+	ci.draw_set_transform(Vector2.ZERO)
+
+
 # ------------------------------------------------------------------ END CARD
 
 func _s_endcard() -> void:
@@ -1609,6 +2243,15 @@ func _update_fx() -> void:
 		"rewind":
 			p["expo"] = 1.3
 			p["lift"] = 0.05
+		"tw_pup", "tw_move", "tw_bonus":
+			p["expo"] = 1.3
+			p["lift"] = 0.07
+		"tw_power":
+			p["expo"] = 1.2
+			p["lift"] = 0.05
+		"phone":
+			p["vignette"] = 0.2
+			p["grain"] = 0.012
 	match act:
 		"rewind":
 			var k := clampf(lt / 0.25, 0.0, 1.0)
@@ -1640,8 +2283,8 @@ func _update_fx() -> void:
 		"police":
 			p["red"] = 0.12 * (0.5 + 0.5 * cos(lb * PI))
 		"cuffed":
-			if lb >= 1.0:
-				p["flash"] = maxf(p["flash"], 0.45 * exp(-(lb - 1.0) * Sheet.BEAT_F / 6.0))
+			if lb >= 0.5:
+				p["flash"] = maxf(p["flash"], 0.45 * exp(-(lb - 0.5) * Sheet.BEAT_F / 6.0))
 				p["flash_col"] = Color(1.0, 0.3, 0.28)
 				p["red"] = 0.12
 		"escaped":
@@ -1673,6 +2316,8 @@ func _draw_under() -> void:
 	var act: String = sh["act"]
 	if act == "title":
 		_draw_title()
+	elif act == "phone":
+		_draw_phone()
 
 
 func _draw_ui() -> void:
@@ -1736,12 +2381,16 @@ func _draw_cap(text: String, style: String, age_b: float, left_b: float) -> void
 	var left := _bs(left_b)
 	var out := clampf(left / 0.18, 0.0, 1.0)
 	match style:
-		"kinetic":
+		"kinetic", "kinetic_hi", "kinetic_mid":
 			var lines := text.split("|")
 			var size := 50
 			var lh := 54.0
 			var x := 70.0
 			var y0 := UH - 74.0 - (lines.size() - 1) * lh
+			if style == "kinetic_hi":
+				y0 = 150.0          # (over a result card: up under the HUD's top bar)
+			elif style == "kinetic_mid":
+				y0 = UH * 0.5 + 10.0 - (lines.size() - 1) * lh * 0.5     # (left of a centred card)
 			# soft scrim for legibility
 			var sw := 0.0
 			for ln in lines:
@@ -1788,7 +2437,8 @@ func _draw_cap(text: String, style: String, age_b: float, left_b: float) -> void
 			var size := 13
 			var w := _w(f, text, size)
 			var a := clampf(age / 0.2, 0.0, 1.0) * out
-			var r := Rect2(48, 40, w + 46, 30)
+			# (under the HUD's job name when the HUD is up)
+			var r := Rect2(12, 50, w + 46, 30) if sh.get("hud", "none") == "all" else Rect2(48, 40, w + 46, 30)
 			Gfx.rrect(ci, r, Color(0.02, 0.03, 0.05, 0.72 * a), 15, Color(CYAN, 0.35 * a), 1.0)
 			ci.draw_circle(r.position + Vector2(17, 15), 4.5, Color(CYAN, a))
 			ci.draw_arc(r.position + Vector2(17, 15), 8.0 + 3.0 * sin(age * 6.0), 0, TAU, 24, Color(CYAN, 0.35 * a), 1.5, true)
@@ -1899,9 +2549,9 @@ func _draw_end() -> void:
 	ci.draw_rect(Rect2(c.x - lw * 0.5, c.y + 54, lw, 3), AMBER)
 	var lines := [
 		[1.5, "Your past runs are the crew.", _f_display_light, 26, Color(0.85, 0.9, 0.95)],
-		[3.0, "Available on the Microsoft Store", _f_display, 34, Color(0.98, 0.98, 1.0)],
-		[4.0, "github.com/YHang777/EchoLoop", _f_ui_bold, 18, AMBER],
-		[5.0, "1–4 players  ·  online or solo  ·  Windows", _f_ui, 13, Color(0.7, 0.75, 0.82)],
+		[3.0, "Play free in your browser", _f_display, 34, Color(0.98, 0.98, 1.0)],
+		[4.0, "yhang777.github.io/EchoLoop", _f_ui_bold, 18, AMBER],
+		[5.0, "1–4 players  ·  online or solo  ·  browser and Windows", _f_ui, 13, Color(0.7, 0.75, 0.82)],
 	]
 	var y := c.y + 110.0
 	for ln in lines:
