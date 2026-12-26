@@ -551,7 +551,7 @@ changes, after = with them, same tools, back to back:
 | phone 1x, playing / rewind | 1.0 s -> 0.07 s | 665 -> 161 ms | 25.4 -> 39.6 fps (rewind 7.5) |
 | phone 2x, title / briefing / playing | 20 s -> 1.3 s | 1895 -> 1451 / 1457 -> 63 / 761 -> 256 ms | 1.4 -> 5.9 / 2.0 -> 18.8 / 10.8 -> 10.7 |
 | phone 4x, title / briefing / playing | 22 s -> 1.4 s | 2470 -> 690 / 1459 -> 463 / 443 -> 442 ms | 0.8 -> 4.1 / 0.7 -> 2.5 / 4.7 -> 5.0 |
-| desktop, Intel UHD, title..walk | 32 s -> 3.6 s | (link frames: 3100 -> 236 ms) | see the report; noise > effect |
+| desktop, Intel UHD, title..walk | 32 s -> 3.8 s | (link frames: 3100 -> 236 ms) | see the report; noise > effect |
 | desktop, GTX 1660 Ti | 34 s -> 2.4 s | title_keys link frame 7864 -> 430 ms | hideout 56.8 -> 65.8, walk 88 -> 103 |
 
 Start-up (boot_check, Intel): click -> first frame 29.1 s -> 13.4 s; no task over 2 s after
