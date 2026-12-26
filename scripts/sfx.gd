@@ -300,7 +300,7 @@ var _lhas := false
 var _in_vent := false
 
 # score
-var _slots: Array = []    # two music players for crossfades: {"p", "cue", "db", "to", "rate"}
+var _slots: Array = []    # two music players for crossfades: {"p", "cue", "db", "to", "rate", "stems", "quiet"}
 var _cue := ""
 var _sting: AudioStreamPlayer
 var _duck_db := 0.0
@@ -330,11 +330,23 @@ var _gpos := {}           # guard / echo index -> [last position, distance walke
 
 # interactive (see the header): signals, stems, filters, the world grid
 const STEMS := ["calm", "tension", "chase", "stalk", "groove", "lift"]
-## A phone (the browser demo, docs/WEB_DEMO.md): the score's three sections only. Every stem of
-## a synchronized stream is decoded and mixed all the time, silent or not, on the page's thread
-## in the browser: six Vorbis stems were most of the phone's audio cost (~10 % of the thread on a
-## mid-range CPU). The ornaments (stalk, groove, lift) are left out there.
-const PHONE_STEMS := 3
+## A phone (the browser demo, docs/WEB_DEMO.md "Phone score: six stems, only the audible ones
+## decoded"): every stem of an AudioStreamSynchronized is decoded and mixed all the time, silent
+## or not, on the page's thread in the browser (six Vorbis stems were ~10 % of the thread on a
+## mid-range CPU). There the heist cue plays its stems on separate players instead (split_stems):
+## the calm stem is the slot's own player and the clock; every other stem's player runs only
+## while that stem is heard. It starts at the calm player's position when its level begins to
+## rise (from silence: no click) and stops once it has been silent for STEM_REST. Usually one or
+## two stems decode, at most five (a chase with the loot and the getaway). Same notes, same
+## levels: the gains are the ones the synchronized stream gets elsewhere.
+var split_stems := false
+const STEM_QUIET := 0.003     # linear (-50 dB): a stem this quiet, and heading there, is silent
+const STEM_REST := 1.0        # s silent before its player stops (a level that flickers keeps it)
+## At most this many stems decode at once (the calm one included): the loudest win. Only a chase
+## with the loot near the exit wants five (calm, tension, chase, groove, lift); the quietest of
+## the extras (the groove, at 75 % there) then bows out over a beat. The old three-stem phone
+## score decoded three all the time; this is one more at the peak, one or two most of the time.
+const STEM_MAX := 4
 const BPM := {"museum": 96.0, "bank": 104.0, "casino": 112.0, "docks": 100.0}
 var dynamic := true       # Settings > Audio > Dynamic music
 var ghosts_on := true     # Settings > Audio > Echo ghost sounds
@@ -428,6 +440,9 @@ func _ready() -> void:
 	game = get_parent() if get_parent() != null and "level" in get_parent() else null
 	_full = game != null and "views" in game and "prog" in game and "ghosts" in game and "loop_ticks" in game
 	_rng.seed = 7
+	split_stems = split_stems or phone_web() or "--split-stems" in OS.get_cmdline_user_args()
+	if phone_web():
+		ring_s = web_ring_s()
 	_listener = AudioListener2D.new()
 	add_child(_listener)
 	_listener.make_current()
@@ -449,7 +464,17 @@ func _ready() -> void:
 		m.volume_db = -80.0
 		long_loop(m)
 		add_child(m)
-		_slots.append({"p": m, "cue": "", "db": -80.0, "to": -80.0, "rate": 40.0})
+		var stems: Array = []
+		if split_stems:
+			for k in STEMS.size() - 1:
+				var sp := AudioStreamPlayer.new()
+				sp.bus = "Music"
+				sp.volume_db = -80.0
+				long_loop(sp)
+				add_child(sp)
+				stems.append(sp)
+		_slots.append({"p": m, "cue": "", "db": -80.0, "to": -80.0, "rate": 40.0, "stems": stems,
+			"quiet": [0.0, 0.0, 0.0, 0.0, 0.0], "cap": [1.0, 1.0, 1.0, 1.0, 1.0]})
 		var a := AudioStreamPlayer.new()
 		a.bus = "Ambience"
 		a.volume_db = -80.0
@@ -506,8 +531,8 @@ static func long_loop(p: AudioStreamPlayer) -> void:
 
 ## Phones: the streamed mix (Sfx.long_loop) is fed from the game's thread, so a frame longer
 ## than the browser's audio buffer empties it and the music cuts out mid-note. Three layers:
-##  1. the buffer is ~0.34 s on a phone (audio/driver/output_latency.phone; 50 ms elsewhere on
-##     the web): ordinary slow frames never empty it.
+##  1. the buffer is ~0.68 s on a phone (audio/driver/output_latency.phone=600 -> 32768 frames;
+##     50 ms elsewhere on the web): ordinary slow frames, and most single stalls, never empty it.
 ##  2. hush(): before a known long synchronous step (a level build: LoadCurtain.cover; the
 ##     intro handing over to the title, whose 3D backdrop then draws for the first time) the
 ##     engine's whole mixed output (the music and ambience; short sounds are Web Audio samples
@@ -523,9 +548,9 @@ static func long_loop(p: AudioStreamPlayer) -> void:
 ## in game.load_level, unhold() in game._show_briefing): the briefing's first frames stall
 ## again a second or two after the build. Elsewhere (desktop, the desktop browser) none of
 ## this runs.
-const HUSH_OUT := 0.15        # s: the fade out (the buffer still holds ~0.34 s: it ends in time)
+const HUSH_OUT := 0.15        # s: the fade out (the buffer still holds ~0.68 s: it ends in time)
 const HUSH_IN := 0.8          # s: the fade back in
-const HUSH_HITCH := 280       # ms: a frame this long hushes (the buffer is ~340 ms)
+const HUSH_HITCH := 500       # ms: a frame this long hushes (the buffer is ~680 ms; ~340 until 2026-12-26)
 const HUSH_STEADY := 700      # ms of frames under HUSH_FRAME before it comes back
 const HUSH_STEADY_HELD := 1500   # ms: the same after a heist build (its briefing stalls once more)
 const HUSH_FRAME := 100       # ms
@@ -856,6 +881,7 @@ func music(on: bool) -> void:
 	if not on:
 		for s in _slots:
 			s["p"].stop()
+			_stop_stems(s)
 			s["cue"] = ""
 			s["db"] = -80.0
 		_cue = ""
@@ -890,6 +916,8 @@ func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_body(delta)
 	WebProf.add("sfx", Time.get_ticks_usec() - t0)
+	if split_stems:     # (not a time: the average number of extra stem players decoding, as "stems N.NN")
+		WebProf.add("stems", stems_playing() * 1000)
 
 
 func _process_body(delta: float) -> void:
@@ -1039,15 +1067,12 @@ func _want_cue(st: int) -> String:
 func _cue_stream(cue: String) -> AudioStream:
 	if cue.begins_with("heist_"):
 		var th := cue.substr(6)
+		var got := stem_streams(th)
+		if got.is_empty():
+			return null
+		if split_stems:
+			return got[0]       # the calm stem; the others go on the slot's stem players
 		var sync := AudioStreamSynchronized.new()
-		var got: Array = []
-		for i in (PHONE_STEMS if Touch.on and OS.has_feature("web") else STEMS.size()):
-			var s := _load("music/%s_%s" % [th, STEMS[i]])
-			if s.is_empty():
-				if i < 3:
-					return null
-				break
-			got.append(s[0])
 		sync.stream_count = got.size()
 		for i in got.size():
 			sync.set_sync_stream(i, got[i])
@@ -1055,6 +1080,19 @@ func _cue_stream(cue: String) -> AudioStream:
 		return sync
 	var s := _load("music/" + cue)
 	return s[0] if not s.is_empty() else null
+
+
+## A theme's stems in STEMS order (the first three are needed; the ornaments are optional).
+func stem_streams(th: String) -> Array:
+	var got: Array = []
+	for i in STEMS.size():
+		var s := _load("music/%s_%s" % [th, STEMS[i]])
+		if s.is_empty():
+			if i < 3:
+				return []
+			break
+		got.append(s[0])
+	return got
 
 
 ## Score level under the effects (the files are -16 LUFS); heist stems default to -5 dB.
@@ -1073,6 +1111,11 @@ func _update_music(delta: float, st: int) -> void:
 			var free = _slots[0] if _slots[0]["to"] <= -80.0 and (_slots[0]["cue"] == "" or _slots[0]["db"] < _slots[1]["db"]) else _slots[1]
 			var stream := _cue_stream(want)
 			if stream != null:
+				_stop_stems(free)
+				if split_stems and want.begins_with("heist_"):
+					var got := stem_streams(want.substr(6))
+					for k in free["stems"].size():
+						free["stems"][k].stream = got[k + 1] if k + 1 < got.size() else null
 				free["p"].stream = stream
 				free["p"].volume_db = -40.0
 				free["db"] = -40.0 if not want.begins_with("heist_") else -20.0
@@ -1098,21 +1141,26 @@ func _update_music(delta: float, st: int) -> void:
 		s["db"] = move_toward(s["db"], s["to"], delta * s["rate"])
 		var p: AudioStreamPlayer = s["p"]
 		var vol: float = s["db"] + _duck_db + _filter_db + (_tension_db if s["cue"].begins_with("heist_") else 0.0)
-		if p.volume_db != vol:
+		var split: bool = split_stems and s["cue"].begins_with("heist_")
+		if p.volume_db != vol and not split:
 			p.volume_db = vol
 		if p.playing and (st == S_REWIND or p.pitch_scale != 1.0) and s["to"] <= -80.0:
 			p.pitch_scale = dip
 		if s["to"] <= -80.0 and s["db"] <= -79.0 and p.playing:
 			p.stop()
+			_stop_stems(s)
 			s["cue"] = ""
 		if s["cue"].begins_with("heist_") and p.playing:
 			_update_layers(delta, p)
+			if split:
+				_split_mix(s, vol, delta)
 
 
 var _set_layers := [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0]
 
 
 func _section_reset() -> void:
+	_tick_beat = -1
 	_set_layers = [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0]
 	_layers = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	_layer_to = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -1191,11 +1239,18 @@ func _update_layers(delta: float, p: AudioStreamPlayer) -> void:
 						fmod(pos, beat) * 1000.0])
 		_last_beat = b
 		_beat_n += 1
-		if dynamic and game.state == S_PLAYING and float(sig["left"]) <= 10.0 and float(sig["left"]) > 0.0:
-			var urgent := float(sig["left"]) <= 3.0
-			play("clock_tick" if b % 2 == 0 else "clock_tock", 4.0 if urgent else 0.0, 1.0 if not urgent else 1.06)
-			if log_transitions:
-				print("[audio] clock at music %.3f s (beat %d, %.0f ms after the beat)" % [pos, b, fmod(pos, beat) * 1000.0])
+		if ring_s <= 0.0:
+			_clock_tick(b, pos, beat)
+	if ring_s > 0.0:
+		# a phone: the grid above is the mixer's (where the stems' gains take effect), which runs
+		# ring_s ahead of what is heard; the tick is a Web Audio sample, heard at once, so it
+		# follows the heard beat
+		var ln := p.stream.get_length() if p.stream != null else 0.0
+		var heard := fposmod(pos - ring_s, ln) if ln > 0.0 else maxf(0.0, pos - ring_s)
+		var hb := int(heard / beat)
+		if hb != _tick_beat:
+			_tick_beat = hb
+			_clock_tick(hb, heard, beat)
 	var base: Array = [[1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.8, 1.0, 1.0]][_intensity]
 	var want_l := [base[0], base[1], base[2], 0.0, 0.0, 0.0]
 	if dynamic:
@@ -1214,16 +1269,128 @@ func _update_layers(delta: float, p: AudioStreamPlayer) -> void:
 		if on_beat or want_l[i] < _layer_to[i]:
 			_layer_to[i] = want_l[i]
 	var s := p.stream as AudioStreamSynchronized
-	if s == null:
+	if s == null and not split_stems:
 		return
-	for i in mini(6, s.stream_count):
+	for i in (mini(6, s.stream_count) if s != null else STEMS.size()):
 		if _layers[i] == _layer_to[i] and _set_layers[i] == _layers[i]:
 			continue
 		var up: bool = _layer_to[i] > _layers[i]
 		var rate := 1.0 / (beat * (1.0 if up else (8.0 if i < 3 else 4.0)))   # in over a beat, out over 2 bars (stems 1)
 		_layers[i] = move_toward(_layers[i], _layer_to[i], delta * rate)
 		_set_layers[i] = _layers[i]
-		s.set_sync_stream_volume(i, linear_to_db(maxf(_layers[i], 0.0001)))
+		if s != null:
+			s.set_sync_stream_volume(i, linear_to_db(maxf(_layers[i], 0.0001)))
+
+
+## split_stems: the stems' gains on their own players (the calm stem on the slot's player). A
+## silent stem's player is stopped; it starts again at the calm player's position (the mixer's
+## next block mixes both from there: they stay in step) as soon as its level heads up.
+func _split_mix(s: Dictionary, vol: float, delta: float) -> void:
+	var p: AudioStreamPlayer = s["p"]
+	var v0: float = vol + linear_to_db(maxf(float(_layers[0]), 0.0001))
+	if p.volume_db != v0:
+		p.volume_db = v0
+	var stems: Array = s["stems"]
+	var quiet: Array = s["quiet"]
+	var cap: Array = s["cap"]
+	var allowed := _stem_allowed(stems)
+	var fade := delta * _bpm() / 60.0     # the cap's fades: over a beat
+	for k in stems.size():
+		var sp: AudioStreamPlayer = stems[k]
+		if sp.stream == null:
+			continue
+		var lv := float(_layers[k + 1])
+		var on := (lv > STEM_QUIET or float(_layer_to[k + 1]) > STEM_QUIET) and (allowed & (1 << k)) != 0
+		cap[k] = move_toward(float(cap[k]), 1.0 if (allowed & (1 << k)) != 0 else 0.0, fade)
+		if not sp.playing:
+			cap[k] = 1.0
+		on = on or (sp.playing and float(cap[k]) > 0.0 and lv > STEM_QUIET)
+		quiet[k] = 0.0 if on else float(quiet[k]) + delta
+		if not sp.playing:
+			if not on:
+				continue
+			sp.volume_db = -80.0
+			sp.pitch_scale = p.pitch_scale
+			sp.play(_stem_start(p))
+			stems_started += 1
+		elif float(quiet[k]) >= STEM_REST or float(cap[k]) <= 0.0:
+			sp.stop()
+			continue
+		var v: float = vol + linear_to_db(maxf(lv * float(cap[k]), 0.0001))
+		if sp.volume_db != v:
+			sp.volume_db = v
+		if sp.pitch_scale != p.pitch_scale:
+			sp.pitch_scale = p.pitch_scale
+
+
+var stems_started := 0     # (tests, the phone's [stats]) stem players started
+## A phone: the browser's ring of mixed audio not yet played, in seconds (output_latency.phone
+## rounded to a power-of-two number of frames, as the web audio driver sizes it). The engine's
+## AudioServer.get_output_latency() leaves it out there (only the device's own latency).
+var ring_s := 0.0
+var _tick_beat := -1
+
+
+static func web_ring_s() -> float:
+	var rate := AudioServer.get_mix_rate()
+	var ms := float(ProjectSettings.get_setting("audio/driver/output_latency", 50))
+	return nearest_po2(int(ms * rate / 1000.0)) / rate if rate > 0.0 else 0.0
+
+
+## Which extra stems may play (a bit per stem, STEMS[1..5]): the STEM_MAX - 1 loudest of those
+## wanted, a playing one keeping its place against an equal newcomer.
+func _stem_allowed(stems: Array) -> int:
+	var want: Array = []
+	for k in stems.size():
+		var g := maxf(float(_layers[k + 1]), float(_layer_to[k + 1]))
+		if g > STEM_QUIET:
+			want.append([g + (0.05 if stems[k].playing else 0.0), k])
+	if want.size() > STEM_MAX - 1:
+		want.sort_custom(func(a, b): return a[0] > b[0])
+		want.resize(STEM_MAX - 1)
+	var bits := 0
+	for w in want:
+		bits |= 1 << int(w[1])
+	return bits
+
+
+## Where a stem joining the calm player starts: the calm player's playback position, wrapped into
+## the loop. That position counts what its decoder has made, which runs 0-128 frames (0-2.9 ms at
+## 44.1 kHz) ahead of what the mixer has used (the resampler's look-ahead block); a player that
+## has just started is a whole block ahead. Half a block back puts the stem within 1.5 ms of the
+## calm one (tests/audio_test.gd checks it), well under what a listener can hear between two parts.
+const STEM_LEAD := 64.0 / 44100.0
+static func _stem_start(p: AudioStreamPlayer) -> float:
+	var pos := p.get_playback_position() - STEM_LEAD
+	var ln := p.stream.get_length() if p.stream != null else 0.0
+	return fmod(pos, ln) if ln > 0.0 else pos
+
+
+func _stop_stems(s: Dictionary) -> void:
+	for sp in s.get("stems", []):
+		if sp.playing:
+			sp.stop()
+	var q: Array = s.get("quiet", [])
+	for k in q.size():
+		q[k] = 0.0
+
+
+## Stem players playing now (split_stems; the phone's decoders beyond the calm one).
+func stems_playing() -> int:
+	var n := 0
+	for s in _slots:
+		for sp in s.get("stems", []):
+			n += 1 if sp.playing else 0
+	return n
+
+
+## The last 10 s: a clock on the beat (tick on even beats, tock on odd).
+func _clock_tick(b: int, pos: float, beat: float) -> void:
+	if dynamic and game.state == S_PLAYING and float(sig["left"]) <= 10.0 and float(sig["left"]) > 0.0:
+		var urgent := float(sig["left"]) <= 3.0
+		play("clock_tick" if b % 2 == 0 else "clock_tock", 4.0 if urgent else 0.0, 1.0 if not urgent else 1.06)
+		if log_transitions:
+			print("[audio] clock at music %.3f s (beat %d, %.0f ms after the beat)" % [pos, b, fmod(pos, beat) * 1000.0])
 
 
 ## 0 calm, 1 tension (a guard is suspicious or a crewmate is cuffed), 2 chase (police coming).

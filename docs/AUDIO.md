@@ -224,6 +224,12 @@ are not hashed.
   gets busy over hats, shaker, tambourine or claves), **lift** (high violins and flute, glock
   and xylophone climbs, horn swells and harp glissandi). Written with the main stems in
   heists.py (same song, key and length, a new pattern each section); levelled against calm.
+  On a phone (the browser demo) the same six stems play on separate players instead
+  (`Sfx.split_stems`): a synchronized stream decodes every stem all the time, and in the
+  browser that runs on the game's thread. The calm stem is the clock; each other stem's player
+  starts at its position (within 1.5 ms) when the stem starts to rise and stops after a second
+  of silence, at most four at once (docs/WEB_DEMO.md "Phone score: six stems, only the heard
+  ones decoded"). Same files, same notes, same gains.
 * Horizontal: calm / tension / chase change on the next **bar line**; a chase can't wait, so it
   goes on the next **beat** under the spotted sting. Vertical: a stem rises only on a beat (over
   one beat) and falls at once (over two bars for the main stems, one for the extras). The beat
