@@ -377,6 +377,15 @@ func _split() -> void:
 	run.call(200)
 	var chase: AudioStreamPlayer = slot["stems"][1]
 	_ok("split stems: the police call starts the chase stem", sfx._intensity == 2 and chase.playing, str(sfx.stems_playing()))
+	# the peak: a chase with the loot by the exit wants five stems; four decode (the groove bows out)
+	sfx._sig_t = 1e9      # (hold the signals for this check)
+	sfx.sig["carry"] = 1.0
+	sfx.sig["escape"] = 1.0
+	run.call(240)
+	var playing: Array = slot["stems"].map(func(sp): return sp.playing)
+	_ok("split stems: at most %d decode at once (a chase with the loot by the exit: the groove bows out)" % Sfx.STEM_MAX,
+		sfx.stems_playing() == Sfx.STEM_MAX - 1 and playing[0] and playing[1] and playing[4] and not playing[3], str(playing))
+	sfx._sig_t = 0.0
 	game.level.police_ticks = -1
 	for gg in game.level.guards:
 		gg["sus"] = 0.0
@@ -388,6 +397,25 @@ func _split() -> void:
 	var stalk_rest := not stalk.playing
 	_ok("split stems: silent stems stop (%d playing when hot, %d after 25 s calm)" % [n_hot, sfx.stems_playing()],
 		stalk_rest and sfx.stems_playing() < n_hot, "%d -> %d, stalk %s" % [n_hot, sfx.stems_playing(), stalk.playing])
+	# a phone's ring of unplayed audio (Sfx.ring_s): the clock ticks on the heard beat, not the mixer's
+	sfx.ring_s = 0.4
+	var t0: int = game.tick
+	game.tick = game.loop_ticks - 8 * 60
+	sfx.fired.erase("clock_tick")
+	sfx.fired.erase("clock_tock")
+	var heard_ok := true
+	var nt := 0
+	for i in 240:
+		run.call(1)
+		var n := int(sfx.fired.get("clock_tick", 0)) + int(sfx.fired.get("clock_tock", 0))
+		if n > nt:
+			nt = n
+			var beat := 60.0 / sfx._bpm()
+			var heard := fposmod(sfx._music_pos(p) - sfx.ring_s, p.stream.get_length())
+			heard_ok = heard_ok and fmod(heard, beat) < 0.05
+	_ok("split stems: with a 0.4 s ring the clock ticks on the heard beat (%d ticks in 4 s)" % nt, nt >= 3 and heard_ok)
+	game.tick = t0
+	sfx.ring_s = 0.0
 	game.state = game.State.REWIND
 	run.call(120)
 	_ok("split stems: the rewind stops every stem player", sfx.stems_playing() == 0 and not p.playing,

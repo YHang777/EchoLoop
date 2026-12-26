@@ -458,8 +458,9 @@ one ran the engine's mixer for 128 frames, copied them and posted them back. Fix
   compressor and limiter, which only shaped the score there: ~5 %. Only the director's
   low-pass on Music / Ambience stays. Desktop builds keep every effect.
 - **Phone score: three stems, not six** (`Sfx.PHONE_STEMS`): every stem of an
-  `AudioStreamSynchronized` is decoded and mixed all the time, silent or not. The phone plays
-  calm / tension / chase; the stalk, groove and lift ornaments are left out there.
+  `AudioStreamSynchronized` is decoded and mixed all the time, silent or not. The phone played
+  calm / tension / chase; the stalk, groove and lift ornaments were left out there. Replaced
+  the next day by split stems: see "Phone score: six stems, only the heard ones decoded".
 
 Smaller: the touch controls looked up seven settings and formatted them into a string every
 frame (now 4 times a second, every frame while editing); the static merge copied its node list

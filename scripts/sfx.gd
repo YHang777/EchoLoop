@@ -342,6 +342,11 @@ const STEMS := ["calm", "tension", "chase", "stalk", "groove", "lift"]
 var split_stems := false
 const STEM_QUIET := 0.003     # linear (-50 dB): a stem this quiet, and heading there, is silent
 const STEM_REST := 1.0        # s silent before its player stops (a level that flickers keeps it)
+## At most this many stems decode at once (the calm one included): the loudest win. Only a chase
+## with the loot near the exit wants five (calm, tension, chase, groove, lift); the quietest of
+## the extras (the groove, at 75 % there) then bows out over a beat. The old three-stem phone
+## score decoded three all the time; this is one more at the peak, one or two most of the time.
+const STEM_MAX := 4
 const BPM := {"museum": 96.0, "bank": 104.0, "casino": 112.0, "docks": 100.0}
 var dynamic := true       # Settings > Audio > Dynamic music
 var ghosts_on := true     # Settings > Audio > Echo ghost sounds
@@ -436,6 +441,8 @@ func _ready() -> void:
 	_full = game != null and "views" in game and "prog" in game and "ghosts" in game and "loop_ticks" in game
 	_rng.seed = 7
 	split_stems = split_stems or phone_web() or "--split-stems" in OS.get_cmdline_user_args()
+	if phone_web():
+		ring_s = web_ring_s()
 	_listener = AudioListener2D.new()
 	add_child(_listener)
 	_listener.make_current()
@@ -467,7 +474,7 @@ func _ready() -> void:
 				add_child(sp)
 				stems.append(sp)
 		_slots.append({"p": m, "cue": "", "db": -80.0, "to": -80.0, "rate": 40.0, "stems": stems,
-			"quiet": [0.0, 0.0, 0.0, 0.0, 0.0]})
+			"quiet": [0.0, 0.0, 0.0, 0.0, 0.0], "cap": [1.0, 1.0, 1.0, 1.0, 1.0]})
 		var a := AudioStreamPlayer.new()
 		a.bus = "Ambience"
 		a.volume_db = -80.0
@@ -524,8 +531,8 @@ static func long_loop(p: AudioStreamPlayer) -> void:
 
 ## Phones: the streamed mix (Sfx.long_loop) is fed from the game's thread, so a frame longer
 ## than the browser's audio buffer empties it and the music cuts out mid-note. Three layers:
-##  1. the buffer is ~0.34 s on a phone (audio/driver/output_latency.phone; 50 ms elsewhere on
-##     the web): ordinary slow frames never empty it.
+##  1. the buffer is ~0.68 s on a phone (audio/driver/output_latency.phone=600 -> 32768 frames;
+##     50 ms elsewhere on the web): ordinary slow frames, and most single stalls, never empty it.
 ##  2. hush(): before a known long synchronous step (a level build: LoadCurtain.cover; the
 ##     intro handing over to the title, whose 3D backdrop then draws for the first time) the
 ##     engine's whole mixed output (the music and ambience; short sounds are Web Audio samples
@@ -541,9 +548,9 @@ static func long_loop(p: AudioStreamPlayer) -> void:
 ## in game.load_level, unhold() in game._show_briefing): the briefing's first frames stall
 ## again a second or two after the build. Elsewhere (desktop, the desktop browser) none of
 ## this runs.
-const HUSH_OUT := 0.15        # s: the fade out (the buffer still holds ~0.34 s: it ends in time)
+const HUSH_OUT := 0.15        # s: the fade out (the buffer still holds ~0.68 s: it ends in time)
 const HUSH_IN := 0.8          # s: the fade back in
-const HUSH_HITCH := 280       # ms: a frame this long hushes (the buffer is ~340 ms)
+const HUSH_HITCH := 500       # ms: a frame this long hushes (the buffer is ~680 ms; ~340 until 2026-12-26)
 const HUSH_STEADY := 700      # ms of frames under HUSH_FRAME before it comes back
 const HUSH_STEADY_HELD := 1500   # ms: the same after a heist build (its briefing stalls once more)
 const HUSH_FRAME := 100       # ms
@@ -1153,6 +1160,7 @@ var _set_layers := [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0]
 
 
 func _section_reset() -> void:
+	_tick_beat = -1
 	_set_layers = [-1.0, -1.0, -1.0, -1.0, -1.0, -1.0]
 	_layers = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	_layer_to = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -1231,11 +1239,18 @@ func _update_layers(delta: float, p: AudioStreamPlayer) -> void:
 						fmod(pos, beat) * 1000.0])
 		_last_beat = b
 		_beat_n += 1
-		if dynamic and game.state == S_PLAYING and float(sig["left"]) <= 10.0 and float(sig["left"]) > 0.0:
-			var urgent := float(sig["left"]) <= 3.0
-			play("clock_tick" if b % 2 == 0 else "clock_tock", 4.0 if urgent else 0.0, 1.0 if not urgent else 1.06)
-			if log_transitions:
-				print("[audio] clock at music %.3f s (beat %d, %.0f ms after the beat)" % [pos, b, fmod(pos, beat) * 1000.0])
+		if ring_s <= 0.0:
+			_clock_tick(b, pos, beat)
+	if ring_s > 0.0:
+		# a phone: the grid above is the mixer's (where the stems' gains take effect), which runs
+		# ring_s ahead of what is heard; the tick is a Web Audio sample, heard at once, so it
+		# follows the heard beat
+		var ln := p.stream.get_length() if p.stream != null else 0.0
+		var heard := fposmod(pos - ring_s, ln) if ln > 0.0 else maxf(0.0, pos - ring_s)
+		var hb := int(heard / beat)
+		if hb != _tick_beat:
+			_tick_beat = hb
+			_clock_tick(hb, heard, beat)
 	var base: Array = [[1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.8, 1.0, 1.0]][_intensity]
 	var want_l := [base[0], base[1], base[2], 0.0, 0.0, 0.0]
 	if dynamic:
@@ -1277,12 +1292,19 @@ func _split_mix(s: Dictionary, vol: float, delta: float) -> void:
 		p.volume_db = v0
 	var stems: Array = s["stems"]
 	var quiet: Array = s["quiet"]
+	var cap: Array = s["cap"]
+	var allowed := _stem_allowed(stems)
+	var fade := delta * _bpm() / 60.0     # the cap's fades: over a beat
 	for k in stems.size():
 		var sp: AudioStreamPlayer = stems[k]
 		if sp.stream == null:
 			continue
 		var lv := float(_layers[k + 1])
-		var on := lv > STEM_QUIET or float(_layer_to[k + 1]) > STEM_QUIET
+		var on := (lv > STEM_QUIET or float(_layer_to[k + 1]) > STEM_QUIET) and (allowed & (1 << k)) != 0
+		cap[k] = move_toward(float(cap[k]), 1.0 if (allowed & (1 << k)) != 0 else 0.0, fade)
+		if not sp.playing:
+			cap[k] = 1.0
+		on = on or (sp.playing and float(cap[k]) > 0.0 and lv > STEM_QUIET)
 		quiet[k] = 0.0 if on else float(quiet[k]) + delta
 		if not sp.playing:
 			if not on:
@@ -1291,10 +1313,10 @@ func _split_mix(s: Dictionary, vol: float, delta: float) -> void:
 			sp.pitch_scale = p.pitch_scale
 			sp.play(_stem_start(p))
 			stems_started += 1
-		elif float(quiet[k]) >= STEM_REST:
+		elif float(quiet[k]) >= STEM_REST or float(cap[k]) <= 0.0:
 			sp.stop()
 			continue
-		var v: float = vol + linear_to_db(maxf(lv, 0.0001))
+		var v: float = vol + linear_to_db(maxf(lv * float(cap[k]), 0.0001))
 		if sp.volume_db != v:
 			sp.volume_db = v
 		if sp.pitch_scale != p.pitch_scale:
@@ -1302,6 +1324,34 @@ func _split_mix(s: Dictionary, vol: float, delta: float) -> void:
 
 
 var stems_started := 0     # (tests, the phone's [stats]) stem players started
+## A phone: the browser's ring of mixed audio not yet played, in seconds (output_latency.phone
+## rounded to a power-of-two number of frames, as the web audio driver sizes it). The engine's
+## AudioServer.get_output_latency() leaves it out there (only the device's own latency).
+var ring_s := 0.0
+var _tick_beat := -1
+
+
+static func web_ring_s() -> float:
+	var rate := AudioServer.get_mix_rate()
+	var ms := float(ProjectSettings.get_setting("audio/driver/output_latency", 50))
+	return nearest_po2(int(ms * rate / 1000.0)) / rate if rate > 0.0 else 0.0
+
+
+## Which extra stems may play (a bit per stem, STEMS[1..5]): the STEM_MAX - 1 loudest of those
+## wanted, a playing one keeping its place against an equal newcomer.
+func _stem_allowed(stems: Array) -> int:
+	var want: Array = []
+	for k in stems.size():
+		var g := maxf(float(_layers[k + 1]), float(_layer_to[k + 1]))
+		if g > STEM_QUIET:
+			want.append([g + (0.05 if stems[k].playing else 0.0), k])
+	if want.size() > STEM_MAX - 1:
+		want.sort_custom(func(a, b): return a[0] > b[0])
+		want.resize(STEM_MAX - 1)
+	var bits := 0
+	for w in want:
+		bits |= 1 << int(w[1])
+	return bits
 
 
 ## Where a stem joining the calm player starts: the calm player's playback position, wrapped into
@@ -1332,6 +1382,15 @@ func stems_playing() -> int:
 		for sp in s.get("stems", []):
 			n += 1 if sp.playing else 0
 	return n
+
+
+## The last 10 s: a clock on the beat (tick on even beats, tock on odd).
+func _clock_tick(b: int, pos: float, beat: float) -> void:
+	if dynamic and game.state == S_PLAYING and float(sig["left"]) <= 10.0 and float(sig["left"]) > 0.0:
+		var urgent := float(sig["left"]) <= 3.0
+		play("clock_tick" if b % 2 == 0 else "clock_tock", 4.0 if urgent else 0.0, 1.0 if not urgent else 1.06)
+		if log_transitions:
+			print("[audio] clock at music %.3f s (beat %d, %.0f ms after the beat)" % [pos, b, fmod(pos, beat) * 1000.0])
 
 
 ## 0 calm, 1 tension (a guard is suspicious or a crewmate is cuffed), 2 chase (police coming).

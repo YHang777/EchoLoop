@@ -19,7 +19,7 @@ boot_splash/use_filter=true
 
 [audio]
 
-driver/output_latency.phone=340
+driver/output_latency.phone=600
 
 [autoload]
 
