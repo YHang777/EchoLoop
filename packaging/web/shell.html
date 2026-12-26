@@ -216,6 +216,216 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	document.addEventListener('webglcontextrestored', (e) => { if (e.target && e.target.getContext) { try { delete e.target.getContext('webgl2').__echoScissor; } catch (x) {} } }, true);
 }());
 
+// Shader prelink (docs/WEB_DEMO.md, "Shader first use"). Chrome compiles and links every shader
+// program on the page's thread, and Godot links each one the first time something draws with it
+// (50-250 ms a program on a laptop's Intel GPU through Direct3D, a frame that long each time).
+// Chrome keeps linked programs in its GPU process's program cache, shared by every WebGL context
+// of the page (and kept on disk), and with KHR_parallel_shader_compile a link runs on its worker
+// threads without the page waiting. So the page links the programs the game will need ahead of
+// time, from a list captured on a real run (<pack>.shaders.txt next to the pack, written by the
+// export: addons/echo_web_export, tools/web/shader_manifest.mjs), a few at a time in a context of
+// its own, from the splash screen on; when the game links the same program later it is a cache
+// hit (~10-20 ms instead of 50-250). The game waits behind its loading screens for the part it
+// is about to draw (echoPrelink.left(group), scripts/shader_warm.gd). Nothing is drawn; a list
+// that doesn't match this browser's programs (another engine build or GPU limits) turns itself off.
+// The cache key includes the context's enabled extensions: the page's context enables the ones
+// the engine's does (Emscripten enables its whole list at start-up), and if the engine's context
+// turns out to differ, the page makes a new context like it and links the list again.
+//
+// Programs that can never be drawn are not compiled at all: the first time a material's shader
+// is bound, Godot's Compatibility renderer compiles each of its variants (colour, depth, each
+// with instancing) with the default specialization, then the one the draw needs. Every draw of
+// a scene shader carries DISABLE_LIGHTMAP, or a lightmap define when a mesh is lightmapped
+// (Echo Loop has no lightmaps), so a scene program without one is never drawn: about half of
+// all links. Those get a two-line stub instead (linked in ~1 ms). A stub that ever gets bound
+// for drawing is counted (echoPrelink.stubDrawn, logged once). ?nostub: off.
+(function () {
+	const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+	const pl = window.echoPrelink = { off: 'not started', total: 0, done: 0, hit: 0, warm: 0, cold: 0, miss: 0, max: 3, ms: 0, stubs: 0, stubDrawn: 0,
+		left: () => 0, want: () => 0, has: () => -1, stats: () => 'prelink ' + pl.off };
+	if (!P) return;
+	const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i += 2) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + '.' + s.length; };
+	const real = { ss: P.shaderSource, cs: P.compileShader, at: P.attachShader, lp: P.linkProgram };
+	const stubOn = !/[?&]nostub/.test(location.search);
+	const STUB = { [0x8B31]: '#version 300 es\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }\n',
+		[0x8B30]: '#version 300 es\nprecision mediump float;\nlayout(location = 0) out vec4 frag_color;\nvoid main() { frag_color = vec4(0.0); }\n' };
+	const never = (s) => {     // a scene shader with the default specialization (no DISABLE_LIGHTMAP / lightmap define)
+		if (s.indexOf('scene_data_block') === -1) return false;
+		const head = s.slice(0, 1200);
+		return !/^#define (DISABLE_LIGHTMAP|USE_LIGHTMAP|USE_LIGHTMAP_CAPTURE|USE_SH_LIGHTMAP)$/m.test(head);
+	};
+	const byKey = new Map();     // vs hash + fs hash -> item {g, st: 0 queued / 1 linking / 2 done / 3 the game linked it first}
+	let order = [], q = [], fly = [], gl = null, ext = null, t0 = 0, timer = 0, game0 = null;
+	// the game's links: was the program prelinked by then? (hashes kept on its shaders)
+	P.shaderSource = function (sh, s) {
+		if (this !== gl && sh && typeof s === 'string') {
+			if (stubOn && STUB[sh.__ety] && never(s)) { sh.__stub = 1; sh.__head = s.slice(16, 200).replace(/#define /g, '').replace(/\n/g, ' '); pl.stubs++; s = STUB[sh.__ety]; }
+			else if (byKey.size) sh.__eh = hash(s);
+		}
+		return real.ss.call(this, sh, s);
+	};
+	// (a draw with a stub bound would draw nothing: counted and logged once, never expected)
+	const use = P.useProgram;
+	P.useProgram = function (p) { this.__echoProg = p; return use.call(this, p); };
+	for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) {
+		const f = P[k];
+		if (!f) continue;
+		P[k] = function () {
+			const p = this.__echoProg;
+			if (p && p.__stub && !pl.stubDrawn++) console.warn('[prelink] a stub program was drawn with (' + (p.__head || '') + '): open the page with ?nostub');
+			return f.apply(this, arguments);
+		};
+	}
+	P.attachShader = function (p, sh) { if (this !== gl && p && sh) (p.__es || (p.__es = [])).push(sh); return real.at.call(this, p, sh); };
+	P.linkProgram = function (p) {
+		if (this !== gl && !game0) game0 = this;     // (the engine's context: the first to link a program)
+		if (p && p.__es && p.__es.some((x) => x.__stub)) { p.__stub = 1; p.__head = p.__es[0].__head; }
+		else if (this !== gl && byKey.size && p && p.__es) {
+			if (!checked) sameExt(this);
+			const v = p.__es.find((x) => x.__ety === 0x8B31), f = p.__es.find((x) => x.__ety === 0x8B30);
+			const it = v && f ? byKey.get(v.__eh + ' ' + f.__eh) : null;
+			if (!it) pl.miss++;
+			else if (it.st === 2) pl.hit++;
+			else if (it.st === 1) pl.warm++;
+			else { pl.cold++; it.st = 3; }     // (still queued: the game compiles it now, the list skips it)
+			if (pl.miss >= 12 && pl.hit + pl.warm + pl.cold === 0 && pl.off === '') stop('no match');     // another build's or GPU's list
+		}
+		return real.lp.call(this, p);
+	};
+	const cs0 = P.createShader;
+	P.createShader = function (ty) { const sh = cs0.call(this, ty); if (sh) sh.__ety = ty; return sh; };
+	const gi = (name) => order.indexOf(name);
+	// the extensions each context enabled (part of the program cache key)
+	const gx = P.getExtension;
+	P.getExtension = function (n) { const r = gx.call(this, n); if (r) (this.__ext || (this.__ext = new Set())).add(n); return r; };
+	const GUESS = ['WEBGL_multi_draw', 'EXT_polygon_offset_clamp', 'EXT_clip_control', 'WEBGL_polygon_mode', 'ANGLE_instanced_arrays', 'OES_vertex_array_object',
+		'WEBGL_draw_buffers', 'WEBGL_draw_instanced_base_vertex_base_instance', 'WEBGL_multi_draw_instanced_base_vertex_base_instance', 'EXT_disjoint_timer_query_webgl2',
+		'EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'EXT_conservative_depth', 'EXT_depth_clamp', 'EXT_float_blend', 'EXT_texture_compression_bptc',
+		'EXT_texture_compression_rgtc', 'EXT_texture_filter_anisotropic', 'EXT_texture_norm16', 'KHR_parallel_shader_compile', 'NV_shader_noperspective_interpolation',
+		'OES_texture_float_linear', 'WEBGL_blend_func_extended', 'WEBGL_clip_cull_distance', 'WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_etc',
+		'WEBGL_compressed_texture_etc1', 'WEBGL_compressed_texture_s3tc', 'WEBGL_compressed_texture_s3tc_srgb', 'EXT_blend_minmax', 'EXT_frag_depth',
+		'EXT_shader_texture_lod', 'EXT_sRGB', 'OES_element_index_uint', 'OES_fbo_render_mipmap', 'OES_standard_derivatives', 'OES_texture_float',
+		'OES_texture_half_float', 'OES_texture_half_float_linear', 'WEBGL_color_buffer_float', 'WEBGL_depth_texture', 'EXT_disjoint_timer_query', 'OVR_multiview2'];
+	const makeGl = (names) => {
+		const g = document.createElement('canvas').getContext('webgl2');
+		if (!g) return null;
+		const sup = g.getSupportedExtensions() || [];
+		for (const n of names) if (sup.indexOf(n) !== -1) g.getExtension(n);
+		return g;
+	};
+	let checked = false;
+	const sameExt = (game) => {     // (once, at the engine's first link)
+		checked = true;
+		const a = Array.from(game.__ext || []).sort().join(' '), b = Array.from((gl && gl.__ext) || []).sort().join(' ');
+		if (!gl || a === b || pl.off === 'no match') {
+			if (gl && pl.off !== '' && !fly.length) { try { const lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) {} gl = null; }
+			return;
+		}
+		console.log('[prelink] the engine enabled other extensions: linking the list again in a context like its own');
+		const old = gl;
+		gl = makeGl(Array.from(game.__ext || []));
+		for (const x of fly) { try { old.deleteProgram(x.p); } catch (e) {} }
+		fly = [];
+		try { const lc = old.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) {}
+		if (!gl || !gl.getExtension('KHR_parallel_shader_compile')) { stop('no context'); return; }
+		pl.done = 0; pl.redo = 1;
+		const all = Array.from(byKey.values());
+		for (const it of all) if (it.st === 1 || it.st === 2) it.st = 0;
+		q = all.filter((it) => it.st === 0);
+		if (!timer && q.length) { pl.off = ''; timer = setInterval(pump, 8); }
+	};
+	const stop = (why) => {
+		pl.off = why; q = [];
+		for (const it of byKey.values()) if (it.st === 0) it.st = 3;
+		if (timer) clearInterval(timer);
+		timer = 0;
+		console.log('[prelink] ' + pl.stats());
+		// (the context goes once the engine's extensions are known to match: sameExt)
+		if (gl && !fly.length && checked) { try { const lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) {} gl = null; }
+	};
+	const pump = () => {
+		const ts = performance.now();
+		fly = fly.filter((x) => {
+			if (!gl.getProgramParameter(x.p, 0x91B1)) return true;     // COMPLETION_STATUS_KHR: never waits
+			x.it.st = x.it.st === 1 ? 2 : x.it.st;
+			pl.done++;
+			gl.deleteShader(x.v); gl.deleteShader(x.f); gl.deleteProgram(x.p);     // (the cache keeps the result)
+			return false;
+		});
+		while (fly.length < pl.max && q.length) {
+			const it = q.shift();
+			if (it.st !== 0) continue;
+			const p = gl.createProgram(), v = gl.createShader(gl.VERTEX_SHADER), f = gl.createShader(gl.FRAGMENT_SHADER);
+			real.ss.call(gl, v, it.vs()); real.cs.call(gl, v);
+			real.ss.call(gl, f, it.fs()); real.cs.call(gl, f);
+			real.at.call(gl, p, f); real.at.call(gl, p, v);     // (the engine's order)
+			for (const [i, n] of it.ba) gl.bindAttribLocation(p, i, n);
+			if (it.tf) gl.transformFeedbackVaryings(p, it.tf[0], it.tf[1]);
+			real.lp.call(gl, p);
+			it.st = 1;
+			fly.push({ p, v, f, it });
+		}
+		pl.ms += performance.now() - ts;
+		if (!fly.length && !q.length) {
+			pl.off = 'finished';
+			pl.secs = (performance.now() - t0) / 1000;
+			stop('finished');
+		}
+	};
+	pl.left = (g) => {
+		if (pl.off !== '') return 0;
+		const k = gi(g);
+		if (k < 0) return 0;     // (a scene the list doesn't know: nothing to wait for)
+		let n = 0;
+		for (const it of byKey.values()) if ((it.st === 0 || it.st === 1) && gi(it.g) <= k) n++;
+		return n;
+	};
+	pl.want = (g) => {     // that group (and the ones before it) first
+		const k = gi(g);
+		if (k < 0 || pl.off !== '') return 0;
+		const a = q.filter((it) => gi(it.g) <= k), b = q.filter((it) => gi(it.g) > k);
+		q = a.concat(b);
+		return a.length;
+	};
+	pl.has = (vs, fs) => { const it = byKey.get(hash(vs) + ' ' + hash(fs)); return it ? it.st : -1; };     // (tools/web/glprog.mjs)
+	pl.stats = () => `prelink ${pl.off || 'running'}: ${pl.done}/${pl.total} programs linked ahead` + (pl.secs ? ` in ${pl.secs.toFixed(1)} s` : '') +
+		` (page thread ${pl.ms.toFixed(0)} ms); the game's links: ${pl.hit} ready, ${pl.warm} still linking, ${pl.cold} not reached yet, ${pl.miss} not in the list;` +
+		` ${pl.stubs / 2} never-drawn programs stubbed` + (pl.stubDrawn ? `, ${pl.stubDrawn} STUB BINDS` : '');
+	// url: the list for the pack the page loads (<pack>.shaders.txt)
+	pl.start = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((m) => {
+		if (!m || m.v !== 2 || !m.p) { pl.off = 'no list'; return; }
+		gl = makeGl(game0 ? Array.from(game0.__ext || []) : GUESS);     // (the engine's own set when it already runs)
+		checked = !!game0;
+		ext = gl && gl.getExtension('KHR_parallel_shader_compile');
+		if (!ext) { pl.off = gl ? 'no KHR_parallel_shader_compile' : 'no context'; gl = null; return; }
+		// (tools/web/shader_manifest.mjs: each source is copies of the text before it, in line ids, plus new lines)
+		const L = m.lines, S = new Int32Array(m.n);
+		let sn = 0;
+		const dec = (ops) => {
+			const st = sn;
+			for (let i = 0; i < ops.length;) {
+				const x = ops[i++];
+				if (x < 0) S[sn++] = -1 - x;
+				else { const n = ops[i++]; for (let k = 0; k < n; k++) S[sn++] = S[x + k]; }
+			}
+			return [st, sn - st];
+		};
+		const text = (r) => { const out = new Array(r[1]); for (let k = 0; k < r[1]; k++) out[k] = L[S[r[0] + k]]; return out.join('\n'); };
+		order = m.groups || [];
+		for (const [g, vo, fo, ba, tf, vh, fh] of m.p) {
+			const vr = dec(vo), fr = dec(fo);
+			const it = { g, vs: () => text(vr), fs: () => text(fr), ba: ba || [], tf: tf || null, st: 0 };
+			byKey.set(vh + ' ' + fh, it);
+			q.push(it);
+		}
+		pl.total = q.length;
+		pl.off = '';
+		t0 = performance.now();
+		timer = setInterval(pump, 8);
+		console.log(`[prelink] ${pl.total} programs listed (${order.join(', ')})`);
+	}).catch((e) => { pl.off = 'failed: ' + e.message; });
+}());
+
 // Shader start-up cost: Godot 4.8's scene shader always carries the area-light code (LTC quad
 // clipping), and on Windows Chrome compiles it through Direct3D, where it is ~85% of every lit
 // shader's compile time (~1.1 s each, ~9 s of the first load). Echo Loop has no area lights
@@ -420,8 +630,13 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 				if (n > 0 && GODOT_CONFIG['fileSizes']) GODOT_CONFIG['fileSizes'][pack] = n;
 			}
 		}, () => {}) : Promise.resolve();
-		// download while the player reads the splash; start (and the audio) on their click
-		phonePack.then(() => Promise.all([engine.init(exe), engine.preloadFile(pack, pack)])).then(() => {
+		// download while the player reads the splash; start (and the audio) on their click. The
+		// shaders the game will need start linking now (window.echoPrelink, above; ?noprelink: off)
+		phonePack.then(() => {
+			if (!/[?&]noprelink/.test(location.search)) window.echoPrelink.start(pack.replace(/\.pck$/, '') + '.shaders.txt');
+			else window.echoPrelink.off = 'off (?noprelink)';
+			return Promise.all([engine.init(exe), engine.preloadFile(pack, pack)]);
+		}).then(() => {
 			progress.style.display = 'none';
 			label.textContent = 'Sound on? The demo starts with music.';
 			startBtn.style.display = 'block';

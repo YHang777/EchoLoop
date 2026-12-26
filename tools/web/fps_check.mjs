@@ -13,6 +13,7 @@ import { join } from 'node:path';
 
 process.env.ECHO_WINDOW ||= '1920,1080';
 const { launch, send, js, waitFor, sleep, close } = await import('./cdp.mjs');
+const { GLPROG_SRC, glprogSummary, drainCap } = await import('./glprog.mjs');
 const out = process.argv[2] || 'build/fps_check';
 const base = process.argv[3] || 'http://127.0.0.1:8060/';
 const SECS = Number(process.argv[4] || 20);
@@ -21,6 +22,15 @@ const W = 1920, H = 1080;
 
 const b = await launch(Number(process.env.ECHO_PORT || 9467), 'fps');     // (ECHO_PORT: another agent's run may hold 9467)
 const results = [];
+// program links by the scene the game last reported (tools/web/glprog.mjs), drained every second
+const GLP = {};
+let scene = 'BOOT';
+const glpTimer = setInterval(async () => {
+	try { const l = await js(b, 'window.__glp ? window.__glp.links.splice(0) : []'); if (l && l.length) (GLP[scene + '/' + (lastState() || '-')] ||= []).push(...l);
+		await drainCap(js, b, CAP); } catch (e) {}
+}, 1000);
+// ECHO_GLSRC=1: every program's sources too (out_dir/shader_src.json, for tools/web/shader_manifest.mjs)
+const CAP = process.env.ECHO_GLSRC === '1' ? [] : null;
 const shot = async (name) => {
 	const r = await send(b, 'Page.captureScreenshot', { format: 'png' });
 	if (r.result?.data) writeFileSync(join(out, name + '.png'), Buffer.from(r.result.data, 'base64'));
@@ -43,6 +53,7 @@ async function waitState(st, ms) {
 
 // Measures `secs` seconds of frames while `act` (optional) runs; prints and keeps the numbers.
 async function measure(name, secs = SECS, act = null) {
+	scene = name;
 	await sleep(1500);     // let a screen change settle (the first frames compile shaders)
 	const l0 = b.logs.length;
 	await js(b, 'window.__ft = []; window.__busy = [];');
@@ -103,7 +114,7 @@ async function measure(name, secs = SECS, act = null) {
 	const busyAvg = busy.length ? busy.reduce((a, x) => a + x, 0) / busy.length : 0;
 	const statLines = b.logs.slice(l0).filter((x) => x.includes('[stats]') && x.includes(' fps '));
 	const draws = statLines.map((x) => +(x.match(/draws (\d+)/) || [])[1]).filter((x) => x > 0);
-	const r = { name, frames: n, avg: +avg.toFixed(1), low1: +low1.toFixed(1), worst_ms: +(sorted[0] || 0).toFixed(1),
+	const r = { name, frames: n, avg: +avg.toFixed(1), low1: +low1.toFixed(1), worst_ms: +(sorted[0] || 0).toFixed(1), over100: ft.filter((x) => x > 100).length,
 		game_ms: +busyAvg.toFixed(2), draws: draws.length ? Math.max(...draws) : 0, state: lastState() };
 	results.push(r);
 	console.log('MEASURE', JSON.stringify(r));
@@ -127,6 +138,7 @@ async function wiggle() { wig++; await mouse('mouseMoved', 40 + (wig % 30) * 3, 
 
 try {
 	await send(b, 'Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: (CAP ? 'window.__glpCap = 1;' : '') + GLPROG_SRC });
 	// the time between frames the game really drew (its callback made a WebGL draw or clear:
 	// under its 60 cap the engine skips some browser frames), and how long each of those ran
 	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
@@ -205,8 +217,14 @@ try {
 } catch (e) {
 	console.log('error:', e.message);
 } finally {
-	console.log('\n| Screen | avg fps | 1% low | worst frame ms | game callback ms | draws |');
-	for (const r of results) console.log(`| ${r.name} | ${r.avg} | ${r.low1} | ${r.worst_ms} | ${r.game_ms} | ${r.draws} |`);
+	console.log('\n| Screen | avg fps | 1% low | worst frame ms | frames > 100 ms | game callback ms | draws |');
+	for (const r of results) console.log(`| ${r.name} | ${r.avg} | ${r.low1} | ${r.worst_ms} | ${r.over100} | ${r.game_ms} | ${r.draws} |`);
+	clearInterval(glpTimer);
+	try { const l = await js(b, 'window.__glp ? window.__glp.links.splice(0) : []'); if (l && l.length) (GLP[scene + '/' + (lastState() || '-')] ||= []).push(...l); } catch (e) {}
+	console.log(glprogSummary(GLP));
+	writeFileSync(join(out, 'links.json'), JSON.stringify(GLP));
+	if (CAP) { try { await drainCap(js, b, CAP); } catch (e) {} writeFileSync(join(out, 'shader_src.json'), JSON.stringify(CAP)); console.log('shader sources:', CAP.length); }
+	try { console.log(await js(b, "window.echoPrelink ? window.echoPrelink.stats() : 'no prelink'")); } catch (e) {}
 	const ex = b.logs.filter((l) => l.includes('[exception]') || /SCRIPT ERROR|ERROR:/.test(l));
 	if (ex.length) console.log('errors:\n' + ex.slice(0, 10).join('\n'));
 	writeFileSync(join(out, 'log.txt'), b.logs.join('\n'));

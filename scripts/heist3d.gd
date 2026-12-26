@@ -681,6 +681,7 @@ func _ch_color(ch: int) -> Color:
 # ---------------------------------------------------------------- build
 
 func build(lv: Level) -> void:
+	WebBoot.scene(_web_group())     # (the browser: the page's shader prelink, this scene's programs first)
 	level = lv
 	theme = THEMES.get(level.def.get("theme", "bank"), THEMES["bank"])
 	if Art.district(level.def.get("theme", "bank")):     # the toy-diorama look (scripts/art_kit.gd, docs/ART_BIBLE.md)
@@ -771,11 +772,11 @@ func build(lv: Level) -> void:
 	_fan_mat.vertex_color_use_as_albedo = true
 	_fan_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	add_child(_fan)
-	if not (OS.has_feature("web") and game != null and game.state == game.State.TITLE):
+	if not (OS.has_feature("web") and _web_group() == "title"):
 		_build_warmup()     # (not for the browser's title map: the gadgets' ~20 materials compile when a heist loads)
 	_build_ambience()
 	if OS.has_feature("web"):
-		ShaderWarm.stagger.call_deferred(self, null, _drawn)     # first-draw shader compiles spread over frames (scripts/shader_warm.gd)
+		ShaderWarm.stagger.call_deferred(self, null, _drawn, _web_group())     # first-draw shader compiles spread over frames (scripts/shader_warm.gd)
 		_log_lights.call_deferred()
 		_debug_hide.call_deferred()
 		_web_decor_range.call_deferred(not _overhead)
@@ -982,6 +983,11 @@ func _build_warmup() -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_warm.scale = Vector3.ONE * 0.02
 	_warm_frames = 4
+
+
+## The browser's shader prelink group (packaging/web/shell.html): the title's map or a heist.
+func _web_group() -> String:
+	return "title" if game != null and game.get("title_map_build") == true else "heist"
 
 
 ## The browser's shader warm-up (scripts/shader_warm.gd) waits while no view draws the level.

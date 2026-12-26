@@ -12,6 +12,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, send, js, waitFor, sleep, close } from './cdp.mjs';
+import { GLPROG_SRC, glprogSummary, drainCap } from './glprog.mjs';
 
 const out = process.argv[2] || 'build/phone_web';
 const throttle = Number(process.argv[3] || 1);
@@ -141,8 +142,13 @@ async function profile(name, ms) {
 const FT = {};
 let ftPhase = () => { const st = lastState(); const marks = b.logs.filter((l) => l.startsWith('[mark]')); return marks.length && marks[marks.length - 1] === '[mark] intro' && (st === 'TITLE' || st === 'INTRO' || st === '') ? 'INTRO' : st; };
 const ftTimer = setInterval(async () => {
-	try { const a = await js(b, 'window.__ft ? window.__ft.splice(0) : []'); const ph = ftPhase(); if (ph && a && a.length) (FT[ph] = FT[ph] || []).push(...a); } catch (e) {}
+	try { const a = await js(b, 'window.__ft ? window.__ft.splice(0) : []'); const ph = ftPhase(); if (ph && a && a.length) (FT[ph] = FT[ph] || []).push(...a);
+		const l = await js(b, 'window.__glp ? window.__glp.links.splice(0) : []'); if (l && l.length) (GLP[ph || 'BOOT'] = GLP[ph || 'BOOT'] || []).push(...l);
+		await drainCap(js, b, CAP); } catch (e) {}
 }, 1000);
+const GLP = {};     // program links by scene (tools/web/glprog.mjs)
+// ECHO_GLSRC=1: every program's sources too (out_dir/shader_src.json, for tools/web/shader_manifest.mjs)
+const CAP = process.env.ECHO_GLSRC === '1' ? [] : null;
 function ftSummary() {
 	const rows = [];
 	for (const [k, a] of Object.entries(FT)) {
@@ -152,12 +158,13 @@ function ftSummary() {
 		const s = [...v].sort((x, y) => y - x);
 		const worst = s.slice(0, Math.max(1, Math.floor(v.length / 100)));
 		const p99 = worst[worst.length - 1];
-		rows.push(`${k}: avg ${(1000 * v.length / sum).toFixed(1)} fps, 1% low ${(1000 / (worst.reduce((x, y) => x + y, 0) / worst.length)).toFixed(1)} fps (p99 ${p99} ms, worst ${s[0]} ms, ${v.length} frames)`);
+		rows.push(`${k}: avg ${(1000 * v.length / sum).toFixed(1)} fps, 1% low ${(1000 / (worst.reduce((x, y) => x + y, 0) / worst.length)).toFixed(1)} fps (p99 ${p99} ms, worst ${s[0]} ms, ${v.filter((x) => x > 100).length} over 100 ms, ${v.length} frames)`);
 	}
 	console.log('frame times (CPU throttle ' + throttle + 'x):\n  ' + rows.join('\n  '));
 }
 function fpsSummary() {
 	ftSummary();
+	console.log(glprogSummary(GLP));
 	const runs = {};
 	let prev = '';
 	let inIntro = false;     // (older builds report the intro as TITLE: the marks below tell them apart)
@@ -180,6 +187,7 @@ try {
 	await send(b, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 	await send(b, 'Emulation.setUserAgentOverride', { userAgent: UA, platform: 'iPhone' });
 	if (throttle > 1) await send(b, 'Emulation.setCPUThrottlingRate', { rate: throttle });
+	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: (CAP ? 'window.__glpCap = 1;' : '') + GLPROG_SRC });
 	// the WebAssembly memory, for the heap size (the engine keeps it to itself)
 	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
 		const keep = (r) => { try { const i = r.instance || r; for (const k in i.exports) if (i.exports[k] instanceof WebAssembly.Memory) window.__wasmMem = i.exports[k]; } catch (e) {} return r; };
@@ -377,6 +385,19 @@ try {
 	if (await tapState('PLAYING', 60000)) reached.push('PLAYING (loop 2)');
 	await sleep(3000);
 	await shot('15_loop2');
+	// ECHO_RESULTS=1: Done loop after loop until the heist ends (the results / end screen)
+	if (process.env.ECHO_RESULTS === '1') {
+		for (let i = 0; i < 10 && !['WON', 'FAILED', 'OUT_OF_TURNS'].includes(lastState()); i++) {
+			await tap(...rare(0, 1));
+			await sleep(7000);
+			if (lastState() === 'REWIND' || lastState() === 'BRIEFING') await tapState('PLAYING', 30000);
+			await sleep(2000);
+		}
+		console.log('end state:', lastState());
+		if (['WON', 'FAILED', 'OUT_OF_TURNS'].includes(lastState())) reached.push('RESULTS');
+		await sleep(8000);
+		await shot('16_results');
+	}
 	console.log(b.logs.filter((l) => l.includes('[stats] memory')).slice(-3).join('\n'));
 	console.log(b.logs.filter((l) => l.includes('[boot]')).join('\n'));
 	const stats = b.logs.filter((l) => l.includes('[stats]') && l.includes(' fps '));
@@ -408,6 +429,9 @@ try {
 	clearInterval(ftTimer);
 	writeFileSync(join(out, 'log.txt'), b.logs.join('\n'));
 	writeFileSync(join(out, 'frametimes.json'), JSON.stringify(FT));     // the whole console (the [stats] cpu ms/frame lines)
+	writeFileSync(join(out, 'links.json'), JSON.stringify(GLP));
+	if (CAP) { try { await drainCap(js, b, CAP); } catch (e) {} writeFileSync(join(out, 'shader_src.json'), JSON.stringify(CAP)); console.log('shader sources:', CAP.length); }
+	try { console.log(await js(b, "window.echoPrelink ? window.echoPrelink.stats() : 'no prelink'")); } catch (e) {}
 	close(b);
 	setTimeout(() => process.exit(0), 2000);
 }

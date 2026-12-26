@@ -455,7 +455,8 @@ func web_warm() -> void:
 	playing = false
 	visible = false      # (the game's load curtain shows meanwhile)
 	ShaderWarm.holding = true
-	_warm_w = ShaderWarm.stagger(_world, _warm_seen)     # (the opening shot is already on screen)
+	WebBoot.scene("intro")
+	_warm_w = ShaderWarm.stagger(_world, _warm_seen, Callable(), "intro")     # (the opening shot is already on screen)
 
 
 func warming() -> bool:
