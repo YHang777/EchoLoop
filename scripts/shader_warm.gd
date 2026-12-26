@@ -45,6 +45,7 @@ var _frames := 0
 var _group := ""
 var _pre_wait := true          # waiting for the page's prelink of _group
 var _pre := false              # prelinked: cheap links
+var _base_ms := 1e9            # the shortest frame of this warm-up (its frames' cost without new draws)
 
 
 ## True while any warm-up runs (the curtain and the boot screen wait for it).
@@ -143,13 +144,19 @@ func _process(_delta: float) -> void:
 	_frames += 1
 	if _stats and ms > 1000.0:
 		print("[stats] warm: last frame %d ms (%s, weight %d, %d left)" % [ms, get_parent().name, _w, _items.size()])
-	var hi := PRE_HI_MS if _pre else FRAME_HI_MS
+	# the budget is what the warm-up adds to a frame: on a slow CPU (a phone, 4x throttling) the
+	# curtain's own frame is already near PRE_HI_MS, and an absolute budget left one mesh a frame
+	# (a heist's warm-up ran ~26 s, into play). _base_ms: the shortest frame seen so far.
+	if _frames > 2:
+		_base_ms = minf(_base_ms, ms)
+	var base := 0.0 if _base_ms > 1e8 else _base_ms
+	var hi := (PRE_HI_MS if _pre else FRAME_HI_MS) + base
 	if _frames > 1 and ms > hi * 3.0:
 		_w = maxi(1, _w / 4)      # (a very long frame: far fewer next time, whatever was learnt before)
 	elif _frames > 2:      # (the first frames carry the build itself)
 		if ms > hi:
 			_w = maxi(1, _w / 2)
-		elif ms < (PRE_LO_MS if _pre else FRAME_LO_MS):
+		elif ms < (PRE_LO_MS if _pre else FRAME_LO_MS) + base:
 			_w = mini(MAX_W, _w + 2)
 	var added := 0
 	var keep: Array = []

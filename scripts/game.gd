@@ -160,6 +160,7 @@ var _boot_reported := false     # the browser page hides its loading screen on t
 
 var _prof_f0 := 0
 var _geo_dumped := false
+var _merge_told: Object = null
 const TITLE_WEB_ANGLE := 0.75
 
 ## Web lite: an idle title holds its last frame. On a built-in GPU the live title drew hundreds
@@ -213,6 +214,11 @@ var _still_xf := Transform3D()
 ## view stops re-rendering and the menu draws over its last frame. The whole map seen from
 ## above was the heaviest picture in the game on a built-in GPU (~26 fps on an Intel UHD).
 ## Anything that changes the picture (window size, settings, leaving the title) re-renders.
+## (the frame's heist update) the title's map was held still on the last frame and still may be.
+func _title_still_ok() -> bool:
+	return heist.web_lite and state == State.TITLE and not bot_driven and not ShaderWarm.busy()
+
+
 func _title_still() -> bool:
 	if not heist.web_lite or state != State.TITLE or bot_driven or ShaderWarm.busy():
 		_still_frames = 0     # (a shader warm-up needs the view drawn)
@@ -2372,6 +2378,17 @@ func _process(delta: float) -> void:
 	WebProf.add("game", Time.get_ticks_usec() - t0)
 
 
+## (?stats) the state named in the [stats] lines: LOADING while the load curtain or the page's
+## start screen covers the screen (a level build and its shader warm-up; tools/web/*_check.mjs
+## file those frames apart from the scene's own frame rate), INTRO for the film.
+func _stats_state() -> String:
+	if intro != null:
+		return "INTRO"
+	if (curtain != null and curtain.is_up()) or not _boot_reported:
+		return "LOADING"     # (not _boot_reported: the page's start screen is still up, scripts/web_boot.gd)
+	return State.keys()[state]
+
+
 ## Browser, solo only: at most WEB_SOLO_STEPS sim ticks per frame. A slow frame made the next
 ## one run 3-4 ticks to catch up (10-17 ms on a mid-range phone), which made that frame slow
 ## too. Below 30 fps the solo game now runs a little slower than real time instead (the sim
@@ -2392,6 +2409,7 @@ func _web_catch_up_cap() -> void:
 
 
 func _process_body(delta: float) -> void:
+	WebProf.mark()
 	if not _boot_reported and ((level != null and not ShaderWarm.busy() and not (intro != null and intro.warming())) or Time.get_ticks_msec() > 90000):
 		_boot_reported = true     # (the browser: the page's start screen stays up while the title's and the intro's shaders compile)
 		WebBoot.step("first_frame")
@@ -2422,6 +2440,8 @@ func _process_body(delta: float) -> void:
 								for d in c.get_children():
 									if d is DesignHud:
 										d.visible = false
+					if "prepass" in want:     # (measurement: the depth prepass off, if the renderer reads it live)
+						ProjectSettings.set_setting("rendering/driver/depth_prepass/enable", false)
 					if "busfx" in want:
 						for b in AudioServer.bus_count:
 							for e in AudioServer.get_bus_effect_count(b):
@@ -2449,9 +2469,9 @@ func _process_body(delta: float) -> void:
 				var fts := PackedStringArray()
 				for v in _ft:
 					fts.append("%.1f" % v)
-				print("[stats] ft %s %s" % ["INTRO" if intro != null else State.keys()[state], " ".join(fts)])
+				print("[stats] ft %s %s" % [_stats_state(), " ".join(fts)])
 				_ft.clear()
-				print("[stats] %s fps %d  draws %d  tris %d  objects %d  process %.1f ms  physics %.1f ms" % ["INTRO" if intro != null else State.keys()[state],
+				print("[stats] %s fps %d  draws %d  tris %d  objects %d  process %.1f ms  physics %.1f ms" % [_stats_state(),
 					Engine.get_frames_per_second(),
 					Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 					Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
@@ -2481,6 +2501,10 @@ func _process_body(delta: float) -> void:
 				if heist._static_merge != null and is_instance_valid(heist._static_merge):
 					dc.append("merged %d nodes into %d meshes" % [heist._static_merge.merged_nodes, heist._static_merge.merged_draws])
 				print("[stats] draws: ", " | ".join(dc))
+				if state == State.PLAYING and heist._static_merge != null and is_instance_valid(heist._static_merge) \
+						and heist._static_merge._live and _merge_told != heist._static_merge:
+					_merge_told = heist._static_merge     # (once a heist: what still draws on its own, and why)
+					print("[stats] unmerged surfaces: ", heist._static_merge.report())
 				var live := []
 				for sv: SubViewport in get_tree().root.find_children("*", "SubViewport", true, false):
 					if sv.render_target_update_mode == SubViewport.UPDATE_ALWAYS or sv.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE:
@@ -2561,6 +2585,9 @@ func _process_body(delta: float) -> void:
 				print("[stats] settings aa %s shadows %s glow %s scale %s fps_limit %s | still %d web_lite %s | args %s" % [g.get_v("aa"), g.get_v("shadows"),
 					g.get_v("glow"), g.get_v("render_scale"), g.get_v("fps_limit"), _still_frames, heist.web_lite, OS.get_cmdline_user_args()])
 				print("[stats] still resets ", _still_resets.keys().slice(-12), " ", _still_resets.values().slice(-12))
+				if "glyphs" in str(OS.get_cmdline_user_args()):
+					print("[stats] glyphs ", Gfx.glyph_dump())     # (?stats&hide=glyphs: for tools/bake_phone_fonts.gd)
+	WebProf.lap("g_web")
 	_poll_deal()
 	if level == null or test_mode:
 		return
@@ -2588,7 +2615,9 @@ func _process_body(delta: float) -> void:
 		Input.mouse_mode = want_mouse
 	if hideout_world != null and hideout_world.covers():
 		return      # the walkable hideout covers the screen: the heist under it neither updates nor renders
+	WebProf.lap("g_mouse")
 	_turn_input(delta)
+	WebProf.lap("g_turn")
 	# a co-op device that needs more hands: a dull rattle the moment you try it short-handed
 	var need_me: Actor = local_view().actor
 	var need: Vector2i = level.coop_need(need_me, ghosts + lives) if playing and need_me != null else Vector2i.ZERO
@@ -2629,18 +2658,27 @@ func _process_body(delta: float) -> void:
 		for v in views:     # browser: first person sees to the fog's end only (Heist3D.WEB_FAR)
 			v.cam.far = Heist3D.WEB_FAR if playing else 4000.0
 	heist.fog_overview = state == State.BRIEFING     # the overview shows only what the crew has scouted
+	WebProf.lap("g_pre")
 	var _ht := Time.get_ticks_usec()
-	heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
+	# web lite: while the title's map is a held still picture (_title_still, the view doesn't
+	# render) its 3D needn't animate either; it picks up again the frame the view draws again
+	if not (_still_frames > 8 and _title_still_ok()):
+		heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
 	if WebProf.on:
 		WebProf.add("heist3d", Time.get_ticks_usec() - _ht)
+	WebProf.mark()
 	_layout_views()
+	WebProf.lap("g_layout")
 	_update_cameras(delta)
+	WebProf.lap("g_cams")
 	heist.view_pos = local_view().cam.global_position
 	for v in views:
 		_update_bob(v, delta)
 		_update_held_view(v)
 		_update_fp_arms(v)
+	WebProf.lap("g_bob")
 	_refresh_minimap(delta)
+	WebProf.lap("g_minimap")
 
 
 ## The minimap's static floor/walls are recorded once; the moving parts are

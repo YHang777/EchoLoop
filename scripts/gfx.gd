@@ -67,7 +67,15 @@ static func _fallback_font() -> Font:
 
 
 static func _file(name: String, more: Array = []) -> Font:
-	var f: Font = load(FONT_DIR + name) if ResourceLoader.exists(FONT_DIR + name) else null
+	var f: Font = null
+	var msdf := Touch.on and OS.has_feature("web")
+	# a phone: the face baked by tools/bake_phone_fonts.gd (these settings, the UI's glyphs already
+	# made: generating one at run time cost ~45 ms in the browser, many times that on a phone)
+	var baked := FONT_DIR + "msdf/" + name.get_basename() + ".res"
+	if msdf and ResourceLoader.exists(baked):
+		f = load(baked)
+	if f == null:
+		f = load(FONT_DIR + name) if ResourceLoader.exists(FONT_DIR + name) else null
 	if f == null:
 		return _fallback_font()
 	# Set up once per file. Changing a property of a FontFile throws its glyph cache away (the glyph
@@ -77,21 +85,57 @@ static func _file(name: String, more: Array = []) -> Font:
 	if f is FontFile and not f.has_meta(&"echo_set_up"):
 		var ff := f as FontFile
 		ff.set_meta(&"echo_set_up", true)
-		# a phone (the browser demo, docs/WEB_DEMO.md): each glyph is drawn once as a distance
-		# field and scaled to every size, instead of a glyph cache per size and outline
-		# (~37 MB of glyph images, kept both in the game's memory and on the GPU, for the
-		# ~40 sizes the UI and the 3D labels use). Range 32: outlines up to 16 px (the
-		# intro's captions) stay whole. Desktop keeps the hinted per-size glyphs.
-		var msdf := Touch.on and OS.has_feature("web")
-		ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		ff.hinting = TextServer.HINTING_LIGHT
-		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-		ff.multichannel_signed_distance_field = msdf
 		if msdf:
-			ff.msdf_pixel_range = 32
-		ff.generate_mipmaps = not msdf
+			if not ff.has_meta(&"echo_baked"):     # (a baked face is saved set up: a change would drop its glyphs)
+				phone_font_setup(ff)
+		else:
+			ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			ff.hinting = TextServer.HINTING_LIGHT
+			ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+			ff.multichannel_signed_distance_field = false
+			ff.generate_mipmaps = true
 	f.fallbacks = more + [_fallback_font()]
 	return f
+
+
+## (?stats&hide=glyphs) the glyphs each UI face has made so far, "file: index index ...; ...",
+## for tools/bake_phone_fonts.gd (which bakes those ahead for the phone).
+static func glyph_dump() -> String:
+	var seen := {}
+	var out := PackedStringArray()
+	var todo: Array = [bold(), font(), heading(), display(), caps()]
+	while not todo.is_empty():
+		var f = todo.pop_back()
+		if f is FontVariation:
+			todo.append((f as FontVariation).base_font)
+			continue
+		if not f is FontFile or seen.has(f):
+			continue
+		seen[f] = true
+		var ff := f as FontFile
+		todo.append_array(ff.fallbacks)
+		var ids := PackedStringArray()
+		for c in ff.get_cache_count():
+			for sz in ff.get_size_cache_list(c):
+				for g in ff.get_glyph_list(c, sz):
+					ids.append(str(g))
+		var nm: String = ff.resource_path.get_file() if ff.resource_path != "" else ff.font_name
+		out.append("%s: %s" % [nm, " ".join(ids)])
+	return "; ".join(out)
+
+
+## A phone (the browser demo, docs/WEB_DEMO.md): each glyph is drawn once as a distance field and
+## scaled to every size, instead of a glyph cache per size and outline (~37 MB of glyph images,
+## kept both in the game's memory and on the GPU, for the ~40 sizes the UI and the 3D labels
+## use). Range 32: outlines up to 16 px (the intro's captions) stay whole. Desktop keeps the
+## hinted per-size glyphs. tools/bake_phone_fonts.gd bakes faces with exactly these settings.
+static func phone_font_setup(ff: FontFile) -> void:
+	ff.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	ff.hinting = TextServer.HINTING_LIGHT
+	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	ff.multichannel_signed_distance_field = true
+	ff.msdf_pixel_range = 32
+	ff.generate_mipmaps = false
 
 
 ## Tabular figures on every face: clocks, money and counters never change width as they count.

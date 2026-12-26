@@ -37,6 +37,7 @@ var _check_i := 0
 var _closing := false
 var _flushing := false
 var _fmt_cache := {}          # [mesh id, surface] -> format bits (-1: can't merge)
+var _snapped := {}            # (stats: report) ids that were merge candidates at the snapshot
 var merged_nodes := 0         # (stats)
 var merged_draws := 0
 
@@ -105,6 +106,7 @@ func _snapshot() -> void:
 			var g: GeometryInstance3D = n
 			if _node_ok(g):
 				_snap[g.get_instance_id()] = [g, _rel(g)]
+				_snapped[g.get_instance_id()] = true
 
 
 func _node_ok(g: GeometryInstance3D) -> bool:
@@ -464,3 +466,78 @@ func _check_some() -> void:
 		if _mesh_of(g) != e["mesh"] or g.material_override != e["mat"] or g.layers != e["layers"] or g.transparency > 0.0:
 			_drop(id)
 	_flush()
+
+
+## (?stats) Why the geometry still drawn on its own isn't merged: surfaces by reason (and an
+## example name), for the [stats] merge line. Walks the whole heist once; measurement only.
+func report() -> String:
+	var why := {}
+	var ex := {}
+	var stack: Array = [[_root, "", ""]]
+	while not stack.is_empty():
+		var it: Array = stack.pop_back()
+		var n: Node = it[0]
+		var tag: String = it[1]
+		var bld: String = it[2]
+		if n == self:
+			continue
+		if n is Node3D and not (n as Node3D).visible:
+			continue
+		if n.get_parent() == _root:
+			bld = str(n.get_meta("b", n.name))
+		if tag == "" and n != _root:
+			if n.has_meta("no_merge"):
+				tag = "no_merge " + String(n.name).rstrip("0123456789@").left(12)
+			elif n.get_script() != null and n.get_script() != WATCH:
+				tag = "script " + (n.get_script() as Script).resource_path.get_file()
+		for c in n.get_children():
+			stack.append([c, tag, bld])
+		if not n is GeometryInstance3D:
+			continue
+		var g := n as GeometryInstance3D
+		if g.layers == 0:
+			continue
+		if _of.has(g.get_instance_id()):
+			continue     # merged
+		var k := tag
+		var surf := 1
+		var m := _mesh_of(g)
+		if m != null:
+			surf = m.get_surface_count()
+		if k == "":
+			if g is Label3D:
+				k = "label3d"
+			elif g is MultiMeshInstance3D and not (g.get_parent() != null and g.get_parent().has_meta("prop_batch")):
+				k = "multimesh"
+			elif g is MeshInstance3D and (g as MeshInstance3D).mesh is ImmediateMesh:
+				k = "immediate"
+			elif g.transparency > 0.0 or g.material_overlay != null:
+				k = "transparency/overlay"
+			elif g is MeshInstance3D or g is MultiMeshInstance3D:
+				k = "moved/alone"
+				if m != null:
+					for s in m.get_surface_count():
+						var mat := _mat_of(g, s)
+						if not _mat_ok(mat):
+							k = "material " + (("shader " + (mat as ShaderMaterial).shader.resource_path.get_file()) if mat is ShaderMaterial
+								else ("transparent" if mat is BaseMaterial3D and (mat as BaseMaterial3D).transparency != 0 else mat.get_class()))
+							break
+						if _fmt(m, s) < 0:
+							k = "format"
+							break
+				if k == "moved/alone" and not _uniform(g.global_transform.basis):
+					k = "scale"
+			else:
+				k = g.get_class()
+		if k == "moved/alone":
+			k = "alone" if not _snapped.has(g.get_instance_id()) else "single/moved"
+		k += " [" + bld + "]"
+		why[k] = int(why.get(k, 0)) + surf
+		if not ex.has(k):
+			ex[k] = String(g.name).left(18) + "<" + String(g.get_parent().name).left(14) + ">"
+	var keys := why.keys()
+	keys.sort_custom(func(a, b): return why[a] > why[b])
+	var out := PackedStringArray()
+	for k in keys:
+		out.append("%s %d (%s)" % [k, why[k], ex[k]])
+	return ", ".join(out)

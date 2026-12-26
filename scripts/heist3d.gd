@@ -4091,20 +4091,11 @@ func _update_fans() -> void:
 	_fan_mesh.clear_surfaces()
 	if shown.is_empty():
 		return
-	var nv := 0
+	_fan_v.clear()     # (whole arrays appended natively: no per-vertex script loop)
+	_fan_c.clear()
 	for k in shown:
-		nv += (_fan_cache[k][2][0] as PackedVector3Array).size()
-	if _fan_v.size() != nv:
-		_fan_v.resize(nv)
-		_fan_c.resize(nv)
-	var vi := 0
-	for k in shown:
-		var vs: PackedVector3Array = _fan_cache[k][2][0]
-		var cs: PackedColorArray = _fan_cache[k][2][1]
-		for i in vs.size():
-			_fan_v[vi] = vs[i]
-			_fan_c[vi] = cs[i]
-			vi += 1
+		_fan_v.append_array(_fan_cache[k][2][0])
+		_fan_c.append_array(_fan_cache[k][2][1])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _fan_v

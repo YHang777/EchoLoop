@@ -48,10 +48,24 @@ func _ready() -> void:
 	RenderingServer.frame_post_draw.connect(_on_post_draw)
 
 
+## A frame longer than LONG_US prints its phases and biggest probes ("[stats] long frame"):
+## what each hitch was, not only the averages.
+const LONG_US := 50000
+var _t_first := 0     # this frame's first mark
+
+
 func _frame_start(now: int) -> void:
 	if _t_end > 0:
 		WebProf.add("f_out", now - _t_end)
 		_t_end = 0
+		if _t_first > 0 and now - _t_first > LONG_US:
+			var g := get_parent()
+			print("[stats] long frame %.0f ms (%s, frame %d): %s" % [(now - _t_first) / 1000.0,
+				g.call("state_name") if g != null and g.has_method("state_name") else "?", Engine.get_process_frames(), WebProf.frame_top(9)])
+		WebProf.frame_reset()
+		_t_first = now
+	elif _t_first == 0:
+		_t_first = now
 
 
 func _on_physics_frame() -> void:

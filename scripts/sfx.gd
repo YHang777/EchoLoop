@@ -934,6 +934,7 @@ func _process_body(delta: float) -> void:
 
 
 func _director_frame(delta: float) -> void:
+	WebProf.mark()
 	_t += delta
 	if not _delayed.is_empty():
 		var due := _delayed.filter(func(d): return d[0] <= _t)
@@ -963,15 +964,24 @@ func _director_frame(delta: float) -> void:
 		world = AudioWorld.new(game.level)
 		_lcell = Vector2i(-999, -999)
 		_vault_door = null
+	WebProf.lap("s_pre")
 	_signals_tick(st)
+	WebProf.lap("s_signals")
 	_tension_tick(delta, st)
+	WebProf.lap("s_tension")
 	_update_music(delta, st)
+	WebProf.lap("s_music")
 	_update_beds(delta, st)
+	WebProf.lap("s_beds")
 	_update_filters(delta, st)
+	WebProf.lap("s_filters")
 	_update_occlusion()
+	WebProf.lap("s_occl")
 	if st == S_PLAYING:
 		_update_steps()
+		WebProf.lap("s_steps")
 		_update_interact(delta)
+		WebProf.lap("s_interact")
 	elif _hold.playing:
 		_hold.stop()
 		_hold_k = -1.0
