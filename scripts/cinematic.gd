@@ -471,10 +471,16 @@ func _web_warm_step() -> void:
 		playing = true
 		visible = true
 		ShaderWarm.holding = false
+		if _stats:
+			print("[intro] film starts")     # (tools/web/phone_check.mjs story: its frames and audio gaps from here)
 		return
 	seek(_starts[_warm_shot] + float(SHOTS[_warm_shot]["dur"]) * 0.5)
 	_warm_w = ShaderWarm.stagger(_world, _warm_seen)
 	_warm_shot += 1
+
+
+var _last_ms := 0
+var _stats := OS.has_feature("web") and "--web-stats" in OS.get_cmdline_user_args()
 
 
 func _process(delta: float) -> void:
@@ -486,6 +492,11 @@ func _process(delta: float) -> void:
 	# (from its first frame) until the phone is sideways
 	var upright := Ui.compact and Gfx.ui_size(_screen).y > Gfx.ui_size(_screen).x
 	if playing and not done and not upright:
+		if _stats:     # ?stats in the browser: where the film stalls (tools/web/phone_check.mjs story)
+			var now := Time.get_ticks_msec()
+			if _last_ms > 0 and now - _last_ms > 150:
+				print("[intro] slow frame %d ms at %.1f s (%s)" % [now - _last_ms, t, SHOTS[maxi(_shot, 0)]["id"]])
+			_last_ms = now
 		advance(minf(delta, 0.1))
 	_update_skip(delta)
 	_update_audio(delta)
