@@ -792,7 +792,13 @@ func build(lv: Level) -> void:
 		_build_warmup()     # (not for the browser's title map: the gadgets' ~20 materials compile when a heist loads)
 	_build_ambience()
 	if OS.has_feature("web"):
-		ShaderWarm.stagger.call_deferred(self, null, _drawn, _web_group())     # first-draw shader compiles spread over frames (scripts/shader_warm.gd)
+		_tour_begin_build()
+		# (the group now: game.title_map_build is only set during the build itself, and the
+		# title's warm-up once waited for the hideout's and the heists' programs too)
+		var grp := _web_group()
+		(func() -> void:
+			_stagger = ShaderWarm.stagger(self, null, _drawn, grp)     # first-draw shader compiles spread over frames (scripts/shader_warm.gd)
+			_staggered = true).call_deferred()
 		_log_lights.call_deferred()
 		_debug_hide.call_deferred()
 		_web_decor_range.call_deferred(not _overhead)
@@ -997,8 +1003,146 @@ func _build_warmup() -> void:
 	GadgetModels.warm(_warm)          # every gadget model and effect material (burst, ring, holo, arc, cable, smoke)
 	for m in _warm.find_children("*", "GeometryInstance3D", true, false):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# the first-person view's own figure (scripts/game.gd _update_fp_arms): the mittens and the
+	# belly, with your outfit, and the echoes' hologram shells (built on the first rewind)
+	var look := Cosmetics.look_of("A")
+	var fp := Node3D.new()
+	fp.add_child(Cute.fp_mitt(col, -1.0, look))
+	var belly := Cute.fp_belly(col, look)
+	belly.position = Vector3(0, -0.3, 0)
+	fp.add_child(belly)
+	_warm.add_child(fp)
+	_add(Cute.sphere(0.2), Cute.holo(col), _warm, Vector3(0.6, 0, 0))
+	_add(Cute.sphere(0.2), Cute.holo_raw(col), _warm, Vector3(0.9, 0, 0))
+	for m in _warm.find_children("*", "GeometryInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# (the browser's tour lights: the fill reaches only the mittens, the map's probe spot
+		# everything but the gadgets; see _tour_step)
+		m.layers = TOUR_BIT | (FILL_BIT if fp.is_ancestor_of(m) else 0)
 	_warm.scale = Vector3.ONE * 0.02
 	_warm_frames = 4
+
+
+# ---------------------------------------------------------------- the browser's heist tour
+# A shader variant is compiled the first time a material is drawn with a light setup (which
+# omni / spot lights reach the mesh), and the browser's warm-up (scripts/shader_warm.gd) only
+# draws what the briefing overview shows: the guards, cameras and loot under the unscouted
+# fog are hidden, the wall signs are out of range, the guards' flashlights and the cameras'
+# cones are off, your first-person mittens (lit by their own fill light) aren't built yet.
+# Each of those then compiled on the frame it first showed in play: 100-700 ms frames on a
+# phone without KHR_parallel_shader_compile (the page's prelink can't help there). So once
+# the warm-up has every mesh back, still behind the curtain: the hidden and range-limited
+# meshes as stand-ins at their place, the warm cluster in front of the camera (mittens,
+# gadgets, holograms) under a fill light like the mittens' own two frames in, and two frames
+# later a faint spot light over the whole map, as a flashlight or a camera cone reaches anything.
+# Render only, never the sim; the curtain stays up until it's done (ShaderWarm.hold).
+const TOUR_HOLD := "heist_tour"
+const TOUR_BIT := 1 << 17        # the warm cluster's render layer (no light of the map's reaches it)
+const FILL_BIT := 1 << 18        # ...its mittens: the tour's fill light reaches only those
+const TOUR_FRAMES := 7
+var _tour_k := -1                # frames of the tour drawn (-1: none)
+var _tour_copies: Array = []
+var _tour_lights: Array = []     # [fill OmniLight3D, probe SpotLight3D]
+var _tour_t0 := 0
+var _stagger: ShaderWarm
+var _staggered := false
+
+
+func _tour_begin_build() -> void:
+	_tour_end()
+	_stagger = null
+	_staggered = false
+	if _web_group() != "heist":
+		return
+	_tour_k = 0
+	ShaderWarm.hold(TOUR_HOLD, true)
+
+
+func _tour_step() -> void:
+	if _tour_k < 0 or not _staggered or not ShaderWarm.done(_stagger) or not _drawn():
+		return
+	if _tour_k == 0:
+		_tour_t0 = Time.get_ticks_msec()
+		ShaderWarm.hold(TOUR_HOLD, true)     # (from now: a long warm-up before it doesn't use up the hold's time)
+		_tour_stand_ins()
+	elif _tour_k == 2:
+		var fill := OmniLight3D.new()      # (like the mittens' fill: game.gd _update_fp_arms)
+		fill.name = "TourFill"
+		fill.omni_range = 2.0
+		fill.light_energy = 0.001
+		fill.light_specular = 0.0
+		fill.shadow_enabled = false
+		fill.light_cull_mask = FILL_BIT
+		add_child(fill)
+		_tour_lights.append(fill)
+	elif _tour_k == 4:
+		var lo := c3(Vector2i(0, 0))
+		var hi := c3(Vector2i(level.w - 1, level.h - 1))
+		var cam_y := 0.0
+		if game != null:
+			for v in game.views:
+				if v.active and v.cam != null and v.cam.is_inside_tree():
+					cam_y = maxf(cam_y, v.cam.global_position.y)
+		var top := maxf(cam_y + 4.0, 20.0)
+		var probe := SpotLight3D.new()
+		probe.name = "TourProbe"
+		probe.position = Vector3((lo.x + hi.x) / 2.0, top, (lo.z + hi.z) / 2.0)
+		probe.rotation.x = -PI / 2.0       # straight down
+		probe.spot_angle = 89.0
+		probe.spot_range = top + lo.distance_to(hi) + 4.0
+		probe.light_energy = 0.001         # (never seen: only its variant counts)
+		probe.light_specular = 0.0
+		probe.shadow_enabled = false
+		probe.light_cull_mask = (0xFFFFF & ~TOUR_BIT) | FILL_BIT     # (the map and your mittens; a held gadget is lit by the fill only)
+		add_child(probe)
+		_tour_lights.append(probe)
+	if not _tour_lights.is_empty() and _warm != null and is_instance_valid(_tour_lights[0]):
+		(_tour_lights[0] as Node3D).global_position = _warm.global_position
+	_tour_k += 1
+	if _tour_k >= TOUR_FRAMES:
+		if "--web-stats" in OS.get_cmdline_user_args():
+			print("[stats] heist tour done in %d ms" % (Time.get_ticks_msec() - _tour_t0))
+		_tour_end()
+
+
+## The meshes the overview doesn't draw (hidden, or beyond their visibility range from up
+## there): a visible copy each at its place, sharing its mesh and materials.
+func _tour_stand_ins() -> void:
+	for g in find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		if gi.layers == 0 or gi is GPUParticles3D or gi is CPUParticles3D or (_warm != null and _warm.is_ancestor_of(gi)):
+			continue
+		if gi.is_visible_in_tree() and gi.visibility_range_end <= 0.0:
+			continue
+		var c := gi.duplicate(0) as GeometryInstance3D
+		if c == null:
+			continue
+		for ch in c.get_children():
+			c.remove_child(ch)
+			ch.free()
+		c.visible = true
+		c.visibility_range_begin = 0.0
+		c.visibility_range_end = 0.0
+		add_child(c)
+		c.global_transform = gi.global_transform
+		_tour_copies.append(c)
+	if "--web-stats" in OS.get_cmdline_user_args():
+		print("[stats] heist tour: %d stand-ins" % _tour_copies.size())
+
+
+func _tour_end() -> void:
+	for c in _tour_copies + _tour_lights:
+		if is_instance_valid(c):
+			(c as Node).queue_free()
+	_tour_copies.clear()
+	_tour_lights.clear()
+	if _tour_k >= 0:
+		_tour_k = -1
+		ShaderWarm.hold(TOUR_HOLD, false)
+
+
+func _exit_tree() -> void:
+	_tour_end()
 
 
 ## The browser's shader prelink group (packaging/web/shell.html): the title's map or a heist.
@@ -3394,6 +3538,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		_update_pings(pings)
 	_update_fog()
 	_update_warmup()
+	_tour_step()
 	_prof("h3d_fog")
 
 

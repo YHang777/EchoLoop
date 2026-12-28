@@ -98,6 +98,7 @@ func cover(text := COVER_TEXT) -> void:
 	_rect.visible = true
 	_card.queue_redraw()
 	_rect.modulate.a = 1.0
+	_web_flag(true)
 	Sfx.hush()     # a phone: the streamed music fades out before the build's stall, back once steady (sfx.gd)
 	RenderingServer.force_draw(true)
 
@@ -168,8 +169,18 @@ func _process(delta: float) -> void:
 	if k >= 1.0:
 		_up = false
 		_hide()
+		_web_flag(false)
 		if "--web-stats" in OS.get_cmdline_user_args():
 			print("[stats] curtain down (%s) after %d ms" % [_cover_text, Time.get_ticks_msec() - _cover_ms])
+
+
+## The browser: tells the page the curtain covers the game (window.__echoCurtain). A phone's
+## Chrome without parallel shader compiles links the page's shader list only then (and under
+## its start screen): packaging/web/shell.html "serial". tools/web/glprog.mjs files the links
+## behind it apart from the ones a player sees.
+func _web_flag(on: bool) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__echoCurtain = %d" % (1 if on else 0), true)
 
 
 func _hide() -> void:

@@ -30,10 +30,11 @@ const MAX_S := 40.0            # never longer than this: whatever is left goes b
 const PRELINK_MAX_S := 20.0    # the longest wait for the page's prelink
 const PRE_HI_MS := 110.0       # prelinked: the frame budget (links are cache hits)
 const PRE_LO_MS := 55.0
+const HOLD_MAX_S := 45.0       # a scene's own pass (hold()) counts as busy this long at most
 
 static var _live: Array = []      # queued warm-ups, the first one runs
 static var holding := false        # a multi-step warm-up (the film's shots) between two steps: still busy
-static var _holds := {}            # owner key -> true: a scene's own warm-up pass after this one (hold())
+static var _holds := {}            # owner key -> when it was taken (ms): a scene's own warm-up pass after this one (hold())
 static var _w := 4                 # weight allowed a frame (learnt, kept between warm-ups)
 
 var _items: Array = []         # [GeometryInstance3D, its layers]
@@ -52,8 +53,11 @@ var _base_ms := 1e9            # the shortest frame of this warm-up (its frames'
 
 ## True while any warm-up runs (the curtain and the boot screen wait for it).
 static func busy() -> bool:
-	if holding or not _holds.is_empty():
+	if holding:
 		return true
+	for k in _holds:
+		if Time.get_ticks_msec() - int(_holds[k]) < HOLD_MAX_S * 1000.0:
+			return true      # (a hold its owner never let go of stops counting: the curtain can't stick)
 	for w in _live:
 		if is_instance_valid(w) and not w._items.is_empty():
 			return true
@@ -97,7 +101,7 @@ static func stagger(root: Node, seen = null, gate := Callable(), group := "") ->
 ## meshes are back (the walkable hideout's tour of viewpoints, scripts/hideout_world.gd).
 static func hold(key: String, on: bool) -> void:
 	if on:
-		_holds[key] = true
+		_holds[key] = Time.get_ticks_msec()
 	else:
 		_holds.erase(key)
 

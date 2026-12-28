@@ -242,6 +242,30 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 // (Echo Loop has no lightmaps), so a scene program without one is never drawn: about half of
 // all links. Those get a two-line stub instead (linked in ~1 ms). A stub that ever gets bound
 // for drawing is counted (echoPrelink.stubDrawn, logged once). ?nostub: off.
+//
+// Without KHR_parallel_shader_compile (Chrome on many phones: the GPU driver has no parallel
+// compile) a link can't run beside the game: it holds Chrome's GPU thread for its whole length
+// (100-400 ms a lit program on a phone), and the game's frames wait behind it. The list can
+// then be linked a few at a time ("serial"), each followed by a fence the page polls without
+// waiting (the GPU thread runs them one after another), and only while nothing moving is on
+// screen: the splash and the start screen (the download and the engine's start-up leave the
+// GPU idle for seconds) and the loading curtain
+// (window.__echoCurtain, scripts/load_curtain.gd), where the game waits for its group anyway;
+// once the engine runs, only the group of the scene it is about to draw (pl.want).
+// Opt-in, ?serial: on the PC (ANGLE -> Direct3D, ?nokhr) it takes the links out of play, but on
+// the one such phone measured (docs/WEB_DEMO.md, the hideout's tour) the cost was at the first
+// draw in the game's context, not at the link: 85 / 85 prelinked programs hit and the stalls stayed.
+// Not on by default until a phone shows it helps; the game's own tours (draws) cover that case.
+// ?nokhr (tests): the page and the engine see no KHR_parallel_shader_compile, like Chrome on a
+// phone whose GPU driver has none (tools/web/phone_check.mjs measures that case on a PC)
+(function () {
+	const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+	if (!P || !/[?&]nokhr/.test(location.search)) return;
+	const K = 'KHR_parallel_shader_compile';
+	const se = P.getSupportedExtensions, ge = P.getExtension;
+	P.getSupportedExtensions = function () { const a = se.call(this); return a ? a.filter((n) => n !== K) : a; };
+	P.getExtension = function (n) { return n === K ? null : ge.call(this, n); };
+}());
 (function () {
 	const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
 	const pl = window.echoPrelink = { off: 'not started', total: 0, done: 0, hit: 0, warm: 0, cold: 0, miss: 0, max: 3, ms: 0, stubs: 0, stubDrawn: 0,
@@ -258,7 +282,9 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		return !/^#define (DISABLE_LIGHTMAP|USE_LIGHTMAP|USE_LIGHTMAP_CAPTURE|USE_SH_LIGHTMAP)$/m.test(head);
 	};
 	const byKey = new Map();     // vs hash + fs hash -> item {g, st: 0 queued / 1 linking / 2 done / 3 the game linked it first}
-	let order = [], q = [], fly = [], gl = null, ext = null, t0 = 0, timer = 0, game0 = null;
+	let order = [], q = [], fly = [], gl = null, ext = null, t0 = 0, timer = 0, game0 = null, serial = false, wantK = -1;
+	// serial: link only while the screen shows nothing that moves with the game's frames
+	const covered = () => !!(window.__echoCurtain || document.getElementById('status'));
 	// the game's links: was the program prelinked by then? (hashes kept on its shaders)
 	P.shaderSource = function (sh, s) {
 		if (this !== gl && sh && typeof s === 'string') {
@@ -330,7 +356,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		for (const x of fly) { try { old.deleteProgram(x.p); } catch (e) {} }
 		fly = [];
 		try { const lc = old.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) {}
-		if (!gl || !gl.getExtension('KHR_parallel_shader_compile')) { stop('no context'); return; }
+		if (!gl || (!serial && !gl.getExtension('KHR_parallel_shader_compile'))) { stop('no context'); return; }
 		pl.done = 0; pl.redo = 1;
 		const all = Array.from(byKey.values());
 		for (const it of all) if (it.st === 1 || it.st === 2) it.st = 0;
@@ -349,13 +375,21 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	const pump = () => {
 		const ts = performance.now();
 		fly = fly.filter((x) => {
-			if (!gl.getProgramParameter(x.p, 0x91B1)) return true;     // COMPLETION_STATUS_KHR: never waits
+			if (serial) {     // (the fence after its link: SYNC_STATUS is a cached value, the query never waits)
+				if (gl.getSyncParameter(x.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+				gl.deleteSync(x.sync);
+			}
+			else if (!gl.getProgramParameter(x.p, 0x91B1)) return true;     // COMPLETION_STATUS_KHR: never waits
 			x.it.st = x.it.st === 1 ? 2 : x.it.st;
 			pl.done++;
 			gl.deleteShader(x.v); gl.deleteShader(x.f); gl.deleteProgram(x.p);     // (the cache keeps the result)
 			return false;
 		});
+		if (serial && !covered()) { pl.ms += performance.now() - ts; return; }     // (the game is on screen: wait for a curtain)
 		while (fly.length < pl.max && q.length) {
+			// serial, once the engine runs: only the scene it is about to draw (pl.want), never a later
+			// one's programs in front of its own (one GPU thread for both)
+			if (serial && game0 && wantK >= 0 && gi(q[0].g) > wantK) break;
 			const it = q.shift();
 			if (it.st !== 0) continue;
 			const p = gl.createProgram(), v = gl.createShader(gl.VERTEX_SHADER), f = gl.createShader(gl.FRAGMENT_SHADER);
@@ -366,7 +400,9 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			if (it.tf) gl.transformFeedbackVaryings(p, it.tf[0], it.tf[1]);
 			real.lp.call(gl, p);
 			it.st = 1;
-			fly.push({ p, v, f, it });
+			const sync = serial ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+			if (serial) gl.flush();
+			fly.push({ p, v, f, it, sync });
 		}
 		pl.ms += performance.now() - ts;
 		if (!fly.length && !q.length) {
@@ -386,12 +422,13 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	pl.want = (g) => {     // that group (and the ones before it) first
 		const k = gi(g);
 		if (k < 0 || pl.off !== '') return 0;
+		wantK = k;
 		const a = q.filter((it) => gi(it.g) <= k), b = q.filter((it) => gi(it.g) > k);
 		q = a.concat(b);
 		return a.length;
 	};
 	pl.has = (vs, fs) => { const it = byKey.get(hash(vs) + ' ' + hash(fs)); return it ? it.st : -1; };     // (tools/web/glprog.mjs)
-	pl.stats = () => `prelink ${pl.off || 'running'}: ${pl.done}/${pl.total} programs linked ahead` + (pl.secs ? ` in ${pl.secs.toFixed(1)} s` : '') +
+	pl.stats = () => `prelink ${pl.serial ? 'serial ' : ''}${pl.off || 'running'}: ${pl.done}/${pl.total} programs linked ahead` + (pl.secs ? ` in ${pl.secs.toFixed(1)} s` : '') +
 		` (page thread ${pl.ms.toFixed(0)} ms); the game's links: ${pl.hit} ready, ${pl.warm} still linking, ${pl.cold} not reached yet, ${pl.miss} not in the list;` +
 		` ${pl.stubs / 2} never-drawn programs stubbed` + (pl.stubDrawn ? `, ${pl.stubDrawn} STUB BINDS` : '');
 	// url: the list for the pack the page loads (<pack>.shaders.txt)
@@ -400,7 +437,9 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		gl = makeGl(game0 ? Array.from(game0.__ext || []) : GUESS);     // (the engine's own set when it already runs)
 		checked = !!game0;
 		ext = gl && gl.getExtension('KHR_parallel_shader_compile');
-		if (!ext) { pl.off = gl ? 'no KHR_parallel_shader_compile' : 'no context'; gl = null; return; }
+		serial = !!gl && !ext && /[?&]serial/.test(location.search);
+		if (!ext && !serial) { pl.off = gl ? 'no KHR_parallel_shader_compile' : 'no context'; gl = null; return; }
+		pl.serial = serial;
 		// (tools/web/shader_manifest.mjs: each source is copies of the text before it, in line ids, plus new lines)
 		const L = m.lines, S = new Int32Array(m.n);
 		let sn = 0;

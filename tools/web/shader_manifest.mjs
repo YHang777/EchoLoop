@@ -3,6 +3,9 @@
 //   ECHO_GLSRC=1 node tools/web/phone_check.mjs out1 1 <url>        (the phone pack)
 //   ECHO_GLSRC=1 ECHO_CASING=1 node tools/web/fps_check.mjs out2 <url>   (the desktop pack)
 //   node tools/web/shader_manifest.mjs packaging/web/shaders_phone.txt out1/shader_src.json [more.json ...]
+// An input that is a list itself (*.txt, this script's output) adds its programs, so a new
+// capture merges into the list instead of replacing it:
+//   node tools/web/shader_manifest.mjs packaging/web/shaders_phone.txt packaging/web/shaders_phone.txt out1/shader_src.json
 // Every program once (the first scene it was linked in: window.__echoScene, scripts/web_boot.gd),
 // in the order of first use; its sources as copies of earlier text plus new lines (the programs
 // share most of their text: ~20 MB of source is ~170 KB of distinct lines).
@@ -39,9 +42,27 @@ function encode(L) {
 	for (const id of L) { const w = where.get(id); if (w) { w.push(S.length); if (w.length > 48) w.shift(); } else where.set(id, [S.length]); S.push(id); }
 	return out;
 }
+// a list back into [scene, vs, fs, ba, tf] rows (the page's decoder: packaging/web/shell.html)
+function decodeList(m) {
+	const L = m.lines, D = new Int32Array(m.n);
+	let sn = 0;
+	const dec = (ops) => {
+		const st = sn;
+		for (let i = 0; i < ops.length;) {
+			const x = ops[i++];
+			if (x < 0) D[sn++] = -1 - x;
+			else { const k = ops[i++]; for (let j = 0; j < k; j++) D[sn++] = D[x + j]; }
+		}
+		const out = new Array(sn - st);
+		for (let j = st; j < sn; j++) out[j - st] = L[D[j]];
+		return out.join('\n');
+	};
+	return m.p.map(([g, vo, fo, ba, tf]) => { const vs = dec(vo), fs = dec(fo); return [g, vs, fs, ba || [], tf || null]; });
+}
 let n = 0;
 for (const f of ins) {
-	const cap = JSON.parse(readFileSync(f, 'utf8'));
+	const raw = JSON.parse(readFileSync(f, 'utf8'));
+	const cap = Array.isArray(raw) ? raw : decodeList(raw);
 	for (const [scene, vs, fs, ba, tf] of cap) {
 		n++;
 		if (!vs || !fs || vs.length < 300) continue;     // (the page's never-drawn stubs: nothing to prelink)

@@ -39,7 +39,7 @@ export const GLPROG_SRC = `(() => {
 			// ECHO_GLSRC (window.__glpCap): every program in link order with the game's scene then
 			// (window.__echoScene, set by the game: scripts/web_boot.gd), for tools/web/shader_manifest.mjs
 			if (window.__glpCap) g.cap.push([window.__echoScene || 'boot', vs, fs, p.__ba || [], p.__tf || null]);
-			g.links.push({ t: +t.toFixed(1), f: g.frame, ms: +(d + cw).toFixed(1), body, kind, defs: defs.join(' '), key: hash(vs + fs), sc: window.__echoScene || '', pre: window.echoPrelink ? window.echoPrelink.has(vs, fs) : -1 });
+			g.links.push({ t: +t.toFixed(1), f: g.frame, ms: +(d + cw).toFixed(1), body, kind, defs: defs.join(' '), key: hash(vs + fs), sc: window.__echoScene || '', cu: (window.__echoCurtain || document.getElementById('status')) ? 1 : 0, pre: window.echoPrelink ? window.echoPrelink.has(vs, fs) : -1 });
 		}
 		return r; };
 })();`;
@@ -63,6 +63,12 @@ export function glprogSummary(byScene) {
 		rows.push(`${k}: ${a.length} links, ${ms.toFixed(0)} ms (longest ${Math.max(...a.map((x) => x.ms)).toFixed(0)} ms), ${bodies} shader bodies, ` +
 			`${Object.entries(kinds).map(([q, n]) => q + ' ' + n).join(' / ')}; frames with >100 ms of links ${heavy} (worst ${worstFrame.toFixed(0)} ms)` +
 			(again ? `; ${again} relinked (same source as an earlier link)` : ''));
+		// the ones a player could see: linked with no loading curtain or start screen over the game
+		// (window.__echoCurtain, set by scripts/load_curtain.gd under ?stats; real links, not the page's stubs)
+		const seen = a.filter((x) => x.cu === 0 && x.ms >= 3);
+		if (seen.length && k !== 'LOADING' && k !== 'BOOT')
+			rows.push(`  ${k} in view: ${seen.length} links, ${seen.reduce((x, y) => x + y.ms, 0).toFixed(0)} ms (` +
+				seen.slice(0, 12).map((x) => `${x.ms.toFixed(0)} ${x.body}${/BASE_PASS/.test(x.defs) ? '' : ' pre'}`).join(', ') + (seen.length > 12 ? ', …' : '') + ')');
 	}
 	return 'program links by scene:\n  ' + rows.join('\n  ');
 }

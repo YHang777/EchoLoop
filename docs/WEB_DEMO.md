@@ -733,7 +733,9 @@ node tools/web/shader_manifest.mjs packaging/web/shaders_phone.txt out_p/shader_
 node tools/web/shader_manifest.mjs packaging/web/shaders_desktop.txt out_d/shader_src.json
 ```
 
-(`ECHO_RESULTS=1`: phone_check also plays loops until the end screen.) Desktop native is
+(`ECHO_RESULTS=1`: phone_check also plays loops until the end screen.) To add to a list instead
+of replacing it, give the list itself as the first input:
+`node tools/web/shader_manifest.mjs packaging/web/shaders_phone.txt packaging/web/shaders_phone.txt out_p/shader_src.json`. Desktop native is
 untouched (Forward+; none of this runs outside the browser); the web draws the same.
 
 Measured 2026-12-26 on the dev laptop (other test agents shared the machine part of the time, so
@@ -784,6 +786,72 @@ Measured on the phone above (frames over 50 ms after the curtain lifted, first w
 | before, second visit | 10.8 s | 243, 202, 244, 54, 1463, 52, 64 ms | 47.4 / 1.9, max 1464 ms |
 | after, first visit (site data cleared) | 15.2 s | 53, 53 ms | 59.2 / 20.4, max 55 ms |
 | after, second visit | 15.2 s | 66, 52, 53, 55 ms | 59.7 / 22.4, max 68 ms |
+
+#### A heist's tour behind the curtain (2026-12-29)
+
+Same cause as the hideout's, in a heist: the curtain's warm-up (ShaderWarm) draws what the
+briefing overview shows, and much of a heist isn't in it: guards, cameras and loot under the
+unscouted fog are hidden, wall signs (Label3D) are out of their visibility range, the guards'
+flashlights and the cameras' cones are off, the first-person mittens and belly (lit by their own
+fill light, `game.gd` `_update_fp_arms`) aren't built until play, the echoes' hologram shells
+not until the first rewind. Each compiled the frame it first showed: on a phone without
+`KHR_parallel_shader_compile` 227-700 ms frames as play starts, in the second loop's briefing
+and mid-heist (counted on a PC with `?nokhr&noprelink`: 8 links / 1.5 s in the briefing and
+10 / 0.7 s in play once the curtain was down).
+
+`heist3d.gd` `_tour_step` (the browser, real heists, not the title's map): once ShaderWarm has
+every mesh back, still behind the curtain (`ShaderWarm.hold("heist_tour")`), 7 frames:
+stand-ins (`duplicate(0)`, sharing mesh and materials) for every hidden or range-limited mesh at
+its place; the warm cluster (`_build_warmup`, now with the mittens, the belly and both hologram
+materials) under a faint fill omni like the mittens' own; then a faint spot from above the map
+reaching every mesh, as a flashlight or a camera cone does. The warm cluster has a render layer
+of its own (bit 17, the mittens bit 18) so the tour's lights reach only what they are for: lit
+once by both, the gadgets' 38 extra variants made a 10 s tour with 1.4-4.7 s frames. Render
+only; the sim never sees it. ~2.3-4.6 s at 4x CPU throttle.
+
+`ShaderWarm.hold` now times out (45 s) so no owner can leave a curtain up for good, and the
+curtain tells the page when it covers the screen (`window.__echoCurtain`): glprog's summary
+gives the links made with nothing covering the screen as `<scene> in view`, the ones a player sees.
+
+Measured with `phone_check.mjs` at 4x throttle (avg fps / 1 % low / frames over 100 ms), phone-like
+(no KHR: `?noprelink` before, `?nokhr` / `?nokhr&noprelink` after), two to three runs each:
+
+| state | before (2 runs) | after (3 runs) |
+|---|---|---|
+| BRIEFING (curtain down) | 19.5 / 1.9 / 7; 27.0 / 1.9 / 3 | 22.5 / 6.6 / 3; 29.7 / 10.6 / 0; 33.0 / 10.2 / 0 |
+| PLAYING | 16.2 / 5.3 / 40; 22.3 / 6.7 / 10 | 16.1 / 4.9 / 58; 20.5 / 8.3 / 7; 22.7 / 9.3 / 8 |
+| REWIND | 10.5 / 1.4 / 22; (none) | 21.1 / 6.2 / 2; 21.9 / 4.5 / 2; 24.8 / 4.6 / 1 |
+| TITLE | 39.3 / 1.8 / 5; 46.1 / 2.2 / 5 | 54.1 / 1.6 / 12; 46.3 / 2.2 / 5; 34.8 / 1.3 / 5 |
+| LOADING (boot + curtains) | 14.4 / 0.8 / 56; 18.3 / 1.5 / 58 | 9.9 / 0.5 / 89; 14.5 / 0.9 / 70; 11.9 / 0.5 / 73 |
+| heist curtain | 13.6 s; 12.5 s | 22.0 s; 17.7 s; 16.9 s (tour 3.2-4.6 s) |
+
+and with the page's prelink (desktop Chrome default):
+
+| state | before | after (2 runs) |
+|---|---|---|
+| BRIEFING | 28.2 / 4.7 / 4 | 30.5 / 10.3 / 0; 30.7 / 9.6 / 1 |
+| PLAYING | 23.1 / 6.9 / 19 | 23.6 / 8.7 / 9; 18.6 / 6.3 / 48 (a slow run: busy 54 ms a frame against 37) |
+| REWIND | 22.8 / 3.8 / 2 | (none); 19.4 / 6.2 / 3 |
+| LOADING | 20.8 / 4.1 / 47 | 14.7 / 0.7 / 67; 21.7 / 2.1 / 56 |
+| heist curtain | 11.8 s | 13.5 s; 13.4 s (tour 2.3-2.4 s) |
+
+Links after the curtain (briefing, play, rewind; phone-like): 13-18 links / 1.3-2.3 s before; after: the pause
+blur's canvas shader (5-35 ms, on first pause) and one rewind variant (10-90 ms) remain. The
+heist curtain is ~2-5 s longer (the tour, whose new variants are 0.3-1.4 s frames behind it at
+4x: the LOADING row's extra long frames). Run-to-run spread at 4x is large (PLAYING avg 16-23).
+
+Opt-in `?serial` (`shell.html`): without the extension the page links its list one program
+after another, polling a fence, only while a curtain or the start screen covers the screen and
+only the group the game waits for. On the PC (`?nokhr&serial`) it linked 165-207 of the 208
+programs ahead and the title's warm-up waited 3.8 s for it, but it stays off by default: on the
+phone measured for the hideout the stall was at the first draw, not the link.
+
+Heist frame rate itself: CPU-bound, not capped. On the phone `fps_limit` is 6 ("Unlimited") and
+the heist was busy 16.4 ms of a 17.4 ms frame (f_draw ~7 ms for ~258 draws, `_process` ~6 ms,
+tweens / HUD 1.7 ms); `?stats&hide=split` (`frame_probe.gd`) gives `_process` per node:
+`game.gd` ~6.7 ms at 4x (heist3d 4.4, its characters 1.5), touch controls 1.1, sfx 1.0, HUD
+0.8: no single big item left. The long frames left in play are the `?stats` dump itself
+(`g_web`), a sound's first decode (`s_music`, `s_interact`) and a few sim ticks of ~80 ms at 4x.
 
 #### Hitches: long-frame probe, baked phone fonts, read-ahead audio (2026-12-26)
 
