@@ -675,6 +675,8 @@ func _draw_pause(t: float) -> void:
 		var pc := r.get_center()
 		var lc := Vector2(lx, row.get_center().y)
 		ci.draw_set_transform(pc - pc * psc + lc * psc - lc * psc * sq, 0.0, Vector2(psc * sq, psc * sq))
+		if String(it[0]) == "quit":
+			col = col.lerp(Gfx.DANGER.lightened(0.25), 0.35)      # (Exit game: a touch of red, as on the Esc menu)
 		ci.draw_string(Gfx.heading(), Vector2(lx, row.get_center().y + 6), String(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(col, a))
 		ci.draw_set_transform(pc - pc * psc, 0.0, Vector2(psc, psc))
 		if it[3] != "":

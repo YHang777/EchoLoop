@@ -54,6 +54,8 @@ var _ui: Control
 var _pill := Rect2()
 var corner_r := Rect2()     # the crew corner panel, as last drawn (the station tags keep off it)
 var status_r := Rect2()     # the status line pill, as last drawn
+var code_r := Rect2()       # the room code row in the crew corner (a click / tap copies it), as last drawn
+var _copy_wait := -1.0      # web: when an async clipboard write was asked for (Clip.poll)
 var _msg := ""
 var _msg_t := -10.0
 
@@ -261,6 +263,11 @@ func _process(delta: float) -> void:
 	_edges()
 	_beats()
 	_animate(delta)
+	if _copy_wait >= 0.0:
+		var cr: String = Clip.poll()
+		if cr != "wait" or _t - _copy_wait > 2.0:
+			_copy_wait = -1.0
+			_copied(cr == "ok")
 	if wheel and (not hw.active or not hw.walking()):
 		wheel = false
 	if wheel:
@@ -568,7 +575,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle()                 # (under touch the finger's own event above did it)
 		vpt.set_input_as_handled()
 		return
+	if event is InputEventScreenTouch and event.pressed and code_r.size.x > 0.0 and code_r.has_point(_local(event.position)):
+		copy_code()
+		vpt.set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and code_r.size.x > 0.0 \
+			and code_r.has_point(_local(event.position)):
+		if not Touch.on:
+			copy_code()              # (a click on the code: copied, and the click takes no pointer lock)
+		vpt.set_input_as_handled()
+		return
 	if not event.is_pressed() or event.is_echo():
+		return
+	if ((event is InputEventKey and event.physical_keycode == KEY_C and not game._key_bound(KEY_C))
+			or (event is InputEventJoypadButton and event.button_index == COPY_PAD)) and room_code() != "":
+		copy_code()                  # C / gamepad X: the room code on the clipboard
+		vpt.set_input_as_handled()
 		return
 	if (event is InputEventKey and event.physical_keycode == KEY_R) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_Y):
 		if game.net.active and game.state == game.State.LOBBY:
@@ -578,6 +600,37 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _local(p: Vector2) -> Vector2:
 	return _ui.get_global_transform_with_canvas().affine_inverse() * p
+
+
+## The gamepad button that copies the room code while walking the lobby (X: free there).
+const COPY_PAD := JOY_BUTTON_X
+
+
+## The room code (pretty, "ABC-DEF"), or "" when there is none (LAN / no room).
+func room_code() -> String:
+	var net = game.net
+	if net.transport in ["eos", "webrtc"] and game.online_ui != null and String(game.online_ui.room) != "":
+		return RoomCode.pretty(game.online_ui.room)
+	return ""
+
+
+## Copies only the room code (OnlineRooms.invite_text) and says so. Called inside the input
+## event: on the web the page's copy needs the click / key's user activation (Clip.copy).
+func copy_code() -> void:
+	if room_code() == "":
+		return
+	var r: String = Clip.copy(game.online_ui.invite_text(game.online_ui.room))
+	if r == "wait":
+		_copy_wait = _t
+	else:
+		_copied(r == "ok")
+
+
+func _copied(ok: bool) -> void:
+	if ok:
+		hw.toast("Room code copied", false, true)
+	else:
+		hw.toast("Couldn't copy: the code is %s" % room_code(), true)
 
 
 ## The wheel's pick: an index into Cute.WHEEL (clockwise from the top), or -1 (the centre).
@@ -596,6 +649,7 @@ func _say(s: String) -> void:
 # ---------------------------------------------------------------- overlay
 
 func _draw_ui() -> void:
+	code_r = Rect2()
 	if _off():
 		return
 	var c := _ui
@@ -652,6 +706,14 @@ func _draw_checks(c: Control) -> void:
 		check_badge(c, Vector2(p.x + half + 14.0, p.y), 10.0 * pop)
 
 
+## Two small overlapping sheets: "copy".
+static func _copy_icon(c: CanvasItem, at: Vector2) -> void:
+	var col := Color(Gfx.TEXT, 0.7)
+	c.draw_rect(Rect2(at + Vector2(-5, -6), Vector2(8, 10)), col, false, 1.4)
+	c.draw_rect(Rect2(at + Vector2(-2, -3), Vector2(8, 10)), Color(Ui.INK_1, 1.0))
+	c.draw_rect(Rect2(at + Vector2(-2, -3), Vector2(8, 10)), col, false, 1.4)
+
+
 static func check_badge(c: CanvasItem, at: Vector2, r: float) -> void:
 	c.draw_circle(at + Vector2(0, 2), r + 1.5, Color(0, 0, 0, 0.35))
 	c.draw_circle(at, r + 1.5, Color(1, 1, 1, 0.9))
@@ -664,54 +726,91 @@ static func check_mark(c: CanvasItem, at: Vector2, s: float, col: Color, w: floa
 		col, w, true)
 
 
+const ROW_PHONE := 20.0      # a phone's crew rows (two names a row)
+
+
+## The crew corner for `n` crew: top left under the header; a phone: under the corner Menu
+## button (TouchBack.corner_rect), two names a row, so it ends above the move stick's ring
+## (TouchLayout.stick: 130 px down on a 568 x 320 phone).
+static func corner_rect(sz: Vector2, n: int) -> Rect2:
+	if not Touch.on:
+		return Rect2(24, 96, 272, 50.0 + n * 26.0)
+	var mb := TouchBack.corner_rect("Menu", true, sz)
+	return Rect2(mb.position.x, mb.end.y + 4.0, clampf(sz.x * 0.42, 236.0, 300.0), 30.0 + ceili(n / 2.0) * ROW_PHONE)
+
+
+## A phone: the status line's height (low in the middle, clear of the stick and the buttons, just
+## over the station prompt; the hideout's toasts take the same spot).
+static func status_y(sz: Vector2) -> float:
+	return sz.y - 150.0
+
+
+## The Ready pill's width (the phone's wallet sits left of it, hideout_world.gd).
+func pill_w() -> float:
+	return Gfx.text_w(Gfx.heading(), "Not ready" if my_ready() else "Ready", 18) + 56.0
+
+
 ## The room code (never an address) and the crew with their ready ticks, top left.
 func _draw_corner(c: Control, sz: Vector2) -> void:
 	var net = game.net
-	var code := ""
-	if net.transport in ["eos", "webrtc"] and game.online_ui != null and String(game.online_ui.room) != "":
-		code = RoomCode.pretty(game.online_ui.room)
+	var code := room_code()
 	var rows: Array = []
 	for s in 4:
 		if int(net.seat_peer[s]) != 0:
 			rows.append(s)
-	var w := 272.0
-	var h := 50.0 + rows.size() * 26.0
-	var r := Rect2(24, 96, w, h)
+	var r := corner_rect(sz, rows.size())
+	var w := r.size.x
+	var two := Touch.on       # a phone: two columns of names, under the corner Menu button
+	var col_w := w / 2.0
 	corner_r = r
 	Ui.panel(c, r, 1, 0.88, Gfx.GOLD if cd_left >= 0.0 else Color(0, 0, 0, 0), Ui.R_MD)
-	Ui.eyebrow(c, r.position + Vector2(14, 22), "ROOM CODE" if code != "" else "CREW", Color(Gfx.GOLD, 0.9))
+	var eb := ("CODE" if two else "ROOM CODE") if code != "" else "CREW"     # (a phone: a narrower card)
+	Ui.eyebrow(c, r.position + Vector2(14, 22), eb, Color(Gfx.GOLD, 0.9))
 	if code != "":
-		var ew := Ui.eyebrow_w("ROOM CODE")
+		var ew := Ui.eyebrow_w(eb)
 		c.draw_string(Gfx.bold(), r.position + Vector2(22 + ew, 23), code, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
+		var cw := Gfx.text_w(Gfx.bold(), code, 14)
+		_copy_icon(c, r.position + Vector2(22 + ew + cw + 14, 18))      # (a click / tap on the code copies it)
+		code_r = Rect2(r.position, Vector2(22 + ew + cw + 30, 30.0 if two else 36.0))
 	var rc := ready_count()
 	var tally := "%d/%d ready" % [rc.x, rc.y]
 	var tw := Gfx.text_w(Gfx.font(), tally, 12)
 	c.draw_string(Gfx.font(), Vector2(r.end.x - 14 - tw, r.position.y + 22), tally, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Gfx.GOOD if rc.x == rc.y else Gfx.TEXT_DIM)
 	var y := r.position.y + 48.0
-	for s in rows:
+	for i in rows.size():
+		var s: int = rows[i]
+		var lx := r.position.x
+		var rx := r.end.x
+		if two:      # (a phone: two to a row, a little smaller)
+			lx = r.position.x + (i % 2) * col_w + (0.0 if i % 2 == 0 else 6.0)
+			rx = lx + col_w + (6.0 if i % 2 == 0 else 0.0)
+			y = r.position.y + 42.0 + floori(i / 2.0) * ROW_PHONE
 		var seat: String = Gfx.SEATS[s]
-		var nm := corner_name(net, s, w - 80.0)
-		c.draw_circle(Vector2(r.position.x + 22, y - 4), 6.0, Gfx.PLAYER[seat])
-		c.draw_string(Gfx.bold(), Vector2(r.position.x + 36, y), nm, HORIZONTAL_ALIGNMENT_LEFT, w - 80, 13, Gfx.TEXT)
-		var at := Vector2(r.end.x - 24, y - 4)
+		var fs := 12 if two else 13
+		var nm := corner_name(net, s, (rx - lx) - (54.0 if two else 80.0), not two, fs)     # (a phone's two columns: no "· Host")
+		c.draw_circle(Vector2(lx + (16.0 if two else 22.0), y - 4), 5.0 if two else 6.0, Gfx.PLAYER[seat])
+		c.draw_string(Gfx.bold(), Vector2(lx + (28.0 if two else 36.0), y), nm, HORIZONTAL_ALIGNMENT_LEFT,
+			(rx - lx) - (54.0 if two else 80.0), fs, Gfx.TEXT)
+		var at := Vector2(rx - (16.0 if two else 24.0), y - 4)
+		var br := 7.0 if two else 8.0
 		if ready_of(s):
-			check_badge(c, at, 8.0)
+			check_badge(c, at, br)
 		else:
-			c.draw_arc(at, 8.0, 0, TAU, 20, Color(Gfx.TEXT_DIM, 0.6), 1.5, true)
+			c.draw_arc(at, br, 0, TAU, 20, Color(Gfx.TEXT_DIM, 0.6), 1.5, true)
 		y += 26.0
 
 
 ## A crew corner row: the name, then " (you)" / "  ·  Host". A long name is shortened with
 ## "…" so the role always fits in `room` px (13 px bold).
-static func corner_name(net, s: int, room: float) -> String:
+static func corner_name(net, s: int, room: float, host_tag := true, fs := 13) -> String:
 	var nm: String = str(net.seat_name[s]) if str(net.seat_name[s]) != "" else Gfx.SEATS[s]
 	var tail := ""
 	if s == net.local_idx:
 		tail += " (you)"
-	if s == 0:
+	if s == 0 and host_tag:
 		tail += "  ·  Host"
-	return Ui.fit(Gfx.bold(), nm, 13, room - Gfx.text_w(Gfx.bold(), tail, 13) - 2.0) + tail
+	return Ui.fit(Gfx.bold(), nm, fs, room - Gfx.text_w(Gfx.bold(), tail, fs) - 2.0) + tail
 
 
 ## The line under the pick: what the mat wants of you.
@@ -742,8 +841,10 @@ func _draw_status(c: Control, sz: Vector2) -> void:
 	if _msg != "" and _t - _msg_t < 2.4:
 		s = _msg
 		col = Gfx.DANGER.lightened(0.2)
+	if Touch.on and hw.toasting():
+		s = ""          # (a phone: the toast is on this spot just now)
 	if s != "":
-		status_r = Gfx.pill(c, Vector2(sz.x / 2.0, 76), s, 13, Color(Ui.INK_1, 0.85), col, 10)
+		status_r = Gfx.pill(c, Vector2(sz.x / 2.0, status_y(sz) if Touch.on else 76.0), s, 13, Color(Ui.INK_1, 0.85), col, 10)
 
 
 ## Under touch: one Ready pill (the phone layout's own controls are touch_controls.gd).
@@ -751,7 +852,7 @@ func _draw_pill(c: Control, sz: Vector2) -> void:
 	var r_on := my_ready()
 	var txt := "Not ready" if r_on else "Ready"
 	var f := Gfx.heading()
-	var w := Gfx.text_w(f, txt, 18) + 56.0
+	var w := pill_w()
 	# top right of the safe area: clear of the touch buttons (Use and its arc bottom right, Emote
 	# and View in the row under it) and of the crew corner and the status line
 	var sr := TouchLayout.safe_rect(sz, Touch.insets())

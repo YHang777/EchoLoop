@@ -87,7 +87,7 @@ func _process(_d: float) -> void:
 	if s != _sig:
 		_sig = s
 		queue_redraw()
-	var ts := hash([_tips, size, _tip_push(), Input.mouse_mode, Touch.last])
+	var ts := hash([_tips, size, _tip_push(), Input.mouse_mode, Touch.last, GameSettings.inst().using_pad, game.get("lockpick") != null])
 	if ts != _tip_sig:
 		_tip_sig = ts
 		_tip_layer.queue_redraw()
@@ -213,13 +213,19 @@ func _tip_line(tag: String, txt: String, at: float, until: float, now: float, id
 	_tips.append([tag, _prompt_memo[key], _qa(a), dy, id])     # (keys follow the bindings and the last device)
 
 
-## A click or tap on a tip card's ×: the tip closes (and the input goes no further).
+## A click or tap on a tip card's ×: the tip closes (and the input goes no further). The
+## keyboard's H and a gamepad's B (free in a loop: PAD_CLOSE) close the top tip. A phone's
+## fingers are TouchControls' first: it asks close_at before starting a stick or look finger.
 func _input(event: InputEvent) -> void:
 	if not visible or _close_hits.is_empty():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H \
-			and game.state_name() in ["PLAYING", "REWIND"] and game.get("pause_open") != true and game.get("settings_open") != true:
+	var key_ok: bool = game.state_name() in ["PLAYING", "REWIND"] and game.get("pause_open") != true and game.get("settings_open") != true
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H and key_ok:
 		close_tip(String(_close_hits[0][1]))      # H: the top tip (a captured mouse can't click it)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.pressed and event.button_index == PAD_CLOSE and key_ok and pad_close_free(game):
+		close_tip(String(_close_hits[0][1]))      # B: the top tip
 		get_viewport().set_input_as_handled()
 		return
 	var pos := Vector2(-1, -1)
@@ -229,12 +235,49 @@ func _input(event: InputEvent) -> void:
 		pos = event.position
 	if pos.x < 0:
 		return
+	if close_at(pos):
+		get_viewport().set_input_as_handled()
+
+
+## The gamepad button that closes the top tip in a loop: B does nothing else there (A uses, X
+## throws, Y pings, the shoulders, triggers, sticks, Back, Start and the D-pad all have a job).
+const PAD_CLOSE := JOY_BUTTON_B
+
+
+## B closes a tip now: no lock-pick (B gives up) or keypad open, and not bound to an action.
+static func pad_close_free(g) -> bool:
+	if g == null or g.get("lockpick") != null or g.get("keypad_open") == true:
+		return false
+	var code := "jb:%d" % PAD_CLOSE
+	for a in GameSettings.inst().binds:
+		if code in GameSettings.inst().binds[a]:
+			return false
+	return true
+
+
+## Closes the tip whose × is under `pos` (an input event's position, viewport space). True
+## when one closed. (TouchControls calls it for a finger before anything else takes it.)
+func close_at(pos: Vector2) -> bool:
+	if not visible or _close_hits.is_empty():
+		return false
 	var lp := _tip_layer.get_global_transform_with_canvas().affine_inverse() * pos
 	for h in _close_hits:
 		if (h[0] as Rect2).has_point(lp):
 			close_tip(String(h[1]))
-			get_viewport().set_input_as_handled()
-			return
+			return true
+	return false
+
+
+## The tip cards' close rects in the root viewport's coordinates (what the web page's mouse look
+## keeps off: a click on a × must not take the pointer, game.gd _web_look).
+func close_rects() -> Array:
+	var out: Array = []
+	if not visible:
+		return out
+	var xf := _tip_layer.get_global_transform_with_canvas()
+	for h in _close_hits:
+		out.append(xf * (h[0] as Rect2))
+	return out
 
 
 func close_tip(id: String) -> void:
@@ -322,8 +365,12 @@ func _draw_tips() -> void:
 			var xc := Vector2(r2.end.x - 22.0, r2.position.y + 19.0)
 			_tip_layer.draw_circle(xc, 11.0, Color(1, 1, 1, 0.1 * a))
 			var xcol := Color(1, 1, 1, 0.75 * a)
-			if Touch.last or GameSettings.inst().using_pad or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
-					or not game.state_name() in ["PLAYING", "REWIND"]:
+			var in_loop: bool = game.state_name() in ["PLAYING", "REWIND"]
+			if GameSettings.inst().using_pad and not Touch.last and in_loop and pad_close_free(game):
+				# a gamepad: the button that closes it (B, or ○ on a PlayStation pad)
+				var gl := GameSettings.inst().code_label("jb:%d" % PAD_CLOSE)
+				Gfx.text_c(_tip_layer, Gfx.bold(), xc + Vector2(0, 4.5), gl, 13 if gl.length() == 1 else 10, xcol)
+			elif Touch.last or GameSettings.inst().using_pad or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not in_loop:
 				_tip_layer.draw_line(xc + Vector2(-4, -4), xc + Vector2(4, 4), xcol, 2.0, true)
 				_tip_layer.draw_line(xc + Vector2(-4, 4), xc + Vector2(4, -4), xcol, 2.0, true)
 			else:      # a captured mouse: the key that closes it

@@ -219,7 +219,7 @@ func handle(event: InputEvent) -> void:
 		k = event.physical_keycode
 	elif event is InputEventJoypadButton and event.pressed:
 		k = {JOY_BUTTON_DPAD_UP: KEY_W, JOY_BUTTON_DPAD_DOWN: KEY_S, JOY_BUTTON_DPAD_LEFT: KEY_A, JOY_BUTTON_DPAD_RIGHT: KEY_D,
-			JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE, JOY_BUTTON_LEFT_SHOULDER: KEY_Q,
+			JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_B: KEY_ESCAPE if _walked() else KEY_H, JOY_BUTTON_LEFT_SHOULDER: KEY_Q,
 			JOY_BUTTON_RIGHT_SHOULDER: KEY_E, JOY_BUTTON_START: KEY_O}.get(event.button_index, -1)
 	if k < 0:
 		return
@@ -718,11 +718,26 @@ func _next_pick(es: Array) -> int:
 
 
 func _draw_footer() -> void:
+	var keys := footer_keys()
+	_draw_footer_keys(keys)
+
+
+## The footer's key hints, [key, caption] (Ui.footer turns the keys into the pad's buttons).
+func footer_keys() -> Array:
 	var keys: Array = [["Q / E", "Tabs"], ["W A S D", "Move"]]
 	var el := _enter_label()
 	if el != "":       # (nothing to do on this entry: no ENTER hint with an empty caption)
 		keys.append(["ENTER", el])
-	keys.append_array([["O", "Settings"], ["ESC", "Back"]] if _walked() else [["H", "Leave"], ["ESC", "Menu"]])
+	if GameSettings.inst().using_pad:
+		# a gamepad: Start opens the Esc menu (Settings is in it); B steps back to walking, or
+		# leaves the hideout from its top layer (menu_glyph: ESC is B, O is Start)
+		keys.append_array([["O", "Menu"], ["ESC", "Back" if _walked() else "Leave"]])
+	else:
+		keys.append_array([["O", "Settings"], ["ESC", "Back"]] if _walked() else [["H", "Leave"], ["ESC", "Menu"]])
+	return keys
+
+
+func _draw_footer_keys(keys: Array) -> void:
 	var age := Gfx.now() - _toast_t
 	if Ui.compact:      # a phone: no key hints (taps say it all; the corner chip is Back)
 		if _toast != "":     # (on the Back strip under touch: beside the button, else just over the strip)

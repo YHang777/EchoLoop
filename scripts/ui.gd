@@ -1166,7 +1166,7 @@ static func glyph(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) 
 		"restart", "loop":         # an arrow round a circle
 			ci.draw_arc(c, u * 0.7, -PI * 0.35, PI * 1.45, 18, col, w * 1.2, true)
 			arrow_head(ci, c + Vector2.from_angle(-PI * 0.35) * u * 0.7, -PI * 0.35 + PI / 2.0, u * 0.42, col)
-		"title", "leave", "door":  # a door, ajar
+		"title", "leave", "door", "quit":  # a door, ajar
 			ci.draw_polyline(PackedVector2Array([c + Vector2(u * 0.2, -u * 0.9), c + Vector2(-u * 0.7, -u * 0.9), c + Vector2(-u * 0.7, u * 0.9),
 				c + Vector2(u * 0.2, u * 0.9)]), col, w, true)
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.25, -u * 0.75), c + Vector2(u * 0.75, -u * 0.95),
