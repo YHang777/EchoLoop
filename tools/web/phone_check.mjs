@@ -31,7 +31,7 @@ const guide = process.argv[5] === 'guide';
 const story = process.argv[5] === 'story';
 const chase = !guide && !story && process.argv[5] !== 'nochase';
 mkdirSync(out, { recursive: true });
-const W = 844, H = 390;
+let W = 844, H = 390;     // (a real phone, ECHO_ATTACH: its own size)
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 const b = await launch(Number(process.env.ECHO_PORT || 9341), 'phone');     // (ECHO_PORT: another agent's run may hold 9341)
@@ -47,6 +47,9 @@ let chaseGaps = null;
 const checkView = async (when) => {
 	const v = await js(b, VIEW);
 	if (!view0) view0 = v;
+	// a real phone (ECHO_ATTACH): Chrome's address bar hides once after the start tap and the page
+	// grows; that first change is the browser's own, the view must stay steady after it
+	if (v !== view0 && b.attached && !checkView.grew) { checkView.grew = when; view0 = v; }
 	if (v !== view0) viewBad.push(`${when}: ${v}`);
 	return v;
 };
@@ -244,10 +247,15 @@ function fpsSummary() {
 }
 
 try {
+	if (b.attached) {      // a real phone (ECHO_ATTACH, tools/web/cdp.mjs): its own screen, touch and browser
+		const v = await js(b, '[innerWidth, innerHeight]');
+		if (v) { W = v[0]; H = v[1]; }
+	} else {
 	await send(b, 'Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true,
 		screenOrientation: { type: 'landscapePrimary', angle: 90 } });
 	await send(b, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 	await send(b, 'Emulation.setUserAgentOverride', { userAgent: UA, platform: 'iPhone' });
+	}
 	if (throttle > 1) await send(b, 'Emulation.setCPUThrottlingRate', { rate: throttle });
 	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: (CAP ? 'window.__glpCap = 1;' : '') + GLPROG_SRC });
 	// the WebAssembly memory, for the heap size (the engine keeps it to itself)
