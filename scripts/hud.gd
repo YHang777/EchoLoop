@@ -2498,8 +2498,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 	if game.lobby_msg != "":
 		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy + 22), game.lobby_msg.replace("...", "…"), 12, Gfx.GOLD.lightened(0.1))
 	ModesHud.draw_lobby_mode(ci, game, Vector2(r.end.x - 36, r.position.y + 38), true)     # inside the panel, top right
-	var keys: Array = [["W / S", "Mode"], ["A / D", "Difficulty"], ["H", "Job board"], ["ENTER", "Start"], ["ESC", "Close"]] if net.is_host \
-		else [["ENTER", "Not ready" if net.seat_ready[net.local_idx] else "Ready"], ["ESC", "Leave"]]
+	var keys: Array = [["W / S", "Mode"], ["A / D", "Difficulty"], ["H", "Job board"], ["ENTER", "Start"], ["ESC", "Menu"]] if net.is_host \
+		else [["ENTER", "Not ready" if net.seat_ready[net.local_idx] else "Ready"], ["ESC", "Menu"]]
 	if net.is_host and not picks:
 		keys.remove_at(1)
 		Gfx.text_c(ci, Gfx.font(), Vector2(r.get_center().x, hy - 4), "The %s sets the job and its difficulty." %

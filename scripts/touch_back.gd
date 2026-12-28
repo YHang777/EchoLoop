@@ -7,6 +7,7 @@ extends CanvasLayer
 ## A tap sends Esc, so each screen does exactly what its Esc does (from the title or in a
 ## heist). Off a menu, on a briefing / result card, it says "Menu" (Esc opens the pause menu).
 ## Never on the bare title (Esc there would ask to quit) or in play (the heist's own Menu).
+## At the top of the hideout and in the online lobby it says "Menu" too (esc_menu.gd).
 ##
 ## The browser's back (Android's back gesture, the back button): while a screen is open the
 ## page holds one extra history entry; going back pops it and sends the same Esc. On the bare
@@ -48,9 +49,15 @@ static func target(g) -> String:
 	if g.dealing != "":
 		return "Back"       # the deal curtain: Esc cancels it
 	var prog = g.prog
-	var over: bool = g.pause_open or g.settings_open or not g.confirm.is_empty() or g.typing_ip
+	var over: bool = g.pause_open or g.settings_open or not g.confirm.is_empty() or g.typing_ip \
+		or (g.has_method("esc_menu_open") and g.esc_menu_open())
+	var hideout_top := false     # the top layer of the hideout: Esc opens the Esc menu (esc_menu.gd)
 	if prog != null:
-		over = over or prog.ui_blocking() or prog.gear_hud.editing
+		over = over or (prog.payout_ui != null and prog.payout_ui.visible) or prog.gear_hud.editing
+		if not over and prog.ui_blocking():
+			var hw = g.get("hideout_world")
+			hideout_top = not (hw != null and hw.active and prog.hideout.visible)    # (a station's tab: Back to walking)
+			over = not hideout_top
 	if g.online != null and g.online.help_open:
 		over = true
 	if g.get("loop_choice") != null and g.loop_choice.replaying():
@@ -60,8 +67,10 @@ static func target(g) -> String:
 		over = true
 	if over:
 		return "Back"
+	if hideout_top:
+		return "Menu"       # (Esc: Resume / Settings / Leave hideout / Exit game)
 	if g.state == g.State.LOBBY:
-		return "Back"       # (Esc leaves the lobby)
+		return "Menu" if g.net.active else "Back"     # (Esc: the lobby's menu; still joining: cancel)
 	if g.state == g.State.PLAYING:
 		return ""           # (the heist's own Menu button)
 	if g.state == g.State.TITLE or (Ui.compact and g.state == g.State.BRIEFING):

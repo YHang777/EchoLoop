@@ -3,7 +3,8 @@ extends Node
 ## The walkable hideout: the Print Shop (hideout_set.gd) as a cosy 3D loft you walk around
 ## as your egg. Each hideout tab is a station (hideout_stations.gd); walk up, press Use and
 ## the camera eases onto it while the classic tab UI (hideout_ui.gd) opens on that tab; Esc
-## closes it back to walking. Tab (gamepad View) opens the classic menu directly; Esc leaves.
+## closes it back to walking. Tab (gamepad View) opens the classic menu directly; H (gamepad B)
+## leaves; Esc (gamepad Start) opens the Esc menu (esc_menu.gd: Settings, leave, Exit game).
 ##
 ## Presentation only. Nothing here touches the simulation: positions of crewmates online go
 ## through this node's own low-rate unreliable RPCs (never the lockstep, never world_hash),
@@ -185,7 +186,7 @@ func walking() -> bool:
 
 func _modal() -> bool:
 	var g = game
-	return g.settings_open or g.pause_open or not g.confirm.is_empty() or g.dealing != "" or g.typing_ip \
+	return g.settings_open or g.pause_open or not g.confirm.is_empty() or g.dealing != "" or g.typing_ip or g.esc_menu_open() \
 		or (g.prog.payout_ui != null and g.prog.payout_ui.visible) or g.intro != null
 
 
@@ -567,13 +568,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("p1_camera"):
 		third_person = not third_person
 		pitch = _clamp_pitch(pitch)
-	elif event is InputEventKey and event.physical_keycode in [KEY_ESCAPE, KEY_H]:
+	elif (event is InputEventKey and event.physical_keycode == KEY_ESCAPE) \
+			or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START):
+		game.open_esc_menu("hideout")     # Resume / Settings / Leave hideout / Exit game (the corner Menu chip too)
+	elif (event is InputEventKey and event.physical_keycode == KEY_H) \
+			or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B):
 		game._play_ui("ui_back", -8.0)
 		leave()
-	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B:
-		game._play_ui("ui_back", -8.0)
-		leave()
-	elif (event is InputEventKey and event.physical_keycode == KEY_O) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START):
+	elif event is InputEventKey and event.physical_keycode == KEY_O:
 		game._open_settings()
 
 
@@ -1117,7 +1119,9 @@ func _draw_view() -> void:
 			Ui.key_hint(c, Vector2(sz.x / 2.0 - kw / 2.0, r.position.y + 52), gs.hint("p1_use"), cap, 14)
 	# controls
 	var keys: Array = [[gs.move_hint(), "Move"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_tablet"), "Menu"],
-		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"], [gs.menu_glyph("ESC"), "Leave"]]
+		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"],
+		[gs.menu_glyph("ESC") if gs.using_pad else "H", "Leave"],
+		[gs.code_label("jb:%d" % JOY_BUTTON_START) if gs.using_pad else "ESC", "Menu"]]
 	if lobby.lobby_on():
 		keys.insert(1, ["R", "Ready"])
 	if not (Touch.on and Touch.last):     # (a phone: no key hints; the corner chip is Back)

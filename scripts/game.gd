@@ -124,6 +124,7 @@ var intro: Cinematic          # the story intro while it plays (first launch, or
 var modes := Modes.new()       # game modes: daily / weekly / crime spree / modifiers (scripts/modes.gd)
 var online: OnlineHelp        # direct IP (LAN / advanced) helpers and the online guide
 var hideout_world: HideoutWorld   # the walkable hideout (scripts/hideout_world.gd), presentation only
+var esc_menu: EscMenu         # Esc at the top of the hideout / the online lobby (scripts/esc_menu.gd)
 var prog: Progression         # progression hook: wallet, loadout, payout, hideout (scripts/progression.gd)
 var guide: Tutorial           # the guided first heist (scripts/tutorial.gd)
 var loop_choice: LoopChoice   # between loops: "Rewind replay" or "Start" (scripts/loop_choice.gd)
@@ -362,6 +363,9 @@ func _ready() -> void:
 	hideout_world = HideoutWorld.new()   # last child: first to see input while you walk the hideout
 	hideout_world.game = self
 	add_child(hideout_world)
+	esc_menu = EscMenu.new()      # Resume / Settings / leave / Exit game where the heist's pause menu isn't
+	esc_menu.game = self
+	add_child(esc_menu)
 	results = Results.new()       # new-player and end-of-loop flow (display only)
 	results.game = self
 	add_child(results)
@@ -523,6 +527,17 @@ func _open_settings() -> void:
 	settings_open = true
 	tablet_up = false
 	GameSettings.inst().open_menu(func() -> void: settings_open = false)
+
+
+## The Esc menu outside a heist (scripts/esc_menu.gd): "hideout", "hideout_menu" or "lobby".
+## Never pauses anything (online the crew goes on).
+func open_esc_menu(ctx: String) -> void:
+	if esc_menu != null:
+		esc_menu.open(ctx)
+
+
+func esc_menu_open() -> bool:
+	return esc_menu != null and esc_menu.is_open()
 
 
 ## Interface sounds (menus): played on the UI bus.
@@ -926,6 +941,8 @@ func _reset_ui() -> void:
 	gadget_aim = {}
 	_pad_lost = false
 	typing_ip = false
+	if esc_menu != null:
+		esc_menu.close()
 	if prog != null:
 		if prog.hideout != null:
 			prog.hideout.visible = false     # (not close(): that may re-deal the heist)
@@ -2044,8 +2061,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				menu_sel = DemoMode.title_step(menu_sel, -1, TITLE_ITEMS)    # (online / quit rows hidden in the web demo)
 			elif k in [KEY_S, KEY_DOWN]:
 				menu_sel = DemoMode.title_step(menu_sel, 1, TITLE_ITEMS)
-			elif k == KEY_ESCAPE:
-				_ask_quit()
+			elif k == KEY_ESCAPE and not DemoMode.web():
+				_ask_quit()                  # (a browser page can't quit: Esc does nothing on its title)
 			elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 				title_msg = ""
 				if DemoMode.title_hidden(menu_sel):
@@ -2080,8 +2097,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		State.LOBBY:
 			if k == KEY_O:
 				_open_settings()
+			elif k == KEY_ESCAPE and net.active:
+				open_esc_menu("lobby")       # Resume / Settings / Leave lobby / Exit game
 			elif k == KEY_ESCAPE:
-				cancel_deal()
+				cancel_deal()                # (still connecting: Esc cancels the join)
 				net.leave()
 				set_players(1)
 				state = State.TITLE
@@ -2624,7 +2643,7 @@ func _process_body(delta: float) -> void:
 			v.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED     # hidden under the film
 		return
 	var playing := state == State.PLAYING
-	var menu_up := pause_open or settings_open or not confirm.is_empty()
+	var menu_up := pause_open or settings_open or not confirm.is_empty() or esc_menu_open()
 	var walk_hideout := hideout_world != null and hideout_world.walking()
 	var want_mouse := Input.MOUSE_MODE_CAPTURED if (playing or walk_hideout) and not menu_up else Input.MOUSE_MODE_VISIBLE
 	if Touch.on:
@@ -2635,6 +2654,9 @@ func _process_body(delta: float) -> void:
 		# (walking the hideout: just wait for the next click)
 		if _web_locked and not bot_driven and playing:
 			open_pause()
+		elif _web_locked and not bot_driven and walk_hideout:
+			open_esc_menu("hideout")     # the browser's Esc took the pointer back: the hideout's menu
+			esc_menu.hold_open()
 		_web_locked = false
 		want_mouse = Input.mouse_mode
 	elif OS.has_feature("web"):

@@ -471,10 +471,20 @@ func _back_tests() -> void:
 	game.prog.open_hideout(game.prog.hideout.T_JOBS)
 	await _frames(2)
 	var hid: bool = game.prog.hideout.visible
-	_ok("back: up over the hideout", hid and TouchBack.target(game) == "Back")
+	_ok("back: the hideout's top layer says Menu", hid and TouchBack.target(game) == "Menu", TouchBack.target(game))
 	tb.press()
 	await _frames(2)
-	_ok("back: closes the hideout from the title", not game.prog.hideout.visible and game.state == game.State.TITLE)
+	_ok("back: Menu opens the Esc menu over the hideout", game.esc_menu_open() and game.prog.hideout.visible
+		and TouchBack.target(game) == "Back")
+	tb.press()
+	await _frames(2)
+	_ok("back: Back closes the Esc menu, the hideout stays", not game.esc_menu_open() and game.prog.hideout.visible)
+	tb.press()
+	await _frames(2)
+	game.esc_menu.pick("leave")
+	await _frames(1)
+	_ok("back: the menu's Back to title closes the hideout from the title", not game.prog.hideout.visible
+		and not game.esc_menu_open() and game.state == game.State.TITLE)
 	# a confirm (title: Quit?)
 	game._ask_quit()
 	_ok("back: up over a confirm", TouchBack.target(game) == "Back")
