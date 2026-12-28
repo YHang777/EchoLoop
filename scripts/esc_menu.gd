@@ -269,7 +269,7 @@ func _draw_menu() -> void:
 	var top := 112.0 if online else 90.0
 	var cols := 2 if Ui.compact else 1
 	var rstep := 50.0 if Ui.compact else 42.0
-	var ph := top + ceili(rows.size() / float(cols)) * rstep + 54.0
+	var ph := top + ceili(rows.size() / float(cols)) * rstep + (14.0 if footer_keys().is_empty() else 54.0)
 	var pw := minf(620.0, W - 40.0) if Ui.compact else 380.0
 	var r := Rect2(W / 2.0 - pw / 2.0, maxf(8.0, H / 2.0 - ph / 2.0), pw, ph)
 	if Touch.on and TouchBack.at_top(game):
@@ -314,14 +314,32 @@ func _draw_menu() -> void:
 		c.draw_string(Gfx.heading(), Vector2(lx, row.get_center().y + 6), String(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
 			Color(col.lerp(quit_col, 0.35 if String(it[0]) == "quit" else 0.0), a))
 		c.draw_set_transform(pc - pc * sc, 0.0, Vector2(sc, sc))
-	var keys: Array = [["ESC", "Resume"]] if Ui.compact else [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Resume"]]
-	var fh := Ui.footer(c, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), keys, a)
+	var fh: Array = []
+	var keys := footer_keys()
+	if not keys.is_empty():
+		fh = Ui.footer(c, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), keys, a)
 	c.draw_set_transform(Vector2.ZERO)
 	if confirm.is_empty():
 		for h in fh:
 			_foot.append([_unscale(h[0], pc, sc), h[1]])
 		return
 	_draw_confirm(W, H)
+
+
+## The menu's footer hints: a keyboard's keys, or a pad's buttons (Ui.key_hint shows them as
+## menu_glyph's D-pad, A and B); a phone has none (its rows are tapped and the corner Back
+## button closes the menu: no ESC keycap, no second Resume).
+func footer_keys() -> Array:
+	if _fingers():
+		return []
+	if Ui.compact and not GameSettings.inst().using_pad:
+		return [["ESC", "Resume"]]
+	return [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Resume"]]
+
+
+## A phone or tablet played by touch (no pad in hand): the footer shows no keyboard keys.
+func _fingers() -> bool:
+	return Touch.on and not GameSettings.inst().using_pad
 
 
 ## A rect drawn under the panel's entrance scale, in plain _view space (for the mouse).
@@ -355,7 +373,12 @@ func _draw_confirm(W: float, H: float) -> void:
 		c.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 30, y), paras[i], HORIZONTAL_ALIGNMENT_LEFT, bw, 13, -1,
 			Color(Gfx.TEXT_DIM.lightened(0.18), a) if i == 0 else Color(Gfx.TEXT_DIM.lightened(0.05), 0.95 * a))
 		y += ph + 6.0
+	# (a phone: its two answers as tap buttons, even after a stray key made Touch.last false)
+	var lt := Touch.last
+	if _fingers():
+		Touch.last = true
 	var fh := Ui.footer(c, Rect2(r.position.x, r.end.y - 48, r.size.x, 48), [["ENTER", Ui.cap(yes)], ["ESC", "Cancel"]], a, 0)
+	Touch.last = lt
 	for hh in fh:
 		_foot.append([_unscale(hh[0], pc, sc), hh[1]])
 	c.draw_set_transform(Vector2.ZERO)

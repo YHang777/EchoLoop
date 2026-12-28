@@ -260,6 +260,18 @@ func _chip() -> void:
 	Ui.send_key(KEY_ESCAPE)       # (what the chip's tap does)
 	await _frames(2)
 	_ok("chip: its Esc opens the menu", em.is_open())
+	var gs := GameSettings.inst()
+	var pad0: bool = gs.using_pad
+	var last0 := Touch.last
+	gs.using_pad = false
+	Touch.last = false            # (even after a stray key: a phone's footer has no keycaps)
+	_ok("touch: no footer keys (no ESC keycap; the rows are tapped, the corner chip is Back)", em.footer_keys().is_empty(), str(em.footer_keys()))
+	gs.using_pad = true
+	var fk := em.footer_keys()
+	_ok("touch with a pad: the pad's buttons", fk.size() == 3 and gs.menu_glyph(String(fk[2][0])) != "ESC" \
+		and gs.menu_glyph(String(fk[1][0])) != "ENTER", str(fk) + " -> " + gs.menu_glyph(String(fk[2][0])))
+	gs.using_pad = pad0
+	Touch.last = last0
 	_ok("chip: over the menu it says Back", TouchBack.target(game) == "Back")
 	em.close()
 	hw.open_menu(HideoutUi.T_FENCE, false)
