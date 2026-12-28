@@ -45,6 +45,8 @@ func show_receipt() -> void:
 	_rank_sounded = false
 	_roll_n = -1
 	_rolled = false
+	if _share != null:
+		_share.close()
 	visible = true
 
 
@@ -57,8 +59,39 @@ func _process(_d: float) -> void:
 		queue_redraw()
 
 
+## The Share sheet (scripts/share_ui.gd, made on first use): a picture of the win to send.
+var _share: Control = null
+
+
+## Opens the Share sheet over a won receipt (S, gamepad X, or a click / tap on "Share").
+func open_share() -> void:
+	if not _can_expand():
+		return
+	if _share == null:
+		_share = load("res://scripts/share_ui.gd").new()
+		add_child(_share)
+	_share.open(prog.game, prog.last_payout)
+	if prog.game != null:
+		prog.game._play_ui("button", -10.0, 1.4)
+
+
+func share_open() -> bool:
+	return _share != null and _share.visible
+
+
+## The Share pill's key as the footer shows it: S, or the gamepad's X.
+func _share_key() -> String:
+	var gs := GameSettings.inst()
+	return gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "S"
+
+
 ## Returns true if the event was used.
 func handle(event: InputEvent) -> bool:
+	if share_open():
+		if event is InputEventMouse:
+			event = make_input_local(event)
+		_share.handle(event)
+		return true
 	if Gfx.now() - _t0 < 0.4:
 		return event is InputEventKey or (Gfx.now() < _t0 and event is InputEventJoypadButton)
 	var go := false
@@ -70,6 +103,9 @@ func handle(event: InputEvent) -> bool:
 				if _can_expand():
 					_collapsed = not _collapsed
 				return true
+			KEY_S:
+				open_share()
+				return true
 			KEY_ESCAPE:
 				visible = false
 				return true
@@ -78,11 +114,19 @@ func handle(event: InputEvent) -> bool:
 	elif Ui.compact and (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return _compact_input(event)
 	elif event is InputEventMouseButton and event.pressed:
+		var lp: Vector2 = make_input_local(event).position
+		for h in _keys:
+			if (h[0] as Rect2).has_point(lp) and String(h[1]) == _share_key():
+				open_share()       # the Share pill (any other click goes on, as before)
+				return true
 		go = true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
 		go = true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y and _can_expand():
 		_collapsed = not _collapsed
+		return true
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X and _can_expand():
+		open_share()
 		return true
 	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B:
 		visible = false     # like Esc: close the receipt
@@ -122,6 +166,8 @@ func _compact_input(event: InputEvent) -> bool:
 					_scroll = 0.0
 				"ESC":
 					visible = false
+				"S", "X", "□":
+					open_share()
 				_:
 					visible = false
 					prog.open_hideout(0)
@@ -215,6 +261,7 @@ func _draw_body() -> void:
 	var keys: Array = [["ENTER", "To the hideout"]]
 	if _can_expand():
 		keys.append(["TAB", "Details" if _collapsed else "Summary"])
+		keys.append([_share_key(), "Share"])
 	keys.append(["ESC", "Close"])
 	_keys = Ui.hint_row(self, r.position.x, ky, r.size.x, keys, 12, Ui.S5, a)
 	if Ui.compact and r.end.y > H - 4.0:     # a phone: more below: a fade and a nudge to drag

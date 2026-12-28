@@ -45,9 +45,22 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 	_mode = PortableCompressedTexture2D.COMPRESSION_MODE_ETC2 if "phone" in features and OS.get_environment("ECHO_PHONE_TEX") != "s3tc" \
 		else PortableCompressedTexture2D.COMPRESSION_MODE_S3TC
 	stats = {"n": 0, "before": 0, "after": 0}
+	var sha := _commit()
+	if sha != "":      # every export: the bug report names the build (scripts/bug_report.gd)
+		add_file("res://build_commit.txt", sha.to_utf8_buffer(), false)
 	if _on:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CACHE))
 		PortableCompressedTexture2D.set_keep_all_compressed_buffers(true)
+
+
+## The commit being exported, short ("1a2b3c4"): GitHub Actions' GITHUB_SHA, else git, else "".
+static func _commit() -> String:
+	var sha := OS.get_environment("GITHUB_SHA").strip_edges()
+	if sha == "":
+		var out: Array = []
+		if OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "HEAD"], out) == 0 and not out.is_empty():
+			sha = String(out[0]).strip_edges()
+	return sha.left(7) if sha.length() >= 7 and sha.is_valid_hex_number() else ""
 
 
 func _export_end() -> void:

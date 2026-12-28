@@ -114,6 +114,8 @@ func crew_started_text() -> String:
 
 
 func close() -> void:
+	if _bug != null:
+		_bug.close()
 	if settings.revert_until >= 0.0:
 		settings.keep_display()
 	visible = false
@@ -239,6 +241,9 @@ func _input(event: InputEvent) -> void:
 	settings._input(event)        # keeps "Last device used" current (glyphs)
 	if event is InputEventMouse:
 		event = make_input_local(event)
+	if _bug != null and _bug.visible:      # the bug report card (scripts/bug_report_ui.gd) is up: it has the input
+		_bug.handle(event)
+		return
 	if settings.revert_until >= 0.0:
 		_revert_input(event)
 		return
@@ -400,6 +405,9 @@ func _activate(c: Dictionary) -> void:
 			if c["id"] == "touch_edit":
 				_edit_touch_layout()
 				return
+			if c["id"] == "bug_report":
+				open_bug_report()
+				return
 			settings.reset_binds()
 			toast("Bindings reset to defaults.")
 			_sound("unlock", -10.0, 1.2)
@@ -467,6 +475,20 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 				if c["type"] in ["toggle", "button"]:
 					_activate(c)
 				return
+
+
+## Settings > Gameplay > Help > Copy bug report: the card that shows the report, then copies
+## it (scripts/bug_report_ui.gd, made on first use: nothing extra compiles at start).
+var _bug: Control = null
+
+
+func open_bug_report() -> void:
+	if _bug == null:
+		_bug = load("res://scripts/bug_report_ui.gd").new()
+		_bug.menu = self
+		add_child(_bug)
+	_bug.open(load("res://scripts/bug_report.gd").build(settings.game))
+	_sound("button", -10.0, 1.4)
 
 
 ## Settings > Touch > Edit layout: the menu steps aside for the layout editor (scripts/
@@ -789,7 +811,7 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 			Ui.rrect(ci, box, Color(1, 1, 1, 0.07 if on else 0.03), 6, Color(Gfx.GOLD, 0.7) if on else Color(1, 1, 1, 0.12), 1)
 			if on:
 				Ui.glow(ci, box, 6, Color(Gfx.GOLD, 0.2), 8.0)
-			Gfx.text_c(ci, Gfx.caps(), box.get_center(), "EDIT LAYOUT" if id == "touch_edit" else "RESET ALL BINDINGS", Ui.tmin(),
+			Gfx.text_c(ci, Gfx.caps(), box.get_center(), {"touch_edit": "EDIT LAYOUT", "bug_report": "SHOW AND COPY"}.get(id, "RESET ALL BINDINGS"), Ui.tmin(),
 				Gfx.TEXT if on else Gfx.TEXT_DIM)
 	if dis:
 		_lock(ci, Vector2(CTRL_X - 16, y + 19), 6, Color(Gfx.TEXT_DIM, 0.6))
@@ -1204,6 +1226,8 @@ func _draw_footer() -> void:
 	else:
 		var c := _cur()
 		var enter: String = {"bind": "Rebind", "toggle": "Toggle", "button": "Reset"}.get(c.get("type", ""), "Cycle")
+		if c.get("id", "") in ["touch_edit", "bug_report"]:
+			enter = "Open"
 		keys = [["Q / E", "Tabs"], ["W / S", "Select"], ["A / D", "Change" if c.get("type") != "bind" else "Slot"], ["ENTER", enter]]
 		if c.get("type") == "bind":
 			keys.append(["BACKSPACE", "Clear"])

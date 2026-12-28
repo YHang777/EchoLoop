@@ -153,6 +153,7 @@ func _ready() -> void:
 	_fps_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fps_ui.draw.connect(_draw_fps)
 	layer.add_child(_fps_ui)
+	load("res://scripts/bug_log.gd").install(self)     # the bug report's recent log lines and frame times (memory only)
 	ui = load("res://scripts/settings_ui.gd").new()
 	ui.settings = self
 	layer.add_child(ui)
@@ -326,6 +327,8 @@ func _build_schema() -> void:
 		{"desc": "Use the over-the-shoulder camera by default. You can still switch any time."})
 	_row("upnp", P, "ONLINE", "Open port automatically (UPnP)", "toggle", true,
 		{"desc": "When you host by direct IP, ask your own router to open UDP port 24680, and close it again when you stop. Nothing is sent anywhere else."})
+	_row("bug_report", P, "HELP", "Copy bug report", "button", null,
+		{"desc": "Something went wrong? A short report (version, device, recent log) to paste to the developer. No names or codes; nothing is sent."})
 	# ---- comfort (accessibility: only on this screen, never in the simulation)
 	var K := COMFORT_TAB
 	_row("colorblind", K, "VISION", "Colour-blind mode", "choice", 0, {"opts": Palette.MODES,
