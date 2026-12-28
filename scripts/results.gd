@@ -183,6 +183,8 @@ static func recap(g, cuff := {}) -> String:
 			_: s = "Spotted by %s at %s" % [String(c.get("by", "the guard")), when2]
 	if tag.length() > 1 and tag[0] in "ABCD":     # an echo did it
 		s = "Echo %s: %s" % [tag, s.left(1).to_lower() + s.substr(1)]
+	elif tag.length() == 1 and tag in Gfx.SEATS and g.get("net") != null and g.net.name_of(tag) != "":
+		s = "%s: %s" % [g.net.name_of(tag), s.left(1).to_lower() + s.substr(1)]     # online: who it was, by name
 	return s
 
 

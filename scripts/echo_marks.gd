@@ -471,7 +471,7 @@ func _update_notes() -> void:
 func _sub_of(n: Dictionary) -> String:
 	if n["mine"]:
 		return "From loop %d" % int(n["loop"])
-	return "Player %s · loop %d" % [n["player"], int(n["loop"])]
+	return "%s · loop %d" % [Net.label(game, String(n["player"])), int(n["loop"])]
 
 
 func _make_note(n: Dictionary) -> Node3D:

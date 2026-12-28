@@ -541,7 +541,7 @@ func _update_tags() -> void:
 		if a == null or not is_instance_valid(a) or a == me:
 			continue
 		if a.cuffed and game.level != null and game.level.coop_rescue() and game.level.cuff_ticks(a) >= 0:
-			continue          # held in cuffs on the clock: the HUD's "Free B" marker names them
+			continue          # held in cuffs on the clock: the HUD's "Free B" / "Free Pip" marker names them
 		var col: Color = a.color
 		var wp := Heist3D.p3(heist.render_pos(a), TAG_Y + (0.25 if a.cuffed else 0.0))
 		var k := tag_alpha(heist.view_pos, wp, me, a)

@@ -3,7 +3,8 @@ extends RefCounted
 ## The co-op pass on the HUD (presentation only: reads the sim, never writes it).
 ##   Rescue: a marker over every caught crewmate on the clock, seen through walls and clamped
 ##     to the screen edge with an arrow: their seat, a ring that empties with the time they
-##     have left and fills (green) while someone frees them, "Free B  9 s" and the distance.
+##     have left and fills (green) while someone frees them, "Free B  9 s" and the distance
+##     (online: "Free Pip", the name the crewmate chose: ping.gd hides their name tag meanwhile).
 ##   Your own cuffs: the seconds left and the rescue's progress, for the cuffed panel.
 ##   Echo combos: a toast pops in under the top bar ("ECHO COMBO  Echo boost", the line under
 ##     it) with a burst of sparkles, then floats off; the combo count of the heist so far.
@@ -69,7 +70,7 @@ static func draw_caught_marks(hud, v: PlayerView, t: float) -> void:
 		ci.draw_arc(p + Vector2(-3.5, 0), 4.5, 0, TAU, 14, col, 2.0, true)
 		ci.draw_arc(p + Vector2(3.5, 0), 4.5, 0, TAU, 14, col, 2.0, true)
 		var dist := roundi(v.actor.position.distance_to(o.position) / Level.TILE * 2.0)
-		var label := "Free %s" % o.player
+		var label := free_label(game, o.player)
 		var tail := "  %s  ·  %d m" % [secs(left), dist]
 		var lw := Gfx.text_w(Gfx.bold(), label, 12)
 		var tw := Gfx.text_w(Gfx.font(), tail, 12)
@@ -82,6 +83,11 @@ static func draw_caught_marks(hud, v: PlayerView, t: float) -> void:
 			var tip := p + dir * 26.0
 			ci.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 10 + dir.orthogonal() * 6, tip - dir * 10 - dir.orthogonal() * 6]),
 				Color(Gfx.DANGER, 0.75 + 0.25 * pulse))
+
+
+## The rescue marker's label: "Free B"; online "Free Pip" (their name tag hides meanwhile).
+static func free_label(game, player: String) -> String:
+	return "Free %s" % Ui.fit(Gfx.bold(), Net.label(game, player, player), 12, 120.0)
 
 
 ## The guards' speech bubbles in view v (screen rects, like LabelLayout.world_blocks).

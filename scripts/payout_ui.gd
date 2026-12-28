@@ -369,21 +369,40 @@ func _crew_row(y: float, x0: float, x1: float, i: int) -> bool:
 		return true
 	Ui.eyebrow(self, Vector2(x0, y), "CARRIED OUT", Color(Gfx.TEXT_DIM, 0.9 * k), 10)
 	var x := x0 + Ui.eyebrow_w("CARRIED OUT", 10) + 16.0
-	var seats: Array = tally.keys()
-	seats.sort()
-	for who in seats:
-		var e: Array = tally[who]
-		Ui.crew_chip(self, Vector2(x + 9, y - 4), String(who), 18.0, "live", k)
-		var amt := Progression.money(int(e[0]))
-		draw_string(Gfx.bold(), Vector2(x + 24, y), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.GOLD, k))
-		var nx := x + 24 + Gfx.text_w(Gfx.bold(), amt, 13) + 6
-		var room := (x1 - nx) if who == seats[-1] else 120.0
-		var nm := Ui.fit(Gfx.font(), String(e[1]), 12, room)
+	var rows := crew_row_items(g, tally)
+	for row in rows:
+		var who: String = row["seat"]
+		Ui.crew_chip(self, Vector2(x + 9, y - 4), who, 18.0, "live", k)
+		var ax := x + 24
+		if row["name"] != "":         # online: the name by the chip (the name page promises it)
+			var tag := Ui.fit(Gfx.bold(), String(row["name"]), 12, 96.0)
+			draw_string(Gfx.bold(), Vector2(ax, y), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+				Color(Gfx.PLAYER.get(who, Gfx.TEXT).lerp(Color.WHITE, 0.35), k))
+			ax += Gfx.text_w(Gfx.bold(), tag, 12) + 6
+		var amt: String = row["amount"]
+		draw_string(Gfx.bold(), Vector2(ax, y), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.GOLD, k))
+		var nx := ax + Gfx.text_w(Gfx.bold(), amt, 13) + 6
+		var room := (x1 - nx) if row == rows[-1] else (80.0 if row["name"] != "" else 120.0)
+		var nm := Ui.fit(Gfx.font(), String(row["what"]), 12, room)
 		draw_string(Gfx.font(), Vector2(nx, y), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.9 * k))
 		x = nx + Gfx.text_w(Gfx.font(), nm, 12) + 18
 		if x > x1 - 60:
 			break
 	return true
+
+
+## The CARRIED OUT row's data, by seat: {seat, name ("" offline / no name), amount, what}.
+static func crew_row_items(g, tally: Dictionary) -> Array:
+	var seats: Array = tally.keys()
+	seats.sort()
+	var out: Array = []
+	for who in seats:
+		var e: Array = tally[who]
+		var nm := ""
+		if g != null and g.get("net") != null:
+			nm = g.net.name_of(String(who))
+		out.append({"seat": String(who), "name": nm, "amount": Progression.money(int(e[0])), "what": String(e[1])})
+	return out
 
 
 func _bonus_total(q: Dictionary) -> int:

@@ -3,8 +3,8 @@ extends Control
 ## (LAN / advanced) one level down. Drawn in code with the Ui design system like the
 ## Settings menu; opened from the title (game.gd), it takes input while game.settings_open.
 ##
-## Pages: MENU (Host a room / Join with code / Direct IP) -> HOST (the big code, Copy invite,
-## Open crew lobby) / JOIN (6-character code box) / DIRECT (Host by IP / Join by IP).
+## Pages: MENU (Host a room / Join with code / Direct IP) -> HOST (the big code, Copy room
+## code: only the code goes on the clipboard, Open crew lobby) / JOIN (6-character code box) / DIRECT (Host by IP / Join by IP).
 ## Keyboard: W / S or arrows select, ENTER use, ESC back; typing, BACKSPACE and Ctrl+V in
 ## the code box. Gamepad: D-pad, A use, B back; in the code box D-pad ↑↓ spins the
 ## character, ←→ moves, X deletes, Y pastes. Mouse: hover and click.
@@ -16,9 +16,9 @@ extends Control
 ## desktop crew can play with friends in the browser demo (cross-play: the sim is bit-identical
 ## on both, scripts/dmath.gd). Needs the webrtc-native GDExtension (addons/webrtc_native).
 ## Page NAME: the name the crew sees (lobby, nameplates, feed, results), saved in settings.cfg.
-## Asked once before the first Host / Join; the name pill at the panel's top right (or N)
-## changes it later. A phone types it in the browser's own text box; a gamepad's Y deals a
-## random cute name.
+## Asked once before the first Host / Join (room code or Direct IP); the name pill at the
+## panel's top right (or N) changes it later. A phone types it in the browser's own text box;
+## TAB, a gamepad's Y or a phone's Random pill deals a random cute name.
 
 enum Page { MENU, HOST, JOIN, DIRECT, BROWSER, NAME }
 const NAME_IDEAS := ["Pip", "Bean", "Mochi", "Waffle", "Nugget", "Biscuit", "Pebble", "Noodle", "Dumpling",
@@ -340,8 +340,8 @@ func _activate(i: int) -> void:
 			else:
 				_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
 		return
-	if (page == Page.MENU or page == Page.BROWSER) and i <= 1 and saved_name() == "":
-		_ask_name(i)       # the first room: the crew should see a name, not "Player B"
+	if ((page == Page.MENU or page == Page.BROWSER) and i <= 1 or page == Page.DIRECT) and saved_name() == "":
+		_ask_name(i)       # the first room or direct IP game: the crew should see a name, not "Player B"
 		return
 	game._play_ui("lever", -14.0, 1.6)
 	match page:
@@ -926,7 +926,7 @@ func _draw_footer(a: float) -> void:
 		keys = []          # (a request in flight can't be cancelled: no keys that would do nothing)
 	elif page == Page.NAME:
 		keys = [["Y", "Random"], ["X", "Delete"], ["A", "Save"], ["B", "Back"]] if pad \
-			else ([["ENTER", "Save"], ["ESC", "Back"]] if Touch.on else [["TAB", "Random"], ["ENTER", "Save"], ["ESC", "Back"]])
+			else [["TAB", "Random"], ["ENTER", "Save"], ["ESC", "Back"]]     # (a phone: "Random" is a tap pill too)
 	elif page == Page.JOIN:
 		keys = [["D-PAD", "Change"], ["X", "Delete"], ["Y", "Paste"], ["A", "Join"], ["B", "Back"]] if pad \
 			else [["CTRL+V", "Paste"], ["BACKSPACE", "Delete"], ["ENTER", "Join"], ["ESC", "Back"]]

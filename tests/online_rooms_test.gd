@@ -160,6 +160,9 @@ func _run() -> void:
 	# Direct IP host through the overlay: the ENet transport, unchanged
 	game._open_online(true)
 	ui._activate(0)
+	_ok("Host by IP without a name asks for one first", ui.page == ui.Page.NAME and ui._name_then == 0)
+	_key(KEY_TAB)
+	_key(KEY_ENTER)
 	_ok("Host by IP hosts on ENet", game.net.active and game.net.is_host and game.net.transport == "enet" and not ui.visible)
 	_ok("the lobby shows the host IP", game.lobby_invite_text().begins_with("Host IP"))
 	var closed := [false]
@@ -168,6 +171,8 @@ func _run() -> void:
 	_ok("host_with takes any peer and names the transport", game.net.transport == "eos" and game.net.is_host)
 	game.net.leave()
 	_ok("leave() runs the transport clean-up once and resets to ENet", closed[0] and game.net.transport == "enet")
+	GameSettings.inst().player_name = ""
+	game.net.my_name = ""
 	game.state = game.State.TITLE
 	print("online_rooms_test: %d failures" % failures)
 	quit(1 if failures > 0 else 0)

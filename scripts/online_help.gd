@@ -9,7 +9,7 @@ extends CanvasLayer
 ##  - The connection check ("can friends reach me?"): one STUN request for the public
 ##    address, CGNAT detection and a hairpin probe, then one verdict with one fix
 ##    (NetCheck.verdict). Same skips, plus `-- --no-netcheck`.
-##  - The host lobby's "Invite your crew" card: Same Wi-Fi + Internet addresses, copy invite,
+##  - The host lobby's "Invite your crew" card: Same Wi-Fi + Internet addresses, copy one (only the address),
 ##    hide the public address (streamers). The public address is only ever drawn on the
 ##    host's own screen and only put on the clipboard when the host asks.
 ##  - Join screen extras: paste (Ctrl+V / RB), address parsing, connect timeout.
@@ -408,12 +408,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if help_key:
 		_open_help(0)
 	elif kc == KEY_C or jb == JOY_BUTTON_X:
-		_copy(lan_ips()[0] if not lan_ips().is_empty() else "", "Same Wi-Fi invite copied")
+		_copy(lan_ips()[0] if not lan_ips().is_empty() else "", "Same Wi-Fi address copied")
 	elif kc == KEY_I or jb == JOY_BUTTON_RIGHT_SHOULDER:
 		if public_ip == "":
 			_say("No internet address yet")
 		else:
-			_copy(public_ip, "Internet invite copied")
+			_copy(public_ip, "Internet address copied")
 	elif kc == KEY_P or jb == JOY_BUTTON_LEFT_SHOULDER:
 		hide_public = not hide_public
 	elif (kc == KEY_K or jb == JOY_BUTTON_RIGHT_STICK) and net_state in ["done", "idle"] and upnp_state != "off":
@@ -654,11 +654,11 @@ func _draw_room_card(r: Rect2, x: float, w: float) -> void:
 const TOPICS := [
 	{"title": "Same Wi-Fi", "art": "lan", "steps": [
 		"The host picks Play online › Direct IP › Host by IP. The lobby shows a Same Wi-Fi address (like 192.168.1.20).",
-		"The host copies the invite (C) and sends it, or reads the address out.",
+		"The host copies the address (C) and sends it, or reads it out.",
 		"Friends pick Join by IP, paste or type the address and press Enter. That's it."]},
 	{"title": "Over the internet", "art": "internet", "steps": [
 		"Direct IP is the advanced way. When you host, Echo Loop asks your router to open UDP port 24680 (UPnP, PCP or NAT-PMP).",
-		"If the lobby says Friends can join, press I to copy the Internet invite and send it to friends you trust.",
+		"If the lobby says Friends can join, press I to copy the Internet address and send it to friends you trust.",
 		"Your public address comes from your router or a public STUN server and is only shown on your screen. Press P to hide it."]},
 	{"title": "Port forwarding", "art": "forward", "steps": [
 		"If the lobby says Friends can't reach you, use a room code. Or turn on UPnP in your router's settings and host again.",

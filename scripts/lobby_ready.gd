@@ -691,11 +691,7 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 	var y := r.position.y + 48.0
 	for s in rows:
 		var seat: String = Gfx.SEATS[s]
-		var nm: String = str(net.seat_name[s]) if str(net.seat_name[s]) != "" else seat
-		if s == net.local_idx:
-			nm += " (you)"
-		if s == 0:
-			nm += "  ·  Host"
+		var nm := corner_name(net, s, w - 80.0)
 		c.draw_circle(Vector2(r.position.x + 22, y - 4), 6.0, Gfx.PLAYER[seat])
 		c.draw_string(Gfx.bold(), Vector2(r.position.x + 36, y), nm, HORIZONTAL_ALIGNMENT_LEFT, w - 80, 13, Gfx.TEXT)
 		var at := Vector2(r.end.x - 24, y - 4)
@@ -704,6 +700,18 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 		else:
 			c.draw_arc(at, 8.0, 0, TAU, 20, Color(Gfx.TEXT_DIM, 0.6), 1.5, true)
 		y += 26.0
+
+
+## A crew corner row: the name, then " (you)" / "  ·  Host". A long name is shortened with
+## "…" so the role always fits in `room` px (13 px bold).
+static func corner_name(net, s: int, room: float) -> String:
+	var nm: String = str(net.seat_name[s]) if str(net.seat_name[s]) != "" else Gfx.SEATS[s]
+	var tail := ""
+	if s == net.local_idx:
+		tail += " (you)"
+	if s == 0:
+		tail += "  ·  Host"
+	return Ui.fit(Gfx.bold(), nm, 13, room - Gfx.text_w(Gfx.bold(), tail, 13) - 2.0) + tail
 
 
 ## The line under the pick: what the mat wants of you.
