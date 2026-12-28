@@ -8,9 +8,10 @@
 //   python tools/web/serve.py build/web_demo 8061      (in another shell)
 //   node tools/web/hideout_touch_check.mjs [url] [W] [H] [dpr] [out_dir]
 // ECHO_PORT: the browser's debug port (default 9351). ECHO_THROTTLE: CPU slowdown (default 1).
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { send, sleep, close } from './cdp.mjs';
+import { send, js, sleep, close } from './cdp.mjs';
+import { GLPROG_SRC, drainCap } from './glprog.mjs';
 import { phone, bootToTitle, touch, tap, shot, ui, where, tapUi, mid, ctr } from './phone_boot.mjs';
 
 const base = process.argv[2] || 'http://127.0.0.1:8061/';
@@ -18,6 +19,14 @@ const W = Number(process.argv[3] || 844), H = Number(process.argv[4] || 390), DP
 const out = process.argv[6] || 'build/hideout_touch';
 mkdirSync(out, { recursive: true });
 const b = await phone('hwtouch', W, H, DPR);
+// ECHO_GLSRC=1: every program the run links, with its scene (out_dir/shader_src.json, for
+// tools/web/shader_manifest.mjs: the room's programs go in the phone list's "hideout" group)
+const CAP = process.env.ECHO_GLSRC === '1' ? [] : null;
+let capTimer = null;
+if (CAP) {
+	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: 'window.__glpCap = 1;' + GLPROG_SRC });
+	capTimer = setInterval(() => { drainCap(js, b, CAP).catch(() => {}); }, 1000);
+}
 let ok = true;
 const check = (name, pass, info = '') => { ok = ok && pass; console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -103,6 +112,12 @@ try {
 	console.log('ERROR', e.message);
 	await shot(b, join(out, 'error.png'));
 } finally {
+	if (CAP) {
+		clearInterval(capTimer);
+		try { await drainCap(js, b, CAP); } catch (e) {}
+		writeFileSync(join(out, 'shader_src.json'), JSON.stringify(CAP));
+		console.log('shader sources:', CAP.length);
+	}
 	console.log(ok ? 'HIDEOUT TOUCH CHECK PASS' : 'HIDEOUT TOUCH CHECK FAIL');
 	close(b);
 	process.exit(ok ? 0 : 1);

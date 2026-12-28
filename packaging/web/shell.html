@@ -473,6 +473,42 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		document.body.classList.add('touch');
 		startBtn.textContent = 'Tap to start';
 	}
+	// ---- background silence: a hidden page (another tab, Chrome sent to the background, the
+	// phone's screen turned off) suspends the engine's audio, and showing the page again resumes
+	// it. Godot's own focus-out mute (Settings > Audio > Mute when in background) never fires on a
+	// phone whose browser is simply swiped away, so the music played on with the screen off.
+	// window.echoBgMute follows that setting (scripts/settings.gd): off keeps a desktop tab playing.
+	{
+		const ctxs = [];
+		window.echoBgMute = true;
+		const AC = window.AudioContext || window.webkitAudioContext;
+		if (AC) {
+			const Wrapped = class extends AC {
+				constructor(...args) { super(...args); ctxs.push(this); }
+			};
+			window.AudioContext = Wrapped;
+			if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+		}
+		let bgSuspended = false;
+		const quiet = () => {
+			if (!window.echoBgMute) return;
+			bgSuspended = true;
+			for (const c of ctxs) if (c.state === 'running') c.suspend().catch(() => {});
+		};
+		const wake = () => {
+			if (!bgSuspended || document.visibilityState !== 'visible') return;
+			bgSuspended = false;
+			for (const c of ctxs) if (c.state !== 'closed') c.resume().catch(() => {});
+		};
+		document.addEventListener('visibilitychange', () => { document.visibilityState === 'hidden' ? quiet() : wake(); });
+		window.addEventListener('pagehide', quiet);
+		window.addEventListener('pageshow', wake);
+		window.addEventListener('focus', wake);
+		// (a resume refused without a gesture, e.g. iOS: the next touch or key resumes it)
+		for (const ev of ['pointerdown', 'keydown', 'touchend'])
+			window.addEventListener(ev, () => { if (document.visibilityState === 'visible') for (const c of ctxs) if (c.state === 'suspended' && !bgSuspended) c.resume().catch(() => {}); }, { capture: true, passive: true });
+		window.__echoAudioCtxs = ctxs;      // (tools/web checks)
+	}
 	// ---- phones: the engine's mixed output (the streamed music and ambience, Sfx.long_loop) runs
 	// through one gain node, so the game can fade it out before a long synchronous step (a level
 	// build) and back in after (window.echoDuck, called from scripts/sfx.gd). The fade is Web Audio

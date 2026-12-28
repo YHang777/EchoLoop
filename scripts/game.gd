@@ -446,6 +446,7 @@ func play_intro(quit_after := false) -> void:
 ##   godot --path . -- join 127.0.0.1 [--name Bo]  (connects at once)
 func _parse_net_args() -> void:
 	var args := OS.get_cmdline_user_args()
+	net.my_name = GameSettings.inst().player_name      # the name typed on the Play online page
 	var i := args.find("--name")
 	if i >= 0 and i + 1 < args.size():
 		net.my_name = args[i + 1]

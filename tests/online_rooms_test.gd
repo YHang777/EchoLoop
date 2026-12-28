@@ -86,6 +86,49 @@ func _run() -> void:
 	_ok("...and Esc again to the menu, EOS rooms again", ui.page == ui.Page.MENU and not ui._rtc_on())
 	ui.queue_redraw()
 	await process_frame
+	# the player's name (shown to the crew): the pill (N) opens the name page
+	GameSettings.inst().player_name = ""
+	_key(KEY_N)
+	_ok("N opens the name page", ui.page == ui.Page.NAME)
+	ui.queue_redraw()
+	await process_frame
+	_key(KEY_ENTER)
+	_ok("an empty name is refused, with a reason", ui.page == ui.Page.NAME and ui.error != "")
+	for ch in "  Pip  egg":
+		_key(KEY_A, ch.unicode_at(0))
+	_ok("typing fills the name (no leading or double spaces)", ui.name_entry == "Pip egg", ui.name_entry)
+	_key(KEY_BACKSPACE)
+	_key(KEY_A, "g".unicode_at(0))
+	for ch in "abcdefghijklmnopqrstuvwxyz":
+		_key(KEY_A, ch.unicode_at(0))
+	_ok("a name is at most %d characters" % Net.MAX_NAME, ui.name_entry.length() == Net.MAX_NAME)
+	for i in Net.MAX_NAME - 7:
+		_key(KEY_BACKSPACE)
+	_key(KEY_A, 0x202E)      # a direction override: never in a name
+	_key(KEY_ENTER)
+	_ok("Enter saves the name and goes back", ui.page == ui.Page.MENU and GameSettings.inst().player_name == "Pip egg")
+	_ok("...and the crew will see it", game.net.my_name == "Pip egg" and game.net._name_or_default(0) == "Pip egg")
+	_key(KEY_N)
+	_ok("the page opens with the saved name", ui.name_entry == "Pip egg")
+	_key(KEY_TAB)
+	_ok("Tab deals a random name", ui.name_entry in ui.NAME_IDEAS)
+	_key(KEY_ESCAPE)
+	_ok("Esc keeps the saved name", ui.page == ui.Page.MENU and GameSettings.inst().player_name == "Pip egg")
+	GameSettings.inst().player_name = ""
+	ui._go(ui.Page.BROWSER)
+	ui.rtc_rooms = true
+	if load("res://scripts/webrtc_transport.gd").available():
+		ui._activate(0)
+	else:
+		ui._ask_name(0)
+	_ok("hosting without a name asks for one first", ui.page == ui.Page.NAME and ui._name_then == 0)
+	_key(KEY_ESCAPE)
+	_ok("...Esc goes back to where it was", ui.page == ui.Page.BROWSER)
+	ui._go(ui.Page.MENU)
+	GameSettings.inst().player_name = ""
+	game.net.my_name = ""
+	ui.queue_redraw()
+	await process_frame
 	# the join box (drawn and typed into even without Epic; joining itself needs credentials)
 	ui._go(ui.Page.JOIN)
 	for ch in "k7q-4m":

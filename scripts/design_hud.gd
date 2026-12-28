@@ -50,7 +50,11 @@ var _rings: Array = []       # [PackedVector2Array, alpha]
 var _bubbles: Array = []     # [screen point, stage, fill, scale, rot]
 var _pill: Array = []        # [] or [rect, fill width, colour]
 var _here_at: Array = []     # [] or [point, off screen, direction]
-var _tips: Array = []        # [tag, text, alpha, y offset]
+var _tips: Array = []        # [tag, text, alpha, y offset, id]
+## Every tip card has a close (×) at its right: a click or tap hides it. A closed tutorial
+## beat stays closed for that beat; a first-sight tip simply ends early.
+var _closed := {}            # tip id -> true (this run)
+var _close_hits: Array = []  # [Rect2 in _tip_layer space, id], as last drawn
 
 
 func _ready() -> void:
@@ -83,7 +87,7 @@ func _process(_d: float) -> void:
 	if s != _sig:
 		_sig = s
 		queue_redraw()
-	var ts := hash([_tips, size, _tip_push()])
+	var ts := hash([_tips, size, _tip_push(), Input.mouse_mode, Touch.last])
 	if ts != _tip_sig:
 		_tip_sig = ts
 		_tip_layer.queue_redraw()
@@ -178,23 +182,25 @@ func _collect(now: float) -> void:
 		if String(beat["id"]) != _beat_id:
 			_beat_id = String(beat["id"])
 			_beat_at = now
-		_tip_line("TIP", String(beat["text"]), _beat_at, INF, now)
+		var bid := "beat:" + _beat_id
+		if not _closed.has(bid):
+			_tip_line("TIP", String(beat["text"]), _beat_at, INF, now, bid)
 		var cell: Vector2i = beat.get("cell", Vector2i(-1, -1))
-		if cell.x >= 0 and playing and v != null:
+		if cell.x >= 0 and playing and v != null and not _closed.has(bid):
 			_here_at = _here_pos(v, cell, now, not _tips.is_empty())
 	else:
 		_beat_id = ""
 		if playing and v != null and v.get("cam") != null:
 			_sight_check(v, now)
 			_door_check(v, now)
-		if _sight_kind != "" and now - _sight_at < SIGHT_S:
-			_tip_line("TIP", tip_text(_sight_kind), _sight_at, _sight_at + SIGHT_S, now)
+		if _sight_kind != "" and now - _sight_at < SIGHT_S and not _closed.has("sight:%s@%s" % [_sight_kind, _sight_at]):
+			_tip_line("TIP", tip_text(_sight_kind), _sight_at, _sight_at + SIGHT_S, now, "sight:%s@%s" % [_sight_kind, _sight_at])
 			if playing and v != null and now - _sight_at < SIGHT_S - 0.4:
 				_here_at = _here_pos(v, _sight_cell, now, not _tips.is_empty())
 	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
 
 
-func _tip_line(tag: String, txt: String, at: float, until: float, now: float) -> void:
+func _tip_line(tag: String, txt: String, at: float, until: float, now: float, id := "") -> void:
 	var a := Ui.ease_out((now - at) / 0.25)
 	if until < INF:      # a timed tip fades out at its end
 		a *= clampf((until - now) / 0.4, 0.0, 1.0)
@@ -204,7 +210,41 @@ func _tip_line(tag: String, txt: String, at: float, until: float, now: float) ->
 	var key := txt + ("|pad" if GameSettings.inst().using_pad else "") + ("|touch" if Touch.last else "")
 	if not _prompt_memo.has(key):
 		_prompt_memo[key] = Ui.prompt(txt)
-	_tips.append([tag, _prompt_memo[key], _qa(a), dy])     # (keys follow the bindings and the last device)
+	_tips.append([tag, _prompt_memo[key], _qa(a), dy, id])     # (keys follow the bindings and the last device)
+
+
+## A click or tap on a tip card's ×: the tip closes (and the input goes no further).
+func _input(event: InputEvent) -> void:
+	if not visible or _close_hits.is_empty():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H \
+			and game.state_name() in ["PLAYING", "REWIND"] and game.get("pause_open") != true and game.get("settings_open") != true:
+		close_tip(String(_close_hits[0][1]))      # H: the top tip (a captured mouse can't click it)
+		get_viewport().set_input_as_handled()
+		return
+	var pos := Vector2(-1, -1)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		pos = event.position
+	elif event is InputEventScreenTouch and event.pressed:
+		pos = event.position
+	if pos.x < 0:
+		return
+	var lp := _tip_layer.get_global_transform_with_canvas().affine_inverse() * pos
+	for h in _close_hits:
+		if (h[0] as Rect2).has_point(lp):
+			close_tip(String(h[1]))
+			get_viewport().set_input_as_handled()
+			return
+
+
+func close_tip(id: String) -> void:
+	if id == "":
+		return
+	_closed[id] = true
+	_close_hits = _close_hits.filter(func(h): return h[1] != id)
+	if game != null and game.has_method("_play_ui"):
+		game._play_ui("ui_hover")
+	_tip_sig = 0
 
 
 var _prompt_memo := {}
@@ -262,6 +302,7 @@ func _draw_tips() -> void:
 		if area.x > 0.0:
 			cx = area.x
 			maxw = minf(maxw, area.y)
+	_close_hits.clear()
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]
@@ -274,8 +315,23 @@ func _draw_tips() -> void:
 		if Ui.compact and two:
 			nl = clampi(ceili(one / maxw * 1.1), 2, 3)
 			h = 38.0 + 20.0 * (nl - 1)
-		var r2 := Rect2(cx - (tw + ew + 50.0) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0, h)
+		var xw := 30.0 if String(ln[4]) != "" else 0.0      # the close button's room
+		var r2 := Rect2(cx - (tw + ew + 50.0 + xw) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0 + xw, h)
 		Ui.rrect(_tip_layer, r2, Color(Ui.INK_1, 0.9 * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
+		if xw > 0.0:
+			var xc := Vector2(r2.end.x - 22.0, r2.position.y + 19.0)
+			_tip_layer.draw_circle(xc, 11.0, Color(1, 1, 1, 0.1 * a))
+			var xcol := Color(1, 1, 1, 0.75 * a)
+			if Touch.last or GameSettings.inst().using_pad or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+					or not game.state_name() in ["PLAYING", "REWIND"]:
+				_tip_layer.draw_line(xc + Vector2(-4, -4), xc + Vector2(4, 4), xcol, 2.0, true)
+				_tip_layer.draw_line(xc + Vector2(-4, 4), xc + Vector2(4, -4), xcol, 2.0, true)
+			else:      # a captured mouse: the key that closes it
+				Gfx.text_c(_tip_layer, Gfx.bold(), xc + Vector2(0, 4.5), "H", 13, xcol)
+			var hr := Rect2(xc - Vector2(19, 19), Vector2(38, 38))
+			if Touch.on:
+				hr = hr.grow(6.0)      # (a finger: at least 44 px)
+			_close_hits.append([hr, ln[4]])
 		var tag := Rect2(r2.position + Vector2(8, 8), Vector2(ew + 16.0, 22.0))
 		Ui.rrect(_tip_layer, tag, Color(Ui.ACCENT if ln[0] == "TIP" else Gfx.GHOST_TINT, 0.95 * a), 11.0)
 		Ui.eyebrow(_tip_layer, tag.position + Vector2(8, 15.5), ln[0], Color(Ui.ACCENT_INK, a))

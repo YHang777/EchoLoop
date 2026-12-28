@@ -15,8 +15,15 @@ extends Control
 ## On desktop, "Room code (browser friends)" (page BROWSER) opens the same WebRTC rooms, so a
 ## desktop crew can play with friends in the browser demo (cross-play: the sim is bit-identical
 ## on both, scripts/dmath.gd). Needs the webrtc-native GDExtension (addons/webrtc_native).
+## Page NAME: the name the crew sees (lobby, nameplates, feed, results), saved in settings.cfg.
+## Asked once before the first Host / Join; the name pill at the panel's top right (or N)
+## changes it later. A phone types it in the browser's own text box; a gamepad's Y deals a
+## random cute name.
 
-enum Page { MENU, HOST, JOIN, DIRECT, BROWSER }
+enum Page { MENU, HOST, JOIN, DIRECT, BROWSER, NAME }
+const NAME_IDEAS := ["Pip", "Bean", "Mochi", "Waffle", "Nugget", "Biscuit", "Pebble", "Noodle", "Dumpling",
+	"Sprout", "Toffee", "Puddle", "Bubbles", "Pickle", "Sesame", "Jellybean", "Muffin", "Button"]
+const HIT_NAME := -2             # _hits index: the name pill
 
 # (vars: a phone's compact canvas lays the page out to its own size, _fit_phone)
 var W := 1152.0
@@ -59,6 +66,10 @@ var _room_seen := ""
 var _room_at := -10.0            # HOST: the room code came up (its ticket slides out)
 var _err_at := -10.0             # JOIN: a refused code: the slots shake once
 var _on_close := Callable()
+var name_entry := ""             # NAME: the name typed so far
+var _name_back := Page.MENU      # NAME: the page to go back to
+var _name_then := -1             # NAME: the card to use once a name is saved (Host / Join), or -1
+var _name_rtc := false           # (rtc_rooms when the name was asked: _go(MENU) clears it)
 
 
 func _ready() -> void:
@@ -95,6 +106,103 @@ func _go(p: int) -> void:
 		entry = ""
 		cursor = 0
 	queue_redraw()
+
+
+# ---------------------------------------------------------------- the player's name
+
+## The saved name, or "" before the player chose one.
+static func saved_name() -> String:
+	return GameSettings.inst().player_name
+
+
+## Opens the name page; then_card: the Host / Join card to use once a name is saved.
+func _ask_name(then_card := -1) -> void:
+	_name_back = page
+	_name_then = then_card
+	_name_rtc = rtc_rooms
+	name_entry = saved_name()
+	page = Page.NAME
+	error = ""
+	status = ""
+	_t0 = Gfx.now() - Ui.MED
+	if Touch.on:
+		_touch_name.call_deferred()
+
+
+func _save_name() -> void:
+	var n := Net.clean_name(name_entry)
+	if n == "":
+		error = "Type a name first (up to %d letters)." % Net.MAX_NAME
+		return
+	var gs := GameSettings.inst()
+	gs.player_name = n
+	gs.save_file()
+	game.net.my_name = n
+	game._play_ui("lever", -14.0, 1.6)
+	var then := _name_then
+	_name_then = -1
+	_go(_name_back)
+	rtc_rooms = _name_rtc
+	_flash("Your crew will see you as %s" % n)
+	if then >= 0:
+		_activate(then)
+
+
+func _cancel_name() -> void:
+	_name_then = -1
+	_go(_name_back)
+	rtc_rooms = _name_rtc
+
+
+func _random_name() -> void:
+	var pick: String = NAME_IDEAS[randi() % NAME_IDEAS.size()]
+	if pick == name_entry and NAME_IDEAS.size() > 1:
+		pick = NAME_IDEAS[(NAME_IDEAS.find(pick) + 1) % NAME_IDEAS.size()]
+	name_entry = pick
+	error = ""
+
+
+## A phone: the browser's own text box (its on-screen keyboard) types the name.
+func _touch_name() -> void:
+	if not OS.has_feature("web") or page != Page.NAME:
+		return
+	var v = JavaScriptBridge.eval("window.prompt('Your name (shown to your crew)', %s) || ''" % JSON.stringify(name_entry), true)
+	var got := Net.clean_name(String(v) if v != null else "")
+	if got != "":
+		name_entry = got
+		_save_name()
+
+
+func _name_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed:
+		var kc: int = event.physical_keycode
+		if kc == KEY_V and (event.ctrl_pressed or event.meta_pressed):
+			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+				name_entry = Net.clean_name(name_entry + DisplayServer.clipboard_get())
+		elif kc == KEY_BACKSPACE:
+			name_entry = name_entry.left(-1)
+			error = ""
+		elif kc in [KEY_ENTER, KEY_KP_ENTER]:
+			_save_name()
+		elif kc == KEY_ESCAPE:
+			_cancel_name()
+		elif kc == KEY_TAB and not event.echo:
+			_random_name()
+		elif event.unicode >= 32 and name_entry.length() < Net.MAX_NAME:
+			var ch := char(event.unicode)
+			if Net.clean_name("a" + ch + "a").length() == 3 and not (ch == " " and (name_entry == "" or name_entry.ends_with(" "))):
+				name_entry += ch     # (cleaned again on save: no invisible or control characters)
+			error = ""
+	elif event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_A, JOY_BUTTON_START:
+				_save_name()
+			JOY_BUTTON_B:
+				_cancel_name()
+			JOY_BUTTON_Y:
+				_random_name()
+			JOY_BUTTON_X:
+				name_entry = name_entry.left(-1)
 
 
 func _process(_d: float) -> void:
@@ -187,6 +295,9 @@ func _activate(i: int) -> void:
 			else:
 				_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
 		return
+	if (page == Page.MENU or page == Page.BROWSER) and i <= 1 and saved_name() == "":
+		_ask_name(i)       # the first room: the crew should see a name, not "Player B"
+		return
 	game._play_ui("lever", -14.0, 1.6)
 	match page:
 		Page.MENU:
@@ -238,6 +349,8 @@ func _back() -> void:
 				_go(Page.BROWSER if rtc_rooms and not use_rtc() else Page.MENU)
 		Page.JOIN:
 			_go(Page.BROWSER if rtc_rooms and not use_rtc() else Page.MENU)
+		Page.NAME:
+			_cancel_name()
 		_:
 			_go(Page.MENU)
 
@@ -362,6 +475,13 @@ func _input(event: InputEvent) -> void:
 			return
 		for h in _hits:
 			if h[0].has_point(_local(event.position)):
+				if h[1] == HIT_NAME:
+					game._play_ui("lever", -14.0, 1.6)
+					if page == Page.NAME:
+						_touch_name()
+					else:
+						_ask_name()
+					return
 				sel = h[1]
 				if page == Page.JOIN and Touch.on and entry.length() < RoomCode.LEN and not busy:
 					_touch_type()       # a phone: the on-screen keyboard types the code
@@ -373,6 +493,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if page == Page.JOIN:
 		_join_input(event)
+		return
+	if page == Page.NAME:
+		_name_input(event)
 		return
 	var n := _items().size()
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -388,6 +511,9 @@ func _input(event: InputEvent) -> void:
 			KEY_C:
 				if event.ctrl_pressed and room != "":
 					_copy_invite()
+			KEY_N:
+				if _name_pill_on():
+					_ask_name()
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_DPAD_UP:
@@ -398,6 +524,9 @@ func _input(event: InputEvent) -> void:
 				_activate(sel)
 			JOY_BUTTON_B:
 				_back()
+			JOY_BUTTON_Y:
+				if _name_pill_on():
+					_ask_name()
 
 
 ## A phone or tablet has no keys: the browser's own text box (its on-screen keyboard)
@@ -491,7 +620,7 @@ func _draw() -> void:
 	r.position.y += (1.0 - a) * 10.0
 	Ui.panel(self, r, 1, a, Gfx.GOLD)
 	var eyebrow := "Play online"
-	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP", "Browser friends"][page]
+	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP", "Browser friends", "Your name"][page]
 	if page == Page.MENU:
 		eyebrow = "Online"
 	elif page == Page.DIRECT:
@@ -512,6 +641,10 @@ func _draw() -> void:
 		Page.BROWSER:
 			y = _draw_text(r, y, "Room codes over WebRTC, the same as in the free browser demo. Your friends open the demo page and join with your code.", Gfx.TEXT_DIM, a)
 			_draw_items(r, y + Ui.S4, a)
+		Page.NAME:
+			_draw_name(r, y, a)
+	if _name_pill_on():
+		_draw_name_pill(r, a)
 	_draw_footer(a)
 	if _toast != "":
 		Ui.toast(self, Vector2(W / 2.0, H - 84.0 if Ui.compact else panel_rect().end.y + 19 + Ui.S3), _toast, _toast_col, Gfx.now() - _toast_t, 2.4)
@@ -521,7 +654,7 @@ func _draw() -> void:
 func panel_rect() -> Rect2:
 	if Ui.compact:
 		return Rect2(12, 8, W - 24, H - 16 - 52)
-	var h := PANEL_H_JOIN if page == Page.JOIN or (page == Page.HOST and room == "") else PANEL_H
+	var h := PANEL_H_JOIN if page == Page.JOIN or page == Page.NAME or (page == Page.HOST and room == "") else PANEL_H
 	if _compact():
 		h += 4 * (CARD_H_SM + CARD_GAP_SM) - CARD_GAP_SM - (3 * (CARD_H + CARD_GAP) - CARD_GAP)
 	return Rect2((W - PANEL_W) / 2.0, 92.0 + (PANEL_H - h) / 2.0, PANEL_W, h)
@@ -674,6 +807,66 @@ func _draw_join(r: Rect2, y: float, a: float) -> void:
 		Ui.key_hint(self, Vector2(cx - Ui.key_hint_w("ENTER", cap, 13) / 2.0, y + 12), "ENTER", cap, 13, a)
 
 
+## The pages where the name pill shows (not mid-request, not on the name page itself).
+func _name_pill_on() -> bool:
+	return page in [Page.MENU, Page.BROWSER, Page.DIRECT] and not busy
+
+
+## Top right of the panel: "<egg> Pip ✎", a tap or N changes it.
+func _draw_name_pill(r: Rect2, a: float) -> void:
+	var n := saved_name()
+	var label := Ui.fit(Gfx.bold(), n, 15, 150.0) if n != "" else "Set your name"
+	var w := Gfx.text_w(Gfx.bold(), label, 15) + 68.0
+	var pr := Rect2(r.end.x - PAD - w + 8.0, r.position.y + (14.0 if Ui.compact else 22.0), w, 34.0)
+	var hover := pr.has_point(_local(get_viewport().get_mouse_position()))
+	_hits.append([pr, HIT_NAME])
+	Ui.rrect(self, pr, Color(0, 0, 0, (0.5 if hover else 0.36) * a), 17.0,
+		Color(Gfx.GOLD, (0.7 if hover else 0.35) * a), 1.0)
+	# a little egg (the player's crew mate) at the left
+	var ec := pr.position + Vector2(18, 17)
+	draw_set_transform(ec, 0.0, Vector2(0.8, 1.0))
+	draw_circle(Vector2.ZERO, 8.0, Color(Gfx.GOLD if n != "" else Gfx.TEXT_DIM, a))
+	draw_set_transform(Vector2.ZERO)
+	draw_circle(ec + Vector2(-2.2, -1.0), 1.1, Color(0.1, 0.08, 0.1, a))
+	draw_circle(ec + Vector2(2.2, -1.0), 1.1, Color(0.1, 0.08, 0.1, a))
+	draw_string(Gfx.bold(), pr.position + Vector2(32, 23), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
+		Color(Gfx.TEXT if n != "" else Gfx.GOLD, a))
+	# a pencil
+	var pc := Vector2(pr.end.x - 15, pr.get_center().y)
+	var pcol := Color(Gfx.TEXT_DIM, a * (1.0 if hover else 0.7))
+	draw_line(pc + Vector2(-4, 4), pc + Vector2(4, -4), pcol, 2.2, true)
+	draw_line(pc + Vector2(-5, 5), pc + Vector2(-3.4, 3.4), Color(Gfx.GOLD, a), 2.2, true)
+
+
+func _draw_name(r: Rect2, y: float, a: float) -> void:
+	var help := "Your crew sees this over your egg, in the lobby and in the results."
+	y = _draw_text(r, y, help, Gfx.TEXT_DIM, a) + Ui.S3
+	var box := Rect2(r.position.x + PAD, y, r.size.x - PAD * 2.0, 64)
+	_hits.append([box, HIT_NAME])
+	var edge := Color(Gfx.DANGER, 0.6 * a) if error != "" else Color(1, 1, 1, 0.16 * a)
+	Ui.rrect(self, box, Color(0, 0, 0, 0.42 * a), Ui.R_MD, edge, 1)
+	Ui.focus_ring(self, box, Ui.R_MD, a)
+	var shown := name_entry if name_entry != "" else ""
+	var tx := box.position.x + Ui.S5
+	if shown != "":
+		draw_string(Gfx.bold(), Vector2(tx, box.get_center().y + 11), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(Gfx.TEXT, a))
+	elif not Touch.on:
+		draw_string(Gfx.font(), Vector2(tx, box.get_center().y + 7), "Type a name", HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
+			Color(Gfx.TEXT_DIM, 0.6 * a))
+	else:
+		draw_string(Gfx.font(), Vector2(tx, box.get_center().y + 7), "Tap to type a name", HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
+			Color(Gfx.TEXT_DIM, 0.8 * a))
+	if not Touch.on and fmod(Gfx.now() - _t0, 1.0) < 0.55:
+		var cx := tx + (Gfx.text_w(Gfx.bold(), shown, 30) + 3.0 if shown != "" else 0.0)
+		Ui.rrect(self, Rect2(cx, box.position.y + 16, 2, 32), Color(Gfx.GOLD, a), 1)
+	var count := "%d / %d" % [name_entry.length(), Net.MAX_NAME]
+	draw_string(Gfx.font(), Vector2(box.end.x - Ui.S5 - Gfx.text_w(Gfx.font(), count, 13), box.end.y - 10), count,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT_DIM, 0.6 * a))
+	y = box.end.y + Ui.S4
+	if error != "":
+		Gfx.text_c(self, Gfx.font(), Vector2(r.get_center().x, y + 8), error, Ui.T_BODY, Color(Gfx.DANGER.lightened(0.15), a))
+
+
 func _draw_spinner(c: Vector2, a: float, rad := 18.0) -> void:
 	var t := Gfx.now() * 4.0
 	draw_arc(c, rad, 0.0, TAU, 40, Color(1, 1, 1, 0.08 * a), 3.0, true)
@@ -685,6 +878,9 @@ func _draw_footer(a: float) -> void:
 	var keys: Array
 	if busy:
 		keys = []          # (a request in flight can't be cancelled: no keys that would do nothing)
+	elif page == Page.NAME:
+		keys = [["Y", "Random"], ["X", "Delete"], ["A", "Save"], ["B", "Back"]] if pad \
+			else ([["ENTER", "Save"], ["ESC", "Back"]] if Touch.on else [["TAB", "Random"], ["ENTER", "Save"], ["ESC", "Back"]])
 	elif page == Page.JOIN:
 		keys = [["D-PAD", "Change"], ["X", "Delete"], ["Y", "Paste"], ["A", "Join"], ["B", "Back"]] if pad \
 			else [["CTRL+V", "Paste"], ["BACKSPACE", "Delete"], ["ENTER", "Join"], ["ESC", "Back"]]

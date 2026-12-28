@@ -329,6 +329,19 @@ func _door_tip_tests() -> void:
 			break
 	_ok("door tip: or the first time a guard finds an open door", dh._sight_kind == "door_shut" and dh._sight_cell == V(9, 2),
 		"kind %s marks %d" % [dh._sight_kind, lv.marks.size()])
+	# every tip card closes: its × (or H in a heist) hides it before its time is up (a
+	# tutorial beat stays closed for that beat, a first-sight tip ends early)
+	var t_at: float = dh._sight_at + 0.05
+	dh._collect(t_at)
+	dh._collect(t_at + 0.5)      # (faded in)
+	var had: int = dh._tips.size()
+	var tid: String = String(dh._tips[0][4]) if had > 0 else ""
+	dh.close_tip(tid)
+	dh._collect(t_at + 0.6)
+	dh._collect(t_at + 1.2)
+	var still := dh._tips.filter(func(t): return String(t[4]) == tid)
+	_ok("tips: a shown tip has a close id, and closing it hides it", had >= 1 and tid != "" and still.is_empty(),
+		"had %d id %s left %s" % [had, tid, dh._tips])
 	dh.free()
 	Touch.last = false
 	var keys := DesignHud.tip_text("door_shut")

@@ -89,6 +89,7 @@ var path := PATH
 var persist := true            # false with `-- --no-save` (tests, bots, shots): never read or write the file
 var load_msg := ""             # for the title: settings.cfg was damaged (restored from its backup / defaults)
 var values := {}
+var player_name := ""          # the name the crew sees online (online_rooms.gd), [profile] name in settings.cfg
 var binds := {}                # action -> [3 serialized events]
 var schema: Array = []         # rows, see _build_schema()
 var using_pad := false         # the last input came from a gamepad (HUD glyphs follow it)
@@ -175,6 +176,8 @@ static func web_pace() -> int:
 
 ## The phone tier's version (load_file): bumped when WEB_TOUCH's graphics change.
 const PHONE_V := 2
+## Phones: 1 = the walkable hideout became their default (load_file moves an older file once).
+const HIDEOUT_V := 1
 ## (fps_limit 6 "Unlimited": in a browser that is the screen's own refresh rate, one frame per
 ## requestAnimationFrame, so a 144 Hz screen gets 144 when the frame fits, not a 60 cap)
 const WEB_DEFAULTS := {"fps_limit": 6, "preset": 1, "aa": 1}
@@ -187,12 +190,12 @@ const WEB_INTEGRATED := {"fps_limit": 6, "preset": 4, "aa": 0, "shadows": 0, "sh
 ## ...and on a phone or tablet (--web-touch, scripts/touch.gd): the built-in GPU level with the
 ## 3D view at half resolution (the HUD stays sharp) and no frame cap: the game follows the
 ## screen's refresh (60, 90 or 120 Hz; Settings can cap it at 30 to save battery). The hideout
-## opens as the tap-friendly menu rather than the walkable room: the room takes touch (stick,
-## drag-to-look, Use / Menu buttons) and Settings > Gameplay > Hideout turns it on, but its first
-## entry compiles its own shaders (4 fps at a 4x-throttled CPU, docs/WEB_DEMO.md) and warm it
-## runs at ~60 % of the title's frame rate.
+## is the walkable room (and online, the walkable waiting lobby) like a PC's: it takes touch
+## (stick, drag-to-look, Use / Menu buttons), and its programs are in the phone pack's shader
+## prelink list ("hideout" group, packaging/web/shaders_phone.txt), so its first entry no longer
+## compiles them. Settings > Gameplay > Hideout: Menu keeps the tap-friendly menu.
 const WEB_TOUCH := {"fps_limit": 6, "preset": 4, "aa": 0, "shadows": 0, "shadow_distance": 20.0, "glow": false,
-	"particles": 0, "reflections": 0, "render_scale": 50.0, "hideout_mode": 1,
+	"particles": 0, "reflections": 0, "render_scale": 50.0, "hideout_mode": 0,
 	"sprint_mode": 1, "tablet_mode": 1}
 
 
@@ -614,6 +617,7 @@ func load_file() -> bool:
 	load_msg = SaveIO.load_safe(c, path, persist, ["settings", "input"], "settings file")
 	if c.get_sections().is_empty():
 		return false      # nothing readable: defaults this run (the damaged file was kept)
+	player_name = Net.clean_name(str(c.get_value("profile", "name", "")))
 	for r in schema:
 		var id: String = r["id"]
 		if values.has(id) and c.has_section_key("settings", id):
@@ -637,6 +641,12 @@ func load_file() -> bool:
 				values[r["id"]] = r["default"]
 	if Touch.on:
 		values["phone_v"] = PHONE_V
+	# a phone's file from when phones defaulted to the menu hideout: the walkable one once
+	# (HIDEOUT_V; a player who picks Menu after this keeps it)
+	if Touch.on and int(c.get_value("settings", "hideout_v", 0)) < HIDEOUT_V:
+		values["hideout_mode"] = 0
+	if Touch.on:
+		values["hideout_v"] = HIDEOUT_V
 	# a named preset means its current values: re-tuned presets reach existing configs
 	var pr := int(values.get("preset", 4))
 	if pr >= 0 and pr < 4:
@@ -692,6 +702,10 @@ func save_file() -> void:
 		c.set_value("settings", id, values[id])
 	for a in binds:
 		c.set_value("input", a, binds[a])
+	if player_name != "":
+		c.set_value("profile", "name", player_name)
+	if Touch.on:
+		c.set_value("settings", "hideout_v", HIDEOUT_V)     # (a new file too: a later Menu choice sticks)
 	SaveIO.save_atomic(c, path, false)
 
 
@@ -976,6 +990,9 @@ func _apply_audio() -> void:
 		var v := get_f(map[b]) / 100.0
 		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
 		AudioServer.set_bus_mute(i, v <= 0.0 or (b == "Master" and _focus_muted))
+	if OS.has_feature("web") and not values.is_empty():
+		# the page suspends its audio while hidden (packaging/web/shell.html) unless this is off
+		JavaScriptBridge.eval("window.echoBgMute = %s" % ("true" if get_b("mute_unfocused") else "false"), true)
 
 
 func _notification(what: int) -> void:
