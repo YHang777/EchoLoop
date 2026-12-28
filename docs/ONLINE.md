@@ -4,8 +4,52 @@ Echo Loop has two ways to play together. Both run the same deterministic lockste
 (`scripts/net.gd`), with the same version check and the same anti-abuse rules
 ([SECURITY.md](SECURITY.md)).
 
-- **Room codes**: the main way. No router setup, nothing to forward.
+- **Find a crew**: play with whoever is online right now. One button.
+- **Room codes**: play with friends. No router setup, nothing to forward.
 - **Direct IP**: same Wi-Fi, or the advanced option over the internet. See below.
+
+## Find a crew (quick play)
+
+**Play online**, then **Find a crew**. The game looks for a public room whose crew is still in
+the lobby (not mid-heist) and has a free seat, and joins the fullest one. If there is none
+within about 6 seconds (or the room service doesn't answer), you get a public room of your own:
+"Waiting for crew… 1/4 · Start solo anytime". **Start now** plays at once, solo or with whoever
+has turned up; strangers can still drop in until the crew is full. **Copy room code** invites a
+friend as well.
+
+- **Public or private.** Rooms from Find a crew are public. Rooms from **Host a room** are private
+  (friends with the code only) until the host flips **Public room** on the room page. A public
+  room drops off the list while a heist runs, when it is full and when the host leaves.
+- **Nothing identifying is listed**: a room code, how many seats are taken and which build the
+  host runs (the full game or the browser demo). No names, no addresses.
+- **Which rooms you can find**, by platform:
+
+| You play on | Find a crew searches | Notes |
+| --- | --- | --- |
+| Desktop with online rooms (EOS) | Epic lobbies with `pub = 1`, `open = 1` and the same `proto` (net protocol) | The same lobbies as Host a room / Join with code; Epic's relay when needed. |
+| Desktop without EOS (development builds) | The browser room service's public list (WebRTC) | Desktop hosts can be found by other desktops; browser players only join demo hosts. |
+| Browser demo | The browser room service's public list, **demo rooms only** | A browser can't play the full game's heists, so full-game hosts are skipped. |
+
+- **Trade-offs.** A desktop with EOS and a browser player never meet through Find a crew (they use
+  different room services); use Room code (browser friends) for that. Two players who press Find
+  a crew at the same moment may both open rooms and wait; the list refreshes every time someone
+  searches, and the host's room stays listed (refreshed every 30 s, gone 75 s after the host
+  vanishes). The listing needs the room service version from this change: until the worker is
+  redeployed (`npx wrangler deploy` in `tools/signal/`), the browser list is empty and Find a crew
+  simply opens a public room (old servers are never sent the new message).
+
+## Dropped connections and joining mid-heist
+
+- **Reconnect.** If your connection drops, the screen says **Reconnecting…** and the game retries
+  on its own. Your seat (and name) is held for **30 seconds**; the crew keeps playing and everyone
+  sees "Pip lost connection · Waiting 30 s" while your crewmate stands still. When you're back
+  you catch up with the crew in a moment (the game fast-forwards the missed ticks) and play on.
+  **Leave** (Esc, or the button) gives up. After 30 s the seat is freed as before. A crash or a
+  reloaded browser tab rejoins too, if you start the game again within those 30 seconds.
+- **Drop-in.** A friend who joins while a heist is running watches the crew (follow-cam: Tab /
+  pad A / tap for the next crewmate, "Joining at the next loop") and takes a free seat when the
+  next loop starts. The heist never pauses for them.
+- Leaving on purpose (Leave crew, Quit) frees your seat at once: no hold.
 
 ## Room codes (recommended)
 
@@ -156,6 +200,16 @@ address (Tailscale: `100.x.y.z`).
   `SteamMultiplayerPeer` the same way.
 - Credentials: `eos_credentials.cfg` (gitignored, template `eos_credentials.example.cfg`).
   Never commit it.
+- Find a crew: `scripts/quick_play.gd` (`QuickPlay.pick()`: which listed rooms to try),
+  `online_rooms.gd` (`_quick_play()`, `set_public()`), transports' `list_public()` /
+  `set_public(on, open)` (`eos_transport.gd`: lobby attributes; `webrtc_transport.gd`: the
+  signalling server's `/list` and `pub` message, see [WEB_ONLINE.md](WEB_ONLINE.md)).
+- Reconnect + drop-in (net protocol 13): `scripts/net.gd` (rejoin keys, held seats, `_watch` /
+  `_caught_up` / `_resume`, `_bye`), `scripts/net_hud.gd` (the overlays), `scripts/rejoin_note.gd`
+  (`user://rejoin.cfg`, so a restarted game finds its seat; never written in tests).
+  Tests: `tests/quick_play_test.gd` (fake room service, real key input), `tests/net_reconnect.ps1`
+  (a client killed mid-heist comes back into its seat; hashes match the offline run),
+  `tests/net4.ps1 -Late` (drop-in watches loop 1, plays loop 2).
 - Tests: `tests/online_rooms_test.gd` (codes + UI, no network), `tests/net4.ps1` and
   `tests/net_exploit.ps1` (ENet lockstep + abuse), `tests/eos_smoke.ps1` (room code over EOS;
   skips without credentials).

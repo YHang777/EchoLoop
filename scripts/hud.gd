@@ -609,6 +609,7 @@ func _draw_fast(t: float) -> void:
 	if st != "TITLE" and st != "LOBBY":
 		_draw_pause(t)
 	_draw_confirm(t)
+	NetHud.draw(ci, game, W, H)       # online: reconnecting, watching (drop-in), held seats (net_hud.gd)
 	if game.dealing != "" and game.curtain == null:
 		# the host is proving a fresh job (the solver plays it on a worker thread)
 		var r := Rect2(W / 2.0 - 240, H / 2.0 - 48, 480, 96)
@@ -2492,8 +2493,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 			var bw := Ui.badge_w(b, 11)
 			Ui.badge(ci, Vector2(bx + bw / 2.0, cy), b, Gfx.GOLD if b == "HOST" else (Gfx.TEXT_DIM if b == "Relay" else Gfx.PLAYER[p]), 11)
 			bx += bw + 6
-		var rd: bool = net.seat_ready[s]
-		var rs := "READY" if rd else "NOT READY"
+		var rd: bool = net.seat_ready[s] and int(net.seat_peer[s]) != -1
+		var rs := "RECONNECTING" if int(net.seat_peer[s]) == -1 else ("READY" if rd else "NOT READY")     # (a held seat: net.gd)
 		# ready: the badge pops, the tick draws itself in and a green ring pings out
 		var rsn: float = Gfx.now() - _ready_at[s]
 		var bc := Vector2(row.end.x - 16 - Ui.badge_w(rs, 11) / 2.0, cy)

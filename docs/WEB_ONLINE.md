@@ -73,6 +73,18 @@ sends `{"t":"relay_on","id":<other end>}` to both, or `{"t":"relay_off","id":..,
 `relay_id`: peer id over 255). `{"t":"drop","to":id}` (host only) closes a joiner's socket
 (`kicked` 4010): Net's kicks reach relayed joiners too.
 
+Public rooms (Find a crew): the host sends `{"t":"pub","on":true,"open":true,"m":"demo"|"full"}`
+(host only; anyone else gets `bad_msg`) when it goes public or private, when a heist starts or
+ends, and every 30 s. The seat count is the server's own (sockets in the room). `GET /list?v=1&g=<net protocol>` answers
+`{"t":"list","rooms":[{"code":"K7Q4MX","n":2,"m":"demo"}]}`: up to 12 open rooms of that
+protocol that aren't full, in random order (the game then prefers fuller crews). Entries expire 75 s after the last `pub` (max 400),
+and go at once when the host closes, the room fills, the heist starts (`open` false) or the host
+turns Public off. Nothing but the code, the seat count and the build ("demo" / "full") is stored.
+`/list` counts against the per-IP join limit. The Worker keeps the list in one Durable Object
+(`DirectoryDO`, binding `DIR`, migration `v3`): **redeploy the worker** (`npx wrangler deploy`)
+for it. The game only sends `pub` after a `/list` succeeded, so an older server (which would close
+the socket with `bad_msg`) is never sent one.
+
 Privacy: no IP addresses or message contents are logged. The Node runner keeps per-IP counters
 in memory for a minute; the Worker uses Cloudflare's rate-limiting binding (nothing stored).
 

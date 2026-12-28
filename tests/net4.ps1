@@ -7,7 +7,7 @@ param(
     [string]$Godot = "godot_console.exe",
     [int]$Lag = 100,
     [switch]$Drop,     # seat D disconnects at tick 600 of loop 1; A-C must stay in sync and finish
-    [switch]$Late,     # seat D connects during loop 1, is seated at the briefing and plays loop 2
+    [switch]$Late,     # seat D connects during loop 1, watches it (drop-in), is seated at the briefing and plays loop 2
     [switch]$Gen,      # play a dealt (generated) Pro job instead of heist 3 (combines with -Drop / -Late)
     [switch]$Twist,    # a dealt Pro job with a heist twist in its seed (twists.gd): the guard pup...
     [string]$TwistKind = "dog"   # ...or "move" (the moving safe)
@@ -46,7 +46,7 @@ $procs | Where-Object { -not $_.HasExited } | Stop-Process -Force
 $pass = 0
 $finals = @()
 foreach ($name in @("host", "join1", "join2", "join3")) {
-    $lines = Get-Content (Join-Path $logs "$name.txt") | Where-Object { $_ -match "^(OFFLINE|ONLINE|NET |QUIT)|seat |PLAYING|after the drop" }
+    $lines = Get-Content (Join-Path $logs "$name.txt") | Where-Object { $_ -match "^(OFFLINE|ONLINE|NET |QUIT)|seat |PLAYING|after the drop|WATCH|HASHES" }
     Write-Output "== $name"
     $lines | ForEach-Object { Write-Output "   $_" }
     if ($lines -match "^NET .* PASS$") { $pass++; $finals += ($lines -match "^ONLINE") -replace "  desync.*", "" }
@@ -58,7 +58,7 @@ if ($Drop -and ($finals | Select-Object -Unique).Count -ne 1) {
 }
 if ($pass -eq 4) {
     if ($Drop) { Write-Output "NET4 DROP PASS (D left mid-loop; A-C finished in sync: $($finals[0]))" }
-    elseif ($Late) { Write-Output "NET4 LATE PASS (D joined between loops; 4/4 copies match the offline run)" }
+    elseif ($Late) { Write-Output "NET4 LATE PASS (D dropped in mid-loop 1, watched it exactly, took its seat at the next loop; 4/4 copies match the offline run)" }
     elseif ($Twist) { Write-Output "NET4 TWIST PASS ($TwistKind twist: 4/4 copies match the offline run)" }
     else { Write-Output "NET4 PASS (4/4 copies match the offline run)" }
     exit 0

@@ -230,6 +230,66 @@ try {
 	rsrv.kill();
 }
 
+// ---------------------------------------------------------------- public rooms ("Find a crew")
+console.log('public rooms (local runner + Directory)');
+const PPORT = PORT + 2000;
+const PBASE = `ws://127.0.0.1:${PPORT}`;
+const psrv = await startServer(PPORT, []);
+const list = async (g, v = 1) => (await fetch(`http://127.0.0.1:${PPORT}/list?v=${v}&g=${g}`)).json();
+try {
+	const ph = await client('/host?v=1&g=13', PBASE); const pc = (await next(ph)).code;
+	check((await list(13)).rooms.length === 0, 'list: a new room is private (not listed)');
+	send(ph, { t: 'pub', on: true, open: true, m: 'demo' });
+	await sleep(100);
+	let l = await list(13);
+	check(l.t === 'list' && l.rooms.length === 1 && l.rooms[0].code === pc && l.rooms[0].n === 1 && l.rooms[0].m === 'demo',
+		'list: after "pub" the room is listed with 1 of 4 seats');
+	check(Object.keys(l.rooms[0]).sort().join(',') === 'code,m,n', 'list: only the code, seat count and demo/full (nothing identifying)');
+	check((await list(12)).rooms.length === 0, 'list: another game protocol sees none');
+	check((await list(13, 9)).code === 'version', 'list: a wrong signalling version is refused');
+	const pj = await client(`/join/${pc}?v=1&g=13`, PBASE); await next(pj); await next(ph);
+	await sleep(100);
+	check((await list(13)).rooms[0]?.n === 2, 'list: a joiner raises the seat count');
+	send(ph, { t: 'pub', on: true, open: false, m: 'demo' });     // the heist started
+	await sleep(100);
+	check((await list(13)).rooms.length === 0, 'list: a room mid-heist is not listed');
+	send(ph, { t: 'pub', on: true, open: true, m: 'full' });
+	await sleep(100);
+	check((await list(13)).rooms[0]?.m === 'full', 'list: back in the lobby: listed again (a full-game host)');
+	const pk = await client(`/join/${pc}?v=1&g=13`, PBASE); await next(pk); await next(ph);
+	const pl = await client(`/join/${pc}?v=1&g=13`, PBASE); await next(pl); await next(ph);
+	await sleep(100);
+	check((await list(13)).rooms.length === 0, 'list: a full room (4 of 4) is not listed');
+	pl.ws.close(); await next(ph);
+	await sleep(100);
+	check((await list(13)).rooms[0]?.n === 3, 'list: a seat frees up: listed again with 3');
+	send(pj, { t: 'pub', on: true, open: true });
+	check((await next(pj))?.code === 'bad_msg', 'pub: only the host may make the room public');
+	send(ph, { t: 'pub', on: false });
+	await sleep(100);
+	check((await list(13)).rooms.length === 0, 'list: Public off: gone from the list');
+	send(ph, { t: 'pub', on: true, open: true });
+	await sleep(100);
+	ph.ws.close();
+	await sleep(150);
+	check((await list(13)).rooms.length === 0, 'list: the host leaving takes the room off the list');
+	// the Directory alone: expiry, cap, random order, filtering
+	const { Directory } = await import('./protocol.mjs');
+	const dd = new Directory(null, { ttlMs: 1000, max: 3, list: 2 });
+	check(dd.put({ code: 'K7Q4MX', g: 13, n: 1, open: true }, 0) && dd.put({ code: 'AAAAAA', g: 13, n: 3, open: true }, 0), 'directory: put');
+	check(!dd.put({ code: 'bad!', g: 13, n: 1, open: true }, 0) && !dd.put({ code: 'K7Q4M', g: 13, n: 1, open: true }, 0), 'directory: malformed codes refused');
+	dd.put({ code: 'BBBBBB', g: 13, n: 2, open: true }, 0);
+	check(!dd.put({ code: 'CCCCCC', g: 13, n: 1, open: true }, 0), 'directory: capped');
+	check(dd.list(13, 10).length === 2, 'directory: a list returns at most L.list rooms');
+	check(dd.list(13, 1500).length === 0, 'directory: entries not refreshed expire');
+	dd.put({ code: 'DDDDDD', g: 13, n: 4, open: true }, 2000);
+	check(dd.list(13, 2000).length === 0, 'directory: a 4-seat room is never listed');
+} catch (e) {
+	fails++; console.log('  FAIL public rooms exception', e);
+} finally {
+	psrv.kill();
+}
+
 // ---------------------------------------------------------------- the Cloudflare worker's Room (mock DO)
 console.log('Cloudflare worker Room (mock Durable Object)');
 try {
@@ -289,9 +349,29 @@ try {
 	check(JSON.parse((await q3.fetch({ url: 'https://quota/add?f=0&s=0&start=1' })).body).ok === true, 'worker Quota: a new UTC day starts from zero');
 	for (let i = 0; i < 4; i++) await room.fetch({ url: 'https://room/join?code=K7Q4MX&v=1&g=2' });
 	check(socks[4].out[0]?.t === 'joined' && socks[5].out[0]?.code === 'full', 'worker: room full after 4 seats');
+	// public rooms: the room reports to the Directory object; GET /list reads it
+	const { DirectoryDO } = await import('./worker.js');
+	const dstore = {};
+	const dobj = new DirectoryDO({ storage: { get: async (k) => dstore[k], put: async (k, v) => { dstore[k] = v; } }, blockConcurrencyWhile: async (f) => f() });
+	await sleep(0);
+	const dcalls = [];
+	env.DIR = { idFromName: () => 'dir', get: () => ({ fetch: async (u, init) => { dcalls.push(u); return dobj.fetch({ url: u, text: async () => init?.body || '' }); } }) };
+	const proom = new Room(ctx, env);
+	await proom.webSocketMessage(hs, JSON.stringify({ t: 'pub', on: true, open: true, m: 'demo' }));
+	await sleep(0);
+	const dl0 = JSON.parse((await dobj.fetch({ url: 'https://dir/list?g=2' })).body);
+	check(dcalls.length === 1 && dl0.rooms.length === 0, 'worker: a public room reports to the Directory object; full (4 of 4): not listed');
+	await proom.webSocketClose(socks[4]);
+	socks[4].closed = 1000;
+	await sleep(0);
+	const dl = JSON.parse((await dobj.fetch({ url: 'https://dir/list?g=2' })).body);
+	check(dl.rooms.length === 1 && dl.rooms[0].code === 'K7Q4MX' && dl.rooms[0].n === 3 && dstore.d?.K7Q4MX,
+		'worker: a seat frees up: listed with 3 of 4 (persisted in the object\'s storage)');
 	await room.webSocketClose(hs);
 	hs.closed = 1000;
+	await sleep(0);
 	check(socks[2].closed === 4008, 'worker: host leaving closes the joiners');
+	check(JSON.parse((await dobj.fetch({ url: 'https://dir/list?g=2' })).body).rooms.length === 0, 'worker: the closed room leaves the list');
 	globalThis.Response = origResponse;
 } catch (e) {
 	fails++; console.log('  FAIL worker exception', e);

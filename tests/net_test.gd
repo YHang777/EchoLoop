@@ -19,6 +19,13 @@ extends "res://tests/run_tests.gd"
 ##   in the args): the dealt job carries a heist twist (scripts/twists.gd: the guard pup, or
 ##   the moving safe) in its seed, so every copy rebuilds the twisted level from the seed and
 ##   the solver's win on it must replay the same online.
+##   Reconnect variant (tests/net_reconnect.ps1, "rejoin" in the args, crew 3): seat C is idle
+##   in loop 2; at tick --die-at of loop 2 its process kills itself (no goodbye: a crash or a
+##   dead Wi-Fi) after writing its rejoin key to --key-file. The script starts it again with
+##   --rejoin-key: it must get back into seat C mid-loop (the host held it), fast-forward
+##   through the loop so far, take its lane back and end with the offline result like everyone.
+##   Drop-in (the late variant): D watches loop 1 before its seat; every 60 ticks it watched
+##   must hash exactly like the offline run's loop 1.
 ## Every copy first plays the heist offline to record each player's exact inputs,
 ## then replays its own seat's inputs over the network. Lockstep must give the same
 ## result and the same world checksum as offline, on every PC.
@@ -38,6 +45,11 @@ var gen_mode := false      # "gen": play a dealt job instead of heist 3
 var want_level := 2        # the job id every copy plays
 var gen_seed := 0
 var twist := Twists.NONE   # "twist" / "twist_move": the dealt job carries this heist twist
+var rejoin := false        # "rejoin": the reconnect variant (tests/net_reconnect.ps1)
+var die_at := 0            # --die-at=N: kill this process at tick N of loop 2
+var key_file := ""         # --key-file=path: where the dying copy leaves its rejoin key
+var rejoin_key := 0        # --rejoin-key=N: a restarted copy joins with it
+var ref_hash := {}         # the offline run's world hash every 60 ticks ("loop:tick")
 
 
 func _initialize() -> void:
@@ -47,7 +59,15 @@ func _initialize() -> void:
 	elif "twist_move" in OS.get_cmdline_user_args():
 		twist = Twists.MOVE
 	gen_mode = gen_mode or twist != Twists.NONE
-	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move"])   # flags are not positional
+	rejoin = "rejoin" in OS.get_cmdline_user_args()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--die-at="):
+			die_at = int(a.get_slice("=", 1))
+		elif a.begins_with("--key-file="):
+			key_file = a.get_slice("=", 1)
+		elif a.begins_with("--rejoin-key="):
+			rejoin_key = int(a.get_slice("=", 1))
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move", "rejoin"])   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0
@@ -55,7 +75,7 @@ func _initialize() -> void:
 	if args.size() > 3 and not late:
 		drop_mode = true
 		quit_at = int(args[3]) if args[3].is_valid_int() else 0
-	Engine.physics_ticks_per_second = 480     # run the (tick-based) sim 8x faster
+	Engine.physics_ticks_per_second = 120 if rejoin else 480     # run the (tick-based) sim 8x faster (rejoin: 2x, so a restarted copy is back mid-loop)
 	Engine.max_physics_steps_per_frame = 16
 	game = load("res://scenes/main.tscn").instantiate()
 	game.test_mode = true
@@ -90,7 +110,7 @@ func _loops() -> Array:
 	l1[0] = l3_a1
 	var rob: Array = R["loops"][1][0]
 	var d2 := [V(4, 9), {"ping": "danger"}, V(4, 2), {"ping": "wait"}]
-	return [l1, [rob, [], [], d2]]
+	return [l1, [rob, [], [], d2].slice(0, crew)]     # (a crew of 3: no D)
 
 
 ## Dealt-job mode: the first Pro job (from a fixed seed) the solver wins in exactly two loops
@@ -150,6 +170,7 @@ func _net_main() -> void:
 	game.run_cmd("loadout", gear_code)
 	game.set_players(crew - 1 if late else crew)
 	game.load_level(2)
+	game.net.record_hashes = true
 	for plans in loops:
 		game.players = Gfx.SEATS.slice(0, plans.size())    # late: D joins for loop 2 (crew_size stays 3)
 		game.start_turn()
@@ -175,6 +196,7 @@ func _gen_main(wait: int) -> void:
 		return
 	game.set_players(crew - 1 if late else crew)
 	game.run_cmd("level", want_level | (gen_seed << 8))
+	game.net.record_hashes = true
 	for lanes in loops:
 		game.players = Gfx.SEATS.slice(0, lanes.size())
 		game.start_turn()
@@ -199,11 +221,13 @@ func _gen_main(wait: int) -> void:
 
 ## Opens the session (tests/eos_smoke.gd overrides this with an Epic room code). "" = ok.
 func _connect() -> String:
-	return game.net.host() if role == "host" else game.net.join("127.0.0.1")
+	return game.net.host() if role == "host" else game.net.join("127.0.0.1", Net.PORT, rejoin_key)
 
 
 func _online(want: String) -> void:
 	print("OFFLINE ", want, "  smoke/wedge uses ", Progression.count_uses(game.recordings))
+	ref_hash = game.net.hash_log.duplicate()
+	game.net.hash_log.clear()
 
 	# 2. the same inputs over the network
 	game.input_override = _bot
@@ -246,9 +270,28 @@ func _online(want: String) -> void:
 	var marks_from := {}
 	game.net.crew_mark.connect(func(seat: int, _m: Array) -> void: marks_from[seat] = true)
 	var hello_epoch := -1
+	var saw_hold := false        # host (rejoin): seat C was held for its player
+	var saw_catchup := false     # rejoiner: came back mid-loop and caught up before its lane resumed
+	var saw_watch := false       # late D: watched loop 1 before its seat
 	while Time.get_ticks_msec() - t0 < 180000:
 		await process_frame
 		var st: String = game.state_name()
+		if game.net.held_count() > 0 and not saw_hold:
+			saw_hold = true
+			print("  [%s] HOLD seat(s) held: %s" % [role, game.net.hold_banner()])
+		if game.net._await_resume and not saw_catchup:
+			saw_catchup = true
+			print("  [%s] REJOINED seat %s mid-loop at tick %d (backlog %d)" % [role, Gfx.SEATS[game.net.local_idx], game.tick, game.net.backlog()])
+		if game.net.watching and not saw_watch:
+			saw_watch = true
+			print("  [%s] WATCHING loop %d from tick %d (backlog %d)" % [role, game.loop_no, game.tick, game.net.backlog()])
+		if die_at > 0 and st == "PLAYING" and game.loop_no == 2 and game.tick >= die_at:
+			var f := FileAccess.open(key_file, FileAccess.WRITE)
+			f.store_string(str(game.net.rejoin_key))
+			f.close()
+			print("DIE seat %s at tick %d (key saved)" % [Gfx.SEATS[game.net.local_idx], game.tick])
+			OS.kill(OS.get_process_id())       # a crash: no goodbye packet
+			return
 		var now := "%s L%d loop%d" % [st, game.level_index, game.loop_no]
 		if now != last:
 			print("  [%s] %s tick=%d epoch=%d delay=%d t=%d" % [role, now, game.tick, game.net.epoch, game.net.delay,
@@ -274,7 +317,48 @@ func _online(want: String) -> void:
 		and game.level.gear.code == gear_code
 	var others: int = game.net.occupied().size() - 1
 	print("  [%s] crew marks from seats %s (want %d)" % [role, str(marks_from.keys()), others])
-	ok = ok and marks_from.size() >= others
+	ok = ok and (marks_from.size() >= others or rejoin_key != 0)     # (a rejoiner came back after this loop's hellos)
+	# every 60th tick this copy simulated online hashes like the offline run (rejoin: loop 1 only,
+	# loop 2 carries the GONE flag while C was away)
+	var same := 0
+	var diff: Array = []
+	for k in game.net.hash_log:
+		if rejoin and String(k).begins_with("2:"):
+			continue
+		if ref_hash.has(k):
+			if int(ref_hash[k]) == int(game.net.hash_log[k]):
+				same += 1
+			else:
+				diff.append(k)
+	var tail_ok := true
+	if rejoin:
+		# once C is back (its lane resumed, the GONE flag off) loop 2 is the offline run again:
+		# the checkpoints of its last 10 s must all match, on every copy (the rejoiner too)
+		var tail := 0
+		for k in game.net.hash_log:
+			if String(k).begins_with("2:") and int(String(k).get_slice(":", 1)) >= 2400 and ref_hash.has(k):
+				tail += 1
+				tail_ok = tail_ok and int(ref_hash[k]) == int(game.net.hash_log[k])
+		tail_ok = tail_ok and tail >= 5
+		print("  [%s] HASHES loop 2 after the rejoin: %d checkpoints, all match %s" % [role, tail, tail_ok])
+		ok = ok and tail_ok
+	print("  [%s] HASHES %d match the offline run, %d differ %s" % [role, same, diff.size(), str(diff.slice(0, 4))])
+	if not drop_mode:      # (after a drop the rest can't match the offline run: the host picks the tick)
+		ok = ok and diff.is_empty() and (same > 10 or (rejoin and rejoin_key != 0))     # (a rejoiner only saw loop 2)
+	if late and role == "join" and game.net.local_idx == 3:
+		var watched := 0
+		for k in game.net.hash_log:
+			if String(k).begins_with("1:") and ref_hash.has(k):
+				watched += 1
+		print("  [%s] WATCHED loop 1: %d checkpoints (saw watch %s)" % [role, watched, saw_watch])
+		ok = ok and saw_watch and watched >= 3
+	if rejoin:
+		if role == "host":
+			ok = ok and saw_hold and game.net.held_count() == 0 and game.net.seat_peer[2] > 1
+			print("  [host] seat C held %s, back with peer %d" % [saw_hold, game.net.seat_peer[2]])
+		elif rejoin_key != 0:
+			ok = ok and saw_catchup and game.net.local_idx == 2
+			print("  [join] back in seat %s, caught up %s" % [Gfx.SEATS[game.net.local_idx], saw_catchup])
 	if drop_mode:
 		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] \
 			and game.ghosts.size() == crew + maxi(game.loop_no - 2, 0) * (crew - 1)   # D's loop-1 echo stays; none after

@@ -100,7 +100,7 @@ func _host_watch(h0: int) -> void:
 	# the client's touch ready-ups: ready (2D lobby footer), not ready (pill), ready (the mat)
 	var seen_r: Array = [bool(game.net.seat_ready[1])]
 	var tr := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - tr < 40000 and game.net.seat_count() > 1:
+	while Time.get_ticks_msec() - tr < 40000 and game.net.seat_count() > 1 and int(game.net.seat_peer[1]) > 0:   # (gone: its seat may be held, net.gd)
 		var r := bool(game.net.seat_ready[1])
 		if r != seen_r[-1]:
 			seen_r.append(r)

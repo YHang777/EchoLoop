@@ -53,12 +53,14 @@ func _run() -> void:
 	var ui = game.online_ui
 	_ok("Play online opens, as a menu over the title", ui.visible and game.settings_open)
 	var items: Array = ui._items()
-	_ok("4 choices, EOS room ones disabled without credentials", items.size() == 4 and not items[0][2] and not items[1][2] and items[2][2] and items[3][2])
-	_ok("the 4th is Room code (browser friends)", str(items[3][0]) == "Room code (browser friends)")
-	_ok("focus starts on what works (Direct IP)", ui.sel == 2)
-	ui._activate(0)
+	var q_on: bool = load("res://scripts/webrtc_transport.gd").available()
+	_ok("5 choices: Find a crew first, EOS room ones disabled without credentials", items.size() == 5 and str(items[0][0]) == "Find a crew"
+		and items[0][2] == q_on and not items[1][2] and not items[2][2] and items[3][2] and items[4][2], str(items))
+	_ok("the 5th is Room code (browser friends)", str(items[4][0]) == "Room code (browser friends)")
+	_ok("focus starts on what works (Find a crew over the browser rooms, else Direct IP)", ui.sel == (0 if q_on else 3))
+	ui._activate(1)
 	_ok("a disabled choice explains itself instead of acting", ui.page == ui.Page.MENU and ui._toast != "" and not game.net.active)
-	ui.sel = 2
+	ui.sel = 3
 	_key(KEY_ENTER)
 	_ok("Direct IP page", ui.page == ui.Page.DIRECT)
 	ui.queue_redraw()
@@ -66,7 +68,7 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	_ok("Esc goes back a page", ui.page == ui.Page.MENU and ui.visible)
 	# browser friends (cross-play): WebRTC rooms on desktop, via the webrtc-native GDExtension
-	ui.sel = 3
+	ui.sel = 4
 	_key(KEY_ENTER)
 	_ok("Room code (browser friends) page", ui.page == ui.Page.BROWSER and ui._items().size() == 2)
 	_ok("desktop has WebRTC (webrtc-native GDExtension loaded)", _rtc_ok())
