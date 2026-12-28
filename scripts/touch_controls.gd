@@ -109,7 +109,7 @@ func _buttons() -> Array:
 		if _walk_mode():
 			var hl := TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), HIDEOUT_IDS)
 			for id in hl:
-				out.append([id, hl[id]["c"], hl[id]["r"], "MENU" if id == "p1_tablet" else String(hl[id]["label"])])
+				out.append([id, hl[id]["c"], hl[id]["r"], "TABS" if id == "p1_tablet" else String(hl[id]["label"])])     # (the corner chip is Menu: the Esc menu)
 		return out        # (menus: the corner Back / Menu button is TouchBack, over every menu)
 	var lay := TouchLayout.resolve(Vector2(W, H), o, Touch.insets(), _shown_ids())
 	if game.lockpick != null:

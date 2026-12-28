@@ -212,6 +212,9 @@ func handle(event: InputEvent) -> void:
 				return
 		return
 	var k := -1
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+		prog.game.open_esc_menu("hideout" if _walked() else "hideout_menu")     # the gamepad's Menu button
+		return
 	if event is InputEventKey and event.pressed:
 		k = event.physical_keycode
 	elif event is InputEventJoypadButton and event.pressed:
@@ -226,7 +229,12 @@ func handle(event: InputEvent) -> void:
 		prog.game._play_ui("lever", -14.0, 1.6)
 		return
 	match k:
-		KEY_ESCAPE, KEY_H:
+		KEY_ESCAPE:
+			if _walked():
+				close()         # a station's tab: back to walking the print shop
+			else:
+				prog.game.open_esc_menu("hideout_menu")     # the top layer: Resume / Settings / Leave / Exit game
+		KEY_H:
 			close()
 		KEY_O:
 			GameSettings.inst().open_menu()     # settings hook
@@ -257,6 +265,12 @@ func handle(event: InputEvent) -> void:
 			_activate(es[sel[tab]])
 	if k in [KEY_W, KEY_S, KEY_UP, KEY_DOWN, KEY_A, KEY_D, KEY_LEFT, KEY_RIGHT]:
 		prog.game._play_ui("lever", -14.0, 1.6)
+
+
+## Opened from a station of the walkable hideout (Esc steps back to walking, not to the Esc menu).
+func _walked() -> bool:
+	var hw = prog.game.get("hideout_world")
+	return hw != null and hw.active
 
 
 ## Armory: the supply is a grid (W A S D move in it, D off its right edge / S off its
@@ -708,7 +722,7 @@ func _draw_footer() -> void:
 	var el := _enter_label()
 	if el != "":       # (nothing to do on this entry: no ENTER hint with an empty caption)
 		keys.append(["ENTER", el])
-	keys.append_array([["O", "Settings"], ["ESC", "Back"]])
+	keys.append_array([["O", "Settings"], ["ESC", "Back"]] if _walked() else [["H", "Leave"], ["ESC", "Menu"]])
 	var age := Gfx.now() - _toast_t
 	if Ui.compact:      # a phone: no key hints (taps say it all; the corner chip is Back)
 		if _toast != "":     # (on the Back strip under touch: beside the button, else just over the strip)
