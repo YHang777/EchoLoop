@@ -195,7 +195,12 @@ func _input(event: InputEvent) -> void:
 		var p := _local(event.position)
 		if event.pressed:
 			if walk and _on_lobby_pill(event.position):
-				return      # (the waiting lobby's Ready pill takes it: lobby_ready.gd)
+				return      # (the waiting lobby's Ready pill and room code take it: lobby_ready.gd)
+			var dh = game.get("design_hud")
+			if dh != null and is_instance_valid(dh) and dh.close_at(event.position):
+				get_viewport().set_input_as_handled()      # a tip card's ×: the tip closes, no look finger
+				queue_redraw()
+				return
 			_down(event.index, p, play or walk)
 		else:
 			_up(event.index, p)
@@ -286,8 +291,10 @@ func _on_lobby_pill(at: Vector2) -> bool:
 	var hw = game.get("hideout_world")
 	if hw == null or hw.lobby == null:
 		return false
+	var lp: Vector2 = hw.lobby._local(at)
 	var pr: Rect2 = hw.lobby._pill
-	return pr.size.x > 0.0 and pr.grow(10.0).has_point(hw.lobby._local(at))
+	var cr: Rect2 = hw.lobby.code_r
+	return (pr.size.x > 0.0 and pr.grow(10.0).has_point(lp)) or (cr.size.x > 0.0 and cr.has_point(lp))
 
 
 ## Where a thumb at p starts the stick (INF: not a stick touch). Floating: anywhere in the

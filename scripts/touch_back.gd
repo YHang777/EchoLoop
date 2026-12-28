@@ -80,21 +80,33 @@ static func target(g) -> String:
 
 ## The button's rect (UI px): bottom-left of the safe area, clear of the notch and home bar;
 ## top-left while walking the hideout or the online lobby (the move stick owns the bottom left
-## there: a thumb steering the egg must never land on Menu).
+## there: a thumb steering the egg must never land on Menu), and over the Esc menu opened there.
 func rect(label: String = "Back") -> Rect2:
-	var sr := TouchLayout.safe_rect(Vector2(Hud.W, Hud.H), Touch.insets())
-	var w := maxf(Gfx.text_w(Gfx.bold(), label, 15) + 44.0, 88.0)
-	if at_top(game):
+	return corner_rect(label, at_top(game), Vector2(Hud.W, Hud.H))
+
+
+## The button's rect for `label`, at the top left or the bottom left of a `size` canvas.
+static func corner_rect(label: String, top: bool, size: Vector2) -> Rect2:
+	var sr := TouchLayout.safe_rect(size, Touch.insets())
+	var w := maxf(Gfx.text_w(Gfx.bold(), LABELS.get(label, label), 15) + 44.0, 88.0)
+	if top:
 		return Rect2(roundf(sr.position.x + 12.0), roundf(sr.position.y + 10.0), roundf(w), H_PX)
 	return Rect2(roundf(sr.position.x + 12.0), roundf(sr.end.y - 8.0 - H_PX), roundf(w), H_PX)
 
 
-## The walkable hideout / lobby is up and walked in: the button sits top left.
+## The walkable hideout / lobby is the screen: walked in, or its Esc menu over it (the menu's
+## card and its question leave the top-left corner free; Settings and a station's tab have their own top left,
+## so the button goes back to the bottom there).
 static func at_top(g) -> bool:
 	if g == null or not is_instance_valid(g):
 		return false
 	var hw = g.get("hideout_world")
-	return hw != null and hw.has_method("walking") and hw.walking()
+	if hw == null or not hw.has_method("walking"):
+		return false
+	if hw.walking():
+		return true
+	return hw.active and hw.mode == "walk" and g.has_method("esc_menu_open") and g.esc_menu_open() \
+		and not g.settings_open and g.confirm.is_empty() and not g.prog.hideout.visible     # (its Exit game question too)
 
 
 ## A phone under touch: the bottom strip a menu keeps free for the button (rect: 8 px over the safe

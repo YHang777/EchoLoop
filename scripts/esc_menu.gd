@@ -272,6 +272,13 @@ func _draw_menu() -> void:
 	var ph := top + ceili(rows.size() / float(cols)) * rstep + 54.0
 	var pw := minf(620.0, W - 40.0) if Ui.compact else 380.0
 	var r := Rect2(W / 2.0 - pw / 2.0, maxf(8.0, H / 2.0 - ph / 2.0), pw, ph)
+	if Touch.on and TouchBack.at_top(game):
+		# a short phone: the corner Back button stays top left over the walkable hideout / lobby
+		# (touch_back.gd); the card keeps right of it rather than under it
+		var bt := TouchBack.corner_rect("Back", true, Vector2(W, H))
+		if r.position.y < bt.end.y + 8.0 and r.position.x < bt.end.x + 8.0:
+			r.position.x = bt.end.x + 8.0
+			r.size.x = minf(pw, W - 12.0 - r.position.x)
 	var sc := lerpf(0.96, 1.0, a)
 	var pc := r.get_center()
 	c.draw_set_transform(pc - pc * sc, 0.0, Vector2(sc, sc))

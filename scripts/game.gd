@@ -85,6 +85,7 @@ var _look_failed := false      # web: the browser refused the lock at least once
 var _look_poll := 0.0
 var _look_probe := ""          # ?stats: the last window.__echoMouse sent
 var _look_hint: Control        # web: "Click to look around" (made on first use)
+var design_hud: DesignHud      # the tip cards (their × close rects: touch_controls.gd, the web page's mouse look)
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit
 const TITLE_ITEMS := 8
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
@@ -338,6 +339,7 @@ func _ready() -> void:
 		var dh := DesignHud.new()     # design pass 2 draw hooks: "?" / "!", sprint ring, stamina, tutorial
 		dh.game = self
 		layer.add_child(dh)
+		design_hud = dh
 	prog = Progression.new()      # progression hook
 	prog.game = self
 	prog.persist = persist_save
@@ -2237,6 +2239,10 @@ func mouse_look(event: InputEventMouseMotion) -> bool:
 func _web_look(want: bool, delta: float) -> void:
 	if _look_hook < 0:
 		_look_hook = 1 if JavaScriptBridge.eval("!!(window.echoLook && window.echoLook.want)", true) else 0
+	if GameSettings.inst().using_pad and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		want = false      # a gamepad looks with its stick: no lock asked for, no "Click to look around"
+	if _look_hook == 1:
+		_web_look_ui()
 	if want != _look_want:
 		_look_want = want
 		if _look_hook == 1:
@@ -2271,11 +2277,35 @@ func _web_look(want: bool, delta: float) -> void:
 		var yaw: float = hideout_world.yaw if hw else (local_view().yaw if views.size() > 0 else 0.0)
 		var d := {"want": want, "locked": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "hint": show, "failed": _look_failed,
 			"yaw": snappedf(yaw, 0.0001), "state": "INTRO" if intro != null else state_name(), "hideout": hw,
-			"pause": pause_open, "ask": guide != null and guide.asking}
+			"pause": pause_open, "ask": guide != null and guide.asking, "pad": GameSettings.inst().using_pad,
+			"tips": design_hud._tips.size() if design_hud != null else 0}
 		var s := JSON.stringify(d)
 		if s != _look_probe:
 			_look_probe = s
 			JavaScriptBridge.eval("window.__echoMouse = %s" % s, true)
+
+
+var _look_ui := ""
+
+
+## Web: the UI a click must not take the pointer from (a tip's ×, the lobby's room code), in the
+## canvas's pixels, for the page's mousedown (window.echoLook.ui, packaging/web/shell.html).
+func _web_look_ui() -> void:
+	var rs: Array = []
+	if design_hud != null and is_instance_valid(design_hud):
+		rs.append_array(design_hud.close_rects())
+	var lb = hideout_world.lobby if hideout_world != null and hideout_world.covers() else null
+	if lb != null and lb.code_r.size.x > 0.0:
+		rs.append(lb._ui.get_global_transform_with_canvas() * lb.code_r)
+	var fx := get_viewport().get_final_transform()
+	var out: Array = []
+	for r: Rect2 in rs:
+		var q := fx * r
+		out.append([roundi(q.position.x), roundi(q.position.y), roundi(q.size.x), roundi(q.size.y)])
+	var js := JSON.stringify(out)
+	if js != _look_ui:
+		_look_ui = js
+		JavaScriptBridge.eval("window.echoLook.ui = %s" % js, true)
 
 
 func _make_look_hint() -> void:
@@ -2394,6 +2424,8 @@ func pause_items() -> Array:
 		var ok := not net.active or net.is_host or net.desynced     # (an out-of-sync client may ask the host)
 		items.append(["restart", "Restart loop", ok, "" if ok else "host only"])
 	items.append(["title", "Leave to title", true, "leaves the online crew" if net.active else ""])
+	if not DemoMode.web():
+		items.append(["quit", "Exit game", true, ""])     # (as on the Esc menu, esc_menu.gd: a browser page can't quit)
 	return items
 
 
@@ -2460,6 +2492,13 @@ func _pause_pick(id: String) -> void:
 			if note != "":
 				body += "\n" + note
 			ask_confirm("Leave to the title?", body, "leave", _leave_to_title)
+		"quit":
+			var qbody := "Your crew, cash and unlocks are saved."
+			if net.active:
+				qbody += " You'll leave the online crew."
+			if state == State.PLAYING or (state == State.BRIEFING and not recordings.is_empty()):
+				qbody += "\nThis heist's loops so far end here."
+			ask_confirm("Quit Echo Loop?", qbody, "quit", quit_game)
 
 
 func _leave_to_title() -> void:

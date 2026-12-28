@@ -78,6 +78,7 @@ var _start_pending := false
 var _start_t := 0.0
 var _saw_deal := false
 var _toast := ""
+var _toast_good := false
 var _toast_t := -10.0
 var _enter_t := -10.0
 var _step_d := 0.0
@@ -788,9 +789,15 @@ func _start_heist() -> bool:
 	return true
 
 
-func toast(s: String, bad := false) -> void:
+## A toast is up now (a phone's lobby status line steps aside for it).
+func toasting() -> bool:
+	return _toast != "" and Gfx.now() - _toast_t < 2.6
+
+
+func toast(s: String, bad := false, good := false) -> void:
 	_toast = s
 	_toast_t = Gfx.now()
+	_toast_good = good          # (green: a thing done, "Room code copied"; else the red "can't")
 	if not bad:
 		game._play_ui("ui_toast", -8.0)
 
@@ -1174,16 +1181,26 @@ func _draw_view() -> void:
 	var age := Gfx.now() - _enter_t
 	var ta := clampf(1.0 - (age - 3.0) / 0.8, 0.0, 1.0)
 	Ui.vfade(c, Rect2(0, 0, sz.x, 120), Color(0, 0, 0, 0.45))
-	if ta > 0.0:
-		# (a phone: right of the corner Menu button, which sits top left while walking, touch_back.gd)
-		Ui.header(c, Vector2(124 if Touch.on else 32, 34), "THE PRINT SHOP", "HIDEOUT", ta)     # (as on the hideout menu)
-	# the wallet, in the hideout header's style: eyebrow over a display figure
+	# a phone: the corner Menu button sits top left while walking (touch_back.gd)
+	var menu_r := TouchBack.corner_rect("Menu", true, sz) if Touch.on else Rect2()
+	var phone_lobby: bool = Touch.on and game.net.active      # (the crew corner sits under the Menu button)
+	if ta > 0.0 and not phone_lobby:
+		# (a phone: right of the corner Menu button, whatever the safe area's inset)
+		Ui.header(c, Vector2(menu_r.end.x + 24.0 if Touch.on else 32.0, 34), "THE PRINT SHOP", "HIDEOUT", ta)     # (as on the hideout menu)
+	# the wallet, in the hideout header's style: eyebrow over a display figure. A phone's lobby:
+	# left of the Ready pill (top right), the fund only (the rank is on the hideout's menus)
 	var fund := Progression.money(prog.crew_fund)
 	var rk := str(prog.rank())
-	var rx := sz.x - 32 - maxf(Gfx.text_w(Gfx.display(), rk, 22), Ui.eyebrow_w("CREW RANK"))
-	Ui.eyebrow(c, Vector2(rx, 30), "CREW RANK")
-	Ui.display(c, Vector2(rx, 54), rk, 22, Gfx.TEXT)
-	var fx := rx - 28 - maxf(Gfx.text_w(Gfx.display(), fund, 22), Ui.eyebrow_w("CREW FUND"))
+	var pill_w := lobby.pill_w() if Touch.on and lobby.lobby_on() else 0.0
+	var fx := 0.0
+	if pill_w > 0.0:
+		var sr0 := TouchLayout.safe_rect(sz, Touch.insets())
+		fx = sr0.end.x - 10.0 - pill_w - 20.0 - maxf(Gfx.text_w(Gfx.display(), fund, 22), Ui.eyebrow_w("CREW FUND"))
+	else:
+		var rx := sz.x - 32 - maxf(Gfx.text_w(Gfx.display(), rk, 22), Ui.eyebrow_w("CREW RANK"))
+		Ui.eyebrow(c, Vector2(rx, 30), "CREW RANK")
+		Ui.display(c, Vector2(rx, 54), rk, 22, Gfx.TEXT)
+		fx = rx - 28 - maxf(Gfx.text_w(Gfx.display(), fund, 22), Ui.eyebrow_w("CREW FUND"))
 	var wallet_r := Rect2(fx - 8, 12, sz.x - fx, 52)
 	Ui.eyebrow(c, Vector2(fx, 30), "CREW FUND")
 	Ui.display(c, Vector2(fx, 54), fund, 22, Gfx.GOLD)
@@ -1197,6 +1214,8 @@ func _draw_view() -> void:
 	var pick_r := Rect2()
 	if pick_s != "":
 		var pw := Gfx.text_w(Gfx.bold(), pick_s, 13) + 20.0
+		if Touch.on and pick_at.x + pw / 2.0 > wallet_r.position.x - 8.0:
+			pick_at.x = maxf(wallet_r.position.x - 8.0 - pw / 2.0, menu_r.end.x + 8.0 + pw / 2.0)     # (a small phone)
 		pick_r = Rect2(pick_at - Vector2(pw, 13 + 9.0) / 2.0, Vector2(pw, 13 + 9.0))
 		# the shop's neon sign is up there too: never let it peek out from behind the pill
 		var sr := _sign_rect()
@@ -1205,7 +1224,8 @@ func _draw_view() -> void:
 			var above := sr.position.y - 10.0 - pick_r.size.y / 2.0
 			pick_at.y = above if above >= 20.0 and below > 120.0 else below
 			pick_r.position.y = pick_at.y - pick_r.size.y / 2.0
-	_draw_station_tags(c, sz, prog, [pick_r, wallet_r], [lobby.corner_r])
+	# (tags hide under the crew corner and the corner Menu button: never peeking out from under them)
+	_draw_station_tags(c, sz, prog, [pick_r, wallet_r], lobby.hud_rects() + [menu_r.grow(4.0)])
 	# crewmates' name tags: hidden while they'd sit under a HUD panel (the crew corner, the
 	# wallet, the pick, the status line, the Ready pill), never peeking through it
 	tag_hidden.clear()
@@ -1262,12 +1282,14 @@ func _draw_view() -> void:
 			var kw := Ui.key_hint_w(gs.hint("p1_use"), cap, 14)
 			Ui.key_hint(c, Vector2(sz.x / 2.0 - kw / 2.0, r.position.y + 52), gs.hint("p1_use"), cap, 14)
 	# controls
-	var keys: Array = [[gs.move_hint(), "Move"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_tablet"), "Menu"],
+	var keys: Array = [[gs.move_hint(), "Move"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_tablet"), "Tabs"],
 		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"],
 		[gs.menu_glyph("ESC") if gs.using_pad else "H", "Leave"],
 		[gs.code_label("jb:%d" % JOY_BUTTON_START) if gs.using_pad else "ESC", "Menu"]]
 	if lobby.lobby_on():
-		keys.insert(1, ["R", "Ready"])
+		keys.insert(1, [gs.code_label("jb:%d" % JOY_BUTTON_Y) if gs.using_pad else "R", "Ready"])
+	if lobby.room_code() != "":
+		keys.append([gs.code_label("jb:%d" % LobbyReady.COPY_PAD) if gs.using_pad else "C", "Copy code"])
 	if not (Touch.on and Touch.last):     # (a phone: no key hints; the corner chip is Back)
 		Ui.vfade(c, Rect2(0, sz.y - 72, sz.x, 72), Color(0, 0, 0, 0.5), true)     # the keys stay legible over the floor
 		var x := 32.0
@@ -1275,4 +1297,6 @@ func _draw_view() -> void:
 			x += Ui.key_hint(c, Vector2(x, sz.y - 28), k[0], k[1], 12, 0.9) + Ui.S5
 	var tage := Gfx.now() - _toast_t
 	if _toast != "" and tage < 2.6:
-		Ui.toast(c, Vector2(sz.x / 2.0, sz.y - 158), _toast, Gfx.DANGER, tage)
+		# (a phone: on the lobby's status line, which steps aside for it, LobbyReady.status_y)
+		Ui.toast(c, Vector2(sz.x / 2.0, LobbyReady.status_y(sz) if Touch.on else sz.y - 158), _toast,
+			Gfx.GOOD if _toast_good else Gfx.DANGER, tage)
