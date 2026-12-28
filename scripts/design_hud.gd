@@ -219,7 +219,7 @@ func _tip_line(tag: String, txt: String, at: float, until: float, now: float, id
 func _input(event: InputEvent) -> void:
 	if not visible or _close_hits.is_empty():
 		return
-	var key_ok: bool = game.state_name() in ["PLAYING", "REWIND"] and game.get("pause_open") != true and game.get("settings_open") != true
+	var key_ok: bool = game.state_name() in ["PLAYING", "REWIND"] and not modal_up(game)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H and key_ok:
 		close_tip(String(_close_hits[0][1]))      # H: the top tip (a captured mouse can't click it)
 		get_viewport().set_input_as_handled()
@@ -237,6 +237,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if close_at(pos):
 		get_viewport().set_input_as_handled()
+
+
+## A menu or a question is over the tip cards (pause, Settings, a "Skip the guide?" confirm):
+## H, B, a click or a tap belong to it, never to the tip behind.
+static func modal_up(g) -> bool:
+	if g == null:
+		return false
+	var cf = g.get("confirm")
+	return g.get("pause_open") == true or g.get("settings_open") == true or (cf != null and not cf.is_empty()) \
+		or (g.has_method("esc_menu_open") and g.esc_menu_open())
 
 
 ## The gamepad button that closes the top tip in a loop: B does nothing else there (A uses, X
@@ -258,7 +268,7 @@ static func pad_close_free(g) -> bool:
 ## Closes the tip whose × is under `pos` (an input event's position, viewport space). True
 ## when one closed. (TouchControls calls it for a finger before anything else takes it.)
 func close_at(pos: Vector2) -> bool:
-	if not visible or _close_hits.is_empty():
+	if not visible or _close_hits.is_empty() or modal_up(game):
 		return false
 	var lp := _tip_layer.get_global_transform_with_canvas().affine_inverse() * pos
 	for h in _close_hits:
@@ -338,6 +348,16 @@ func _draw_tips() -> void:
 			cx = card_r + room * 0.5
 			maxw = clampf(room - 110.0, 160.0, 420.0)
 			y = 96.0
+			if gd != null and gd.active:
+				y += 14.0      # (clear of the guide's step dots under its Skip pill, tutorial.gd)
+	elif game != null and game.state_name() == "BRIEFING" and not game.replay_on() and not game.loop_choice_up() and game.get("modes") != null:
+		# the desktop briefing: in the map's room right of the briefing card (its goal line), under
+		# the Mastery card (its rows), never over either
+		var mr: Rect2 = ModesHud.briefing_rect(game)
+		var left := 414.0 + 20.0
+		cx = (left + size.x - 20.0) * 0.5
+		maxw = minf(maxw, size.x - 20.0 - left - 120.0)
+		y = minf(mr.end.y + 34.0, size.y * 0.5)
 	y += _tip_push()
 	var lc = game.get("loop_choice") if game != null else null
 	if lc != null:
@@ -359,11 +379,58 @@ func _draw_tips() -> void:
 			nl = clampi(ceili(one / maxw * 1.1), 2, 3)
 			h = 38.0 + 20.0 * (nl - 1)
 		var xw := 30.0 if String(ln[4]) != "" else 0.0      # the close button's room
-		var r2 := Rect2(cx - (tw + ew + 50.0 + xw) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0 + xw, h)
+		var in_loop0: bool = game.state_name() in ["PLAYING", "REWIND"]
+		# a captured mouse can't click the ×: the key that closes it, said in words ("H Hide tip":
+		# a bare H read as the briefing's "H Hideout")
+		var hkey: bool = xw > 0.0 and not Touch.last and not GameSettings.inst().using_pad and in_loop0 \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		if hkey:
+			xw = Ui.key_hint_w("H", "Hide tip", 11) + 14.0
+		var lcx := cx
+		var fs := 15            # the tip's font size, and whether its TIP tag shows
+		var tagged := true
+		if Ui.compact and Touch.on and game != null and game.state_name() == "PLAYING":
+			# a phone in play: the card sits between the thumbs' buttons (the stick, Note, Run...),
+			# as near its usual place as it can, in at most three lines. A small screen whose
+			# middle is all buttons: a smaller font, then no tag, then over the stick ring's rim
+			# (never over its middle, where MOVE is written)
+			var found := false
+			for pass_i: int in 4:
+				var pfs: int = [15, 13, 13, 13][pass_i]
+				var ptag: bool = pass_i < 2
+				var plh: float = 20.0 if pfs == 15 else 17.0
+				var pone := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs).x
+				var pad_w := (ew + 50.0 if ptag else 28.0) + xw
+				var yy := y
+				while not found and yy - 20.0 + 38.0 <= size.y - 30.0:
+					for k: int in [1, 2, 3]:
+						var need: float = pone if k == 1 else pone / k * 1.15
+						var hk: float = 38.0 + plh * (k - 1)
+						if yy - 20.0 + hk > size.y - 30.0:
+							break
+						var band := _free_band(yy - 20.0, yy - 20.0 + hk, pass_i == 3)
+						var room := band.y - band.x - pad_w
+						if room >= need:
+							tw = pone if k == 1 else clampf(minf(room, maxw), need, room)
+							nl = k
+							h = hk
+							lcx = clampf(cx, band.x + (tw + pad_w) * 0.5, band.y - (tw + pad_w) * 0.5)
+							y = yy
+							fs = pfs
+							tagged = ptag
+							found = true
+							break
+					yy += 4.0
+				if found:
+					break
+		if not tagged:
+			ew = -22.0          # (no tag: the text starts at the card's left padding)
+		var r2 := Rect2(lcx - (tw + ew + 50.0 + xw) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0 + xw, h)
 		Ui.rrect(_tip_layer, r2, Color(Ui.INK_1, 0.9 * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
 		if xw > 0.0:
 			var xc := Vector2(r2.end.x - 22.0, r2.position.y + 19.0)
-			_tip_layer.draw_circle(xc, 11.0, Color(1, 1, 1, 0.1 * a))
+			if not hkey:
+				_tip_layer.draw_circle(xc, 11.0, Color(1, 1, 1, 0.1 * a))
 			var xcol := Color(1, 1, 1, 0.75 * a)
 			var in_loop: bool = game.state_name() in ["PLAYING", "REWIND"]
 			if GameSettings.inst().using_pad and not Touch.last and in_loop and pad_close_free(game):
@@ -373,18 +440,47 @@ func _draw_tips() -> void:
 			elif Touch.last or GameSettings.inst().using_pad or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not in_loop:
 				_tip_layer.draw_line(xc + Vector2(-4, -4), xc + Vector2(4, 4), xcol, 2.0, true)
 				_tip_layer.draw_line(xc + Vector2(-4, 4), xc + Vector2(4, -4), xcol, 2.0, true)
-			else:      # a captured mouse: the key that closes it
-				Gfx.text_c(_tip_layer, Gfx.bold(), xc + Vector2(0, 4.5), "H", 13, xcol)
 			var hr := Rect2(xc - Vector2(19, 19), Vector2(38, 38))
+			if hkey:
+				var hw := Ui.key_hint_w("H", "Hide tip", 11)
+				hr = Rect2(r2.end.x - hw - 18.0, r2.position.y + 4.0, hw + 14.0, 30.0)
+				Ui.key_hint(_tip_layer, Vector2(hr.position.x + 4.0, r2.position.y + 19.0), "H", "Hide tip", 11, a)
 			if Touch.on:
 				hr = hr.grow(6.0)      # (a finger: at least 44 px)
 			_close_hits.append([hr, ln[4]])
 		var tag := Rect2(r2.position + Vector2(8, 8), Vector2(ew + 16.0, 22.0))
-		Ui.rrect(_tip_layer, tag, Color(Ui.ACCENT if ln[0] == "TIP" else Gfx.GHOST_TINT, 0.95 * a), 11.0)
-		Ui.eyebrow(_tip_layer, tag.position + Vector2(8, 15.5), ln[0], Color(Ui.ACCENT_INK, a))
-		_tip_layer.draw_multiline_string(font, Vector2(tag.end.x + 12.0, r2.position.y + 24.5), txt, HORIZONTAL_ALIGNMENT_LEFT,
-			tw + 2.0, 15, nl, Color(1, 1, 1, 0.96 * a))
+		if tagged:
+			Ui.rrect(_tip_layer, tag, Color(Ui.ACCENT if ln[0] == "TIP" else Gfx.GHOST_TINT, 0.95 * a), 11.0)
+			Ui.eyebrow(_tip_layer, tag.position + Vector2(8, 15.5), ln[0], Color(Ui.ACCENT_INK, a))
+		_tip_layer.draw_multiline_string(font, Vector2(tag.end.x + 12.0, r2.position.y + 24.5 - (15 - fs) * 0.4), txt, HORIZONTAL_ALIGNMENT_LEFT,
+			tw + 2.0, fs, nl, Color(1, 1, 1, 0.96 * a))
 		y += h + 8.0
+
+
+## A phone in play: the widest stretch [x0, x1] of the row y0..y1 that no on-screen touch
+## button (nor the move stick's ring) reaches into, around the screen's middle.
+func _free_band(y0: float, y1: float, rim_ok := false) -> Vector2:
+	var x0 := 8.0
+	var x1 := size.x - 8.0
+	var tc = game.get("touch_ui")
+	if tc == null:
+		return Vector2(x0, x1)
+	var mid := size.x * 0.5
+	var circles: Array = []
+	for b in tc._buttons():
+		circles.append([b[1], float(b[2])])
+	var stk: Array = TouchLayout.stick(size, TouchLayout.opts_from(GameSettings.inst()), Touch.insets())
+	circles.append([stk[0], float(stk[1]) * (0.5 if rim_ok else 1.0)])     # (rim_ok: its MOVE label only)
+	for c in circles:
+		var p: Vector2 = c[0]
+		var r: float = c[1] + 8.0
+		if p.y + r < y0 or p.y - r > y1:
+			continue
+		if p.x < mid:
+			x0 = maxf(x0, p.x + r)
+		else:
+			x1 = minf(x1, p.x - r)
+	return Vector2(x0, x1)
 
 
 ## True when nothing that blocks sight (a wall, a shut door, a crate) lies on the straight

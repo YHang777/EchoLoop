@@ -305,7 +305,7 @@ func _items() -> Array:
 			var rows := [["Host a room", "Get a short code to send to your friends" if on else why, on],
 				["Join with code", "Type the code a friend sent you" if on else why, on]]
 			if not use_rtc():
-				rows.append(["Direct IP", "Same network (LAN), or by IP address with port %d open" % Net.PORT, true])
+				rows.append(["Direct IP", "Same network (LAN), or over the internet by IP", true])
 				rows.append(["Room code (browser friends)", "Play with friends in the free browser demo", true])
 			return rows
 		Page.BROWSER:
@@ -321,7 +321,7 @@ func _items() -> Array:
 				return [["Try again", "", true]]
 			return []
 		Page.DIRECT:
-			return [["Host by IP", "Friends join with your address and port %d" % Net.PORT, true],
+			return [["Host by IP", "Friends type in your address to join", true],
 				["Join by IP", "Type the host's IP address", true]]
 	return []
 
@@ -547,11 +547,14 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_W, KEY_UP:
-				sel = posmod(sel - 1, maxi(n, 1))
+				_step_sel(-1, n)
 			KEY_S, KEY_DOWN, KEY_TAB:
-				sel = posmod(sel + 1, maxi(n, 1))
+				_step_sel(1, n)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_E:
-				_activate(sel)
+				if sel == SEL_NAME:
+					_ask_name()
+				else:
+					_activate(sel)
 			KEY_ESCAPE, KEY_BACKSPACE:
 				_back()
 			KEY_C:
@@ -563,11 +566,14 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_DPAD_UP:
-				sel = posmod(sel - 1, maxi(n, 1))
+				_step_sel(-1, n)
 			JOY_BUTTON_DPAD_DOWN:
-				sel = posmod(sel + 1, maxi(n, 1))
+				_step_sel(1, n)
 			JOY_BUTTON_A, JOY_BUTTON_START:
-				_activate(sel)
+				if sel == SEL_NAME:
+					_ask_name()
+				else:
+					_activate(sel)
 			JOY_BUTTON_B:
 				_back()
 			JOY_BUTTON_Y:
@@ -759,10 +765,21 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 		_hits.append([cr, i])
 		var tc := Color(Gfx.TEXT if it[2] else Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.55))
 		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0) - (4.0 if _compact() else 0.0)
-		draw_string(Gfx.bold(), Vector2(lr.position.x + Ui.S5, ty), it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, tc)
-		if it[1] != "":
-			draw_string(Gfx.font(), Vector2(lr.position.x + Ui.S5, ty + 24), it[1], HORIZONTAL_ALIGNMENT_LEFT,
-				lr.size.x - Ui.S5 * 2 - 24, Ui.T_BODY, Color(Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.6)))
+		# (a narrow card: shorter words, then an ellipsis as the last resort, never clipped mid-letter)
+		var t0 := String(it[0])
+		var s0 := String(it[1])
+		var narrow := Ui.compact and lr.size.x < 320.0
+		if narrow:
+			t0 = SHORT.get(t0, t0)
+			s0 = SHORT.get(s0, s0)
+		var tsz := 17 if narrow else 20
+		var ssz := Ui.T_BODY - (1 if narrow else 0)
+		draw_string(Gfx.bold(), Vector2(lr.position.x + Ui.S5, ty), Ui.fit(Gfx.bold(), t0, tsz, lr.size.x - Ui.S5 * 2 - 24),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, tsz, tc)
+		if s0 != "":
+			draw_string(Gfx.font(), Vector2(lr.position.x + Ui.S5, ty + 24),
+				Ui.fit(Gfx.font(), s0, ssz, lr.size.x - Ui.S5 * 2 - 24), HORIZONTAL_ALIGNMENT_LEFT,
+				-1, ssz, Color(Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.6)))
 		if it[2] and String(it[0]).begins_with("Copy"):     # an in-place action: a copy glyph, not a chevron
 			var cc := Vector2(lr.end.x - Ui.S5 - 4, lr.get_center().y)
 			var gc := Color(Gfx.TEXT_DIM, a * (0.5 + 0.5 * k))
@@ -774,6 +791,23 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 			Ui.lock(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 7.0,
 				Color(Gfx.TEXT_DIM.lerp(Gfx.GOLD, clampf(1.0 - ds / 0.5, 0.0, 1.0) if on else 0.0), a * 0.6))
 		Ui.unscale(self, did)
+
+
+## A phone's two narrow columns of cards: shorter words for the long ones.
+const SHORT := {
+	"Room code (browser friends)": "Browser friends",
+	"Needs Epic Online Services (not in this build)": "Not in this build",
+	"Same network (LAN), or over the internet by IP": "LAN, or over the internet",
+	"Play with friends in the free browser demo": "With the free browser demo",
+	"Get a short code to send to your friends": "Get a code for your friends",
+	"Type the code a friend sent you": "Type a friend's code",
+	"Friends in the browser join with your code": "Friends join with your code",
+	"Type the code a browser friend sent you": "Type a friend's code",
+	"Friends type in your address to join": "Friends type your address",
+	"Type the host's IP address": "Type the host's address",
+	"Puts only the code on your clipboard, ready to paste": "Just the code, ready to paste",
+	"Friends appear here as they join": "Friends show up as they join",
+}
 
 
 func _draw_host(r: Rect2, y: float, a: float) -> void:
@@ -853,6 +887,22 @@ func _draw_join(r: Rect2, y: float, a: float) -> void:
 		Ui.key_hint(self, Vector2(cx - Ui.key_hint_w("ENTER", cap, 13) / 2.0, y + 12), "ENTER", cap, 13, a)
 
 
+## `sel` on the name pill (top right): the keys and a gamepad's D-pad reach it from the first
+## card with up (a pad has no pointer to tap it with).
+const SEL_NAME := -1
+
+
+## Up / down through the cards; up from the first card goes to the name pill (when it shows),
+## down from the pill back to the first card.
+func _step_sel(d: int, n: int) -> void:
+	if sel == SEL_NAME:
+		sel = 0 if d > 0 else maxi(n, 1) - 1
+	elif d < 0 and sel == 0 and _name_pill_on():
+		sel = SEL_NAME
+	else:
+		sel = posmod(sel + d, maxi(n, 1))
+
+
 ## The pages where the name pill shows (not mid-request, not on the name page itself).
 func _name_pill_on() -> bool:
 	return page in [Page.MENU, Page.BROWSER, Page.DIRECT] and not busy
@@ -864,7 +914,7 @@ func _draw_name_pill(r: Rect2, a: float) -> void:
 	var label := Ui.fit(Gfx.bold(), n, 15, 150.0) if n != "" else "Set your name"
 	var w := Gfx.text_w(Gfx.bold(), label, 15) + 68.0
 	var pr := Rect2(r.end.x - PAD - w + 8.0, r.position.y + (14.0 if Ui.compact else 22.0), w, 34.0)
-	var hover := pr.has_point(_local(get_viewport().get_mouse_position()))
+	var hover := pr.has_point(_local(get_viewport().get_mouse_position())) or sel == SEL_NAME
 	_hits.append([pr, HIT_NAME])
 	Ui.rrect(self, pr, Color(0, 0, 0, (0.5 if hover else 0.36) * a), 17.0,
 		Color(Gfx.GOLD, (0.7 if hover else 0.35) * a), 1.0)
@@ -882,6 +932,8 @@ func _draw_name_pill(r: Rect2, a: float) -> void:
 	var pcol := Color(Gfx.TEXT_DIM, a * (1.0 if hover else 0.7))
 	draw_line(pc + Vector2(-4, 4), pc + Vector2(4, -4), pcol, 2.2, true)
 	draw_line(pc + Vector2(-5, 5), pc + Vector2(-3.4, 3.4), Color(Gfx.GOLD, a), 2.2, true)
+	if sel == SEL_NAME:
+		Ui.focus_ring(self, pr, 17.0, a)      # (picked with the keys or the D-pad)
 
 
 func _draw_name(r: Rect2, y: float, a: float) -> void:

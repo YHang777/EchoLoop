@@ -496,7 +496,8 @@ func _draw_all() -> void:
 	var H: float = Gfx.ui_size(_c).y
 	var st: String = game.state_name()
 	if st == "TITLE" and game.menu_sel in [2, 3]:
-		_draw_title_hint(W, H)
+		if not Ui.compact:      # (a phone's title is laid out in two columns: the hint sat on a job card)
+			_draw_title_hint(W, H)
 	elif st == "LOBBY" and game.typing_ip:
 		_draw_join_extras(W, H)
 	elif _host_lobby():

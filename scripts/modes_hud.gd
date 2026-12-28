@@ -52,6 +52,18 @@ static func draw_top(ci: CanvasItem, g, t: float) -> void:
 
 ## Briefing: a panel on the right with the mode, its modifiers and boons, and this job's
 ## mastery challenges (ticked once done on this save).
+## The briefing's Mastery / modifiers card (top right), where draw_briefing puts it once its
+## entrance is done (design_hud.gd keeps the briefing's tips clear of it).
+static func briefing_rect(g) -> Rect2:
+	var bits := _bits(g)
+	var ml := Modes.mod_list(bits & Modes.MOD_MASK)
+	var boons := (bits >> 8) & Modes.BOON_MASK
+	var bl: Array = Modes.BOONS.filter(func(b): return boons & int(b["bit"]))
+	var plain: bool = g.modes.mode() == Modes.STANDARD and ml.is_empty() and bl.is_empty() and not (bits & Modes.M_SPEED)
+	var h := 116.0 if plain else 136.0 + ml.size() * 54.0 + (bl.size() * 20.0 + 22.0 if not bl.is_empty() else 0.0) + 86.0
+	return Rect2(Hud.W - Hud.EDGE - 360, 72, 360, h)
+
+
 static func draw_briefing(ci: CanvasItem, g, t: float) -> void:
 	var md: Modes = g.modes
 	var bits := _bits(g)

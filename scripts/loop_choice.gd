@@ -316,6 +316,8 @@ func hold() -> bool:
 		return true          # the guide waits for the player's own pick
 	if game.net.active:
 		return false
+	if game.get("focused") == false:
+		return true          # offline, the window is in the background: nobody is here to choose
 	if game.pause_open or game.settings_open or not game.confirm.is_empty() or game.dealing != "":
 		return true
 	return game.prog != null and game.prog.ui_blocking()
@@ -438,7 +440,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		k = event.physical_keycode
 	elif event is InputEventJoypadButton:
-		k = {JOY_BUTTON_DPAD_LEFT: KEY_P}.get(event.button_index, -1)
+		k = {JOY_BUTTON_DPAD_LEFT: KEY_P, JOY_BUTTON_B: KEY_BACKSPACE if mode() == REPLAY else -1}.get(event.button_index, -1)
 	if k == KEY_P and mode() == CHOICE:
 		_pick("replay")
 		vpt.set_input_as_handled()
