@@ -41,7 +41,7 @@ func _shots() -> void:
 	o.public_ip = "203.0.113.7"
 	await _snap("host_ready", 30)
 	o.hide_public = true
-	o._say("Internet invite copied")
+	o._say("Internet address copied")
 	await _snap("host_hidden")
 	o.hide_public = false
 	o.public_ip = ""

@@ -285,6 +285,42 @@ func _seat_name_for(seat: int, wanted: String) -> String:
 	return "%s (%s)" % [n.left(MAX_NAME - 4), Gfx.SEATS[seat]] if taken else n
 
 
+# ---------------------------------------------------------------- names (presentation only)
+
+## The name a seat chose, or "" offline, for a free seat and for a seat without a chosen name
+## (the host's placeholder "Host", a joiner's "Player B"). Presentation only: never read by
+## the simulation, never hashed. `seat`: 0-3 or a seat letter ("B").
+func name_of(seat) -> String:
+	var s: int = Gfx.SEATS.find(seat) if seat is String else int(seat)
+	if not active or s < 0 or s >= MAX_SEATS or int(seat_peer[s]) == 0:
+		return ""
+	var n := String(seat_name[s])
+	if n == "" or n == "Host" or n == "Player " + Gfx.SEATS[s]:
+		return ""
+	return n
+
+
+## How the UI calls a seat: its name online, else `fallback` ("Player B" if empty).
+func seat_label(seat, fallback := "") -> String:
+	var n := name_of(seat)
+	if n != "":
+		return n
+	if fallback != "":
+		return fallback
+	var s: int = Gfx.SEATS.find(seat) if seat is String else int(seat)
+	return "Player " + (Gfx.SEATS[s] if s >= 0 and s < MAX_SEATS else "?")
+
+
+## The same from anywhere that holds the game (g.net may be missing in tools and tests).
+static func label(g, seat, fallback := "") -> String:
+	var n = g.get("net") if g != null else null
+	if n != null:
+		return n.seat_label(seat, fallback)
+	if fallback != "":
+		return fallback
+	return "Player " + (String(seat) if seat is String else Gfx.SEATS[clampi(int(seat), 0, 3)])
+
+
 # ---------------------------------------------------------------- handshake + abuse limits
 
 ## Both sides use SceneMultiplayer authentication: no RPC is delivered (and the host sees no
@@ -443,6 +479,7 @@ func _on_peer_disconnected(id: int) -> void:
 	var s := seat_peer.find(id)
 	if s <= 0:
 		return
+	var who := name_of(s)        # (before the seat is freed: a free seat has no name)
 	seat_peer[s] = 0
 	seat_ready[s] = false
 	seat_style[s] = {}
@@ -452,7 +489,8 @@ func _on_peer_disconnected(id: int) -> void:
 	if lane >= 0 and game.state == game.State.PLAYING and lanes > 0 and _drop_at[lane] < 0:
 		_drop_at[lane] = _next_bundle      # from here on this seat stands still on every PC
 		_try_bundle()
-	game._push_feed("%s (%s) left the crew." % [seat_name[s], Gfx.SEATS[s]])
+	game.push_feed_line(("%s (%s) left the crew." % [who, Gfx.SEATS[s]]) if who != "" \
+		else "Player %s left the crew." % Gfx.SEATS[s], s)
 	_broadcast_seats()
 
 
@@ -535,7 +573,9 @@ func poll() -> void:
 		seat_perks[s] = pr[1]
 		_pending.erase(id)
 		_welcome.rpc_id(id, s, game.snapshot(), epoch)
-		game._push_feed("%s joined as %s." % [seat_name[s], Gfx.SEATS[s]])
+		var nm := name_of(s)
+		game.push_feed_line(("%s joined as Player %s." % [nm, Gfx.SEATS[s]]) if nm != "" \
+			else "Player %s joined." % Gfx.SEATS[s], s)
 	if game.players != occupied():
 		var mask := 0
 		for s in MAX_SEATS:
@@ -904,7 +944,7 @@ func _add_hash(seat: int, t: int, h: int) -> void:
 			var info := "seat %s at tick %d" % [Gfx.SEATS[s], t]
 			desync_info = info
 			push_warning("DESYNC: " + info)
-			game._push_feed("Seat %s is out of sync (tick %d)." % [Gfx.SEATS[s], t])
+			game.push_feed_line("%s is out of sync (tick %d)." % [seat_label(s, "Seat " + Gfx.SEATS[s]), t], s)
 			if seat_peer[s] > 1:
 				_desync.rpc_id(seat_peer[s], info)
 
@@ -927,10 +967,14 @@ func desync_banner() -> String:
 	if desynced:
 		return "Out of sync with the host. Restart the loop (Esc menu) or wait for the host to restart it."
 	if is_host and not desync_seats.is_empty():
+		var named := false
+		for st in desync_seats:
+			named = named or name_of(st) != ""
 		var who := PackedStringArray()
 		for st in desync_seats:
-			who.append(Gfx.SEATS[st])
-		return "Player %s is out of sync. Restart the loop (Esc menu)." % ", ".join(who)
+			who.append(seat_label(st) if named else Gfx.SEATS[st])
+		return "%s%s %s out of sync. Restart the loop (Esc menu)." % ["" if named else "Player ", ", ".join(who),
+			"are" if named and who.size() > 1 else "is"]
 	return ""
 
 

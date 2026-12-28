@@ -12,10 +12,10 @@ Echo Loop has two ways to play together. Both run the same deterministic lockste
 No router setup, no IP addresses, no Epic account.
 
 1. **Host:** title screen, then **Play online**, then **Host a room**. After "Connecting to Epic…"
-   you see a big code such as `K7Q-4MX`. Press **Copy invite** (or Ctrl+C) and send it to
-   your friends in any chat app. Then pick **Open the crew lobby**.
-2. **Friends (up to 3):** **Play online**, then **Join with code**. Type the code or paste the
-   whole invite with Ctrl+V (gamepad: Y). Case, spaces and the dash don't matter. O reads as
+   you see a big code such as `K7Q-4MX`. Press **Copy room code** (or Ctrl+C; only the code goes
+   on the clipboard) and send it to your friends in any chat app. Then pick **Open the crew lobby**.
+2. **Friends (up to 3):** **Play online**, then **Join with code**. Type the code or paste it
+   with Ctrl+V (gamepad: Y). Case, spaces and the dash don't matter. O reads as
    0, I or L as 1.
 3. Everyone lands in the crew lobby as usual. Joiners press Enter when ready, and the host
    picks the heist.
@@ -36,6 +36,20 @@ What the messages mean:
 | A different version of Echo Loop | Everyone needs the same game version. Update and retry. |
 | Epic Online Services is unavailable right now | Epic outage. Try later, or use Direct IP. |
 
+## Your player name
+
+The first time you host or join (room code or Direct IP) the game asks for the name your crew
+sees: 1-16 characters, or **Random** (TAB, gamepad **Y**, or the Random button on a phone)
+for a cute one. Change it later with the name pill at the top right of **Play online** (or N).
+It is saved in `settings.cfg` (`[profile] name`) on your device.
+
+Online, the name is shown wherever a seat would otherwise read "Player B": the walkable and 2D
+crew lobbies, the name tag over each crewmate, the event feed ("Pip grabbed the vase"), the
+rescue marker ("Free Pip"), the fail card, echo notes, the loadout and wardrobe panels and the
+results' CARRIED OUT row. The host checks every name (no control or invisible characters, no
+copying another seat's name or "Host"). Names are presentation only: the simulation, its
+hashes and replays never see them. Offline and local co-op keep "Player A" / "Player B".
+
 # Direct IP (LAN / advanced)
 
 The host's PC is the server and friends connect to its address. Use it on the **same Wi-Fi**,
@@ -47,8 +61,8 @@ guide is in the game: press **F1** (gamepad **Y**) on the host or join screen.
 
 1. The host picks **Host by IP**. The **Invite your crew** card beside the lobby shows a
    **Same Wi-Fi** address, like `192.168.1.20`.
-2. The host presses **C** (gamepad **X**) to copy an invite (`Join my Echo Loop crew: 192.168.1.20`)
-   and sends it, or just reads the address out.
+2. The host presses **C** (gamepad **X**) to copy the address (only the address goes on the
+   clipboard) and sends it, or just reads it out.
 3. Friends pick **Join by IP**, paste it with **Ctrl+V** (gamepad **RB**) or type it, and press
    **Enter**. The join box accepts `ip`, `ip:port`, `[ipv6]:port`, a hostname or the whole invite.
 
@@ -62,7 +76,7 @@ you stop hosting or quit. While the router answers, the card says:
 | Card says | Meaning |
 |---|---|
 | *Checking your router…* | Still asking. Same Wi-Fi already works. |
-| *Ready: port opened automatically* | Press **I** (gamepad **RB**) to copy the Internet invite and send it to friends you trust. |
+| *Ready: port opened automatically* | Press **I** (gamepad **RB**) to copy the Internet address and send it to friends you trust. |
 | *Needs port forwarding (UDP 24680)* | The router said no or doesn't support UPnP: see 3 or 4 below. |
 | *Your provider blocks direct hosting* | Your router's own address is private or carrier-grade NAT (`100.64.0.0/10`): nobody can reach you directly. Use a virtual LAN (4). |
 | *Automatic setup is off* | Turn on **Settings > Gameplay > Online > Open port automatically (UPnP)**. |

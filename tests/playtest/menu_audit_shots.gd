@@ -185,7 +185,7 @@ func _direct() -> void:
 		await _snap("h0_invite", 0.8)
 	if _want("h1_invite_hidden"):
 		o.hide_public = true
-		o._say("Internet invite copied")
+		o._say("Internet address copied")
 		await _snap("h1_invite_hidden", 0.3)
 		o.hide_public = false
 	o.public_ip = ""

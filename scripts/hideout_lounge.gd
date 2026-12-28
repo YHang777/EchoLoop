@@ -545,7 +545,7 @@ func draw_wardrobe(es: Array) -> void:
 	if not Ui.compact:      # (a phone: no room beside the player chip)
 		ui.draw_string(Gfx.font(), pv.position + Vector2(18 + Ui.eyebrow_w("THE LOUNGE") + 12, 26), "Your echoes wear it too",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.75))
-	var pl := "Player %s (you)" % me if prog.game.net.active else "Your look"
+	var pl := "%s (you)" % Ui.fit(Gfx.bold(), Net.label(prog.game, me), 12, 150.0) if prog.game.net.active else "Your look"
 	var plw := Gfx.text_w(Gfx.bold(), pl, 12)
 	ui.draw_string(Gfx.bold(), Vector2(pv.end.x - 18 - plw, pv.position.y + 26), pl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, pcol)
 	Ui.crew_chip(ui, Vector2(pv.end.x - 18 - plw - 16, pv.position.y + 22), me, 18.0)

@@ -4299,7 +4299,7 @@ func _update_pings(pings: Array) -> void:
 						_add(_box(Vector3(0.1, 0.36, 0.06)), _glow(kcol, 3.5), icon, Vector3(x, 0, 0))
 			var words: String = ["Go here", "Danger", "Wait"][kind]
 			var who := String(p["tag"])
-			who = ("Echo " + who) if who.length() > 1 else ("Player " + who)
+			who = ("Echo " + who) if who.length() > 1 else Net.label(game, who)     # online: their name
 			var lb := _label("%s  ·  %s" % [words, who], 40, kcol.lerp(Color.WHITE, 0.15), root, Vector3(0, 3.1, 0))
 			lb.name = "label"
 	for c in _pings_root.get_children():

@@ -1241,7 +1241,7 @@ func _draw_armory(es: Array) -> void:
 		lrh = 44.0
 		rr = Rect2(32, lr.end.y + gap, W - 64, 40 + 8 * (lrh + 2) + 28 + 16 + 8 + 120)
 		content_end = rr.end.y
-	_panel(rr, "LOADOUT", "Locked mid-heist" if prog.loadout_locked() else "Player %s  ·  Tools are the crew's" % Gfx.SEATS[seat])
+	_panel(rr, "LOADOUT", "Locked mid-heist" if prog.loadout_locked() else "%s  ·  Tools are the crew's" % Ui.fit(Gfx.bold(), Net.label(prog.game, seat), 13, 150.0))
 	var x := rr.position.x + 18
 	var y := rr.position.y + 40
 	var lo: Dictionary = prog.loadout["seats"][seat]

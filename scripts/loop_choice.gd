@@ -191,7 +191,7 @@ func note(tick: int, e: String) -> void:
 			break
 	if e.contains("got cuffed"):
 		col = Gfx.DANGER
-	var txt: String = game._feed_words(e)
+	var txt: String = game._feed_words(e, game.feed_names() if game.has_method("feed_names") else [])
 	txt = txt.replace("[use]", "").strip_edges()
 	_events.append({"tick": tick, "pos": pos, "text": Ui.cap(txt), "col": col})
 

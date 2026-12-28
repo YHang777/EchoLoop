@@ -2414,7 +2414,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		Color(Gfx.GOLD, 0.85))
 	Ui.display(ci, r.position + Vector2(35, 76), "Crew lobby", 32, Gfx.TEXT)
 	var sub: String = "" if net.is_host \
-		else "Seat %s  ·  Waiting for the host to pick a job" % Gfx.SEATS[net.local_idx]
+		else "%s  ·  Waiting for the host to pick a job" % Ui.fit(Gfx.font(), net.seat_label(net.local_idx, "Seat " + Gfx.SEATS[net.local_idx]), 12, 160.0)
 	ci.draw_string(Gfx.font(), Vector2(r.end.x - 36 - Gfx.text_w(Gfx.font(), sub, 12), r.position.y + 74), sub,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
@@ -2767,8 +2767,8 @@ func _draw_briefing(t: float) -> void:
 			var nm := String(game.net.seat_name[Gfx.SEATS.find(a.player)])
 			if nm != "":
 				name = nm
-		if many and not you:
-			name = Ui.fit(Gfx.bold(), name, 13, 56.0)
+		if not you:
+			name = Ui.fit(Gfx.bold(), name, 13, 56.0 if many else 150.0)     # a 16-letter name never runs off
 		Ui.crew_chip(ci, Vector2(cx + 11, y - 5), a.player, 22.0, "live", e)
 		ci.draw_string(Gfx.bold(), Vector2(cx + 30, y), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Gfx.TEXT, e))
 		cx += 30 + Gfx.text_w(Gfx.bold(), name, 13) + (14 if many else 20)
@@ -2918,7 +2918,7 @@ func _draw_failed(t: float) -> void:
 	if paradox:
 		body = "Echo %s was spotted by %s at %s.\nEchoes can't dodge: someone changed what it was counting on." % [who, by, game.fmt_time(game.tick)]
 	else:
-		body = "Player %s was caught by %s at %s.\n%s" % [a.player if a else "?", by, game.fmt_time(game.tick), advice]
+		body = "%s was caught by %s at %s.\n%s" % [Net.label(game, a.player) if a else "Player ?", by, game.fmt_time(game.tick), advice]
 	_draw_card(t, "PARADOX" if paradox else "SPOTTED", Gfx.DANGER, body,
 		_retry_keys())
 

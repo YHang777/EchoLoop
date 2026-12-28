@@ -1000,7 +1000,7 @@ func _host() -> void:
 
 ## What the host tells the crew: the room code, or the IP address(es).
 func lobby_invite_text() -> String:
-	if net.transport == "eos" and online_ui.room != "":
+	if net.transport in ["eos", "webrtc"] and online_ui.room != "":
 		return "Room code  " + RoomCode.pretty(online_ui.room)
 	return "Host IP  " + host_ip_text()
 
@@ -1181,12 +1181,24 @@ static var _re_echo: RegEx
 static var _re_seat: RegEx
 
 
-static func _feed_words(text: String) -> String:
+## names: online, the name each seat chose ("" = none, feed_names()): a live player is then
+## called by name. Only the sim's seat tokens are rewritten (one pass), never a name's letters.
+static func _feed_words(text: String, names: Array = []) -> String:
 	if _re_echo == null:
 		_re_echo = RegEx.create_from_string("(?<![\\w'])(?<!Echo )([A-D])(\\d+)(?![\\w])")     # ("Echo A1" stays as it is)
 		_re_seat = RegEx.create_from_string("(?<![\\w'(])(?<!Seat )([A-D])(?=[\\s'!.,:]|$)")
 	text = _re_echo.sub(text, "Echo $1$2", true)
-	text = _re_seat.sub(text, "Player $1", true)
+	if names.is_empty():
+		text = _re_seat.sub(text, "Player $1", true)
+	else:
+		var out := ""
+		var at := 0
+		for m in _re_seat.search_all(text):
+			var i := "ABCD".find(m.get_string(1))
+			var nm: String = String(names[i]) if i >= 0 and i < names.size() else ""
+			out += text.substr(at, m.get_start() - at) + (nm if nm != "" else "Player " + m.get_string(1))
+			at = m.get_end()
+		text = out + text.substr(at)
 	if text.begins_with("ALARM! "):
 		text = "Alarm: " + text.substr(7)
 	return text.replace("Police on the way!", "Police are on the way.")
@@ -1718,16 +1730,36 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 		hud.sound_caption(name)
 
 
+## Online: the name each seat chose ("" for none) for _feed_words; offline [] (today's
+## "Player B"). Presentation only: the sim's events never carry a name.
+func feed_names() -> Array:
+	if net == null or not net.active:
+		return []
+	return [net.name_of(0), net.name_of(1), net.name_of(2), net.name_of(3)]
+
+
+## A sim event line for the feed (it starts with the seat or echo tag that did it: "B grabbed…").
 func _push_feed(text: String) -> void:
 	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key
-	var col: Color = Gfx.PLAYER.get(text.left(1), Gfx.TEXT)
-	text = _feed_words(text)
+	var col: Color = Gfx.TEXT
+	if text.length() > 0 and text[0] in Gfx.SEATS and (text.length() == 1 or not text[1].to_upper() in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
+		col = Gfx.PLAYER[text[0]]          # the seat token, not a word ("All…") or a name
+	text = _feed_words(text, feed_names())
 	if text.begins_with("Alarm:"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
 		for e in feed:
 			if String(e["text"]).begins_with("Alarm:") and Gfx.now() - float(e["time"]) < 6.0:
 				return
 		col = Gfx.DANGER
+	feed.push_front({"text": text, "time": Gfx.now(), "color": col})
+	if feed.size() > 4:
+		feed.pop_back()
+
+
+## A finished line for the feed (net.gd: joins, leaves, desyncs), coloured by `seat` (-1 none):
+## never re-worded, so a name like "Big D" stays as typed.
+func push_feed_line(text: String, seat := -1) -> void:
+	var col: Color = Gfx.PLAYER[Gfx.SEATS[seat]] if seat >= 0 and seat < Gfx.SEATS.size() else Gfx.TEXT
 	feed.push_front({"text": text, "time": Gfx.now(), "color": col})
 	if feed.size() > 4:
 		feed.pop_back()
@@ -1817,13 +1849,13 @@ func _fail(seen: Dictionary) -> void:
 	spotted_actor.alert = true
 	_play("paradox" if spotted_actor.is_ghost else "alarm")
 	if level.last_catch.has("held_out"):     # co-op: held in cuffs and nobody came in time
-		message = ("CAUGHT! Nobody freed Player %s in time (%s)." if String(level.last_catch["held_out"]) == "time"
-			else "CAUGHT! The whole crew is in cuffs (%s).") % ([spotted_actor.player, fmt_time(tick)]
+		message = ("CAUGHT! Nobody freed %s in time (%s)." if String(level.last_catch["held_out"]) == "time"
+			else "CAUGHT! The whole crew is in cuffs (%s).") % ([Net.label(self, spotted_actor.player), fmt_time(tick)]
 			if String(level.last_catch["held_out"]) == "time" else [fmt_time(tick)])
 	elif spotted_actor.is_ghost:
 		message = "PARADOX! Echo %s was spotted by %s at %s." % [spotted_actor.tag, spotted_by, fmt_time(tick)]
 	else:
-		message = "SPOTTED! Player %s was caught by %s at %s." % [spotted_actor.player, spotted_by, fmt_time(tick)]
+		message = "SPOTTED! %s was caught by %s at %s." % [Net.label(self, spotted_actor.player), spotted_by, fmt_time(tick)]
 
 
 func _end_loop() -> void:

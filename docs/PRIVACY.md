@@ -27,6 +27,12 @@ address). There is no Echo Loop server in between. While you play together:
   name** you chose, and your in-game actions;
 - we never receive, store or see any of this.
 
+The player name is stored only on your device, in the game's `settings.cfg` (in the folder
+above, or the browser's storage for the web version). It is sent to the other players in a
+session (and only to them), so they can see it in the lobby, over your character and in the
+results. With room codes on desktop it is also the display name of the anonymous Epic Online
+Services sign-in that carries the room. Change it at any time on the Play online page.
+
 Only play online with people you're comfortable sharing your IP address with, as with any
 direct-connection game.
 
