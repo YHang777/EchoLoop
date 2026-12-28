@@ -550,7 +550,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var vpt := get_viewport()
 	if event is InputEventMouseMotion:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and mode == "walk":
+		if mode == "walk" and game.mouse_look(event):
 			var k: float = game.mouse_sens * game.look_sens
 			yaw = wrapf(yaw - event.relative.x * k, -PI, PI)
 			pitch = _clamp_pitch(pitch - event.relative.y * k * (-1.0 if game.invert_y else 1.0))
@@ -559,6 +559,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton or event is InputEventAction):
 		return      # (InputEventAction: the touch buttons, touch_controls.gd)
 	vpt.set_input_as_handled()        # nothing leaks to the title / briefing under us
+	if event is InputEventMouseButton and event.pressed and mode == "walk":
+		game.look_click()           # (web: the page took the pointer in this click already; window.echoLook)
 	if not event.is_pressed() or event.is_echo() or mode != "walk":
 		return
 	if event.is_action_pressed("p1_use"):
