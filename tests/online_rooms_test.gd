@@ -140,6 +140,18 @@ func _run() -> void:
 	_ok("paste takes the code out of an invite", ui.entry == "AB102Z", ui.entry)
 	ui.paste_text("hello there friend")
 	_ok("pasting text without a code keeps the box and says so", ui.entry == "AB102Z" and ui.error != "")
+	# the Join page fills itself from a copied room code (and only from one)
+	ui._go(ui.Page.JOIN)
+	_ok("Copy puts only the code on the clipboard", ui.invite_text("K7Q4MX") == "K7Q-4MX")
+	_ok("a copied code fills the empty box by itself", ui.take_clipboard(" k7q-4mx \n") and ui.entry == "K7Q4MX")
+	ui._go(ui.Page.JOIN)
+	_ok("six code characters with a digit count too", ui.take_clipboard("AB12CD") and ui.entry == "AB12CD")
+	ui._go(ui.Page.JOIN)
+	_ok("a plain word is not taken for a code", not ui.take_clipboard("banana") and ui.entry == "")
+	_ok("nor a sentence", not ui.take_clipboard("see you at K7Q-4MX tonight") and ui.entry == "")
+	ui.entry = "K7"
+	_ok("a box being typed in is left alone", not ui.take_clipboard("K7Q-4MX") and ui.entry == "K7")
+	ui.entry = "AB102Z"
 	ui.queue_redraw()
 	await process_frame
 	_key(KEY_ESCAPE)

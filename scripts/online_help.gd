@@ -16,7 +16,7 @@ extends CanvasLayer
 ##  - The "How to play online" guide (F1 / gamepad Y) from the title, host and join screens.
 ## Nothing here touches the simulation, the handshake or the anti-cheat in net.gd.
 
-const INVITE := "Join my Echo Loop crew: %s"
+const INVITE := "%s"      # (Copy puts only the address on the clipboard)
 const UPNP_TIMEOUT := 14.0       # s: UPnP + PCP + NAT-PMP; after this the lobby says "needs port forwarding" (a late answer still upgrades it)
 const JOIN_TIMEOUT := 15.0       # s: a join that never connects gives up with a friendly reason
 const CARD_W := 264.0
@@ -401,7 +401,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if kc == KEY_C or jb == JOY_BUTTON_X:
 			if DisplayServer.get_name() != "headless":
 				DisplayServer.clipboard_set(game.online_ui.invite_text(_room()))
-			_say("Room invite copied")
+			_say("Room code copied")
 			_ui_sound()
 			get_viewport().set_input_as_handled()
 		return
@@ -558,7 +558,7 @@ func verdict_text() -> Array:
 ## The room code while hosting a room-code (EOS) session, else "".
 func _room() -> String:
 	var ui = game.get("online_ui")
-	return String(ui.room) if ui != null and game.net.transport == "eos" else ""
+	return String(ui.room) if ui != null and game.net.transport in ["eos", "webrtc"] else ""
 
 
 func _draw_invite_card(W: float, H: float, t: float) -> void:
@@ -582,7 +582,7 @@ func _draw_invite_card(W: float, H: float, t: float) -> void:
 	if lan.size() > 1:
 		_c.draw_string(Gfx.font(), Vector2(x + Gfx.text_w(Gfx.bold(), lan_ip, 22) + 10, y + 29), "+%d more" % (lan.size() - 1),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM.lightened(0.1))
-	Ui.key_hint(_c, Vector2(x, y + 60), _k("C", JOY_BUTTON_X), "Copy invite", 12)
+	Ui.key_hint(_c, Vector2(x, y + 60), _k("C", JOY_BUTTON_X), "Copy address", 12)
 	Ui.rule(_c, Vector2(x, y + 84), w, Ui.LINE)
 	# ---- direct IP over the internet (advanced)
 	y += 116.0
@@ -610,7 +610,7 @@ func _draw_invite_card(W: float, H: float, t: float) -> void:
 		else:
 			_c.draw_string(Gfx.bold(), Vector2(x, ny), public_ip, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT)
 		var kx := x
-		kx += Ui.key_hint(_c, Vector2(kx, ny + 30), _k("I", JOY_BUTTON_RIGHT_SHOULDER), "Copy invite", 12) + Ui.S5
+		kx += Ui.key_hint(_c, Vector2(kx, ny + 30), _k("I", JOY_BUTTON_RIGHT_SHOULDER), "Copy address", 12) + Ui.S5
 		Ui.key_hint(_c, Vector2(kx, ny + 30), _k("P", JOY_BUTTON_LEFT_SHOULDER), "Show" if hide_public else "Hide", 12)
 	elif stt[2] == "":
 		var note := ""
@@ -641,7 +641,7 @@ func _draw_room_card(r: Rect2, x: float, w: float) -> void:
 	_c.draw_string(Gfx.bold(), Vector2(x, r.position.y + 82), "Room code", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
 	var box := Rect2(x, r.position.y + 98, w, 64)
 	Ui.ticket(_c, box, RoomCode.pretty(_room()), 34, 1.0, 10.0, Ui.INK_1.lightened(0.055))     # the code as a ticket stub
-	Ui.key_hint(_c, Vector2(x, box.end.y + 32), _k("C", JOY_BUTTON_X), "Copy invite", 12)
+	Ui.key_hint(_c, Vector2(x, box.end.y + 32), _k("C", JOY_BUTTON_X), "Copy code", 12)
 	_c.draw_multiline_string(Gfx.font(), Vector2(x, box.end.y + 76), "Friends pick Play online, then Join with code, and type it. No router setup needed.",
 		HORIZONTAL_ALIGNMENT_LEFT, w, 12, 4, Color(Gfx.TEXT_DIM.lightened(0.1), 1.0))
 	var fr := Rect2(r.position.x, r.end.y - 48, r.size.x, 48)

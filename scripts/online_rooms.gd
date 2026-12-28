@@ -105,7 +105,44 @@ func _go(p: int) -> void:
 	if p == Page.JOIN:
 		entry = ""
 		cursor = 0
+		_auto_paste()
 	queue_redraw()
+
+
+# ---------------------------------------------------------------- clipboard auto-paste
+
+var _clip_wait := -10.0          # web: when the page's async clipboard read was asked for
+
+
+## The Join page looks at the clipboard once: a room code there (a friend's "Copy room code")
+## fills the box by itself. On the web the browser reads it asynchronously (it may ask the
+## player once to allow it); a refusal simply leaves the box empty.
+func _auto_paste() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__echoClip = null; try { navigator.clipboard.readText().then(" +
+			"(t) => { window.__echoClip = t || ''; }, () => { window.__echoClip = ''; }); } catch (e) { window.__echoClip = ''; }", true)
+		_clip_wait = Gfx.now()
+	elif DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) and DisplayServer.get_name() != "headless":
+		take_clipboard(DisplayServer.clipboard_get())
+
+
+## Fills the empty code box from clipboard text that clearly is a room code (ABC-DEF, or six
+## code characters with a digit: not just any six-letter word). True when it did.
+func take_clipboard(text: String) -> bool:
+	if page != Page.JOIN or entry != "" or busy:
+		return false
+	var t := text.strip_edges().to_upper()
+	var rx := RegEx.create_from_string("^[A-Z0-9]{3}-[A-Z0-9]{3}$|^(?=[A-Z]*[0-9])[A-Z0-9]{6}$")
+	if rx.search(t) == null:
+		return false
+	var code := RoomCode.normalize(t)
+	if code.length() != RoomCode.LEN:
+		return false
+	entry = code
+	cursor = RoomCode.LEN - 1
+	error = ""
+	_flash("Pasted the room code from your clipboard")
+	return true
 
 
 # ---------------------------------------------------------------- the player's name
@@ -208,6 +245,14 @@ func _name_input(event: InputEvent) -> void:
 func _process(_d: float) -> void:
 	if visible:
 		queue_redraw()
+	if _clip_wait > 0.0 and OS.has_feature("web"):
+		var v = JavaScriptBridge.eval("window.__echoClip", true)
+		if v != null:
+			_clip_wait = -10.0
+			if visible:
+				take_clipboard(String(v))
+		elif Gfx.now() - _clip_wait > 20.0:
+			_clip_wait = -10.0      # (the browser never answered: no paste)
 
 
 func _eos_node() -> Node:
@@ -271,7 +316,7 @@ func _items() -> Array:
 		Page.HOST:
 			if room != "":
 				return [["Open the crew lobby", "Friends appear here as they join", true],
-					["Copy invite", "Puts the code and how to join on your clipboard", true]]
+					["Copy room code", "Puts only the code on your clipboard, ready to paste", true]]
 			if error != "":
 				return [["Try again", "", true]]
 			return []
@@ -332,8 +377,9 @@ func _activate(i: int) -> void:
 				game.state = game.State.LOBBY
 
 
+## What Copy puts on the clipboard: only the code (a friend's Join page pastes it by itself).
 static func invite_text(code: String) -> String:
-	return "Join my Echo Loop crew! Play online > Join with code > %s" % RoomCode.pretty(code)
+	return RoomCode.pretty(code)
 
 
 func _back() -> void:
@@ -430,7 +476,7 @@ func joined() -> void:
 func _copy_invite() -> void:
 	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 		DisplayServer.clipboard_set(invite_text(room))
-		_flash("Invite copied")
+		_flash("Room code copied")
 	else:
 		_flash("Tell your friends: " + RoomCode.pretty(room))
 
@@ -534,7 +580,7 @@ func _input(event: InputEvent) -> void:
 func _touch_type() -> void:
 	if not OS.has_feature("web"):
 		return
-	var v = JavaScriptBridge.eval("window.prompt('Room code (6 letters or numbers)', '') || ''", true)
+	var v = JavaScriptBridge.eval("window.prompt('Room code (6 letters or numbers)', %s) || ''" % JSON.stringify(RoomCode.pretty(entry)), true)
 	var code := RoomCode.normalize(String(v) if v != null else "")
 	if code == "":
 		return
@@ -889,5 +935,5 @@ func _draw_footer(a: float) -> void:
 	else:
 		keys = [["W / S", "Select"], ["ENTER", "Choose"], ["ESC", "Back"]]
 		if page == Page.HOST and room != "":
-			keys.insert(2, ["CTRL+C", "Copy invite"])
+			keys.insert(2, ["CTRL+C", "Copy code"])
 	_foot = Ui.footer(self, Rect2(0, H - 52 if Ui.compact else minf(panel_rect().end.y + 36, 592), W, 52), keys, a)
