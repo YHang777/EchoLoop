@@ -95,6 +95,22 @@ func open(on_close := Callable(), t := -1) -> void:
 	_t0 = Gfx.now()
 	_toast = ""
 	_snap_scroll()
+	var g = settings.game
+	_opened_in = [g.state_name(), int(g.loop_no)] if g != null and is_instance_valid(g) else ["", 0]
+
+
+var _opened_in: Array = ["", 0]       # [state, loop] when Settings opened (online: did the crew start a loop since?)
+
+
+## Online, the crew started a loop while this player sat in Settings: "" when not.
+func crew_started_text() -> String:
+	var g = settings.game
+	if g == null or not is_instance_valid(g) or not g.net.active or g.state_name() != "PLAYING":
+		return ""
+	if String(_opened_in[0]) == "PLAYING" and int(_opened_in[1]) == int(g.loop_no):
+		return ""
+	var how := "Tap ✕ to jump in" if Touch.on and Touch.last else ("%s to jump in" % (settings.menu_glyph("ESC") if settings.using_pad else "Esc"))
+	return "Your crew started loop %d  ·  %s" % [int(g.loop_no), how]
 
 
 func close() -> void:
@@ -586,12 +602,13 @@ func _draw_body() -> void:
 	_hits = _hits.filter(func(h): return h[1] in ["row", "chip", "slider", "arrow", "keep", "revert"])
 	var a := Ui.ease_out((Gfx.now() - _t0) / Ui.MED)
 	var in_game: bool = settings.game != null and is_instance_valid(settings.game) and settings.game.state_name() not in ["TITLE", "LOBBY"]
-	# in a heist the (blurred) scene shows through a little (brightness / FOV preview)
+	# in a heist the (blurred) scene shows through a hint (brightness / FOV preview), but the
+	# HUD's words (the heist name, the timer, the feed) must not read through the header
 	var full := Gfx.bleed(self, Rect2(0, 0, W, H))
 	if in_game:
-		draw_rect(full, Color(Ui.INK_0, 0.8))
-		Ui.vfade(self, Rect2(full.position.x, full.position.y, full.size.x, 150), Color(Ui.INK_0, 0.9))
-		Ui.vfade(self, Rect2(full.position.x, full.end.y - 90, full.size.x, 90), Color(Ui.INK_0, 0.9), true)
+		draw_rect(full, Color(Ui.INK_0, 0.95))
+		Ui.vfade(self, Rect2(full.position.x, full.position.y, full.size.x, 230), Color(Ui.INK_0, 1.0))
+		Ui.vfade(self, Rect2(full.position.x, full.end.y - 120, full.size.x, 120), Color(Ui.INK_0, 1.0), true)
 	else:
 		Ui.backdrop(self, full)
 	if Ui.compact:
@@ -616,6 +633,12 @@ func _draw_top() -> void:
 			Gfx.now() - _toast_t, 2.8)
 	if settings.revert_until >= 0.0:
 		_draw_revert(_top)
+	var go := crew_started_text()
+	if go != "":
+		# (the client sat in Settings when the host started: the loop runs behind this menu)
+		var pulse := 0.85 + 0.15 * sin(Gfx.now() * 4.0) if not Ui.calm_motion else 1.0
+		var at := Vector2(W / 2.0, 48.0) if not Ui.compact else Vector2(LIST.get_center().x, LIST.end.y - 72.0)
+		Gfx.pill(_top, at, go, 14, Color(Ui.INK_1, 0.96), Color(Gfx.GOLD, pulse), 12.0)
 
 
 ## A phone's header: the title and the close button in one short row, the focused row's
@@ -637,7 +660,7 @@ func _draw_header_compact() -> void:
 func _draw_header() -> void:
 	var tw := Ui.header(self, Vector2(32, 34), "MENU", "Settings")
 	var g = settings.game
-	if g != null and is_instance_valid(g) and g.net.active and g.state_name() == "PLAYING":
+	if g != null and is_instance_valid(g) and g.net.active and g.state_name() == "PLAYING" and crew_started_text() == "":
 		var s := "ONLINE  ·  THE LOOP KEEPS RUNNING"
 		Ui.badge(self, Vector2(32 + tw + 24 + Ui.eyebrow_w(s) / 2.0 + 8, 56), s, Gfx.GOLD)
 	# right: renderer + live frame rate (handy while tuning graphics)
@@ -1141,7 +1164,7 @@ func _side_binds(x: float, y: float, w: float, c: Dictionary) -> float:
 func _side_buses(x: float, y: float, w: float) -> float:
 	# the rows' own names; a thin track at the set volume, the live level over it
 	for b in [["Master", "Master volume", "vol_master"], ["Music", "Music", "vol_music"], ["SFX", "Sound effects", "vol_sfx"],
-			["UI", "Interface", "vol_ui"], ["Voice", "Voices", "vol_voice"]]:
+			["Ambience", "Ambience", "vol_ambience"], ["UI", "Interface", "vol_ui"], ["Voice", "Voices", "vol_voice"]]:
 		var i := AudioServer.get_bus_index(b[0])
 		if i < 0:
 			continue

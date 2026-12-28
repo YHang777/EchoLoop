@@ -53,7 +53,7 @@ const MAX_DELAY := 10
 const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
-const PROTOCOL := 11             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s)
+const PROTOCOL := 12             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s; 12: "count", the crew's 3 s countdown before a briefing's start)
 const AUTH_MAGIC := "ECHOLOOP"
 const AUTH_TIMEOUT := 5.0        # s: a connection that doesn't complete the handshake is dropped
 const MAX_NAME := 16
@@ -230,6 +230,8 @@ func leave() -> void:
 	transport = "enet"
 	active = false
 	is_host = false
+	go_counting = false
+	_go_token += 1
 	local_idx = 0
 	desynced = false
 	desync_info = ""
@@ -746,8 +748,44 @@ func _request(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
 
 
 func _issue(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
+	if cmd == "start" and _go_counts():
+		# a briefing's start (anyone's Enter): the crew sees "Starting in 3…" first, so nobody is
+		# thrown into the loop mid-read. Nobody can skip it; more starts meanwhile do nothing.
+		# (Presentation only: the "start" that follows is the same command, the sim unchanged.)
+		if go_counting:
+			return
+		go_counting = true
+		_go_token += 1
+		var tok := _go_token
+		_send("count", ceili(GO_COUNT), ep, after_loop)
+		get_tree().create_timer(GO_COUNT).timeout.connect(func() -> void:
+			if go_counting and tok == _go_token:
+				go_counting = false
+				if active and is_host and game.state == game.State.BRIEFING:
+					_send("start", pick_delay(), epoch, true))
+		return
+	if go_counting and cmd in ["undo", "level", "briefing", "seats", "mode", "replay"]:
+		go_counting = false          # the briefing changed under the countdown: it stops (Enter again)
+		_go_token += 1
 	if cmd == "start":
 		arg = pick_delay()
+	_send(cmd, arg, ep, after_loop)
+
+
+## The host's briefing start waits out the crew's countdown (not in tests and bots, nor when
+## the loop choice's own 3 s countdown is up, loop_choice.gd).
+const GO_COUNT := 3.0
+var go_counting := false           # host: the countdown before "start" is running
+var _go_token := 0
+
+
+func _go_counts() -> bool:
+	if not active or not is_host or game.state != game.State.BRIEFING or game.test_mode or game.bot_driven:
+		return false
+	return not (game.get("loop_choice") != null and game.loop_choice.is_open())
+
+
+func _send(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
 	for id in _members():
 		_cmd.rpc_id(id, cmd, arg, ep, after_loop)
 	_cmd(cmd, arg, ep, after_loop)

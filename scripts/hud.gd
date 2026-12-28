@@ -247,7 +247,7 @@ func _process_body(delta: float) -> void:
 		_lite_odd = not _lite_odd
 		hot = _lite_odd
 	var animating: bool = Gfx.now() - game.fx_card_at < 2.4 or st == "TITLE" or st == "LOBBY" or settings_open() \
-		or game.get("pause_open") == true or hot
+		or game.get("pause_open") == true or hot or (game.get("go_count_at") != null and float(game.go_count_at) > Gfx.now() - 0.3)
 	if animating and st == "TITLE" and OS.has_feature("web") and not settings_open() and game.get("pause_open") != true:
 		animating = _title_changing()
 	var skip_slow := false
@@ -377,6 +377,7 @@ func _draw_slow2(t: float) -> void:
 				_draw_briefing(t)
 				if (not Ui.compact or brief_tab == 1) and not game.loop_choice_up():     # (the choice panel sits there)
 					ModesHud.draw_briefing(ci, game, t)
+			_draw_go_count()
 		"FAILED":
 			_draw_failed(t)
 		"WON":
@@ -622,6 +623,26 @@ func _draw_fast(t: float) -> void:
 
 # ---------------------------------------------------------------- pause menu & confirm
 
+## Online: the host started the loop from the briefing; the crew sees it coming (net.gd
+## GO_COUNT): "Starting in 3…" over the map, under the top bar. The briefing stays readable.
+func _draw_go_count() -> void:
+	var at: float = game.get("go_count_at") if game.get("go_count_at") != null else -1.0
+	var left := at - Gfx.now()
+	if at < 0.0 or left <= -0.2:
+		return
+	var n := maxi(ceili(left), 1)
+	var s := "Starting in %d…" % n
+	var cx := W / 2.0 if Ui.compact else (414.0 + W) / 2.0
+	var y := 104.0 if not Ui.compact else H - 92.0
+	var k := 1.0 + 0.06 * Ui.bump(1.0 - fmod(maxf(left, 0.0), 1.0), 0.25)
+	Ui.scale_at(ci, Vector2(cx, y), k)
+	var r := Gfx.pill(ci, Vector2(cx, y), s, 20, Color(Ui.INK_1, 0.94), Gfx.GOLD, 18.0)
+	ci.draw_set_transform(Vector2.ZERO)
+	# the second running down: a thin bar under it
+	var f := clampf(left - floorf(left), 0.0, 1.0) if left > 0.0 else 0.0
+	Ui.rrect(ci, Rect2(r.position.x + 18, r.end.y + 6, (r.size.x - 36) * f, 3), Color(Gfx.GOLD, 0.8), 1.5)
+
+
 func _draw_pause(t: float) -> void:
 	if game.get("pause_open") != true or settings_open():
 		_modal_t0("pause", false)
@@ -631,6 +652,13 @@ func _draw_pause(t: float) -> void:
 	var items: Array = game.pause_items()
 	var online: bool = game.net.active and game.state_name() == "PLAYING"
 	var top := 112.0 if online else 90.0          # online: the live badge gets its own line under the title
+	# why the game paused by itself (a controller went, the window lost focus...): a line under it
+	var why: String = String(game.get("pause_note")) if game.get("pause_note") != null else ""
+	var note_w := 324.0 if not Ui.compact else minf(620.0, W - 40.0) - 56.0
+	var note_h := 0.0
+	if why != "":
+		note_h = Gfx.font().get_multiline_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, note_w, 13).y + 8.0
+		top += note_h
 	var r := Rect2(W / 2.0 - 190, H / 2.0 - (top + 54 + items.size() * 42) / 2.0, 380, top + 54 + items.size() * 42)
 	# a phone: the rows in two columns, each a 44 px button, so the menu fits a 360 px screen
 	var cols := 2 if Ui.compact else 1
@@ -648,6 +676,9 @@ func _draw_pause(t: float) -> void:
 	if online:
 		var sub := "THE LOOP KEEPS RUNNING ONLINE"
 		Ui.badge(ci, Vector2(r.position.x + 28 + Ui.badge_w(sub, 11) / 2.0, r.position.y + 88), sub, Gfx.GOLD, 11, 8.0, a)
+	if why != "":
+		ci.draw_multiline_string(Gfx.font(), Vector2(r.position.x + 28, r.position.y + top - note_h - 2.0), why,
+			HORIZONTAL_ALIGNMENT_LEFT, note_w, 13, -1, Color(Gfx.TEXT_DIM.lightened(0.2), a))
 	var hits: Array = []
 	for i in items.size():
 		var it: Array = items[i]
@@ -3073,7 +3104,8 @@ func _job_card(r: Rect2, job: int, sel: bool) -> void:
 		Gfx.text_c(ci, Gfx.bold(), bc + Vector2(0, -0.5), str(job + 1), 12, accent.lightened(0.15))
 	var title := String(T["name"]) if dealt else String(String(game.levels[job]["name"]).split(". ")[-1]).to_upper()
 	var fs := 24
-	while fs > 15 and Gfx.text_w(Gfx.display(), title, fs) > cw - 32:
+	var fs_min := 15 if cw >= 180.0 else 12      # (a phone's narrow card: a smaller name before an ellipsis)
+	while fs > fs_min and Gfx.text_w(Gfx.display(), title, fs) > cw - 32:
 		fs -= 1     # long names shrink to fit the card, then clip with an ellipsis
 	title = Ui.fit(Gfx.display(), title, fs, cw - 32)
 	Ui.display(ci, Vector2(x, r.position.y + 54), title, fs, Color(Gfx.TEXT, 0.6 if locked else 0.78 + 0.22 * k))
@@ -3083,9 +3115,20 @@ func _job_card(r: Rect2, job: int, sel: bool) -> void:
 			cw - 40, 12, Color(Gfx.TEXT_DIM, 0.95))
 		return
 	Ui.stars(ci, Vector2(x + 5, r.position.y + 75), game.best_stars(job), 5.5, 14.0)
-	var sub: String = ("×%.1f  ·  Crew %s" % [T["mult"], String(T["crew_hint"]).replace("-", "–")]) if dealt \
-		else "Heist %d of %d" % [job + 1, game.levels.size()]
-	ci.draw_string(Gfx.font(), Vector2(x + 48, r.position.y + 79), sub, HORIZONTAL_ALIGNMENT_LEFT, cw - 64, 12,
+	# the line beside the stars: the long form, else shorter ones on a narrow card, an ellipsis last
+	var crew := String(T["crew_hint"]).replace("-", "–") if dealt else ""
+	var subs: Array = ["×%.1f  ·  Crew %s" % [T["mult"], crew], "×%.1f · Crew %s" % [T["mult"], crew], "Crew %s" % crew] if dealt \
+		else ["Heist %d of %d" % [job + 1, game.levels.size()], "%d of %d" % [job + 1, game.levels.size()]]
+	var sw := cw - 70.0      # (from the stars to 10 px short of the card's edge)
+	var sub: String = subs[-1]
+	var ssz := 12
+	for cand in subs:
+		if Gfx.text_w(Gfx.font(), cand, 12) <= sw:
+			sub = cand
+			break
+	if Gfx.text_w(Gfx.font(), sub, 12) > sw:
+		ssz = 11
+	ci.draw_string(Gfx.font(), Vector2(x + 44, r.position.y + 79), Ui.fit(Gfx.font(), sub, ssz, sw), HORIZONTAL_ALIGNMENT_LEFT, -1, ssz,
 		Color(Gfx.TEXT_DIM.lightened(0.08), 1.0))
 
 

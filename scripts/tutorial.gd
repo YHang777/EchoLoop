@@ -11,7 +11,7 @@ extends Node
 ##   5 Echo      next loop your echo repeats all of it and holds the plate for you
 ##   6 Vault     crack the safe, grab the bag, walk it out
 ## On first launch (after the story intro) the title asks "Play the guide" / "Skip". A "Skip
-## tutorial" pill stays on screen all through it (Esc asks to skip too). The title's "Guide"
+## tutorial" pill stays on screen all through it (and a "Skip tutorial" row in the pause menu). The title's "Guide"
 ## row plays it again any time. Progression.guide_state remembers it (1 skipped, 2 finished);
 ## with --no-save nothing is written.
 ##
@@ -215,7 +215,7 @@ func beat() -> Dictionary:
 		if mx > C_DOORWAY.x + 0.6:
 			_reached["move"] = true
 		else:
-			return _step("move", "Walk with %s. Head through the doorway." % gs.move_hint(), C_DOORWAY)
+			return _step("move", "%s. Head through the doorway." % gs.walk_phrase(), C_DOORWAY)
 	var key := _item("key")
 	var loot := _item("loot")
 	var lock_open := _lock_open()
@@ -350,14 +350,8 @@ func _input(event: InputEvent) -> void:
 			skip()
 		vpt.set_input_as_handled()
 		return
-	var esc: bool = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE) \
-		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START)
-	if esc and game.state_name() in ["BRIEFING", "PLAYING", "FAILED", "WON", "REWIND"] and game.lockpick == null and not game.keypad_open:
-		if game.get("loop_choice") != null and game.loop_choice.replaying():
-			return           # (Esc leaves the replay first)
-		game.ask_confirm("Skip the guide?", "You can play it again any time from Guide on the title screen.", "Skip tutorial",
-			func() -> void: skip())
-		vpt.set_input_as_handled()
+	# (Esc / Start / a phone's MENU open the normal pause menu, game.gd: Settings are there for a
+	# newcomer, and its "Skip tutorial" row asks before leaving the guide)
 
 
 ## The answering finger's (or click's) trailing events, until it lifts: true = keep it here.
@@ -429,7 +423,7 @@ func _draw_ui() -> void:
 	var b := _last_beat_step()
 	var f := Gfx.bold()
 	var cap := "Skip tutorial"
-	var key := "" if Touch.on and Touch.last else GameSettings.inst().menu_glyph("ESC")
+	var key := ""      # (a click or a tap; Esc / Start open the pause menu, which has a Skip tutorial row)
 	var kw := (Ui.keycap_w(key, 11) + 8.0) if key != "" else 0.0
 	var step_s := ("Guide  ·  Step %d of %d" % [b, STEPS.size()]) if b > 0 else "Guide"
 	var w := 24.0 + kw + Gfx.text_w(f, cap, 14) + 24.0
@@ -507,7 +501,7 @@ func _draw_ask(c: Control) -> void:
 	var a := Ui.ease_out((Gfx.now() - _ask_at) / 0.3)
 	Ui.scrim(c, Rect2(Vector2.ZERO, sz), 0.75 * a)
 	var w := minf(520.0, sz.x - 40.0)
-	var h := 236.0
+	var h := 262.0
 	var r := Rect2(sz.x / 2.0 - w / 2.0, sz.y / 2.0 - h / 2.0 + (1.0 - a) * 14.0, w, h)
 	Ui.panel(c, r, 1, a, Gfx.GOLD)
 	var x := r.position.x + 32
@@ -517,7 +511,7 @@ func _draw_ask(c: Control) -> void:
 		"A short practice heist that shows you the basics one step at a time: moving, sneaking, keys and plates, and your echoes. About three minutes.",
 		HORIZONTAL_ALIGNMENT_LEFT, w - 64, 14, 3, Color(Gfx.TEXT_DIM.lightened(0.18), a))
 	var bw := (w - 64 - 14) / 2.0
-	var by := r.end.y - 70
+	var by := r.end.y - 96
 	var labels := ["Play the guide", "Skip"]
 	for i in 2:
 		var br := Rect2(x + i * (bw + 14), by, bw, 48)
@@ -539,5 +533,6 @@ func _draw_ask(c: Control) -> void:
 		c.draw_string(Gfx.heading(), Vector2(tx + kw, br.get_center().y + 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
 			Color(Ui.ACCENT_INK if i == 0 else Gfx.TEXT, a))
 		_ask_hits.append([br, i])
-	Gfx.text_c(c, Gfx.font(), Vector2(r.get_center().x, r.end.y + 22), "You can play it later from Guide on the title screen.", 12,
+	# (inside the card: under it, the note ran over the title's job row and its training pill)
+	Gfx.text_c(c, Gfx.font(), Vector2(r.get_center().x, r.end.y - 20), "You can play it later from Guide on the title screen.", 12,
 		Color(Gfx.TEXT_DIM, 0.9 * a))

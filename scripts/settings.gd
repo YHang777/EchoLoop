@@ -262,7 +262,7 @@ func _build_schema() -> void:
 		"desc": "A small counter in the top-left corner."})
 	# ---- audio
 	_row("vol_master", A, "VOLUME", "Master volume", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
-		"desc": "Scales every sound in the game: music, effects, interface and voices."})
+		"desc": "Scales every sound in the game: music, effects, ambience, interface and voices."})
 	_row("vol_music", A, "VOLUME", "Music", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
 		"desc": "The score: menu and hideout themes, the heist music that builds when you are spotted, and the stingers."})
 	_row("vol_sfx", A, "VOLUME", "Sound effects", "slider", 100.0, {"min": 0.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
@@ -1238,6 +1238,17 @@ func move_hint() -> String:
 		parts.append(code_label(binds[a][0]))
 	var short := parts.all(func(s: String) -> bool: return s.length() == 1)
 	return "".join(parts) if short else " ".join(parts)
+
+
+## "How do I walk?" in words a newcomer reads at a glance (the guide's first step), for the
+## device in their hands: a phone's on-screen stick, a gamepad's stick, the keyboard's keys.
+func walk_phrase() -> String:
+	if Touch.on and Touch.last:
+		var side := "right" if TouchLayout.left_handed(TouchLayout.opts_from(self)) else "left"
+		return "Drag the %s stick to walk" % side
+	if using_pad:
+		return "Push the left stick to walk"
+	return "Walk with %s" % move_hint()
 
 
 func look_hint() -> String:

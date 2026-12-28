@@ -1151,6 +1151,11 @@ static func glyph(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) 
 			ci.draw_arc(c, u * 0.85, 0, TAU, 20, col, w, true)
 			ci.draw_line(c + Vector2(-u * 0.85, 0), c + Vector2(u * 0.85, 0), col, w * 0.8, true)
 			draw_ellipse_arc(ci, c, Vector2(u * 0.38, u * 0.85), col, w * 0.8)
+		"skip_guide", "skip":      # skip ahead: two arrowheads and a bar
+			for dx in [-0.55, 0.15]:
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2((dx - 0.25) * u, -u * 0.65), c + Vector2((dx + 0.45) * u, 0),
+					c + Vector2((dx - 0.25) * u, u * 0.65)]), col)
+			ci.draw_line(c + Vector2(u * 0.78, -u * 0.65), c + Vector2(u * 0.78, u * 0.65), col, w * 1.2, true)
 		"play", "resume":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-u * 0.5, -u * 0.75), c + Vector2(u * 0.8, 0), c + Vector2(-u * 0.5, u * 0.75)]), col)
 		"settings", "gear":        # a cog: a ring and six teeth

@@ -59,6 +59,11 @@ func _draw_body() -> void:
 	if g == null or g.level == null or g.intro != null or prog.ui_blocking():
 		return
 	var st: String = g.state_name()
+	if st != "TITLE" and covered():
+		tile_rects.clear()
+		return          # under the pause menu's scrim and its questions, never over them
+	if st == "BRIEFING" and g.has_method("replay_on") and g.replay_on():
+		return          # the Rewind replay dims the briefing: the loadout waits for the choice
 	match st:
 		"TITLE":
 			# (not over a modal: the Quit confirm, Settings, Play online)
@@ -193,12 +198,27 @@ func _draw_loadout_card() -> void:
 		ItemIcons.draw(self, "extra_loop_cell", Vector2(r.end.x - 110, y - 4), 16, Gfx.GOLD)
 		draw_string(Gfx.bold(), Vector2(r.end.x - 98, y + 1), "+1 LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Gfx.GOLD)
 	var ky := r.end.y - 14
-	var kx := Gfx.key_hint(self, Vector2(x, ky), "H", "Hideout", 11)
+	# (a gamepad: the hideout is a row of the pause menu, Start; the keyboard's H goes straight there)
+	var kx := Gfx.key_hint(self, Vector2(x, ky), "H", hideout_caption(), 11)
 	if can_edit():
 		var what: String = "Trim echo" if eid == "echo_trim" else "Delay echo"
 		if GameSettings.inst().using_pad:
 			what = "click: " + what          # L-stick click: say it's a press, not a stick move
 		Ui.key_hint(self, Vector2(x + kx + 6, ky), "T", what, 11)
+
+
+## The pause menu (or a question) is up: the loadout card and the kit chips wait under it
+## (this canvas layer sits over the HUD's, where the pause menu is drawn).
+func covered() -> bool:
+	var g = _g()
+	var cf = g.get("confirm")
+	return g.get("pause_open") == true or (cf != null and not cf.is_empty())
+
+
+## The loadout card's way to the hideout: H on the keyboard; a gamepad goes through the pause
+## menu (Start), whose Hideout row it is.
+func hideout_caption() -> String:
+	return "Pause › Hideout" if GameSettings.inst().using_pad else "Hideout"
 
 
 func can_edit() -> bool:

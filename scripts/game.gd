@@ -60,6 +60,10 @@ var _need_prev := Vector2i.ZERO   # coop_need() last frame (the short-handed rat
 var online_ui: Control         # "Play online" (online_rooms.gd): room codes + Direct IP; open while settings_open
 var settings_open := false     # the Settings menu (settings_ui.gd) is up over the game
 var pause_open := false        # Esc menu (local; online it never pauses the simulation)
+var go_count_at := -1.0        # online: the crew's "Starting in 3…" before a briefing's start ends then
+var pause_note := ""           # why the game paused by itself (a line under "Paused"), "" for Esc
+var focused := true            # the window has focus (offline, the loop choice waits without it)
+var _away := false             # online: focus left mid-heist; the pause card greets the return
 var pause_sel := 0
 var confirm := {}              # an open "are you sure?" prompt: {"title", "body", "yes", "do": Callable}
 var state: State = State.BRIEFING:
@@ -250,6 +254,7 @@ func _ready() -> void:
 		Ui.compact = true     # a phone: the UI canvas is the screen's size (scripts/touch.gd)
 		_fit_compact()
 		get_viewport().size_changed.connect(_fit_compact)
+	get_viewport().size_changed.connect(_check_portrait)
 	# The window and taskbar always show the egg icon, also when the project runs through the
 	# Godot engine binary (bench/demo runs) rather than the exported exe.
 	if DisplayServer.get_name() != "headless":
@@ -568,7 +573,13 @@ func local_view() -> PlayerView:
 
 ## Game-flow changes. Online, these arrive from the host and run on both PCs.
 func run_cmd(cmd: String, arg: int) -> void:
+	go_count_at = -1.0 if cmd != "count" else go_count_at
 	match cmd:
+		"count":
+			# online: the host started the loop from the briefing; it begins in `arg` s (display only)
+			go_count_at = Gfx.now() + arg if arg > 0 and state == State.BRIEFING else -1.0
+			if arg > 0:
+				_play_ui("choice_tick", 0.0, 1.0)
 		"level":
 			if net.active:
 				players = net.occupied()
@@ -1171,6 +1182,11 @@ func _prepare_loop() -> void:
 		v.actor = a
 		v.yaw = 0.0
 		v.pitch = -0.08
+		if guide != null and guide.active and guide.is_guide_level() and not net.active:
+			# the guide's first view looks at its first goal (the doorway), not at a wall
+			var to := Level.center(Tutorial.C_DOORWAY) - a.position
+			if to.length() > 1.0:
+				v.yaw = Actor.q_to_yaw(Actor.yaw_to_q(to.angle()))
 	prog.prepare_loop(self)       # progression hook: gadget charges left this loop
 	heist.rebuild_paths(recordings)
 	fog.reveal(ghosts + lives)
@@ -1247,6 +1263,8 @@ func start_turn(delay := 0) -> void:
 	_digit_queue.clear()
 	_pending_bits = 0
 	state = State.PLAYING
+	if not focused and not net.active and not test_mode and not bot_driven and not pause_open:
+		open_pause("Paused while the game was in the background.")     # nobody is here to steer
 	Sfx.hush()                    # a phone: the first frames of play stall; the heist cue fades in after (sfx.gd)
 	last_event = ""
 	freeze_ticks = 0 if test_mode else FREEZE_TICKS
@@ -1376,6 +1394,29 @@ func _fit_compact() -> void:
 	var want := Touch.compact_size(get_tree().root.size)
 	if get_tree().root.content_scale_size != want:
 		get_tree().root.content_scale_size = want
+
+
+var _portrait := false
+
+
+## The window changed shape: taller than wide on a touch screen is a phone turned upright.
+func _check_portrait() -> void:
+	var wsz := get_tree().root.size
+	var portrait := wsz.y > wsz.x
+	if portrait != _portrait:
+		_portrait = portrait
+		if portrait and Touch.on:
+			_on_portrait()
+
+
+## A phone turned upright mid-heist: the page covers the game ("Rotate to landscape"), so no
+## finger may keep walking. Offline the loop pauses too; online the crew plays on.
+func _on_portrait() -> void:
+	if touch_ui != null:
+		touch_ui._release_all()
+	touch_move = Vector2.ZERO
+	if state == State.PLAYING and not net.active and not test_mode and not bot_driven and intro == null and not pause_open:
+		open_pause("Turn your phone sideways to keep playing.")
 
 
 ## The on-screen move stick on a phone (scripts/touch_controls.gd), -1..1 per axis, y down.
@@ -2385,11 +2426,13 @@ func _on_joy_changed(device: int, connected: bool) -> void:
 		return
 	if state != State.PLAYING or test_mode or bot_driven or intro != null:
 		return
+	if not GameSettings.inst().using_pad:
+		return            # a keyboard / mouse / touch player: a stray controller going is none of theirs
 	_push_feed("Controller disconnected.")
 	if not net.active:
 		_pad_lost = true
 		if not pause_open:
-			open_pause()
+			open_pause("Controller disconnected. Reconnect it, or press Esc to keep playing on keyboard.")
 
 
 ## Closes the game: background proofs are told to stop first, so quitting never waits on them.
@@ -2455,14 +2498,18 @@ func pause_items() -> Array:
 	if state == State.PLAYING:
 		var ok := not net.active or net.is_host or net.desynced     # (an out-of-sync client may ask the host)
 		items.append(["restart", "Restart loop", ok, "" if ok else "host only"])
+	if guide != null and guide.active and not net.active:
+		items.append(["skip_guide", "Skip tutorial", true, ""])     # (the guided tutorial: asks first)
 	items.append(["title", "Leave to title", true, "leaves the online crew" if net.active else ""])
 	if not DemoMode.web():
 		items.append(["quit", "Exit game", true, ""])     # (as on the Esc menu, esc_menu.gd: a browser page can't quit)
 	return items
 
 
-func open_pause() -> void:
+## `note`: a line under the title saying why the game paused by itself ("" for a plain Esc).
+func open_pause(note := "") -> void:
 	pause_open = true
+	pause_note = note
 	pause_sel = 0
 	tablet_up = false
 	ping_wheel = false
@@ -2476,9 +2523,24 @@ func open_pause() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		quit_game()                    # the window's X: no waiting on a background proof, audio let go first
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == State.PLAYING and not net.active \
-			and not test_mode and not bot_driven and intro == null and not pause_open:
-		open_pause()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		focused = false
+		if test_mode or bot_driven or intro != null:
+			return
+		if net.active:
+			# online the crew plays on: when this player comes back, the pause card says so
+			_away = state in [State.PLAYING, State.BRIEFING, State.REWIND]
+		elif state == State.PLAYING and not pause_open:
+			open_pause("Paused while the game was in the background.")
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		focused = true
+		if _away:
+			_away = false
+			if net.active and state == State.PLAYING and not pause_open and not settings_open and intro == null:
+				open_pause("You were away. Your crew kept playing.")
+		if not net.active and loop_choice != null and loop_choice.mode() == LoopChoice.CHOICE \
+				and not bool(loop_choice.st["fired"]):
+			loop_choice.st["left"] = LoopChoice.COUNT     # back from another window: a full 3 s to choose
 
 
 func _pause_input(event: InputEvent) -> void:
@@ -2509,6 +2571,11 @@ func _pause_pick(id: String) -> void:
 			_pad_lost = false
 		"settings":
 			_open_settings()
+		"skip_guide":
+			ask_confirm("Skip the guide?", "You can play it again any time from Guide on the title screen.", "Skip tutorial",
+				func() -> void:
+					pause_open = false
+					guide.skip())
 		"hideout":
 			pause_open = false
 			prog.open_hideout(-1 if state == State.BRIEFING else 0)
