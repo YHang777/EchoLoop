@@ -2350,7 +2350,7 @@ func _web_look(want: bool, delta: float) -> void:
 		var yaw: float = hideout_world.yaw if hw else (local_view().yaw if views.size() > 0 else 0.0)
 		var d := {"want": want, "locked": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "hint": show, "failed": _look_failed,
 			"yaw": snappedf(yaw, 0.0001), "state": "INTRO" if intro != null else state_name(), "hideout": hw,
-			"pause": pause_open, "ask": guide != null and guide.asking, "pad": GameSettings.inst().using_pad,
+			"pause": pause_open, "esc": esc_menu_open(), "ask": guide != null and guide.asking, "pad": GameSettings.inst().using_pad,
 			"tips": design_hud._tips.size() if design_hud != null else 0}
 		var s := JSON.stringify(d)
 		if s != _look_probe:

@@ -100,6 +100,7 @@ var _rate := {}                 # host: peer id -> [window start ms, count]
 var stats := {"sim_writes": 0}  # tests
 var shot_cam = null             # screenshots: a fixed camera Transform3D instead of the player's
 var lobby: LobbyReady           # the waiting lobby's ready mat, countdown and emote wheel
+var tag_rects: Array = []       # [[station id, Rect2], ...]: the station tags drawn last frame (tests)
 var tag_hidden := {}            # seat -> true: that crewmate's name tag sits under a HUD panel this frame
 var emote_tag := 0              # your last hideout emote: count * 8 + Cute.WHEEL index (0 = none yet)
 
@@ -1097,9 +1098,10 @@ static func peer_tag_hidden(at: Vector2, nm: String, panels: Array) -> bool:
 ## Station name tags: screen-space plates pinned above each station (so they never sink
 ## into furniture and always face you), the same size everywhere, in the UI fonts; a
 ## locked station adds its unlock line on a row of its own under the name.
-func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = [], hide_under: Array = []) -> void:
+func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = [], hide_under: Array = [], slide_off: Array = []) -> void:
 	var eye := cam.global_position
 	var tags: Array = []
+	tag_rects.clear()
 	for st in ST.LIST:
 		var id: String = st["id"]
 		var wp: Vector3 = room.stations[id]["tag"]
@@ -1144,6 +1146,24 @@ func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = [], hid
 				var dy := ko.end.y + 6.0 - r.position.y
 				r.position.y += dy
 				at.y += dy
+		# a phone's touch buttons (View, Emote, Run...): the tag slides sideways toward the middle,
+		# off them (its stem with it); still on one, or pushed off the screen: hidden
+		var moved := false
+		for _n in 3:
+			for so: Rect2 in slide_off:
+				if r.intersects(so):
+					var dx := (so.position.x - 6.0 - r.end.x) if so.get_center().x > sz.x / 2.0 else (so.end.x + 6.0 - r.position.x)
+					r.position.x += dx
+					at.x += dx
+					moved = true
+		if moved:
+			var still := r.position.x < 4.0 or r.end.x > sz.x - 4.0
+			for so: Rect2 in slide_off:
+				still = still or r.intersects(so)
+			for hu: Rect2 in hide_under:
+				still = still or (hu.size.x > 0.0 and r.intersects(hu))
+			if still:
+				continue
 		var edge: Color = (Color(0.6, 0.6, 0.65) if lk else Gfx.GOLD)
 		if room.hint_on and st["id"] == "contracts":
 			foc = true     # first visit: the contracts tag glows and a gold arrow bobs over it
@@ -1151,6 +1171,7 @@ func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = [], hid
 			var bob := 6.0 * sin(Gfx.now() * 4.0)
 			var tip := Vector2(at.x, r.position.y - 8.0 + bob)
 			c.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-11, -14), tip + Vector2(11, -14)]), Color(Gfx.GOLD, 0.95))
+		tag_rects.append([st["id"], r])
 		Ui.rrect(c, r, Color(Ui.INK_1, 0.86 * a), Ui.R_MD, Color(edge, (0.85 if foc else 0.3) * a), 2 if foc else 1)
 		# a little stem down to the station
 		c.draw_line(Vector2(at.x, r.end.y), Vector2(at.x, r.end.y + 7.0), Color(edge, 0.5 * a), 2.0)
@@ -1162,6 +1183,19 @@ func _draw_station_tags(c: Control, sz: Vector2, prog, keep_off: Array = [], hid
 			var ly := r.position.y + 34.0
 			Ui.lock(c, Vector2(lx, ly), 6, Color(Gfx.TEXT_DIM, 0.9 * a))
 			Gfx.text_c(c, bf, Vector2(at.x + 6.0, ly), sub, 12, Color(Gfx.TEXT_DIM.lightened(0.15), a))
+
+
+## A phone's on-screen buttons while walking (touch_controls.gd: Use, Run, Tabs, Emote, View), as
+## rects with a little room round each: the station tags keep off them. Empty off a phone.
+func touch_button_rects() -> Array:
+	var out: Array = []
+	var tc = game.get("touch_ui") if Touch.on else null
+	if tc == null or not is_instance_valid(tc):
+		return out
+	for b in tc._buttons():
+		var r := float(b[2]) + 4.0
+		out.append(Rect2(Vector2(b[1]) - Vector2(r, r), Vector2(r, r) * 2.0))
+	return out
 
 
 func _padlock_icon(c: Control, at: Vector2, col: Color) -> void:
@@ -1225,7 +1259,7 @@ func _draw_view() -> void:
 			pick_at.y = above if above >= 20.0 and below > 120.0 else below
 			pick_r.position.y = pick_at.y - pick_r.size.y / 2.0
 	# (tags hide under the crew corner and the corner Menu button: never peeking out from under them)
-	_draw_station_tags(c, sz, prog, [pick_r, wallet_r], lobby.hud_rects() + [menu_r.grow(4.0)])
+	_draw_station_tags(c, sz, prog, [pick_r, wallet_r], lobby.hud_rects() + [menu_r.grow(4.0)], touch_button_rects())
 	# crewmates' name tags: hidden while they'd sit under a HUD panel (the crew corner, the
 	# wallet, the pick, the status line, the Ready pill), never peeking through it
 	tag_hidden.clear()

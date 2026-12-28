@@ -1,9 +1,10 @@
 // Mouse look on a desktop browser (docs/WEB_DEMO.md): the walkable hideout and a heist must turn
 // the view with the mouse. A click on the game takes the pointer (the page asks for the lock inside
 // the click: window.echoLook in packaging/web/shell.html, told by scripts/game.gd _web_look); Esc
-// (the lock given back) never leaves the view stuck; and a browser that refuses the lock still
+// (the lock given back) never leaves the view stuck: walking the hideout it opens the Esc menu
+// (scripts/esc_menu.gd; Resume closes it), mid-heist the pause menu; and a browser that refuses the lock still
 // turns the view by dragging with a mouse button held, with a "Click to look around" / "Drag"
-// hint. Reads window.__echoMouse (?stats, scripts/game.gd): {want, locked, hint, failed, yaw, ...}.
+// hint. Reads window.__echoMouse (?stats, scripts/game.gd): {want, locked, hint, failed, yaw, esc, ...}.
 //   python tools/web/serve.py build/web_demo 8061      (in another shell)
 //   node tools/web/mouse_look_check.mjs [url] [out_dir]
 // ECHO_PORT: the browser's debug port (default 9351). Pointer lock needs the tab in front (done here);
@@ -92,16 +93,28 @@ try {
 	[t, info] = await turned(false);
 	check('locked: the mouse turns the view (hideout)', t, info);
 	check('locked: no hint', !(await m()).hint);
-	// Esc gives the pointer back (as the browser does): the hint again, and the next click locks again
+	// Esc gives the pointer back (as the browser does): the hideout's Esc menu opens (never a
+	// stuck view); Resume (its first row, Enter) closes it, the hint again, the next click locks again
 	await js(b, 'document.exitPointerLock()');
-	v = await until((x) => !x.locked && x.hint, 4000);
-	check('the lock given back: the hint again, still in the hideout', !!v && v.hideout, JSON.stringify(await m()));
+	v = await until((x) => !x.locked && x.esc, 4000);
+	check('the lock given back: the Esc menu opens, still in the hideout', !!v && v.hideout && !v.want && !v.hint, JSON.stringify(await m()));
+	await shot(b, join(out, 'hideout_esc_menu.png'));
+	await sleep(600);      // (past the menu's hold_open: a late Esc from the browser doesn't shut it)
+	await key(...ENTER);   // Resume
+	v = await until((x) => !x.esc && x.want && x.hint && !x.locked, 4000);
+	check('Resume: the menu closes, the hint again, still in the hideout', !!v && v.hideout, JSON.stringify(await m()));
 	await sleep(1500);     // (Chrome refuses a new lock for a moment after one is given back)
 	await click();
 	v = await until((x) => x.locked, 4000);
 	check('the next click takes it again', !!v, JSON.stringify(await m()));
+	[t, info] = await turned(false);
+	check('locked again: the mouse turns the view (hideout)', t, info);
 	await js(b, 'document.exitPointerLock()');
-	await until((x) => !x.locked, 3000);
+	v = await until((x) => !x.locked && x.esc, 3000);
+	check('given back again: the Esc menu again', !!v, JSON.stringify(await m()));
+	await sleep(600);
+	await key(...ENTER);   // Resume
+	check('...and Resume closes it', !!(await until((x) => !x.esc && x.want, 3000)), JSON.stringify(await m()));
 
 	// ---- a browser that refuses the lock: dragging turns the view, and the hint says so
 	await js(b, `(() => { const c = document.getElementById('canvas');
@@ -118,9 +131,15 @@ try {
 	check('refused lock: a plain move still leaves it alone', !t, info);
 	await js(b, "delete document.getElementById('canvas').requestPointerLock");
 
-	// ---- a heist: out of the hideout (Esc), the title's first row (the training heist)
+	// ---- a heist: out of the hideout (Esc: the Esc menu, its third row "Back to title"), the title's first row (the training heist)
 	await key(...ESC);
-	await until((x) => x.state === 'TITLE' && !x.hideout, 15000);
+	v = await until((x) => x.esc, 4000);
+	check('Esc while walking (no lock): the Esc menu', !!v, JSON.stringify(await m()));
+	await key(...DOWN);
+	await key(...DOWN);
+	await key(...ENTER);   // Back to title
+	v = await until((x) => x.state === 'TITLE' && !x.hideout && !x.esc, 15000);
+	check('Back to title: out of the hideout', !!v, JSON.stringify(await m()));
 	await sleep(800);
 	await key(...['ArrowUp', 'ArrowUp', 38]);
 	await key(...ENTER);
