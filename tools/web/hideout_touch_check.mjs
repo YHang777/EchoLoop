@@ -54,7 +54,10 @@ try {
 	check('the walkable hideout opens from the title', !!w, JSON.stringify(w));
 	if (!w) throw new Error('no walkable hideout');
 	for (let i = 0; i < 20 && (await walk()).mode !== 'walk'; i++) await sleep(500);
-	await sleep(2000);
+	// the first visit's warm-up runs behind the curtain (scripts/hideout_world.gd): measure from
+	// when it lifts, and skip one [stats] ft batch (flushed every 2 s: it still holds curtain frames)
+	for (let i = 0; i < 120 && (await walk()).curtain !== false; i++) await sleep(500);
+	await sleep(2500);
 	await shot(b, join(out, `walk_${W}x${H}.png`));
 	const u0 = (await ui(b)).u;
 	check('the hideout touch buttons are up (Use, Run, Menu, Emote, View)', ['p1_use', 'p1_sprint', 'p1_tablet', 'p1_emote', 'p1_camera'].every((k) => (u0.touch || {})[k]), Object.keys(u0.touch || {}).join(' '));
