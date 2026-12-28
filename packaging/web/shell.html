@@ -473,6 +473,24 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		document.body.classList.add('touch');
 		startBtn.textContent = 'Tap to start';
 	}
+	// ---- mouse look (a desktop): the game says when a click on it should take the pointer
+	// (window.echoLook.want, from scripts/game.gd _web_look: walking the hideout or the lobby, or in
+	// a heist with no menu up), and the page asks for the lock right inside that click. The engine's
+	// own request comes a frame later, outside the click, and a browser may refuse it (always, in
+	// the hideout, before this). A refused lock (pointerlockerror) is counted: the game then lets
+	// the player look by dragging with a mouse button held, and says so.
+	window.echoLook = { on: false, failed: 0, want: function (v) { this.on = !!v; } };
+	if (!touch) {
+		canvas.addEventListener('mousedown', () => {
+			const L = window.echoLook;
+			if (!L.on || document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+			try {
+				const p = canvas.requestPointerLock();
+				if (p && p.catch) p.catch(() => { L.failed++; });
+			} catch (e) { L.failed++; }
+		}, true);
+		document.addEventListener('pointerlockerror', () => { window.echoLook.failed++; });
+	}
 	// ---- phones: the engine's mixed output (the streamed music and ambience, Sfx.long_loop) runs
 	// through one gain node, so the game can fade it out before a long synchronous step (a level
 	// build) and back in after (window.echoDuck, called from scripts/sfx.gd). The fade is Web Audio

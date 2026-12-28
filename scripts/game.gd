@@ -78,6 +78,13 @@ var net: Net
 var input_override: Callable   # tests: replaces the keyboard for the local player
 var lobby_mode := 0             # host: the game mode picked in the lobby (W / S): Modes.STANDARD..SPREE
 var _web_locked := false       # web: the browser granted pointer lock (scripts/demo_mode.gd, docs/WEB_DEMO.md)
+var _look_want := false        # web: a click on the game should take the pointer (told to the page: window.echoLook)
+var _look_hook := -1           # web: the page asks for the lock inside the click (1), it can't (0), not asked yet (-1)
+var _look_off := 0.0           # web: how long mouse look has wanted the pointer without having it (the hint)
+var _look_failed := false      # web: the browser refused the lock at least once (the hint says "drag")
+var _look_poll := 0.0
+var _look_probe := ""          # ?stats: the last window.__echoMouse sent
+var _look_hint: Control        # web: "Click to look around" (made on first use)
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit
 const TITLE_ITEMS := 8
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
@@ -1948,7 +1955,7 @@ func _win() -> void:
 # ---------------------------------------------------------------- input
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and mouse_look(event):
 		if lockpick != null:
 			return
 		if ping_wheel or emote_wheel or note_wheel:
@@ -1986,8 +1993,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and state == State.PLAYING:
 		if lockpick != null and event.button_index == MOUSE_BUTTON_LEFT:
 			_lockpick_press()
-		if not Touch.on:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		look_click()
 		return
 	if keypad_open and state == State.PLAYING and event is InputEventKey and event.pressed and not event.echo:
 		_keypad_key(event.physical_keycode)
@@ -2185,6 +2191,97 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	_deal_modal(event)         # before any menu (the Hideout, Settings, the online screens) sees it
+
+
+## A click during play (a heist, or walking the hideout / the lobby): take the pointer for mouse
+## look. On the web the page has already asked for it inside the click (window.echoLook in
+## packaging/web/shell.html); the engine's own request, a frame later, is only the fallback.
+func look_click() -> void:
+	if Touch.on or bot_driven:
+		return
+	if OS.has_feature("web") and _look_hook == 1:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## True if this mouse motion turns the view: the pointer is locked, or (web) mouse look wants it
+## but the browser hasn't given it (refused, or not clicked yet): dragging with a button held.
+func mouse_look(event: InputEventMouseMotion) -> bool:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		return true
+	return _look_want and (event.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT)) != 0
+
+
+## Web, each frame: tells the page whether a click should take the pointer, and shows a short hint
+## while the view wants the pointer but doesn't have it (scripts/game.gd _process).
+func _web_look(want: bool, delta: float) -> void:
+	if _look_hook < 0:
+		_look_hook = 1 if JavaScriptBridge.eval("!!(window.echoLook && window.echoLook.want)", true) else 0
+	if want != _look_want:
+		_look_want = want
+		if _look_hook == 1:
+			JavaScriptBridge.eval("window.echoLook.want(%s)" % ("true" if want else "false"), true)
+	var off := want and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+	if _look_failed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_look_failed = false         # (the lock came after all: next time the hint says "Click" again)
+		if _look_hook == 1:
+			JavaScriptBridge.eval("window.echoLook.failed = 0", true)
+	_look_off = _look_off + delta if off else 0.0
+	var show := _look_off > 0.35 and not (curtain != null and curtain.is_up())     # (never over a loading curtain)
+	if show and _look_hook == 1 and not _look_failed:
+		_look_poll -= delta
+		if _look_poll <= 0.0:
+			_look_poll = 0.5
+			_look_failed = int(JavaScriptBridge.eval("window.echoLook.failed", true)) > 0
+	if show and _look_hint == null:
+		_make_look_hint()
+	if _look_hint != null:
+		_look_hint.visible = show
+		if show:
+			var lbl := _look_hint.get_child(0) as Label
+			var txt := "Drag with the mouse to look around · Click to try again" if _look_failed else "Click to look around"
+			if lbl.text != txt:
+				lbl.text = txt
+				_look_hint.reset_size()
+			var sz := get_viewport().get_visible_rect().size
+			_look_hint.position = Vector2((sz.x - _look_hint.size.x) * 0.5, sz.y * 0.2)     # (above the crew member in a third-person view)
+	if _web_stats and not Touch.on:
+		# ?stats: what tools/web/mouse_look_check.mjs reads (window.__echoMouse)
+		var hw := hideout_world != null and hideout_world.covers()
+		var yaw: float = hideout_world.yaw if hw else (local_view().yaw if views.size() > 0 else 0.0)
+		var d := {"want": want, "locked": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "hint": show, "failed": _look_failed,
+			"yaw": snappedf(yaw, 0.0001), "state": "INTRO" if intro != null else state_name(), "hideout": hw,
+			"pause": pause_open, "ask": guide != null and guide.asking}
+		var s := JSON.stringify(d)
+		if s != _look_probe:
+			_look_probe = s
+			JavaScriptBridge.eval("window.__echoMouse = %s" % s, true)
+
+
+func _make_look_hint() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 90
+	add_child(layer)
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Gfx.PANEL
+	sb.border_color = Color(Ui.ACCENT, 0.55)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 8
+	pc.add_theme_stylebox_override("panel", sb)
+	var lbl := Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_override("font", Gfx.bold())
+	lbl.add_theme_font_size_override("font_size", 15)
+	lbl.add_theme_color_override("font_color", Gfx.TEXT)
+	pc.add_child(lbl)
+	layer.add_child(pc)
+	_look_hint = pc
 
 
 ## True if the physical key is bound to a rebindable gameplay action.
@@ -2629,6 +2726,8 @@ func _process_body(delta: float) -> void:
 	var want_mouse := Input.MOUSE_MODE_CAPTURED if (playing or walk_hideout) and not menu_up else Input.MOUSE_MODE_VISIBLE
 	if Touch.on:
 		want_mouse = Input.MOUSE_MODE_VISIBLE      # a phone: fingers look and move (scripts/touch_controls.gd)
+	if OS.has_feature("web"):
+		_web_look(want_mouse == Input.MOUSE_MODE_CAPTURED and not bot_driven, delta)
 	if OS.has_feature("web") and want_mouse == Input.MOUSE_MODE_CAPTURED and Input.mouse_mode != want_mouse:
 		# a browser only grants pointer lock on a click (game input: a click recaptures it); when
 		# Esc gives the pointer back to the page mid-heist, pause instead of asking again

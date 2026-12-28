@@ -956,6 +956,14 @@ q3, or a custom web template built without unused engine modules (the stock `.wa
   music.
 - Mouse look uses pointer lock: click the game to capture the mouse. Esc gives the pointer back
   to the page; mid-heist that pauses the game (the browser only grants the lock on a click).
+  The page itself asks for the lock inside the click (`window.echoLook` in
+  `packaging/web/shell.html`), whenever the game says a click should take it (`game.gd`
+  `_web_look`: a heist with no menu up, or walking the hideout / the online lobby). Before
+  this the walkable hideout never asked at all, so its view could not turn on a desktop
+  browser. While the view wants the pointer and hasn't got it, a **Click to look around**
+  hint shows; if the browser refuses the lock (`pointerlockerror`), dragging with a mouse
+  button held turns the view instead and the hint says so. Checked by
+  `tools/web/mouse_look_check.mjs`.
 - Gamepads work (the browser's Gamepad API; press a button once so the browser exposes it).
 - Fullscreen: the **Fullscreen** button in the bar (or F11). The canvas follows window resizes.
 - Unsupported: without WebGL 2 the page says so and links the store page.
