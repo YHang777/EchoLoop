@@ -428,7 +428,8 @@ func _ui_probe_now() -> void:
 	var hw = game.get("hideout_world")
 	if hw != null and hw.active:
 		var w := {"pos": [snappedf(hw.pos.x, 0.01), snappedf(hw.pos.y, 0.01)], "yaw": snappedf(hw.yaw, 0.0001),
-			"pitch": snappedf(hw.pitch, 0.0001), "mode": String(hw.mode), "focus": String(hw.focus.get("id", ""))}
+			"pitch": snappedf(hw.pitch, 0.0001), "mode": String(hw.mode), "focus": String(hw.focus.get("id", "")),
+			"curtain": game.curtain != null and game.curtain.is_up()}
 		if hw.lobby != null and hw.lobby._pill.size.x > 0.0:
 			w["pill"] = _px(hw.lobby._ui.get_global_transform_with_canvas(), hw.lobby._pill)
 			w["ready"] = hw.lobby.my_ready()

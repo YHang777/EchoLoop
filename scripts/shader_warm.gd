@@ -33,9 +33,11 @@ const PRE_LO_MS := 55.0
 
 static var _live: Array = []      # queued warm-ups, the first one runs
 static var holding := false        # a multi-step warm-up (the film's shots) between two steps: still busy
+static var _holds := {}            # owner key -> true: a scene's own warm-up pass after this one (hold())
 static var _w := 4                 # weight allowed a frame (learnt, kept between warm-ups)
 
 var _items: Array = []         # [GeometryInstance3D, its layers]
+var total := 0                 # meshes held at the start (progress: left() of total)
 var _seen := {}
 var _stats := "--web-stats" in OS.get_cmdline_user_args()
 var _gate := Callable()        # true while the scene is drawn this frame (unset: always)
@@ -50,7 +52,7 @@ var _base_ms := 1e9            # the shortest frame of this warm-up (its frames'
 
 ## True while any warm-up runs (the curtain and the boot screen wait for it).
 static func busy() -> bool:
-	if holding:
+	if holding or not _holds.is_empty():
 		return true
 	for w in _live:
 		if is_instance_valid(w) and not w._items.is_empty():
@@ -79,6 +81,7 @@ static func stagger(root: Node, seen = null, gate := Callable(), group := "") ->
 	if w._items.is_empty():
 		w.free()
 		return null
+	w.total = w._items.size()
 	w._gate = gate
 	if seen is Dictionary:
 		w._seen = seen
@@ -88,6 +91,20 @@ static func stagger(root: Node, seen = null, gate := Callable(), group := "") ->
 	w._t0 = Time.get_ticks_msec()
 	w._last_us = Time.get_ticks_usec()
 	return w
+
+
+## Keeps busy() true (the curtain up) while `key` is held: a scene's own pass after the
+## meshes are back (the walkable hideout's tour of viewpoints, scripts/hideout_world.gd).
+static func hold(key: String, on: bool) -> void:
+	if on:
+		_holds[key] = true
+	else:
+		_holds.erase(key)
+
+
+## Meshes not returned yet.
+func left() -> int:
+	return _items.size()
 
 
 ## This warm-up has returned every mesh (or was freed with its scene).

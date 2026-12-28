@@ -88,6 +88,13 @@ var peers := {}                 # seat -> {"in", "pos", "yaw", "walk", "fig", "k
 var _net_in := {}               # host: seat -> PackedFloat32Array from that client
 var _net_t := 0.0
 var _warm_spin := 0
+var _warm: ShaderWarm           # the browser: the first build's staggered mesh return (scripts/shader_warm.gd)
+var _tour: Array = []           # the browser, first build: views still to draw behind the curtain (_tour_views)
+var _tour_n := 0
+var _tour_t0 := 0
+var _tour_copies: Array = []    # stand-ins for the room's hidden meshes, drawn during the tour
+const TOUR_MAX_MS := 30000      # the tour never keeps the curtain up longer than this
+const TOUR_HOLD := "hideout_tour"
 var _rate := {}                 # host: peer id -> [window start ms, count]
 var stats := {"sim_writes": 0}  # tests
 var shot_cam = null             # screenshots: a fixed camera Transform3D instead of the player's
@@ -131,7 +138,8 @@ func enter(tab := -1) -> void:
 	if active:
 		return
 	if game.curtain != null and room == null:
-		game.curtain.cover("Back to the print shop…")      # the build + first pipelines happen behind it
+		# the build + first pipelines happen behind it (the browser: a longer first visit, _tour_views)
+		game.curtain.cover("Setting up the print shop…" if OS.has_feature("web") else "Back to the print shop…")
 	_ensure_built()
 	active = true
 	_state0 = game.state
@@ -159,6 +167,7 @@ func enter(tab := -1) -> void:
 func leave() -> void:
 	if not active:
 		return
+	_end_tour()
 	active = false
 	mode = "walk"
 	_layer.visible = false
@@ -205,7 +214,13 @@ func _ensure_built() -> void:
 	room.build()
 	lobby.build_mat(room)
 	_warm_spin = 4
-	ShaderWarm.stagger.call_deferred(room, null, func() -> bool: return vp.render_target_update_mode != SubViewport.UPDATE_DISABLED, "hideout")     # the browser: first-draw shader compiles spread over frames
+	# the browser: first-draw shader compiles spread over frames, then a tour of the room
+	(func() -> void: _warm = ShaderWarm.stagger(room, null, func() -> bool: return vp.render_target_update_mode != SubViewport.UPDATE_DISABLED, "hideout")).call_deferred()
+	if OS.has_feature("web"):
+		_tour = _tour_views()
+		_tour_n = _tour.size()
+		_tour_t0 = 0
+		ShaderWarm.hold(TOUR_HOLD, true)
 	cam = Camera3D.new()
 	cam.near = 0.03
 	cam.fov = 62.0
@@ -519,19 +534,145 @@ func _update_camera(delta: float) -> void:
 		"ease_out":
 			_cam_xf = _ease_from.interpolate_with(player, k)
 	cam.global_transform = _cam_xf if shot_cam == null else shot_cam
-	if _warm_spin > 0 or (ShaderWarm.busy() and game.curtain != null and game.curtain.is_up()):
+	var touring := false
+	if not _tour.is_empty() and _warm_spin == 0 and ShaderWarm.done(_warm):
+		touring = _tour_step()
+	elif _warm_spin > 0 or (ShaderWarm.busy() and game.curtain != null and game.curtain.is_up()):
 		# first build, still behind the curtain: one look each way round the room, so every
 		# material's pipeline is compiled now rather than as a hitch on your first turn (and
 		# round again while the browser's warm-up returns the meshes: scripts/shader_warm.gd)
 		var turn := _warm_spin - 1 if _warm_spin > 0 else Engine.get_process_frames() % 4
 		_warm_spin = maxi(_warm_spin - 1, 0)
 		cam.global_transform = Transform3D(Basis.from_euler(Vector3(-0.2, turn * PI / 2.0, 0)), Vector3(8.0, 1.7, 5.5))
+	_tour_caption()
 	var mask := 0xFFFFF
-	if (not third_person and mode == "walk") or mode in ["ease_in", "menu"] or (mode == "ease_out" and _ease_t < 0.45):
+	if touring:
+		pass     # (your egg in every view of the tour)
+	elif (not third_person and mode == "walk") or mode in ["ease_in", "menu"] or (mode == "ease_out" and _ease_t < 0.45):
 		mask &= ~SELF_BIT        # first person, or the camera passing through you onto a station
 	cam.cull_mask = mask
 	if mode != "menu":
 		room.update_mirror(cam.global_position, -cam.global_transform.basis.z, delta)
+
+
+## The browser, first build: once the warm-up has every mesh back, the views drawn behind the
+## curtain, one a frame. A shader variant is compiled the first time a material is drawn with
+## a light setup, and which lights reach a mesh depends on where you look from (a light out of
+## view is culled) and, for your egg, where you stand: a spin from the room's centre left the
+## first walk across the room with 1-3 s frames on a phone (no KHR_parallel_shader_compile;
+## the page's prelink can't help: the cost is at the first draw). So: your egg and a third-
+## person camera at a grid of spots, four ways round at each; the wardrobe mirror live (its own
+## stripped-down environment, so its own variants); and the meshes still hidden (the stations'
+## floor rings, emote props, ...) as stand-ins at their place (_tour_begin). Each entry:
+## [egg spot, yaw] or [egg spot, yaw, eye, look at].
+func _tour_views() -> Array:
+	var out: Array = []
+	var spots: Array = []
+	for z in [2.4, 5.5, 8.4, 10.3]:
+		for x in [1.6, 4.6, 8.0, 11.4, 14.4]:
+			var p: Vector2 = ST.collide(Vector2(x, z), 0.35)
+			var dup := false
+			for q: Vector2 in spots:
+				dup = dup or q.distance_to(p) < 1.0
+			if not dup:
+				spots.append(p)
+	spots.push_front(ST.SPAWN)
+	for p: Vector2 in spots:
+		for k in 4:
+			out.append([p, k * PI / 2.0])
+	# the mirror (scripts/hideout_set.gd update_mirror): live up close, each view held a few
+	# frames (it renders at 24 fps), your egg in front of the glass
+	var mc: Vector3 = HideoutSet.MIRROR_C
+	for e: Vector3 in [Vector3(mc.x, 1.5, mc.z - 2.2), Vector3(mc.x - 1.2, 1.3, mc.z - 1.6), Vector3(mc.x + 1.2, 1.3, mc.z - 1.6)]:
+		for i in 3:
+			out.append([Vector2(mc.x, mc.z - 0.9), PI, e, mc])
+	out.append([ST.SPAWN, 0.0])      # (a last frame from the spawn view: the mirror's rest frame)
+	return out
+
+
+## One view of the tour. True while it runs (this frame drew a tour view).
+func _tour_step() -> bool:
+	if _tour_t0 == 0:
+		_tour_begin()
+	if Time.get_ticks_msec() - _tour_t0 > TOUR_MAX_MS:
+		_end_tour()
+		return false
+	var v: Array = _tour.pop_front()
+	var p: Vector2 = v[0]
+	if not me.is_empty():
+		var r: Node3D = me["root"]
+		r.position = Vector3(p.x, 0, p.y)
+		r.rotation.y = float(v[1])
+	if v.size() > 2:
+		cam.global_transform = Transform3D(Basis(), v[2]).looking_at(v[3], Vector3.UP)
+	else:
+		var keep := [pos, yaw, pitch, tp_dist, third_person]
+		pos = p
+		yaw = float(v[1])
+		pitch = -0.15
+		third_person = true
+		cam.global_transform = _player_cam(0.0)
+		pos = keep[0]
+		yaw = keep[1]
+		pitch = keep[2]
+		tp_dist = keep[3]
+		third_person = keep[4]
+	if _tour.is_empty():
+		_end_tour()
+	return true
+
+
+func _tour_begin() -> void:
+	_tour_t0 = Time.get_ticks_msec()
+	# the hidden meshes: a visible stand-in each at its place (sharing its mesh and materials),
+	# so their first draw is now; the originals stay as the game set them
+	for g in room.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		if gi.is_visible_in_tree() or gi.layers == 0 or gi is GPUParticles3D or gi is CPUParticles3D:
+			continue
+		var c := gi.duplicate(0) as GeometryInstance3D
+		if c == null:
+			continue
+		for ch in c.get_children():
+			c.remove_child(ch)
+			ch.free()
+		c.visible = true
+		room.add_child(c)
+		c.global_transform = gi.global_transform
+		_tour_copies.append(c)
+	# your arrival puff (lobby_ready.gd spawn_fx, played as the curtain lifts): its material too
+	if lobby != null and not me.is_empty():
+		lobby._puff(Vector3(ST.SPAWN.x, 0.0, ST.SPAWN.y - 0.6))
+	if "--web-stats" in OS.get_cmdline_user_args():
+		print("[stats] hideout tour: %d views, %d hidden meshes as stand-ins" % [_tour.size(), _tour_copies.size()])
+
+
+func _end_tour() -> void:
+	if _tour_n > 0 and _tour_t0 > 0 and "--web-stats" in OS.get_cmdline_user_args():
+		print("[stats] hideout tour done in %d ms (%d views left)" % [Time.get_ticks_msec() - _tour_t0, _tour.size()])
+	_tour.clear()
+	for c in _tour_copies:
+		if is_instance_valid(c):
+			(c as Node).queue_free()
+	_tour_copies.clear()
+	ShaderWarm.hold(TOUR_HOLD, false)
+
+
+## The first build's curtain line with how far along it is (the warm-up's meshes, then the tour).
+func _tour_caption() -> void:
+	if _tour_n <= 0 or game.curtain == null or not game.curtain.is_up():
+		return
+	var k := 1.0
+	if _warm != null and is_instance_valid(_warm) and _warm.total > 0:
+		k = 1.0 - float(_warm.left()) / _warm.total
+	elif _warm_spin > 0:
+		k = 0.0
+	var f := 0.7 * k + 0.3 * (1.0 - float(_tour.size()) / _tour_n)
+	game.curtain.caption("Setting up the print shop… %d%%" % roundi(100.0 * clampf(f, 0.0, 1.0)))
+
+
+func _exit_tree() -> void:
+	ShaderWarm.hold(TOUR_HOLD, false)
 
 
 # ---------------------------------------------------------------- input
