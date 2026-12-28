@@ -3,6 +3,27 @@
 The goal of this pass was no glitches and no getting stuck in walls, so the game feels solid.
 This file lists what was tested, every bug found (repro, root cause, fix) and what is still open.
 
+## Reading a player's bug report
+
+Players copy one from Settings > Gameplay > Help > Copy bug report (scripts/bug_report.gd;
+what it holds and leaves out: docs/PRIVACY.md). Line by line:
+
+| Line | What to look for |
+|---|---|
+| `Version` | `0.1.3 · build 1a2b3c4 · web demo`: the commit the export was made from (res://build_commit.txt, written by addons/echo_web_export/export_plugin.gd). `build unknown` / `from source`: not an export. |
+| `Platform` | Desktop: OS, version, CPU, threads. Web: `Chrome 131 on Android`. `touch: yes` means the phone layout (Ui.compact, the touch controls). |
+| `Renderer` | `Vulkan Forward+` / `OpenGL Compatibility` (every browser) and the GPU. A built-in GPU on the web gets the lite UI and the integrated defaults. |
+| `Screen` | Screen, scale, window, the UI canvas (1152×648 or larger; a phone: the screen in CSS px), the browser's pixel ratio, refresh rate. |
+| `Graphics` | Every Settings > Graphics row as set. |
+| `Frame rate` | Average and 1 % low over the last ≤10 s (BugLog, every frame, menus included), and right now. A low 1 % with a good average: hitches (shader compiles, a level build). |
+| `Where` | The state (`PLAYING`, `BRIEFING`, `TITLE`...), the heist and its job id, the seed, loop, tick, crew; open overlays (settings, pause, tablet, keypad, walkable hideout). The seed + job reproduce a dealt layout. |
+| `Online` | `no`, or role, seats taken, the link (direct IP / room code / browser room code) and `OUT OF SYNC` after a desync; the protocol (Net.PROTOCOL) tells an old client apart. |
+| `Heist feed` | The last 8 sim feed lines (oldest first). |
+| `Log` | The last 40 engine log lines: prints, `WARNING:` / `ERROR:` / `SCRIPT ERROR:` with the script file and line, `ERR` for printerr. `[stats]` lines appear only with ?stats on the page. |
+
+`<name>`, `<room>`, `<ip>`, `<email>` and `<user>` are the parts taken out on purpose.
+Tests: `tests/bug_report_test.gd` (content, privacy, the ring, real input on desktop and phone).
+
 ## How it is tested
 
 | Test | What it does | Time |
