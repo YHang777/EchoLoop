@@ -1032,7 +1032,8 @@ func _draw_view() -> void:
 	var ta := clampf(1.0 - (age - 3.0) / 0.8, 0.0, 1.0)
 	Ui.vfade(c, Rect2(0, 0, sz.x, 120), Color(0, 0, 0, 0.45))
 	if ta > 0.0:
-		Ui.header(c, Vector2(32, 34), "THE PRINT SHOP", "HIDEOUT", ta)     # (as on the hideout menu)
+		# (a phone: right of the corner Menu button, which sits top left while walking, touch_back.gd)
+		Ui.header(c, Vector2(124 if Touch.on else 32, 34), "THE PRINT SHOP", "HIDEOUT", ta)     # (as on the hideout menu)
 	# the wallet, in the hideout header's style: eyebrow over a display figure
 	var fund := Progression.money(prog.crew_fund)
 	var rk := str(prog.rank())

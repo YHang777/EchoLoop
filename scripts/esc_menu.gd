@@ -96,6 +96,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if game.settings_open:
 		return       # Settings over us takes its own input; closing it comes back here
+	Touch.note(event)              # (taps on the menu are a finger: no keyboard hints after them)
 	var vpt := get_viewport()
 	vpt.set_input_as_handled()     # nothing under the menu moves, turns or clicks
 	if event is InputEventMouseMotion:

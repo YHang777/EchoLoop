@@ -11,6 +11,10 @@ const EXES = ['C:/Program Files/Google/Chrome/Application/chrome.exe',
 	'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 
 export async function launch(port, name) {
+	// ECHO_ATTACH=1: a browser that is already running with its debug port open (a real Android
+	// phone's Chrome: adb forward tcp:<port> localabstract:chrome_devtools_remote, and
+	// adb reverse tcp:<server port> tcp:<server port> so the phone reaches the game at localhost)
+	if (process.env.ECHO_ATTACH === '1') return attach(port, name);
 	const exe = EXES.find((p) => existsSync(p));
 	if (!exe) throw new Error('no Chrome / Edge found');
 	// ECHO_PROFILE: a kept profile folder (a returning visitor: Chrome's caches, the save)
@@ -102,7 +106,36 @@ export async function startGame(b, url) {
 	return waitFor(b, "!document.getElementById('status')", 180000);
 }
 
+async function attach(port, name) {
+	const b = { name, proc: null, profile: null, attached: true, logs: [], seq: 0, pending: new Map(), ws: null };
+	// (Android Chrome can't always open a tab over the protocol: the visible tab is used then)
+	let t = null;
+	try { t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json(); } catch {}
+	if (!t) t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.type === 'page');
+	if (!t) throw new Error(`${name}: no tab to attach to`);
+	b.target = t.id;
+	b.port = port;
+	const ws = new WebSocket(t.webSocketDebuggerUrl);
+	await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+	b.ws = ws;
+	b.ws.onmessage = (m) => {
+		const d = JSON.parse(m.data);
+		if (d.id && b.pending.has(d.id)) { b.pending.get(d.id)(d); b.pending.delete(d.id); return; }
+		if (d.method === 'Runtime.consoleAPICalled') b.logs.push(`[${d.params.type}] ` + d.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+		else if (d.method === 'Runtime.exceptionThrown') b.logs.push('[exception] ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
+		else if (b.onEvent) b.onEvent(d);
+	};
+	await send(b, 'Runtime.enable');
+	await send(b, 'Page.enable');
+	return b;
+}
+
 export function close(b) {
+	if (b.attached) {     // (a real phone: close only the tab this run opened, never the browser)
+		try { b.ws?.close(); } catch {}
+		js(b, "location.href = 'about:blank'").catch(() => {});     // (the game stops: no sound left playing)
+		return;
+	}
 	try { b.ws?.close(); } catch {}
 	try { b.proc.kill(); } catch {}
 	if (!process.env.ECHO_PROFILE) setTimeout(() => { try { rmSync(b.profile, { recursive: true, force: true }); } catch {} }, 1500);

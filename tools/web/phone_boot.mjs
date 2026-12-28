@@ -7,6 +7,11 @@ export const UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.
 
 export async function phone(name, W, H, dpr = 2) {
 	const b = await launch(Number(process.env.ECHO_PORT || 9351), name);
+	if (b.attached) {     // a real phone (ECHO_ATTACH): its own screen, touch and user agent
+		const v = await js(b, '[innerWidth, innerHeight]');
+		b.W = v ? v[0] : W; b.H = v ? v[1] : H;
+		return b;
+	}
 	await send(b, 'Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: dpr, mobile: true,
 		screenOrientation: W > H ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
 	await send(b, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -40,6 +45,9 @@ export async function bootToTitle(b, base, beforeSkip = null, query = '') {
 	await send(b, 'Page.navigate', { url: base + '?stats' + query });
 	if (!await waitFor(b, "getComputedStyle(document.getElementById('start')||document.body).display==='block'", 240000)) throw new Error('no start button');
 	const r = await js(b, "(()=>{const e=document.getElementById('start').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2]})()");
+	// ECHO_SPLASH_MS: time on the splash before the tap (a real download over the internet; the
+	// page links shaders meanwhile, packaging/web/shell.html)
+	if (Number(process.env.ECHO_SPLASH_MS || 0) > 0) await sleep(Number(process.env.ECHO_SPLASH_MS));
 	await tap(b, r[0], r[1]);
 	if (!await waitFor(b, "!document.getElementById('status')", 240000)) throw new Error('the game never showed');
 	for (let i = 0; i < 240 && !b.logs.some((l) => l.includes('[boot] first_frame')); i++) await sleep(500);

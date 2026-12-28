@@ -103,15 +103,23 @@ try {
 	await where(b, (u) => !u.hideout && u.walk && u.walk.mode === 'walk' && [0, 0], 10000);    // (the camera eases back out)
 	const back1 = (await ui(b)).u;
 	check('Back closes the tabs, back in the room', !back1.hideout && !!back1.walk && back1.walk.mode === 'walk', JSON.stringify(back1.walk));
-	await tapUi(b, 'Back', (u, qq) => mid(qq, u.back));
+	// the corner button sits top left while walking (the stick owns the bottom left)
+	const cb = (await ui(b)).u.back || [];
+	check('the corner Menu button is top left while walking', cb.length >= 4 && cb[1] < H * 0.3 && cb[0] < W * 0.3, JSON.stringify(cb));
+	await tapUi(b, 'Menu', (u, qq) => mid(qq, u.back));
+	const em = await where(b, (u) => u.esc && u.esc.leave && [0, 0], 8000);
+	check('Menu opens the menu (Resume, Settings, Back to title)', !!em, JSON.stringify(((await ui(b)).u || {}).esc || {}));
+	await shot(b, join(out, `esc_menu_${W}x${H}.png`));
+	await tapUi(b, 'Back to title', (u, qq) => u.esc && mid(qq, u.esc.leave));
 	await sleep(2500);
 	const back2 = (await ui(b)).u;
-	check('Back again leaves for the title', !back2.walk && back2.state === 'TITLE');
+	check('Back to title leaves for the title', !back2.walk && back2.state === 'TITLE');
 } catch (e) {
 	ok = false;
 	console.log('ERROR', e.message);
 	await shot(b, join(out, 'error.png'));
 } finally {
+	try { writeFileSync(join(out, 'log.txt'), b.logs.join('\n')); } catch (e) {}
 	if (CAP) {
 		clearInterval(capTimer);
 		try { await drainCap(js, b, CAP); } catch (e) {}

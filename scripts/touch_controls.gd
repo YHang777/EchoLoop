@@ -475,6 +475,17 @@ func _ui_probe_now() -> void:
 		var t := TouchBack.target(game)
 		if t != "":
 			d["back"] = _px(tb._d.get_global_transform_with_canvas(), tb.rect(t))
+	# the Esc menu (esc_menu.gd): its rows by id, on screen
+	var em = game.get("esc_menu")
+	if em != null and is_instance_valid(em) and em.is_open() and em._view != null:
+		var ex: Transform2D = em._view.get_global_transform_with_canvas()
+		var rows := {}
+		var its: Array = em.items()
+		for h in em._hits:
+			var i := int(h[1])
+			if i >= 0 and i < its.size():
+				rows[String(its[i][0])] = _px(ex, h[0])
+		d["esc"] = rows
 	var j := JSON.stringify(d)
 	if j != _ui_probe:
 		_ui_probe = j

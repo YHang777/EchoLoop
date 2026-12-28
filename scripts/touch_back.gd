@@ -78,11 +78,23 @@ static func target(g) -> String:
 	return "Menu"
 
 
-## The button's rect (UI px): bottom-left of the safe area, clear of the notch and home bar.
+## The button's rect (UI px): bottom-left of the safe area, clear of the notch and home bar;
+## top-left while walking the hideout or the online lobby (the move stick owns the bottom left
+## there: a thumb steering the egg must never land on Menu).
 func rect(label: String = "Back") -> Rect2:
 	var sr := TouchLayout.safe_rect(Vector2(Hud.W, Hud.H), Touch.insets())
 	var w := maxf(Gfx.text_w(Gfx.bold(), label, 15) + 44.0, 88.0)
+	if at_top(game):
+		return Rect2(roundf(sr.position.x + 12.0), roundf(sr.position.y + 10.0), roundf(w), H_PX)
 	return Rect2(roundf(sr.position.x + 12.0), roundf(sr.end.y - 8.0 - H_PX), roundf(w), H_PX)
+
+
+## The walkable hideout / lobby is up and walked in: the button sits top left.
+static func at_top(g) -> bool:
+	if g == null or not is_instance_valid(g):
+		return false
+	var hw = g.get("hideout_world")
+	return hw != null and hw.has_method("walking") and hw.walking()
 
 
 ## A phone under touch: the bottom strip a menu keeps free for the button (rect: 8 px over the safe
@@ -102,6 +114,8 @@ func _local(p: Vector2) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if not Touch.on or game == null or not is_instance_valid(game):
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		Touch.note(event)       # (a tap here is a finger: the Esc it sends must not read as a keyboard)
 	var t := target(game)
 	if t == "":
 		_down = -1
