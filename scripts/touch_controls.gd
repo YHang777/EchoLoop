@@ -71,6 +71,8 @@ func _play_mode() -> bool:
 		return false
 	if game.pause_open or game.settings_open or not game.confirm.is_empty():
 		return false
+	if game.net.reconnecting:
+		return false      # (the Reconnecting… card: nothing to steer; its Leave button is the one control)
 	if game.prog != null and (game.prog.ui_blocking() or game.prog.gear_hud.editing):
 		return false
 	return true

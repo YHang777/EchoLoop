@@ -534,7 +534,7 @@ func _name_of(player: String) -> String:
 
 
 func _update_tags() -> void:
-	var playing: bool = game.state == game.State.PLAYING and not heist.hide_all_actors
+	var playing: bool = game.state == game.State.PLAYING and not heist.hide_all_actors and not game.net.reconnecting   # (no tags over the Reconnecting card)
 	var me = heist.viewer
 	_tags.clear()
 	for a in (game.lives if playing else []):

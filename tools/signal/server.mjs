@@ -8,7 +8,7 @@
 // Privacy: never logs IP addresses or messages. Per-IP counters live only in memory for a minute.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { PROTO, LIMITS, FREE_DAY, DailyQuota, RoomCore, parsePath, randomCode, errorMsg, CLOSE, iceServers } from './protocol.mjs';
+import { PROTO, LIMITS, FREE_DAY, DailyQuota, RoomCore, Directory, parsePath, parseList, randomCode, errorMsg, CLOSE, iceServers } from './protocol.mjs';
 
 const arg = (k, d) => {
 	const a = process.argv.find((x) => x.startsWith(`--${k}=`));
@@ -26,6 +26,7 @@ const PER_IP = { hosts: 10, joins: 30, sockets: 16 };   // per minute / concurre
 const MAX_ROOMS = 5000;
 
 const rooms = new Map();       // code -> {core, socks: Map<sock, meta>}
+const directory = new Directory();   // public rooms ("Find a crew"): codes and seat counts only
 const ipCount = new Map();     // ip -> {hosts, joins, sockets, t}; never logged, reset every minute
 setInterval(() => {
 	const now = Date.now();
@@ -44,6 +45,7 @@ function makeRoom() {
 		close: (ws, code, reason) => ws.close(code, reason),
 		now: () => Date.now(),
 		quota: (frames, starting, secs) => quota.add(frames, secs, starting),
+		dir: (e) => directory.put(e),
 	};
 	return { core: new RoomCore(io, limits), socks, st };
 }
@@ -154,6 +156,16 @@ class Sock {
 // ---------------------------------------------------------------- HTTP + upgrade
 
 const http = createServer((req, res) => {
+	const l = parseList(req.url || '');
+	if (l) {      // GET /list?v=1&g=<proto>: public rooms waiting for a crew
+		const ip = req.socket.remoteAddress || '?';
+		const c = ipCount.get(ip) || { hosts: 0, joins: 0, sockets: 0, t: Date.now() };
+		ipCount.set(ip, c);
+		const busy = ++c.joins > PER_IP.joins;
+		res.writeHead(busy ? 429 : 200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+		res.end(JSON.stringify(busy ? errorMsg('busy') : l.v !== PROTO ? errorMsg('version') : { t: 'list', rooms: directory.list(l.g) }));
+		return;
+	}
 	res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
 	res.end(`Echo Loop signalling, protocol ${PROTO}\n`);
 });

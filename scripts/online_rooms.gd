@@ -3,7 +3,12 @@ extends Control
 ## (LAN / advanced) one level down. Drawn in code with the Ui design system like the
 ## Settings menu; opened from the title (game.gd), it takes input while game.settings_open.
 ##
-## Pages: MENU (Host a room / Join with code / Direct IP) -> HOST (the big code, Copy room
+## Find a crew (quick play, page QUICK, scripts/quick_play.gd): joins an open public room that is
+## waiting in its lobby, or opens a public room of our own and waits ("Waiting for crew… 1/4 ·
+## Start solo anytime"); the HOST page's Public row lets any host list their room the same way.
+## A dropped joiner reconnects by itself (net.gd rejoin_cb); a game restarted within the
+## seat's hold offers to get back in (RejoinNote).
+## Pages: MENU (Find a crew / Host a room / Join with code / Direct IP) -> HOST (the big code, Copy room
 ## code: only the code goes on the clipboard, Open crew lobby) / JOIN (6-character code box) / DIRECT (Host by IP / Join by IP).
 ## Keyboard: W / S or arrows select, ENTER use, ESC back; typing, BACKSPACE and Ctrl+V in
 ## the code box. Gamepad: D-pad, A use, B back; in the code box D-pad ↑↓ spins the
@@ -20,7 +25,7 @@ extends Control
 ## panel's top right (or N) changes it later. A phone types it in the browser's own text box;
 ## TAB, a gamepad's Y or a phone's Random pill deals a random cute name.
 
-enum Page { MENU, HOST, JOIN, DIRECT, BROWSER, NAME }
+enum Page { MENU, HOST, JOIN, DIRECT, BROWSER, NAME, QUICK }
 const NAME_IDEAS := ["Pip", "Bean", "Mochi", "Waffle", "Nugget", "Biscuit", "Pebble", "Noodle", "Dumpling",
 	"Sprout", "Toffee", "Puddle", "Bubbles", "Pickle", "Sesame", "Jellybean", "Muffin", "Button"]
 const HIT_NAME := -2             # _hits index: the name pill
@@ -70,6 +75,14 @@ var name_entry := ""             # NAME: the name typed so far
 var _name_back := Page.MENU      # NAME: the page to go back to
 var _name_then := -1             # NAME: the card to use once a name is saved (Host / Join), or -1
 var _name_rtc := false           # (rtc_rooms when the name was asked: _go(MENU) clears it)
+var public_room := false         # HOST: strangers using Find a crew can find this room (off for Host a room)
+var quick := false               # HOST: this room was opened by Find a crew (no open room was found)
+var transport_override: Node = null   # tests: a fake room transport (scripts/quick_play.gd's interface)
+var _pub_sent := ""              # the last "public / open" state told to the room service
+var _pub_t := 0.0                # s to the next refresh of a public listing
+var _note_t := 0.0               # s to the next RejoinNote refresh
+var _quick_tr: Node = null       # the transport Find a crew uses
+var _rejoining := false          # QUICK page: getting back into the seat from a RejoinNote
 
 
 func _ready() -> void:
@@ -99,7 +112,9 @@ func _go(p: int) -> void:
 	page = p
 	if p == Page.MENU:
 		rtc_rooms = false
-	sel = 2 if p == Page.MENU and not rooms_on() and not use_rtc() else 0     # focus what works
+	sel = 0     # focus what works: Find a crew, or Direct IP when no room service is there
+	if p == Page.MENU and not quick_on():
+		sel = 1 if rooms_on() else (3 if not use_rtc() else 0)
 	error = ""
 	status = ""
 	if p == Page.JOIN:
@@ -245,6 +260,9 @@ func _name_input(event: InputEvent) -> void:
 func _process(_d: float) -> void:
 	if visible:
 		queue_redraw()
+	if game != null and game.net != null:
+		_public_tick(_d)
+		_note_tick(_d)
 	if _clip_wait > 0.0 and OS.has_feature("web"):
 		var v = JavaScriptBridge.eval("window.__echoClip", true)
 		if v != null:
@@ -284,6 +302,8 @@ func _rtc_on() -> bool:
 
 ## The room transport in use: the WebRTC one in the browser (or for browser friends), else EOS.
 func _room_node() -> Node:
+	if transport_override != null:
+		return transport_override
 	if not _rtc_on():
 		return _eos_node()
 	if _rtc == null:
@@ -298,11 +318,13 @@ func _room_node() -> Node:
 
 ## The rows of the current page: [label, detail, enabled].
 func _items() -> Array:
-	var on := rooms_on()
+	var on := rooms_on() or transport_override != null
 	match page:
 		Page.MENU:
 			var why := rooms_reason() if use_rtc() else "Needs Epic Online Services (not in this build)"
-			var rows := [["Host a room", "Get a short code to send to your friends" if on else why, on],
+			var q_on := quick_on()
+			var rows := [["Find a crew", "Jump into an open crew, or open one and wait" if q_on else quick_reason(), q_on],
+				["Host a room", "Get a short code to send to your friends" if on else why, on],
 				["Join with code", "Type the code a friend sent you" if on else why, on]]
 			if not use_rtc():
 				rows.append(["Direct IP", "Same network (LAN), or over the internet by IP", true])
@@ -315,11 +337,20 @@ func _items() -> Array:
 				["Join with code", "Type the code a browser friend sent you" if b_on else b_why, b_on]]
 		Page.HOST:
 			if room != "":
-				return [["Open the crew lobby", "Friends appear here as they join", true],
-					["Copy room code", "Puts only the code on your clipboard, ready to paste", true]]
+				var n: int = game.net.seat_count() if game.net.active else 1
+				var first := ["Start now", "Solo or with whoever's here; strangers can still drop in", true] if quick \
+					else ["Open the crew lobby", "Friends appear here as they join", true]
+				return [first, ["Copy room code", "Invite a friend too: puts only the code on your clipboard" if quick
+						else "Puts only the code on your clipboard, ready to paste", true],
+					["Public room: " + ("On" if public_room else "Off"), (("Open to Find a crew (%d/%d)" if Ui.compact
+						else "Anyone using Find a crew can join (%d/%d)") % [n, Net.MAX_SEATS]) if public_room else "Only friends with the code can join", true]]
 			if error != "":
 				return [["Try again", "", true]]
 			return []
+		Page.QUICK:
+			if busy:
+				return []
+			return [["Try again", "Look for an open crew again", true]]
 		Page.DIRECT:
 			return [["Host by IP", "Friends type in your address to join", true],
 				["Join by IP", "Type the host's IP address", true]]
@@ -340,17 +371,20 @@ func _activate(i: int) -> void:
 			else:
 				_flash(rooms_reason() if use_rtc() else "Room codes need Epic Online Services in this build. Use Direct IP.", Gfx.GOLD)
 		return
-	if ((page == Page.MENU or page == Page.BROWSER) and i <= 1 or page == Page.DIRECT) and saved_name() == "":
+	if (page == Page.MENU and i <= 2 or page == Page.BROWSER and i <= 1 or page == Page.DIRECT or page == Page.QUICK) and saved_name() == "":
 		_ask_name(i)       # the first room or direct IP game: the crew should see a name, not "Player B"
 		return
 	game._play_ui("lever", -14.0, 1.6)
 	match page:
 		Page.MENU:
 			match i:
-				0: _host_room()
-				1: _go(Page.JOIN)
-				2: _go(Page.DIRECT)
-				3: _go(Page.BROWSER)
+				0: _quick_play()
+				1: _host_room()
+				2: _go(Page.JOIN)
+				3: _go(Page.DIRECT)
+				4: _go(Page.BROWSER)
+		Page.QUICK:
+			_quick_play()
 		Page.BROWSER:
 			rtc_rooms = true
 			if i == 0:
@@ -361,8 +395,10 @@ func _activate(i: int) -> void:
 			if room != "":
 				if i == 0:
 					close()
-				else:
+				elif i == 1:
 					_copy_invite()
+				else:
+					set_public(not public_room)
 			elif i == 0:
 				_host_room()
 			else:
@@ -395,25 +431,31 @@ func _back() -> void:
 				_go(Page.BROWSER if rtc_rooms and not use_rtc() else Page.MENU)
 		Page.JOIN:
 			_go(Page.BROWSER if rtc_rooms and not use_rtc() else Page.MENU)
+		Page.QUICK:
+			_go(Page.MENU)
 		Page.NAME:
 			_cancel_name()
 		_:
 			_go(Page.MENU)
 
 
-func _host_room() -> void:
+func _host_room(public := false, tr: Node = null) -> void:
 	_go(Page.HOST)
 	room = ""
+	quick = public
+	public_room = public
+	_pub_sent = ""
 	busy = true
 	game.net.leave()
-	var tr := _room_node()
+	if tr == null:
+		tr = _room_node()
 	var r: Dictionary = await tr.host_room(game.net.my_name)
 	busy = false
 	if r["err"] != "":
 		error = r["err"]
 		status = ""
 		return
-	var e: String = game.net.host_with(r["peer"], "webrtc" if _rtc_on() else "eos", tr.close_room)
+	var e: String = game.net.host_with(r["peer"], _kind_of(tr), tr.close_room)
 	if e != "":
 		tr.close_room()
 		error = e
@@ -421,9 +463,234 @@ func _host_room() -> void:
 	room = r["code"]
 	status = "Room ready"
 	game.players = ["A"]
-	game.lobby_msg = ""
+	game.lobby_msg = QuickPlay.waiting_line(1) if quick else ""
 	game.state = game.State.LOBBY      # the crew lobby is behind this page: friends show up there
 	sel = 0
+	_report_public(true)
+
+
+## "webrtc" or "eos" for a room transport node (a test's fake says "webrtc").
+func _kind_of(tr: Node) -> String:
+	if tr == _eos:
+		return "eos"
+	return "webrtc"
+
+
+# ---------------------------------------------------------------- Find a crew (quick play)
+
+## Find a crew works here: the browser's room server, or on desktop Epic (else the browser rooms).
+func quick_on() -> bool:
+	if transport_override != null:
+		return true
+	return rooms_on() if use_rtc() else (RoomCode.available() or WebRTCT.available())
+
+
+func quick_reason() -> String:
+	if use_rtc():
+		return rooms_reason()
+	return "Needs Epic Online Services or the WebRTC plugin (not in this build)"
+
+
+## The transport Find a crew uses: Epic on desktop when it is set up (desktop crews), else the
+## WebRTC rooms (the browser demo's room server; a desktop finds browser hosts there too).
+func _quick_node() -> Node:
+	if transport_override != null:
+		return transport_override
+	if use_rtc() or not RoomCode.available():
+		rtc_rooms = not use_rtc()
+		return _room_node()
+	return _eos_node()
+
+
+## Searches for an open public room for a few seconds and joins the best one; if there is none,
+## opens a public room of our own and waits in it (scripts/quick_play.gd).
+func _quick_play() -> void:
+	if busy:
+		return
+	_go(Page.QUICK)
+	_rejoining = false
+	busy = true
+	status = "Looking for an open crew…"
+	game.net.leave()
+	var tr := _quick_node()
+	_quick_tr = tr
+	var found: Dictionary = await _with_timeout(tr.list_public.bind(game.net.my_name), QuickPlay.SEARCH_S)
+	if page != Page.QUICK:
+		busy = false
+		return       # (the player left the page meanwhile)
+	var tried: Array = []
+	if String(found.get("err", "")) == "":
+		var picks := QuickPlay.pick(found.get("rooms", []), Net.PROTOCOL, OS.has_feature("web"))
+		for code in picks:
+			status = "Found a crew: joining %s…" % RoomCode.pretty(code)
+			tried.append(code)
+			var r: Dictionary = await tr.join_room(code, game.net.my_name)
+			if page != Page.QUICK:
+				busy = false
+				return
+			if String(r["err"]) == "":
+				busy = false
+				_start_join(code, r["peer"], tr)
+				return
+	busy = false
+	status = "No open crew right now: opening a public room…"
+	_host_room(true, tr)
+
+
+## Awaits [param call] (a transport call), or gives up with an error after [param secs].
+func _with_timeout(call: Callable, secs: float) -> Dictionary:
+	var box := {"done": false, "r": {"err": "No answer from the room service."}}
+	var run := func() -> void:
+		var r = await call.call()
+		if not box["done"]:
+			box["done"] = true
+			box["r"] = r if r is Dictionary else {"err": "No answer from the room service."}
+	run.call()
+	var t0 := Time.get_ticks_msec()
+	while not box["done"] and Time.get_ticks_msec() - t0 < secs * 1000.0:
+		await get_tree().process_frame
+	box["done"] = true
+	return box["r"]
+
+
+## HOST: Public on / off (the room service lists the room for Find a crew while it waits).
+func set_public(on: bool) -> void:
+	public_room = on
+	_report_public(true)
+	_flash("Public: anyone using Find a crew can join" if on else "Private: only friends with the code can join")
+
+
+## Tells the room service whether this room is open to strangers right now (on a change, and
+## a refresh every QuickPlay.REFRESH_S while it is listed).
+func _report_public(force := false) -> void:
+	var tr := _host_tr()
+	if tr == null or not tr.has_method("set_public"):
+		return
+	var open := QuickPlay.open_now(game, public_room)
+	var sig := "%s|%s|%d" % [public_room, open, game.net.seat_count()]
+	if sig == _pub_sent and not force:
+		return
+	_pub_sent = sig
+	_pub_t = QuickPlay.REFRESH_S
+	tr.set_public(public_room, open)
+
+
+## The transport our hosted room runs on (null when we're not hosting a room).
+func _host_tr() -> Node:
+	if not game.net.active or not game.net.is_host or room == "" or game.net.transport not in ["eos", "webrtc"]:
+		return null
+	if transport_override != null:
+		return transport_override
+	return _eos if game.net.transport == "eos" else _rtc
+
+
+func _public_tick(delta: float) -> void:
+	if _host_tr() == null:
+		return
+	_pub_t -= delta
+	if _pub_t <= 0.0 and public_room and QuickPlay.open_now(game, true):
+		_report_public(true)      # (the listing expires unless it is refreshed)
+	else:
+		_report_public()
+	if quick and game.state == game.State.LOBBY and (game.lobby_msg == "" or game.lobby_msg.begins_with("Waiting for crew") \
+			or game.lobby_msg.contains(" in the crew  ·  ")):
+		game.lobby_msg = QuickPlay.waiting_line(game.net.seat_count())
+
+
+# ---------------------------------------------------------------- rejoin after a restart
+
+## While seated as a joiner, keep a note of the room and our rejoin key (RejoinNote), so a
+## crashed game or a reloaded tab can get back into the seat.
+func _note_tick(delta: float) -> void:
+	_note_t -= delta
+	if _note_t > 0.0:
+		return
+	_note_t = 5.0
+	var net = game.net
+	if not net.active or net.is_host or net.reconnecting or net.watching or net.rejoin_key == 0:
+		return
+	var target := _note_target
+	if target != "":
+		RejoinNote.write(net.transport, target, net.rejoin_key, net.local_idx)
+
+
+var _note_target := ""            # the room code (or ip:port) we joined
+var _join_page := Page.JOIN       # where a failed join comes back to
+
+
+## Play online opened with a fresh RejoinNote: get back into that seat (Esc cancels).
+func rejoin_from_note(note: Dictionary) -> void:
+	_go(Page.QUICK)
+	_rejoining = true
+	busy = true
+	status = "Getting back into your crew…"
+	game.net.leave()
+	var kind := String(note["kind"])
+	var target := String(note["target"])
+	var key := int(note["key"])
+	if kind == "enet":
+		var a := OnlineHelp.parse_address(target)
+		busy = false
+		if not a["ok"]:
+			error = "Couldn't get back in. Join again from Play online."
+			return
+		var e: String = game.net.join(a["host"], a["port"], key)
+		if e != "":
+			error = e
+			return
+		_note_target = target
+		game.lobby_msg = "Getting back into your crew…"
+		game.typing_ip = false
+		game.state = game.State.LOBBY
+		close()
+		return
+	rtc_rooms = kind == "webrtc" and not use_rtc()
+	var tr := _rtc_node() if kind == "webrtc" else _eos_node()
+	var r: Dictionary = await tr.join_room(target, game.net.my_name)
+	busy = false
+	if page != Page.QUICK:
+		return
+	if String(r["err"]) != "":
+		error = "Your crew's room is gone (%s). Find a crew or join again." % r["err"].trim_suffix(".")
+		RejoinNote.clear()
+		return
+	_start_join(target, r["peer"], tr, key)
+
+
+func _rtc_node() -> Node:
+	var keep := rtc_rooms
+	rtc_rooms = true
+	var n := _room_node()
+	rtc_rooms = keep
+	return n
+
+
+## A room transport handed us a peer that is connecting to the host: hand it to Net and wait in
+## the lobby (a dropped link later reconnects by itself through rejoin_cb).
+func _start_join(code: String, peer: MultiplayerPeer, tr: Node, key := 0) -> void:
+	var kind := _kind_of(tr)
+	var e: String = game.net.join_with(peer, kind, tr.close_room, key)
+	if e != "":
+		tr.close_room()
+		error = e
+		return
+	game.net.rejoin_cb = _rejoin_room.bind(code, tr)
+	_note_target = code
+	_join_page = Page.QUICK if page == Page.QUICK else Page.JOIN     # (a failure comes back to where it started)
+	_joining = true
+	game.lobby_msg = "Connecting to room %s…" % RoomCode.pretty(code)
+	game.typing_ip = false
+	game.state = game.State.LOBBY
+	close()
+
+
+## net.gd rejoin_cb for room codes: a new link to the same room (Net hands the seat back).
+func _rejoin_room(code: String, tr: Node) -> void:
+	var r: Dictionary = await tr.join_room(code, game.net.my_name)
+	if String(r["err"]) != "":
+		game.net.rejoin_failed(r["err"])
+		return
+	game.net.rejoin_with(r["peer"], _kind_of(tr), tr.close_room)
 
 
 func _join_room() -> void:
@@ -441,16 +708,7 @@ func _join_room() -> void:
 		error = r["err"]
 		status = ""
 		return
-	var e: String = game.net.join_with(r["peer"], "webrtc" if _rtc_on() else "eos", tr.close_room)
-	if e != "":
-		tr.close_room()
-		error = e
-		return
-	_joining = true
-	game.lobby_msg = "Connecting to room %s…" % RoomCode.pretty(entry)
-	game.typing_ip = false
-	game.state = game.State.LOBBY
-	close()
+	_start_join(entry, r["peer"], tr)
 
 
 ## game._on_net_failed asks first: a failed room join comes back to the code box with the
@@ -461,7 +719,7 @@ func take_failure(reason: String) -> bool:
 	_joining = false
 	game.state = game.State.TITLE
 	game.settings_open = true
-	open(func() -> void: game.settings_open = false, Page.JOIN)
+	open(func() -> void: game.settings_open = false, _join_page)
 	error = _rtc.failed_reason if _rtc != null and _rtc_on() and _rtc.failed_reason != "" else reason
 	if _rtc != null:
 		_rtc.failed_reason = ""
@@ -672,7 +930,9 @@ func _draw() -> void:
 	r.position.y += (1.0 - a) * 10.0
 	Ui.panel(self, r, 1, a, Gfx.GOLD)
 	var eyebrow := "Play online"
-	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP", "Browser friends", "Your name"][page]
+	var title: String = ["Play online", "Host a room", "Join with code", "Direct IP", "Browser friends", "Your name", "Find a crew"][page]
+	if page == Page.HOST and quick:
+		title = "Find a crew"
 	if page == Page.MENU:
 		eyebrow = "Online"
 	elif page == Page.DIRECT:
@@ -681,8 +941,11 @@ func _draw() -> void:
 	var y := r.position.y + (84.0 if Ui.compact else 112.0)
 	match page:
 		Page.MENU:
-			y = _draw_note(r, y, a)
+			if use_rtc():        # (desktop: the hero card and the cards' own lines say it)
+				y = _draw_note(r, y, a)
 			_draw_items(r, y, a)
+		Page.QUICK:
+			_draw_quick(r, y, a)
 		Page.HOST:
 			_draw_host(r, y, a)
 		Page.JOIN:
@@ -706,9 +969,13 @@ func _draw() -> void:
 func panel_rect() -> Rect2:
 	if Ui.compact:
 		return Rect2(12, 8, W - 24, H - 16 - 52)
-	var h := PANEL_H_JOIN if page == Page.JOIN or page == Page.NAME or (page == Page.HOST and room == "") else PANEL_H
+	var h := PANEL_H_JOIN if page == Page.JOIN or page == Page.NAME or page == Page.QUICK or (page == Page.HOST and room == "") else PANEL_H
 	if _compact():
-		h += 4 * (CARD_H_SM + CARD_GAP_SM) - CARD_GAP_SM - (3 * (CARD_H + CARD_GAP) - CARD_GAP)
+		h = 112.0 + HERO_H + CARD_GAP_SM + 4 * (MENU_CARD_H + MENU_GAP) - MENU_GAP + PAD     # (no note: the hero card says it)
+	elif page == Page.MENU:
+		h += HERO_H - CARD_H        # (the browser's 3 cards, the first a hero)
+	elif page == Page.HOST and room != "":
+		h += CARD_H_SM + CARD_GAP_SM - 36.0     # (a third row: Public)
 	return Rect2((W - PANEL_W) / 2.0, 92.0 + (PANEL_H - h) / 2.0, PANEL_W, h)
 
 
@@ -736,19 +1003,57 @@ func _compact() -> bool:
 	return page == Page.MENU and not use_rtc()
 
 
-func _draw_items(r: Rect2, y: float, a: float) -> void:
-	var items := _items()
+const HERO_H := 84.0              # MENU: the Find a crew card, a little taller than the rest
+const MENU_CARD_H := 58.0         # the desktop menu's 4 cards under it
+const MENU_GAP := 8.0
+
+
+## The card rects of the current page (MENU: Find a crew is a full-width hero card first).
+func _card_rects(r: Rect2, y: float) -> Array:
+	var n := _items().size()
 	var ch := CARD_H_SM if _compact() else CARD_H
 	var cg := CARD_GAP_SM if _compact() else CARD_GAP
+	if _compact():
+		ch = MENU_CARD_H
+		cg = MENU_GAP
+	if page == Page.HOST and room != "" and not Ui.compact:
+		ch = CARD_H_SM
+		cg = CARD_GAP_SM
 	if Ui.compact:
-		ch = 64.0
-		cg = 10.0
+		ch = 64.0 if n <= 3 else 50.0     # (5 cards: the desktop menu on a touch screen; the small ones are one line)
+		cg = 10.0 if n <= 3 else 8.0
+	var hero := page == Page.MENU
+	var out: Array = []
+	var x := r.position.x + PAD
+	var w := r.size.x - PAD * 2.0
+	for i in n:
+		var cr := Rect2(x, y + i * (ch + cg), w, ch)
+		if hero:
+			var hh := 64.0 if Ui.compact else HERO_H
+			if i == 0:
+				cr = Rect2(x, y, w, hh)
+			else:
+				var y2 := y + hh + (cg if Ui.compact else CARD_GAP_SM)
+				cr = Rect2(x, y2 + (i - 1) * (ch + cg), w, ch)
+				if Ui.compact:      # a phone: the rest in two columns
+					var cw := (w - cg) / 2.0
+					cr = Rect2(x + ((i - 1) % 2) * (cw + cg), y2 + ((i - 1) / 2) * (ch + cg), cw, ch)
+		elif Ui.compact and page == Page.HOST and n == 3:      # a phone's room page: one row of three
+			var cw := (w - cg * 2.0) / 3.0
+			cr = Rect2(x + i * (cw + cg), y, cw, ch)
+		elif Ui.compact:      # a phone: two columns of cards
+			var cw := (w - cg) / 2.0
+			cr = Rect2(x + (i % 2) * (cw + cg), y + (i / 2) * (ch + cg), cw, ch)
+		out.append(cr)
+	return out
+
+
+func _draw_items(r: Rect2, y: float, a: float) -> void:
+	var items := _items()
+	var rects := _card_rects(r, y)
 	for i in items.size():
 		var it: Array = items[i]
-		var cr := Rect2(r.position.x + PAD, y + i * (ch + cg), r.size.x - PAD * 2.0, ch)
-		if Ui.compact:      # a phone: two columns of cards
-			var cw := (r.size.x - PAD * 2.0 - cg) / 2.0
-			cr = Rect2(r.position.x + PAD + (i % 2) * (cw + cg), y + (i / 2) * (ch + cg), cw, ch)
+		var cr: Rect2 = rects[i]
 		if it[1] == "" and not Ui.compact:
 			cr.size.y = 52.0
 			cr.position.y = y + i * (52.0 + CARD_GAP)
@@ -764,7 +1069,10 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 		var lr := Ui.card(self, cr, k, Gfx.GOLD, a, Ui.R_LG, not it[2])
 		_hits.append([cr, i])
 		var tc := Color(Gfx.TEXT if it[2] else Gfx.TEXT_DIM, a * (1.0 if it[2] else 0.55))
-		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0) - (4.0 if _compact() else 0.0)
+		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0) - (4.0 if _compact() and not (page == Page.MENU and i == 0) else 0.0)
+		if page == Page.MENU and i == 0 and not Ui.compact:
+			ty += 8.0
+			_draw_crew_dots(lr, a, it[2])      # (Find a crew: three little eggs waiting at the right)
 		# (a narrow card: shorter words, then an ellipsis as the last resort, never clipped mid-letter)
 		var t0 := String(it[0])
 		var s0 := String(it[1])
@@ -774,6 +1082,12 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 			s0 = SHORT.get(s0, s0)
 		var tsz := 17 if narrow else 20
 		var ssz := Ui.T_BODY - (1 if narrow else 0)
+		if Ui.compact and ((page == Page.HOST and items.size() == 3) or (page == Page.MENU and items.size() > 3 and i > 0)):
+			s0 = ""          # (a phone's row of three / the small menu cards: one line, the title)
+			ty = lr.get_center().y + 6.0
+			var room_w := lr.size.x - Ui.S5 * 2 - (48.0 if String(it[0]).begins_with("Public room:") else 24.0)
+			while SHORT.has(t0) and Gfx.bold().get_string_size(t0, HORIZONTAL_ALIGNMENT_LEFT, -1, tsz).x > room_w:
+				t0 = SHORT[t0]      # (shorter words only while they don't fit)
 		draw_string(Gfx.bold(), Vector2(lr.position.x + Ui.S5, ty), Ui.fit(Gfx.bold(), t0, tsz, lr.size.x - Ui.S5 * 2 - 24),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, tsz, tc)
 		if s0 != "":
@@ -785,6 +1099,13 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 			var gc := Color(Gfx.TEXT_DIM, a * (0.5 + 0.5 * k))
 			Ui.rrect(self, Rect2(cc + Vector2(-7, -8), Vector2(10, 12)), Color(0, 0, 0, 0), 2.5, gc, 1.4)
 			Ui.rrect(self, Rect2(cc + Vector2(-3, -4), Vector2(10, 12)), Color(Ui.INK_2, a), 2.5, gc, 1.4)
+		elif it[2] and String(it[0]).begins_with("Public room:"):     # a switch, not a chevron
+			var on_p := public_room
+			var kk := Ui.glide("online_public_sw", 1.0 if on_p else 0.0, 14.0)
+			var sw := Rect2(Vector2(lr.end.x - Ui.S5 - 38, lr.get_center().y - 11), Vector2(38, 22))
+			Ui.rrect(self, sw, Color(Gfx.GOOD.darkened(0.25), a * (0.25 + 0.6 * kk)) if kk > 0.0 else Color(0, 0, 0, 0.4 * a), 11.0,
+				Color(1, 1, 1, 0.18 * a), 1.0)
+			draw_circle(Vector2(sw.position.x + 11 + 16 * kk, sw.get_center().y), 8.0, Color(Gfx.TEXT if on_p else Gfx.TEXT_DIM, a))
 		elif it[2]:
 			Ui.chevron(self, Vector2(lr.end.x - Ui.S5, lr.get_center().y), 1.0, Color(Gfx.TEXT_DIM, a * (0.4 + 0.6 * k)), 6.0)
 		else:
@@ -807,6 +1128,19 @@ const SHORT := {
 	"Type the host's IP address": "Type the host's address",
 	"Puts only the code on your clipboard, ready to paste": "Just the code, ready to paste",
 	"Friends appear here as they join": "Friends show up as they join",
+	"Jump into an open crew, or open one and wait": "Join an open crew, or wait in yours",
+	"Solo or with whoever's here; strangers can still drop in": "Solo or with whoever's here",
+	"Invite a friend too: puts only the code on your clipboard": "Invite a friend too",
+	"Only friends with the code can join": "Friends with the code only",
+	"Look for an open crew again": "Look again",
+	"Copy room code": "Copy code",
+	"Public room: On": "Public: On",
+	"Public room: Off": "Public: Off",
+	"Public: On": "Public",            # (the narrowest card: the switch says on or off)
+	"Public: Off": "Public",
+	"Open the crew lobby": "Crew lobby",
+	"Copy code": "Copy",
+	"Crew lobby": "Lobby",
 }
 
 
@@ -820,16 +1154,52 @@ func _draw_host(r: Rect2, y: float, a: float) -> void:
 		var s := status if status != "" else ("Connecting…" if use_rtc() else "Connecting to Epic…")
 		Gfx.text_c(self, Gfx.bold(), Vector2(r.get_center().x, y + 104), s.replace("...", "…"), 16, Color(Gfx.TEXT, a))
 		return
-	Ui.eyebrow(self, Vector2(r.position.x + PAD, y + 4), "ROOM CODE", Color(Gfx.TEXT_DIM, a))
 	var box := Rect2(r.position.x + PAD, y + 16, r.size.x - PAD * 2.0, 88)
+	if Ui.compact:
+		box = Rect2(r.position.x + PAD, y, r.size.x - PAD * 2.0, 56)     # (a phone: no eyebrow, a slimmer ticket)
+	else:
+		Ui.eyebrow(self, Vector2(r.position.x + PAD, y + 4), "ROOM CODE", Color(Gfx.TEXT_DIM, a))
 	if room != _room_seen:
 		_room_seen = room
 		_room_at = Gfx.now()
-	Ui.ticket(self, box, RoomCode.pretty(room), 52, a, Gfx.now() - _room_at, Ui.INK_1.lightened(0.055))
+	Ui.ticket(self, box, RoomCode.pretty(room), 40 if Ui.compact else 52, a, Gfx.now() - _room_at, Ui.INK_1.lightened(0.055))
 	var n: int = game.net.occupied().size()
 	var who := "Room ready  ·  Waiting for friends" if n <= 1 else "Room ready  ·  %d of %d in the crew" % [n, Net.MAX_SEATS]
-	y = _draw_text(r, box.end.y + Ui.S3, who, Gfx.GOOD, a) + Ui.S3
+	if quick:
+		who = QuickPlay.waiting_line(n)
+	y = _draw_text(r, box.end.y + Ui.S3, who, Gfx.GOOD, a) + Ui.S2
 	_draw_items(r, y, a)
+
+
+## Find a crew's page: the search (a spinner and what it is doing), or why it stopped.
+func _draw_quick(r: Rect2, y: float, a: float) -> void:
+	var cx := r.get_center().x
+	if busy:
+		Ui.spinner(self, Vector2(cx, y + 48), 18.0, a)
+		var s := status if status != "" else "Looking for an open crew…"
+		Gfx.text_c(self, Gfx.bold(), Vector2(cx, y + 100), Ui.fit(Gfx.bold(), s, 16, r.size.x - PAD * 2.0), 16, Color(Gfx.TEXT, a))
+		var sub := "Getting you back into the same seat" if _rejoining \
+			else "If nobody's waiting, you get a public room of your own"
+		Gfx.text_c(self, Gfx.font(), Vector2(cx, y + 126), Ui.fit(Gfx.font(), sub, Ui.T_BODY, r.size.x - PAD * 2.0), Ui.T_BODY,
+			Color(Gfx.TEXT_DIM, a))
+		return
+	if error != "":
+		y = _draw_text(r, y, error, Gfx.DANGER.lightened(0.15), a) + Ui.S4
+	_draw_items(r, y, a)
+
+
+## Three little crewmates waiting on the Find a crew card (the first one bright: you).
+func _draw_crew_dots(lr: Rect2, a: float, on: bool) -> void:
+	var c0 := Vector2(lr.end.x - 96.0, lr.get_center().y + 2.0)
+	for k in 3:
+		var p := c0 + Vector2(k * 22.0, 0.0)
+		var bob := 0.0 if Ui.calm_motion else sin(Gfx.now() * 3.0 + k * 1.3) * 1.6
+		var col: Color = Gfx.PLAYER[Gfx.SEATS[k + 1]] if on else Gfx.TEXT_DIM
+		draw_set_transform(p + Vector2(0, bob), 0.0, Vector2(0.8, 1.0))
+		draw_circle(Vector2.ZERO, 8.0, Color(col, a * (0.9 if on else 0.35)))
+		draw_set_transform(Vector2.ZERO)
+		draw_circle(p + Vector2(-2.2, -1.0 + bob), 1.1, Color(0.1, 0.08, 0.1, a))
+		draw_circle(p + Vector2(2.2, -1.0 + bob), 1.1, Color(0.1, 0.08, 0.1, a))
 
 
 func _draw_join(r: Rect2, y: float, a: float) -> void:

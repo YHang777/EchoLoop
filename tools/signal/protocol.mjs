@@ -156,10 +156,59 @@ export class DailyQuota {
 	}
 }
 
+// ---------------------------------------------------------------- public rooms ("Find a crew")
+
+// Quick play: a host may make its room PUBLIC; the room then reports {code, seats taken, game
+// protocol, open?, demo/full} to one small directory, and GET /list?v=1&g=<proto> returns a
+// random handful of public rooms that are waiting in their lobby with a free seat. Only codes
+// and seat counts are listed: never names, addresses or anything else. A host refreshes its
+// entry every 30 s while it waits; an entry not refreshed for ttlMs drops out by itself.
+export const DIR = { ttlMs: 75 * 1000, max: 400, list: 12 };
+
+export class Directory {
+	constructor(state = null, limits = DIR) {
+		this.L = limits;
+		this.rooms = state && typeof state === 'object' ? { ...state } : {};
+	}
+
+	// e: {code, g, n, open, m}. open false (or a full room) removes the entry. True = stored / removed.
+	put(e, now = Date.now()) {
+		if (!e || typeof e.code !== 'string' || e.code.length !== CODE_LEN || normalizeCode(e.code) !== e.code) return false;
+		const n = Math.max(1, Math.min(LIMITS.seats, Number(e.n) | 0));
+		if (!e.open || n >= LIMITS.seats) { delete this.rooms[e.code]; return true; }
+		this.prune(now);
+		if (!this.rooms[e.code] && Object.keys(this.rooms).length >= this.L.max) return false;
+		this.rooms[e.code] = { g: Number(e.g) | 0, n, m: e.m === 'full' ? 'full' : 'demo', t: now };
+		return true;
+	}
+
+	prune(now = Date.now()) {
+		for (const [k, r] of Object.entries(this.rooms)) if (!r || now - r.t > this.L.ttlMs) delete this.rooms[k];
+	}
+
+	// Up to L.list waiting rooms of game protocol g, in random order: [{code, n, m}].
+	list(g, now = Date.now(), rnd = Math.random) {
+		this.prune(now);
+		const out = Object.entries(this.rooms).filter(([, r]) => r.g === (Number(g) | 0) && r.n < LIMITS.seats)
+			.map(([code, r]) => ({ code, n: r.n, m: r.m }));
+		for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+		return out.slice(0, this.L.list);
+	}
+}
+
+// "/list?v=1&g=13" -> {v, g} or null.
+export function parseList(url) {
+	let u;
+	try { u = new URL(url, 'http://x'); } catch { return null; }
+	if (u.pathname !== '/list') return null;
+	return { v: parseInt(u.searchParams.get('v') || '0', 10), g: parseInt(u.searchParams.get('g') || '0', 10) };
+}
+
 // ---------------------------------------------------------------- the room
 
 // io: { list(): [{ws, meta}], setMeta(ws, meta), send(ws, obj), sendBin(ws, Uint8Array),
-//       close(ws, code, reason), now(), quota(frames, starting, secs) -> bool | Promise<bool> }
+//       close(ws, code, reason), now(), quota(frames, starting, secs) -> bool | Promise<bool>,
+//       dir(entry) (optional: the public-room directory, Directory.put's entry) }
 // quota(): the runner's daily relay budget (account-wide on Cloudflare): `frames` relayed
 // frames are added; false = the budget is spent (new relays are refused, running ones end).
 export class RoomCore {
@@ -195,7 +244,17 @@ export class RoomCore {
 		this.io.setMeta(ws, { role: 'peer', id, tok: this.L.burst, tt: now });
 		this.io.send(ws, { t: 'joined', code: h.meta.code, id, ice });
 		this.io.send(h.ws, { t: 'peer', id });
+		this.report();
 		return true;
+	}
+
+	// Public rooms: tells the directory how this room stands (seats, waiting or not).
+	report(gone = false) {
+		const h = this.host();
+		if (!this.io.dir || !h || (!h.meta.pub && !gone && !h.meta.wasPub)) return;
+		const n = 1 + this.peers().length;
+		const open = !gone && !!(h.meta.pub && h.meta.po) && n < this.L.seats;
+		try { Promise.resolve(this.io.dir({ code: h.meta.code, g: h.meta.g, n, open, m: h.meta.pm })).catch(() => {}); } catch {}
 	}
 
 	// A text message from a socket (size already known: `bytes`).
@@ -215,6 +274,13 @@ export class RoomCore {
 		if (!d || typeof d !== 'object' || typeof d.t !== 'string') { this.fail(ws, 'bad_msg'); return; }
 		if (d.t === 'ping') { this.io.send(ws, { t: 'pong' }); return; }
 		if (d.t === 'relay') return this.relayOptIn(ws, m, d);
+		if (d.t === 'pub') {           // host: {"t":"pub","on":bool,"open":bool,"m":"demo"|"full"} (Find a crew)
+			if (m.role !== 'host' || typeof d.on !== 'boolean') { this.fail(ws, 'bad_msg'); return; }
+			this.io.setMeta(ws, { ...m, pub: d.on ? 1 : 0, po: d.open === false ? 0 : 1, pm: d.m === 'full' ? 'full' : 'demo',
+				wasPub: m.wasPub || (d.on ? 1 : 0) });
+			this.report();
+			return;
+		}
 		if (d.t === 'drop') {          // host: remove a joiner (Net kicked it): closes its socket
 			if (m.role !== 'host' || !Number.isInteger(d.to)) { this.fail(ws, 'bad_msg'); return; }
 			const p = this.peers().find((x) => x.meta.id === d.to);
@@ -370,10 +436,13 @@ export class RoomCore {
 		if (!me || !me.meta) return;
 		const role = me.meta.role;
 		const id = me.meta.id;
-		this.io.setMeta(ws, null);
 		if (role === 'host') {
+			this.report(true);         // (a public room leaves the list with its host)
+			this.io.setMeta(ws, null);
 			for (const p of this.peers()) { this.fail(p.ws, 'host_left'); this.io.setMeta(p.ws, null); }
 		} else {
+			this.io.setMeta(ws, null);
+			this.report();
 			const h = this.host();
 			if (h) {
 				if ((h.meta.ra || []).includes(id) || (h.meta.rl || []).includes(id)) {
@@ -389,6 +458,7 @@ export class RoomCore {
 		const h = this.host();
 		if (!h) return 0;
 		if (this.io.now() < h.meta.exp) return h.meta.exp;
+		this.report(true);
 		for (const s of this.io.list()) { if (s.meta) { this.fail(s.ws, 'expired'); this.io.setMeta(s.ws, null); } }
 		return 0;
 	}

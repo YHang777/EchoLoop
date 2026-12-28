@@ -22,7 +22,7 @@ func _snap(name: String, frames := 30) -> void:
 func _shots() -> void:
 	await _snap("title_wait", 40)
 	game._open_online()
-	game.online_ui.sel = 3
+	game.online_ui.sel = 4
 	await _snap("menu")
 	game.online_ui._go(game.online_ui.Page.BROWSER)
 	await _snap("browser")

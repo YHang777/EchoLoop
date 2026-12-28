@@ -113,7 +113,7 @@ func _host_room(display_name: String) -> Dictionary:
 			"bucket_id": BUCKET, "max_players": Net.MAX_SEATS,
 			"permission_level": EOS.Lobby.LobbyPermissionLevel.PublicAdvertised,
 			"presence_enabled": false, "allow_invites": false, "allow_host_migration": false,
-			"attributes": {"code": c, "host": auth.product_user_id, "proto": Net.PROTOCOL, "ver": Net.version()}})
+			"attributes": {"code": c, "host": auth.product_user_id, "proto": Net.PROTOCOL, "ver": Net.version(), "pub": 0, "open": 1}})
 		if l == null:
 			return {"err": _explain(lobbies.last_result, "open a room")}
 		var peer := EOSGMultiplayerPeer.new()
@@ -176,11 +176,60 @@ func _join_room(c: String, display_name: String) -> Dictionary:
 	return {"err": "", "peer": peer}
 
 
+# ---------------------------------------------------------------- public rooms (Find a crew)
+
+## Public lobbies waiting for a crew: {"err": String, "rooms": [{code, n, open, proto}]}.
+## Searched by attribute (pub = 1, open = 1, our protocol); seats from the lobby's free slots.
+func list_public(display_name := "") -> Dictionary:
+	if _busy:
+		return {"err": "Still working on the last request…"}
+	_busy = true
+	var out := await _list_public(display_name)
+	_busy = false
+	return out
+
+
+func _list_public(display_name: String) -> Dictionary:
+	var err := await ensure_ready(display_name)
+	if err != "":
+		return {"err": err}
+	status.emit("Looking for an open crew…")
+	var lobbies := _node("HLobbies")
+	var found: Array = await lobbies.search_by_attribute_async({"pub": 1, "open": 1, "proto": Net.PROTOCOL})
+	if found.is_empty() and lobbies.last_result != EOS.Result.Success:
+		return {"err": _explain(lobbies.last_result, "look for a crew")}
+	var mine := str(_node("HAuth").product_user_id)
+	var rooms: Array = []
+	for l: HLobby in found:
+		if l.owner_product_user_id == mine:
+			continue
+		rooms.append({"code": str(l.get_attribute_value("code", "")), "n": l.max_members - l.open_slots, "open": true,
+			"proto": int(l.get_attribute_value("proto", -1))})
+	return {"err": "", "rooms": rooms}
+
+
+var _pub_state := ""
+
+
+## Host: Public on / off and open now (in the lobby with a free seat): the lobby's attributes.
+func set_public(on: bool, open: bool) -> void:
+	if lobby == null or not lobby.is_active() or not lobby.is_owner():
+		return
+	var st := "%d%d" % [int(on), int(open)]
+	if st == _pub_state:
+		return
+	_pub_state = st
+	lobby.set_attribute("pub", 1 if on else 0)
+	lobby.set_attribute("open", 1 if open else 0)
+	await lobby.update_async()
+
+
 ## Leaves (client) or closes (host) the room. Net.leave() calls this through on_close.
 func close_room() -> void:
 	var l := lobby
 	lobby = null
 	code = ""
+	_pub_state = ""
 	if l == null or not l.is_active():
 		return
 	if l.is_owner():

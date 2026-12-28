@@ -62,6 +62,10 @@ var _inbox: Array = []            # messages read while a host_room / join_room 
 var failed_reason := ""           # joiner: why the link didn't come up (online_rooms shows it)
 var relay = null                  # scripts/ws_relay_peer.gd: the MultiplayerPeer Net gets
 var _relay_asked := 0.0           # joiner: when the relay was asked for (0 = not yet)
+var dir_ok := false               # the room server answered GET /list (it has the public-room directory)
+var _pub := false                 # host: Public on (Find a crew lists the room while it is open)
+var _pub_open := false
+var _probing := false
 
 
 ## The signalling URL in use: SIGNAL_URL, or a local test server (`-- --signal=ws://127.0.0.1:8787`
@@ -171,6 +175,53 @@ func join_room(room: String, _display_name: String) -> Dictionary:
 	return {"err": "", "peer": relay}
 
 
+# ---------------------------------------------------------------- public rooms (Find a crew)
+
+## The room server's public rooms that wait for a crew: {"err": String, "rooms": [{code, n, m}]}.
+## An older room server without the directory answers something else: no rooms, and dir_ok
+## stays false so we never send it a "pub" message it would refuse.
+func list_public(_display_name := "") -> Dictionary:
+	var base := signal_url().replace("wss://", "https://").replace("ws://", "http://")
+	var hr := HTTPRequest.new()
+	hr.timeout = QuickPlay.SEARCH_S
+	add_child(hr)
+	if hr.request(base + "/list?v=%d&g=%d" % [SIGNAL_PROTO, Net.PROTOCOL]) != OK:
+		hr.queue_free()
+		return {"err": "Couldn't reach the room server. Check your internet connection."}
+	var res: Array = await hr.request_completed
+	hr.queue_free()
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
+		return {"err": "The room server didn't answer. Check your internet connection."}
+	var m = _parse(res[3])
+	if m == null or (m["t"] != "list" and m["t"] != "error"):
+		return {"err": "", "rooms": []}         # (a room server from before Find a crew)
+	if m["t"] == "error":
+		return {"err": ERRORS.get(str(m.get("code", "")), "The room server refused the search.")}
+	dir_ok = true
+	var rooms: Array = []
+	if m.get("rooms") is Array:
+		for r in (m["rooms"] as Array).slice(0, 32):
+			if r is Dictionary:
+				rooms.append({"code": str(r.get("code", "")).left(8), "n": int(r.get("n", 0)) if typeof(r.get("n")) in [TYPE_INT, TYPE_FLOAT] else 0,
+					"m": "full" if str(r.get("m", "")) == "full" else "demo"})
+	return {"err": "", "rooms": rooms}
+
+
+## Host: Public on / off, and whether the room is open to strangers right now (in the lobby, a
+## free seat). The server lists it (code + seat count only) while both are true.
+func set_public(on: bool, open: bool) -> void:
+	_pub = on
+	_pub_open = open
+	if not _is_host:
+		return
+	if not dir_ok and on and not _probing:
+		_probing = true            # (Host a room, then Public: check the server has the directory first)
+		await list_public()
+		_probing = false
+	if dir_ok and _ws != null:
+		_send({"t": "pub", "on": _pub, "open": _pub_open, "m": QuickPlay.mode()})
+
+
 ## Leaves the room (Net.leave() calls this through host_with / join_with's on_close).
 func close_room() -> void:
 	if _ws != null:
@@ -183,6 +234,7 @@ func close_room() -> void:
 	relay = null
 	code = ""
 	_waiting = false
+	_pub = false
 	_inbox.clear()
 
 

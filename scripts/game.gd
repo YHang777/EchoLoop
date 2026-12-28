@@ -274,6 +274,7 @@ func _ready() -> void:
 	_setup_input()
 	levels = Levels.all()
 	persist_save = not (test_mode or bot_driven or "--no-save" in OS.get_cmdline_user_args())
+	RejoinNote.enabled = persist_save      # (a crashed game / reloaded tab gets back into its crew's seat)
 	if not test_mode:
 		# a damaged save is backed up, then the interrupted write or the last good backup is
 		# loaded (SaveIO.load_safe); the player is told on the title
@@ -304,6 +305,8 @@ func _ready() -> void:
 	online_ui = load("res://scripts/online_rooms.gd").new()
 	online_ui.game = self
 	online_layer.add_child(online_ui)
+	if persist_save and not RejoinNote.read().is_empty():
+		get_tree().create_timer(2.0).timeout.connect(rejoin_on_start)     # (after the title is up)
 	get_viewport().disable_3d = true     # 3D is drawn through the per-player viewports
 	# minimap: the 1024x544 map drawn at the size it is shown, refreshed at MINIMAP_HZ
 	minimap_vp = SubViewport.new()
@@ -536,6 +539,17 @@ func _open_online(direct := false) -> void:
 	settings_open = true
 	tablet_up = false
 	online_ui.open(func() -> void: settings_open = false, 3 if direct else 0)
+
+
+## Start-up: the game crashed (or the phone tab was reloaded) while seated in a crew whose host
+## still holds the seat: go straight back in (Play online's "Getting back into your crew…").
+func rejoin_on_start() -> void:
+	var note := RejoinNote.read()
+	if note.is_empty() or net.active or state != State.TITLE or settings_open:
+		return
+	settings_open = true
+	online_ui.open(func() -> void: settings_open = false, online_ui.Page.QUICK)
+	online_ui.rejoin_from_note(note)
 
 
 func _open_settings() -> void:
@@ -1036,6 +1050,7 @@ func _join() -> void:
 		return
 	_save.set_value("settings", "join_ip", join_ip)
 	_write_save()
+	online_ui._note_target = join_ip       # (RejoinNote: this address, if the game has to restart)
 	lobby_msg = "Connecting to %s..." % join_ip
 	typing_ip = false
 
@@ -1354,11 +1369,65 @@ func _physics_body(_delta: float) -> void:
 		return
 	# online lockstep: schedule our input ahead, then simulate every tick whose bundle has arrived
 	net.push_local(tick, _local_frame())
-	for k in 4:
+	# (a newcomer or a rejoiner fast-forwards through the loop so far: as many ticks as fit in
+	# CATCHUP_US this frame, silently, until only a few bundles wait)
+	fast_forward = net.backlog() > net.delay + 8
+	var t0 := Time.get_ticks_usec()
+	var k := 0
+	while k < 4 or (fast_forward and Time.get_ticks_usec() - t0 < CATCHUP_US):
 		var ins := net.inputs_at(tick)
 		if ins.is_empty() or state != State.PLAYING:
 			break
 		sim_tick(ins)
+		k += 1
+	fast_forward = false
+
+
+const CATCHUP_US := 9000           # µs of catch-up simulation a frame (a 60 s loop catches up in a few seconds)
+var fast_forward := false          # catching up with a running loop (drop-in / rejoin): no sounds or captions
+
+
+## A drop-in watcher's copy of the loop ended: wait at a briefing for the host to seat us
+## (net.gd: the welcome comes straight after the loop's last bundle).
+func _watch_over() -> void:
+	_show_briefing()
+	message = "Joining the crew…"
+
+
+## A drop-in watcher's camera follows the crewmate it watches (Tab / click / pad A: the next one).
+func _follow_watched() -> void:
+	var v := local_view()
+	if v.actor != null:
+		v.yaw = lerp_angle(v.yaw, v.actor.facing.angle(), 0.2)
+
+
+func watch_next() -> void:
+	if not net.watching or players.is_empty():
+		return
+	var i := players.find(Gfx.SEATS[net.local_idx])
+	net.local_idx = Gfx.SEATS.find(String(players[(i + 1) % players.size()]))
+	_play_ui("ui_hover")
+
+
+## Reconnecting overlay: Esc / pad B / a tap on "Leave" gives up and goes to the title.
+func _reconnect_input(event: InputEvent) -> bool:
+	var leave: bool = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE) \
+		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B)
+	if not leave and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and hud != null:
+		leave = NetHud.leave_r.has_point(hud.get_global_transform_with_canvas().affine_inverse() * event.position)
+	if leave:
+		net.give_up_reconnect("You left the crew. Join again from Play online.")
+	return event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton
+
+
+## Watching (drop-in): Tab, a click or a tap, or pad A / RB looks at the next crewmate.
+func _watch_input(event: InputEvent) -> bool:
+	var next: bool = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB) \
+		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
+		or (event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER])
+	if next:
+		watch_next()
+	return next
 
 
 func _local_frame() -> int:
@@ -1640,6 +1709,8 @@ func sim_tick(inputs: Array) -> void:
 			gone[i] = true
 			done[i] = false
 			f &= ~Actor.GONE
+		elif gone[i]:
+			gone[i] = false          # its player reconnected (net.gd: the host's resume tick)
 		if f & Actor.END:
 			done[i] = not done[i]
 			f &= ~Actor.END
@@ -1684,17 +1755,20 @@ func sim_tick(inputs: Array) -> void:
 		var d := _dist_to_lives(snd[1])
 		if not nearest.has(snd[0]) or d < nearest[snd[0]][0]:
 			nearest[snd[0]] = [d, snd[1]]
-	if sfx:
+	if sfx and not fast_forward:     # (catching up with a running loop: silent)
 		for name in nearest:
 			sfx.play_at(name, nearest[name][1])
-	if hud != null:     # Settings > Sound captions (display only; shown even when muted)
+	if hud != null and not fast_forward:     # Settings > Sound captions (display only; shown even when muted)
 		for name in nearest:
 			hud.sound_caption(name, nearest[name][1])
 	level.sounds.clear()
 	tick += 1
 	pings = pings.filter(func(p): return p["until"] > tick)
-	if net.active:
+	if net.active or net.record_hashes:
 		net.check(tick, world_hash())
+	if net.watching and (not seen.is_empty() or level.loot_escaped() or tick >= loop_ticks or vote_passed()):
+		_watch_over()     # a drop-in watcher: this loop isn't theirs (no results, no payout)
+		return
 	if not seen.is_empty():
 		_fail(seen)
 	elif level.loot_escaped():
@@ -2060,6 +2134,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		v.pitch = _clamp_pitch(v.pitch - event.relative.y * k * (-1.0 if invert_y else 1.0))
 		return
 	if _deal_modal(event):
+		return
+	if net.reconnecting and _reconnect_input(event):
+		return
+	if net.watching and state == State.PLAYING and not pause_open and not settings_open and _watch_input(event):
 		return
 	if not confirm.is_empty():
 		_confirm_input(event)
@@ -2695,6 +2773,8 @@ func _web_catch_up_cap() -> void:
 
 func _process_body(delta: float) -> void:
 	WebProf.mark()
+	if net.watching and state == State.PLAYING:
+		_follow_watched()
 	if not _boot_reported and ((level != null and not ShaderWarm.busy() and not (intro != null and intro.warming())) or Time.get_ticks_msec() > 90000):
 		_boot_reported = true     # (the browser: the page's start screen stays up while the title's and the intro's shaders compile)
 		WebBoot.step("first_frame")

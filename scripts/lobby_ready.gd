@@ -81,8 +81,8 @@ func _ready() -> void:
 static func everyone_ready(peers: Array, ready: Array, host_r: bool) -> bool:
 	var n := 0
 	for s in mini(peers.size(), ready.size()):
-		if int(peers[s]) == 0:
-			continue
+		if int(peers[s]) <= 0:
+			continue          # a free seat, or one held for a player who is reconnecting (net.gd)
 		n += 1
 		if not (host_r if s == 0 else bool(ready[s])):
 			return false

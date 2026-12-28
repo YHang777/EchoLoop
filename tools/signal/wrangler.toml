@@ -15,6 +15,11 @@ class_name = "Room"
 name = "QUOTA"
 class_name = "Quota"
 
+# public rooms for "Find a crew" (one object: codes + seat counts only; docs/ONLINE.md)
+[[durable_objects.bindings]]
+name = "DIR"
+class_name = "DirectoryDO"
+
 # SQLite-backed Durable Objects are available on the free plan
 [[migrations]]
 tag = "v1"
@@ -23,6 +28,10 @@ new_sqlite_classes = ["Room"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Quota"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["DirectoryDO"]
 
 # Per-IP limits (Workers Rate Limiting): hosting 10 rooms / minute, 30 join attempts / minute
 [[ratelimits]]
