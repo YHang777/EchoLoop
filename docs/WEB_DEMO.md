@@ -756,6 +756,35 @@ the click (longest 1.4 s, script compilation, unchanged). The prelink itself cos
 shader links (no frame there waits > 75 ms on links on the phone pack): the title map's first
 frames, texture uploads and the title camera; and the Intel GPU's fill rate.
 
+#### The hideout's first visit: a tour behind the curtain (2026-12-28)
+
+A phone whose Chrome has no `KHR_parallel_shader_compile` (measured: a Snapdragon Black Shark,
+Android 11, Chrome 158) gets no prelink, and linking the list synchronously on the splash did not
+help either (85 / 85 hideout programs were hits, the stalls stayed): the driver's cost there is
+at the first *draw* in the game's context, not at link time. ShaderWarm's spin from the room's
+centre drew every material once, but not every light setup: which lights a mesh gets depends on
+where the camera looks from (a light out of view is culled) and, for your egg, where it stands;
+meshes still hidden (stations' floor rings, emote props) were never drawn; the wardrobe mirror's
+warm-up frame ran while every mesh was held on layer 0; the arrival puff came after the curtain.
+So the first walk across the room froze for 1-3 s at a time.
+
+Now, in the browser, the first build of the room (`hideout_world.gd` `_tour_views`) keeps the
+curtain up ("Setting up the print shop… 40%": the warm-up's meshes, then the tour) while, once
+ShaderWarm has every mesh back, it draws ~94 views one a frame: your egg with a third-person
+camera at ~18 spots on a grid, four ways round at each; three live mirror views; stand-ins for
+every hidden mesh (sharing its mesh and materials, at its place); one puff. `ShaderWarm.hold()`
+keeps the curtain up meanwhile (at most 30 s; leaving the hideout ends it). Desktop native has
+no tour (Forward+ compiles its pipelines itself).
+
+Measured on the phone above (frames over 50 ms after the curtain lifted, first walk fps avg / 1 % low):
+
+| | curtain (tap -> lifted) | long frames after it | first walk |
+|---|---|---|---|
+| before, first visit (site data cleared) | 11.2 s | 260, 70, 178, 246, 1402 ms | 44.5 / 1.6, max 1403 ms |
+| before, second visit | 10.8 s | 243, 202, 244, 54, 1463, 52, 64 ms | 47.4 / 1.9, max 1464 ms |
+| after, first visit (site data cleared) | 15.2 s | 53, 53 ms | 59.2 / 20.4, max 55 ms |
+| after, second visit | 15.2 s | 66, 52, 53, 55 ms | 59.7 / 22.4, max 68 ms |
+
 #### Hitches: long-frame probe, baked phone fonts, read-ahead audio (2026-12-26)
 
 **The long-frame probe** (`frame_probe.gd`, with `?stats`): a frame over 50 ms prints

@@ -32,6 +32,7 @@ var _panel_on := false      # the wait panel (spinner, text, cancel hint)
 const WAIT_ALPHA := 0.9
 const COVER_TEXT := "Casing the joint…"
 var _cover_text := COVER_TEXT
+var _cover_ms := 0
 # one tip per load, in turn (a counter, not the RNG), and a new one every TIP_EVERY s while a
 # deal keeps the card up. A tip is a String, or {"pc": ..., "touch": ...} where a phone says it
 # differently ("Tap PING" for "Ping with Q"). {action} names follow the bindings (keyboard / pad,
@@ -84,6 +85,7 @@ func _ready() -> void:
 ## Covers the screen right now (presents one frame with the curtain) before a heavy build.
 func cover(text := COVER_TEXT) -> void:
 	_cover_text = text
+	_cover_ms = Time.get_ticks_msec()
 	_tip = _next_tip()
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
@@ -98,6 +100,13 @@ func cover(text := COVER_TEXT) -> void:
 	_rect.modulate.a = 1.0
 	Sfx.hush()     # a phone: the streamed music fades out before the build's stall, back once steady (sfx.gd)
 	RenderingServer.force_draw(true)
+
+
+## Changes the cover's caption while it is up (a progress line: "Setting up the print shop… 40%").
+func caption(text: String) -> void:
+	if text != _cover_text:
+		_cover_text = text
+		_card.queue_redraw()
 
 
 ## Dims the screen with an animated "working" card while the host waits on a job proof.
@@ -159,6 +168,8 @@ func _process(delta: float) -> void:
 	if k >= 1.0:
 		_up = false
 		_hide()
+		if "--web-stats" in OS.get_cmdline_user_args():
+			print("[stats] curtain down (%s) after %d ms" % [_cover_text, Time.get_ticks_msec() - _cover_ms])
 
 
 func _hide() -> void:
