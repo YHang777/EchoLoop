@@ -106,6 +106,17 @@ static func hold(key: String, on: bool) -> void:
 		_holds.erase(key)
 
 
+## How far the running warm-ups are (0..1: meshes returned of those held; 1 when none runs).
+static func progress() -> float:
+	var n := 0
+	var left := 0
+	for w in _live:
+		if is_instance_valid(w):
+			n += (w as ShaderWarm).total
+			left += (w as ShaderWarm)._items.size()
+	return 1.0 if n == 0 else 1.0 - float(left) / float(n)
+
+
 ## Meshes not returned yet.
 func left() -> int:
 	return _items.size()

@@ -80,6 +80,10 @@ jobs:
           find build/web_demo -type f -size +95M -print -exec false {} +
           ! grep -aq "eos_credentials" build/web_demo/index.pck
           ! grep -aq "eos_credentials" build/web_demo/index-phone.pck
+          # the heist music pack (index.music.pck, addons/echo_web_export: the page fetches it after the
+          # main pack; docs/WEB_DEMO.md "First load"); written only when ffmpeg re-encoded the music
+          test -s build/web_demo/index.music.pck
+          ! grep -aq "eos_credentials" build/web_demo/index.music.pck
           du -sh build/web_demo
 
       - uses: actions/upload-pages-artifact@v3

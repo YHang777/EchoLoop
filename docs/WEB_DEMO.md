@@ -55,7 +55,8 @@ browser unpacks a format it lacks to plain RGBA, 4 to 8 times the memory). Set
 `ECHO_PHONE_TEX=s3tc` to build it with S3TC instead, for comparison. The page fetches
 `index-phone.pck` on a touch device and falls back to `index.pck` if it isn't there. The
 desktop pack and the wasm are shared, so the phone pack is an extra 36.6 MB on the host
-only; a phone downloads 36.6 MB instead of 56.3 MB.
+only; a phone downloads 36.6 MB instead of 56.3 MB. (Since 2026-12-29 the heist music is a separate
+pack loaded after the title: 25.2 MB phone / 40.7 MB desktop; see "First load and smooth mode".)
 
 Measured with `tools/web/phone_check.mjs` (emulated iPhone 844x390 at 2x, touch-only heist,
 `ECHO_GPU=1`: Chrome on ANGLE / D3D11, GTX 1660 Ti), each cut on its own:
@@ -990,14 +991,134 @@ closer than 12 px to Emote (the circles don't overlap, and the
 labels stay inside them). The guide's tip card at 568 px is wider than the gap between Note and Run
 (this was already the case before).
 
+### First load and smooth mode (2026-12-29)
+
+The user's phone (Android Chrome, Wi-Fi) took ~17 s from "Tap to start" to the title
+(`[boot] first_frame +12410 ms (total 16902 ms)`: 12.4 s of it the title's shader warm-up, a
+phone without `KHR_parallel_shader_compile`), after the download. Measured here with
+`tools/web/load_check.mjs` (new): a fresh Chrome profile every run (no HTTP cache, no GPU program
+cache, no save), the phone emulation of `phone_check.mjs` with an Android user agent, ANGLE /
+D3D11 on the GTX 1660 Ti, CDP network and CPU throttling, served by `serve.py --gzip` (new: gzip
+like GitHub Pages).
+
+**GitHub Pages compression** (checked with `curl -I`): every file is sent gzip-compressed,
+`.pck` and `.wasm` included (`index-phone.pck` 42.4 MB -> 37.0 MB on the wire, `index.wasm` 32.0
+-> 9.7 MB); no Brotli. Pre-compressing the packs gains nothing (their content is Vorbis, ETC2 /
+S3TC and baked fonts), and Brotli for the wasm (~2.5 MB less) would need a JS decoder: browsers'
+`DecompressionStream` has gzip / deflate only. Not done.
+
+**Where the time went** (main 3381ff9, Fast 4G 9 Mbps / 170 ms, 4x CPU, tap at once):
+
+| Piece | Time |
+|---|---|
+| Download: `index-phone.pck` 35.3 MB + `index.wasm` 9.1 MB on the wire, in parallel | 3 -> 47 s (the wasm waited ~1.7 s for the phone-pack check) |
+| Engine start-up after the tap (`callMain`: engine set-up, default shaders, the Settings autoload) | ~12 s (2x CPU profile: ~8 s in the engine's wasm, 1.5 s making 3 throw-away WebGL contexts) |
+| Scripts (`game.gd`'s group, `web_loader.gd`) | 6-7 s |
+| The game's set-up, hideout, the title map | 4 s |
+| The title's shader warm-up (prelink done, cache hits) | 9-11 s |
+| **Tap -> title** | **35 s** (button at 47 s, title at 82 s) |
+
+**What changed:**
+
+- **The heist music pack** (`addons/echo_web_export`): the heist themes' 24 score stems and 9
+  ambience beds (q2, 17.2 MB) leave the main packs for `index.music.pck` beside them (one file for
+  the desktop and phone packs: the same audio). Phone pack 42.4 -> 25.2 MB (19.5 MB on the wire),
+  desktop pack 57.9 -> 40.7 MB. The page downloads it after the main files, while the game starts
+  (`fetch` priority low), and holds it; the game mounts it (`WebBoot.poll_music`,
+  `ProjectSettings.load_resource_pack`) behind the start screen or a load curtain (copying it in
+  is a 0.1-0.4 s frame), or at once if a heist is playing without it. Until then `Sfx._load`
+  doesn't remember a missing heist file as missing, and `Sfx.music_pack_loaded()` starts the
+  score / beds that wanted one. A heist's load curtain waits for it at most 20 s with "Downloading
+  the heist music… 63%" (`game.gd _web_first_load`); past that the heist starts and its music joins
+  when it arrives. A build without ffmpeg (no q2 re-encode) has no music pack: the page sees a 404
+  and everything is in the main pack as before. The Pages workflow checks the file is there.
+- **The engine starts behind the start screen** (`shell.html`, "first load" block): as soon as
+  the files are in, the engine starts (after the button is painted); its start-up, the scripts,
+  the title map and its warm-up run while the player reads the screen. The tap then only starts
+  the sound (the suspended AudioContext resumes on that touch), goes full screen and shows the
+  title; a tap before it is ready keeps the bar up ("Almost ready… setting up the title"). A page
+  that later loses the WebGL context remembers it (`localStorage echo.tapstart`) and starts on the
+  tap from then on, as before (framebuffers made after the full-screen switch); `?tapstart` does
+  the same for a test.
+- **The wasm downloads at once** (it waited for the phone pack's `HEAD`), and the page makes one
+  test WebGL context instead of three (`echoGpu()` keeps its answer; the engine's own feature check,
+  which makes another, runs only if WebGL 2 or fetch is missing): 1.5 s -> 41 ms of the page's
+  thread at 2x CPU.
+- **An honest bar**: the download in MB (a gzip-sent phone pack's size is estimated, never past
+  100 %), then the start-up steps at the share each took in the measured run (`STEP_AT`), the
+  title's warm-up by its real progress (`WebBoot.progress`, `ShaderWarm.progress()`); between two
+  steps it creeps on the compositor (a `transform` transition keeps moving while a step blocks
+  the page).
+
+**Before / after** (phone emulation; seconds from opening the page; avg / 1 % low fps of the
+title's first 10 s on screen; main 3381ff9 vs this change, final build, runs interleaved. Another
+agent's browser tests shared the CPU during some runs: one main run at Fast 4G took 191 s and is
+left out, and single runs vary by +-20 %):
+
+| Network, CPU | Build, tap | Start button | Title on screen | Title, first 10 s |
+|---|---|---|---|---|
+| Wi-Fi 40 Mbps, 2x | main, at once | 12.5, 12.3 s | 28.4, 27.6 s | 145 / 44, 158 / 54 |
+| Wi-Fi 40 Mbps, 2x | this, at once | 9.5, 7.9 s | 37.0 (a loaded run), 23.8 s | 99 / 17, 155 / 56 |
+| Wi-Fi 40 Mbps, 2x | this, 8 s after the button | 11.3, 8.1 s | 28.4, 24.0 s (7.5 and 2.4 s after the tap; main: 15 s) | 163 / 56, 158 / 58 |
+| Fast 4G 9 Mbps, 4x | main, at once | 44.9 s (47.0, 49.0 in earlier runs) | 79.6 s (81.7, 90.0) | 51 / 14 |
+| Fast 4G 9 Mbps, 4x | this, at once | 36.1, 29.1 s (30-32 in 5 earlier runs) | 69.7, 66.3 s (64-74 earlier) | 52 / 11, 42 / 11 |
+
+Earlier runs of this change before the WebGL-context fix, on a busier machine (2x, Wi-Fi):
+`?nokhr` (no parallel shader compile, like the Black Shark) main 40.9 / 42.5 s to the title, this
+change with the tap 15 s after the button 39.2 / 39.2 s. The music pack arrived 21-35 s after the
+page opened on Wi-Fi and 65-82 s on Fast 4G, long before a first heist in practice.
+
+Left: in the emulation the start-up itself (~20 s at 2x CPU, ~35 s at 4x: the engine's own
+start-up ~8 s / ~12 s, `game.gd`'s script group, the warm-up) is longer than a player waits on the
+start screen, so starting early saves the seconds the player spends before tapping, not the whole
+start-up; the title still appears when the start-up is done. The page is unresponsive during the
+engine's own start-up (one task of several seconds right after the button shows; a tap made then is
+handled when it ends). Splitting it needs engine changes. On the real phone (a ~17 s start-up after
+a short Wi-Fi download) a player who taps after 5-10 s gets the title that much sooner, and the
+title's first-use shader frames now fall behind the start screen when the player waits.
+No service worker: Pages sends `Cache-Control: max-age=600`; the music pack's file names inside
+are stable (path hash + quality), so an old cached music pack still works with a new main pack.
+
+#### Smooth mode (automatic low-end mode)
+
+`scripts/settings.gd` ("smooth mode"), browser only. **Graphics > Smooth mode: Auto / Off**
+(Auto by default). A slower device gets a lighter graphics level by itself, once, with the notice
+"Smooth mode on · change in Settings" (`window.echoToast` in `shell.html`; one asked for behind the
+start screen waits for it). How it decides:
+
+1. **The device** at start-up (`device_tier`: the WebGL renderer, `navigator.hardwareConcurrency`,
+   `navigator.deviceMemory`): **high** = never stepped down: Adreno 640-690 and 720+ (the
+   Black Shark's Adreno 650), Mali-G610 / G710+ / Immortalis, Apple M, any NVIDIA, AMD Radeon RX /
+   Pro or Intel Arc; **low** = on at once: software renderers, Adreno < 620 and 70x, Mali-G31..G68,
+   Mali-T / 4xx, PowerVR, Intel HD Graphics (not UHD / Iris), or an unknown GPU with <= 4 cores or
+   <= 3 GB; **mid** (the rest: Adreno 620-630, Mali-G7x, Apple GPU, Intel UHD / Iris Xe, AMD APUs)
+   = measured.
+2. **Measured** (mid only): 8 s of real play (a heist being played or walking the hideout; never
+   behind a curtain, menu or shader warm-up; the first 2.5 s skipped, frames over 250 ms dropped);
+   on when the median frame rate is under 2/3 of the target (40 fps for 60; never when the player
+   capped the frame rate at 30 themselves).
+
+What it changes is an overlay in `get_v()`, only for a setting still at its default (a player's
+own choice always wins; the saved values never change): render scale -10 points on a phone (50 ->
+40 %), x0.8 on a computer (60 -> 50, 100 -> 80); film grain, glow, shadows, AA and particles off;
+props fade a quarter nearer in first person (`Heist3D._web_decor_range`, fewer draws); and, only
+when the frame rate was measured too low on a phone, an even 30 fps cap. Off removes it at once and
+it never comes back by itself; the decision is saved (`smooth_on`: 1 device, 2 measured). The
+console says `[lowend] device: <tier> (...)` and `[lowend] smooth mode on (...)`. Desktop builds
+never use it. `?stats&tier=low|mid|high` forces the device class for a test run, and
+`?stats&musicdelay=N` delays the music pack (a heist that starts before it). Tests:
+`tests/smooth_mode_test.gd` (the device table, the rule, the overlay, Off, the file).
+
 ### Sizes (4.8 stable, no-threads release template)
 
 | File | Raw | gzip -9 |
 |---|---|---|
-| `index.pck` | 56.3 MB | 43.7 MB |
+| `index.pck` | 40.7 MB (57.9 before the music pack) | ~29 MB |
+| `index-phone.pck` (a phone loads it instead of `index.pck`) | 25.2 MB (42.4) | 19.5 MB |
+| `index.music.pck` (after the title: the heist music, both packs) | 17.2 MB | 15.8 MB |
 | `index.wasm` | 32.0 MB | 9.6 MB |
-| `index.js` + worklets + html + icons | 0.5 MB | 0.1 MB |
-| **Total** | **88.8 MB** | **~53 MB** |
+| `index.js` + worklets + html + icons + shader lists | 1.0 MB | 0.2 MB |
+| **Before the start button, desktop / phone** | **73.7 / 58.2 MB** | **~39 / ~29 MB** |
 
 Textures went from 82.4 MB to 20.6 MB (94 downsized) and the music / ambience loops from
 38.3 MB to 19.3 MB (47 re-encoded at q2; the score on recorded instruments has 50 % longer heist
@@ -1048,9 +1169,9 @@ q3, or a custom web template built without unused engine modules (the stock `.wa
 
 ## Browser behaviour
 
-- Audio needs a user gesture: the page downloads everything first, then shows **Click to
-  start** (egg icon, splash colour, branded loading bar); the click starts the engine and the
-  music.
+- Audio needs a user gesture: the page downloads the engine and the main pack, shows **Click to
+  start** (egg icon, splash colour, branded loading bar) and starts the engine behind it (see
+  "First load"); the click starts the music and shows the title.
 - Mouse look uses pointer lock: click the game to capture the mouse. Esc gives the pointer back
   to the page; mid-heist that pauses the game (the browser only grants the lock on a click).
   The page itself asks for the lock inside the click (`window.echoLook` in
@@ -1071,7 +1192,8 @@ q3, or a custom web template built without unused engine modules (the stock `.wa
 ## Test locally
 
 ```
-python tools/web/serve.py                    # http://127.0.0.1:8060/ (build/web_demo)
+python tools/web/serve.py                    # http://127.0.0.1:8060/ (build/web_demo); --gzip: compressed like GitHub Pages
+ECHO_GPU=1 node tools/web/load_check.mjs build/lc 4 http://localhost:8060/ fast4g phone 0     # first-visit load timing
 node tools/web/browser_check.mjs build/web_shots main     # headless Chrome / Edge: screenshots + console
 node tools/web/browser_check.mjs build/web_shots end      # the demo-end screen (?demo_end)
 godot --headless --path . -s res://tests/demo_test.gd -- --no-save

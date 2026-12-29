@@ -58,3 +58,70 @@ static func prelink_stats() -> String:
 		return ""
 	var v = JavaScriptBridge.eval("window.echoPrelink ? window.echoPrelink.stats() : ''", true)
 	return str(v) if v != null else ""
+
+
+## The title's shader warm-up's progress (0..1) for the page's start-up bar (shell.html "first load").
+static func progress(f: float) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.echoBoot && window.echoBoot('warm', %.3f)" % clampf(f, 0.0, 1.0), true)
+
+
+# ---------------------------------------------------------------- the heist music pack
+# The heist themes' stems and ambience beds ship in a second pack (<exe>.music.pck, built by
+# addons/echo_web_export; docs/WEB_DEMO.md "First load"), downloaded by the page after the main
+# pack while the game starts. poll_music() mounts it once the page has handed it over; until then
+# a heist's music files don't exist yet (Sfx doesn't remember them as missing, and joins them in
+# once they arrive: Sfx.music_pack_loaded()).
+
+static var _music := ""        # "" not asked yet, "pending", "loaded", "none" (no pack: all in the main pack)
+static var _music_poll := 0
+
+
+## True while the music pack is still on its way (a missing heist music file may yet appear).
+static func music_pending() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	if _music == "":
+		poll_music()
+	return _music == "pending"
+
+
+## The music pack's download (0..1), for the load curtain's caption; -1 unknown.
+static func music_progress() -> float:
+	if not OS.has_feature("web"):
+		return -1.0
+	var v = JavaScriptBridge.eval("window.echoPack && window.echoPack.total > 0 ? window.echoPack.got / window.echoPack.total : -1", true)
+	return float(v) if v != null else -1.0
+
+
+## Checks (at most every 250 ms) whether the page has the music pack ready, and mounts it when
+## `now_ok` (copying it in and mounting it is one 0.1-0.4 s frame: game.gd asks behind the start
+## screen or a load curtain, or at once when a heist is already playing without it). True on the
+## call that mounted it (the caller tells Sfx).
+static func poll_music(now_ok := true) -> bool:
+	if not OS.has_feature("web") or _music == "loaded" or _music == "none":
+		return false
+	var now := Time.get_ticks_msec()
+	if _music != "" and now - _music_poll < 250:
+		return false
+	_music_poll = now
+	var st = JavaScriptBridge.eval("window.echoPack ? window.echoPack.music : 'none'", true)
+	match str(st):
+		"ready":
+			_music = "pending"
+			if not now_ok:
+				return false
+			var path = JavaScriptBridge.eval("(window.echoPack.give && window.echoPack.give()) || ''", true)
+			var ok := path != null and str(path) != "" and ProjectSettings.load_resource_pack(str(path), false)
+			_music = "loaded" if ok else "none"
+			print("[pack] music pack %s (%d ms after start-up)" % ["mounted" if ok else "COULD NOT BE MOUNTED", now])
+			if ok:
+				JavaScriptBridge.eval("window.echoPack.music = 'mounted'", true)
+			return ok
+		"none", "failed", "mounted":
+			_music = "none"
+			if str(st) == "failed":
+				print("[pack] the music pack didn't download: heists play without their own music")
+		_:
+			_music = "pending"
+	return false

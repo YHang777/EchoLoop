@@ -959,11 +959,14 @@ const WEB_LABEL_RANGE := 16.0
 func _web_decor_range(near_only: bool) -> void:
 	if not web_lite:
 		return
+	# smooth mode (scripts/settings.gd, a slower device): props stop a quarter nearer (fewer draws)
+	var gs := GameSettings.inst()
+	var rng := WEB_DECOR_RANGE * (0.75 if gs != null and gs.smooth else 1.0)
 	for g: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		var decor: bool = g.has_meta("web_decor") or (g.get_parent() != null and g.get_parent().name == "Props")
 		if not decor or g.has_meta("detail_range") or g.has_meta("web_merged"):
 			continue
-		g.visibility_range_end = WEB_DECOR_RANGE if near_only else 0.0
+		g.visibility_range_end = rng if near_only else 0.0
 		g.visibility_range_end_margin = 2.0
 
 

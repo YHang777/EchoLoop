@@ -674,8 +674,25 @@ func _load(file: String) -> Array:
 	for s in out:
 		if s is AudioStreamOggVorbis:
 			s.loop = is_loop(file)
+	if out.is_empty() and WebBoot.music_pending():
+		return out     # (the browser's heist music pack is still downloading: asked again later, not remembered as missing)
 	_bank[file] = out
 	return out
+
+
+## The browser's heist music pack was just mounted (scripts/web_boot.gd, from game.gd): files that
+## were missing are looked up again, and the score, the bed and the room bed that wanted one of
+## them start now (a heist that began before the pack arrived gets its music mid-way).
+func music_pack_loaded() -> void:
+	for k in _bank.keys():
+		if (_bank[k] as Array).is_empty():
+			_bank.erase(k)
+	if _cue != "" and not _slots.any(func(sl: Dictionary) -> bool: return sl["cue"] == _cue):
+		_cue = ""
+	if _amb_name != "" and not _amb.any(func(a: Dictionary) -> bool: return a["name"] == _amb_name):
+		_amb_name = ""
+	if _room_name != "" and not _room_amb.any(func(a: Dictionary) -> bool: return a["name"] == _room_name):
+		_room_name = ""
 
 
 static func is_loop(file: String) -> bool:

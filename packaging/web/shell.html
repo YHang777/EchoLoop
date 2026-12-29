@@ -58,6 +58,15 @@ body { touch-action: none; }
 #progress.indet > div { width: 30%; animation: indet 1.2s ease-in-out infinite; will-change: transform; }
 /* transform, not margin: it keeps moving on the compositor while the game builds its first scene */
 @keyframes indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+/* first load: the start-up steps' bar (shell script, "first load" block): the fill is scaled, not
+   resized, so its creep toward the next step runs on the compositor while a step blocks the page */
+#progress.steps > div { width: 100%; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
+/* the game's one-line notices over the canvas (window.echoToast: "Smooth mode on · change in Settings") */
+#echotoast { position: fixed; left: 50%; bottom: 18%; z-index: 30; transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+	padding: 9px 18px; border-radius: 19px; background: rgba(28, 28, 40, 0.94); border: 1px solid rgba(242, 193, 78, 0.45);
+	color: var(--text); font: 600 13px/1.3 var(--font); letter-spacing: 0.02em; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+	transition: opacity 0.3s, transform 0.3s; }
+#echotoast.on { opacity: 1; transform: translate(-50%, 0); }
 #label { color: var(--dim); font-size: 13px; min-height: 18px; letter-spacing: 0.04em; }
 #start { display: none; background: var(--gold); color: #15120a; border: 0; border-radius: 10px; padding: 14px 34px; font: inherit;
 	font-weight: 800; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
@@ -179,7 +188,11 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		}
 		return get.call(this, type, attrs);
 	};
+	// (first load, 2026-12-29: asked once and kept. Every WebGL context the page makes costs the page
+	// 100-300 ms on a phone-speed CPU, and this was asked three times before the game's first frame)
+	let gpuInfo = null;
 	window.echoGpu = function () {
+		if (gpuInfo) return gpuInfo;
 		try {
 			const g = document.createElement('canvas').getContext('webgl2');
 			const d = g && g.getExtension('WEBGL_debug_renderer_info');
@@ -187,8 +200,11 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			// integrated: Intel UHD / HD / Iris, AMD "Radeon(TM) Graphics" / Vega APUs; software renderers
 			const integrated = /Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d+ Graphics|SwiftShader|llvmpipe|Microsoft Basic/i.test(name)
 				&& !/Arc\(TM\) A\d|Arc A\d/i.test(name);
-			return { name: name, integrated: integrated };
-		} catch (e) { return { name: '', integrated: false }; }
+			const lose = g && g.getExtension('WEBGL_lose_context');
+			if (lose) lose.loseContext();     // (give it back now: browsers cap the live contexts)
+			gpuInfo = { name: name, integrated: integrated, webgl2: !!g };
+		} catch (e) { gpuInfo = { name: '', integrated: false, webgl2: false }; }
+		return gpuInfo;
 	};
 }());
 
@@ -682,6 +698,9 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		if (glLost) return;
 		glLost = true;
 		console.error('[echo] WebGL context lost (' + why + ')');
+		// first load: a page that started its engine behind the start screen starts on the tap from now
+		// on in this browser (its framebuffers then made after the full-screen switch)
+		try { if (window.echoPrestart) localStorage.setItem('echo.tapstart', '1'); } catch (e) { /* storage blocked */ }
 		const d = document.createElement('div');
 		d.id = 'gllost';
 		d.setAttribute('role', 'alert');
@@ -699,6 +718,24 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		const g = window.__echoGL;
 		if (g && !glLost && g.isContextLost()) graphicsLost('poll');
 	}, 1000);
+	// ---- the game's notices (scripts/settings.gd smooth mode: "Smooth mode on · change in Settings"):
+	// one line at the top for a few seconds; one asked for behind the start screen waits for it
+	{
+		let el = null, wait = [], hideT = 0;
+		const show = (text, secs) => {
+			if (!el) { el = document.createElement('div'); el.id = 'echotoast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+			el.textContent = String(text).slice(0, 120);
+			requestAnimationFrame(() => el.classList.add('on'));
+			clearTimeout(hideT);
+			hideT = setTimeout(() => el.classList.remove('on'), 1000 * Math.max(2, Math.min(10, secs || 5)));
+		};
+		window.echoToast = (text, secs) => {
+			if (!window.__echoRevealed) wait.push([text, secs]);
+			else show(text, secs);
+			return 1;
+		};
+		window.echoToastFlush = () => { const w = wait; wait = []; w.forEach((t, i) => setTimeout(() => show(t[0], t[1]), 700 + 300 * i)); };
+	}
 	window.addEventListener('resize', fit);
 	if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 	document.addEventListener('fullscreenchange', fit);
@@ -734,13 +771,15 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 
 	// ---- what the demo needs: WebGL 2 and a desktop browser (keyboard + mouse, or a gamepad)
 	function hasWebGL2() {
-		try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; }
+		return window.echoGpu().webgl2;     // (one test context for the page: echoGpu keeps its answer)
 	}
 	const storeLink = '<a href="' + window.STORE_URL + '" target="_blank" rel="noopener">the project page</a>';
 
 	let engine = null;
 	function boot() {
-		const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+		// (first load: without threads the engine needs WebGL 2 and fetch; echoGpu already made the page's
+		// one test context, so the engine's own check, which makes another, runs only when one is missing)
+		const missing = (!GODOT_THREADS_ENABLED && window.echoGpu().webgl2 && window.fetch) ? [] : Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
 		if (missing.length !== 0) {
 			showNotice('This browser is missing features the demo needs:<br><span class="small">' + missing.join('<br>') +
 				'</span><br>Try a current Chrome, Edge or Firefox on a desktop computer, or see ' + storeLink + '.', false);
@@ -748,43 +787,223 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		}
 		const exe = GODOT_CONFIG['executable'];
 		let pack = GODOT_CONFIG['mainPack'] || (exe + '.pck');
+		// ==== first load (2026-12-29; docs/WEB_DEMO.md "First load") ===============================
+		// 1. The engine starts as soon as its files are in, BEHIND the start screen ("prestart"): its
+		//    own start-up, the game's scripts, the title map and its shaders (12-35 s on a phone, most
+		//    of it after the tap before) run while the player reads the screen and reaches for the
+		//    button. The tap then only shows the title, starts the sound (a suspended AudioContext
+		//    resumes on that touch: the audio block above) and goes full screen. A tap before the
+		//    title is ready keeps the bar up, with its stage, until it is.
+		//    ?tapstart turns it off (the engine starts on the tap, as before), and so does a browser
+		//    that lost the graphics on a page that started early (localStorage echo.tapstart, set in
+		//    graphicsLost above): its next visit makes the framebuffers after the full-screen switch.
+		// 2. The bar is honest: the download in MB, then the game's start-up steps (window.echoBoot)
+		//    at the share of the start-up each took in a measured phone run (STEP_AT, 4x CPU), the
+		//    title's shader warm-up by its real progress; between two steps it creeps toward the
+		//    next on the compositor (a transform transition keeps moving while a step blocks the page).
+		// 3. The heist music pack (<exe>.music.pck: the heist themes' stems and beds, ~17 MB; built by
+		//    addons/echo_web_export) downloads after the main pack, while the game starts, and is
+		//    handed to the game's file system; the game mounts it (scripts/web_boot.gd). A build
+		//    without one (no ffmpeg at export) has everything in the main pack: 'none'.
+		let prestart = !/[?&]tapstart/.test(location.search);
+		try { if (localStorage.getItem('echo.tapstart') === '1') prestart = false; } catch (e) { /* storage blocked */ }
+		window.echoPrestart = prestart;
+		window.echoPack = { music: 'queued', got: 0, total: 0, path: '' };
+		let dlDone = false;
 		engine = new Engine(Object.assign({}, GODOT_CONFIG, {
 			onProgress: function (current, total) {
-				if (current > 0 && total > 0) {
+				if (current > 0 && total > 0 && !dlDone) {
+					total = Math.max(total, current);     // (a gzip-sent pack's size is a guess: never past 100 %)
 					progress.classList.remove('indet');
 					fill.style.width = Math.min(100, (100 * current / total)).toFixed(1) + '%';
-					label.textContent = 'Loading… ' + (current / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB';
+					label.textContent = 'Downloading… ' + (current / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB';
 				}
 			},
 		}));
+		// the wasm starts downloading and compiling at once (it used to wait for the phone pack check)
+		const initP = engine.init(exe);
 		// a phone: the lighter pack (textures at 256 px, docs/WEB_DEMO.md) when the build has one
 		const phonePack = touch ? fetch(exe + '-phone.pck', { method: 'HEAD' }).then((r) => {
 			if (r.ok) {
 				pack = exe + '-phone.pck';
-				const n = Number(r.headers.get('Content-Length') || 0);
+				let n = Number(r.headers.get('Content-Length') || 0);
+				// a host that gzips it (GitHub Pages) gives the compressed length; the bar counts the
+				// unpacked bytes (this pack unpacks to ~1.2x)
+				if (/gzip|br/i.test(r.headers.get('Content-Encoding') || '')) n = Math.round(n * 1.2);
 				if (n > 0 && GODOT_CONFIG['fileSizes']) GODOT_CONFIG['fileSizes'][pack] = n;
 			}
 		}, () => {}) : Promise.resolve();
-		// download while the player reads the splash; start (and the audio) on their click. The
-		// shaders the game will need start linking now (window.echoPrelink, above; ?noprelink: off)
+		// the start-up steps' share of a measured first start (phone emulation, 4x CPU, after the
+		// files are in): engine start-up 37 %, the scripts 21 %, the game's setup 6 %, the title map
+		// 8 %, its shader warm-up 28 % (that one reports its own progress: 'warm', 0..1)
+		const STEP_AT = { start: 0, scripts: 0.37, scripts_done: 0.58, shaders: 0.585, engine: 0.59, settings: 0.6, views: 0.63,
+			audio: 0.632, hud: 0.633, progression: 0.634, level: 0.635, hideout: 0.645, title_map: 0.72, first_frame: 1 };
+		const STEP_NEXT = ['start', 'scripts', 'scripts_done', 'settings', 'views', 'hideout', 'title_map', 'first_frame'];
+		const STEP_SECS = { start: 13, scripts: 7, scripts_done: 1, settings: 1, views: 0.5, hideout: 3, title_map: 9 };
+		const barAt = (f, to, secs) => {     // f now, creeping toward `to` over secs
+			progress.classList.remove('indet');
+			progress.classList.add('steps');
+			fill.style.width = '';
+			let cur = 0;
+			const m = /matrix\(([-\d.e]+)/.exec(getComputedStyle(fill).transform || '');
+			if (m) cur = Number(m[1]) || 0;
+			f = Math.max(f, cur);
+			fill.style.transition = 'none';
+			fill.style.transform = 'scaleX(' + f.toFixed(4) + ')';
+			void fill.offsetWidth;     // (commit it, then the creep)
+			if (to > f) {
+				fill.style.transition = 'transform ' + secs.toFixed(1) + 's cubic-bezier(0.2, 0.6, 0.35, 1)';
+				fill.style.transform = 'scaleX(' + to.toFixed(4) + ')';
+			}
+		};
+		const stepBar = (step, frac) => {
+			if (!(step in STEP_AT) && step !== 'warm') return;
+			if (step === 'warm') {
+				const a = STEP_AT.title_map, f = a + (1 - a) * Math.max(0, Math.min(1, frac || 0));
+				barAt(f, Math.min(1, f + 0.04), 2);
+				return;
+			}
+			const i = STEP_NEXT.indexOf(step);
+			const next = i >= 0 && i + 1 < STEP_NEXT.length ? STEP_AT[STEP_NEXT[i + 1]] : STEP_AT[step];
+			const at = STEP_AT[step];
+			barAt(at, at + 0.9 * (next - at), (STEP_SECS[step] || 2) * 1.4);
+		};
+		// the heist music pack, after the main files (it never slows them down)
+		const musicPack = () => {
+			const P = window.echoPack;
+			P.music = 'loading';
+			fetch(exe + '.music.pck', { priority: 'low' }).then((r) => {
+				if (!r.ok) { P.music = 'none'; return null; }
+				P.total = Number(r.headers.get('Content-Length') || 0);
+				if (/gzip|br/i.test(r.headers.get('Content-Encoding') || '')) P.total = Math.round(P.total * 1.02);     // (Vorbis barely packs)
+				if (!r.body || !r.body.getReader) return r.arrayBuffer();
+				const rd = r.body.getReader(), parts = [];
+				const pump = () => rd.read().then(({ done, value }) => {
+					if (done) {
+						const out = new Uint8Array(P.got);
+						let o = 0;
+						for (const c of parts) { out.set(c, o); o += c.length; }
+						return out.buffer;
+					}
+					parts.push(value);
+					P.got += value.length;
+					return pump();
+				});
+				return pump();
+			}).then((buf) => {
+				if (!buf) return;
+				P.got = P.total = buf.byteLength;
+				// held here until the game asks for it (WebBoot.poll_music): copying it in and mounting
+				// it costs a frame of 0.1-0.4 s, so the game takes it behind a loading screen when it can
+				P.give = () => {
+					if (!buf) return P.path;
+					engine.copyToFS('/tmp/echo_music.pck', buf);
+					buf = null;
+					P.path = '/tmp/echo_music.pck';
+					return P.path;
+				};
+				P.music = 'ready';
+				console.log('[pack] music pack in: ' + (buf.byteLength / 1048576).toFixed(1) + ' MB');
+			}).catch((e) => { P.music = 'failed'; console.warn('[pack] music pack: ' + e.message); });
+		};
+		let started = false, ready = false, tapped = false, shown = false;
+		const reveal = () => {
+			if (shown) return;
+			shown = true;
+			status.style.transition = 'opacity 0.35s';
+			status.style.opacity = '0';
+			setTimeout(() => status.remove(), 400);
+			canvas.focus();
+			window.__echoRevealed = true;
+			window.echoToastFlush && window.echoToastFlush();
+		};
+		const STEPS = { scripts: 'Loading the game…', scripts_done: 'Preparing the graphics…', shaders: 'Loading the game…', engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
+			audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…',
+			// the title's map: its shaders compile a few at a time (scripts/shader_warm.gd); a browser
+			// keeps them, so a second visit is quicker
+			title_map: 'Preparing the graphics… the first visit takes longest' };
+		const readyNow = () => {     // the title is built, the player hasn't tapped yet
+			progress.style.display = 'none';
+			label.textContent = 'Ready. Sound on? The demo starts with music.';
+		};
+		window.echoBoot = (step, frac) => {
+			if (step === 'first_frame') {
+				ready = true;
+				if (tapped || !prestart) reveal();
+				else readyNow();
+				return;
+			}
+			if (prestart && !tapped && startBtn.style.display === 'block') {     // (the button's line stays)
+				stepBar(step, frac);
+				return;
+			}
+			stepBar(step, frac);
+			if (STEPS[step]) label.textContent = STEPS[step];
+		};
+		const launch = () => {
+			if (started) return;
+			started = true;
+			// ?demo_end previews the end screen (docs/WEB_DEMO.md); ?selftest=... runs the automated
+			// checks (docs/WEB_ONLINE.md; online ones only against a localhost room server). Nothing
+			// else is read from the URL.
+			const q = new URLSearchParams(location.search);
+			const extra = ['--'];
+			const gpu = window.echoGpu();
+			if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
+			if (touch) extra.push('--web-touch', '--web-dpr=' + (canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2));     // on-screen controls, the phone level and its compact UI (scripts/touch.gd)
+			// no pacing: the game follows the screen's refresh on every device (its web default is
+			// "Unlimited", one frame per refresh). echoPace stays for a cap, if that is ever wanted again.
+			const pace = 0;
+			if (pace) extra.push('--web-pace=' + pace);
+			if (q.has('demo_end')) extra.push('--demo-end-preview');
+			if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
+			if (q.has('stats') && /^[a-z,]{1,40}$/.test(q.get('hide') || '')) extra.push('--web-hide=' + q.get('hide'));
+			if (q.has('stats') && /^(walk|menu)$/.test(q.get('hideout') || '')) extra.push('--web-hideout=' + q.get('hideout'));     // the hideout's mode for a test run (hideout_world.gd)
+			if (q.has('stats') && q.has('chase')) extra.push('--web-chase');     // a pretend chase for the score (sfx.gd, phone_check.mjs)
+			if (q.has('stats') && /^(low|high|mid)$/.test(q.get('tier') || '')) extra.push('--web-tier=' + q.get('tier'));     // a device tier for a test run (settings.gd smooth mode)
+			if (q.has('force_relay') && q.has('selftest')) extra.push('--force-relay');   // relay test
+			for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
+				const v = q.get(k);
+				if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);
+			}
+			// (?stats&musicdelay=N: the music pack N s late, to check a heist that starts before it is in)
+			const md = q.has('stats') ? Math.max(0, Math.min(600, Number(q.get('musicdelay')) || 0)) : 0;
+			if (window.echoPack.music === 'queued') { if (md > 0) window.echoPack.music = 'loading'; setTimeout(musicPack, md * 1000); }
+			stepBar('start');
+			if (!prestart || tapped) label.textContent = 'Starting the engine…';
+			console.log('[load] engine starting' + (prestart && !tapped ? ' behind the start screen' : ''));
+			engine.start({ args: ['--main-pack', pack].concat(extra), canvas: canvas }).then(() => {
+				setTimeout(() => { ready = true; if (tapped || !prestart) reveal(); else readyNow(); }, 60000);     // never stuck behind the screen if the game never reports
+			}, fail);
+		};
+		// download while the player reads the splash. The shaders the game will need start linking
+		// now (window.echoPrelink, above; ?noprelink: off)
 		phonePack.then(() => {
 			if (!/[?&]noprelink/.test(location.search)) window.echoPrelink.start(pack.replace(/\.pck$/, '') + '.shaders.txt');
 			else window.echoPrelink.off = 'off (?noprelink)';
-			return Promise.all([engine.init(exe), engine.preloadFile(pack, pack)]);
+			return Promise.all([initP, engine.preloadFile(pack, pack)]);
 		}).then(() => {
-			progress.style.display = 'none';
+			dlDone = true;
 			label.textContent = 'Sound on? The demo starts with music.';
 			startBtn.style.display = 'block';
 			if (ios && !standalone) document.getElementById('ios').style.display = 'block';
 			startBtn.focus();
+			if (prestart) {
+				// (the engine's own start-up holds the page for a few seconds: the button is painted first)
+				requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(launch, 30)));
+			} else {
+				progress.style.display = 'none';
+			}
 		}, fail);
 		const go = () => {
+			tapped = true;
 			startBtn.disabled = true;
 			startBtn.style.display = 'none';
 			document.getElementById('ios').style.display = 'none';
 			// a phone: the engine starts once the full-screen switch has settled (or after 900 ms at
 			// most), so it makes its framebuffers at the final size and never resizes them mid-switch
 			// (an Android emulator lost the WebGL context on that resize). A desktop starts at once.
+			// (prestart: the engine already runs; the title shows once the switch has settled)
 			let settled = Promise.resolve();
 			if (touch) {
 				// Android Chrome: full screen and landscape from the start tap (iOS Safari has neither
@@ -798,59 +1017,24 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 					settled = Promise.race([fs, new Promise((res) => setTimeout(res, 900))]);
 				}
 			}
-			// the game builds its first scene on this thread: the bar (a compositor animation) keeps
-			// moving, and the screen stays up until the game reports its first frame (window.echoBoot)
-			fill.style.width = '';
-			progress.classList.add('indet');
+			if (prestart) {
+				if (ready) {
+					settled.then(reveal);
+				} else {
+					// the game is still building the title: the bar (a compositor animation) keeps moving
+					progress.style.display = 'block';
+					label.textContent = 'Almost ready… setting up the title';
+				}
+				return;
+			}
+			// the game builds its first scene on this thread: the bar keeps moving, and the screen
+			// stays up until the game reports its first frame (window.echoBoot)
 			progress.style.display = 'block';
 			label.textContent = 'Setting up the heist… this takes a few seconds';
-			settled.then(() => {
-				// ?demo_end previews the end screen (docs/WEB_DEMO.md); ?selftest=... runs the automated
-				// checks (docs/WEB_ONLINE.md; online ones only against a localhost room server). Nothing
-				// else is read from the URL.
-				const q = new URLSearchParams(location.search);
-				const extra = ['--'];
-				const gpu = window.echoGpu();
-				if (gpu.integrated) extra.push('--web-gpu=integrated');     // lighter first-run defaults (scripts/settings.gd)
-				if (touch) extra.push('--web-touch', '--web-dpr=' + (canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2));     // on-screen controls, the phone level and its compact UI (scripts/touch.gd)
-				// no pacing: the game follows the screen's refresh on every device (its web default is
-				// "Unlimited", one frame per refresh). echoPace stays for a cap, if that is ever wanted again.
-				const pace = 0;
-				if (pace) extra.push('--web-pace=' + pace);
-				if (q.has('demo_end')) extra.push('--demo-end-preview');
-				if (q.has('stats')) extra.push('--web-stats');     // frame stats in the browser console
-				if (q.has('stats') && /^[a-z,]{1,40}$/.test(q.get('hide') || '')) extra.push('--web-hide=' + q.get('hide'));
-				if (q.has('stats') && /^(walk|menu)$/.test(q.get('hideout') || '')) extra.push('--web-hideout=' + q.get('hideout'));     // the hideout's mode for a test run (hideout_world.gd)
-				if (q.has('stats') && q.has('chase')) extra.push('--web-chase');     // a pretend chase for the score (sfx.gd, phone_check.mjs)
-				if (q.has('force_relay') && q.has('selftest')) extra.push('--force-relay');   // relay test
-				for (const k of ['selftest', 'role', 'crew', 'code', 'signal']) {
-					const v = q.get(k);
-					if (v && /^[A-Za-z0-9:\/._-]{1,64}$/.test(v)) extra.push('--' + k + '=' + v);
-				}
-				let shown = false;
-				const reveal = () => {
-					if (shown) return;
-					shown = true;
-					status.style.transition = 'opacity 0.35s';
-					status.style.opacity = '0';
-					setTimeout(() => status.remove(), 400);
-					canvas.focus();
-				};
-				const STEPS = { scripts: 'Loading the game…', scripts_done: 'Preparing the graphics…', shaders: 'Loading the game…', engine: 'Loading the game…', settings: 'Building the crew…', views: 'Building the crew…',
-					audio: 'Tuning the music…', level: 'Drawing the blueprint…', hideout: 'Opening the hideout…',
-					// the title's map: its shaders compile a few at a time (scripts/shader_warm.gd); a browser
-					// keeps them, so a second visit is quicker
-					title_map: 'Preparing the graphics… the first visit takes longest' };
-				window.echoBoot = (step) => {
-					if (step === 'first_frame') reveal();
-					else if (STEPS[step]) label.textContent = STEPS[step];
-				};
-				engine.start({ args: ['--main-pack', pack].concat(extra), canvas: canvas }).then(() => {
-					setTimeout(reveal, 60000);     // never stuck behind the screen if the game never reports
-				}, fail);
-			});
+			settled.then(launch);
 		};
 		startBtn.addEventListener('click', go, { once: true });
+		// ==== end of the first-load block =========================================================
 	}
 
 	if (!hasWebGL2()) {

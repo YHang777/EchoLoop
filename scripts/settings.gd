@@ -158,6 +158,7 @@ func _ready() -> void:
 	ui.settings = self
 	layer.add_child(ui)
 	apply_all(persist and DisplayServer.get_name() != "headless")
+	_smooth_start()
 
 
 # ---------------------------------------------------------------- schema
@@ -212,6 +213,7 @@ func _row(id: String, tab: int, section: String, label: String, type: String, de
 	var r := {"id": id, "tab": tab, "section": section, "label": label, "type": type, "default": def}
 	r.merge(extra)
 	schema.append(r)
+	_defaults[id] = def
 
 
 func _build_schema() -> void:
@@ -229,6 +231,9 @@ func _build_schema() -> void:
 		{"desc": "Window size. Fullscreen modes always use the monitor's own resolution: use Render scale to render fewer pixels."})
 	_row("vsync", G, "DISPLAY", "VSync", "choice", 1, {"opts": ["Off", "On", "Adaptive", "Mailbox"],
 		"desc": "On: no tearing. Adaptive: tears only when the frame rate drops below the refresh rate. Mailbox: no tearing with lower latency (if the driver supports it)."})
+	_row("smooth_mode", G, "DISPLAY", "Smooth mode", "choice", 0, {"opts": ["Auto", "Off"],
+		"desc": "Auto: on a slower phone or computer the game lowers its 3D resolution and a few effects by itself to keep play smooth, and says so once. It never changes a setting you picked yourself. Off: your settings exactly as they are."})
+	_row("smooth_on", G, "", "", "data", 0)     # (0: not on; 1: on from the device's hints; 2: on from the frame rate measured in play)
 	_row("fps_limit", G, "DISPLAY", "Frame rate limit", "choice", 6, {"opts": ["30", "60", "120", "144", "165", "240", "Unlimited"],
 		"desc": "Caps rendered frames per second. The game itself always runs at 60 ticks per second."})
 	_row("render_scale", G, "DISPLAY", "Render scale", "slider", 100.0, {"min": 50.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
@@ -352,6 +357,168 @@ func _build_schema() -> void:
 	_row("palette_v", K, "", "", "data", PALETTE_V)
 
 
+# ---------------------------------------------------------------- smooth mode
+# The browser only (docs/WEB_DEMO.md "Smooth mode"): a slower phone or computer gets a lighter
+# graphics level by itself, once, with a one-line notice ("Smooth mode on · change in Settings").
+# Decided from the device (WebGL renderer, CPU cores, memory: device_tier) or, when those don't
+# tell, from the frame rate measured over the first seconds of real play (the walkable hideout or a
+# heist: should_step). It is an overlay: get_v() gives the lighter value only for a setting still at
+# its default, so a player's own choice always wins, and the saved values never change; Graphics >
+# Smooth mode: Off removes it and it never comes back by itself. A strong device (a recent Adreno or
+# Mali, any NVIDIA / AMD / Intel Arc card) is never stepped down. Render only: nothing here touches
+# the simulation.
+
+## The settings smooth mode may lighten (each only while still at its default).
+const SMOOTH_KEYS := ["render_scale", "fps_limit", "film_grain", "glow", "particles", "shadows", "aa"]
+const SMOOTH_TOAST := "Smooth mode on · change in Settings"
+const SMOOTH_SKIP_S := 2.5      # play time ignored before measuring (the first frames of a scene)
+const SMOOTH_SAMPLE_S := 8.0    # play time measured
+var smooth := false             # the overlay is on (smooth_refresh)
+var _defaults := {}             # id -> its default (get_v's quick check)
+var _tier := ""                 # this device: "low", "mid", "high" ("" not asked; never on the desktop)
+var _smooth_t := 0.0            # play time seen so far this session
+var _smooth_ft: PackedFloat32Array = []
+var _smooth_done := false       # decided for this session (stepped, fine, strong, or Off)
+
+
+## The lighter value for `id` while smooth mode is on (null: unchanged).
+func smooth_value(id: String):
+	match id:
+		"render_scale":
+			var d := float(_defaults.get(id, 100.0))
+			return maxf(40.0, d - 10.0) if Touch.on else maxf(50.0, snappedf(d * 0.8, 5.0))
+		"fps_limit":
+			# a phone that measured under ~40 fps: an even 30 (steadier, cooler) instead of an uneven 35
+			return 0 if Touch.on and int(values.get("smooth_on", 0)) == 2 else null
+		"film_grain", "glow":
+			return false
+		"particles", "shadows", "aa":
+			return 0
+	return null
+
+
+## Recomputes `smooth` from the saved state (after a load, a reset or a change of either).
+func smooth_refresh() -> void:
+	smooth = int(values.get("smooth_mode", 0)) == 0 and int(values.get("smooth_on", 0)) > 0 \
+		and (OS.has_feature("web") or _smooth_any)
+
+
+var _smooth_any := false        # (tests: smooth mode outside a browser)
+
+
+## The device's class from what the browser tells: "low" (step down at once), "high" (never), or
+## "mid" (measure). gpu: the WebGL renderer string; cores: navigator.hardwareConcurrency; mem_gb:
+## navigator.deviceMemory (0 when the browser doesn't say).
+static func device_tier(gpu: String, cores: int, mem_gb: float, touch: bool) -> String:
+	var g := gpu.to_lower()
+	var re := RegEx.new()
+	if g.contains("swiftshader") or g.contains("llvmpipe") or g.contains("softpipe") or g.contains("microsoft basic"):
+		return "low"
+	if re.compile("nvidia|geforce|quadro|radeon rx|radeon pro|radeon \\d{3,4}m|arc\\(tm\\) a|intel\\(r\\) arc|\\barc a\\d|apple m\\d") == OK and re.search(g) != null:
+		return "high"
+	re.compile("adreno[^0-9]*(\\d{3})")
+	var m := re.search(g)
+	if m != null:
+		var n := int(m.get_string(1))
+		if (n >= 640 and n < 700) or n >= 720:
+			return "high"      # Snapdragon 855 and later flagships (Adreno 640-690, 720+)
+		if n < 620 or (n >= 700 and n < 710):
+			return "low"       # budget and old phones (Adreno 3xx-6[01]x, 702)
+	re.compile("mali-g(\\d+)")
+	m = re.search(g)
+	if m != null:
+		var k := int(m.get_string(1))
+		if k >= 610 or g.contains("immortalis"):
+			return "high"      # Mali-G610 / G710 and later
+		if k <= 68:
+			return "low"       # Mali-G31 .. G68 (G7x: measure)
+	if g.contains("immortalis"):
+		return "high"
+	if re.compile("mali-t|mali-4|powervr|img bxm|rogue|intel\\(r\\) hd graphics|intel hd graphics") == OK and re.search(g) != null:
+		return "low"
+	if cores > 0 and cores <= 4:
+		return "low"
+	if mem_gb > 0.0 and mem_gb <= 3.0:
+		return "low"
+	return "mid"
+
+
+## True when frames measured in play (ms each) show the device can't keep near its frame-rate
+## target (the median under 2/3 of it: under 40 fps for 60). cap_fps: the frame cap (0 none).
+static func should_step(frame_ms: PackedFloat32Array, cap_fps: int) -> bool:
+	var target := 60.0 if cap_fps <= 0 else minf(float(cap_fps), 60.0)
+	if target < 50.0:
+		return false      # (the player capped it at 30 themselves)
+	var f: Array = []
+	for x in frame_ms:
+		if x > 0.0 and x < 250.0:      # (a hitch or a hidden tab isn't the device's pace)
+			f.append(x)
+	if f.size() < 20:
+		return true      # (fewer than 20 usable frames in the whole window: plainly too slow)
+	f.sort()
+	var med: float = f[f.size() / 2]
+	return 1000.0 / med < target * 2.0 / 3.0
+
+
+## Turns smooth mode on (once): the lighter values reach the renderer now, the choice is saved, and
+## the page shows the notice (behind the start screen it waits for it).
+func smooth_engage(why: int, note := "") -> void:
+	if int(values.get("smooth_mode", 0)) != 0 or int(values.get("smooth_on", 0)) > 0:
+		return
+	values["smooth_on"] = why
+	smooth_refresh()
+	_smooth_done = true
+	print("[lowend] smooth mode on (%s)%s" % ["the device" if why == 1 else "frame rate in play", (": " + note) if note != "" else ""])
+	apply_all(false)
+	save_file()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.echoToast && window.echoToast(%s, 6)" % JSON.stringify(SMOOTH_TOAST), true)
+
+
+## The browser at start-up: the device's class decides now, or play will measure.
+func _smooth_start() -> void:
+	if not OS.has_feature("web") or DisplayServer.get_name() == "headless":
+		_smooth_done = true
+		return
+	var forced := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--web-tier="):
+			forced = a.get_slice("=", 1)
+	var gpu = JavaScriptBridge.eval("window.echoGpu ? window.echoGpu().name : ''", true)
+	var cores = JavaScriptBridge.eval("navigator.hardwareConcurrency || 0", true)
+	var mem = JavaScriptBridge.eval("navigator.deviceMemory || 0", true)
+	_tier = forced if forced in ["low", "mid", "high"] else device_tier(str(gpu if gpu != null else ""), int(cores if cores != null else 0),
+		float(mem if mem != null else 0), Touch.on)
+	print("[lowend] device: %s (%s, %d cores, %s GB)%s; smooth mode %s" % [_tier, str(gpu), int(cores if cores != null else 0), str(mem),
+		" (forced)" if forced != "" else "", ["Auto", "Off"][clampi(int(values.get("smooth_mode", 0)), 0, 1)] + (", on" if smooth else "")])
+	if int(values.get("smooth_mode", 0)) != 0 or int(values.get("smooth_on", 0)) > 0 or _tier == "high":
+		_smooth_done = true
+	elif _tier == "low":
+		smooth_engage(1, _tier)
+
+
+## Each frame in the browser: frame times while the player is really playing (game.smooth_sample_ok).
+func _smooth_tick(delta: float) -> void:
+	if _smooth_done or game == null or not is_instance_valid(game) or not game.has_method("smooth_sample_ok"):
+		return
+	if menu_open() or not game.smooth_sample_ok():
+		return
+	_smooth_t += delta
+	if _smooth_t < SMOOTH_SKIP_S:
+		return
+	_smooth_ft.append(delta * 1000.0)
+	if _smooth_t < SMOOTH_SKIP_S + SMOOTH_SAMPLE_S:
+		return
+	_smooth_done = true
+	var cap := int(FPS_CAPS[clampi(int(values.get("fps_limit", 6)), 0, FPS_CAPS.size() - 1)])
+	var f := _smooth_ft.duplicate()
+	f.sort()
+	var med: float = f[f.size() / 2] if f.size() > 0 else 0.0
+	print("[lowend] measured in play: median %.1f ms (%.0f fps) over %d frames" % [med, 1000.0 / maxf(med, 0.1), f.size()])
+	if should_step(_smooth_ft, cap):
+		smooth_engage(2, "median %.0f fps" % (1000.0 / maxf(med, 0.1)))
+
+
 func row(id: String) -> Dictionary:
 	for r in schema:
 		if r["id"] == id:
@@ -382,6 +549,8 @@ func visible_row(r: Dictionary) -> bool:
 		return false      # the on-screen controls exist on a phone or tablet only
 	if r["type"] == "data":
 		return false      # (stored, never a row: the edited touch layout)
+	if r["id"] == "smooth_mode" and not (OS.has_feature("web") or _smooth_any):
+		return false      # (the browser only: a desktop build has its own Graphics settings and no tab budget)
 	if Touch.on and (r["type"] == "bind" or r["id"] in ["reset_binds", "mouse_sens", "mouse_invert"]):
 		return false      # a phone: no keys or mouse to set up (the Touch and Gamepad rows stay)
 	if r["id"] in FORWARD_ONLY and RenderingServer.get_current_rendering_method() == "gl_compatibility" \
@@ -419,6 +588,13 @@ func disabled_reason(id: String) -> String:
 # ---------------------------------------------------------------- values
 
 func get_v(id: String):
+	if smooth and SMOOTH_KEYS.has(id):
+		var v = values.get(id, row(id).get("default"))
+		if v == _defaults.get(id):     # (a setting the player picked themselves is never overridden)
+			var o = smooth_value(id)
+			if o != null:
+				return o
+		return v
 	return values.get(id, row(id).get("default"))
 
 
@@ -528,6 +704,13 @@ func set_value(id: String, v, save := true) -> void:
 		for k in DISPLAY_KEYS:
 			_revert_vals[k] = values[k]
 	values[id] = v
+	if id == "smooth_mode":
+		var was := smooth
+		smooth_refresh()
+		if int(v) != 0:
+			_smooth_done = true     # (Off: never again by itself)
+		if was != smooth:
+			apply_all(false)
 	if id == "preset" and int(v) < 4:
 		for k in PRESET_KEYS:
 			values[k] = PRESETS[k][int(v)]
@@ -574,6 +757,7 @@ func reset_all(apply := true) -> void:
 			values[r["id"]] = r["default"]
 	values["resolution"] = _default_resolution()
 	values["monitor"] = 0
+	smooth_refresh()
 	binds.clear()
 	for a in DEFAULT_BINDS:
 		binds[a] = DEFAULT_BINDS[a].duplicate()
@@ -656,6 +840,7 @@ func load_file() -> bool:
 		for k in PRESET_KEYS:
 			values[k] = PRESETS[k][pr]
 	_validate_lists()
+	smooth_refresh()
 	# key bindings: a damaged entry (wrong type, wrong size, junk codes) keeps that action's defaults
 	for a in DEFAULT_BINDS:
 		if c.has_section_key("input", a):
@@ -1343,6 +1528,8 @@ func _watch_rumble() -> void:
 func _process(_delta: float) -> void:
 	if revert_until >= 0.0 and Gfx.now() > revert_until:
 		revert_display()
+	if not _smooth_done:
+		_smooth_tick(_delta)
 	_watch_rumble()
 	if get_i("fps_counter") > 0 and _fps_ui:
 		_fps_ui.queue_redraw()

@@ -30,6 +30,17 @@ var _web := false
 ## index.shaders.txt beside index.html, index-phone.shaders.txt beside index-phone.pck.
 const SHADER_LISTS := {false: "res://packaging/web/shaders_desktop.txt", true: "res://packaging/web/shaders_phone.txt"}
 var stats := {"n": 0, "before": 0, "after": 0}
+## The heist music pack (docs/WEB_DEMO.md "First load"): the heist themes' score stems and their
+## ambience beds (~17 MB of the phone pack's 42) are left out of the main pack and written to
+## <name>.music.pck beside it (index.music.pck, shared by the desktop and phone packs: the same
+## files). The page downloads it after the main pack, once the game is starting, and the game
+## mounts it (ProjectSettings.load_resource_pack, scripts/web_boot.gd) long before a heist
+## needs it; the title, the hideout, the briefing, the intro and the stings stay in the main pack.
+const SIDE_MUSIC := ["res://assets/audio/music/bank_", "res://assets/audio/music/casino_", "res://assets/audio/music/docks_",
+	"res://assets/audio/music/museum_", "res://assets/audio/amb/amb_bank", "res://assets/audio/amb/amb_casino",
+	"res://assets/audio/amb/amb_docks", "res://assets/audio/amb/amb_museum", "res://assets/audio/amb/amb_vent",
+	"res://assets/audio/amb/amb_room_"]
+var _side: Array = []          # [pack path, source file (absolute)] for the music pack
 
 
 func _get_name() -> String:
@@ -45,6 +56,7 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 	_mode = PortableCompressedTexture2D.COMPRESSION_MODE_ETC2 if "phone" in features and OS.get_environment("ECHO_PHONE_TEX") != "s3tc" \
 		else PortableCompressedTexture2D.COMPRESSION_MODE_S3TC
 	stats = {"n": 0, "before": 0, "after": 0}
+	_side.clear()
 	var sha := _commit()
 	if sha != "":      # every export: the bug report names the build (scripts/bug_report.gd)
 		add_file("res://build_commit.txt", sha.to_utf8_buffer(), false)
@@ -73,6 +85,8 @@ func _export_end() -> void:
 			print("web demo shader list: %s -> %s (%s)" % [src.get_file(), dst, "ok" if DirAccess.copy_absolute(src, dst) == OK else "FAILED"])
 		else:
 			print("web demo shader list: %s missing, no prelink" % src)
+	if _on and _web and _path != "" and not _side.is_empty():
+		_write_music_pack()
 	if _on:
 		PortableCompressedTexture2D.set_keep_all_compressed_buffers(false)
 		print("web demo textures: %d downsized to %d px, %.1f MB -> %.1f MB" % [stats["n"], _max,
@@ -132,6 +146,22 @@ func _export_file(path: String, type: String, _features: PackedStringArray) -> v
 	stats["after"] += data.size()
 
 
+## <dir>/<name>.music.pck from _side (the phone pack's name loses its "-phone": one shared file).
+func _write_music_pack() -> void:
+	var base := _path.get_file().get_basename().trim_suffix("-phone")
+	var dst := _path.get_base_dir().path_join(base + ".music.pck")
+	if not dst.is_absolute_path():
+		dst = ProjectSettings.globalize_path("res://").path_join(dst)
+	var pk := PCKPacker.new()
+	var err := pk.pck_start(dst)
+	for e: Array in _side:
+		if err == OK:
+			err = pk.add_file(String(e[0]), String(e[1]))
+	if err == OK:
+		err = pk.flush(false)
+	print("web demo music pack: %d loops -> %s (%s)" % [int(stats.get("n_side", 0)), dst, "ok" if err == OK else "FAILED %d" % err])
+
+
 func _has_ffmpeg() -> bool:
 	if _ffmpeg < 0:
 		_ffmpeg = 1 if OS.execute("ffmpeg", ["-hide_banner", "-version"], [], false) == 0 else 0
@@ -168,6 +198,19 @@ func _export_ogg(path: String) -> void:
 		return
 	var target := "res://.godot/imported/" + key
 	skip()
+	if _web and SIDE_MUSIC.any(func(d: String) -> bool: return path.begins_with(d)):
+		var imp_file := CACHE + "/" + key + ".import"
+		var f := FileAccess.open(imp_file, FileAccess.WRITE)
+		if f != null:
+			f.store_string("[remap]\n\nimporter=\"oggvorbisstr\"\ntype=\"AudioStreamOggVorbis\"\npath=\"%s\"\n" % target)
+			f.close()
+			_side.append([path + ".import", ProjectSettings.globalize_path(imp_file)])
+			_side.append([target, ProjectSettings.globalize_path(cached)])
+			stats["n_side"] = int(stats.get("n_side", 0)) + 1
+			stats["n_ogg"] = int(stats.get("n_ogg", 0)) + 1
+			stats["ogg_before"] = int(stats.get("ogg_before", 0)) + FileAccess.get_file_as_bytes(src_imp).size()
+			stats["ogg_after"] = int(stats.get("ogg_after", 0)) + data.size()
+			return
 	add_file(path + ".import", ("[remap]\n\nimporter=\"oggvorbisstr\"\ntype=\"AudioStreamOggVorbis\"\npath=\"%s\"\n" % target).to_utf8_buffer(), false)
 	add_file(target, data, false)
 	stats["n_ogg"] = int(stats.get("n_ogg", 0)) + 1

@@ -411,6 +411,54 @@ func _ready() -> void:
 			play_intro()     # (the browser starts on the title: the film's ~130 materials doubled the first load; Story plays it)
 
 
+var _boot_prog_ms := 0
+var _music_wait_ms := -1
+
+
+## The browser's first load (docs/WEB_DEMO.md "First load"): the title's shader warm-up's progress
+## for the page's start-up bar; the heist music pack mounted when the page has it (WebBoot); and a
+## heist's load curtain waits for that pack (at most MUSIC_WAIT_MS, with its progress) when a
+## player reaches a heist before it is in, so the heist starts with its music. Render / sound only.
+const MUSIC_WAIT_MS := 20000
+
+
+## Smooth mode's measurement (scripts/settings.gd _smooth_tick): true on a frame of real play (a
+## heist being played, or walking the hideout), with no curtain, menu or shader warm-up on screen.
+func smooth_sample_ok() -> bool:
+	if (curtain != null and curtain.is_up()) or ShaderWarm.busy() or pause_open or bot_driven or intro != null:
+		return false
+	if esc_menu != null and esc_menu.is_open():
+		return false
+	if state == State.PLAYING and level != null:
+		return true
+	return hideout_world != null and hideout_world.walking()
+
+
+func _web_first_load() -> void:
+	var now := Time.get_ticks_msec()
+	if not _boot_reported and level != null and now - _boot_prog_ms > 250:
+		_boot_prog_ms = now
+		WebBoot.progress(ShaderWarm.progress())
+	# the music pack goes in behind the start screen or a curtain, or at once in a heist without it
+	var mount_ok := not _boot_reported or (curtain != null and curtain.is_up()) \
+		or (level != null and state in [State.BRIEFING, State.PLAYING, State.REWIND] and not title_map_build)
+	if WebBoot.poll_music(mount_ok) and sfx != null:
+		sfx.music_pack_loaded()
+	var want := curtain != null and curtain.is_up() and state == State.BRIEFING and level != null and not title_map_build \
+		and WebBoot.music_pending()
+	if want and _music_wait_ms < 0:
+		_music_wait_ms = now
+		print("[pack] the heist waits for its music (still downloading)")
+	if want and now - _music_wait_ms < MUSIC_WAIT_MS:
+		ShaderWarm.hold("music_pack", true)
+		var f := WebBoot.music_progress()
+		curtain.caption("Downloading the heist music… %d%%" % roundi(100.0 * f) if f >= 0.0 else "Downloading the heist music…")
+	elif _music_wait_ms >= 0:
+		ShaderWarm.hold("music_pack", false)
+		if not want:
+			_music_wait_ms = -1
+
+
 ## The browser: the title's map is built two frames after start-up, so its materials' shader
 ## compiles (several seconds through Direct3D) are not added to the engine's own start-up task.
 func _web_first_level() -> void:
@@ -2781,6 +2829,7 @@ func _process_body(delta: float) -> void:
 	if OS.has_feature("web"):
 		_web_title_snapshot(delta)
 		_web_catch_up_cap()
+		_web_first_load()
 		if _web_stats:
 			var now_us := Time.get_ticks_usec()
 			if _ft_at > 0:
