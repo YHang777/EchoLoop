@@ -50,6 +50,9 @@ const COACH := {
 	"chief": {"title": "Radio Chief", "rule": "Whatever he hears, his whole crew comes to look. Jam his radio."},
 	"drone": {"title": "Lamp drone", "rule": "Flies a route and sees a pool of light ahead. Deaf. EMP drops it."},
 	"watcher": {"title": "Night Owl", "rule": "A long sweeping gaze. Hates seeing double: you and your echo."},
+	"cat": {"title": "Night Cat", "rule": "Only sees what moves: freeze in its gaze and it looks right past you. It chases any laser dot it sees."},
+	# ---- gadget coach lines (the rest come from gadgets.gd)
+	"laser_pointer": {"title": "Laser Pointer", "rule": "Point the red dot where a Night Cat can see it and steer it away by turning. Your echo points it again next loop, while you sneak past."},
 	# ---- rules everyone meets
 	"sprint": {"title": "Sprinting is loud", "rule": "Guards hear a sprint 4 tiles away. No sprinting with the money bag or gold. Stamina lasts 3 s."},
 	"pass": {"title": "Pass and throw", "rule": "E hands what you carry to the crewmate in front of you. F throws it: a crewmate or an echo can catch it. Where it lands, curious guards hear it."},
@@ -219,6 +222,7 @@ const ADVICE := {
 	"chief": "The Radio Chief calls everyone over. Stay quiet near him, or jam his radio.",
 	"drone": "The lamp drone sees a pool of light ahead of it. Let it pass, or drop it with an EMP puck.",
 	"watcher": "The Night Owl hates seeing double: don't stand in its sweep next to your own echo.",
+	"cat": "The Night Cat only sees what moves. Freeze while it looks your way, or lead it off with a laser pointer. Your echoes can't freeze for you: time their walk.",
 	"police": "The police got here first. Lift the loot later in the loop, or plan a shorter way out.",
 	"police_theft": "Taking the loot calls the police. Get everything else ready first, then grab it and run.",
 	"timer": "The loop ran out. Use your echoes for the setup and save the last loop for the job itself.",

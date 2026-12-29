@@ -10,7 +10,7 @@ param(
     [switch]$Late,     # seat D connects during loop 1, watches it (drop-in), is seated at the briefing and plays loop 2
     [switch]$Gen,      # play a dealt (generated) Pro job instead of heist 3 (combines with -Drop / -Late)
     [switch]$Twist,    # a dealt Pro job with a heist twist in its seed (twists.gd): the guard pup...
-    [string]$TwistKind = "dog"   # ...or "move" (the moving safe)
+    [string]$TwistKind = "dog"   # ...or "move" (the moving safe), or "cat" (the night cat)
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -31,7 +31,7 @@ function Start-Copy([string]$name, [string[]]$extra) {
 
 $procs = @()
 $tail = if ($Drop) { @("drop") } elseif ($Late) { @("late") } else { @() }
-$flags = if ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
+$flags = if ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } elseif ($TwistKind -eq "cat") { "twist_cat" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
 $procs += Start-Copy "host" (@("host", "4", "$Lag") + $tail + $flags)
 Start-Sleep -Seconds 2
 foreach ($i in 1..3) {

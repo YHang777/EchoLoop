@@ -236,6 +236,79 @@ def owl(key, v):
     return S._mono_rev(x, 0.15)
 
 
+# ------------------------------------------------------------------ the night cat ("cat" set) + laser pointer
+
+def mew(f0, fpk, f1, dur, vol=0.5, bright=1.0):
+    """A cartoon cat voice: a buzzy tone whose pitch rises then falls, through two vowel
+    formants that open from "m" to "ee-ow" (sweep_bp) ."""
+    n = int(dur * SR)
+    t = secs(n)
+    k = t / dur
+    f = np.where(k < 0.4, f0 * (fpk / f0) ** (k / 0.4), fpk * (f1 / fpk) ** ((k - 0.4) / 0.6))
+    f = f * (1 + 0.012 * np.sin(2 * np.pi * 6.5 * t))
+    src = saw(f, n) * 0.55 + sine(f, n) * 0.45
+    form = np.where(k < 0.35, 700 + 2300 * (k / 0.35), 3000 - 1900 * ((k - 0.35) / 0.65))
+    y = dsp.sweep_bp(src, form, 2.2) * 0.9 + lp(src, 900) * 0.35
+    y = lp(y, 5200 * bright)
+    e = np.minimum(1, t / 0.03) * np.sin(np.pi * np.minimum(k, 1)) ** 0.6
+    return y * e * vol
+
+
+def purr_buzz(dur, vol=0.5, rate=24.0):
+    n = int(dur * SR)
+    t = secs(n)
+    am = (0.55 + 0.45 * np.sin(2 * np.pi * rate * t)) ** 2
+    breath = 0.5 + 0.5 * np.sin(2 * np.pi * 1.1 * t - 1.2)
+    y = (lp(brown(n), 320) * 2.2 + sine(48 + 4 * breath, n) * 0.25) * am * (0.35 + 0.65 * breath)
+    return lp(y, 900) * np.sin(np.pi * t / dur) ** 0.4 * vol
+
+
+def cat(key, v):
+    r = R("cat" + key, v)
+    p = r.uniform(0.95, 1.07)
+    x = buf(1.0)
+    if key == "idle":         # a contented little trill: "prrrrt"
+        add(x, purr_buzz(0.35, 0.5, 30.0), 0)
+        add(x, mew(560 * p, 700 * p, 640 * p, 0.18, 0.28, 0.8), int(0.25 * SR))
+        x = x[: int(0.6 * SR)]
+    elif key == "sus":        # "Mrrp?" rising
+        add(x, mew(480 * p, 620 * p, 880 * p, 0.3, 0.55), 0)
+        x = x[: int(0.42 * SR)]
+    elif key == "hey":        # "MREOW!"
+        add(x, mew(620 * p, 1050 * p, 520 * p, 0.42, 0.7, 1.1), 0)
+        x = x[: int(0.55 * SR)]
+    return S._mono_rev(x, 0.1)
+
+
+def meow(v):
+    """The cat spots a laser dot: an excited chirpy double "mew-mew!"."""
+    r = R("meow", v)
+    p = r.uniform(0.96, 1.06)
+    x = buf(0.7)
+    add(x, mew(700 * p, 1150 * p, 900 * p, 0.14, 0.55, 1.1), 0)
+    add(x, mew(760 * p, 1250 * p, 820 * p, 0.17, 0.6, 1.1), int(0.17 * SR))
+    return S._mono_rev(x[: int(0.5 * SR)], 0.1)
+
+
+def purr(v):
+    x = purr_buzz(1.1, 0.7)
+    return S._mono_rev(x, 0.06)
+
+
+def pointer_on(v):
+    """The laser pointer clicks on: a plastic click, then a thin bright 'ziing' that fades."""
+    r = R("pointer", v)
+    x = buf(0.6)
+    k = int(0.012 * SR)
+    add(x, bp(noise(k), 2000, 9000) * np.exp(-secs(k) / 0.003) * 0.8, 0)
+    n = int(0.35 * SR)
+    t = secs(n)
+    f = 3520 * r.uniform(0.99, 1.01) * (1 + 0.004 * np.sin(2 * np.pi * 30 * t))
+    z = (sine(f, n) * 0.6 + sine(f * 1.5, n) * 0.15) * np.exp(-t / 0.12) * np.minimum(1, t / 0.01) * 0.25
+    add(x, z, int(0.01 * SR))
+    return S._mono_rev(lp(x, 9000), 0.06)
+
+
 # ------------------------------------------------------------------ footsteps
 
 def guard_step(surface, v):
@@ -529,6 +602,11 @@ for _k in ("idle", "sus", "hey", "search", "giveup"):
     BANK["bot_" + _k] = (lambda v, k=_k: bot(k, v), 2)
 for _k in ("idle", "sus", "hey"):
     BANK["owl_" + _k] = (lambda v, k=_k: owl(k, v), 2)
+for _k in ("idle", "sus", "hey"):
+    BANK["cat_" + _k] = (lambda v, k=_k: cat(k, v), 2)
+BANK["meow"] = (meow, 2)
+BANK["purr"] = (purr, 1)
+BANK["pointer"] = (pointer_on, 2)
 for _s in ("carpet", "marble", "wood", "metal", "concrete"):
     BANK["gstep_" + _s] = (lambda v, s=_s: guard_step(s, v), 4)
 BANK["step_paw"] = (paw, 4)

@@ -2859,7 +2859,7 @@ func _make_guard(kind := "guard") -> Dictionary:
 	if kind == "drone":
 		spot.position = Vector3(0, -0.08, 0)
 		spot.rotation.x = deg_to_rad(-62)     # a pool of light just ahead of it
-	elif kind == "hound" or kind == "pup":
+	elif kind == "hound" or kind == "pup" or kind == "cat":
 		spot.position = Vector3(0, 0, -0.05)
 		spot.rotation.x = deg_to_rad(-20)
 	spot.shadow_blur = 1.5
@@ -3411,7 +3411,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		var curious: bool = st in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK, GuardTypes.G_TRACK,
 			GuardSmarts.G_HOLD, GuardSmarts.G_SWEEP, GuardSmarts.G_WARD]
 		var say := String(g.get("say", ""))
-		var out: bool = not GuardTypes.can_see(level, g)      # darted, napping, EMP'd: eyes shut, lamp off
+		var out: bool = not GuardTypes.can_see(level, g) and st != GuardTypes.G_POUNCE   # darted, napping, EMP'd: eyes shut, lamp off (a cat chasing a dot is wide awake)
 		var is_drone: bool = GuardTypes.type_of(g) == "drone"
 		var reach := 3.2 if is_drone else float(g["range"]) * S * 1.3
 		# animated only while the guard or his flashlight's reach may be on screen (it

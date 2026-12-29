@@ -245,6 +245,12 @@ const EVENTS := {
 	"owl_idle": ["owl_idle", "Voice", -12.0, 2, 1, 2.0, 0.02, 1.0, 14],
 	"owl_sus": ["owl_sus", "Voice", -5.0, 7, 2, 0.4, 0.03, 1.0, 18],
 	"owl_hey": ["owl_hey", "Voice", -3.0, 8, 2, 0.4, 0.03, 1.0, 22],
+	"cat_idle": ["cat_idle", "Voice", -13.0, 2, 1, 2.0, 0.03, 1.0, 12],
+	"cat_sus": ["cat_sus", "Voice", -6.0, 7, 2, 0.4, 0.04, 1.0, 18],
+	"cat_hey": ["cat_hey", "Voice", -3.0, 8, 2, 0.4, 0.03, 1.0, 22],
+	"meow": ["meow", "Voice", -4.0, 7, 1, 0.5, 0.04, 1.0, 20],
+	"purr": ["purr", "Voice", -10.0, 4, 1, 1.0, 0.03, 1.0, 10],
+	"pointer": ["pointer", "World", -8.0, 5, 2, 0.2, 0.02, 1.0, 12],
 	# footsteps by floor: guards' boots, pups' paws; the crew's tiptoe, sprint patter, goo
 	"gstep_carpet": ["gstep_carpet", "World", -15.0, 1, 4, 0.05, 0.06, 2.0, 9],
 	"gstep_marble": ["gstep_marble", "World", -14.0, 1, 4, 0.05, 0.06, 2.0, 9],
@@ -288,7 +294,8 @@ const PASS2_EVENTS := ["bark_idle", "bark_sus", "bark_hey", "bark_search", "bark
 	"bot_giveup", "owl_idle", "owl_sus", "owl_hey", "gstep_carpet", "gstep_marble", "gstep_wood", "gstep_metal",
 	"gstep_concrete", "step_paw", "step_tiptoe", "step_run", "step_goo", "amb1_siren", "amb1_dog", "amb1_car", "amb1_chime",
 	"amb1_creak", "amb1_pipe", "amb1_phone", "amb1_slots", "amb1_horn", "amb1_gull", "amb1_buoy", "loot_sparkle",
-	"kaching", "smoke_hiss", "wedge", "cam_stick", "decoy_land", "echo_whoosh"]
+	"kaching", "smoke_hiss", "wedge", "cam_stick", "decoy_land", "echo_whoosh",
+	"cat_idle", "cat_sus", "cat_hey", "meow", "purr", "pointer"]
 ## Far-off one-shots per heist theme (over its bed, every AMB_EVERY s or so), plus the city's.
 const AMB_SHOTS := {"museum": ["amb1_chime", "amb1_creak", "amb1_pipe"], "bank": ["amb1_phone", "amb1_pipe", "amb1_chime"],
 	"casino": ["amb1_slots", "amb1_pipe", "amb1_slots"], "docks": ["amb1_horn", "amb1_gull", "amb1_buoy", "amb1_creak"]}
@@ -1868,7 +1875,7 @@ func _local_view():
 ## Sounds the crew makes (not the guards, the alarm or a gadget's target) can be an echo's.
 func _ghostable(name: String) -> bool:
 	if name in ["ghost_swell", "step_guard", "alarm", "siren", "snore", "goo", "chirp", "power_on", "power_off",
-			"echo_warn", "note_bounce", "step_paw", "echo_whoosh", "kaching", "loot_sparkle"]:
+			"echo_warn", "note_bounce", "step_paw", "echo_whoosh", "kaching", "loot_sparkle", "meow", "purr"]:
 		return false
 	if name.begins_with("gstep_") or name.begins_with("amb1_") or name.begins_with("cstep_"):
 		return false

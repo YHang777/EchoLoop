@@ -12,6 +12,7 @@ extends RefCounted
 ##   rescue   your echo frees you from the cuffs
 ##   plate    you walk through a door your echo holds open on a plate
 ##   slip     you slip past a guard while your echo chats him up or lured him off
+##   cat      you walk past the Night Cat while it chases your echo's laser dot (Cat-sitter)
 ## Pure static helpers: nothing here keeps state of its own.
 
 const KINDS := {
@@ -23,10 +24,12 @@ const KINDS := {
 	"rescue": {"name": "Echo rescue", "line": "%s was freed by echo %s"},
 	"plate": {"name": "Held for you", "line": "%s went through the door echo %s held"},
 	"slip": {"name": "Slipped past", "line": "%s slipped past while echo %s kept the guard busy"},
+	"cat": {"name": "Cat-sitter", "line": "%s strolled past the cat while echo %s kept it chasing the dot"},
 }
 const BONUS_PCT := 0.05        # +5 % of the take per combo in the winning loop...
 const BONUS_MAX := 6           # ...for up to 6 of them (+30 %)
 const SLIP_R := 3.0 * 32.0     # px: passing this close to a busy guard is a slip
+const CAT_R := 4.0 * 32.0      # px: walking this close to a cat that chases an echo's dot
 
 
 static func name_of(kind: String) -> String:
@@ -103,8 +106,18 @@ static func update(lv: Level, actors: Array) -> void:
 		elif int(g["state"]) in [Level.G_SUSPICIOUS, Level.G_INVESTIGATE, Level.G_LOOK] \
 				and int(g.get("lured_by", -1)) >= 0 and int(g["lured_by"]) < lv._actors.size():
 			busy = lv._actors[int(g["lured_by"])]
+		var kind := "slip"
+		var rr := SLIP_R
+		if int(g["state"]) == GuardTypes.G_POUNCE and int(g.get("groom_t", 0)) == 0 \
+				and int(g.get("lured_by", -1)) >= 0 and int(g["lured_by"]) < lv._actors.size():
+			busy = lv._actors[int(g["lured_by"])]
+			kind = "cat"
+			rr = CAT_R
 		if busy == null or not busy.is_ghost:
 			continue
 		for a: Actor in actors:
-			if not a.is_ghost and not a.cuffed and a.position.distance_squared_to(g["pos"]) < SLIP_R * SLIP_R:
-				add(lv, "slip", a, busy, g["pos"], "guard%d" % gi)
+			if a.is_ghost or a.cuffed or a.position.distance_squared_to(g["pos"]) >= rr * rr:
+				continue
+			if kind == "cat" and not a.walking:
+				continue          # (walking right by it: standing still near a cat is no trick)
+			add(lv, kind, a, busy, g["pos"], "guard%d" % gi)

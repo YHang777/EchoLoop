@@ -85,7 +85,9 @@ does the job, so a solo crew does all of it with its own echoes.
    hand-off, Heavy lifting (the crate with your echo), Echo rescue (your echo frees you),
    Held for you (you walk through a door only your echo's plate holds open) and Slipped
    past (you pass within 3 tiles of a guard your echo is chatting up, or lured off with a
-   throw). Each moment counts once a loop (kind + player + subject) into `Level.combos`,
+   throw) and Cat-sitter (you walk within 4 tiles of a Night Cat while it chases your echo's
+   laser dot; docs/GADGETS.md "Night Cat and Laser Pointer": a crewmate's newer dot also
+   takes the cat over from you, and a dot draws a cat off a cuffed crewmate). Each moment counts once a loop (kind + player + subject) into `Level.combos`,
    which the world hash folds in, so online every PC agrees. A combo plays a bright sting
    and cheer, pops an "ECHO COMBO" toast on the HUD and a burst of gold and mint stars with
    a bouncy label in 3D. The winning loop's combos pay +5 % of the take each (at most 6:

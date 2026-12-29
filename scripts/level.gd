@@ -68,7 +68,7 @@ const RESCUE_R := 46.0        # px: reach to free someone (Quick Hands: x1.5)
 var variant := {}             # seeded layout picks for this attempt: key -> index ("vault", "guards", "cameras")
 var forced_variants := {}     # tests: key -> index, overrides the seed
 enum { G_PATROL, G_SUSPICIOUS, G_INVESTIGATE, G_LOOK, G_RETURN, G_TALK }
-const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk", "track", "hold", "sweep", "ward"]   # 6: GuardTypes.G_TRACK; 7-9: GuardSmarts
+const G_NAMES := ["patrol", "suspicious", "investigate", "look", "return", "talk", "track", "hold", "sweep", "ward", "pounce"]   # 6: GuardTypes.G_TRACK; 7-9: GuardSmarts; 10: GuardTypes.G_POUNCE
 var sharp := false            # sharper guards this level (guards/guard_smarts.gd): evidence, team search, guarding the cuffed
 var alert_lvl := 0            # 0..3 this loop: evidence the guards found (suspicion fills faster)
 var evidence_seen := {}       # evidence key -> guard index: each piece is noticed once a loop
@@ -79,6 +79,7 @@ var scent := {}               # cell -> last tick a crew body (live or echo) sto
 var has_hound := false
 var scent_live := {}          # the same for live crew only: the guard pup's nose (only with a pup: GuardTypes)
 var has_pup := false
+var has_cat := false          # a Night Cat in the level (the night cat twist: GuardTypes)
 var twist := {}               # a dealt job's heist twist (def "twist", scripts/twists.gd); empty: none
 var twist_state := {}         # its per-loop state (moved, dark, open): reset every loop
 const HEAR_TILES := 5.0       # smart guards hear a sprint / a landing item this far away (tiles)
@@ -2397,6 +2398,7 @@ func _detect(actors: Array) -> Dictionary:
 		var guard: bool = w[7]
 		var nose: bool = guard and GuardTypes.has_nose(d)
 		var talker = _actors[d["talk_by"]] if guard and d["state"] == G_TALK and d["talk_by"] < _actors.size() else null
+		var cat: bool = guard and has_cat and GuardTypes.is_cat(d)     # (the Night Cat only sees what moves)
 		if w[6]:
 			# nobody beyond the eyes' reach can be seen (a drone looks `ahead` of itself): skip
 			# those without the (pure) checks below, which could only answer no
@@ -2408,6 +2410,8 @@ func _detect(actors: Array) -> Dictionary:
 					continue
 				if a == talker or (gear and gear.hidden(self, a, nose)):   # progression hook: box, veil
 					continue
+				if cat and not GuardTypes.cat_notices(d, a):
+					continue      # standing still: the Night Cat looks right past you
 				if not guard and a.is_ghost and gear and gear.echo_id() == "phase_coat":
 					continue      # progression hook: Phase Coat (cameras don't see echoes)
 				if (GuardTypes.sees(self, d, w[1], w[2], a.position) if guard else _sees(w[1], w[2], w[3], w[4], a.position)):

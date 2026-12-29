@@ -16,8 +16,8 @@ extends "res://tests/run_tests.gd"
 ##   3, a generated Pro job (scripts/levelgen.gd) that the solver bot wins in two loops; the
 ##   inputs are the solver's. Every copy rebuilds the same heist from (difficulty, seed, crew).
 ##   Heist-twist variant (tests/net4.ps1 -Twist [-TwistKind move], or "twist" / "twist_move"
-##   in the args): the dealt job carries a heist twist (scripts/twists.gd: the guard pup, or
-##   the moving safe) in its seed, so every copy rebuilds the twisted level from the seed and
+##   in the args): the dealt job carries a heist twist (scripts/twists.gd: the guard pup, the
+##   moving safe or the night cat: -TwistKind cat) in its seed, so every copy rebuilds the twisted level from the seed and
 ##   the solver's win on it must replay the same online.
 ##   Reconnect variant (tests/net_reconnect.ps1, "rejoin" in the args, crew 3): seat C is idle
 ##   in loop 2; at tick --die-at of loop 2 its process kills itself (no goodbye: a crash or a
@@ -58,6 +58,8 @@ func _initialize() -> void:
 		twist = Twists.DOG
 	elif "twist_move" in OS.get_cmdline_user_args():
 		twist = Twists.MOVE
+	elif "twist_cat" in OS.get_cmdline_user_args():
+		twist = Twists.CAT
 	gen_mode = gen_mode or twist != Twists.NONE
 	rejoin = "rejoin" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
@@ -67,7 +69,7 @@ func _initialize() -> void:
 			key_file = a.get_slice("=", 1)
 		elif a.begins_with("--rejoin-key="):
 			rejoin_key = int(a.get_slice("=", 1))
-	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move", "rejoin"])   # flags are not positional
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move", "twist_cat", "rejoin"])   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0

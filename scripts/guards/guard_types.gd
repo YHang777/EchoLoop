@@ -25,9 +25,17 @@ extends RefCounted
 ##   watcher  NIGHT OWL: a posted lookout whose long, narrow gaze sweeps back and forth on
 ##            a timetable. Seeing two of the same crew member at once (you and your echo),
 ##            its suspicion fills three times as fast.
+##   cat      NIGHT CAT (the "night cat" heist twist, twists.gd): a soft little cat on a hall
+##            beat with a wide, long gaze that only sees what MOVES: a body standing still is
+##            invisible to it unless it bumps right into it (its whiskers). Moving bodies
+##            fill its meter faster. It can't resist a laser dot (Gadgets "laser_pointer"):
+##            one it can see, it chases, blind and deaf to everything else, until the dot
+##            goes out; then it grooms for a moment and strolls back to its beat (its patrol
+##            clock paused all the while, like any guard off his route). Echoes' dots too.
 
 const TILE := 32.0
 const G_TRACK := 6                       # hound state: following a scent trail
+const G_POUNCE := 10                     # cat state: chasing a laser dot (then grooming)
 
 const TYPES := {
 	"guard": {"name": "Night Guard", "label": "the guard"},
@@ -47,6 +55,9 @@ const TYPES := {
 		"tip": "Flies over gaps; sees a pool of light ahead. EMP it."},
 	"watcher": {"name": "Night Owl", "label": "the Night Owl", "range": 7.0, "fov": 40.0, "sweep": 65.0, "period": 5.0,
 		"odd_k": 3.0, "tip": "A long sweeping gaze. Hates seeing double: you AND your echo."},
+	"cat": {"name": "Night Cat", "label": "the Night Cat", "range": 5.0, "fov": 140.0, "hear": 3.0,
+		"whisker": 0.6, "sus_k": 1.5, "pounce_k": 1.6, "groom": 1.5, "dot_pad": 1.5,
+		"tip": "Only sees what moves: freeze and it looks right past you. It can't resist a laser dot."},
 }
 
 
@@ -66,6 +77,21 @@ static func label(g: Dictionary) -> String:
 static func has_nose(g: Dictionary) -> bool:
 	var t := type_of(g)
 	return t == "hound" or t == "pup"
+
+
+## Sees only bodies that move (and anyone it bumps into): the Night Cat.
+static func is_cat(g: Dictionary) -> bool:
+	return type_of(g) == "cat"
+
+
+## Would this cat notice actor a at all this tick? Moving, or within whisker reach.
+static func cat_notices(g: Dictionary, a: Actor) -> bool:
+	return a.walking or a.position.distance_squared_to(g["pos"]) <= _whisker2(g)
+
+
+static func _whisker2(g: Dictionary) -> float:
+	var r := float(TYPES["cat"]["whisker"]) * TILE
+	return r * r
 
 
 ## Ignores echoes (their scent and their sprints): the guard pup.
@@ -99,6 +125,9 @@ static func init(level: Level, g: Dictionary, gd: Dictionary) -> void:
 		"watcher":
 			g["sweep"] = deg_to_rad(float(gd.get("sweep", T["sweep"])))
 			g["period"] = maxf(1.0, float(gd.get("period", T["period"])) * 60.0)
+		"cat":
+			level.has_cat = true
+			g["smart"] = bool(gd.get("smart", false))
 		"hound", "pup":
 			if t == "pup":
 				level.has_pup = true      # the live crew's scent only (Level.scent_live)
@@ -114,6 +143,12 @@ static func reset(g: Dictionary) -> void:
 		g[k] = 0
 	g["look_at"] = g["pos"]
 	g["trail_t"] = -1
+	if type_of(g) == "cat":
+		g["groom_t"] = 0
+		g["dot_t0"] = -1
+		g["dot_by"] = ""
+		g["dot_c"] = Vector2i(-9999, -9999)
+		g["dot_rt"] = 0
 
 
 # ---------------------------------------------------------------- state
@@ -127,7 +162,7 @@ static func napping(level: Level, g: Dictionary) -> bool:
 
 ## Eyes open this tick? (not darted, not EMP'd, not napping)
 static func can_see(level: Level, g: Dictionary) -> bool:
-	return int(g["sleep_t"]) == 0 and int(g["emp_t"]) == 0 and not napping(level, g)
+	return int(g["sleep_t"]) == 0 and int(g["emp_t"]) == 0 and int(g["state"]) != G_POUNCE and not napping(level, g)
 
 
 ## Ears open (a drone has none).
@@ -202,6 +237,8 @@ static func pre_update(level: Level, g: Dictionary, _actors: Array) -> bool:
 		return true
 	if has_nose(g):
 		return _hound(level, g)
+	if type_of(g) == "cat":
+		return _cat(level, g)
 	return false
 
 
@@ -287,7 +324,12 @@ static func sees(level: Level, g: Dictionary, eye: Vector2, ang: float, p: Vecto
 
 ## Suspicion fill multiplier: the Night Owl seeing double.
 static func sus_k(level: Level, g: Dictionary, seen: Actor, actors: Array) -> float:
-	if type_of(g) != "watcher" or seen == null:
+	if seen == null:
+		return 1.0
+	var t := type_of(g)
+	if t == "cat":
+		return float(TYPES["cat"]["sus_k"])     # a cat pounces on movement: quick to fill
+	if t != "watcher":
 		return 1.0
 	var ang := DMath.angle(g["dir"])
 	for a in actors:
@@ -336,6 +378,8 @@ static func clock_at(level: Level, g: Dictionary, t: int) -> int:
 static func awake_at(level: Level, g: Dictionary, t: int) -> bool:
 	if t < level.tick + maxi(int(g["sleep_t"]), int(g["emp_t"])):
 		return false
+	if int(g["state"]) == G_POUNCE and t < level.tick + 60:
+		return false          # (chasing a dot: blind for now; a bot doesn't count on more)
 	if type_of(g) == "sleepy" and int(g["state"]) == Level.G_PATROL and t >= level.tick + int(g["wake_t"]):
 		var cyc: int = int(g["awake_t"]) + int(g["nap_t"])
 		return posmod(t + int(g["nap_phase"]), cyc) < int(g["awake_t"])
@@ -411,6 +455,143 @@ static func _hound(level: Level, g: Dictionary) -> bool:
 	return true
 
 
+# ---------------------------------------------------------------- the night cat
+
+## Laser dots on the map (Gadgets "laser_pointer"): gear.fx entries {"k": "dot", pos, t0, by}.
+static func _dots(level: Level) -> Array:
+	var out: Array = []
+	if level.gear == null:
+		return out
+	for e in level.gear.fx:
+		if e["k"] == "dot" and int(e["until"]) > level.tick:
+			out.append(e)
+	return out
+
+
+## Can this cat see the dot at p? Its own cone (a little further: the dot glows), or anything
+## right next to it; never through walls.
+static func sees_dot(level: Level, g: Dictionary, p: Vector2) -> bool:
+	var to: Vector2 = p - g["pos"]
+	var rng: float = float(g["range"]) + float(TYPES["cat"]["dot_pad"]) * TILE
+	if to.length_squared() > rng * rng:
+		return false
+	if to.length_squared() > 4.0 * TILE * TILE and absf(DMath.angle_difference(DMath.angle(g["dir"]), DMath.angle(to))) > float(g["fov"]) * 0.5:
+		return false
+	return level._clear_line(g["pos"], p)
+
+
+## The dot this cat goes for: the one it chases while that one is lit; a NEWER dot it can see
+## steals it (a crewmate takes over: the relay); otherwise the newest it can see.
+static func _pick_dot(level: Level, g: Dictionary, dots: Array) -> Variant:
+	var cur = null
+	for e in dots:
+		if int(e["t0"]) == int(g["dot_t0"]) and String(e["by"]) == String(g["dot_by"]):
+			cur = e
+	var best = cur
+	for e in dots:
+		if best != null and int(e["t0"]) <= int(best["t0"]):
+			continue
+		if e != cur and sees_dot(level, g, e["pos"]):
+			best = e
+	return best
+
+
+static func _actor_index(level: Level, tag: String) -> int:
+	for i in level._actors.size():
+		if (level._actors[i] as Actor).tag == tag:
+			return i
+	return -1
+
+
+## Top of the cat's tick (pre_update). True: handled (chasing / grooming).
+static func _cat(level: Level, g: Dictionary) -> bool:
+	var st: int = g["state"]
+	var dots := _dots(level)
+	if st != G_POUNCE:
+		if dots.is_empty() or st in [Level.G_TALK, GuardSmarts.G_HOLD, GuardSmarts.G_SWEEP]:
+			return false
+		var e = _pick_dot(level, g, dots)
+		if e == null:
+			return false
+		if st == Level.G_PATROL:
+			g["home"] = g["pos"]
+		g["ward"] = -1           # (a cat standing over a cuffed crewmate: the dot draws it off)
+		g["say"] = ""
+		g["sus"] = 0.0
+		g["state"] = G_POUNCE
+		_chase(level, g, e)
+		level.sounds.append(["meow", g["pos"]])
+		level.events.append("The Night Cat spotted the laser dot!")
+		return true
+	if dots.is_empty() and int(g["groom_t"]) == 0 and int(g["dot_t0"]) < 0:
+		_cat_home(level, g)
+		return true
+	var e = _pick_dot(level, g, dots)
+	if e != null and (int(e["t0"]) != int(g["dot_t0"]) or String(e["by"]) != String(g["dot_by"])):
+		_chase(level, g, e)             # a fresh dot (a crewmate's, the relay) or back from grooming
+	elif e == null and int(g["dot_t0"]) >= 0:
+		# the dot went out: a moment of grooming, eyes shut, then back to the beat
+		g["dot_t0"] = -1
+		g["dot_by"] = ""
+		g["groom_t"] = maxi(1, int(float(TYPES["cat"]["groom"]) * 60.0))
+		g["route"] = []
+		g["ri"] = 0
+		level.sounds.append(["purr", g["pos"]])
+	if int(g["groom_t"]) > 0:
+		g["groom_t"] = int(g["groom_t"]) - 1
+		if int(g["groom_t"]) == 0:
+			_cat_home(level, g)
+		return true
+	# chasing: re-route when the dot moved to another cell (at most every 6 ticks)
+	var p: Vector2 = e["pos"]
+	var c := Level.cell_of(p)
+	if int(g["dot_rt"]) > 0:
+		g["dot_rt"] = int(g["dot_rt"]) - 1
+	if c != g["dot_c"] and int(g["dot_rt"]) == 0:
+		g["dot_c"] = c
+		g["dot_rt"] = 6
+		var from := Level.cell_of(g["pos"])
+		g["route"] = level._guard_route(from, c) if level._guard_walkable(c) else []
+		g["ri"] = 1 if (g["route"] as Array).size() > 1 else 0
+	var route: Array = g["route"]
+	if int(g["ri"]) < route.size():
+		var sp: float = g["speed"]
+		g["speed"] = sp * float(TYPES["cat"]["pounce_k"])
+		level._walk_route(g)
+		g["speed"] = sp
+	else:
+		var to: Vector2 = p - g["pos"]
+		if to.length() > 1.0:
+			g["dir"] = to.normalized()     # batting at it / staring at it where it can't go
+	return true
+
+
+static func _chase(level: Level, g: Dictionary, e: Dictionary) -> void:
+	g["dot_t0"] = int(e["t0"])
+	g["dot_by"] = String(e["by"])
+	g["lured_by"] = _actor_index(level, String(e["by"]))     # (an echo's dot: the "cat" combo)
+	g["groom_t"] = 0
+	g["dot_c"] = Vector2i(-9999, -9999)
+	g["dot_rt"] = 0
+	g["route"] = []
+	g["ri"] = 0
+	var to: Vector2 = (e["pos"] as Vector2) - g["pos"]
+	if to.length() > 1.0:
+		g["dir"] = to.normalized()
+
+
+## Back to where it left its beat (the patrol clock resumes from where it paused).
+static func _cat_home(level: Level, g: Dictionary) -> void:
+	g["dot_t0"] = -1
+	g["dot_by"] = ""
+	g["groom_t"] = 0
+	g["lured_by"] = -1
+	g["route"] = level._guard_route(Level.cell_of(g["pos"]), Level.cell_of(g["home"]), 1 << 30) + [g["home"]]
+	g["ri"] = 0
+	g["state"] = Level.G_RETURN
+	g["say"] = ""
+
+
 static func hash_parts(level: Level, parts: Array) -> void:
 	for g in level.guards:
 		parts.append(int(g["sleep_t"]) * 7 + int(g["stuck_t"]) * 11 + int(g["emp_t"]) * 13 + int(g["wake_t"]) * 17)
@@ -421,6 +602,11 @@ static func hash_parts(level: Level, parts: Array) -> void:
 			s = (s + (c as Vector2i).x * 131 + (c as Vector2i).y * 7 + int(level.scent[c])) % 1000000007
 		parts.append(level.scent.size())
 		parts.append(s)
+	if level.has_cat:
+		for g in level.guards:
+			if type_of(g) == "cat":
+				parts.append(int(g["groom_t"]) * 7 + int(g["dot_t0"]) % 1000003 * 3 + int(g["dot_rt"]))
+				parts.append((g["dot_c"] as Vector2i).x * 37 + (g["dot_c"] as Vector2i).y + String(g["dot_by"]).length() * 5)
 	if level.has_pup:
 		var s := 0
 		for c in level.scent_live:

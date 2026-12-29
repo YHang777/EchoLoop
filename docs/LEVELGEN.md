@@ -111,7 +111,12 @@ name, when, one-line rule) and counted down in play (`twists_hud.gd`):
 | Guard pup | a quick "pup" guard (guard_types.gd) on a hall beat; hears noise, follows fresh scent of the live crew only (never echoes': their trails and sprints are ignored, `Level.scent_live`) | an extra guard entry |
 | Moving safe | from `at` on, the first tick nobody stands within 2 tiles of it, the still-locked, untouched safe is wheeled to `to` in the strongroom (never from under a cracker; a cracked safe stays) | `at`, `to` |
 | Bonus room | a clean dead-end side room gets a door on channel 77, open `from`..`to`, extra gold / gem inside; whoever is inside can always get out | map + legend door, `from`, `to`, `door`, `room` |
+| Night cat | a "cat" guard (guard_types.gd) strolls a stretch of the spine (an outer row first): it only sees what moves and chases laser dots (docs/GADGETS.md "Night Cat and Laser Pointer") | an extra guard entry |
 
+- **The night cat** (twist 5, 2026-12, Net.PROTOCOL 15): `Twists.pick` computes the old pick
+  first (the same formula over the four older twists) and only then rolls the cat (25 %) on a
+  seed that got a twist, so a seed that doesn't get the cat keeps exactly what it had. A softened
+  cat: a 9-cell beat, 0.9 tiles/s, 3.5 tiles of sight, 110 deg.
 - **Who gets one:** the Daily Job always (`Modes.daily_twist(day)`, from the date's seed, so the
   Job Board shows it ahead); Mastermind contracts ~45 %, Legend ~65 % (`Twists.pick`, from the
   layout seed); Casing and Pro never. `game.twisted()` adds it when the host deals.

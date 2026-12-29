@@ -389,6 +389,12 @@ index (golden-ratio spread, so neighbours differ; deterministic, never the sim's
 | talk | chatting with a colleague (every ~2.6 s, taking turns), holding a door for a team search | nattering | - | - | (guard's) |
 | sleep | darted, a Snoozer's nap (every ~3.4 s, within 8 tiles) | the snore | the snore | - | (guard's) |
 
+The Night Cat (2026-12, its own "cat" set): idle a little purring trill (`cat_idle`), sus "Mrrp?"
+(`cat_sus`, also its search), hey and gotcha "MREOW!" (`cat_hey`), sleep a purr (`purr`, also
+while it grooms), paws for steps; the sim's `meow` when it spots a laser dot (an excited
+"mew-mew!") and `purr`; the Laser Pointer's `pointer` (a click and a thin bright ziing). All
+synthesised in `tools/audio/sound_pass2.py` (`mew`, `purr_buzz`); nothing downloaded.
+
 Types: guard, Snoozer (pitch x0.9), Radio Chief (x0.84) use the night guard's set; Sniffer
 (x0.86) and Guard Pup (x1.18) the pups'; the drone its beeps; the Night Owl its hoots (the rest
 from the guard's set). **A new guard type** adds one line to `GuardVoice.TYPES` (set, base pitch);

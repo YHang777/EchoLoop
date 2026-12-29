@@ -18,6 +18,8 @@ extends Node3D
 ##   magnet wavy field lines to the item, sparks spiralling into the glove
 ##   jam    the jammer, static rings out to its radius, arcs between its antennas
 ##   goo    a glossy green puddle with popping bubbles
+##   dot    the laser pointer: a thin red beam from the holder's mitten to a glowing red dot
+##          (a bright core, a soft halo ring, a sparkle) that follows their aim
 ## On use (Progression.use_gadgets -> on_use): the gadget pops into the user's mitten with a
 ## squash and a sparkle, and an activation burst (wedge sparkle, bump-key sparks and debris,
 ## skate sparks, a box puff). Expiry: a fizzle. On actors: the cardboard box (pops on),
@@ -48,6 +50,7 @@ const EMP_COL := Color(0.35, 0.72, 1.0)
 const GOO_COL := Color(0.5, 1.0, 0.35)
 const JAM_COL := Color(1.0, 0.55, 0.25)
 const CAM_COL := Color(1.0, 0.3, 0.32)
+const DOT_COL := Color(1.0, 0.25, 0.3)
 const DEPLOY_K := 2.2          # placed gadgets are drawn this much bigger than in the mitten (toy-chunky, readable)
 const HAND_K := 1.25        # in a third-person mitten (~0.25 m: reads at a glance)
 const POP_T := 0.6             # s a used gadget stays in the mitten
@@ -380,6 +383,13 @@ func _make(e: Dictionary, g) -> Dictionary:
 			var zap := _arc(root, col.lerp(Color.WHITE, 0.4), 2.0, 0.025, 0.0, 0.6)
 			zap.position = Vector3(-0.065, 0.27, 0.01)
 			n["zap"] = zap
+		"dot":
+			n["core"] = _ring(root, DOT_COL.lerp(Color.WHITE, 0.35), 0.13, 0.5, 1.0)
+			n["halo"] = _ring(root, DOT_COL, 0.42, 0.08, 0.35)
+			n["glint"] = _mi(Cute.sphere(0.05), Heist3D.glow_mat(DOT_COL, 6.0), root, Vector3(0, 0.06, 0))
+			n["beam"] = _arc(root, Color(DOT_COL, 0.6), 0.5, 0.0, 0.0, 0.35)
+			n["spark"] = _loop_fx(root, DOT_COL, 6, 1.0, 0.25, 0.025, 0.4)
+			(n["spark"] as Node3D).position.y = 0.08
 		"goo":
 			var gm := Cute.satin(GOO_COL, 0.08)
 			n["blob"] = _mi(Cute.sphere(0.5), gm, root, Vector3(0, 0.0, 0), Vector3(1.0, 0.09, 0.85))
@@ -408,6 +418,8 @@ func _activate(k: String, p: Vector3, col: Color, e: Dictionary) -> void:
 			burst(p + Vector3(0, 0.2, 0), col, 1.0, 28, 0.8, 0.9, 0.06)
 		"goo":
 			burst(p + Vector3(0, 0.1, 0), col, 0.0, 26, 0.5, 0.9, 0.04, 0.6, 0.5, 1.8)
+		"dot":
+			burst(p + Vector3(0, 0.08, 0), DOT_COL, 1.0, 10, 0.4, 0.4, 0.03)
 		"cam":
 			burst(Heist3D.p3(e["pos"], 1.35), CAM_COL, 1.0, 14, 0.5, 0.4, 0.04)
 
@@ -637,6 +649,34 @@ func _update(n: Dictionary, e: Dictionary, level: Level) -> void:
 			var zap: MeshInstance3D = n["zap"]
 			_span(zap, root.global_position + Vector3(-0.065, 0.27, 0.01), root.global_position + Vector3(0.072, 0.228, 0.01))
 			zap.visible = zap.visible and fmod(age * 3.0, 1.0) < 0.5 and fade > 0.1
+		"dot":
+			# the dot glides between sim ticks toward where the aim put it; the beam runs from the mitten
+			var want := Heist3D.p3(e["pos"], 0.0)
+			var cur: Vector3 = n.get("at", want)
+			cur = cur.lerp(want, minf(1.0, get_process_delta_time() * 30.0)) if cur.distance_to(want) < 2.0 else want
+			n["at"] = cur
+			root.position = cur
+			var on := clampf(age / 0.12, 0.0, 1.0)
+			var flick := 0.85 + 0.15 * sin(_t * 31.0)
+			(n["core"] as MeshInstance3D).set_instance_shader_parameter("tint", Color(DOT_COL.lerp(Color.WHITE, 0.35), fade * on))
+			(n["halo"] as Node3D).scale = Vector3.ONE * (0.42 + 0.05 * sin(_t * 9.0))
+			(n["halo"] as MeshInstance3D).set_instance_shader_parameter("tint", Color(DOT_COL, 0.55 * fade * on * flick))
+			(n["glint"] as Node3D).visible = fade > 0.05
+			(n["spark"] as MeshInstance3D).set_instance_shader_parameter("age", age * 1.5)
+			var by := _actor(_game(), String(e.get("by", "")))
+			var bm: MeshInstance3D = n["beam"]
+			if by != null:
+				# the pointer stays in the holder's mitten while the dot is on
+				var now := Gfx.now()
+				for hd in [_held.get(by.tag, {}), _fp.get(by.tag, {})]:
+					if not (hd as Dictionary).is_empty() and String(hd["id"]) == "laser_pointer" and now - float(hd["at"]) > 0.3 and fade > 0.3:
+						hd["at"] = now - 0.3
+				var fr: float = Engine.get_physics_interpolation_fraction()
+				var bp: Vector2 = by.prev_position.lerp(by.position, fr)
+				_span(bm, _hand_of(_game(), by.tag, bp, by.facing) + Vector3(0, 0.08, 0), cur + Vector3(0, 0.03, 0))
+				bm.set_instance_shader_parameter("tint", Color(DOT_COL, 0.5 * fade * on))
+			else:
+				bm.visible = false
 		"goo":
 			var used := int(e.get("used", 0)) > 0
 			var splat := clampf(age / 0.2, 0.0, 1.0) if fresh else 1.0
@@ -1050,6 +1090,9 @@ func _draw_minimap() -> void:
 				_mini.draw_arc(p, e["r"], 0, TAU, 32, Color(JAM_COL, 0.7), 2.0)
 			"goo":
 				_mini.draw_circle(p, Gadgets.GOO_R, Color(GOO_COL, 0.7))
+			"dot":
+				_mini.draw_circle(p, 4.0, DOT_COL)
+				_mini.draw_arc(p, 7.0 + 2.0 * sin(_t * 9.0), 0, TAU, 12, Color(DOT_COL, 0.6), 1.5)
 			"decoy":
 				_mini.draw_circle(p, 5.0, GadgetModels.EGG)
 				_mini.draw_arc(p, 8.0 + fmod(_t * 20.0, 14.0), 0, TAU, 16, Color(1, 0.85, 0.4, 0.7), 1.5)

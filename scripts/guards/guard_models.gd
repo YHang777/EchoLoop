@@ -12,12 +12,14 @@ extends RefCounted
 ##   chief    RADIO CHIEF: a stout walrus in a gold-braided cap, tusks, a backpack radio
 ##   drone    LAMP DRONE: a hovering saucer on four rotors, a lamp hanging underneath
 ##   watcher  NIGHT OWL: a tall round owl with huge amber eyes and ear tufts
+##   cat      NIGHT CAT (heist twist): a smoky-blue tuxedo kitten, big lime eyes, pointy ears,
+##            a tall question-mark tail, a little navy guard cap with a siren bulb, a bell collar
 
 const S := Cute.GUARD_SCALE
 
 
 static func has_model(t: String) -> bool:
-	return t in ["sleepy", "hound", "pup", "chief", "drone", "watcher"]
+	return t in ["sleepy", "hound", "pup", "chief", "drone", "watcher", "cat"]
 
 
 static func make(t: String) -> Dictionary:
@@ -28,6 +30,7 @@ static func make(t: String) -> Dictionary:
 		"chief": return _chief()
 		"drone": return _drone()
 		"watcher": return _owl()
+		"cat": return _cat()
 	return Cute.guard()
 
 
@@ -417,6 +420,93 @@ static func _owl() -> Dictionary:
 	return c
 
 
+# ---------------------------------------------------------------- Night Cat
+
+## The night cat twist (twists.gd): a soft round kitten, not a hunter. Smoky blue with a white
+## bib, muzzle and socks; the silhouette is the pointed ears and the tall curled tail (nothing
+## else in the building has either). Same joints as the pup (tail, nose, ears, back feet).
+static func _cat() -> Dictionary:
+	var c := _base()
+	var pivot: Node3D = c["pivot"]
+	var fur := Cute.satin(Color(0.38, 0.42, 0.56), 0.62, Color.WHITE, 0.0, 0.0, 0.07)
+	var white := Cute.satin(Color(0.97, 0.96, 0.98), 0.6)
+	var pink := Cute.satin(Color(1.0, 0.62, 0.72), 0.5)
+	var navy := Cute.satin(Color(0.16, 0.22, 0.45), 0.45)
+	var gold := Cute.pbr(Color(1.0, 0.8, 0.32), 0.28, 0.85)
+	# body: a small upright loaf, white bib
+	Cute._mi(Cute.csphere(0.36), fur, pivot, Vector3(0, 0.46, 0.12), Vector3(0.88, 0.9, 1.15))
+	Cute._mi(Cute.csphere(0.26), white, pivot, Vector3(0, 0.46, -0.12), Vector3(0.8, 0.95, 0.75))
+	# the tall question-mark tail (two segments, a white tip)
+	var tail := Cute._joint(pivot, Vector3(0, 0.5, 0.48))
+	Cute._mi(Cute.capsule(0.06, 0.5), fur, tail, Vector3(0, 0.26, 0.05), Vector3.ONE, Vector3(-0.2, 0, 0))
+	var tip := Cute._joint(tail, Vector3(0, 0.5, 0.1))
+	Cute._mi(Cute.capsule(0.06, 0.26), fur, tip, Vector3(0, 0.08, -0.06), Vector3.ONE, Vector3(-1.1, 0, 0))
+	Cute._mi(Cute.csphere(0.07), white, tip, Vector3(0, 0.12, -0.17))
+	c["tail"] = tail
+	c["tail_tip"] = tip
+	# a big round head, white muzzle, pink nose, whiskers
+	var head := Cute._joint(pivot, Vector3(0, 0.98, -0.18))
+	Cute._mi(Cute.csphere(0.38), fur, head, Vector3.ZERO, Vector3(1.12, 0.92, 0.95))
+	Cute._mi(Cute.csphere(0.17), white, head, Vector3(-0.07, -0.13, -0.28), Vector3(1.0, 0.75, 0.75))
+	Cute._mi(Cute.csphere(0.17), white, head, Vector3(0.07, -0.13, -0.28), Vector3(1.0, 0.75, 0.75))
+	var nose := Cute._joint(head, Vector3(0, -0.06, -0.39))
+	Cute._mi(Cute.csphere(0.04), pink, nose, Vector3.ZERO, Vector3(1.3, 0.8, 0.8))
+	c["nose"] = nose
+	var wh := Cute.satin(Color(0.98, 0.98, 1.0), 0.4)
+	for x in [-1.0, 1.0]:
+		for k in 2:
+			Cute._mi(Cute.cyl(0.006, 0.26), wh, head, Vector3(x * 0.2, -0.1 - k * 0.04, -0.3), Vector3.ONE,
+				Vector3(0, 0, x * (PI / 2 - 0.12 + k * 0.22)))
+	for x in [-0.24, 0.24]:
+		Cute._mi(Cute.csphere(0.06), Cute.satin(Color(1.0, 0.6, 0.7), 0.6), head, Vector3(x, -0.1, -0.29), Vector3(1, 0.6, 0.4))
+	# pointed ears: cones with a pink inside
+	var ears: Array = []
+	for x in [-0.22, 0.22]:
+		var ear := Cute._joint(head, Vector3(x, 0.26, 0.0))
+		ear.rotation.z = -signf(x) * 0.32
+		Cute._mi(Cute.cyl(0.0, 0.13, 0.24), fur, ear, Vector3(0, 0.1, 0))
+		Cute._mi(Cute.cyl(0.0, 0.08, 0.16), pink, ear, Vector3(0, 0.08, -0.06), Vector3(1, 1, 0.5))
+		ears.append(ear)
+	c["ears"] = ears
+	# big lime eyes (slit pupils come from the ink pupil squashed thin)
+	_eyes(c, head, [-0.14, 0.14], 0.04, -0.3, 0.07, Color(0.38, 0.42, 0.56), Color(0.72, 0.95, 0.45))
+	# a little navy guard cap between the ears, gold badge, the siren bulb on top
+	var cap := Cute._joint(head, Vector3(0, 0.3, 0.04))
+	cap.rotation.x = -0.1
+	Cute._mi(Cute.cyl(0.13, 0.08, 0.16), navy, cap, Vector3(0, 0.02, 0))
+	Cute._mi(Cute.cyl(0.16, 0.02), navy, cap, Vector3(0, -0.02, -0.06), Vector3(1, 1, 0.9))
+	Cute._mi(Cute.csphere(0.035), gold, cap, Vector3(0, 0.03, -0.14), Vector3(1, 1.1, 0.4))
+	var bulb_mat: Material = Heist3D.glow_mat(Color(1.0, 0.85, 0.4), 2.0)
+	if Art.new_look():
+		var tm := Cute.threat_mats()
+		c["threat"] = [tm[0], tm[1]]
+		c["pills"] = []
+		c["threat_col"] = Art.THREAT_CALM
+		bulb_mat = tm[1]
+	Cute._mi(Cute.csphere(0.04), bulb_mat, cap, Vector3(0, 0.11, 0))
+	c["cap"] = cap
+	# a red collar with a gold bell; the lamp hangs under the chin
+	Cute._mi(Cute.torus(0.17, 0.22), Cute.satin(Color(0.92, 0.3, 0.3), 0.4), pivot, Vector3(0, 0.74, -0.12), Vector3.ONE, Vector3(1.35, 0, 0))
+	Cute._mi(Cute.csphere(0.055), gold, pivot, Vector3(0, 0.64, -0.3))
+	var lamp := Cute._joint(pivot, Vector3(0, 0.62, -0.34))
+	Cute._mi(Cute.csphere(0.03), Heist3D.glow_mat(Color(1.0, 0.95, 0.75), 3.0), lamp, Vector3(0, -0.04, -0.02))
+	c["head"] = head
+	c["rhand"] = lamp
+	c["lhand"] = Cute._joint(pivot, Vector3(-0.28, 0.5, 0))
+	c["radio"] = c["lhand"]
+	c["donut"] = c["lhand"]
+	# white socks: the front pair animate as "feet", the back pair copy them
+	_feet(c, c["model"], Color(0.97, 0.96, 0.98), [-0.15, 0.15], -0.2, Vector3(0.75, 0.6, 0.95))
+	var back: Array = []
+	for x in [-0.17, 0.17]:
+		var f := Cute._joint(c["model"], Vector3(x, 0.07, 0.36))
+		Cute._mi(Cute.csphere(0.13), white, f, Vector3(0, 0.01, 0), Vector3(0.8, 0.6, 1.0))
+		back.append(f)
+	c["back_feet"] = back
+	c["kind"] = "cat"
+	return c
+
+
 # ---------------------------------------------------------------- animation
 
 ## Walk cycle, eyelids and each type's body language (visual only). out: darted, napping
@@ -511,6 +601,40 @@ static func animate(n: Dictionary, g: Dictionary, delta: float, t: float, sus: f
 				(r as Node3D).rotation.y += delta * (1.5 if emp else 45.0)
 			for e in n["eyes"]:
 				(e as Node3D).visible = not emp or fmod(t * 7.0, 1.0) < 0.2
+		"cat":
+			var back: Array = n["back_feet"]
+			for i in 2:
+				var sw := sin(ph) * (-1.0 if i == 0 else 1.0) if walking and not out else 0.0
+				(back[i] as Node3D).position = Vector3((back[i] as Node3D).position.x, 0.07 + maxf(0.0, sw) * 0.05, 0.36 + sw * 0.11)
+			var tail: Node3D = n["tail"]
+			var pounce := st == GuardTypes.G_POUNCE
+			var groom := pounce and int(g.get("groom_t", 0)) > 0
+			if groom:
+				# sat down licking a paw: eyes shut, head dipped to one side, tail curled round
+				pivot.rotation.x = -0.12
+				pivot.position.y = -0.04
+				head.rotation = Vector3(0.35, 0.3, 0.3 + 0.06 * sin(t * 9.0))
+				tail.rotation = Vector3(-0.9, 0.9, 0)
+				for l in n["lids"]:
+					(l as Node3D).position.y = float(n.get("lid_y", 0.0))
+			elif pounce:
+				# chasing the dot: low crouch, wide eyes, the bottom wiggle, tail lashing
+				pivot.rotation.x = 0.18
+				pivot.position.y = 0.0 if walking else -0.05
+				head.rotation = Vector3(0.12, sin(t * 11.0) * 0.12, 0.0)
+				pivot.rotation.z = sin(t * 18.0) * 0.07 if not walking else pivot.rotation.z
+				tail.rotation = Vector3(0.25, sin(t * 14.0) * 0.6, 0)
+				for e in n["eyes"]:
+					(e as Node3D).scale = Vector3.ONE * 1.35
+			else:
+				# strolling: the tail sways slowly, its tip curls
+				tail.rotation = Vector3(-0.1 + 0.05 * sin(t * 1.3), sin(t * 1.7) * 0.3, 0)
+			(n["tail_tip"] as Node3D).rotation.y = sin(t * 2.3) * 0.4
+			for e in n["ears"]:
+				(e as Node3D).rotation.x = 0.15 * sin(t * 0.9 + (1.0 if sus > 0.3 else 0.0)) - (0.3 if sus > 0.3 else 0.0)
+			if out:
+				pivot.rotation.z = 1.25           # flopped over on its side, fast asleep
+				pivot.position.y = 0.12
 		"watcher":
 			if int(g.get("odd_t", 0)) > 0:
 				head.rotation.z = sin(t * 30.0) * 0.12              # a double-take
@@ -572,6 +696,14 @@ static func bark(g: Dictionary, level: Level, t: float) -> String:
 			if int(g.get("emp_t", 0)) > 0:
 				return "*bzzt* ..."
 			return "beep" if fmod(t, 5.0) < 0.6 else " "
+		"cat":
+			if st == GuardTypes.G_POUNCE:
+				if int(g.get("groom_t", 0)) > 0:
+					return "*lick lick*"
+				return ["*wiggle wiggle*", "Mrrrow!", "*pounce!*"][int(t * 1.5) % 3]
+			if g.get("sus", 0.0) > 0.0:
+				return "Mrrp...?"
+			return "*purr*" if fmod(t, 9.0) < 1.0 else " "
 		"watcher":
 			if int(g.get("odd_t", 0)) > 0:
 				return "Hoo?! Two of you?!"

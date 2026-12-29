@@ -9,6 +9,11 @@ extends RefCounted
 ##           strongroom (only if nobody has touched the loot yet).
 ##   bonus   BONUS ROOM: a shut side room opens for a window of the loop, with extra loot.
 ##           Whoever is inside when it shuts can still get out (the door opens for them).
+##   cat     NIGHT CAT: a soft little cat paces a stretch of the spine. It only sees what
+##           moves (freeze and it looks past you) and chases any laser dot it sees (a "cat"
+##           guard: guards/guard_types.gd; the Laser Pointer gadget). Dealt in place of one of
+##           the four older twists on a slice of the seeds that had one (pick), so every seed
+##           that doesn't get the cat keeps exactly the twist it had.
 ##
 ## Lockstep: the twist id rides in the job's full seed (bits SHIFT.. above the 20-bit layout
 ## seed and the 14 bits of tuned clocks), so the existing "level" command carries it and every
@@ -22,7 +27,9 @@ const POWER := 1
 const DOG := 2
 const MOVE := 3
 const BONUS := 4
-const COUNT := 5
+const CAT := 5
+const COUNT := 6
+const OLD_COUNT := 5               # the four twists before the cat: pick() keeps their formula
 
 const SHIFT := 34                  # 20 layout bits + 14 tuned-clock bits (LevelGen.SEED_BITS / TUNE_MASK)
 const MASK := 7
@@ -34,6 +41,13 @@ const PUP_SPEED := 1.9             # tiles / s (patrols walk 1.1 - 1.6, the crew
 const PUP_SPEED_SOFT := 1.4        # a softened twist: a sleepier pup...
 const PUP_BEAT_SOFT := 4           # ...on a shorter beat (half-length in cells; the full one is up to 7)
 const PUP_FRESH_SOFT := 1.5        # ...that only follows trails this fresh (s; the pup's own: 6)
+const CAT_SPEED := 1.2             # tiles / s: the Night Cat strolls (a softened twist: slower, nearer-sighted)
+const CAT_SPEED_SOFT := 0.9
+const CAT_BEAT := 6                # half-length of its beat in cells (softened: 4)
+const CAT_BEAT_SOFT := 4
+const CAT_RANGE_SOFT := 3.5        # tiles (the cat's own: 5)
+const CAT_FOV_SOFT := 110.0        # degrees (the cat's own: 140)
+const CAT_CHANCE := 25             # % of the twisted contracts (and of the dailies) that get the cat instead
 
 ## Briefing / HUD text. "line": the one-line rule (UI text starts with a capital).
 const INFO := [
@@ -46,6 +60,8 @@ const INFO := [
 		"line": "Mid-loop the safe is wheeled across the strongroom, unless someone stands at it."},
 	{"id": "bonus", "name": "Bonus room", "col": Color(0.5, 0.92, 0.6),
 		"line": "A locked side room opens for a short window. Extra loot inside."},
+	{"id": "cat", "name": "Night cat", "col": Color(0.72, 0.95, 0.45),
+		"line": "A cat prowls the main hall. It only sees what moves, and it can't resist a laser dot."},
 ]
 
 
@@ -91,13 +107,19 @@ static func info(tw: int) -> Dictionary:
 static func pick(t: int, layout_seed: int, daily := false) -> int:
 	var s := layout_seed & LevelGen.SEED_MASK
 	if daily:
-		return 1 + Level.h3(s, "twist-daily", t) % (COUNT - 1)
+		return CAT if _cat_roll(s, "twist-daily-cat", t) else 1 + Level.h3(s, "twist-daily", t) % (OLD_COUNT - 1)
 	if t < 2:
 		return NONE
 	var h := Level.h3(s, "twist", t)
 	if h % 100 >= (45 if t == 2 else 65):
 		return NONE
-	return 1 + (h / 100) % (COUNT - 1)
+	return CAT if _cat_roll(s, "twist-cat", t) else 1 + (h / 100) % (OLD_COUNT - 1)
+
+
+## The night cat (added 2026-12): a separate roll on top of the old pick, so a seed that
+## doesn't get the cat keeps the twist it always had.
+static func _cat_roll(s: int, salt: String, t: int) -> bool:
+	return Level.h3(s, salt, t) % 100 < CAT_CHANCE
 
 
 ## The twisted level dict (d is a private copy). A twist that has no room in this layout
@@ -116,6 +138,8 @@ static func apply(d: Dictionary, tw: int, layout_seed: int) -> Dictionary:
 			out = _place_move(d, s, loop_t, soft)
 		BONUS:
 			out = _place_bonus(d, s, loop_t)
+		CAT:
+			out = _place_cat(d, s, soft)
 	if out.is_empty():
 		tw = POWER
 		var a := loop_t * (30 + Level.h3(s, "tw-power", 0) % 16) / 100
@@ -123,7 +147,7 @@ static func apply(d: Dictionary, tw: int, layout_seed: int) -> Dictionary:
 		out = {"from": a, "to": mini(a + n, loop_t - 60)}
 	out["id"] = tw
 	out["kind"] = INFO[tw]["id"]
-	if soft and (tw == DOG or tw == MOVE):
+	if soft and (tw == DOG or tw == MOVE or tw == CAT):
 		out["soft"] = true
 	d["twist"] = out
 	if d.has("gen"):
@@ -215,6 +239,63 @@ static func _place_pup(d: Dictionary, s: int, soft := false) -> Dictionary:
 		pup["fresh"] = PUP_FRESH_SOFT
 	gl.append(pup)
 	return {"guard": gl.size() - 1}
+
+
+# ---------------------------------------------------------------- the night cat
+
+## The Night Cat strolls a stretch of the spine (the other run than the pup would take, the
+## top or bottom row first: a crew member frozen in the next row isn't in its whiskers).
+static func _place_cat(d: Dictionary, s: int, soft := false) -> Dictionary:
+	var runs := _spine_runs(d)
+	if runs.is_empty():
+		return {}
+	var sp: Array = d["gen"]["spine"]
+	runs.sort_custom(func(a, b): return (int(a[2]) != int(sp[2])) and not (int(b[2]) != int(sp[2])) \
+		or (int(a[2]) != int(sp[2])) == (int(b[2]) != int(sp[2])) and (int(a[1]) - int(a[0]) > int(b[1]) - int(b[0]) \
+		or int(a[1]) - int(a[0]) == int(b[1]) - int(b[0]) and (int(a[0]) < int(b[0]) or int(a[0]) == int(b[0]) and int(a[2]) < int(b[2]))))
+	var best: Array = runs[(Level.h3(s, "tw-cat", 0) + (1 if soft else 0)) % mini(runs.size(), 2)]
+	var x0 := int(best[0]) + 1
+	var x1 := int(best[1]) - 1
+	var half := CAT_BEAT_SOFT if soft else CAT_BEAT
+	if x1 - x0 > half * 2:
+		var mid := (x0 + x1) / 2
+		x0 = mid - half
+		x1 = mid + half
+	var gl: Array = d["guards"]
+	var cat := {"type": "cat", "path": [[x0, int(best[2])], [x1, int(best[2])]], "speed": CAT_SPEED_SOFT if soft else CAT_SPEED,
+		"offset": float(Level.h3(s, "tw-cat-off", 1) % maxi(x1 - x0, 1))}
+	if soft:
+		cat["range"] = CAT_RANGE_SOFT
+		cat["fov"] = CAT_FOV_SOFT
+	gl.append(cat)
+	return {"guard": gl.size() - 1}
+
+
+## Runs of plain floor along the corridor spine, clear of the lobby: [x0, x1, y].
+static func _spine_runs(d: Dictionary) -> Array:
+	var gen: Dictionary = d.get("gen", {})
+	var sp: Array = gen.get("spine", [])
+	if sp.size() < 3:
+		return []
+	var spawns := _spawns(d)
+	var runs: Array = []
+	for y in [int(sp[2]) - 1, int(sp[2]), int(sp[2]) + 1]:
+		var x0 := -1
+		for x in range(int(sp[0]), int(sp[1]) + 2):
+			var c := Vector2i(x, y)
+			var ok := _ch(d, c) in [".", "c"] and x <= int(sp[1])
+			if ok:
+				for q in spawns:
+					if absi((q as Vector2i).x - x) + absi((q as Vector2i).y - y) < 9:
+						ok = false
+						break
+			if ok and x0 < 0:
+				x0 = x
+			elif not ok and x0 >= 0:
+				if x - 1 - x0 >= 6:
+					runs.append([x0, x - 1, y])
+				x0 = -1
+	return runs
 
 
 # ---------------------------------------------------------------- the moving safe
