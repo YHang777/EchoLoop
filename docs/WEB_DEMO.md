@@ -944,6 +944,105 @@ the Intel heist itself (~67 avg, fill-bound); the phone at 4x is CPU-bound in ev
 (render ~13 ms, `_process` ~10, HUD flush ~4, sim ~3); the heist's shader warm-up still hands
 meshes back in 50-80 ms frames during the first seconds of a briefing.
 
+#### Safari / WebKit, Firefox and the Intel re-check (2026-12-29)
+
+Until now the demo had only been played in Chrome (desktop and Android). This pass ran it in
+WebKit (Safari's engine) and Firefox through Playwright (`tools/web/browsers_check.mjs`; Playwright
+lives in a scratch folder, not in the repo), on a desktop window and on an emulated phone
+(iPhone 13 landscape: touch, an iOS user agent, 3x), with real input: Start, the guide question,
+title, training heist 1, walking, the Use button. WebKit here is Playwright's Windows build: the
+same JavaScriptCore and WebCore as Safari, but not Apple's graphics, audio or input layers, so
+its frame rates say nothing about a Mac or an iPhone.
+
+| | Chrome (desktop, Android) | Firefox desktop (Playwright 162) | Firefox, touch emulation | WebKit desktop (Playwright, Windows) | WebKit, iPhone 13 emulation |
+|---|---|---|---|---|---|
+| Boots to the title | yes | yes (23 s) | yes (17 s) | yes after the fix below (19 s) | yes after the fix (27 s) |
+| WebGL 2 | yes | yes | yes | yes | yes |
+| KHR_parallel_shader_compile (prelink) | yes, prelink runs | no: prelink off | no | yes, but the list doesn't match (turns itself off) | same |
+| Sound | yes | yes (AudioContext running) | yes | **no Web Audio in this build**: plays silent | same |
+| Tap / Click to start, iOS tip | yes | "Click to start" | "Tap to start" | "Click to start" | "Tap to start" + the Add to Home Screen tip |
+| Rotate to landscape cover (portrait) | yes | - | shown / hidden in landscape | - | shown / hidden in landscape |
+| Full screen | button / Android tap | button works | API present | button works | no API on iPhone: the bar's button hides, the start tap skips it |
+| Mouse look (pointer lock) | yes | yes (locked on click) | - | refused headless: the drag-to-look fallback and its hint work | - |
+| Copy (room code, link, bug report) a frame after the press | yes | yes (execCommand) | yes | yes | yes |
+| Clipboard read (Join auto-paste) | yes, with the permission | read allowed, but no `clipboard-read` permission: skipped (see below) | skipped | NotAllowedError: skipped | skipped |
+| navigator.share with files (Share picture) | Android yes | no: Download picture | no | no in this build (Safari has it) | no in this build |
+| Online, 2-player self-test against a Chrome host | yes (net_web_test) | **pass over WebRTC** | - | **pass over the relay** (no RTCPeerConnection in this build; fixed below) | - |
+
+Frame rates (avg / 1 % low, the page's own frame times; desktop window 1600 x 900 unless noted):
+
+| Screen | Firefox desktop (GTX 1660 Ti) | Firefox touch emulation | WebKit desktop | WebKit iPhone emulation | Chrome, Intel UHD, 1920 x 1080 |
+|---|---|---|---|---|---|
+| Title (mouse moving) | 114 / 36 | 35 / 11 | 38 / 27 | 10 / 9 | 57 / 12.5 |
+| Briefing | 97 / 32 | 107 / 39 | 37 / 27 | 20 / 13 | 57 / 28 |
+| Heist, walking (first loop) | 42 / 1 (two shader stalls, 6.4 s and 3.3 s) | 99 / 56 | 27 / 1 (first-use stalls) | 20 / 15 | 63 / 21 |
+| Hideout, walking (first visit) | 74 / 4.1 | - | not measured | - | 44 / 6.9 (fps_check.mjs) |
+
+WebKit's numbers are this Windows build's (no GPU compositing of Apple's kind, the phone pack's
+ETC2 textures converted to RGBA8 because Direct3D has no ETC2); a real iPhone decodes ETC2 natively.
+
+**Fixed:**
+
+- **No Web Audio = no game** (`scripts/audio_buses.gd`). Without Web Audio the engine falls back to
+  its silent driver, whose mix rate is 0; the Master bus's limiter, sized from that rate, asked for
+  the whole 2 GB heap, and the page died with "Out of memory" before the first scene (every run in
+  WebKit on Windows; a minimal Godot 4.8 project booted, bisected to `AudioBuses.setup` with a probe
+  scene). With a mix rate of 0 the buses are made but get no effects (`set_room` / `set_cutoff` skip
+  buses without effects already). The start screen then says "This browser has no sound: the demo
+  plays silent." instead of "Sound on?". Real Safari has Web Audio; this covers locked-down or
+  stripped browsers.
+- **Join auto-paste only where it is quiet** (`scripts/online_rooms.gd` `_auto_paste`). Firefox
+  (125+) and Safari have no `clipboard-read` permission and show a "Paste" bubble at every
+  `readText()`; opening Join would have popped one unasked (Firefox's 5 s user activation still
+  covered the engine's read a frame later). The page now asks
+  `navigator.permissions.query({ name: 'clipboard-read' })` first: Chrome / Edge read as before
+  (not when denied), the others skip it and the player pastes or types the code.
+- **No WebRTC = relay** (`scripts/webrtc_transport.gd` `force_relay`). The transport assumed every
+  browser has WebRTC; this WebKit build has no `RTCPeerConnection` (nor do browsers with WebRTC
+  switched off), so joining failed. The page is asked once; without it the player goes through
+  the room server's relay from the start, as `?force_relay` does (a host without it gets its
+  joiners on the relay after `RELAY_AFTER`).
+- **Full screen in older Safari and on the iPhone** (`shell.html`): the bar's button and the phone's
+  start tap use the standard API or WebKit's prefixed one (Safari before 16.4), the button hides
+  where there is neither (iPhone), and `fit()` / `echoSafe` read either full-screen element. A
+  refused full screen or orientation lock (iPadOS has the API but refuses the lock), even one that
+  throws, can no longer keep the engine from starting (the start chain never rejects).
+
+**Checked, no change needed:** the AudioContext wrapper and the 'interrupted' resume (Safari's
+state after a call or Siri), the touch detection (iPadOS's "Macintosh" user agent with touch
+points), the safe-area padding probe (`env(safe-area-inset-*)`, 0 in the emulators), the
+portrait cover, `window.prompt` for the room code and name on a phone, the download fallback for
+the share card (no `navigator.share` with files on desktop Firefox / WebKit), `echoGpu()`
+("Apple GPU" in WebKit: not counted as integrated, so a Mac keeps the normal defaults; Firefox
+reports a rounded name like "GTX 980, or similar"), and the prelink turning itself off when the
+list doesn't match (WebKit) or the extension is missing (Firefox).
+
+**Firefox's first loop stalls** (open): the heist's shader tour runs (it draws everything behind
+the curtain), yet Firefox on Windows still spent 6.4 s and 3.3 s in single frames early in the
+first loop, then ran at ~100 fps. Firefox has no KHR_parallel_shader_compile here, so the page's
+prelink can't help; the stalls look like ANGLE compiling draw-state variants at first real use.
+Not fixed in this pass.
+
+**Intel UHD re-check** (Chrome, `--force_low_power_gpu`, 1920 x 1080, headless; the browsers_check
+flow for title / briefing / heist and `fps_check.mjs` for the hideout): title 57 / 12.5, briefing
+57 / 28, heist walk 63 / 21, hideout 44 / 6.9. The earlier pass measured hideout 63 / 12.6,
+briefing 92 / 40.5, heist walk 68 / 33: lower now everywhere except the title, with the 1 % lows
+still far from 60. Part of it is method (a different driver for the flow, the hideout now the
+walkable room with its tour), but the heist's 1 % low dropped clearly. Worth a profiling pass.
+`fps_check.mjs` no longer reaches the briefing in this build: Esc in the walkable hideout opens its
+menu instead of going back to the title, so its "training" rows were the hideout again.
+
+**Online across browsers** (`?selftest=net`, the scripted 3-loop lockstep, Chrome hosting, the
+local room server): Chrome <-> Firefox passed over WebRTC (identical end hashes, no desync);
+Chrome <-> WebKit passed over the room server's relay after the fix above (before it, the WebKit
+joiner failed at once with "Couldn't start a browser connection").
+
+**Needs a real device** (not possible here): an iPhone / iPad (Safari's memory limit with the
+~42 MB phone pack and ~200 MB heap, ETC2 upload, the Add to Home Screen full screen, the notch's
+safe-area insets, audio after a call or the silent switch: Safari mutes Web Audio with the ring
+switch off unless the page asks for the playback audio session, which it doesn't), desktop Safari
+on a Mac (pointer lock, Metal frame rates), and Firefox on Android.
+
 #### Short phone screens and lost graphics (2026-12-26, Android Chrome findings)
 
 From an Android Chrome run at 944 x 340 CSS px (3x); checked at 944 x 340, 844 x 390 and
@@ -1112,8 +1211,10 @@ COOP/COEP headers, only needed if a threaded export is ever tried.
   can't join browser rooms yet, and for the room server you deploy).
 - Compatibility renderer: no SSAO, volumetric fog, SSR or SDFGI; the heists keep their lights,
   shadows, glow and materials (see screenshots in build/web_shots after a local run).
-- Safari: WebGL 2 works on recent versions; desktop Safari isn't tested. Phones are checked with
-  tools/web/phone_check.mjs (an emulated phone in Chromium), not yet on every real device.
+- Safari and Firefox: checked in WebKit and Firefox through Playwright (tools/web/browsers_check.mjs,
+  "Safari / WebKit, Firefox and the Intel re-check" above); not yet on a real iPhone, iPad or Mac.
+  Firefox's first heist loop has multi-second shader stalls. Phones are checked with
+  tools/web/phone_check.mjs (an emulated phone in Chromium) and one real Android phone.
 - Saves are per browser and per site (IndexedDB); private windows lose them on close.
 - Console on a clean run: the engine banner, one engine warning "Occlusion culling is disabled
   at build-time" (harmless: the web template has no occlusion culling) and one

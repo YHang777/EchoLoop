@@ -517,6 +517,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	// it. Godot's own focus-out mute (Settings > Audio > Mute when in background) never fires on a
 	// phone whose browser is simply swiped away, so the music played on with the screen off.
 	// window.echoBgMute follows that setting (scripts/settings.gd): off keeps a desktop tab playing.
+	const hasAudio = !!(window.AudioContext || window.webkitAudioContext);     // (none: the engine plays silent, scripts/audio_buses.gd)
 	{
 		const ctxs = [];
 		window.echoBgMute = true;
@@ -634,8 +635,17 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	// tool bars come and go), and the canvas keeps out of the notch and rounded corners (left, top,
 	// right insets), so every menu is on screen. The bottom inset (the home bar) is only a thin line
 	// over the game: the game keeps its touch buttons and captions above it (window.echoSafe).
+	// full screen: the standard API, else WebKit's prefixed one (Safari before 16.4); an iPhone has
+	// neither for a page (only "Add to Home Screen"), so the bar's button hides there
+	const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+	const fsReq = (el, opts) => {
+		const f = el.requestFullscreen || el.webkitRequestFullscreen;
+		if (!f) return Promise.reject(new Error('no full screen'));
+		try { return Promise.resolve(f.call(el, opts)); } catch (e) { return Promise.reject(e); }
+	};
+	const fsExit = () => { const f = document.exitFullscreen || document.webkitExitFullscreen; try { if (f) f.call(document); } catch (e) {} };
 	function fit() {
-		const full = !!document.fullscreenElement;
+		const full = !!fsEl();
 		let w = full ? window.innerWidth : stage.clientWidth;
 		let h = full ? window.innerHeight : stage.clientHeight;
 		if (touch) {
@@ -670,7 +680,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	const android = /Android/i.test(ua);
 	window.echoSafe = () => {
 		const v = insets();
-		if (touch && android && !standalone && !document.fullscreenElement) v[3] = Math.max(v[3], 14);
+		if (touch && android && !standalone && !fsEl()) v[3] = Math.max(v[3], 14);
 		return (touch ? [0, 0, 0, v[3]] : v).join(',');
 	};
 	// ---- the graphics stopped (the WebGL context lost: a GPU reset, a driver crash, an emulator's
@@ -702,13 +712,13 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	window.addEventListener('resize', fit);
 	if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 	document.addEventListener('fullscreenchange', fit);
+	document.addEventListener('webkitfullscreenchange', fit);
 	fit();
-	document.getElementById('fs').addEventListener('click', () => {
-		if (document.fullscreenElement) {
-			document.exitFullscreen();
-		} else if (canvas.requestFullscreen) {
-			canvas.requestFullscreen().catch(() => {});
-		}
+	const fsBtn = document.getElementById('fs');
+	if (!canvas.requestFullscreen && !canvas.webkitRequestFullscreen) fsBtn.style.display = 'none';
+	fsBtn.addEventListener('click', () => {
+		if (fsEl()) fsExit();
+		else fsReq(canvas).catch(() => {});
 		canvas.focus();
 	});
 
@@ -773,7 +783,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			return Promise.all([engine.init(exe), engine.preloadFile(pack, pack)]);
 		}).then(() => {
 			progress.style.display = 'none';
-			label.textContent = 'Sound on? The demo starts with music.';
+			label.textContent = hasAudio ? 'Sound on? The demo starts with music.' : 'This browser has no sound: the demo plays silent.';
 			startBtn.style.display = 'block';
 			if (ios && !standalone) document.getElementById('ios').style.display = 'block';
 			startBtn.focus();
@@ -790,11 +800,14 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 				// Android Chrome: full screen and landscape from the start tap (iOS Safari has neither
 				// for pages: "Add to Home Screen" is the way there). Either may be refused: fine.
 				const el = document.documentElement;
-				if (el.requestFullscreen && !standalone) {
+				// (iPadOS Safari 16.4+ has the API: the page goes full screen there too; an iPhone has none.
+				// The orientation lock is refused outside Android: caught, like everything here, so a
+				// refusal or a throw never keeps the engine from starting)
+				if ((el.requestFullscreen || el.webkitRequestFullscreen) && !standalone) {
 					const frames = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-					const fs = el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
-						if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-					}, () => {}).then(() => { fit(); return frames(); }).then(() => fit());
+					const fs = fsReq(el, { navigationUI: 'hide' }).then(() => {
+						try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+					}, () => {}).then(() => { fit(); return frames(); }).then(() => fit()).catch(() => {});
 					settled = Promise.race([fs, new Promise((res) => setTimeout(res, 900))]);
 				}
 			}

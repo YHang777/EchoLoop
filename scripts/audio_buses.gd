@@ -37,6 +37,12 @@ static func setup() -> void:
 			AudioServer.move_bus(i, want + 1)
 	for b in ORDER:
 		AudioServer.set_bus_send(AudioServer.get_bus_index(b), SEND[b])
+	# no sound output at all (a browser without Web Audio: the engine falls back to its silent
+	# driver, whose mix rate is 0): an effect sized from that rate (the limiter) asked for the
+	# whole heap and the game never started (WebKit on Windows has no Web Audio). The buses stay;
+	# set_room / set_cutoff skip buses without effects.
+	if AudioServer.get_mix_rate() <= 0.0:
+		return
 	var m := 0
 	if AudioServer.get_bus_effect_count(m) == 0:
 		var c := AudioEffectCompressor.new()     # gentle glue: only the loudest moments
