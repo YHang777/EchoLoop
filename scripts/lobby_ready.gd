@@ -58,6 +58,7 @@ var code_r := Rect2()       # the room code row in the crew corner (a click / ta
 var _copy_wait := -1.0      # web: when an async clipboard write was asked for (Clip.poll)
 var _msg := ""
 var _msg_t := -10.0
+var _respawn_until := -1.0  # a reconnect landed while the hideout was still up: re-enter once it closes (until this _t)
 
 
 func _ready() -> void:
@@ -184,8 +185,14 @@ func _on_joined() -> void:
 
 
 func _spawn_in() -> void:
-	if _off() or not lobby_on() or hw.active or not hw.wants():
+	if _off() or not lobby_on() or not hw.wants():
 		return
+	if hw.active:
+		# a reconnect inside the walkable lobby: the host's welcome reloads the level, which takes
+		# the hideout down a frame later (hideout_world.gd _process): walk back in right after
+		_respawn_until = _t + 2.0
+		return
+	_respawn_until = -1.0
 	hw.pos = spawn_spot(game.net.local_idx)
 	hw.yaw = 0.0
 	hw.pitch = -0.15
@@ -257,6 +264,11 @@ func _process(delta: float) -> void:
 		if on_mat and lobby_on() and my_ready() and not launched:
 			set_mine(false)                       # walking out of the hideout steps off the mat
 		on_mat = false
+	if _respawn_until >= 0.0:
+		if not hw.active and lobby_on():
+			_spawn_in()
+		elif _t > _respawn_until or not lobby_on():
+			_respawn_until = -1.0
 	_was_active = hw.active
 	if hw.active:
 		_track_mat()
@@ -732,11 +744,37 @@ const ROW_PHONE := 20.0      # a phone's crew rows (two names a row)
 ## The crew corner for `n` crew: top left under the header; a phone: under the corner Menu
 ## button (TouchBack.corner_rect), two names a row, so it ends above the move stick's ring
 ## (TouchLayout.stick: 130 px down on a 568 x 320 phone).
-static func corner_rect(sz: Vector2, n: int) -> Rect2:
+static func corner_rect(sz: Vector2, n: int, notes := 0) -> Rect2:
 	if not Touch.on:
-		return Rect2(24, 96, 272, 50.0 + n * 26.0)
+		return Rect2(24, 96, 272, 50.0 + n * 26.0 + notes * NOTE_H)
 	var mb := TouchBack.corner_rect("Menu", true, sz)
-	return Rect2(mb.position.x, mb.end.y + 4.0, clampf(sz.x * 0.42, 236.0, 300.0), 30.0 + ceili(n / 2.0) * ROW_PHONE)
+	return Rect2(mb.position.x, mb.end.y + 4.0, clampf(sz.x * 0.42, 236.0, 300.0), 30.0 + ceili(n / 2.0) * ROW_PHONE + notes * NOTE_H)
+
+
+const NOTE_H := 20.0
+
+
+## The crew corner's lines under the names: a held seat ("Pip lost connection · Waiting 26 s"),
+## Find a crew's wait ("Waiting for crew… 1/4 · Start solo anytime") and a public room ("Public ·
+## Strangers can join · 1/4"). [[text, colour], ...]
+func corner_notes() -> Array:
+	var net = game.net
+	var out: Array = []
+	if not net.active:
+		return out
+	for s in range(1, 4):
+		if int(net.seat_peer[s]) == -1 and s != net.local_idx:
+			var left_s := maxi(0, ceili((int(net.hold_until[s]) - Time.get_ticks_msec()) / 1000.0))
+			out.append(["%s lost connection  ·  Waiting %d s" % [net.seat_label(s), left_s], Gfx.GOLD])
+	var o = game.online_ui
+	if net.is_host and o != null and lobby_on():
+		var n: int = net.seat_count()
+		if o.quick and n <= 1:
+			out.append([QuickPlay.waiting_line(n), Gfx.GOOD])
+		if o.public_room and String(o.room) != "":
+			out.append(["Public  ·  Strangers can join  ·  %d/%d" % [n, Net.MAX_SEATS] if n < Net.MAX_SEATS
+				else "Public  ·  Full  ·  %d/%d" % [n, Net.MAX_SEATS], Gfx.TEXT_DIM.lightened(0.2)])
+	return out
 
 
 ## A phone: the status line's height (low in the middle, clear of the stick and the buttons, just
@@ -758,7 +796,8 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 	for s in 4:
 		if int(net.seat_peer[s]) != 0:
 			rows.append(s)
-	var r := corner_rect(sz, rows.size())
+	var notes := corner_notes()
+	var r := corner_rect(sz, rows.size(), notes.size())
 	var w := r.size.x
 	var two := Touch.on       # a phone: two columns of names, under the corner Menu button
 	var col_w := w / 2.0
@@ -799,6 +838,12 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 		else:
 			c.draw_arc(at, br, 0, TAU, 20, Color(Gfx.TEXT_DIM, 0.6), 1.5, true)
 		y += 26.0
+	# held seats, Find a crew's wait, a public room: one line each under the names
+	var ny := r.end.y - notes.size() * NOTE_H - 4.0
+	for nt in notes:
+		c.draw_string(Gfx.font(), Vector2(r.position.x + 14, ny + 13), Ui.fit(Gfx.font(), String(nt[0]), 12, w - 28.0),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, nt[1])
+		ny += NOTE_H
 
 
 ## A crew corner row: the name, then " (you)" / "  ·  Host". A long name is shortened with

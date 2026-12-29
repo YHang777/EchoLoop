@@ -635,6 +635,16 @@ func _draw_go_count() -> void:
 	var s := "Starting in %d…" % n
 	var cx := W / 2.0 if Ui.compact else (414.0 + W) / 2.0
 	var y := 104.0 if not Ui.compact else H - 92.0
+	if not Ui.compact and game.get("modes") != null:
+		# clear of the Mastery card (top right): in the map's gap left of it, else under it
+		var mr: Rect2 = ModesHud.briefing_rect(game)
+		var pw := Gfx.text_w(Gfx.bold(), "Starting in 3…", 20) + 60.0
+		var gap0 := 434.0
+		if mr.position.x - 12.0 - gap0 >= pw:
+			cx = (gap0 + mr.position.x - 12.0) / 2.0
+		else:
+			cx = mr.get_center().x
+			y = mr.end.y + 34.0
 	var k := 1.0 + 0.06 * Ui.bump(1.0 - fmod(maxf(left, 0.0), 1.0), 0.25)
 	Ui.scale_at(ci, Vector2(cx, y), k)
 	var r := Gfx.pill(ci, Vector2(cx, y), s, 20, Color(Ui.INK_1, 0.94), Gfx.GOLD, 18.0)

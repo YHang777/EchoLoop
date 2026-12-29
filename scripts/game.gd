@@ -1459,12 +1459,29 @@ func watch_next() -> void:
 
 ## Reconnecting overlay: Esc / pad B / a tap on "Leave" gives up and goes to the title.
 func _reconnect_input(event: InputEvent) -> bool:
-	var leave: bool = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE) \
+	# Esc / B / the Leave button ask first ("Leave your crew?"); then Enter / A / Leave leaves,
+	# Esc / B / Stay stays. The first 2 s of a drop ignore Esc / B (the key held as the link fell).
+	var esc: bool = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE) \
 		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B)
-	if not leave and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and hud != null:
-		leave = NetHud.leave_r.has_point(hud.get_global_transform_with_canvas().affine_inverse() * event.position)
-	if leave:
-		net.give_up_reconnect("You left the crew. Join again from Play online.")
+	var yes: bool = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]) \
+		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A)
+	var tap_leave := false
+	var tap_stay := false
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and hud != null:
+		var p: Vector2 = hud.get_global_transform_with_canvas().affine_inverse() * event.position
+		tap_leave = NetHud.leave_r.has_point(p)
+		tap_stay = NetHud.stay_r.has_point(p)
+	var since: int = Net.HOLD_MS - (net.reconnect_until - Time.get_ticks_msec())
+	if NetHud.ask_leave:
+		if yes or tap_leave:
+			NetHud.ask_leave = false
+			net.give_up_reconnect("You left the crew. Join again from Play online.")
+		elif esc or tap_stay:
+			NetHud.ask_leave = false
+			_play_ui("ui_back")
+	elif tap_leave or (esc and since >= NetHud.ESC_GRACE_MS):
+		NetHud.ask_leave = true
+		_play_ui("ui_hover")
 	return event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton
 
 
@@ -2566,11 +2583,23 @@ func _on_joy_changed(device: int, connected: bool) -> void:
 ## playback (they were reported as leaked at exit). `code`: the process exit code.
 func quit_game(code := 0) -> void:
 	LevelGen.abort_deals()
+	# online: say goodbye first (the crew frees our seat at once / sees "The host left"), give
+	# the packet a moment to go out, then close the link (leave() also clears user://rejoin.cfg,
+	# so the next launch doesn't offer "Rejoin")
+	var online: bool = net != null and (net.active or net.reconnecting)
+	if online:
+		net.say_goodbye()
 	if sfx != null:
 		sfx.shutdown()
 	if is_inside_tree():
+		if online:
+			await get_tree().create_timer(0.15, true, false, true).timeout
+			if net.multiplayer.multiplayer_peer != null:
+				net.multiplayer.multiplayer_peer.poll()
 		for i in 3:
 			await get_tree().process_frame
+	if online:
+		net.leave()
 	get_tree().quit(code)
 
 
@@ -2625,7 +2654,7 @@ func pause_items() -> Array:
 		var ok := not net.active or net.is_host or net.desynced     # (an out-of-sync client may ask the host)
 		items.append(["restart", "Restart loop", ok, "" if ok else "host only"])
 	if guide != null and guide.active and not net.active:
-		items.append(["skip_guide", "Skip tutorial", true, ""])     # (the guided tutorial: asks first)
+		items.append(["skip_guide", "Skip the guide", true, ""])     # (the guided tutorial: asks first)
 	items.append(["title", "Leave to title", true, "leaves the online crew" if net.active else ""])
 	if not DemoMode.web():
 		items.append(["quit", "Exit game", true, ""])     # (as on the Esc menu, esc_menu.gd: a browser page can't quit)
@@ -2698,7 +2727,7 @@ func _pause_pick(id: String) -> void:
 		"settings":
 			_open_settings()
 		"skip_guide":
-			ask_confirm("Skip the guide?", "You can play it again any time from Guide on the title screen.", "Skip tutorial",
+			ask_confirm("Skip the guide?", "You can play it again any time from Guide on the title screen.", "Skip the guide",
 				func() -> void:
 					pause_open = false
 					guide.skip())

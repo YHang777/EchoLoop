@@ -7,7 +7,7 @@ extends "res://tests/run_tests.gd"
 ##  3. a controller unplugged pauses only a gamepad player, and the card says why
 ##  4. B / H on the "Skip the guide?" question never close the tip card behind it
 ##  5. B leaves the Rewind replay (it opened Pause)
-##  6. in the guide Esc / Start open the pause menu, with a "Skip tutorial" row that asks first
+##  6. in the guide Esc / Start open the pause menu, with a "Skip the guide" row that asks first
 ##  7. the loadout card stays under the pause menu; a gamepad's hint says Pause › Hideout
 ## 11. newcomer words ("Drag the left stick to walk"), the guide's first view faces its goal,
 ##     a gamepad reaches the online pages' "Set your name" pill with D-pad up
@@ -283,7 +283,7 @@ func _confirm_over_tip() -> void:
 	_ok("tip: a tip card is up", id != "")
 	if id == "":
 		return
-	game.ask_confirm("Skip the guide?", "You can play it again any time from Guide on the title screen.", "Skip tutorial", func() -> void: pass)
+	game.ask_confirm("Skip the guide?", "You can play it again any time from Guide on the title screen.", "Skip the guide", func() -> void: pass)
 	_key(KEY_H)
 	_ok("tip: H under the question leaves the tip alone", not dh._closed.has(id) and not game.confirm.is_empty())
 	var x: Vector2 = dh._tip_layer.get_global_transform_with_canvas() * (dh._close_hits[0][0] as Rect2).get_center()
@@ -337,14 +337,14 @@ func _guide_pause() -> void:
 	_key(KEY_ESCAPE)
 	_ok("guide: Esc opens the pause menu, not the skip question", game.pause_open and game.confirm.is_empty())
 	var ids: Array = game.pause_items().map(func(it): return String(it[0]))
-	_ok("guide: Settings and Skip tutorial are on it", "settings" in ids and "skip_guide" in ids, str(ids))
+	_ok("guide: Settings and Skip the guide are on it", "settings" in ids and "skip_guide" in ids, str(ids))
 	_key(KEY_ESCAPE)
 	_ok("guide: Esc closes it", not game.pause_open)
 	_pad(JOY_BUTTON_START)
 	_ok("guide: pad Start opens it too", game.pause_open and game.confirm.is_empty())
 	game.pause_sel = ids.find("skip_guide")
 	_key(KEY_ENTER)
-	_ok("guide: Skip tutorial asks first", String(game.confirm.get("title", "")) == "Skip the guide?" and g.active)
+	_ok("guide: Skip the guide asks first", String(game.confirm.get("title", "")) == "Skip the guide?" and g.active)
 	_key(KEY_ESCAPE)
 	_ok("guide: Esc keeps the guide", game.confirm.is_empty() and g.active and game.pause_open)
 	_key(KEY_ENTER)

@@ -234,6 +234,7 @@ func _build_schema() -> void:
 	_row("smooth_mode", G, "DISPLAY", "Smooth mode", "choice", 0, {"opts": ["Auto", "Off"],
 		"desc": "Auto: on a slower phone or computer the game lowers its 3D resolution and a few effects by itself to keep play smooth, and says so once. It never changes a setting you picked yourself. Off: your settings exactly as they are."})
 	_row("smooth_on", G, "", "", "data", 0)     # (0: not on; 1: on from the device's hints; 2: on from the frame rate measured in play)
+	_row("smooth_picked", G, "", "", "data", "")     # (the SMOOTH_KEYS the player set themselves, comma-separated: smooth mode leaves them alone)
 	_row("fps_limit", G, "DISPLAY", "Frame rate limit", "choice", 6, {"opts": ["30", "60", "120", "144", "165", "240", "Unlimited"],
 		"desc": "Caps rendered frames per second. The game itself always runs at 60 ticks per second."})
 	_row("render_scale", G, "DISPLAY", "Render scale", "slider", 100.0, {"min": 50.0, "max": 100.0, "step": 5.0, "fmt": "%d%%",
@@ -359,7 +360,7 @@ func _build_schema() -> void:
 
 # ---------------------------------------------------------------- smooth mode
 # The browser only (docs/WEB_DEMO.md "Smooth mode"): a slower phone or computer gets a lighter
-# graphics level by itself, once, with a one-line notice ("Smooth mode on · change in Settings").
+# graphics level by itself, once, with a one-line notice ("Smooth mode on · Settings > Graphics > Smooth mode").
 # Decided from the device (WebGL renderer, CPU cores, memory: device_tier) or, when those don't
 # tell, from the frame rate measured over the first seconds of real play (the walkable hideout or a
 # heist: should_step). It is an overlay: get_v() gives the lighter value only for a setting still at
@@ -370,7 +371,9 @@ func _build_schema() -> void:
 
 ## The settings smooth mode may lighten (each only while still at its default).
 const SMOOTH_KEYS := ["render_scale", "fps_limit", "film_grain", "glow", "particles", "shadows", "aa"]
-const SMOOTH_TOAST := "Smooth mode on · change in Settings"
+const SMOOTH_TOAST := "Smooth mode on · Settings > Graphics > Smooth mode"
+const SMOOTH_NAMES := {"render_scale": "render scale", "fps_limit": "frame rate limit", "film_grain": "film grain",
+	"glow": "glow", "particles": "particles", "shadows": "shadows", "aa": "anti-aliasing"}
 const SMOOTH_SKIP_S := 2.5      # play time ignored before measuring (the first frames of a scene)
 const SMOOTH_SAMPLE_S := 8.0    # play time measured
 var smooth := false             # the overlay is on (smooth_refresh)
@@ -395,6 +398,56 @@ func smooth_value(id: String):
 		"particles", "shadows", "aa":
 			return 0
 	return null
+
+
+## True when the player set `id` themselves (smooth mode then never lowers it).
+func smooth_picked(id: String) -> bool:
+	return id in String(values.get("smooth_picked", "")).split(",", false)
+
+
+func _mark_picked(id: String, on := true) -> void:
+	var l := Array(String(values.get("smooth_picked", "")).split(",", false))
+	if on and not l.has(id):
+		l.append(id)
+	elif not on:
+		l.erase(id)
+	values["smooth_picked"] = ",".join(PackedStringArray(l))
+
+
+## True while smooth mode shows a lighter value for `id` than the saved one (the row's "Smooth" tag).
+func smooth_lowered(id: String) -> bool:
+	if not smooth or not SMOOTH_KEYS.has(id) or smooth_picked(id):
+		return false
+	var v = values.get(id, row(id).get("default"))
+	if v != _defaults.get(id):
+		return false
+	var o = smooth_value(id)
+	return o != null and o != v
+
+
+## The rows smooth mode lowers right now, in words ("render scale, glow, shadows").
+func smooth_lowered_text() -> String:
+	var out: Array = []
+	for k in SMOOTH_KEYS:
+		if smooth_lowered(k):
+			out.append(SMOOTH_NAMES.get(k, k))
+	return ", ".join(PackedStringArray(out))
+
+
+## A row's description, with what smooth mode lowered (the Smooth mode row) or that it lowered this one.
+## short: a phone's two-line header (what smooth mode did comes first there).
+func row_desc(id: String, short := false) -> String:
+	var d := String(row(id).get("desc", ""))
+	var note := ""
+	if id == "smooth_mode" and smooth:
+		var l := smooth_lowered_text()
+		if l != "":
+			note = "Lowered: " + l + ". Change any of them and your choice stays."
+	elif smooth_lowered(id):
+		note = "Smooth mode lowered this. Change it and your choice stays."
+	if note == "":
+		return d
+	return (note + " " + d) if short else (d + "\n" + note)
 
 
 ## Recomputes `smooth` from the saved state (after a load, a reset or a change of either).
@@ -590,7 +643,7 @@ func disabled_reason(id: String) -> String:
 func get_v(id: String):
 	if smooth and SMOOTH_KEYS.has(id):
 		var v = values.get(id, row(id).get("default"))
-		if v == _defaults.get(id):     # (a setting the player picked themselves is never overridden)
+		if v == _defaults.get(id) and not smooth_picked(id):     # (a setting the player picked themselves is never overridden)
 			var o = smooth_value(id)
 			if o != null:
 				return o
@@ -659,6 +712,8 @@ func resolutions() -> Array:
 func value_text(id: String) -> String:
 	var r := row(id)
 	var v = get_v(id)
+	if id == "smooth_mode" and int(v) == 0 and (OS.has_feature("web") or _smooth_any):
+		return "Auto · on now" if smooth else "Auto · off"
 	match r["type"]:
 		"toggle":
 			return "On" if v else "Off"
@@ -698,7 +753,12 @@ func set_value(id: String, v, save := true) -> void:
 	var r := row(id)
 	if r.get("type") == "slider":
 		v = clampf(float(v), r["min"], r["max"])
-	if values.get(id) == v:
+	# a row smooth mode lowered: the player's change wins from now on, even one back to the
+	# saved value (the glow toggle shown Off, the saved value On: "On" must mean On)
+	var lowered := smooth_lowered(id)
+	if SMOOTH_KEYS.has(id) and (lowered or values.get(id) != v):
+		_mark_picked(id)
+	if values.get(id) == v and not lowered:
 		return
 	if id in DISPLAY_KEYS and revert_until < 0.0:
 		for k in DISPLAY_KEYS:
@@ -714,6 +774,8 @@ func set_value(id: String, v, save := true) -> void:
 	if id == "preset" and int(v) < 4:
 		for k in PRESET_KEYS:
 			values[k] = PRESETS[k][int(v)]
+			if SMOOTH_KEYS.has(k):
+				_mark_picked(k)      # (a preset picked by hand is the player's choice too)
 			changed.emit(k)
 	elif id in PRESET_KEYS:
 		var matches := -1
@@ -777,6 +839,7 @@ func reset_tab(tab: int) -> void:
 			continue
 		if r["type"] in ["choice", "list", "slider", "toggle"]:
 			values[r["id"]] = r["default"]
+			_mark_picked(r["id"], false)     # (back to defaults: smooth mode may lighten it again)
 			changed.emit(r["id"])
 	if tab == 2:
 		reset_binds()

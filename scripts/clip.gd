@@ -42,7 +42,12 @@ static func copy(text: String) -> String:
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 		return "fail"
 	DisplayServer.clipboard_set(text)
-	return "ok" if DisplayServer.clipboard_get() == text else "fail"
+	return "ok" if same_text(DisplayServer.clipboard_get(), text) else "fail"
+
+
+## The clipboard's read-back equals what went in, line endings aside (Windows turns \n into \r\n).
+static func same_text(got: String, want: String) -> bool:
+	return got.replace("\r\n", "\n").replace("\r", "\n") == want.replace("\r\n", "\n").replace("\r", "\n")
 
 
 ## Web, after copy() said "wait": "ok", "fail" or "wait" (still waiting).

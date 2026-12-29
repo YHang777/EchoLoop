@@ -139,7 +139,8 @@ func enter(tab := -1) -> void:
 		prog.hideout.tab = tab
 	if active:
 		return
-	if game.curtain != null and room == null:
+	var behind_page: bool = game.online_ui != null and game.online_ui.visible     # (Find a crew's room page covers the build itself)
+	if game.curtain != null and room == null and not behind_page:
 		# the build + first pipelines happen behind it (the browser: a longer first visit, _tour_views)
 		game.curtain.cover("Setting up the print shop…" if OS.has_feature("web") else "Back to the print shop…")
 	_ensure_built()

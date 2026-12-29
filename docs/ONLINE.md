@@ -13,9 +13,13 @@ Echo Loop has two ways to play together. Both run the same deterministic lockste
 **Play online**, then **Find a crew**. The game looks for a public room whose crew is still in
 the lobby (not mid-heist) and has a free seat, and joins the fullest one. If there is none
 within about 6 seconds (or the room service doesn't answer), you get a public room of your own:
-"Waiting for crew… 1/4 · Start solo anytime". **Start now** plays at once, solo or with whoever
-has turned up; strangers can still drop in until the crew is full. **Copy room code** invites a
-friend as well.
+"Waiting for crew… 1/4 · Start solo anytime". **Go to the lobby** takes you in (step on the ready
+mat or press R to start, solo or with whoever has turned up); strangers can still drop in until
+the crew is full. **Copy room code** invites a friend as well. Esc / pad B / **Cancel** stops the
+search, a join or the room opening at any stage. A room server that can't be reached says so at
+once ("Can't reach the room server. Check your connection"); a crew that turns us away after the
+link came up (full meanwhile) is handled like one refused at the room service: the next open
+room, else a room of our own.
 
 - **Public or private.** Rooms from Find a crew are public. Rooms from **Host a room** are private
   (friends with the code only) until the host flips **Public room** on the room page. A public
@@ -204,8 +208,10 @@ address (Tailscale: `100.x.y.z`).
   `online_rooms.gd` (`_quick_play()`, `set_public()`), transports' `list_public()` /
   `set_public(on, open)` (`eos_transport.gd`: lobby attributes; `webrtc_transport.gd`: the
   signalling server's `/list` and `pub` message, see [WEB_ONLINE.md](WEB_ONLINE.md)).
-- Reconnect + drop-in (net protocol 13): `scripts/net.gd` (rejoin keys, held seats, `_watch` /
-  `_caught_up` / `_resume`, `_bye`), `scripts/net_hud.gd` (the overlays), `scripts/rejoin_note.gd`
+- Reconnect + drop-in (net protocol 13; 14: `_host_bye`, seats sent to watchers): `scripts/net.gd`
+  (rejoin keys, held seats, `_watch` / `_caught_up` / `_resume`, `_bye`; Exit game and the window's
+  X say goodbye first, `say_goodbye()`: the crew frees the seat at once or reads "The host left",
+  and the rejoin note is cleared; tests/net_quit.ps1), `scripts/net_hud.gd` (the overlays), `scripts/rejoin_note.gd`
   (`user://rejoin.cfg`, so a restarted game finds its seat; never written in tests).
   Tests: `tests/quick_play_test.gd` (fake room service, real key input), `tests/net_reconnect.ps1`
   (a client killed mid-heist comes back into its seat; hashes match the offline run),
