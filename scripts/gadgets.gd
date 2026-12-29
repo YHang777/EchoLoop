@@ -11,7 +11,7 @@ extends RefCounted
 
 # Stable gadget indices (they travel in the "kit" net command and in saves): never reorder.
 const IDS := ["", "smoke_charge", "door_wedge", "decoy_egg", "emp_puck", "tranq_dart", "grapple_line", "bump_key",
-	"sticky_cam", "speed_skates", "cardboard_box", "echo_anchor", "ghost_veil", "magnet_glove", "signal_jammer", "sticky_goo"]
+	"sticky_cam", "speed_skates", "cardboard_box", "echo_anchor", "ghost_veil", "magnet_glove", "signal_jammer", "sticky_goo", "laser_pointer"]
 const KIT_BAG_BIT := 23                 # crew upgrade bit: the Kit Bag (+1 kit capacity per player)
 
 ## Per gadget: name, HUD label, kit weight, price, unlock, description, the Workshop Mk II.
@@ -77,6 +77,10 @@ const DEFS := {
 		"desc": "Splat a puddle where you stand (lasts 20 s). The first guard to walk into it is stuck for 5 s. The crew wades through it at half speed.",
 		"counter": "Drones fly over it.",
 		"mk2": "Superglue", "mk2_desc": "Stuck for 8 s.", "mk2_price": 350, "mk2_req": "ws:1"},
+	"laser_pointer": {"name": "Laser Pointer", "short": "POINTER", "kit": 1, "price": 50, "req": "rank:2",
+		"desc": "A Night Cat chases its red dot: up to 7 tiles where you look, for 6 s, and you turn to steer it. Your echo points it again every loop.",
+		"counter": "Only cats care. When the dot goes out the cat grooms for a moment, then strolls back.",
+		"mk2": "Bright Pointer", "mk2_desc": "The dot lasts 10 s and reaches 9 tiles.", "mk2_price": 300, "mk2_req": "ws:1"},
 }
 
 # ---- tuning: [base, Mk II]
@@ -114,6 +118,8 @@ const GOO_T := [5 * 60, 8 * 60]
 const GOO_LIFE := 20 * 60
 const GOO_R := 13.0
 const GOO_K := 0.5
+const DOT_T := [6 * 60, 10 * 60]
+const DOT_REACH := [7.0 * 32.0, 9.0 * 32.0]
 const STARE_TICKS := 40                # a plain guard keeps staring at a chirp this long
 
 
@@ -287,7 +293,28 @@ static func use(gear: Gear, level: Level, a: Actor, id: String, f: int) -> Strin
 				"stuck": int(v(GOO_T, up)), "by": a.tag})
 			_say(level, a, "%s splatted sticky goo", "goo")
 			return "goo"
+		"laser_pointer":
+			var r: float = v(DOT_REACH, up)
+			gear.fx.append({"k": "dot", "pos": dot_point(level, a, r), "t0": level.tick, "until": level.tick + int(v(DOT_T, up)),
+				"r": r, "by": a.tag})
+			_say(level, a, "%s switched on a laser pointer", "pointer")
+			return "pointer"
 	return ""
+
+
+## Where a laser pointer held by `a` puts its dot: along the facing line up to `reach`,
+## stopping at the first thing that blocks sight (a wall, a shut door, a crate).
+static func dot_point(level: Level, a: Actor, reach: float) -> Vector2:
+	var dir := a.facing.normalized() if a.facing.length() > 0.0 else Vector2.RIGHT
+	var p := a.position
+	var d := 4.0
+	while d <= reach:
+		var np := a.position + dir * d
+		if level.blocks_sight(Level.cell_of(np)):
+			break
+		p = np
+		d += 4.0
+	return p
 
 
 static func _say(level: Level, a: Actor, text: String, snd: String) -> void:
@@ -428,6 +455,17 @@ static func world(gear: Gear, level: Level) -> void:
 				for g in level.guards:
 					if GuardTypes.type_of(g) == "drone" and (g["pos"] as Vector2).distance_to(p) <= r:
 						g["emp_t"] = maxi(int(g.get("emp_t", 0)), 2)
+			"dot":
+				# the dot follows its holder's aim every tick; it goes out if they're caught
+				var by: Actor = null
+				for x in level._actors:
+					if (x as Actor).tag == String(e["by"]):
+						by = x
+						break
+				if by == null or by.cuffed:
+					e["until"] = mini(int(e["until"]), level.tick)
+				else:
+					e["pos"] = dot_point(level, by, float(e["r"]))
 			"goo":
 				if int(e.get("used", 0)) == 0:
 					for g in level.guards:
@@ -542,6 +580,12 @@ static func hint(gear: Gear, level: Level, a: Actor, id: String) -> String:
 		"tranq_dart":
 			if _dart_target(level, a) != null:
 				return "aim!"
+		"laser_pointer":
+			if level.has_cat:
+				var p := dot_point(level, a, float(v(DOT_REACH, up)))
+				for g in level.guards:
+					if GuardTypes.is_cat(g) and int(g["state"]) != GuardTypes.G_POUNCE and GuardTypes.sees_dot(level, g, p):
+						return "Cat!"
 	return ""
 
 

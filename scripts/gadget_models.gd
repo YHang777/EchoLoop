@@ -47,11 +47,12 @@ const ACCENT := {
 	"magnet_glove": Color(1.0, 0.32, 0.38),
 	"signal_jammer": Color(1.0, 0.55, 0.25),
 	"sticky_goo": Color(0.5, 1.0, 0.35),
+	"laser_pointer": Color(1.0, 0.25, 0.3),
 }
 ## fx entry kind (gear.fx "k") -> gadget id
 const FX_ID := {"decoy": "decoy_egg", "emp": "emp_puck", "dart": "tranq_dart", "line": "grapple_line",
 	"cam": "sticky_cam", "anchor": "echo_anchor", "veil": "ghost_veil", "magnet": "magnet_glove",
-	"jam": "signal_jammer", "goo": "sticky_goo"}
+	"jam": "signal_jammer", "goo": "sticky_goo", "dot": "laser_pointer"}
 ## Thrown / aimed gadgets: hold the key to aim (arc, landing ring), release to use.
 const AIMED := ["smoke_charge", "decoy_egg", "emp_puck", "tranq_dart", "grapple_line", "sticky_cam", "magnet_glove"]
 const THROWN := ["smoke_charge", "decoy_egg", "emp_puck"]
@@ -95,6 +96,7 @@ static func mesh(id: String) -> ArrayMesh:
 		"magnet_glove": _magnet(m, a)
 		"signal_jammer": _jammer(m, a)
 		"sticky_goo": _goo(m, a)
+		"laser_pointer": _pointer(m, a)
 		"hook": _hook(m, a)
 		"dart_shot": _dart_shot(m, a)
 		_:
@@ -242,6 +244,25 @@ static func _dart(m: PropMesh, a: Color) -> void:
 	m.cyl("gold", 0.016, 0.006, Vector3(0, 0.116, -0.012), 12, Vector3(PI / 2, 0, 0))
 	m.cyl("gold", 0.016, 0.006, Vector3(0, 0.116, 0.042), 12, Vector3(PI / 2, 0, 0))
 	_led(m, a, Vector3(0.026, 0.085, 0.03), 0.006)
+
+
+static func _pointer(m: PropMesh, a: Color) -> void:
+	# a chunky toy laser pen: a rounded barrel, a gold collar, a ruby lens, a big thumb button
+	m.col = BODY
+	m.cyl("gloss", 0.022, 0.15, Vector3(0, 0.03, 0.0), 16, Vector3(PI / 2, 0, 0))
+	m.sphere("gloss", 0.022, Vector3(0, 0.03, 0.075), 12, 6)
+	m.col = RUBBER
+	m.cyl("matte", 0.0235, 0.05, Vector3(0, 0.03, 0.035), 16, Vector3(PI / 2, 0, 0))
+	m.col = Gfx.GOLD
+	m.torus("gold", 0.024, 0.005, Vector3(0, 0.03, 0.062), 22, 6, Vector3(PI / 2, 0, 0))
+	m.cyl("gold", 0.025, 0.018, Vector3(0, 0.03, -0.07), 16, Vector3(PI / 2, 0, 0), 0.02)
+	m.col = Color.WHITE
+	m.sphere(_glow(a, 3.4), 0.014, Vector3(0, 0.03, -0.082), 10, 6)
+	m.col = a.darkened(0.25)
+	m.box("gloss", Vector3(0.018, 0.012, 0.03), Vector3(0, 0.055, -0.02), 0.005)
+	_led(m, a, Vector3(0, 0.05, 0.02), 0.005)
+	m.col = Gfx.GOLD
+	m.box("gold", Vector3(0.006, 0.012, 0.06), Vector3(0.024, 0.04, 0.03), 0.002)
 
 
 static func _dart_shot(m: PropMesh, a: Color) -> void:

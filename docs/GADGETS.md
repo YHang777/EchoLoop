@@ -25,7 +25,7 @@ person / mid-effect / icons, museum bank casino docks). Bench: `tests/bench_gadg
   for free every later loop. A use that does nothing (no door to wedge, no gap to cross) keeps
   the charge and is not recorded. A dart that misses is still spent (and the echo misses too).
 
-## Roster (15)
+## Roster (16)
 
 | Gadget | What it does | Counter / catch | Mk II |
 |---|---|---|---|
@@ -44,6 +44,7 @@ person / mid-effect / icons, museum bank casino docks). Bench: `tests/bench_gadg
 | Magnet Glove | pulls a light item to you | no gold | gold too |
 | Signal Jammer | radios hiss: no chief calls, no radio | short reach | longer, wider |
 | Sticky Goo | first guard into it is stuck 5 s | single use per splat | 8 s |
+| Laser Pointer | a red dot where you look (7 tiles, 6 s), steered by turning: a Night Cat chases it | only cats care | 10 s, 9 tiles |
 
 ## Gate laser grids (design pass 2)
 
@@ -107,6 +108,9 @@ function of ticks and sim state, so lockstep and echoes are unaffected.
   over gaps; EMP drops it.
 - **Night Owl** (`watcher`, owl with amber eyes): posted, long narrow gaze sweeping on a
   timetable; seeing a thief and their echo at once fills suspicion 3x faster.
+- **Night Cat** (`cat`, smoky-blue tuxedo kitten; the "night cat" heist twist): strolls a
+  stretch of the spine; wide, long gaze (5 tiles, 140 deg) that only sees what **moves**
+  (and anyone it bumps into); chases any laser dot it sees. See below.
 
 Hand-made: Heist 2's dock guard is a Snoozer. Generated jobs: registry entries
 `*_guard` (role `guard_type`, `tier_chance` per tier) turn placed guards into archetypes via
@@ -137,3 +141,69 @@ puts every guard back on his timetable, so the start of every loop is identical
 - **Why Pro and up:** Casing, the training heists and the web demo (training + Casing) teach
   the basics with plain guards; nothing there gets harder without being taught. Pro deals
   smart guards in 30 % of slots, Mastermind 60 %, Legend all.
+
+## Night Cat and Laser Pointer (2026-12)
+
+Code: `GuardTypes` "cat" (`_cat`, `sees_dot`, `cat_notices`, `G_POUNCE`), `Gadgets` "laser_pointer"
+(`dot_point`, the "dot" fx), the `CAT` twist in `twists.gd` (`_place_cat`), the cat-aware bots in
+`levelgen_solver.gd` (`_still_risky`), the "cat" echo combo in `combos.gd`. Looks:
+`GuardModels._cat`, `GadgetModels._pointer`, the dot in `gadgets3d.gd`, icons `laser_pointer` /
+`guard_cat`, the twist glyph in `twists_hud.gd`. Voice: the "cat" set (`cat_idle`, `cat_sus`,
+`cat_hey`, `meow`, `purr`) and `pointer`, synthesised by `tools/audio/sound_pass2.py`.
+Test: `tests/night_cat_test.gd`.
+
+**Why this pairing.** Four candidates were weighed (a robot-vacuum sweeper + banana peel, a night
+cat + laser pointer, a door warden + doorstop hook, a searchlight turret + mirror):
+- the sweeper mostly adds an obstacle; erasing evidence would *help* the crew, and its counter is
+  one more "stun a guard" (darts and goo already do that);
+- the door warden fights the co-op doors and plates that every dealt job is built from, so it
+  would mostly make jobs unsolvable or tedious, and the fairness gate would soften it away;
+- the searchlight overlaps cameras and the Night Owl (a sweeping cone on a timetable), and its
+  mirror is another "hold a post" (plates already are);
+- the **cat** changes *how you move*, not just where: it only sees motion, so the new decision is
+  "freeze or go". Live players can freeze when it looks; **echoes can't** (they replay what you did),
+  so every crossing you record has to be timed for the loops to come. And the counter is
+  sustained and steerable, which nothing else in the kit is: an echo holding the dot keeps the
+  cat busy at the same moment every loop, which rewards planning across loops.
+
+**The guard.** Range 5 tiles, fov 140 deg, hears a sprint like anyone (turns to stare; not
+smart: no investigating, no evidence, no team search). A body is seen only while it moves
+(`Actor.walking`) or within 0.6 tiles (it bumps into you); movers fill its meter x1.5. Darts and
+goo work on it; EMP doesn't. Readable: the usual cone and "?" / "!" meter, a first-sight tip
+card (`sight:cat`), a coach card, a fail advice line, its own barks ("Mrrp?", "MREOW!").
+Silhouette: pointed ears and a tall question-mark tail (nothing else in a building has either),
+a guard cap with the siren bulb, a gold bell collar.
+
+**The gadget.** Weight 1, $50, Crew Rank 2 (Mk II "Bright Pointer", Workshop I: 10 s, 9 tiles).
+Press to switch on: a dot on the floor where you look, up to 7 tiles, stopping at walls; it
+follows your aim every tick for 6 s, and goes out if you are caught. Goes on press (not a held
+aim): you steer it after. A cat that sees a dot (its cone + 1.5 tiles, or anything within 2
+tiles; never through walls) drops what it does (patrol, return, looking, even standing over a
+cuffed crewmate) and chases it at x1.6, blind and deaf (no cone) the whole time. When the dot
+goes out it grooms for 1.5 s (eyes shut) and walks back to where it left its beat; its patrol
+clock was paused all along, so its timetable slides later, like any lured guard.
+- **Echo combo "Cat-sitter":** you point the dot in loop 1; next loop your echo points it again
+  at the same moment (free: used once, used forever) while you walk right past the cat. Walking
+  within 4 tiles of a cat that chases an echo's dot counts the combo (+5 % of the take).
+- **Two players:** the cat goes for the newest dot it can see, so a crewmate can take the cat
+  over from you and lead it further (the relay), and a dot pulls a cat off a cuffed crewmate so
+  someone else can free them.
+- **Catch:** a lured cat's beat runs late for the rest of the loop: an echo recorded before you
+  lured it may now walk into its gaze. Plan the lure in the loop where your crossings are.
+
+**Dealt as a twist** ("Night cat", twist id 5). `Twists.pick` keeps the old formula and only
+then rolls the cat (25 %) on seeds that had a twist (Mastermind / Legend contracts) and on
+dailies, so every seed that doesn't get the cat keeps exactly the twist it had; Casing and Pro
+contracts never get one, plain jobs (and every sim_hash golden scenario) never meet it. The
+cat strolls a 13-cell stretch of the spine at 1.2 tiles/s; softened (fairness gate): 9 cells,
+0.9 tiles/s, 3.5 tiles, 110 deg. The fairness gate proves it like every twist (docs/LEVELGEN.md).
+
+**Bots.** The fairness bots never use gadgets. They only had to learn "freeze": when the next
+stretch would be seen, standing still is safe from a cat (`LevelSolver._still_risky` asks the
+cat only about whisker reach), so the bot waits and lets the cat stroll past. Only levels with a
+cat reach that code (plain proofs unchanged).
+
+**Draw cost.** The cat is the same few satin / pbr / glow materials as the other guards
+(cached by `Cute`); the dot is three shared FX materials (ring, arc, burst) and one cached glow:
+no new shader programs, so the web prelink lists (`packaging/web/shaders_*.txt`) should not need
+new entries (not regenerated here).

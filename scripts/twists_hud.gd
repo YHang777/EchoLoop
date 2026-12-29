@@ -4,7 +4,7 @@ extends RefCounted
 ## name, one-line rule, when it happens) and the in-play countdown chip. Render only.
 
 
-## A round twist glyph: power cut (a bolt), guard pup (a paw), moving safe (a safe and an
+## A round twist glyph: power cut (a bolt), guard pup (a paw), night cat (a cat's head), moving safe (a safe and an
 ## arrow), bonus room (a door with a sparkle). Vector strokes, like the modifier glyphs.
 static func draw_icon(ci: CanvasItem, c: Vector2, tw: int, r: float, alpha := 1.0) -> void:
 	var col: Color = Twists.info(tw).get("col", Gfx.GOLD)
@@ -32,6 +32,14 @@ static func draw_icon(ci: CanvasItem, c: Vector2, tw: int, r: float, alpha := 1.
 			ci.draw_circle(c + Vector2(-2.5, 0) * k, 1.6 * k, col)
 			ci.draw_polyline(P.call([[3.5, 0], [8, 0]]), col, w, true)
 			ci.draw_polyline(P.call([[5.5, -2.6], [8.2, 0], [5.5, 2.6]]), col, w, true)
+		Twists.CAT:
+			# a cat's head: round face, two pointed ears, slit eyes, and the red dot
+			ci.draw_circle(c + Vector2(-1, 2) * k, 5.6 * k, col)
+			ci.draw_colored_polygon(P.call([[-6.4, 0], [-6.2, -7.5], [-2.4, -3.6]]), col)
+			ci.draw_colored_polygon(P.call([[4.4, 0], [4.2, -7.5], [0.4, -3.6]]), col)
+			ci.draw_line(c + Vector2(-3.4, 1) * k, c + Vector2(-3.4, 3.4) * k, Color(Ui.INK_1, alpha), w * 0.8, true)
+			ci.draw_line(c + Vector2(1.4, 1) * k, c + Vector2(1.4, 3.4) * k, Color(Ui.INK_1, alpha), w * 0.8, true)
+			ci.draw_circle(c + Vector2(7.4, 6.4) * k, 1.9 * k, Color(1.0, 0.25, 0.28, alpha))
 		Twists.BONUS:
 			ci.draw_polyline(P.call([[-5, 7], [-5, -6], [3, -6], [3, 7]]), col, w, true)
 			ci.draw_line(c + Vector2(-7, 7) * k, c + Vector2(5, 7) * k, col, w, true)
@@ -48,7 +56,7 @@ static func when_text(g, tw: Dictionary) -> String:
 			return "Open at %s for %s" % [g.fmt_time(int(tw["from"])), g.fmt_time(int(tw["to"]) - int(tw["from"]))]
 		Twists.MOVE:
 			return "The safe moves at %s" % g.fmt_time(int(tw["at"]))
-		Twists.DOG:
+		Twists.DOG, Twists.CAT:
 			return "On patrol from the start"
 	return ""
 
@@ -99,6 +107,8 @@ static func draw_top(ci: CanvasItem, g, t: float) -> void:
 		s = "Power cut"
 	elif id == Twists.DOG and lv.tick < 360:
 		s = "A guard pup is on patrol"
+	elif id == Twists.CAT and lv.tick < 360:
+		s = "A night cat is on the prowl"
 	if s == "":
 		return
 	var inf := Twists.info(id)

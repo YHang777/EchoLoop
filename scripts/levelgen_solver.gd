@@ -1381,11 +1381,22 @@ func _sneak_wait2(path: Array, a: Actor) -> int:
 	var run_ok := lv.can_sprint(a) and not a.winded and not (human and _near_smart_guard(a))
 	var v: float = (Actor.WALK if quiet or not run_ok else Actor.RUN) * lv.speed_mult(a)
 	var res := 2 if quiet else 0
-	if _risky(func(k): return _along(pts, v * k), a.position, v * SNEAK_LOOK) \
-			and not _risky(func(_k): return a.position, a.position, 0.0):
+	if _risky(func(k): return _along(pts, v * k), a.position, v * SNEAK_LOOK) and not _still_risky(a):
 		res = 1
 	_sneak_cache[key] = [tick, res]
 	return res
+
+
+var _still := false           # _risky is judging a bot that stands still (the Night Cat can't see it)
+
+
+## Is standing still right here risky? (A Night Cat only sees bodies that move, or bumps into
+## them: so near a cat the bot freezes while it looks its way, and lets it stroll past.)
+func _still_risky(a: Actor) -> bool:
+	_still = true
+	var r := _risky(func(_k): return a.position, a.position, 0.0)
+	_still = false
+	return r
 
 
 ## Would following pos_at(k) for the next SNEAK_LOOK ticks fill any watcher's meter past half?
@@ -1420,6 +1431,11 @@ func _sees_at(w: Dictionary, p: Vector2, t: int) -> bool:
 	if w.has("a0"):
 		var ang := lerpf(w["a0"], w["a1"], 0.5 - 0.5 * DMath.cos(TAU * t / float(w["period"])))
 		return lv._sees(w["pos"], ang, w["fov"] + 0.06, w["range"] + 4.0, p)
+	if _still and lv.has_cat and GuardTypes.is_cat(w):
+		if not GuardTypes.awake_at(lv, w, t):
+			return false
+		var wr := float(GuardTypes.TYPES["cat"]["whisker"]) * Level.TILE + 6.0
+		return (GuardTypes.pose_at(lv, w, t)[0] as Vector2).distance_to(p) <= wr
 	return GuardTypes.sees_at(lv, w, p, t)   # archetype hook: naps, darts, drones' light pools, the owl's sweep
 
 

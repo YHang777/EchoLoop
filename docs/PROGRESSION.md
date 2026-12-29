@@ -185,6 +185,11 @@ first gadget tutorial.
 | 9 | **Cuff Shim** | $100 | Passive, one use: the first time you're cuffed this heist, you free yourself after 3 s. The police are still called. | Rank 3 | S |
 | 10 | **Scanner Spoof** | $150 | Use once after the alarm: police arrival is pushed back 6 s. Max 1 per heist. | Rank 8 | S |
 
+(This first table is the original design list; the shipped roster is `Gadgets.DEFS`, see
+docs/GADGETS.md. Added 2026-12: **Laser Pointer**, $50, weight 1, Crew Rank 2; Mk II "Bright
+Pointer" $300 from Workshop I. Cheap and early on purpose: it only matters on jobs with the
+Night Cat twist, which Mastermind contracts and the Daily deal.)
+
 ### 3.2 Tools (permanent, bought once in the Workshop, then equipped in tool slots)
 
 | # | Name | Price | Effect (mechanical) | Unlock | Diff |

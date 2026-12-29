@@ -146,6 +146,13 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -
 			ci.draw_circle(p.call(-2, -7), 2.0 * u, acc)
 			ci.draw_line(p.call(4, 3), p.call(4, -1), Color(col, col.a * 0.6), w, true)
 			ci.draw_circle(p.call(4, -2), 1.2 * u, Color(acc, acc.a * 0.8))
+		"laser_pointer":
+			# a pen tilted up-right, its beam, and the dot with a little glow
+			_poly(ci, [p.call(-11, 9), p.call(-2.5, 0.5), p.call(0.5, 3.5), p.call(-8, 12)], col, fill, w)
+			ci.draw_line(p.call(-6.5, 7.5), p.call(-4.5, 5.5), acc, w * 1.3, true)
+			ci.draw_line(p.call(0, 2), p.call(7, -5), Color(acc, acc.a * 0.75), w * 0.7, true)
+			ci.draw_circle(p.call(8.5, -6.5), 2.6 * u, acc)
+			ci.draw_arc(p.call(8.5, -6.5), 5.0 * u, 0, TAU, 14, Color(acc, acc.a * 0.45), w * 0.7, true)
 		"kit_bag":
 			var bag := PackedVector2Array([p.call(-9, -3), p.call(9, -3), p.call(8, 9), p.call(-8, 9), p.call(-9, -3)])
 			ci.draw_colored_polygon(bag, fill)
@@ -187,6 +194,15 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -
 			ci.draw_circle(p.call(3.5, 1), 1.1 * u, col)
 			ci.draw_polyline(PackedVector2Array([p.call(-7, -5), p.call(-6, -10), p.call(-3, -6)]), col, w)
 			ci.draw_polyline(PackedVector2Array([p.call(7, -5), p.call(6, -10), p.call(3, -6)]), col, w)
+		"guard_cat":
+			ci.draw_arc(p.call(0, 3), 7.5 * u, 0, TAU, 22, col, w)
+			ci.draw_polyline(PackedVector2Array([p.call(-6.5, -1), p.call(-6, -10), p.call(-1.5, -4.5)]), col, w)
+			ci.draw_polyline(PackedVector2Array([p.call(6.5, -1), p.call(6, -10), p.call(1.5, -4.5)]), col, w)
+			ci.draw_line(p.call(-3, 1), p.call(-3, 4), col, w)
+			ci.draw_line(p.call(3, 1), p.call(3, 4), col, w)
+			for sx in [-1.0, 1.0]:
+				ci.draw_line(p.call(sx * 5, 6), p.call(sx * 11, 5), Color(col, 0.7), w * 0.7)
+				ci.draw_line(p.call(sx * 5, 7.5), p.call(sx * 11, 8.5), Color(col, 0.7), w * 0.7)
 		_:
 			return false
 	return true

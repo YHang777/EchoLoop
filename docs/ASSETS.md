@@ -103,7 +103,8 @@ Sound pass 2 (2026-12-29: guard voice barks, guard / paw / crew-gait footsteps, 
 ambience one-shots and the city-night bed, loot sparkle and ka-ching, gadget and echo sounds;
 `tools/audio/sound_pass2.py`, 120 files in `sfx/` and `amb/amb_city.ogg`) is synthesised from
 code too, reusing `tools/audio/sfx.py`'s voice and footstep models. **Nothing was downloaded for
-it**, so it adds no rows below.
+it**, so it adds no rows below. The Night Cat's voice and the Laser Pointer's click (11 more files, 2026-12) are
+synthesised the same way: no downloads, no rows.
 
 | Source considered | Licence | Outcome |
 |---|---|---|

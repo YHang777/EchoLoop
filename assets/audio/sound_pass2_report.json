@@ -335,6 +335,42 @@
   "rms_db": -28.11,
   "bytes": 9393
  },
+ "assets/audio/sfx/cat_hey_1.ogg": {
+  "len": 0.872,
+  "peak_db": -14.55,
+  "rms_db": -28.74,
+  "bytes": 9662
+ },
+ "assets/audio/sfx/cat_hey_2.ogg": {
+  "len": 0.872,
+  "peak_db": -14.35,
+  "rms_db": -28.86,
+  "bytes": 9636
+ },
+ "assets/audio/sfx/cat_idle_1.ogg": {
+  "len": 0.897,
+  "peak_db": -5.58,
+  "rms_db": -22.03,
+  "bytes": 8447
+ },
+ "assets/audio/sfx/cat_idle_2.ogg": {
+  "len": 0.897,
+  "peak_db": -5.08,
+  "rms_db": -21.03,
+  "bytes": 8584
+ },
+ "assets/audio/sfx/cat_sus_1.ogg": {
+  "len": 0.717,
+  "peak_db": -12.67,
+  "rms_db": -27.77,
+  "bytes": 8846
+ },
+ "assets/audio/sfx/cat_sus_2.ogg": {
+  "len": 0.717,
+  "peak_db": -12.99,
+  "rms_db": -27.77,
+  "bytes": 8902
+ },
  "assets/audio/sfx/decoy_land_1.ogg": {
   "len": 0.747,
   "peak_db": -4.81,
@@ -575,6 +611,18 @@
   "rms_db": -27.89,
   "bytes": 9819
  },
+ "assets/audio/sfx/meow_1.ogg": {
+  "len": 0.797,
+  "peak_db": -14.35,
+  "rms_db": -28.67,
+  "bytes": 9061
+ },
+ "assets/audio/sfx/meow_2.ogg": {
+  "len": 0.797,
+  "peak_db": -14.62,
+  "rms_db": -28.86,
+  "bytes": 9154
+ },
  "assets/audio/sfx/owl_hey_1.ogg": {
   "len": 0.872,
   "peak_db": -14.7,
@@ -610,6 +658,24 @@
   "peak_db": -14.05,
   "rms_db": -24.93,
   "bytes": 7319
+ },
+ "assets/audio/sfx/pointer_1.ogg": {
+  "len": 0.922,
+  "peak_db": -6.6,
+  "rms_db": -29.81,
+  "bytes": 6529
+ },
+ "assets/audio/sfx/pointer_2.ogg": {
+  "len": 0.897,
+  "peak_db": -7.9,
+  "rms_db": -29.68,
+  "bytes": 6581
+ },
+ "assets/audio/sfx/purr.ogg": {
+  "len": 1.4,
+  "peak_db": -6.95,
+  "rms_db": -22.07,
+  "bytes": 10114
  },
  "assets/audio/sfx/smoke_hiss_1.ogg": {
   "len": 1.9,

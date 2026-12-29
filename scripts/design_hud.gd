@@ -22,6 +22,7 @@ const SIGHT_TIPS := {
 	"laser": "A laser beam. Touch it and the alarm goes: look for its switch, a plate or a breaker.",
 	"camera": "A camera. Stay out of its cone while it sweeps, or blind it with a tape loop or its switch.",
 	"keypad": "A keypad. Its code is split: half on a screen, half on a sticky note. Find both.",
+	"cat": "A night cat. It only sees what moves: freeze while it looks your way. A laser pointer leads it off.",
 }
 ## Sharp levels (Pro and up, Level.sharp): the first time you walk through a door left open
 ## (a guard would notice it), or a guard finds one, whichever comes first: how to shut it
@@ -518,7 +519,7 @@ func _screen(v, w3: Vector3):
 	return Vector2(s.x, s.y)
 
 
-## Dealt jobs: the first laser, camera or keypad that comes into clear sight (near, on
+## Dealt jobs: the first laser, camera, keypad or night cat that comes into clear sight (near, on
 ## screen, nothing between) raises its tip card, once per save. Checked 4 times a second.
 func _sight_check(v, now: float) -> void:
 	var lv: Level = game.level
@@ -533,7 +534,7 @@ func _sight_check(v, now: float) -> void:
 	if prog == null or me == null or me.cuffed or not LevelGen.is_dealt(game.level_index):
 		return
 	var inner: Rect2 = v.rect.grow(-80.0)
-	for kind in ["laser", "camera", "keypad"]:
+	for kind in ["laser", "camera", "keypad", "cat"]:
 		if prog.coach_seen.has("sight_" + kind):
 			continue
 		var spots: Array = []     # [world px, cell, height]
@@ -550,6 +551,11 @@ func _sight_check(v, now: float) -> void:
 				for k in lv.keypads:
 					if not k.get("solved", false):
 						spots.append([Level.center(k["cell"]), k["cell"], 1.2])
+			"cat":
+				if lv.has_cat:
+					for gd in lv.guards:
+						if GuardTypes.is_cat(gd):
+							spots.append([gd["pos"], Level.cell_of(gd["pos"]), 0.5])
 		for sp in spots:
 			var wp: Vector2 = sp[0]
 			if wp.distance_to(me.position) > SIGHT_TILES * Level.TILE:

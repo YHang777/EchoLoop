@@ -29,11 +29,14 @@ const SETS := {
 	"bot": {"idle": "bot_idle", "sus": "bot_sus", "hey": "bot_hey", "search": "bot_search", "giveup": "bot_giveup",
 		"gotcha": "bot_hey", "talk": "", "sleep": "", "steps": ""},
 	"owl": {"idle": "owl_idle", "sus": "owl_sus", "hey": "owl_hey"},
+	"cat": {"idle": "cat_idle", "sus": "cat_sus", "hey": "cat_hey", "search": "cat_sus", "giveup": "cat_idle",
+		"gotcha": "cat_hey", "talk": "", "sleep": "purr", "steps": "step_paw"},
 }
 ## Guard type (GuardTypes.TYPES) -> [voice set, base pitch]. Unknown types: the night guard.
 const TYPES := {
 	"guard": ["guard", 1.0], "sleepy": ["guard", 0.9], "chief": ["guard", 0.84], "hound": ["dog", 0.86],
 	"pup": ["dog", 1.18], "drone": ["bot", 1.0], "watcher": ["owl", 1.0],
+	"cat": ["cat", 1.0],
 }
 ## Sound captions (Settings > Comfort > Sound captions): Hud.SOUND_CAPS key per bark ...
 const CAP_KEY := {"sus": "huh", "hey": "g_hey", "search": "g_search", "giveup": "g_giveup", "gotcha": "g_gotcha",
@@ -47,6 +50,8 @@ const WORDS := {
 	"bot": {"sus": "Drone: \"Bwee?\"", "hey": "Drone: beep-beep-BEEP!", "search": "Drone scans", "giveup": "Drone: \"Bwoo\"",
 		"gotcha": "Drone: beep-beep-BEEP!", "idle": "Drone beeps"},
 	"owl": {"sus": "Owl: \"Hoo?\"", "hey": "Owl: \"HOO!\"", "idle": "Owl hoots"},
+	"cat": {"sus": "Cat: \"Mrrp?\"", "hey": "Cat: \"MREOW!\"", "search": "Cat: \"Mrrp?\"", "giveup": "Cat purrs",
+		"gotcha": "Cat: \"MREOW!\"", "idle": "Cat purrs", "sleep": "Cat purrs"},
 }
 
 # guard states (Level.G_*, GuardTypes.G_TRACK, GuardSmarts.G_*)
