@@ -525,9 +525,7 @@ func cuff_strip() -> Array:
 	var hud = game.get("hud")
 	var at: float = hud._cuffed_at if hud != null else -1.0
 	var small: bool = at >= 0.0 and Gfx.now() - at > 2.5
-	var r: Rect2 = v.rect
-	var c := r.get_center()
-	return [small, Rect2(c.x - 260, r.position.y + 150, 520, 40) if small else Rect2(c.x - 260, c.y - 140, 520, 92)]
+	return [small, Hud.cuffed_rect(game, v.rect, small)]
 
 
 ## A phone in play: the stretches [from y, card bottom limit] the first tip card may dock in,
@@ -542,7 +540,8 @@ func phone_tip_spans() -> Array:
 	var cr: Rect2 = cs[1]
 	if cs[0]:
 		return [Vector2(cr.end.y + 26.0 + push, bottom), Vector2(PHONE_DOCK_Y + push, cr.position.y - 6.0)]
-	return [Vector2(maxf(cr.end.y, game.local_view().rect.position.y + 190.0) + 26.0 + push, bottom),
+	var strip: Rect2 = Hud.cuffed_rect(game, game.local_view().rect, true)
+	return [Vector2(maxf(cr.end.y, strip.end.y) + 26.0 + push, bottom),
 		Vector2(cr.end.y + 26.0 + push, bottom), Vector2(PHONE_DOCK_Y + push, cr.position.y - 6.0)]
 
 
@@ -566,17 +565,29 @@ func danger_under_tip() -> bool:
 ## A phone in play: the widest stretch [x0, x1] of the row y0..y1 that no on-screen touch
 ## button (nor the move stick's ring) reaches into, around the screen's middle.
 func _free_band(y0: float, y1: float, rim_ok := false) -> Vector2:
-	var x0 := 8.0
-	var x1 := size.x - 8.0
-	var tc = game.get("touch_ui")
-	if tc == null:
-		return Vector2(x0, x1)
-	var mid := size.x * 0.5
+	return band_of(touch_circles(game, size, rim_ok), size, y0, y1)
+
+
+## The on-screen touch buttons and the move stick's ring, as [centre, radius] (none without
+## touch controls). `rim_ok`: the stick's inner half only (its MOVE label).
+static func touch_circles(game, sz: Vector2, rim_ok := false) -> Array:
 	var circles: Array = []
+	var tc = game.get("touch_ui") if game != null else null
+	if tc == null:
+		return circles
 	for b in tc._buttons():
 		circles.append([b[1], float(b[2])])
-	var stk: Array = TouchLayout.stick(size, TouchLayout.opts_from(GameSettings.inst()), Touch.insets())
+	var stk: Array = TouchLayout.stick(sz, TouchLayout.opts_from(GameSettings.inst()), Touch.insets())
 	circles.append([stk[0], float(stk[1]) * (0.5 if rim_ok else 1.0)])     # (rim_ok: its MOVE label only)
+	return circles
+
+
+## The widest stretch [x0, x1] of the row y0..y1 that none of `circles` reaches into (8 px
+## clear), around the screen's middle.
+static func band_of(circles: Array, sz: Vector2, y0: float, y1: float) -> Vector2:
+	var x0 := 8.0
+	var x1 := sz.x - 8.0
+	var mid := sz.x * 0.5
 	for c in circles:
 		var p: Vector2 = c[0]
 		var r: float = c[1] + 8.0

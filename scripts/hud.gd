@@ -2039,7 +2039,7 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 			_cuffed_at = t
 		var gs := GameSettings.inst()
 		var small: bool = t - _cuffed_at > 2.5      # after a moment: a slim strip, out of the middle
-		var cr := Rect2(c.x - 260, r.position.y + 150, 520, 40) if small else Rect2(c.x - 260, c.y - 140, 520, 92)
+		var cr := cuffed_rect(game, r, small)
 		Ui.glow(ci, cr, 10, Color(Gfx.DANGER, 0.25), 14.0)
 		Ui.rrect(ci, cr, Color(0.07, 0.02, 0.03, 0.88), 10, Color(Gfx.DANGER, 0.7), 1)
 		var near := _nearest_crewmate(a)
@@ -2048,7 +2048,27 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		var rk: float = game.level.rescue_progress(a)
 		if rk > 0.0:
 			Ui.meter(ci, Rect2(cr.position.x + 16, cr.end.y - 7, cr.size.x - 32, 3), rk, Gfx.GOOD, Color(0, 0, 0, 0.5), true)
-		if small:
+		if small and Touch.on:
+			# a phone: no "I'm done" key (its DONE button is on screen); the words shrink, then wrap
+			Ui.eyebrow(ci, Vector2(cr.position.x + 14, cr.get_center().y + 4), "CUFFED", Gfx.DANGER.lightened(0.25), 11)
+			var s := cuffed_words(held, alone, true) \
+				+ ("  ·  %s %d m away" % [near[0], near[1]] if near[0] != "" else "")
+			var tx := cr.position.x + 22 + Ui.eyebrow_w("CUFFED", 11)
+			var tw := cr.end.x - 12 - tx
+			var fs := 12 if Gfx.text_w(Gfx.font(), s, 12) <= tw else 11
+			if Gfx.text_w(Gfx.font(), s, fs) <= tw:
+				ci.draw_string(Gfx.font(), Vector2(tx, cr.get_center().y + 5), s, HORIZONTAL_ALIGNMENT_LEFT, tw, fs, Gfx.TEXT)
+			else:
+				ci.draw_multiline_string(Gfx.font(), Vector2(tx, cr.get_center().y - 2), s, HORIZONTAL_ALIGNMENT_LEFT, tw, 11, 2, Gfx.TEXT)
+		elif not small and Touch.on:
+			Ui.display_c(ci, cr.position + Vector2(cr.size.x / 2.0, 26), "Cuffed", 26, Gfx.DANGER.lightened(0.15))
+			var sub := cuffed_words(held, alone, false)
+			var sw := cr.size.x - 28.0
+			if Gfx.text_w(Gfx.font(), sub, 13) <= sw:
+				Gfx.text_c(ci, Gfx.font(), cr.position + Vector2(cr.size.x / 2.0, 56), sub, 13, Gfx.TEXT)
+			else:
+				ci.draw_multiline_string(Gfx.font(), cr.position + Vector2(14, 50), sub, HORIZONTAL_ALIGNMENT_CENTER, sw, 12, 3, Gfx.TEXT)
+		elif small:
 			Ui.eyebrow(ci, Vector2(cr.position.x + 16, cr.get_center().y + 4), "CUFFED", Gfx.DANGER.lightened(0.25), 12)
 			var s := cuffed_words(held, alone, true) \
 				+ ("  ·  %s %d m away" % [near[0], near[1]] if near[0] != "" else "")
@@ -2151,7 +2171,8 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	CoopHud.draw_caught_marks(self, v, t)     # co-op: caught crewmates on the clock (scripts/coop_hud.gd)
 	if v == game.local_view():
 		CoopHud.draw_combo_toast(self, t)      # an echo combo just landed
-	_draw_compass(v)     # (the police ETA lives in the top bar)
+	if not (Touch.on and a != null and a.cuffed):
+		_draw_compass(v)     # (the police ETA lives in the top bar; a phone in cuffs: the Cuffed card sits there)
 	# someone is watching you: a thin ring fills around the crosshair
 	var watch := 0.0
 	for d in game.level.guards + game.level.cams:
@@ -2177,6 +2198,40 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 
 ## True while `a` stands still inside a Night Cat's cone (it looks right at you, eyes open, not
 ## sniffing, not touching you) and it isn't noticing you: the freeze is working. Display only.
+## The Cuffed card's rect in view `r`: the full card (92 tall, the first 2.5 s) or, `small`, the
+## slim strip. Desktop: centred (the strip 150 px under the view's top). A phone or tablet: the
+## same height, sized and moved (nearest that spot first, under the top bar, over the timeline)
+## to the widest stretch no touch button or the stick reaches into (DesignHud.touch_circles):
+## never under a button. Shared with DesignHud.cuff_strip (the tip cards dock around it).
+static func cuffed_rect(game, r: Rect2, small: bool) -> Rect2:
+	var c := r.get_center()
+	var desk := Rect2(c.x - 260, r.position.y + 150, 520, 40) if small else Rect2(c.x - 260, c.y - 140, 520, 92)
+	if not Touch.on or game == null or game.get("touch_ui") == null:
+		return desk
+	var dh = game.get("design_hud")
+	var sz: Vector2 = dh.size if dh != null and dh.size.x > 0.0 else r.end
+	var circles := DesignHud.touch_circles(game, sz, false)
+	var h := desk.size.y
+	var lo := r.position.y + 64.0
+	var hi := r.end.y - h - 44.0
+	var y0 := clampf(desk.position.y, lo, maxf(lo, hi))
+	var best := Rect2()
+	var best_w := -1.0
+	for i in 160:
+		var y := y0 + 4.0 * floorf((i + 1) / 2.0) * (1.0 if i % 2 == 1 else -1.0)
+		if y < lo or y > maxf(lo, hi):
+			continue
+		var band := DesignHud.band_of(circles, sz, y, y + h)
+		var w := minf(band.y - band.x, 520.0)
+		var rr := Rect2(clampf(c.x - w * 0.5, band.x, band.y - w), y, w, h)
+		if w >= minf(520.0, 360.0):
+			return rr
+		if w > best_w + 0.5:
+			best_w = w
+			best = rr
+	return best if best_w > 0.0 else desk
+
+
 ## The Cuffed card's words: the co-op hold line if there is one; solo with no echo yet,
 ## nobody can come (so no "a crewmate can free you"). `small`: the slim strip's version.
 static func cuffed_words(held: String, alone: bool, small: bool) -> String:

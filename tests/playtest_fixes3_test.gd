@@ -595,6 +595,37 @@ func _cuffed_dock() -> void:
 		if span.y > span.x - 20.0 and not (span.x - 20.0 >= full.end.y or span.y <= full.position.y):
 			clear = false
 	_ok("cuffs: while the full Cuffed card is up, no span over it", not bool(cs[0]) and clear, "%s %s" % [full, sp])
+	# a phone's Cuffed card (both sizes) never lies under a touch button or the stick, and the
+	# tip layer docks around the very same rect (Hud.cuffed_rect)
+	var wh := [Hud.W, Hud.H]
+	var tc := TouchControls.new()
+	tc.game = game
+	game.touch_ui = tc
+	for scr: Vector2 in [Vector2(568, 320), Vector2(844, 390)]:
+		Hud.W = scr.x
+		Hud.H = scr.y
+		var vr := Rect2(Vector2.ZERO, scr)
+		var btns: Array = tc._buttons()
+		var stk: Array = TouchLayout.stick(scr, TouchLayout.opts_from(GameSettings.inst()), Touch.insets())
+		btns.append(["stick", stk[0], float(stk[1])])
+		for small: bool in [false, true]:
+			var cr: Rect2 = Hud.cuffed_rect(game, vr, small)
+			var hit: Array = []
+			for b in btns:
+				var bc: Vector2 = b[1]
+				var br := float(b[2])
+				if cr.intersects(Rect2(bc - Vector2(br, br), Vector2(br, br) * 2.0)):
+					hit.append(b[0])
+			_ok("cuffs: %s at %dx%d: clear of every touch button" % ["the strip" if small else "the full card", scr.x, scr.y],
+				btns.size() > 3 and hit.is_empty() and cr.size.x >= 160.0 and cr.position.y >= 60.0, "%s under %s" % [cr, hit])
+	Hud.W = wh[0]
+	Hud.H = wh[1]
+	game.hud._cuffed_at = Gfx.now() - 3.0
+	_ok("cuffs: the tip layer reads the same rect", (dh.cuff_strip()[1] as Rect2) == Hud.cuffed_rect(game, game.local_view().rect, true))
+	game.touch_ui = null
+	tc.free()
+	_ok("cuffs: desktop (no touch): the strip as before", Hud.cuffed_rect(game, Rect2(0, 0, 1280, 720), true) == Rect2(380, 150, 520, 40)
+		and Hud.cuffed_rect(game, Rect2(0, 0, 1280, 720), false) == Rect2(380, 220, 520, 92))
 	me.cuffed = false
 	dh.size = size0
 	Ui.compact = was[0]
