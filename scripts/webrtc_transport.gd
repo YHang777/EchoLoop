@@ -83,8 +83,21 @@ static func signal_url() -> String:
 
 ## Tests: skip WebRTC and go straight to the relay (`-- --force-relay`; the page's ?force_relay).
 ## The relay is pure WebSocket, so this works on desktop without the webrtc-native plugin.
+## Also a browser without WebRTC at all (no RTCPeerConnection: some WebKit builds, browsers with
+## it switched off): it plays through the room server's relay from the start instead of failing
+## to make a peer connection. The host side copes too (its joiners ask for the relay after RELAY_AFTER).
 static func force_relay() -> bool:
-	return "--force-relay" in OS.get_cmdline_user_args()
+	if "--force-relay" in OS.get_cmdline_user_args():
+		return true
+	if _no_rtc < 0:
+		var none = JavaScriptBridge.eval("typeof RTCPeerConnection === 'undefined' ? 'none' : 'ok'", true) if OS.has_feature("web") else "ok"
+		_no_rtc = 1 if str(none) == "none" else 0
+		if _no_rtc == 1:
+			print("[online] this browser has no WebRTC: playing through the room server's relay")
+	return _no_rtc == 1
+
+
+static var _no_rtc := -1          # web: 1 = the page has no RTCPeerConnection (asked once)
 
 
 ## WebRTC works in this build: always in a browser; on desktop only with the webrtc-native

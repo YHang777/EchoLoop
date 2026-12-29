@@ -131,11 +131,15 @@ var _clip_wait := -10.0          # web: when the page's async clipboard read was
 
 ## The Join page looks at the clipboard once: a room code there (a friend's "Copy room code")
 ## fills the box by itself. On the web the browser reads it asynchronously (it may ask the
-## player once to allow it); a refusal simply leaves the box empty.
+## player once to allow it); a refusal simply leaves the box empty. Only where the browser has a
+## clipboard-read permission (Chrome, Edge): Firefox and Safari have none and pop a "Paste"
+## bubble at every read instead, which an unasked read shouldn't do (there the player pastes
+## or types the code). The query fails there, and the read is skipped.
 func _auto_paste() -> void:
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.__echoClip = null; try { navigator.clipboard.readText().then(" +
-			"(t) => { window.__echoClip = t || ''; }, () => { window.__echoClip = ''; }); } catch (e) { window.__echoClip = ''; }", true)
+		JavaScriptBridge.eval("window.__echoClip = null; try { navigator.permissions.query({ name: 'clipboard-read' })" +
+			".then((p) => { if (p.state === 'denied') throw 0; return navigator.clipboard.readText(); })" +
+			".then((t) => { window.__echoClip = t || ''; }, () => { window.__echoClip = ''; }); } catch (e) { window.__echoClip = ''; }", true)
 		_clip_wait = Gfx.now()
 	elif DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) and DisplayServer.get_name() != "headless":
 		take_clipboard(DisplayServer.clipboard_get())
