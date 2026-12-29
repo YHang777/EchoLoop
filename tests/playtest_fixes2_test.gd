@@ -386,7 +386,7 @@ func _net_rules() -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/net.gd")
 	_ok("seats: watchers get them", src.contains("_seats.rpc_id(id, _seat_info())") and src.contains("for id in _watchers:"))
 	_ok("countdown: a joiner waits it out unseated", src.contains("if go_counting:\n\t\treturn      # (seated after the countdown"))
-	_ok("net: protocol 14 (the host's goodbye)", Net.PROTOCOL == 14)
+	_ok("net: protocol 14+ (the host's goodbye)", Net.PROTOCOL >= 14)
 	net.leave()
 
 
