@@ -1911,17 +1911,21 @@ func sim_tick(inputs: Array) -> void:
 	# one voice per sound per tick (the nearest): a crew of echoes hitting the same plates and
 	# doors on the same tick used to stack the same sample up to a dozen times, very loud.
 	# Sfx pans and rolls them off against the local player (presentation only).
+	# A guard's (or camera's) "Hm?" is a warning, one per guard: never collapsed, or the kept one
+	# could be out of the local player's earshot and they'd get none.
 	var nearest := {}
 	for snd in level.sounds:
 		var d := _dist_to_lives(snd[1])
-		if not nearest.has(snd[0]) or d < nearest[snd[0]][0]:
-			nearest[snd[0]] = [d, snd[1]]
+		var k: String = snd[0] if snd[0] != "huh" else "huh@%v" % [snd[1]]
+		if not nearest.has(k) or d < nearest[k][0]:
+			nearest[k] = [d, snd[1], snd[0]]
 	if sfx and not fast_forward:     # (catching up with a running loop: silent)
-		for name in nearest:
-			sfx.play_at(name, nearest[name][1])
+		for k in nearest:
+			sfx.play_at(nearest[k][2], nearest[k][1])
 	if hud != null and not fast_forward:     # Settings > Sound captions (display only; shown even when muted)
-		for name in nearest:
-			var sp: Vector2 = nearest[name][1]
+		for k in nearest:
+			var name: String = nearest[k][2]
+			var sp: Vector2 = nearest[k][1]
 			if sfx != null and not sfx.audible(name, sp):
 				continue      # out of earshot: no sound, no caption
 			hud.sound_caption(name, sp, sound_words(name, sp))

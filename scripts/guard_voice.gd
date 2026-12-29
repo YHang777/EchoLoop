@@ -304,7 +304,7 @@ func _push(out: Array, level, gi: int, key: String, t: float) -> bool:
 	var r := say(level, gi, key, t)
 	if r.is_empty():
 		return false
-	out.append([r[0], level.guards[gi]["pos"], r[1], r[2], r[3], key])
+	out.append([r[0], level.guards[gi]["pos"], r[1], r[2], r[3], key, gi])
 	return true
 
 

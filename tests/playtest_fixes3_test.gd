@@ -16,6 +16,11 @@ extends "res://tests/run_tests.gd"
 ## 10. a cat dealt to a crew that can't own a pointer: the strip says what to do instead
 ## 11. guards in the rewind replay (scouted spots only), the replay frames the loop; the twist
 ##     on the share card; the solo loop-1 cuff words; "Night Cat" everywhere
+## 12. (the verification pass) two guards' "Hey!" within 0.4 s: both play, both captioned; two
+##     "Hm?" on one sim tick: never collapsed (co-op: the local player's still plays); a phone's
+##     docked tip fades over the "Being watched" pill; the "Here" arrow clamped under the tip
+##     points up at its target; in cuffs the tip docks under the Cuffed strip (or above it), never
+##     over the touch buttons
 ## Never touches the save.
 ##   godot --headless --path . -s res://tests/playtest_fixes3_test.gd -- --no-save
 
@@ -73,6 +78,12 @@ func _run_all() -> void:
 	_ok("protocol: 16 or later (the sniff, aim nudges)", Net.PROTOCOL >= 16, str(Net.PROTOCOL))
 	print("== 9. phone tip dock")
 	_dock()
+	print("== 12. verification pass: two guards' barks, the phone dock vs danger cues")
+	_two_heys()
+	_two_huhs()
+	_dock_danger()
+	_here_clamped()
+	_cuffed_dock()
 	print("== 10. a cat without a pointer")
 	_no_pointer()
 	print("== 11. replay guards, share card, cuff words, naming")
@@ -405,3 +416,186 @@ func _naming() -> void:
 			if txt.contains(bad):
 				stray.append("%s: %s" % [f.get_file(), bad])
 	_ok("naming: no \"Night cat\" / \"Nightcat\" left", stray.is_empty(), str(stray))
+
+
+# ---------------------------------------------------------------- 12
+
+const TWO_GUARDS := [
+	{"type": "guard", "post": [8, 6], "face": 90.0},
+	{"type": "guard", "post": [12, 6], "face": 90.0},
+]
+
+
+## Two guards with the same voice spot you 0.2 s apart: the real Sfx voice tick (GuardVoice.tick
+## -> play_at -> _fire): each "Hey!" plays and gets its own caption.
+func _two_heys() -> void:
+	_room(ROOM, 2, {"guards": TWO_GUARDS.duplicate(true)})
+	_put(game.lives[0], V(10, 3))
+	_put(game.lives[1], V(10, 4))
+	var lv: Level = game.level
+	var s := Sfx.new()
+	game.add_child(s)
+	game.sfx = s
+	s._lhas = true
+	s._lpos = game.lives[0].position
+	s._t += 20.0
+	s.voice.reset()
+	s._update_voices()           # (the voice learns the guards' states: nothing said)
+	game.hud._caps.clear()
+	s.fired.clear()
+	var ev := GuardVoice.event_for("guard", "hey")
+	lv.guards[0]["alert_t"] = 60
+	s._t += 0.2
+	s._update_voices()
+	lv.guards[1]["alert_t"] = 60
+	s._t += 0.2
+	s._update_voices()
+	_ok("two heys: both guards' \"Hey!\" play 0.2 s apart (per-guard gap)", int(s.fired.get(ev, 0)) == 2, str(s.fired))
+	var heys: Array = game.hud._caps.filter(func(c): return String(c[3]) == "g_hey")
+	_ok("two heys: and each gets its caption", heys.size() == 2, str(game.hud._caps))
+	# one guard twice inside the gap: still once
+	lv.guards[0]["alert_t"] = 0
+	s._update_voices()
+	lv.guards[0]["alert_t"] = 60
+	s._t += 0.1
+	s._update_voices()
+	_ok("two heys: one guard's own repeat inside the gap stays one", int(s.fired.get(ev, 0)) == 2, str(s.fired))
+	lv.guards[0]["alert_t"] = 0
+	lv.guards[1]["alert_t"] = 0
+	game.sfx = null
+	s.free()
+
+
+## Two guards start to notice on the same sim tick (co-op): the "Hm?" nearer a crewmate out of
+## the local player's earshot used to be the only one kept. Through game.sim_tick.
+func _two_huhs() -> void:
+	_room(ROOM, 2, {"guards": [{"type": "guard", "post": [23, 6], "face": 90.0}, {"type": "pup", "post": [12, 6], "face": 90.0}]})
+	_put(game.lives[0], V(2, 6))
+	_put(game.lives[1], V(21, 6))
+	game.freeze_ticks = 0
+	var lv: Level = game.level
+	var s := Sfx.new()
+	game.add_child(s)
+	game.sfx = s
+	s._lhas = true
+	s._lpos = game.lives[0].position
+	s._t += 30.0
+	s.voice = MuteVoice.new()     # (the plain "Huh?" for both: one count to read)
+	var far: Vector2 = lv.guards[0]["pos"]
+	var near: Vector2 = lv.guards[1]["pos"]
+	_ok("two huhs: (the far guard is out of the local player's earshot, the near one in it)",
+		not s.audible("huh", far) and s.audible("huh", near))
+	game.hud._caps.clear()
+	s.fired.clear()
+	lv.sounds.append(["huh", far])
+	lv.sounds.append(["huh", near])
+	game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL])
+	_ok("two huhs: the local player still hears their guard's \"Hm?\"", int(s.fired.get("huh", 0)) == 1, str(s.fired))
+	_ok("two huhs: and its caption is the pup's", game.hud._caps.any(func(c): return String(c[0]).begins_with("Pup:")), str(game.hud._caps))
+	# both in earshot: both play
+	s._lpos = (far + near) * 0.5
+	s._t += 5.0
+	s.fired.clear()
+	lv.sounds.append(["huh", far])
+	lv.sounds.append(["huh", near])
+	game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL])
+	_ok("two huhs: two guards on one tick: two \"Hm?\"", int(s.fired.get("huh", 0)) == 2, str(s.fired))
+	game.sfx = null
+	s.free()
+
+
+func _phone(on: bool) -> Array:
+	var was := [Ui.compact, Touch.on]
+	Ui.compact = on
+	Touch.on = on
+	return was
+
+
+## A phone in play: the docked tip card fades while the "Being watched" pill (or a "?" bubble)
+## is under it, and the "Here" marker never sits on the pill.
+func _dock_danger() -> void:
+	_zoo()
+	var dh := _dh()
+	var was := _phone(true)
+	var v = game.local_view()
+	var c: Vector2 = v.rect.get_center()
+	var g: Dictionary = game.level.guards[_gi("guard")]
+	dh._bubbles.clear()
+	dh._tip_rects = [Rect2(c.x - 200.0, c.y - 94.0, 400.0, 72.0)]       # (where 568x320 docks it: over the pill)
+	_ok("dock: nothing watching: the card stays", not dh.danger_under_tip() and not dh.watch_pill_rect().has_area())
+	g["watching"] = game.lives[0]
+	g["sus"] = 0.5
+	var pr: Rect2 = dh.watch_pill_rect()
+	_ok("dock: being watched, the pill under the card: it fades (the cue wins)", pr.has_area() and dh.danger_under_tip(), str(pr))
+	dh._tip_rects = [Rect2(c.x - 200.0, c.y - 160.0, 400.0, 40.0)]
+	_ok("dock: a card clear of the pill stays", not dh.danger_under_tip())
+	dh._bubbles = [[Vector2(c.x, c.y - 150.0), 1, 0.5, 1.0, 0.0]]
+	_ok("dock: a guard's \"?\" under the card: it fades", dh.danger_under_tip())
+	dh._bubbles.clear()
+	_ok("dock: the \"Here\" marker on the pill is dropped", DesignHud._here_rect(pr.get_center() + Vector2(0, 30), false, Vector2.DOWN).intersects(pr))
+	g["watching"] = null
+	g["sus"] = 0.0
+	dh._tip_rects.clear()
+	Ui.compact = was[0]
+	Touch.on = was[1]
+
+
+class FakeView:
+	extends RefCounted
+	var rect := Rect2(0, 0, 568, 320)
+	var spot := Vector3(284, 120, 1)
+	func to_screen(_w: Vector3) -> Vector3:
+		return spot
+
+
+## 568x320 (1136x640 at 2x) with the tip docked: the room left under the card is below the cat, so
+## the arrow is clamped under it: it points up at the cat (label below), never down at the floor.
+func _here_clamped() -> void:
+	_zoo()
+	var dh := _dh()
+	var fv := FakeView.new()
+	var te0 := DesignHud.tips_end
+	DesignHud.tips_end = 138.0
+	var h: Array = dh._here_pos(fv, V(9, 3), 0.0, true)
+	_ok("here: clamped under the tip, below the cat: it points up at it", bool(h[1]) and (h[0] as Vector2).y > 120.0
+		and (h[2] as Vector2).y < -0.9, str(h))
+	# a spot off the left edge still points left
+	fv.spot = Vector3(-200, 200, 1)
+	h = dh._here_pos(fv, V(9, 3), 0.0, true)
+	_ok("here: off the left edge: it points left", bool(h[1]) and (h[2] as Vector2).x < -0.5, str(h))
+	DesignHud.tips_end = te0
+
+
+## In cuffs on a phone: the tip docks under the slim Cuffed strip, else above it (while the
+## full card is up: under it, else above it); never down over the touch buttons.
+func _cuffed_dock() -> void:
+	_zoo()
+	var dh := _dh()
+	var was := _phone(true)
+	var size0: Vector2 = dh.size
+	dh.size = Vector2(568, 320)
+	var me: Actor = game.lives[0]
+	_ok("cuffs: not cuffed: one span from the top dock", dh.phone_tip_spans().size() == 1
+		and is_equal_approx(dh.phone_tip_spans()[0].x, dh.phone_tip_top()))
+	me.cuffed = true
+	game.hud._cuffed_at = Gfx.now() - 3.0
+	var cs: Array = dh.cuff_strip()
+	var sp: Array = dh.phone_tip_spans()
+	var push := float(dh._tip_push())
+	_ok("cuffs: the strip after 2.5 s", not cs.is_empty() and bool(cs[0]), str(cs))
+	_ok("cuffs: first under the strip (PHONE_CUFFED_Y), then above it", sp.size() == 2
+		and is_equal_approx(sp[0].x, (cs[1] as Rect2).end.y + 26.0 + push) and sp[1].y <= (cs[1] as Rect2).position.y - 6.0
+		and is_equal_approx(DesignHud.PHONE_CUFFED_Y, 150.0 + 40.0 + 26.0), str(sp))
+	game.hud._cuffed_at = Gfx.now()
+	cs = dh.cuff_strip()
+	sp = dh.phone_tip_spans()
+	var full: Rect2 = cs[1]
+	var clear := true
+	for span: Vector2 in sp:
+		if span.y > span.x - 20.0 and not (span.x - 20.0 >= full.end.y or span.y <= full.position.y):
+			clear = false
+	_ok("cuffs: while the full Cuffed card is up, no span over it", not bool(cs[0]) and clear, "%s %s" % [full, sp])
+	me.cuffed = false
+	dh.size = size0
+	Ui.compact = was[0]
+	Touch.on = was[1]

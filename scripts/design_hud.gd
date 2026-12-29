@@ -57,6 +57,8 @@ var _tips: Array = []        # [tag, text, alpha, y offset, id]
 ## beat stays closed for that beat; a first-sight tip simply ends early.
 var _closed := {}            # tip id -> true (this run)
 var _close_hits: Array = []  # [Rect2 in _tip_layer space, id], as last drawn
+var _tip_rects: Array = []   # [Rect2]: a phone's docked tip cards, as last drawn
+var _dim := 0.0              # 0..1: a phone's docked tip card fades while a danger cue is under it
 
 
 func _ready() -> void:
@@ -90,13 +92,18 @@ func _process(_d: float) -> void:
 	_collect(Gfx.now())
 	if game.get("tablet_up") == true:
 		_here_at = []      # (the "Here" arrow points into the 3D view: not over the tablet's map)
+	if not _here_at.is_empty():
+		var pr := watch_pill_rect()
+		if pr.has_area() and _here_rect(_here_at[0], _here_at[1], _here_at[2]).intersects(pr):
+			_here_at = []      # (over the "Being watched" / "Detected" pill: the danger cue wins)
 	var s := hash([_rings, _bubbles, _pill, _here_at, size])
 	if s != _sig:
 		_sig = s
 		queue_redraw()
 	var lv_me = game.local_view().actor if game.has_method("local_view") else null
+	_dim = move_toward(_dim, 1.0 if danger_under_tip() else 0.0, _d * 6.0)
 	var ts := hash([_tips, size, _tip_push(), Input.mouse_mode, Touch.last, GameSettings.inst().using_pad, game.get("lockpick") != null,
-		lv_me != null and lv_me.cuffed])
+		lv_me != null and lv_me.cuffed, cuff_strip(), _qa(_dim)])
 	if ts != _tip_sig:
 		_tip_sig = ts
 		_tip_layer.queue_redraw()
@@ -377,7 +384,9 @@ func _draw_tips() -> void:
 			cx = area.x
 			maxw = minf(maxw, area.y)
 	_close_hits.clear()
+	_tip_rects.clear()
 	tips_end = 0.0
+	var spans: Array = []       # a phone in play: [from y, card bottom limit] to try, in order
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]
@@ -401,6 +410,7 @@ func _draw_tips() -> void:
 		var lcx := cx
 		var fs := 15            # the tip's font size, and whether its TIP tag shows
 		var tagged := true
+		var docked := false
 		if Ui.compact and Touch.on and game != null and game.state_name() == "PLAYING":
 			# a phone in play: the card docks at the top, right under the top bar (over the
 			# compass strip and the goal plate while it's up), so the middle of the screen, where
@@ -409,39 +419,54 @@ func _draw_tips() -> void:
 			# screen whose top is all buttons: lower down, a smaller font, then no tag, then over
 			# the stick ring's rim (never over its middle, where MOVE is written)
 			if ln == _tips[0]:
-				y = phone_tip_top()
+				spans = phone_tip_spans()
+			else:
+				spans = [Vector2(y, spans[0].y)] if not spans.is_empty() else []
 			var found := false
-			for pass_i: int in 4:
-				var pfs: int = [15, 13, 13, 13][pass_i]
-				var ptag: bool = pass_i < 2
-				var plh: float = 20.0 if pfs == 15 else 17.0
-				var pone := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs).x
-				var pad_w := (ew + 50.0 if ptag else 28.0) + xw
-				var yy := y
-				while not found and yy - 20.0 + 38.0 <= size.y - 30.0:
-					for k: int in [1, 2, 3]:
-						var need: float = pone if k == 1 else pone / k * 1.15
-						var hk: float = 38.0 + plh * (k - 1)
-						if yy - 20.0 + hk > size.y - 30.0:
-							break
-						var band := _free_band(yy - 20.0, yy - 20.0 + hk, pass_i == 3)
-						var room := band.y - band.x - pad_w
-						if room >= need:
-							tw = pone if k == 1 else clampf(minf(room, maxw), need, room)
-							nl = k
-							h = hk
-							lcx = clampf(cx, band.x + (tw + pad_w) * 0.5, band.y - (tw + pad_w) * 0.5)
-							y = yy
-							fs = pfs
-							tagged = ptag
-							found = true
-							break
-					yy += 4.0
+			var y_at := y      # (a second card: under the first)
+			for span: Vector2 in spans:
+				for pass_i: int in 4:
+					var pfs: int = [15, 13, 13, 13][pass_i]
+					var ptag: bool = pass_i < 2
+					var plh: float = 20.0 if pfs == 15 else 17.0
+					var pone := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pfs).x
+					var pad_w := (ew + 50.0 if ptag else 28.0) + xw
+					var yy := span.x
+					while not found and yy - 20.0 + 38.0 <= span.y:
+						for k: int in [1, 2, 3]:
+							var need: float = pone if k == 1 else pone / k * 1.15
+							var hk: float = 38.0 + plh * (k - 1)
+							if yy - 20.0 + hk > span.y:
+								break
+							var band := _free_band(yy - 20.0, yy - 20.0 + hk, pass_i == 3)
+							var room := band.y - band.x - pad_w
+							if room >= need:
+								tw = pone if k == 1 else clampf(minf(room, maxw), need, room)
+								nl = k
+								h = hk
+								lcx = clampf(cx, band.x + (tw + pad_w) * 0.5, band.y - (tw + pad_w) * 0.5)
+								y = yy
+								fs = pfs
+								tagged = ptag
+								found = true
+								break
+						yy += 4.0
+					if found:
+						break
 				if found:
+					spans = [span]
 					break
+			if not found and cuffed_me():
+				break      # in cuffs and no room clear of the Cuffed card and the touch buttons: they wait
+			if not found:
+				y = y_at if ln != _tips[0] else phone_tip_top()
+			a *= 1.0 - 0.88 * _dim      # a danger cue under it ("Being watched", a "?"): the cue wins
+			docked = true
 		if not tagged:
 			ew = -22.0          # (no tag: the text starts at the card's left padding)
 		var r2 := Rect2(lcx - (tw + ew + 50.0 + xw) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0 + xw, h)
+		if docked:
+			_tip_rects.append(r2)
 		Ui.rrect(_tip_layer, r2, Color(Ui.INK_1, 0.9 * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
 		if xw > 0.0:
 			var xc := Vector2(r2.end.x - 22.0, r2.position.y + 19.0)
@@ -477,14 +502,65 @@ func _draw_tips() -> void:
 ## A phone in play: the first tip card's text line (its top 20 px higher), right under the top
 ## bar (Hud's LOOP / HAUL pills end at ~60 px).
 const PHONE_DOCK_Y := 86.0
-const PHONE_CUFFED_Y := 216.0
+const PHONE_CUFFED_Y := 216.0     # (Hud's slim Cuffed strip ends at 190: the card's top 6 px under it)
 
 
 ## A phone in play: where the first tip card docks (under the top bar; in cuffs the top
 ## belongs to the Cuffed card, so the tips wait under its strip).
 func phone_tip_top() -> float:
+	return (PHONE_CUFFED_Y if cuffed_me() else PHONE_DOCK_Y) + float(_tip_push())
+
+
+func cuffed_me() -> bool:
 	var me = game.local_view().actor if game != null and game.has_method("local_view") else null
-	return (PHONE_CUFFED_Y if me != null and me.cuffed else PHONE_DOCK_Y) + float(_tip_push())
+	return me != null and me.cuffed
+
+
+## In cuffs: whether Hud's Cuffed card has shrunk to its slim strip yet (after 2.5 s), and the
+## card's rect now (Hud._draw_view_overlay_slow), in this layer's space. [] when not cuffed.
+func cuff_strip() -> Array:
+	if not cuffed_me():
+		return []
+	var v = game.local_view()
+	var hud = game.get("hud")
+	var at: float = hud._cuffed_at if hud != null else -1.0
+	var small: bool = at >= 0.0 and Gfx.now() - at > 2.5
+	var r: Rect2 = v.rect
+	var c := r.get_center()
+	return [small, Rect2(c.x - 260, r.position.y + 150, 520, 40) if small else Rect2(c.x - 260, c.y - 140, 520, 92)]
+
+
+## A phone in play: the stretches [from y, card bottom limit] the first tip card may dock in,
+## tried in order. In cuffs: under the slim Cuffed strip, else above it (under the full card,
+## else above it, while that's up); never over the touch buttons (_free_band), else it waits.
+func phone_tip_spans() -> Array:
+	var bottom := size.y - 30.0
+	var cs := cuff_strip()
+	if cs.is_empty():
+		return [Vector2(phone_tip_top(), bottom)]
+	var push := float(_tip_push())
+	var cr: Rect2 = cs[1]
+	if cs[0]:
+		return [Vector2(cr.end.y + 26.0 + push, bottom), Vector2(PHONE_DOCK_Y + push, cr.position.y - 6.0)]
+	return [Vector2(maxf(cr.end.y, game.local_view().rect.position.y + 190.0) + 26.0 + push, bottom),
+		Vector2(cr.end.y + 26.0 + push, bottom), Vector2(PHONE_DOCK_Y + push, cr.position.y - 6.0)]
+
+
+## A phone in play: a danger cue the docked tip card would cover: the "Being watched" /
+## "Detected" pill over the crosshair, or a guard's "?" / "!" bubble under the card. The card
+## then fades (_draw_tips): the cue wins.
+func danger_under_tip() -> bool:
+	if not (Ui.compact and Touch.on) or _tip_rects.is_empty() or game.level == null or game.state_name() != "PLAYING":
+		return false
+	var pr := watch_pill_rect()
+	for r: Rect2 in _tip_rects:
+		if pr.has_area() and r.grow(4.0).intersects(pr):
+			return true
+	for b in _bubbles:
+		for r: Rect2 in _tip_rects:
+			if r.grow(28.0).has_point(b[0]):
+				return true
+	return false
 
 
 ## A phone in play: the widest stretch [x0, x1] of the row y0..y1 that no on-screen touch
@@ -699,14 +775,44 @@ func _here_pos(v, cell: Vector2i, now: float, under_tip := false, at := Vector2.
 	if s.z < 0.0:
 		p = vr.get_center() + (vr.get_center() - p).normalized() * 4000.0
 	var off := not inner.has_point(p)
+	var dir := Vector2.ZERO
 	if off:
 		var d := p - inner.get_center()
 		var k := minf(absf(inner.size.x / 2.0 / maxf(absf(d.x), 0.001)), absf(inner.size.y / 2.0 / maxf(absf(d.y), 0.001)))
+		var tp := p
 		p = inner.get_center() + d * minf(k, 1.0)
-	var dir := (p - vr.get_center()).normalized()
+		# from the clamped spot toward the target: a target over the screen's middle but above the
+		# room left under a tip card (a short phone) gets an arrow pointing up at it, its label below
+		if tp.distance_to(p) > 1.0:
+			dir = (tp - p).normalized()
+	if dir == Vector2.ZERO:
+		dir = (p - vr.get_center()).normalized()
 	if not off and not Ui.calm_motion and not Ui.lite:     # (built-in GPUs: still, so a still view never redraws)
 		p.y += absf(sin(now * 3.2)) * -8.0
 	return [_q2(p), off, (dir * 64.0).round() / 64.0]
+
+
+## Where Hud draws the "Being watched" / "Detected" pill (over the crosshair, Hud
+## _draw_view_overlay_fast) while someone watches the local player, with a margin; else empty.
+func watch_pill_rect() -> Rect2:
+	if game == null or game.level == null or not game.has_method("local_view"):
+		return Rect2()
+	var v = game.local_view()
+	var me = v.actor
+	if me == null:
+		return Rect2()
+	for d in game.level.guards + game.level.cams:
+		if d.get("watching") == me and float(d.get("sus", 0.0)) > 0.0:
+			var c: Vector2 = v.rect.get_center()
+			return Rect2(c.x - 64.0, c.y - 46.0 - 14.0, 128.0, 28.0)
+	return Rect2()
+
+
+## The "Here" marker's label and chevron (_here), for overlap checks.
+static func _here_rect(p: Vector2, off: bool, dir: Vector2) -> Rect2:
+	if off:
+		return Rect2(p - dir * 28.0 - Vector2(24, 11), Vector2(48, 22)).merge(Rect2(p - Vector2(9, 9), Vector2(18, 18)))
+	return Rect2(p + Vector2(-24, -40), Vector2(48, 40))
 
 
 ## The tutorial's "Here" marker: a mint chevron bouncing over the cell the tip talks about.

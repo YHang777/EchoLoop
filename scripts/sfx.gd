@@ -522,6 +522,7 @@ var _heavy := false        # the local player carries something heavy (footsteps
 var _sweet := 0.0          # lockpick: closeness to the sweet spot (0..1)
 # sound pass 2
 var voice := GuardVoice.new()     # the guards' barks (presentation only)
+var _bark_gap := ""      # the next _fire is guard r[6]'s danger bark: its gap key
 var _voice_t := 0.0
 var _city: AudioStreamPlayer2D
 var _city_try := 0.0
@@ -878,8 +879,10 @@ func _surface_here() -> String:
 
 
 func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
-	var gap_key := ""        # a warning cue (a guard's "Hm?"): its repeat gap is per guard, so
-	                         # one guard's "Hm?" never silences another's
+	var gap_key := _bark_gap  # a warning cue (a guard's "Hm?" / "Hey!"): its repeat gap is per
+	_bark_gap = ""            # guard, so one guard's bark never silences another's
+	if gap_key != "" and EVENTS.has(name) and _t - float(_last.get(gap_key, -99.0)) < float(EVENTS[name][5]):
+		return
 	if name == "step":
 		name = "step_metal" if _in_vent else _surface_here()
 		if _heavy:          # the loot's weight: a deeper, heavier step with a thud under it
@@ -945,6 +948,8 @@ func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 	if ss.is_empty():
 		return
 	_last[name] = _t
+	if gap_key != "":
+		_last[gap_key] = _t
 	fired[name] = int(fired.get(name, 0)) + 1
 	var db: float = e[2] + vol_db + _rng.randf_range(-e[7], e[7])
 	var pit: float = pitch * (1.0 + _rng.randf_range(-e[6], e[6]))
@@ -2339,7 +2344,10 @@ func _update_voices() -> void:
 		return
 	for r in voice.tick(lv, _t, _lpos, game.lives):
 		var n0 := int(fired.get(r[0], 0))
+		if String(r[5]) in GuardVoice.DANGER:
+			_bark_gap = "%s#%d" % [r[0], int(r[6])]    # (a danger bark: per-guard gap, _fire)
 		play_at(r[0], r[1], 0.0, r[2])
+		_bark_gap = ""
 		if int(fired.get(r[0], 0)) > n0:
 			_caption_bark([r[0], r[2], r[3], r[4]], r[1], String(r[5]) != "idle" or (r[1] as Vector2).distance_to(_lpos) < 8.0 * 32.0)
 	_gadget_watch(lv)

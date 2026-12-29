@@ -415,13 +415,18 @@ var _guard_last := {}      # guard index -> last seen position (the footsteps wa
 ## Shows a caption for sound `name` (a SOUND_CAPS key) heard at sim position `pos` (or
 ## null: no direction). `text` replaces the usual words. The same sound again refreshes
 ## its pill instead of stacking a second one.
+## Danger barks (a guard's "Hm?" / "Hey!"): two guards saying it get a caption each.
+const PER_SOURCE_CAPS := ["huh", "g_hey"]
+
+
 func sound_caption(name: String, pos = null, text := "") -> void:
 	if not SOUND_CAPS.has(name) or not GameSettings.inst().get_b("sound_captions"):
 		return
 	var now := Gfx.now()
 	var txt: String = text if text != "" else String(SOUND_CAPS[name])
 	for c in _caps:
-		if c[3] == name:
+		if c[3] == name and not (name in PER_SOURCE_CAPS and pos != null and c[1] != null
+				and (c[1] as Vector2).distance_to(pos) > 48.0):
 			if pos != null:
 				c[1] = pos
 			if text != "":
