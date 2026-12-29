@@ -397,9 +397,12 @@ const SOUND_CAPS := {"door": "Door", "unlock": "Lock clicks", "clunk": "Heavy cl
 	"scale_tip": "Floor scale tips", "fall": "Something falls", "chute": "Mail chute", "spotted": "Spotted!",
 	"huh": "Guard: \"Huh?\"", "guard_alert": "Guard: \"!\"", "steps": "Footsteps nearby", "laser": "Laser tripped!",
 	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns",
-	"ping_here": "Ping: Here", "ping_guard": "Ping: Guard!", "ping_loot": "Ping: Loot", "ping_door": "Ping: Door"}
+	"ping_here": "Ping: Here", "ping_guard": "Ping: Guard!", "ping_loot": "Ping: Loot", "ping_door": "Ping: Door",
+	# the guards' barks (GuardVoice.CAP_KEY; each voice set gives its own words, GuardVoice.WORDS)
+	"g_hey": "Guard: \"Hey!\"", "g_search": "Guard mutters", "g_giveup": "Guard sighs", "g_gotcha": "Guard: \"Ha-ha!\"",
+	"g_talk": "Guards chatter", "g_idle": "Guard whistles", "g_sleep": "Guard snores"}
 ## Captions that mean trouble: drawn with the danger edge (their words say it too: not colour alone).
-const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox", "ping_guard"]
+const CAP_BAD := ["alarm", "siren", "spotted", "guard_alert", "laser", "cuffs", "paradox", "ping_guard", "g_hey", "g_gotcha"]
 const CAP_S := 2.4
 const STEPS_R := 6.0 * 32.0        # px (Level.TILE): a guard walking this close is "nearby"
 var _caps: Array = []      # [text, world px or null, when, name]

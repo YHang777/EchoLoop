@@ -99,6 +99,12 @@ rendered mixes ship. The samples are not committed: `python tools/audio/fetch_sa
 the two Versilian sets (only the files the band uses, at the pinned commits) into the git-ignored
 `tools/audio/samples/`; the piano archive is extracted by hand (row below).
 
+Sound pass 2 (2026-12-29: guard voice barks, guard / paw / crew-gait footsteps, the far-off
+ambience one-shots and the city-night bed, loot sparkle and ka-ching, gadget and echo sounds;
+`tools/audio/sound_pass2.py`, 120 files in `sfx/` and `amb/amb_city.ogg`) is synthesised from
+code too, reusing `tools/audio/sfx.py`'s voice and footstep models. **Nothing was downloaded for
+it**, so it adds no rows below.
+
 | Source considered | Licence | Outcome |
 |---|---|---|
 | FreePats "Upright Piano KW" (Kawai upright, recorded 2017 by Gonzalo and Roberto, version 2022-02-21), https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW, archive `UprightPianoKW-SFZ+FLAC-20220221.7z` (downloaded 2026-12-24) | CC0 1.0 (cc0.txt in the archive) | Used to render `music/title.ogg`, the piano parts of the other cues the emote wheel's `sfx/emote_*.ogg` (`tools/audio/emote_sfx.py`) and the newer features' small sounds (`tools/audio/feature_sfx.py`: trophies, hats, pings, the ready mat, results, the loop choice, the guide) via `tools/audio/sampler.py`. The samples are not committed: extract the archive to `tools/audio/samples/UprightPianoKW/` (git-ignored) to rebuild. The YDP and Salamander grands on the same page are CC BY 3.0 and were not used. |

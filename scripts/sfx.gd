@@ -223,7 +223,106 @@ const EVENTS := {
 	"peek_boop": ["peek_boop", "UI", -22.0, 1, 1, 2.0, 0.04, 1.0, 0],
 	# synthesised here at runtime ("@": no file, see _synth_event): the echo-combo sting
 	"combo_sting": ["@combo_sting", "UI", -7.0, 7, 1, 0.3, 0.0, 0.0, 0],
+	# sound pass 2 (tools/audio/sound_pass2.py, docs/AUDIO.md "Sound pass 2")
+	# guard voices (GuardVoice: one set per guard type, each guard its own pitch)
+	"bark_idle": ["bark_idle", "Voice", -13.0, 2, 1, 2.0, 0.02, 1.0, 12],
+	"bark_sus": ["bark_sus", "Voice", -4.0, 7, 2, 0.4, 0.03, 1.0, 18],
+	"bark_hey": ["bark_hey", "Voice", -2.0, 8, 2, 0.4, 0.03, 1.0, 22],
+	"bark_search": ["bark_search", "Voice", -8.0, 5, 2, 0.8, 0.03, 1.0, 14],
+	"bark_giveup": ["bark_giveup", "Voice", -8.0, 5, 2, 0.8, 0.03, 1.0, 14],
+	"bark_gotcha": ["bark_gotcha", "Voice", -4.0, 7, 1, 1.0, 0.03, 1.0, 18],
+	"bark_talk": ["bark_talk", "Voice", -9.0, 4, 2, 0.7, 0.03, 1.0, 14],
+	"dog_idle": ["dog_idle", "Voice", -13.0, 2, 1, 2.0, 0.02, 1.0, 10],
+	"dog_sus": ["dog_sus", "Voice", -5.0, 7, 2, 0.4, 0.03, 1.0, 18],
+	"dog_hey": ["dog_hey", "Voice", -3.0, 8, 2, 0.4, 0.03, 1.0, 22],
+	"dog_giveup": ["dog_giveup", "Voice", -9.0, 5, 2, 0.8, 0.03, 1.0, 14],
+	"dog_gotcha": ["dog_gotcha", "Voice", -5.0, 7, 1, 1.0, 0.03, 1.0, 18],
+	"bot_idle": ["bot_idle", "Voice", -15.0, 2, 1, 2.0, 0.02, 1.0, 10],
+	"bot_sus": ["bot_sus", "Voice", -7.0, 7, 2, 0.4, 0.02, 1.0, 16],
+	"bot_hey": ["bot_hey", "Voice", -5.0, 8, 2, 0.4, 0.02, 1.0, 20],
+	"bot_search": ["bot_search", "Voice", -11.0, 5, 2, 0.8, 0.02, 1.0, 12],
+	"bot_giveup": ["bot_giveup", "Voice", -11.0, 5, 2, 0.8, 0.02, 1.0, 12],
+	"owl_idle": ["owl_idle", "Voice", -12.0, 2, 1, 2.0, 0.02, 1.0, 14],
+	"owl_sus": ["owl_sus", "Voice", -5.0, 7, 2, 0.4, 0.03, 1.0, 18],
+	"owl_hey": ["owl_hey", "Voice", -3.0, 8, 2, 0.4, 0.03, 1.0, 22],
+	# footsteps by floor: guards' boots, pups' paws; the crew's tiptoe, sprint patter, goo
+	"gstep_carpet": ["gstep_carpet", "World", -15.0, 1, 4, 0.05, 0.06, 2.0, 9],
+	"gstep_marble": ["gstep_marble", "World", -14.0, 1, 4, 0.05, 0.06, 2.0, 9],
+	"gstep_wood": ["gstep_wood", "World", -14.0, 1, 4, 0.05, 0.06, 2.0, 9],
+	"gstep_metal": ["gstep_metal", "World", -14.0, 1, 4, 0.05, 0.06, 2.0, 9],
+	"gstep_concrete": ["gstep_concrete", "World", -14.0, 1, 4, 0.05, 0.06, 2.0, 9],
+	"step_paw": ["step_paw", "World", -17.0, 1, 3, 0.05, 0.08, 2.0, 7],
+	"cstep_carpet": ["step_carpet", "World", -15.0, 1, 3, 0.05, 0.07, 2.0, 8],
+	"cstep_marble": ["step_marble", "World", -17.0, 1, 3, 0.05, 0.07, 2.0, 8],
+	"cstep_wood": ["step_wood", "World", -17.0, 1, 3, 0.05, 0.07, 2.0, 8],
+	"cstep_metal": ["step_metal", "World", -16.0, 1, 3, 0.05, 0.07, 2.0, 8],
+	"cstep_concrete": ["step_concrete", "World", -17.0, 1, 3, 0.05, 0.07, 2.0, 8],
+	"step_tiptoe": ["step_tiptoe", "World", -20.0, 0, 2, 0.05, 0.08, 2.0, 0],
+	"step_run": ["step_run", "World", -17.0, 1, 2, 0.05, 0.08, 2.0, 0],
+	"step_goo": ["step_goo", "World", -12.0, 2, 2, 0.08, 0.06, 1.5, 0],
+	# far-off one-shots over the beds (Ambience slider): the city outside, and each building's own
+	"amb1_siren": ["amb1_siren", "Ambience", 3.0, 1, 1, 6.0, 0.06, 1.5, 40],
+	"amb1_dog": ["amb1_dog", "Ambience", 3.0, 1, 1, 6.0, 0.08, 1.5, 40],
+	"amb1_car": ["amb1_car", "Ambience", 2.0, 1, 1, 6.0, 0.08, 1.5, 40],
+	"amb1_chime": ["amb1_chime", "Ambience", 2.0, 1, 1, 6.0, 0.0, 1.0, 40],
+	"amb1_creak": ["amb1_creak", "Ambience", 2.0, 1, 1, 6.0, 0.08, 1.5, 40],
+	"amb1_pipe": ["amb1_pipe", "Ambience", 1.0, 1, 1, 6.0, 0.08, 1.5, 40],
+	"amb1_phone": ["amb1_phone", "Ambience", 0.0, 1, 1, 6.0, 0.02, 1.0, 40],
+	"amb1_slots": ["amb1_slots", "Ambience", 2.0, 1, 1, 6.0, 0.04, 1.5, 40],
+	"amb1_horn": ["amb1_horn", "Ambience", 2.0, 1, 1, 6.0, 0.03, 1.0, 40],
+	"amb1_gull": ["amb1_gull", "Ambience", 2.0, 1, 1, 6.0, 0.08, 1.5, 40],
+	"amb1_buoy": ["amb1_buoy", "Ambience", 1.0, 1, 1, 6.0, 0.03, 1.0, 40],
+	# loot, gadgets, echoes
+	"loot_sparkle": ["loot_sparkle", "UI", -9.0, 5, 1, 0.15, 0.0, 0.5, 0],
+	"kaching": ["kaching", "UI", -8.0, 6, 2, 0.25, 0.0, 0.5, 0],
+	"smoke_hiss": ["smoke_hiss", "World", -6.0, 5, 2, 0.2, 0.05, 1.0, 16],
+	"wedge": ["wedge", "World", -6.0, 5, 2, 0.2, 0.05, 1.0, 12],
+	"cam_stick": ["cam_stick", "World", -7.0, 5, 2, 0.2, 0.03, 1.0, 12],
+	"decoy_land": ["decoy_land", "World", -6.0, 5, 2, 0.2, 0.05, 1.0, 16],
+	"echo_whoosh": ["echo_whoosh", "Ghost", -10.0, 3, 3, 0.05, 0.04, 1.0, 20],
 }
+
+## Sound pass 2's events (tools/audio/sound_pass2.py; tests/sound_pass2_test.gd).
+const PASS2_EVENTS := ["bark_idle", "bark_sus", "bark_hey", "bark_search", "bark_giveup", "bark_gotcha", "bark_talk",
+	"dog_idle", "dog_sus", "dog_hey", "dog_giveup", "dog_gotcha", "bot_idle", "bot_sus", "bot_hey", "bot_search",
+	"bot_giveup", "owl_idle", "owl_sus", "owl_hey", "gstep_carpet", "gstep_marble", "gstep_wood", "gstep_metal",
+	"gstep_concrete", "step_paw", "step_tiptoe", "step_run", "step_goo", "amb1_siren", "amb1_dog", "amb1_car", "amb1_chime",
+	"amb1_creak", "amb1_pipe", "amb1_phone", "amb1_slots", "amb1_horn", "amb1_gull", "amb1_buoy", "loot_sparkle",
+	"kaching", "smoke_hiss", "wedge", "cam_stick", "decoy_land", "echo_whoosh"]
+## Far-off one-shots per heist theme (over its bed, every AMB_EVERY s or so), plus the city's.
+const AMB_SHOTS := {"museum": ["amb1_chime", "amb1_creak", "amb1_pipe"], "bank": ["amb1_phone", "amb1_pipe", "amb1_chime"],
+	"casino": ["amb1_slots", "amb1_pipe", "amb1_slots"], "docks": ["amb1_horn", "amb1_gull", "amb1_buoy", "amb1_creak"]}
+const CITY_SHOTS := ["amb1_siren", "amb1_dog", "amb1_car"]
+const AMB_EVERY := Vector2(9.0, 22.0)     # s between two far-off sounds (random in this range)
+const AMB_FAR := 10.0                     # tiles away they are placed (panned, rolled off)
+## The city at night through the doors (amb/amb_city, in the browser's heist music pack): louder
+## near the way out. dB far / at the door.
+const CITY_DB := Vector2(-15.0, -7.0)
+const CITY_NEAR := 12.0                   # tiles from an exit where it starts to rise
+## The crew's gaits (m/s, game._update_bob's speed): below SNEAK_MPS a step tiptoes.
+const SNEAK_MPS := 2.6
+const RUN_MPS := 4.6
+
+
+## The run's floors -> what a landing sounds like (after a climb, a vent leg-up, a grapple).
+static func land_for(floor: String) -> String:
+	return {"carpet": "land_soft", "metal": "land_metal"}.get(floor, "land_hard")
+
+
+## The crew's positional footstep on a floor (teammates; StealthFx.floor_kind names).
+static func crew_step(floor: String) -> String:
+	return "cstep_" + ("marble" if floor == "tile" else floor)
+
+
+## The pick-up sparkle's pitch for a valuable worth `value`: a diamond (250) about as written,
+## a gold bar (400) a tone up, the money bag (1000) a fourth-and-a-bit up.
+static func value_pitch(value: int) -> float:
+	return clampf(0.84 + 0.13 * log(maxf(float(value), 50.0) / 100.0) / log(2.0), 0.8, 1.35)
+
+
+## The far-off one-shots a theme draws from.
+static func amb_shots(theme: String) -> Array:
+	return (AMB_SHOTS.get(theme, AMB_SHOTS["bank"]) as Array) + CITY_SHOTS
 
 ## Events that pull the score down a little while they ring (dB, seconds), off the Sting bus:
 ## the combo sting is a flat voice (it never cuts a stinger off), with a short soft duck.
@@ -414,6 +513,17 @@ var _vault_door = null
 var _hot := false          # the police came this loop (the escape gets the triumphant win)
 var _heavy := false        # the local player carries something heavy (footsteps)
 var _sweet := 0.0          # lockpick: closeness to the sweet spot (0..1)
+# sound pass 2
+var voice := GuardVoice.new()     # the guards' barks (presentation only)
+var _voice_t := 0.0
+var _city: AudioStreamPlayer2D
+var _city_try := 0.0
+var _amb_next := 0.0
+var _gseen := -1           # the last sim tick the gadget watcher looked at
+var _wedged := {}          # door index -> wedged
+var _climb_was := {}       # crew index -> climbing
+var _haul_was := -1
+var _echo_floor := ""      # the floor under the echo whose step is being played
 
 
 ## Quitting: stop every voice and drop its stream first, so no Ogg / synchronized playback is
@@ -513,6 +623,11 @@ func _ready() -> void:
 		long_loop(a)
 		add_child(a)
 		_room_amb.append({"p": a, "name": "", "db": -80.0, "to": -80.0})
+	_city = AudioStreamPlayer2D.new()
+	_city.bus = "Ambience"
+	_city.max_distance = 1e7
+	_city.volume_db = -80.0
+	add_child(_city)
 	_hold = AudioStreamPlayer.new()
 	_hold.bus = "UI"
 	_hold.volume_db = -80.0
@@ -709,6 +824,8 @@ static func event_files(ev: String) -> Array:
 
 func streams_of(ev: String) -> Array:
 	if ev == "step" or ev == "step_echo":
+		if ev == "step_echo" and _echo_floor != "":
+			return _load(StealthFx.STEP_SOUND.get(_echo_floor, "step_wood"))
 		return _load(SURFACE.get(_theme, "step_wood"))
 	return _load(EVENTS[ev][0]) if EVENTS.has(ev) else []
 
@@ -751,6 +868,26 @@ func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 			pitch *= 0.93
 			vol_db += 2.0
 			_fire("step_heavy", null, 0.0, 1.0)
+		var me = _local_actor()
+		if me != null:
+			var mps: float = (me.vel as Vector2).length() * 60.0 * Heist3D.S
+			if me.sprinting or mps >= RUN_MPS:
+				_fire("step_run", null, 0.0, 1.0)         # a quick pitter-patter under the stride
+			elif mps < SNEAK_MPS:
+				vol_db -= 7.0                             # sneaking: soft, on the toes
+				pitch *= 1.1
+				_fire("step_tiptoe", null, 0.0, 1.0)
+			if _in_goo(me.position):
+				_fire("step_goo", null, 0.0, 1.0)
+	elif name == "huh" and pos != null and game != null and game.level != null:
+		var gi := GuardVoice.guard_at(game.level, pos)    # a guard's "Hm?": in his own voice
+		if gi >= 0:
+			var r := voice.say(game.level, gi, "sus", _t)
+			if r.is_empty():
+				return
+			name = r[0]
+			pitch *= float(r[1])
+			_caption_bark(r, pos)
 	elif name == "land":
 		name = {"casino": "land_soft", "docks": "land_metal"}.get(_theme, "land_hard")
 	elif name == "win" and _hot:
@@ -1048,6 +1185,8 @@ func _director_frame(delta: float) -> void:
 	if st == S_PLAYING:
 		_update_steps()
 		WebProf.lap("s_steps")
+		_update_voices()
+		WebProf.lap("s_voices")
 		_update_interact(delta)
 		WebProf.lap("s_interact")
 	elif _hold.playing:
@@ -1105,7 +1244,17 @@ func _on_state(from: int, to: int) -> void:
 	if to in [S_FAILED, S_OUT] and from == S_PLAYING:
 		_delayed.append([_t + (1.2 if to == S_FAILED else 0.2), "fail", null, 1.0])     # after the spotted sting
 	_gpos.clear()
+	if to == S_PLAYING and _full and game.level != null:     # the echoes step back in: a soft whoosh where each stands
+		var n := mini(3, game.ghosts.size())
+		for i in n:
+			_delayed.append([_t + 0.15 + 0.12 * i, "echo_whoosh", game.ghosts[i].position, 1.0 + 0.06 * i])
 	if to == S_PLAYING or to == S_BRIEFING:      # a new loop: nothing heard yet
+		voice.reset()
+		_gseen = -1
+		_wedged.clear()
+		_climb_was.clear()
+		_haul_was = -1
+		_amb_next = _t + _rng.randf_range(4.0, AMB_EVERY.x)
 		_hot = false
 		_vault_done = false
 		_cuffed_was.clear()
@@ -1719,7 +1868,9 @@ func _local_view():
 ## Sounds the crew makes (not the guards, the alarm or a gadget's target) can be an echo's.
 func _ghostable(name: String) -> bool:
 	if name in ["ghost_swell", "step_guard", "alarm", "siren", "snore", "goo", "chirp", "power_on", "power_off",
-			"echo_warn", "note_bounce"]:
+			"echo_warn", "note_bounce", "step_paw", "echo_whoosh", "kaching", "loot_sparkle"]:
+		return false
+	if name.begins_with("gstep_") or name.begins_with("amb1_") or name.begins_with("cstep_"):
 		return false
 	return not EVENTS.has(name) or EVENTS[name][1] != "Voice" or name.begins_with("crew_")
 
@@ -1879,7 +2030,17 @@ func _update_interact(delta: float) -> void:
 		var hk := String(l.held["kind"]) if l.held != null else ""
 		if hk == "loot" and String(_held_was.get(i, "")) != "loot":
 			_fire_crew("crew_high5", pos, pitch)
+		if l == a and hk != "" and hk != String(_held_was.get(i, "")) and _held_was.has(i):
+			var it: Dictionary = Level.ITEMS.get(hk, {})
+			if bool(it.get("valuable", false)):       # a sparkle by its worth, the register as the "+$" lands
+				var vp := value_pitch(int(it.get("value", 0)))
+				play("loot_sparkle", 0.0, vp)
+				_delayed.append([_t + (0.0 if Ui.calm_motion else HudFx.FLY), "kaching", null, 1.04])
 		_held_was[i] = hk
+		var cl: bool = l.climb > 0
+		if bool(_climb_was.get(i, false)) and not cl:      # down from a climb: the landing, by the floor
+			_fire(land_for(_floor_at(l.position)), pos, -3.0, 1.0)
+		_climb_was[i] = cl
 	# gadgets: a charge spent (another armed) or the last one gone
 	if lv.gear != null:
 		for s in 3:
@@ -1933,8 +2094,9 @@ func _update_beds(delta: float, st: int) -> void:
 						_room_want = "amb/amb_room_vault"
 					"office":
 						_room_want = "amb/amb_room_office"
-					"hall":
-						_room_want = {"museum": "amb/amb_room_hush", "casino": "amb/amb_room_crowd"}.get(_theme, "")
+					"hall":     # (the bank's marble lobby has the gallery's hush too)
+						_room_want = {"museum": "amb/amb_room_hush", "bank": "amb/amb_room_hush",
+							"casino": "amb/amb_room_crowd"}.get(_theme, "")
 				if _room_want.ends_with("crowd"):
 					_room_db = lerpf(-9.0, 1.0, open)     # the gaming floor swells as you walk onto it
 	elif st != S_PLAYING:
@@ -2005,6 +2167,34 @@ func _update_beds(delta: float, st: int) -> void:
 			servo_db = -16.0 + _rolloff(_servo_d / 32.0, 7.0) + linear_to_db(maxf(0.25 + 0.75 * sweep, 0.01))
 	_set_loop2d(_laser, _laser_pos, laser_db, delta)
 	_set_loop2d(_servo, _servo_pos, servo_db, delta)
+	_update_outside(delta, st)
+
+
+## The city outside (a bed placed at the way out, louder near it) and the far-off one-shots:
+## a siren, a dog, a car, and each building's own (a clock, a phone, slots, a foghorn, gulls).
+## The bed is in the browser's heist music pack: asked for again each second until it arrives.
+func _update_outside(delta: float, st: int) -> void:
+	var lv = game.level
+	var on: bool = lv != null and st == S_PLAYING and _lhas and not _in_vent and game.intro == null
+	var db := -80.0
+	if on:
+		if _city.stream == null and _t >= _city_try:
+			_city_try = _t + 1.0
+			var s := _load("amb/amb_city")
+			if not s.is_empty():
+				_city.stream = s[0]
+		var d := _exit_pos.distance_to(_lpos) / 32.0
+		db = lerpf(CITY_DB.x, CITY_DB.y, clampf(1.0 - d / CITY_NEAR, 0.0, 1.0))
+	_set_loop2d(_city, _exit_pos, db, delta)
+	if not on or _t < _amb_next:
+		return
+	_amb_next = _t + _rng.randf_range(AMB_EVERY.x, AMB_EVERY.y)
+	var pool := amb_shots(_theme)
+	var ev: String = pool[_rng.randi() % pool.size()]
+	var dir := Vector2.from_angle(_rng.randf() * TAU)
+	if ev in CITY_SHOTS and _exit_pos != Vector2.ZERO and _exit_pos.distance_to(_lpos) > 1.0:
+		dir = (_exit_pos - _lpos).normalized().rotated(_rng.randf_range(-0.6, 0.6))     # from outside
+	play_at(ev, _lpos + dir * AMB_FAR * 32.0)
 
 
 ## A second bed for the room you stand in (vault hum, office air, gallery hush, casino crowd).
@@ -2065,26 +2255,121 @@ func _update_steps() -> void:
 	var lv = game.level
 	for gi in lv.guards.size():
 		var g: Dictionary = lv.guards[gi]
-		_step_track("g%d" % gi, g["pos"], "step_guard", 0.5)
+		var gt := GuardTypes.type_of(g)
+		var gp: Vector2 = g["pos"]
+		if gp.distance_squared_to(_lpos) > 81.0 * 32.0 * 32.0:
+			_gpos.erase("g%d" % gi)
+			continue
+		var paws := String(GuardVoice.event_for(gt, "steps"))
+		if paws != "" and _stride("g%d" % gi, gp, 0.3 if paws == "step_paw" else 0.5):    # (a drone flies: no steps)
+			play_at(GuardVoice.step_event(gt, _floor_at(gp)), gp)       # (the floor only when a foot lands)
+	var me = _local_actor()
+	for i in game.lives.size():     # teammates: their steps where they walk, on their floor
+		var l = game.lives[i]
+		if l != me and l.walking and l.climb == 0 and l.position.distance_squared_to(_lpos) < 64.0 * 32.0 * 32.0 \
+				and _stride("c%d" % i, l.position, 0.45):
+			play_at(crew_step(_floor_at(l.position)), l.position)
 	for i in game.ghosts.size():
 		var a = game.ghosts[i]
-		if a.walking:
-			_step_track("e%d" % i, a.position, "step_echo", 0.4)
+		if a.walking and _stride("e%d" % i, a.position, 0.4) and a.position.distance_to(_lpos) < float(EVENTS["step_echo"][8]) * 32.0:
+			_echo_floor = _floor_at(a.position)
+			play_at("step_echo", a.position)
+			_echo_floor = ""
 
 
-func _step_track(key: String, pos: Vector2, ev: String, stride_tiles: float) -> void:
+## What is underfoot at a sim position (StealthFx.floor_kind; the theme's floor without it).
+func _floor_at(pos: Vector2) -> String:
+	var h = game.get("heist") if game != null else null
+	var fx = h.get("stealth_fx") if h != null else null
+	if fx != null and fx.level != null:
+		return fx.floor_kind(Level.cell_of(pos))
+	if game != null and game.level != null and game.level.crawl.has(Level.cell_of(pos)):
+		return "metal"
+	return String(StealthFx.FLOOR_OF.get(_theme, "tile"))
+
+
+## Standing in a splat of sticky goo (the gadget's puddle).
+func _in_goo(pos: Vector2) -> bool:
+	var lv = game.level if game != null else null
+	if lv == null or lv.gear == null:
+		return false
+	for f in lv.gear.fx:
+		if f.get("k", "") == "goo" and (f["pos"] as Vector2).distance_squared_to(pos) < 18.0 * 18.0:
+			return true
+	return false
+
+
+## 10 Hz: the guards' barks (GuardVoice), the gadget watcher, the haul's ka-ching.
+func _update_voices() -> void:
+	if _t - _voice_t < 0.1 or not _lhas:
+		return
+	_voice_t = _t
+	var lv = game.level
+	if lv == null:
+		return
+	for r in voice.tick(lv, _t, _lpos, game.lives):
+		var n0 := int(fired.get(r[0], 0))
+		play_at(r[0], r[1], 0.0, r[2])
+		if int(fired.get(r[0], 0)) > n0:
+			_caption_bark([r[0], r[2], r[3], r[4]], r[1], String(r[5]) != "idle" or (r[1] as Vector2).distance_to(_lpos) < 8.0 * 32.0)
+	_gadget_watch(lv)
+	var haul: int = lv.haul
+	if _haul_was >= 0 and haul > _haul_was:
+		play("kaching", 2.0, 0.94)         # loot out of the building: the register rings
+	_haul_was = haul
+
+
+## A bark's caption (Settings > Comfort > Sound captions), with its direction.
+func _caption_bark(r: Array, pos: Vector2, show := true) -> void:
+	if not show or String(r[2]) == "" or game == null or game.get("hud") == null or game.hud == null:
+		return
+	if game.hud.has_method("sound_caption"):
+		game.hud.sound_caption(String(r[2]), pos, String(r[3]))
+
+
+## New gadget effects in the sim (read only): a smoke cloud hisses where it lands, a decoy egg
+## bonks down, a sticky cam thwops onto the wall, a door wedge squeaks in.
+func _gadget_watch(lv) -> void:
+	var g = lv.gear
+	if g == null:
+		return
+	if int(lv.tick) < _gseen:
+		_gseen = -1
+		_wedged.clear()
+	if _gseen >= 0:
+		for c in g.clouds:
+			if int(c.get("t0", -1)) > _gseen:
+				_delayed.append([_t + 0.25, "smoke_hiss", c["pos"], 1.0])
+		for f in g.fx:
+			if int(f.get("t0", -1)) > _gseen:
+				match String(f.get("k", "")):
+					"decoy":
+						_delayed.append([_t + 0.25, "decoy_land", f["pos"], 1.0])
+					"cam":
+						_delayed.append([_t + 0.1, "cam_stick", f["pos"], 1.0])
+	for i in lv.doors.size():
+		var w: bool = lv.doors[i].get("wedged", false)
+		if w and not bool(_wedged.get(i, true)):
+			play_at("wedge", Level.center(lv.doors[i]["cell"]))
+		_wedged[i] = w
+	_gseen = int(lv.tick)
+
+
+## One more stride walked by `key` (a guard, a teammate, an echo) at `pos`: true when a foot lands.
+func _stride(key: String, pos: Vector2, stride_tiles: float) -> bool:
 	var rec: Array = _gpos.get(key, [pos, 0.0])
 	var moved: float = (pos - (rec[0] as Vector2)).length() / 32.0
 	rec[0] = pos
+	var due := false
 	if moved > 2.0:          # a teleport (loop reset, vent): no step
 		rec[1] = 0.0
 	else:
 		rec[1] += moved
 	if rec[1] >= stride_tiles:
 		rec[1] = 0.0
-		if pos.distance_to(_lpos) < float(EVENTS[ev][8]) * 32.0:
-			play_at(ev, pos, 0.0, 1.0)
+		due = true
 	_gpos[key] = rec
+	return due
 
 
 # ---------------------------------------------------------------- synthesised events

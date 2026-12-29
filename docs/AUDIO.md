@@ -360,3 +360,89 @@ after its beat (the clock is the player position + time since the last mix - out
 Run it: `godot --path . -s res://tests/playtest/audio_live.gd -- --no-save --audio-log`
 (bots play H2 for a minute; prints each section change and stem entry against the beat grid,
 and the director's CPU time).
+
+## Sound pass 2 (guard voices, floors, the outside, loot and gadgets)
+
+All synthesised in `tools/audio/sound_pass2.py` (numpy / scipy, reusing `tools/audio/sfx.py`'s
+gibberish voice and footstep models; nothing downloaded), 120 one-shots in `sfx/` (mono, Ogg q3,
+-20 LUFS short-term like the rest; `Sfx.EVENTS` sets each level) and one bed, about 1.37 MB in the
+main pack and 234 KB in the browser's heist music pack. The script decodes every file it wrote
+again and writes `assets/audio/sound_pass2_report.json` (length, peak, RMS of what ships), which
+`tests/sound_pass2_test.gd` checks: no silent or clipping sound, and the report matches the files.
+Rebuild: `python tools/audio/sound_pass2.py [--only name,...]`, then `godot --headless --import`.
+Everything below is presentation only (the test hashes two heists with the director on and off).
+
+### Guard voices (`scripts/guard_voice.gd`, `GuardVoice`)
+
+Short non-word barks on the Voice bus, positional (panned, rolled off, muffled behind walls like
+every world sound), each guard in **its own pitch**: its type's base pitch x 0.9-1.12 from its
+index (golden-ratio spread, so neighbours differ; deterministic, never the sim's RNG).
+
+| Key | When | Night guard (`bark_*`) | Pups (`dog_*`) | Lamp drone (`bot_*`) | Night Owl (`owl_*`) |
+|---|---|---|---|---|---|
+| idle | on his beat, within 11 tiles, now and then (9-18 s each, 6 s between any two) | a hum or a whistled tune | panting | a two-note warble | "hoo-hoo" |
+| sus | a "?" starts (the sim's own `huh` is routed to the guard standing there) | "Hm?" | "Wuf?" | "bwee?" | "Hoo?" |
+| hey | his "!" (alert_t), or the nearest guard when the alarm goes | "Hey!" | "Arf! Arf!" | beep-beep-BEEP | "HOO!" |
+| search | investigate / look / sweep / a scent trail | a low mutter | (the sniff) | a scanning burble | (guard's) |
+| giveup | back to his route | a sigh | a whine | "bwoo" | (guard's) |
+| gotcha | standing over a cuffed crewmate, or nearest (4 tiles) when one is cuffed | "Ha-ha!" | yip yip yip | (its hey) | (guard's) |
+| talk | chatting with a colleague (every ~2.6 s, taking turns), holding a door for a team search | nattering | - | - | (guard's) |
+| sleep | darted, a Snoozer's nap (every ~3.4 s, within 8 tiles) | the snore | the snore | - | (guard's) |
+
+Types: guard, Snoozer (pitch x0.9), Radio Chief (x0.84) use the night guard's set; Sniffer
+(x0.86) and Guard Pup (x1.18) the pups'; the drone its beeps; the Night Owl its hoots (the rest
+from the guard's set). **A new guard type** adds one line to `GuardVoice.TYPES` (set, base pitch);
+for its own sounds a set in `GuardVoice.SETS` (keys it leaves out fall back to the guard's, `""`
+stays quiet), events in `Sfx.EVENTS`, a function in `sound_pass2.py`, caption words in
+`GuardVoice.WORDS`.
+
+Limits (a crowd takes turns): 1.8 s between two barks of one guard, 0.3 s between any two, at
+most 3 in any 1.5 s ("Hey!" skips the gaps but not the window); only guards within 18 tiles;
+each event's own voice cap and cooldown in the pool. Ten guards starting to search at once
+produce one mutter. Captions (Settings > Comfort > Sound captions): `Hud.SOUND_CAPS` g_hey,
+g_search, g_giveup, g_gotcha, g_talk, g_idle, g_sleep (and huh), with each set's words
+("Guard: "Hey!"", "Pup: "Wuf?"", "Drone scans"); "Hey!" and "Ha-ha!" get the danger edge.
+
+### Footsteps by floor
+
+The floor is `StealthFx.floor_kind` (carpet, metal for vents and the vault plate, tile, wood,
+concrete, from the theme and the carpet rule); `Sfx._floor_at(pos)`.
+
+* Guards: boots per floor (`gstep_carpet / marble / wood / metal / concrete`, 4 each, heavy and
+  low), pups' quick paws (`step_paw`, a smaller stride), drones none (they fly). Only within
+  9 tiles.
+* The local crew: the floor's step as before, plus the gait from the actor's speed: sneaking
+  (under 2.6 m/s) is 7 dB softer and a touch higher with a tiny tiptoe tap (`step_tiptoe`);
+  sprinting adds a rubbery pitter-patter scuffle (`step_run`); a step in sticky goo squelches
+  (`step_goo`).
+* Teammates (online, split screen's other seats) step where they walk, on their floor
+  (`cstep_*`, positional); the echoes' steps follow the floor under each echo.
+* Landings: coming down from a climb (a vent leg-up, a grapple line) lands by the floor
+  (`land_soft` carpet, `land_metal` metal, `land_hard` the rest).
+
+### The outside and the far-off one-shots
+
+* **City at night** (`amb/amb_city`, 20 s seamless stereo: a far traffic wash, a breeze, cars
+  passing) on the Ambience bus, placed at the nearest exit: -15 dB inside, rising to -7 dB within
+  12 tiles of the way out; off in vents. It ships in the browser's heist music pack
+  (`addons/echo_web_export` `SIDE_MUSIC`): until the pack is mounted the director asks for it
+  once a second and starts it when it arrives.
+* **Far-off one-shots** every 9-22 s (own RNG), placed 10 tiles away and rolled off, on the
+  Ambience bus: the city's (a siren, a dog, a car; from the exit's direction) and each theme's:
+  museum a clock bell, the old building creaking, pipes ticking; bank a phone ringing in an
+  empty office, pipes, the clock; casino a far jackpot jingle; docks a foghorn, gulls, a buoy
+  bell, creaks (`Sfx.AMB_SHOTS`; an unknown theme gets the bank's).
+* The bank's marble lobby now gets the gallery hush room bed too (as the museum's halls).
+
+### Loot, gadgets, echoes
+
+* Lifting a valuable: `loot_sparkle` (a glittery run up the D major pentatonic), pitched by its
+  worth (`Sfx.value_pitch`: diamond 1.0, gold bar 1.1, money bag 1.27), then `kaching` (a toy
+  register: key clack, drawer, bell, coins) as its "+$" lands on the haul plate (HudFx.FLY);
+  loot carried out (the haul grows) rings the register again.
+* Gadgets, read off the sim (gear.clouds / gear.fx / doors, 10 Hz): `smoke_hiss` where the smoke
+  charge lands, `decoy_land` (an egg bonk) for the decoy, `cam_stick` (a suction thwop, a servo
+  and a beep) for the sticky cam, `wedge` (a squeak and a thunk) when a door is wedged. The
+  lockpick's tension clicks and the keypad tones were already there.
+* `echo_whoosh` (a reversed airy swish with a glassy shimmer, Ghost bus) where each of the first
+  three echoes stands as a loop starts.

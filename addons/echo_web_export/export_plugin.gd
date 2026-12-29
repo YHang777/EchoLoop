@@ -39,7 +39,7 @@ var stats := {"n": 0, "before": 0, "after": 0}
 const SIDE_MUSIC := ["res://assets/audio/music/bank_", "res://assets/audio/music/casino_", "res://assets/audio/music/docks_",
 	"res://assets/audio/music/museum_", "res://assets/audio/amb/amb_bank", "res://assets/audio/amb/amb_casino",
 	"res://assets/audio/amb/amb_docks", "res://assets/audio/amb/amb_museum", "res://assets/audio/amb/amb_vent",
-	"res://assets/audio/amb/amb_room_"]
+	"res://assets/audio/amb/amb_room_", "res://assets/audio/amb/amb_city"]
 var _side: Array = []          # [pack path, source file (absolute)] for the music pack
 
 
