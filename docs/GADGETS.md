@@ -174,10 +174,19 @@ card (`sight:cat`), a coach card, a fail advice line, its own barks ("Mrrp?", "M
 Silhouette: pointed ears and a tall question-mark tail (nothing else in a building has either),
 a guard cap with the siren bulb, a gold bell collar.
 
+**Sniff (protocol 16).** A patrolling (or returning) cat that bumps into a still body in its
+cone stops, its patrol clock paused, and sniffs for 1.5 s ("Sniff sniff?", the `sniff` sound):
+while it sniffs it senses only whisker reach (meter 3 s to full), so stepping off its line saves
+you; staying put gets you caught (`last_catch.whisker`, its own advice line). Then 2 s before it
+can sniff again. A still body in its cone (not in its whiskers) gets the "Still · It can't see
+you" pip; the tablet draws its cone in the cat's green (`Level.CAT_VIEW`).
+
 **The gadget.** Weight 1, $50, Crew Rank 2 (Mk II "Bright Pointer", Workshop I: 10 s, 9 tiles).
 Press to switch on: a dot on the floor where you look, up to 7 tiles, stopping at walls; it
 follows your aim every tick for 6 s, and goes out if you are caught. Goes on press (not a held
-aim): you steer it after. A cat that sees a dot (its cone + 1.5 tiles, or anything within 2
+aim): you steer it after. Its distance follows the camera's pitch: the input carries aim nudges
+(`Actor.aim`, codes 11-14 of the digit field on plain frames: +1, -1, +4, -4 half-tile steps;
+0 = the full reach), so peers and echoes replay the same dot. A cat that sees a dot (its cone + 1.5 tiles, or anything within 2
 tiles; never through walls) drops what it does (patrol, return, looking, even standing over a
 cuffed crewmate) and chases it at x1.6, blind and deaf (no cone) the whole time. When the dot
 goes out it grooms for 1.5 s (eyes shut) and walks back to where it left its beat; its patrol
@@ -191,7 +200,7 @@ clock was paused all along, so its timetable slides later, like any lured guard.
 - **Catch:** a lured cat's beat runs late for the rest of the loop: an echo recorded before you
   lured it may now walk into its gaze. Plan the lure in the loop where your crossings are.
 
-**Dealt as a twist** ("Night cat", twist id 5). `Twists.pick` keeps the old formula and only
+**Dealt as a twist** ("Night Cat", twist id 5). `Twists.pick` keeps the old formula and only
 then rolls the cat (25 %) on seeds that had a twist (Mastermind / Legend contracts) and on
 dailies, so every seed that doesn't get the cat keeps exactly the twist it had; Casing and Pro
 contracts never get one, plain jobs (and every sim_hash golden scenario) never meet it. The

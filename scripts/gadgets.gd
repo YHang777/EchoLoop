@@ -302,13 +302,15 @@ static func use(gear: Gear, level: Level, a: Actor, id: String, f: int) -> Strin
 	return ""
 
 
-## Where a laser pointer held by `a` puts its dot: along the facing line up to `reach`,
-## stopping at the first thing that blocks sight (a wall, a shut door, a crate).
+## Where a laser pointer held by `a` puts its dot: along the facing line, as far ahead as the
+## holder aims along the floor (Actor.aim, the camera's pitch: look down and it lands nearer),
+## at most `reach`, stopping at the first thing that blocks sight (a wall, a shut door, a crate).
 static func dot_point(level: Level, a: Actor, reach: float) -> Vector2:
 	var dir := a.facing.normalized() if a.facing.length() > 0.0 else Vector2.RIGHT
 	var p := a.position
 	var d := 4.0
-	while d <= reach:
+	var far := Actor.aim_dist(a.aim, reach)
+	while d <= far:
 		var np := a.position + dir * d
 		if level.blocks_sight(Level.cell_of(np)):
 			break

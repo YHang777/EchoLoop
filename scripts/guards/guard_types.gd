@@ -57,6 +57,7 @@ const TYPES := {
 		"odd_k": 3.0, "tip": "A long sweeping gaze. Hates seeing double: you AND your echo."},
 	"cat": {"name": "Night Cat", "label": "the Night Cat", "range": 5.0, "fov": 140.0, "hear": 3.0,
 		"whisker": 0.6, "sus_k": 1.5, "pounce_k": 1.6, "groom": 1.5, "dot_pad": 1.5,
+		"sniff": 1.5, "sniff_cd": 2.0, "sniff_fill": 3.0, "bump_fill": 0.75,
 		"tip": "Only sees what moves: freeze and it looks right past you. It can't resist a laser dot."},
 }
 
@@ -92,6 +93,24 @@ static func cat_notices(g: Dictionary, a: Actor) -> bool:
 static func _whisker2(g: Dictionary) -> float:
 	var r := float(TYPES["cat"]["whisker"]) * TILE
 	return r * r
+
+
+## Within whisker reach of this cat (it touches what stands there, moving or not).
+static func in_whiskers(g: Dictionary, p: Vector2) -> bool:
+	return p.distance_squared_to(g["pos"]) <= _whisker2(g)
+
+
+## A cat with its nose down over a body it bumped into ("Sniff sniff?"): it stands still,
+## sees nothing, and only what stays in its whiskers fills its meter (slowly).
+static func sniffing(g: Dictionary) -> bool:
+	return int(g.get("sniff_t", 0)) > 0
+
+
+## Meter per tick for a body the cat only touches (standing still in its whiskers): slow while
+## it sniffs (TYPES "sniff_fill": full after this many s), a little quicker while it walks into
+## you ("bump_fill"). Stay put right in its way and it still counts; step off and you're safe.
+static func whisker_fill(g: Dictionary) -> float:
+	return 1.0 / (60.0 * float(TYPES["cat"]["sniff_fill" if sniffing(g) else "bump_fill"]))
 
 
 ## Ignores echoes (their scent and their sprints): the guard pup.
@@ -149,6 +168,9 @@ static func reset(g: Dictionary) -> void:
 		g["dot_by"] = ""
 		g["dot_c"] = Vector2i(-9999, -9999)
 		g["dot_rt"] = 0
+		g["sniff_t"] = 0
+		g["sniff_cd"] = 0
+		g["sniff_at"] = g["pos"]
 
 
 # ---------------------------------------------------------------- state
@@ -172,7 +194,8 @@ static func can_hear(level: Level, g: Dictionary) -> bool:
 
 ## Does the patrol timetable run this tick?
 static func clock_runs(level: Level, g: Dictionary) -> bool:
-	return int(g["sleep_t"]) == 0 and int(g["stuck_t"]) == 0 and int(g["emp_t"]) == 0 and not napping(level, g)
+	return int(g["sleep_t"]) == 0 and int(g["stuck_t"]) == 0 and int(g["emp_t"]) == 0 and not napping(level, g) \
+		and int(g.get("sniff_t", 0)) == 0      # (a Night Cat sniffing someone: its beat waits)
 
 
 ## Hearing radius that matters to sneaking bots (0: deaf for practical purposes).
@@ -509,10 +532,11 @@ static func _cat(level: Level, g: Dictionary) -> bool:
 	var dots := _dots(level)
 	if st != G_POUNCE:
 		if dots.is_empty() or st in [Level.G_TALK, GuardSmarts.G_HOLD, GuardSmarts.G_SWEEP]:
-			return false
+			return _sniff(level, g)
 		var e = _pick_dot(level, g, dots)
 		if e == null:
-			return false
+			return _sniff(level, g)
+		g["sniff_t"] = 0         # (a dot beats any sniffing)
 		if st == Level.G_PATROL:
 			g["home"] = g["pos"]
 		g["ward"] = -1           # (a cat standing over a cuffed crewmate: the dot draws it off)
@@ -566,6 +590,52 @@ static func _cat(level: Level, g: Dictionary) -> bool:
 	return true
 
 
+## Not chasing a dot: a cat that walks into someone standing still stops and sniffs them for
+## TYPES "sniff" s ("Sniff sniff?"), its beat paused, then strolls on past (no second stop for
+## TYPES "sniff_cd" s). Its meter meanwhile: Level._detect (whisker_fill). True: it stands.
+static func _sniff(level: Level, g: Dictionary) -> bool:
+	if int(g["sniff_t"]) > 0:
+		g["sniff_t"] = int(g["sniff_t"]) - 1
+		var to: Vector2 = (g["sniff_at"] as Vector2) - g["pos"]
+		if to.length() > 1.0:
+			g["dir"] = to.normalized()
+		if int(g["sniff_t"]) == 0:
+			g["sniff_cd"] = int(float(TYPES["cat"]["sniff_cd"]) * 60.0)
+		return true
+	if int(g["sniff_cd"]) > 0:
+		g["sniff_cd"] = int(g["sniff_cd"]) - 1
+		return false
+	var st: int = g["state"]
+	if st != Level.G_PATROL and st != Level.G_RETURN:
+		return false
+	var b := _bumped(level, g)
+	if b == null:
+		return false
+	g["sniff_t"] = int(float(TYPES["cat"]["sniff"]) * 60.0)
+	g["sniff_at"] = b.position
+	var to: Vector2 = b.position - g["pos"]
+	if to.length() > 1.0:
+		g["dir"] = to.normalized()
+	level.sounds.append(["sniff", g["pos"]])
+	level.events.append("The Night Cat bumped into %s. Sniff sniff?" % b.tag)
+	return true
+
+
+## The body standing still right in front of the cat's nose (within its whiskers, in its cone,
+## nothing between), or null. Movers are its eyes' business (Level._detect).
+static func _bumped(level: Level, g: Dictionary) -> Actor:
+	var ang := DMath.angle(g["dir"])
+	for x in level._actors:
+		var a: Actor = x
+		if a.walking or a.cuffed or a.climb > 0 or level.crawl.has(a.cell()) or not in_whiskers(g, a.position):
+			continue
+		if level.gear != null and level.gear.hidden(level, a, false):
+			continue
+		if sees(level, g, g["pos"], ang, a.position):
+			return a
+	return null
+
+
 static func _chase(level: Level, g: Dictionary, e: Dictionary) -> void:
 	g["dot_t0"] = int(e["t0"])
 	g["dot_by"] = String(e["by"])
@@ -606,6 +676,7 @@ static func hash_parts(level: Level, parts: Array) -> void:
 		for g in level.guards:
 			if type_of(g) == "cat":
 				parts.append(int(g["groom_t"]) * 7 + int(g["dot_t0"]) % 1000003 * 3 + int(g["dot_rt"]))
+				parts.append(int(g["sniff_t"]) * 5 + int(g["sniff_cd"]) * 3)
 				parts.append((g["dot_c"] as Vector2i).x * 37 + (g["dot_c"] as Vector2i).y + String(g["dot_by"]).length() * 5)
 	if level.has_pup:
 		var s := 0

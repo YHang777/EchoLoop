@@ -32,7 +32,8 @@ const AXIS := 3            # analog stick: each axis is quantised to -3..3 (0, 1
 #   bit 22 gone (set by the host for a disconnected seat; never recorded)
 #   bit 23 use held (E is down this tick; INTERACT stays the press edge)
 #   bits 24-27 keypad digit this tick (0 none, 1-10 = digits 0-9, 15 = clear); on a PING
-#              frame the same field holds the ping kind (0 "go here", 11 "danger", 12 "wait")
+#              frame the same field holds the ping kind (0 "go here", 11 "danger", 12 "wait");
+#              on any other frame codes 11-14 nudge the aim distance (aim: +1, -1, +4, -4)
 #   bit 28 tablet raised (walk at half speed, can't use things)
 #   bits 29-30 gadget field: 0 none, 1-3 the kit slot used (Gear.G_MASK; gadgets.gd)
 #   bit 31 emote (render only: the sim never reads it): on an EMOTE frame the digit field
@@ -56,6 +57,13 @@ const TABLET_SPEED := 0.5
 enum { PING_GO, PING_DANGER, PING_WAIT }
 const PING_NAMES := ["go here", "danger", "wait"]
 const NEUTRAL := (AXIS << 10) | (AXIS << 13)   # standing still, looking east (0 would mean "walk back-left")
+## Aim distance (the Laser Pointer's dot, gadgets.gd dot_point): how far ahead you look along
+## the floor, from the camera's pitch. 0: level or up (as far as the dot reaches); 1..AIM_N:
+## (AIM_N + 1 - aim) half-tiles ahead. It rides in the input as nudges (aim_bits), so every
+## peer and every echo replays the same value; a fresh body each loop starts at 0.
+const AIM_N := 18
+const AIM_STEP := 16.0     # px per aim step (half a tile)
+const AIM_CODES := {11: 1, 12: -1, 13: 4, 14: -4}
 
 var player := "A"
 var tag := "A"
@@ -82,6 +90,7 @@ var climb := 0                      # ticks left climbing into a vent (frozen me
 var climb_from := Vector2.ZERO
 var climb_to := Vector2.ZERO
 var climb_len := 0                  # ticks of this climb when it isn't a vent leg-up (grapple line)
+var aim := 0                        # aim distance step (AIM_N), from the input's aim nudges
 
 # --- visual only (never affects the simulation)
 var alert := false
@@ -148,6 +157,36 @@ static func emote_of(f: int) -> int:
 	return code - 1 if code >= 1 and code <= EMOTE_KINDS else -1
 
 
+## The aim nudge a frame carries (-4..4; 0 none): codes 11-14 in the digit field of a frame
+## that is neither a ping nor an emote (digit_of reads those codes as "no digit").
+static func aim_step(f: int) -> int:
+	if f & (PING | EMOTE):
+		return 0
+	return int(AIM_CODES.get((f & DIGIT_MASK) >> DIGIT_SHIFT, 0))
+
+
+## The input bits of an aim nudge (+1, -1, +4 or -4; anything else: none).
+static func aim_bits(step: int) -> int:
+	for code in AIM_CODES:
+		if int(AIM_CODES[code]) == step:
+			return int(code) << DIGIT_SHIFT
+	return 0
+
+
+## How far ahead (px) an aim step looks, at most `reach` (0: all of it).
+static func aim_dist(step: int, reach: float) -> float:
+	if step <= 0:
+		return reach
+	return minf(reach, float(AIM_N + 1 - mini(step, AIM_N)) * AIM_STEP)
+
+
+## The aim step for a floor point `dist` px ahead (inverse of aim_dist; INF or far: 0).
+static func aim_for(dist: float) -> int:
+	if dist >= float(AIM_N) * AIM_STEP + AIM_STEP * 0.5:
+		return 0
+	return clampi(AIM_N + 1 - roundi(dist / AIM_STEP), 1, AIM_N)
+
+
 ## The ping kind of a frame (meaningful only when PING is set).
 static func ping_kind(f: int) -> int:
 	var code := (f & DIGIT_MASK) >> DIGIT_SHIFT
@@ -162,6 +201,9 @@ static func _q(v: Vector2) -> Vector2:
 ## Accelerates towards the wished velocity, so starts and stops are quick but not instant.
 func apply_move(f: int) -> void:
 	_unstick()
+	var st := aim_step(f)
+	if st != 0:
+		aim = clampi(aim + st, 0, AIM_N)
 	prev_position = position
 	sprinting = false
 	if shove_cd > 0:

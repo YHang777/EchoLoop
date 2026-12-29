@@ -857,6 +857,15 @@ func play_at(name: String, pos: Vector2, vol_db := 0.0, pitch := 1.0) -> void:
 	_fire(name, pos, vol_db, pitch)
 
 
+## Would a sim sound `name` at `pos` be heard here (within its range of the listener)? Muted or
+## not: Settings > Sound captions only shows what would play (game.gd).
+func audible(name: String, pos) -> bool:
+	if pos == null or not _lhas or not EVENTS.has(name):
+		return true
+	var range_t: float = EVENTS[name][8]
+	return range_t <= 0.0 or (pos as Vector2).distance_to(_lpos) / 32.0 <= range_t
+
+
 ## The local player's footstep by the floor under them (carpet, metal, tile, wood, concrete:
 ## StealthFx.floor_kind), or the heist's usual floor.
 func _surface_here() -> String:
@@ -869,6 +878,8 @@ func _surface_here() -> String:
 
 
 func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
+	var gap_key := ""        # a warning cue (a guard's "Hm?"): its repeat gap is per guard, so
+	                         # one guard's "Hm?" never silences another's
 	if name == "step":
 		name = "step_metal" if _in_vent else _surface_here()
 		if _heavy:          # the loot's weight: a deeper, heavier step with a thud under it
@@ -888,13 +899,21 @@ func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 				_fire("step_goo", null, 0.0, 1.0)
 	elif name == "huh" and pos != null and game != null and game.level != null:
 		var gi := GuardVoice.guard_at(game.level, pos)    # a guard's "Hm?": in his own voice
+		gap_key = "huh#%d" % gi
+		if _t - float(_last.get(gap_key, -99.0)) < float(EVENTS["huh"][5]) or not audible("huh", pos):
+			return
+		_last[gap_key] = _t
 		if gi >= 0:
 			var r := voice.say(game.level, gi, "sus", _t)
-			if r.is_empty():
-				return
-			name = r[0]
-			pitch *= float(r[1])
-			_caption_bark(r, pos)
+			if not r.is_empty() and EVENTS.has(String(r[0])):
+				name = r[0]
+				pitch *= float(r[1])
+				_caption_bark(r, pos)
+			else:
+				# no voice for it (or none it could use): the plain "Huh?" still warns you,
+				# captioned in the species' own words
+				var ty := GuardTypes.type_of(game.level.guards[gi])
+				_caption_bark(["huh", 1.0, "huh", GuardVoice.words_for(ty, "sus")], pos)
 	elif name == "land":
 		name = {"casino": "land_soft", "docks": "land_metal"}.get(_theme, "land_hard")
 	elif name == "win" and _hot:
@@ -915,7 +934,7 @@ func _fire(name: String, pos, vol_db: float, pitch: float) -> void:
 		_play_synth(name, vol_db, pitch)      # the intro's synthesised sounds
 		return
 	var e: Array = EVENTS[name]
-	if _t - float(_last.get(name, -99.0)) < float(e[5]):
+	if gap_key == "" and _t - float(_last.get(name, -99.0)) < float(e[5]):
 		return
 	var range_t: float = e[8]
 	if pos != null and range_t <= 0.0 and name.begins_with("crew_"):
@@ -2260,8 +2279,9 @@ func _update_steps() -> void:
 	if not _lhas:
 		return
 	var lv = game.level
-	for gi in lv.guards.size():
-		var g: Dictionary = lv.guards[gi]
+	var guards: Array = [] if game.has_method("replay_on") and game.replay_on() else lv.guards     # (replay: posed guards walk silently)
+	for gi in guards.size():
+		var g: Dictionary = guards[gi]
 		var gt := GuardTypes.type_of(g)
 		var gp: Vector2 = g["pos"]
 		if gp.distance_squared_to(_lpos) > 81.0 * 32.0 * 32.0:
@@ -2313,6 +2333,9 @@ func _update_voices() -> void:
 	_voice_t = _t
 	var lv = game.level
 	if lv == null:
+		return
+	if game.has_method("replay_on") and game.replay_on():
+		voice.reset()      # (the rewind replay poses the guards for show: they say nothing)
 		return
 	for r in voice.tick(lv, _t, _lpos, game.lives):
 		var n0 := int(fired.get(r[0], 0))

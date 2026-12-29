@@ -10,6 +10,9 @@ extends "res://tests/run_tests.gd"
 ##   6 dealing: old twist picks unchanged for every seed that doesn't get the cat; twisted jobs
 ##     with a cat are dealt and the fairness solver wins them
 ##   7 kit / Armory / coach / voice / looks data
+##   8 sniffing: a patrolling cat that bumps into a still body stops ("Sniff sniff?"), its clock
+##     paused; stepping away saves you, staying put gets you caught (with its own advice)
+##   9 the dot's distance follows the camera's pitch: aim nudges in the input, replayed by echoes
 ## Run: godot --headless --path . -s res://tests/night_cat_test.gd -- --no-save   (--quick: skip 6's solves)
 
 var N := Actor.NEUTRAL
@@ -41,6 +44,10 @@ func _run_all() -> void:
 	print("== the laser pointer")
 	_pointer()
 	_relay_and_ward()
+	print("== sniffing what it bumps into")
+	_sniff()
+	print("== the dot's distance (camera pitch, aim nudges)")
+	_aim()
 	print("== echo combo")
 	_echo_combo()
 	print("== determinism")
@@ -241,6 +248,132 @@ func _relay_and_ward() -> void:
 	game.sim_tick([_use(), N])
 	game.sim_tick([N, N])
 	_ok("ward: a dot draws the cat off a cuffed crewmate", int(_g()["state"]) == GuardTypes.G_POUNCE and int(_g()["ward"]) == -1)
+
+
+# ---------------------------------------------------------------- 8 sniff
+
+## A cat walking the hall westwards, someone standing still in its way.
+func _sniff_hall() -> void:
+	_hall([{"type": "cat", "path": [[18, 4], [4, 4]], "speed": 1.0, "face": 180.0}])
+	_put(game.lives[0], V(12, 4))
+	_put(game.lives[1], V(1, 1))
+
+
+func _sniff() -> void:
+	_sniff_hall()
+	var start := [-1]
+	var at := [Vector2.ZERO]
+	var ri := [-1]
+	var still := [true]
+	var dbg: Array = []
+	_ticks(700, func(t):
+		if t % 10 == 0:
+			dbg.append("%d:%.2f/%d/%s" % [t, float(_g()["sus"]), int(_g().get("sniff_t", 0)), str(_g()["pos"])])
+		if start[0] < 0 and GuardTypes.sniffing(_g()):
+			start[0] = t
+			at[0] = _g()["pos"]
+			ri[0] = int(_g().get("ri", 0))
+		elif start[0] >= 0 and GuardTypes.sniffing(_g()):
+			if (_g()["pos"] as Vector2).distance_to(at[0]) > 0.01 or int(_g().get("ri", 0)) != ri[0]:
+				still[0] = false
+		return [N, N])
+	_ok("sniff: a patrolling cat that bumps into someone standing still stops to sniff", start[0] >= 0
+		and (at[0] as Vector2).distance_to(Level.center(V(12, 4))) <= 1.2 * 32.0)
+	_ok("sniff: it stands still, its patrol clock paused, while it sniffs", still[0])
+	_ok("sniff: staying put through the sniff gets you caught", game.lives[0].cuffed, "" if game.lives[0].cuffed else str(dbg))
+	var lc: Dictionary = game.level.last_catch
+	_ok("sniff: the catch is a whisker one, with its own advice", bool(lc.get("whisker", false))
+		and Onboarding.fail_info(lc).get("advice", "") == Onboarding.ADVICE["cat_whisker"], str(lc))
+	# the same, but stepping off its line as soon as it sniffs: never seen
+	_sniff_hall()
+	var off := [-1]
+	var peak := [0.0]
+	var snd := [false]
+	_ticks(500, func(t):
+		if off[0] < 0 and GuardTypes.sniffing(_g()):
+			off[0] = t
+		if off[0] >= 0:
+			peak[0] = maxf(peak[0], float(_g()["sus"]))
+		return [_walk(PI / 2) if off[0] >= 0 and t < off[0] + 40 else N, N])
+	_ok("sniff: stepping off its line while it sniffs saves you", off[0] >= 0 and not game.lives[0].cuffed
+		and peak[0] < 1.0, "(peak %.2f)" % peak[0])
+	_ok("sniff: then it walks on (sniff over, cooldown running)", not GuardTypes.sniffing(_g()))
+	# (the sound and the event, straight from the cat's own step)
+	_sniff_hall()
+	_g()["pos"] = game.lives[0].position + Vector2(14, 0)
+	_g()["dir"] = Vector2.LEFT
+	_g()["state"] = Level.G_PATROL
+	_g()["sniff_cd"] = 0
+	game.level.sounds.clear()
+	game.level.events.clear()
+	game.level._actors = [game.lives[0], game.lives[1]]
+	snd[0] = GuardTypes._sniff(game.level, _g()) and game.level.sounds.any(func(x): return x[0] == "sniff") \
+		and game.level.events.any(func(e): return String(e).contains("Sniff sniff?"))
+	_ok("sniff: the sniff plays its sound and says so", snd[0] and GuardTypes.sniffing(_g()))
+	_ok("sniff: its bark while sniffing", GuardModels.bark({"type": "cat", "sniff_t": 10, "state": Level.G_PATROL}, game.level, 1.0) == "Sniff sniff?")
+	# determinism with a sniff in it
+	var runs: Array = []
+	for r in 2:
+		_sniff_hall()
+		var hs: Array = []
+		_ticks(300, func(t):
+			hs.append(game.world_hash())
+			return [_walk(PI / 2) if t > 200 and t < 230 else N, N])
+		runs.append(hs)
+	_ok("sniff: determinism (same inputs, same hash every tick, through a sniff)", runs[0] == runs[1])
+
+
+# ---------------------------------------------------------------- 9 aim
+
+func _aim() -> void:
+	_ok("aim: the nudge codes round-trip (+1, -1, +4, -4)", Actor.aim_step(Actor.aim_bits(1)) == 1
+		and Actor.aim_step(Actor.aim_bits(-1)) == -1 and Actor.aim_step(Actor.aim_bits(4)) == 4
+		and Actor.aim_step(Actor.aim_bits(-4)) == -4 and Actor.aim_step(N) == 0)
+	_ok("aim: a ping or an emote is never read as a nudge", Actor.aim_step(Actor.aim_bits(1) | Actor.PING) == 0
+		and Actor.aim_step(Actor.aim_bits(1) | Actor.EMOTE) == 0)
+	_ok("aim: a digit (keypads) is never a nudge", Actor.aim_step(Actor.digit_bits(3)) == 0 and Actor.aim_step(Actor.digit_bits(Actor.DIGIT_CLEAR)) == 0)
+	_ok("aim: 0 is the full reach; steps bring it in, 16 px a step", Actor.aim_dist(0, 224.0) == 224.0
+		and Actor.aim_dist(Actor.AIM_N, 224.0) == 16.0 and Actor.aim_dist(Actor.aim_for(96.0), 224.0) == 96.0)
+	_hall([], [["laser_pointer", 2]])
+	_put(game.lives[0], V(3, 4))
+	_put(game.lives[1], V(1, 1))
+	var f := Actor.aim_bits(4)
+	_ticks(3, func(_t): return [f, N])      # 12 steps in: 7 tiles -> (19 - 12) * 16 = 112 px
+	_ok("aim: nudges move the body's aim", game.lives[0].aim == 12, str(game.lives[0].aim))
+	game.sim_tick([_use(), N])
+	var d := _fx("dot")
+	var x0: float = (d[0]["pos"] as Vector2).x if d.size() == 1 else 0.0
+	var want := Actor.aim_dist(12, 7.0 * 32.0)
+	_ok("aim: the dot lands at the aimed distance, not the full reach", d.size() == 1
+		and absf((d[0]["pos"] as Vector2).x - game.lives[0].position.x - want) <= 4.5, "%s want %.0f" % [str(d), want])
+	_ticks(30, func(t): return [Actor.aim_bits(-1) if t % 2 == 0 else N, N])
+	var d2 := _fx("dot")
+	_ok("aim: looking further out moves the dot out", d2.size() == 1 and (d2[0]["pos"] as Vector2).x > x0 + 32.0, "%.0f -> %s" % [x0, str(d2)])
+	_ok("aim: the aim stays inside 0..AIM_N", game.lives[0].aim >= 0 and game.lives[0].aim <= Actor.AIM_N)
+	# the echo replays it: next loop the echo's dot follows the same path
+	var path0: Array = []
+	_hall([], [["laser_pointer", 1]])
+	_put(game.lives[0], V(3, 4))
+	_put(game.lives[1], V(1, 1))
+	_ticks(120, func(t):
+		var fr := _use() if t == 30 else (Actor.aim_bits(4 if t < 10 else -1) if t < 10 or (t > 40 and t % 5 == 0) else N)
+		if t > 30 and not _fx("dot").is_empty():
+			path0.append(_fx("dot")[0]["pos"])
+		return [fr, N])
+	game._end_loop()
+	game.start_turn()
+	game.freeze_ticks = 0
+	_put(game.ghosts[0], V(3, 4))
+	game.ghosts[0].aim = 0
+	_put(game.lives[0], V(1, 6))
+	_put(game.lives[1], V(1, 1))
+	var path1: Array = []
+	_ticks(120, func(t):
+		if t > 30 and not _fx("dot").is_empty():
+			path1.append(_fx("dot")[0]["pos"])
+		return [N, N])
+	_ok("aim: the echo replays the aim with the dot (same dot path next loop)", path0.size() > 40 and path0 == path1,
+		"(%d / %d points)" % [path0.size(), path1.size()])
 
 
 # ---------------------------------------------------------------- 4 echo combo

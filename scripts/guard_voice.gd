@@ -68,10 +68,10 @@ const WARD := 9
 
 const HEAR_T := 18.0         # tiles: guards further than this from the listener say nothing
 const IDLE_T := 11.0         # tiles: idle humming only this close
-const GUARD_GAP := 1.8       # s between two barks of one guard ("hey" may cut in)
+const GUARD_GAP := 1.8       # s between two barks of one guard (a DANGER bark may cut in)
 const GLOBAL_GAP := 0.3      # s between any two barks (a crowd takes turns)
 const WINDOW := 1.5          # s ...
-const WINDOW_MAX := 3        # ... at most this many barks in any such window ("hey" included)
+const WINDOW_MAX := 3        # ... at most this many barks in any such window (DANGER barks always play, and count)
 const IDLE_GLOBAL := 6.0     # s between two idle hums anywhere
 const IDLE_MIN := 9.0        # s between one guard's idle hums (random up to IDLE_MAX)
 const IDLE_MAX := 18.0
@@ -188,16 +188,22 @@ static func guard_at(level, pos: Vector2) -> int:
 	return -1
 
 
-## Rate limit: may guard `gi` bark `key` at time `t`? ("hey" skips the per-guard gap.)
+## Danger cues: the "Hm?" of a guard starting to notice you and the "Hey!" of a spot always
+## play (they're the warning you act on); only the chatter takes turns.
+const DANGER := ["sus", "hey"]
+
+
+## Rate limit: may guard `gi` bark `key` at time `t`? (DANGER barks are never held back.)
 func allowed(gi: int, key: String, t: float) -> bool:
 	_recent = _recent.filter(func(x): return t - float(x) < WINDOW)
+	if key in DANGER:
+		return true
 	if _recent.size() >= WINDOW_MAX:
 		return false
-	if key != "hey":
-		if not _recent.is_empty() and t - float(_recent.back()) < GLOBAL_GAP:
-			return false
-		if gi >= 0 and gi < _last.size() and t - float(_last[gi]) < GUARD_GAP:
-			return false
+	if not _recent.is_empty() and t - float(_recent.back()) < GLOBAL_GAP:
+		return false
+	if gi >= 0 and gi < _last.size() and t - float(_last[gi]) < GUARD_GAP:
+		return false
 	return true
 
 
@@ -235,7 +241,7 @@ func tick(level, t: float, lpos: Vector2, lives: Array) -> Array:
 		var bd := hear * hear
 		for i in gs.size():
 			var d: float = (gs[i]["pos"] as Vector2).distance_squared_to(lpos)
-			if d < bd and not _asleep(level, gs[i]):
+			if d < bd and not _blind(level, gs[i]):
 				bd = d
 				best = i
 		_push(out, level, best, "hey", t)
@@ -248,7 +254,7 @@ func tick(level, t: float, lpos: Vector2, lives: Array) -> Array:
 			var bd := GOTCHA_T * GOTCHA_T
 			for i in gs.size():
 				var d: float = (gs[i]["pos"] as Vector2).distance_squared_to(lives[ci].position)
-				if d < bd:
+				if d < bd and not _blind(level, gs[i]):      # (asleep, darted, EMP'd, a cat after a dot: no gloating)
 					bd = d
 					best = i
 			if best >= 0 and (gs[best]["pos"] as Vector2).distance_to(lpos) < hear:
@@ -270,6 +276,8 @@ func tick(level, t: float, lpos: Vector2, lives: Array) -> Array:
 				_sleep_at[i] = t + SLEEP_EVERY * rng.randf_range(0.85, 1.2)
 				_push(out, level, i, "sleep", t)
 			continue
+		if _blind(level, g):
+			continue      # an EMP'd drone, a cat busy with a dot: nothing to say about the crew
 		if al and not was_al and not alarm:
 			_push(out, level, i, "hey", t)
 			continue
@@ -304,3 +312,9 @@ static func _asleep(level, g: Dictionary) -> bool:
 	if int(g.get("sleep_t", 0)) > 0:
 		return true
 	return GuardTypes.type_of(g) == "sleepy" and GuardTypes.napping(level, g)
+
+
+## Out of it for barking at the crew: asleep (darted, napping), EMP'd, or a Night Cat chasing a
+## laser dot (or grooming after it): it can't have seen anyone, so no "Hey!" and no "Ha-ha!".
+static func _blind(level, g: Dictionary) -> bool:
+	return _asleep(level, g) or int(g.get("emp_t", 0)) > 0 or int(g.get("state", 0)) == GuardTypes.G_POUNCE

@@ -223,6 +223,7 @@ const ADVICE := {
 	"drone": "The lamp drone sees a pool of light ahead of it. Let it pass, or drop it with an EMP puck.",
 	"watcher": "The Night Owl hates seeing double: don't stand in its sweep next to your own echo.",
 	"cat": "The Night Cat only sees what moves. Freeze while it looks your way, or lead it off with a laser pointer. Your echoes can't freeze for you: time their walk.",
+	"cat_whisker": "It bumped right into you. Even frozen, keep off its beat and its walk home after the dot.",
 	"police": "The police got here first. Lift the loot later in the loop, or plan a shorter way out.",
 	"police_theft": "Taking the loot calls the police. Get everything else ready first, then grab it and run.",
 	"timer": "The loop ran out. Use your echoes for the setup and save the last loop for the job itself.",
@@ -251,12 +252,16 @@ static func fail_info(catch: Dictionary, state := "FAILED") -> Dictionary:
 			title = "Seen by a camera"
 		"guard":
 			key = String(catch.get("type", "guard"))
+			if key == "cat" and bool(catch.get("whisker", false)):
+				key = "cat_whisker"      # frozen, but right in its way: it walked into you
 			if not ADVICE.has(key):
 				key = "guard"
 			title = "Caught by %s" % String(catch.get("by", "the guard"))
 		"police":
 			title = "The police arrived"
 			key = "police_theft" if String(catch.get("alarm", "")) == "theft" else "police"
+			if bool(catch.get("whisker", false)):
+				key = "cat_whisker"      # the Night Cat walked into a frozen crewmate and called them
 	var advice: String = ADVICE.get(key, ADVICE["guard"])
 	if catch.has("held_out"):        # co-op: held in cuffs and nobody came in time
 		advice = ADVICE["held_all" if String(catch["held_out"]) == "all" else "held"]
@@ -278,8 +283,8 @@ const ACT_BITS := Actor.INTERACT | Actor.THROW | Actor.CRACK | Actor.USE_HELD | 
 ## function of the recorded frames and path, so every PC agrees (lockstep-safe).
 static func is_idle(frames: PackedInt32Array, path: PackedVector2Array) -> bool:
 	for f in frames:
-		if f & ACT_BITS and not (f & Actor.PING):
-			return false
+		if f & ACT_BITS and not (f & Actor.PING) and not ((f & ACT_BITS) == (f & Actor.DIGIT_MASK) and Actor.aim_step(f) != 0):
+			return false       # (an aim nudge alone, the pointer's look down, is not doing something)
 	if path.is_empty():
 		return true
 	var p0 := path[0]

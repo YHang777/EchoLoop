@@ -31,7 +31,11 @@ static func info_from(g, p: Dictionary) -> Dictionary:
 	var d: Dictionary = p.get("d", {}) if p.get("d", {}) is Dictionary else {}
 	var q: Dictionary = p.get("p", {}) if p.get("p", {}) is Dictionary else {}
 	var ticks := int(p.get("time", 0))
+	var tw := 0         # the heist twist that was on (twists.gd), if any: a badge by the job's name
+	if g != null and g.get("level") != null and g.level != null and g.level.twist is Dictionary:
+		tw = int(g.level.twist.get("id", 0))
 	return {
+		"twist": tw if tw > 0 and tw < Twists.COUNT else 0,
 		"title": title,
 		"job": _job_label(job),
 		"won": String(p.get("result", "won")) == "won",
@@ -127,6 +131,7 @@ func _draw_card() -> void:
 	var won: bool = info.get("won", true)
 	var head := ("HEIST COMPLETE  ·  " if won else "") + String(info.get("job", "Heist")).to_upper()
 	_s(Gfx.caps(), Vector2(x, 92), head, 15, Color(Gfx.GOLD, 0.95))
+	_draw_twist(Vector2(x + Gfx.text_w(Gfx.caps(), head, 15) + 18.0, 87.0))
 	var title := String(info.get("title", "Heist"))
 	var fs := 72
 	while fs > 36 and Gfx.text_w(Gfx.display(), title, fs) > 560.0:
@@ -187,6 +192,21 @@ func _draw_card() -> void:
 	var lx := W - 72 - lw
 	_s(Gfx.caps(), Vector2(lx, fy + 30), "PLAY THE FREE DEMO", 12, Color(Gfx.GOLD, 0.85))
 	_s(Gfx.bold(), Vector2(lx, fy + 55), LINK_SHORT, 20, Gfx.TEXT)
+
+
+## The heist twist's badge (a "Night Cat" job): its glyph and name in its colour, in a pill.
+func _draw_twist(p: Vector2) -> void:
+	var tw := int(info.get("twist", 0))
+	if tw <= 0:
+		return
+	var inf := Twists.info(tw)
+	var col: Color = inf.get("col", Gfx.GOLD)
+	var nm := String(inf["name"])
+	var w := Gfx.text_w(Gfx.bold(), nm, 16) + 50.0
+	var r := Rect2(p.x, p.y - 15.0, w, 30.0)
+	Ui.rrect(self, r, Color(col, 0.12), 15, Color(col, 0.6), 1.5)
+	TwistsHud.draw_icon(self, r.position + Vector2(16, 15), tw, 10.0)
+	_s(Gfx.bold(), r.position + Vector2(32, 21), nm, 16, col.lightened(0.25))
 
 
 ## The crew in the box `b`: one to four eggs in their seat colours, the first waving, each

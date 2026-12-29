@@ -71,7 +71,8 @@ static func draw_briefing(ci: CanvasItem, g, p: Vector2, w: float, e: float) -> 
 	var inf := Twists.info(id)
 	var col: Color = inf["col"]
 	var lw := w - 58.0
-	var lh := Gfx.font().get_multiline_string_size(String(inf["line"]), HORIZONTAL_ALIGNMENT_LEFT, lw, 12).y
+	var line := line_for(g, id)
+	var lh := Gfx.font().get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, lw, 12).y
 	var h := 34.0 + minf(lh, Gfx.font().get_height(12) * 2.0) + 10.0
 	var r := Rect2(p, Vector2(w, h))
 	Ui.rrect(ci, r, Color(col, 0.09 * e), 8, Color(col, 0.32 * e), 1)
@@ -85,9 +86,31 @@ static func draw_briefing(ci: CanvasItem, g, p: Vector2, w: float, e: float) -> 
 	if x + nw + 12 + ww < r.end.x - 12:
 		ci.draw_string(Gfx.bold(), Vector2(r.end.x - 12 - ww, r.position.y + 22), wt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 			Color(Gfx.TEXT_DIM.lightened(0.15), e))
-	ci.draw_multiline_string(Gfx.font(), Vector2(x, r.position.y + 41), String(inf["line"]), HORIZONTAL_ALIGNMENT_LEFT, lw, 12, 2,
+	ci.draw_multiline_string(Gfx.font(), Vector2(x, r.position.y + 41), line, HORIZONTAL_ALIGNMENT_LEFT, lw, 12, 2,
 		Color(Gfx.TEXT_DIM.lightened(0.15), e))
 	return h
+
+
+## The strip's one-line rule. The night cat for a crew that has no Laser Pointer and can't buy
+## one yet (a Casing daily can deal it at Crew Rank 1): what works without it.
+const CAT_NO_POINTER := "Freeze when it looks your way (Laser Pointer at Crew Rank 2)."
+
+
+static func line_for(g, id: int) -> String:
+	if id == Twists.CAT and g != null and not crew_has_pointer(g) and g.get("prog") != null and g.prog.rank() < 2:
+		return CAT_NO_POINTER
+	return String(Twists.info(id)["line"])
+
+
+## Does anyone in the crew carry a Laser Pointer this attempt (its kit)?
+static func crew_has_pointer(g) -> bool:
+	if g.level == null or g.level.gear == null:
+		return false
+	for s in Gfx.SEATS.size():
+		for k in Gear.SLOTS:
+			if g.level.gear.slot_id(s, k) == "laser_pointer":
+				return true
+	return false
 
 
 ## In play: a chip with the next twist moment ("Power cut in 0:12"), top centre under the
@@ -108,7 +131,7 @@ static func draw_top(ci: CanvasItem, g, t: float) -> void:
 	elif id == Twists.DOG and lv.tick < 360:
 		s = "A guard pup is on patrol"
 	elif id == Twists.CAT and lv.tick < 360:
-		s = "A night cat is on the prowl"
+		s = "A Night Cat is on the prowl"
 	if s == "":
 		return
 	var inf := Twists.info(id)

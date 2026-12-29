@@ -60,7 +60,7 @@ const INFO := [
 		"line": "Mid-loop the safe is wheeled across the strongroom, unless someone stands at it."},
 	{"id": "bonus", "name": "Bonus room", "col": Color(0.5, 0.92, 0.6),
 		"line": "A locked side room opens for a short window. Extra loot inside."},
-	{"id": "cat", "name": "Night cat", "col": Color(0.72, 0.95, 0.45),
+	{"id": "cat", "name": "Night Cat", "col": Color(0.72, 0.95, 0.45),
 		"line": "A cat prowls the main hall. It only sees what moves, and it can't resist a laser dot."},
 ]
 

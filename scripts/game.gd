@@ -1310,6 +1310,7 @@ func _show_briefing() -> void:
 	state = State.BRIEFING
 	Sfx.unhold()                  # (a phone: the music fades back once the briefing runs steady)
 	fx_card_at = Gfx.now()
+	brief_at = fx_card_at
 	message = "%s - loop %d - %d live - %d echo%s" % [level.def["name"], loop_no, lives.size(), ghosts.size(),
 		"" if ghosts.size() == 1 else "es"]
 	if loop_choice != null:
@@ -1318,6 +1319,8 @@ func _show_briefing() -> void:
 
 func start_turn(delay := 0) -> void:
 	caught_log.clear()
+	if String(confirm.get("yes", "")) == "Undo loop":
+		confirm = {}       # (online the crew started meanwhile: that question is moot)
 	_prepare_loop()
 	if net.active:
 		net.begin_loop(delay)
@@ -1334,6 +1337,27 @@ func start_turn(delay := 0) -> void:
 	fx_turn_start = Gfx.now()
 	for v in views:
 		v.cam_xform = local_view().cam_xform
+
+
+## Backspace in the briefing: undo the last loop. Right after that loop (the "Rewind replay /
+## Start" choice is up, or the briefing is under a second old) it asks first ("Undo loop 2?"):
+## a key pressed a beat late, meant for the replay's Back, must not throw away the loop just
+## recorded. Later on, an experienced player's Backspace undoes at once.
+const UNDO_ASK_S := 1.0
+var brief_at := -10.0
+
+
+func request_undo() -> void:
+	if loop_no <= 1:
+		net.request("undo")
+		return
+	var fresh: bool = (loop_choice != null and loop_choice.is_open()) or Gfx.now() - brief_at < UNDO_ASK_S
+	if not fresh:
+		net.request("undo")
+		return
+	_play_ui("ui_hover")
+	ask_confirm("Undo loop %d?" % (loop_no - 1), "The loop you just played and its echo are thrown away.", "Undo loop",
+		func() -> void: net.request("undo"))
 
 
 func undo_turn() -> void:
@@ -1505,7 +1529,79 @@ func _local_frame() -> int:
 	elif _emote_pending >= 0 and not (f & (Actor.PING | Actor.DIGIT_MASK)) and not input_override.is_valid():
 		f |= Actor.emote_bits(_emote_pending)    # so does an emote's (it waits for a free tick)
 		_emote_pending = -1
+	if not input_override.is_valid():
+		f = _aim_nudge(v, f)
 	return f
+
+
+## A sim sound's caption words where they depend on who made it ("" = Hud.SOUND_CAPS'): a
+## "huh" in the voice of the guard type standing there (Cat, Pup, Drone, Owl, Guard), a
+## camera's otherwise.
+func sound_words(name: String, p: Vector2) -> String:
+	if name == "huh" and level != null:
+		var gi := GuardVoice.guard_at(level, p)
+		if gi >= 0:
+			return GuardVoice.words_for(GuardTypes.type_of(level.guards[gi]), "sus")
+		for c in level.cams:
+			if (c["pos"] as Vector2).distance_squared_to(p) < 16.0 * 16.0:
+				return "Camera: \"Huh?\""
+	return ""
+
+
+# ---- the Laser Pointer's aim distance (Actor.aim) from the camera's pitch: the input carries
+# nudges (+-1, +-4 steps a tick, in a free digit field), so every peer and echo sees the same
+# value. _aim_sent is what this PC has sent so far; once nothing has been sent for AIM_RESYNC
+# ticks (every frame in flight has landed) it takes the sim's own value again.
+const AIM_RESYNC := 24
+var _aim_sent := 0
+var _aim_quiet := 0
+var _aim_actor: Actor = null
+
+
+func _aim_nudge(v: PlayerView, f: int) -> int:
+	var a: Actor = v.actor
+	if a != _aim_actor:
+		_aim_actor = a
+		_aim_sent = a.aim if a != null else 0
+		_aim_quiet = 0
+	if a == null or state != State.PLAYING or a.cuffed or f & (Actor.PING | Actor.EMOTE | Actor.DIGIT_MASK) or not aims(a):
+		_aim_quiet += 1
+		return f
+	if _aim_quiet >= AIM_RESYNC:
+		_aim_sent = a.aim
+	var d := aim_target(v) - _aim_sent
+	var stp := (4 if d >= 4 else -4) if absi(d) >= 4 else signi(d)
+	if stp == 0:
+		_aim_quiet += 1
+		return f
+	_aim_sent = clampi(_aim_sent + stp, 0, Actor.AIM_N)
+	_aim_quiet = 0
+	return f | Actor.aim_bits(stp)
+
+
+## Does this body's aim matter? (it carries a Laser Pointer: nobody else sends aim nudges)
+func aims(a: Actor) -> bool:
+	if level == null or level.gear == null or a == null:
+		return false
+	var s := Gear.seat_of(a.player)
+	for k in Gear.SLOTS:
+		if level.gear.slot_id(s, k) == "laser_pointer":
+			return true
+	return false
+
+
+## The aim step (Actor.aim_for) for where this view's crosshair meets the floor, measured
+## along where it looks; level or up: 0 (as far as the dot goes).
+func aim_target(v: PlayerView) -> int:
+	if v.actor == null or v.cam == null:
+		return 0
+	var xf: Transform3D = v.cam.global_transform
+	var fwd := -xf.basis.z
+	if fwd.y > -0.02:
+		return 0
+	var hit := xf.origin + fwd * (-xf.origin.y / fwd.y)
+	var dist := (Vector2(hit.x, hit.z) / Heist3D.S - v.actor.position).dot(Vector2.from_angle(v.yaw))
+	return Actor.aim_for(maxf(dist, 0.0))
 
 
 func _pad_stick(axis_x: JoyAxis, axis_y: JoyAxis) -> Vector2:
@@ -1825,7 +1921,10 @@ func sim_tick(inputs: Array) -> void:
 			sfx.play_at(name, nearest[name][1])
 	if hud != null and not fast_forward:     # Settings > Sound captions (display only; shown even when muted)
 		for name in nearest:
-			hud.sound_caption(name, nearest[name][1])
+			var sp: Vector2 = nearest[name][1]
+			if sfx != null and not sfx.audible(name, sp):
+				continue      # out of earshot: no sound, no caption
+			hud.sound_caption(name, sp, sound_words(name, sp))
 	level.sounds.clear()
 	tick += 1
 	pings = pings.filter(func(p): return p["until"] > tick)
@@ -2360,7 +2459,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if k in CONFIRM_KEYS:
 				net.request("start")
 			elif k == KEY_BACKSPACE:
-				net.request("undo")
+				request_undo()          # (asks first right after the loop: request_undo)
 			elif k == KEY_BRACKETRIGHT:
 				_switch_heist(_step_job(1))
 			elif k == KEY_BRACKETLEFT:
@@ -3199,8 +3298,8 @@ func _fit_tablet() -> void:
 
 func _overhead_xform() -> Transform3D:
 	var c := heist.center3()
-	if state == State.BRIEFING and not replay_on():
-		return _briefing_xform()
+	if state == State.BRIEFING:
+		return _briefing_xform(replay_on())
 	var zoom := maxf(1.0, maxf(level.w / 32.0, level.h / 17.0) * 0.92)   # bigger maps: pull back
 	var t := Transform3D(Basis(), c + Vector3(0, 38 * zoom, 24 * zoom))
 	return t.looking_at(c + Vector3(0, 0, 2.0), Vector3.UP)
@@ -3208,7 +3307,7 @@ func _overhead_xform() -> Transform3D:
 
 ## The briefing overview: the whole map fitted into the free area to the right of the
 ## briefing card and above the LOADOUT card (any map size, any view aspect).
-func _briefing_xform() -> Transform3D:
+func _briefing_xform(replay := false) -> Transform3D:
 	var c := heist.center3()
 	var aspect := 16.0 / 9.0
 	var vfov := fov
@@ -3224,8 +3323,19 @@ func _briefing_xform() -> Transform3D:
 		bottom = (Hud.H - 50.0 - 108.0 - 22.0 * mini(players.size(), 3) - 14.0) / Hud.H
 	var goal := Rect2(Vector2(436.0 / Hud.W, 74.0 / Hud.H), Vector2.ZERO)
 	goal.end = Vector2(1.0 - 20.0 / Hud.W, bottom)
+	if replay:
+		# the Rewind replay (loop_choice.gd): the briefing card is hidden, so the map centres in
+		# the room between the replay's banner and its buttons
+		goal = Rect2(Vector2(40.0 / Hud.W, 186.0 / Hud.H), Vector2.ZERO)
+		goal.end = Vector2(1.0 - 40.0 / Hud.W, (Hud.H - 130.0) / Hud.H)
 	# the same view every frame of a briefing: fitted again only when its inputs change
-	var key := [level, c, aspect, vfov, goal]
+	# (the replay frames where the loop happened: every route and guard walk, not the whole
+	# building, most of it unscouted and black)
+	var box := Rect2(0, 0, level.w * Level.TILE, level.h * Level.TILE)
+	if replay and loop_choice != null:
+		box = loop_choice.replay_bounds(box)
+		c = Heist3D.p3(box.get_center())
+	var key := [level, c, aspect, vfov, goal, box]
 	if key == _brief_key:
 		return _brief_xf
 	_brief_key = key
@@ -3235,8 +3345,8 @@ func _briefing_xform() -> Transform3D:
 	var tan_h := tan_v * aspect
 	var corners: Array[Vector3] = []
 	for y in [0.0, Heist3D.WALL_H]:
-		for x in [0.0, level.w * 2.0]:
-			for z in [0.0, level.h * 2.0]:
+		for x in [box.position.x * Heist3D.S, box.end.x * Heist3D.S]:
+			for z in [box.position.y * Heist3D.S, box.end.y * Heist3D.S]:
 				corners.append(Vector3(x, y, z))
 	var pos := c - fwd * 40.0
 	for it in 16:

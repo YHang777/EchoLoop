@@ -1118,8 +1118,11 @@ func cuff(a: Actor, by: String, at := Vector2.INF, hold := false) -> void:
 		if gear:
 			gear.damp(a)          # (Glass Cannon / Ghost: still one cuff and it's over)
 		return
-	events.append("%s got cuffed by %s!%s Free them: [use] next to them" % [a.tag, by,
-		(" (dropped the %s)" % item_name(had["kind"])) if had != null else ""])
+	# (solo with no echo yet: nobody can come, so don't tell them to "free them")
+	var alone := _actors.size() <= 1
+	events.append("%s got cuffed by %s!%s %s" % [a.tag, by,
+		(" (dropped the %s)" % item_name(had["kind"])) if had != null else "",
+		"Nobody can free you this loop: end it and try again" if alone else "Free them: [use] next to them"])
 	sounds.append(["alarm", a.position])
 	if gear and gear.damp(a):   # progression hook: Paradox Damper
 		events.append("Paradox Damper: %s's cuffs stayed quiet" % a.tag)
@@ -1658,6 +1661,10 @@ func step(actors: Array) -> Dictionary:
 		cuff(seen["actor"], seen["by"], seen.get("at", Vector2.INF), coop_rescue() and not (seen["actor"] as Actor).is_ghost)
 		if seen.has("type"):
 			last_catch["type"] = seen["type"]
+		if seen.get("whisker", false):
+			last_catch["whisker"] = true
+			if String(alarm_src.get("tag", "")) == (seen["actor"] as Actor).tag:
+				alarm_src["whisker"] = true     # (the police it called: the fail card still tells the cat's lesson)
 		if seen.has("guard"):
 			# the guard who cuffed you radios it in himself (that is the alarm cuff() raised)
 			reported[actors.find(seen["actor"])] = true
@@ -1679,7 +1686,7 @@ func step(actors: Array) -> Dictionary:
 			seen = {"actor": null, "by": "police"}
 			last_catch = {"cause": "police", "by": "police", "pos": alarm_src.get("pos", Vector2.ZERO),
 				"at": alarm_src.get("pos", Vector2.ZERO), "tick": tick, "tag": alarm_src.get("tag", ""),
-				"alarm": alarm_src.get("cause", ""), "alarm_tick": int(alarm_src.get("tick", -1))}
+				"alarm": alarm_src.get("cause", ""), "alarm_tick": int(alarm_src.get("tick", -1)), "whisker": bool(alarm_src.get("whisker", false))}
 	if seen.is_empty() and not lost.is_empty():
 		seen = lost              # co-op: nobody came in time (or nobody was left): the loop is lost
 		last_catch["held_out"] = String(lost["why"])
@@ -2399,6 +2406,7 @@ func _detect(actors: Array) -> Dictionary:
 		var nose: bool = guard and GuardTypes.has_nose(d)
 		var talker = _actors[d["talk_by"]] if guard and d["state"] == G_TALK and d["talk_by"] < _actors.size() else null
 		var cat: bool = guard and has_cat and GuardTypes.is_cat(d)     # (the Night Cat only sees what moves)
+		var whisk := false     # the cat only touched them (standing still in its whiskers): a slow meter
 		if w[6]:
 			# nobody beyond the eyes' reach can be seen (a drone looks `ahead` of itself): skip
 			# those without the (pure) checks below, which could only answer no
@@ -2410,13 +2418,24 @@ func _detect(actors: Array) -> Dictionary:
 					continue
 				if a == talker or (gear and gear.hidden(self, a, nose)):   # progression hook: box, veil
 					continue
-				if cat and not GuardTypes.cat_notices(d, a):
-					continue      # standing still: the Night Cat looks right past you
+				if cat:
+					var near := GuardTypes.in_whiskers(d, a.position)
+					if GuardTypes.sniffing(d):
+						if near:          # nose down: it only feels what stays under its whiskers
+							seen = a
+							whisk = true
+							break
+						continue
+					if not a.walking:
+						if not near:
+							continue      # standing still: the Night Cat looks right past you
+						whisk = true      # ...unless it walks right into you
 				if not guard and a.is_ghost and gear and gear.echo_id() == "phase_coat":
 					continue      # progression hook: Phase Coat (cameras don't see echoes)
 				if (GuardTypes.sees(self, d, w[1], w[2], a.position) if guard else _sees(w[1], w[2], w[3], w[4], a.position)):
 					seen = a
 					break
+				whisk = false
 			if seen == null and guard and d["state"] != G_TALK and GuardTypes.can_hear(self, d):
 				# running footsteps carry (a chatting guard doesn't notice): a guard turns on anyone sprinting nearby
 				for a in actors:
@@ -2434,9 +2453,9 @@ func _detect(actors: Array) -> Dictionary:
 				d["saw"] = true
 				d["last_seen"] = seen.position
 				d["seen_by"] = _actors.find(seen)
-			var fill := sus_fill(seen.position.distance_to(w[1]), float(w[4]))
+			var fill := GuardTypes.whisker_fill(d) if whisk else sus_fill(seen.position.distance_to(w[1]), float(w[4]))
 			d["sus"] = minf(1.0, before + fill * (gear.sus_mult(seen) if gear else 1.0) \
-				* (GuardTypes.sus_k(self, d, seen, actors) * GuardSmarts.sus_k(self) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl; evidence
+				* ((1.0 if whisk else GuardTypes.sus_k(self, d, seen, actors)) * GuardSmarts.sus_k(self) if guard else 1.0))   # progression hook: Heat 4, Cool Head; the Night Owl; evidence
 			if before == 0.0:
 				sounds.append(["huh", w[1]])
 			if d["sus"] >= 1.0:
@@ -2450,6 +2469,8 @@ func _detect(actors: Array) -> Dictionary:
 				if guard:
 					out["guard"] = d
 					out["type"] = GuardTypes.type_of(d)
+					if whisk:
+						out["whisker"] = true     # (the cat bumped into them: its own fail advice)
 				else:
 					out["type"] = "camera"
 				return out
@@ -2913,10 +2934,16 @@ func _draw_door(c: Vector2i, col: Color, is_lock: bool) -> void:
 		draw_rect(r.grow(-1), Color(col, 0.25 * open), false, 1.0)
 
 
-## A guard's sight on the tablet: a cone, a drone's pool of light, nothing while out cold.
+## A guard's sight on the tablet: a cone, a drone's pool of light, nothing while out cold. A
+## Night Cat's cone in its own colour (CAT_VIEW: it only sees what moves).
+const CAT_VIEW := Color(0.72, 0.95, 0.45)
+
+
 func draw_guard_view(g: Dictionary, col: Color) -> void:
 	if not GuardTypes.can_see(self, g):
 		return
+	if has_cat and GuardTypes.is_cat(g):
+		col = Color(CAT_VIEW, col.a * 1.2)
 	if GuardTypes.type_of(g) == "drone":
 		var c: Vector2 = g["pos"] + (g["dir"] as Vector2) * float(g["ahead"])
 		draw_circle(c, g["range"], col)

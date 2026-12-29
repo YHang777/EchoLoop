@@ -36,6 +36,8 @@ var stats := {"opened": 0, "auto": 0, "replays": 0, "starts": 0, "ended": 0}
 var last := {}                  # the loop that just ended: {"loop", "ticks", "bodies": [{tag, player, ghost, path}], "events"}
 
 var _track: Array = []          # per body this loop: PackedVector2Array, one point every TRACK_EVERY ticks
+var _gtrack: Array = []         # per guard this loop: {"p": positions, "a": facing angles, "s": states}, same step
+var _posed := false             # replay: the guards were posed for display (the briefing rebuilds them after)
 var _events: Array = []         # this loop: [{"tick", "pos", "text", "col"}]
 var _pending := false           # a loop just ended: the next briefing opens the choice
 var _actors: Array = []         # replay: [Actor, body index]
@@ -46,6 +48,8 @@ var _ui: Control
 var _hits: Array = []           # [[Rect2, "replay" / "start" / "back"]]
 var _hover := ""
 var _tick_n := -1               # the countdown's last whole second sounded (a soft tick each; sound only)
+var _replay_end_at := -10.0     # real s: when the replay last ended (Esc / Backspace / B are swallowed a moment after)
+const BACK_GUARD := 1.0         # s: a "Back" pressed a beat late must not undo the loop just recorded
 
 
 func _ready() -> void:
@@ -167,6 +171,18 @@ func track(tick: int, ghosts: Array, lives: Array) -> void:
 	for a in lives:
 		_track[i].append(a.position)
 		i += 1
+	# the guards too (the cat and its chase): read only, like the bodies
+	var gs: Array = game.level.guards if game.level != null else []
+	if tick <= 1 or _gtrack.size() != gs.size():
+		_gtrack.clear()
+		for g in gs:
+			_gtrack.append({"p": PackedVector2Array(), "a": PackedFloat32Array(), "s": PackedByteArray(), "type": GuardTypes.type_of(g)})
+	for k in gs.size():
+		var g: Dictionary = gs[k]
+		var gt: Dictionary = _gtrack[k]
+		gt["p"].append(g["pos"])      # (in place: a typed copy of a packed array would append to the copy)
+		gt["a"].append((g["dir"] as Vector2).angle())
+		gt["s"].append(clampi(int(g["state"]), 0, 255))
 
 
 ## game.sim_tick: a sim event ("A unlocked the door"), kept for the replay's key moments.
@@ -213,8 +229,10 @@ func loop_ended() -> void:
 			for k in range(0, src.size(), TRACK_EVERY):
 				path.append(src[k])
 		bodies.append({"tag": a.tag, "player": a.player, "ghost": a.is_ghost, "path": path})
-	last = {"loop": game.loop_no, "ticks": maxi(game.tick, 1), "bodies": bodies, "events": _events.duplicate()}
+	last = {"loop": game.loop_no, "ticks": maxi(game.tick, 1), "bodies": bodies, "events": _events.duplicate(),
+		"guards": _gtrack.duplicate() if game.level != null and _gtrack.size() == game.level.guards.size() else []}
 	_track.clear()
+	_gtrack.clear()
 	_events.clear()
 	_pending = true
 
@@ -273,6 +291,7 @@ func start_replay(by := -1) -> void:
 
 ## Back from the replay to the choice (Esc on this PC).
 func end_replay() -> void:
+	_replay_end_at = Gfx.now()
 	if mode() == REPLAY:
 		st["mode"] = CHOICE
 		st["left"] = COUNT
@@ -286,13 +305,15 @@ func close() -> void:
 		_restore()
 	core_cmd(st, "close")
 	_actors.clear()
+	_posed = false
 
 
-## The briefing's bodies back where the briefing put them (display only).
+## The briefing's bodies (and guards) back where the briefing put them (display only).
 func _restore() -> void:
-	if _actors.is_empty():
+	if _actors.is_empty() and not _posed:
 		return
 	_actors.clear()
+	_posed = false
 	if game.state_name() == "BRIEFING":
 		game._prepare_loop()
 
@@ -353,6 +374,7 @@ func update(delta: float) -> void:
 			close()          # (offline the loop began at once)
 	elif r == "ended":
 		stats["ended"] += 1
+		_replay_end_at = Gfx.now()
 		_restore()
 	elif replaying():
 		_pose()
@@ -387,6 +409,7 @@ func _at(path: PackedVector2Array, t: float) -> Vector2:
 
 func _pose() -> void:
 	var t: float = st["rt"]
+	_pose_guards(t)
 	for e in _actors:
 		var a: Actor = e[0]
 		if not is_instance_valid(a):
@@ -401,6 +424,72 @@ func _pose() -> void:
 		if a.walking:
 			a.facing = d.normalized()
 			a.mark_walking()
+
+
+## The replay's frame (sim px): every tracked route and guard walk of the last loop, with a
+## margin of 4 tiles, at least 24 x 13 tiles, inside `whole` (the level).
+func replay_bounds(whole: Rect2) -> Rect2:
+	if last.is_empty():
+		return whole
+	var key := [last.get("loop", 0), last.get("ticks", 0), (last["bodies"] as Array).size(), whole]
+	if key == _bounds_key:
+		return _bounds
+	_bounds_key = key
+	_bounds = _measure(whole)
+	return _bounds
+
+
+var _bounds_key: Array = []
+var _bounds := Rect2()
+
+
+func _measure(whole: Rect2) -> Rect2:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for b in last["bodies"]:
+		for p in (b["path"] as PackedVector2Array):
+			lo = lo.min(p)
+			hi = hi.max(p)
+	for gt in last.get("guards", []):
+		for p in (gt["p"] as PackedVector2Array):
+			if _scouted(p):
+				lo = lo.min(p)
+				hi = hi.max(p)
+	if lo.x == INF:
+		return whole
+	var r := Rect2(lo, hi - lo).grow(4.0 * Level.TILE)
+	var want := Vector2(24.0, 13.0) * Level.TILE
+	var gx := maxf(0.0, (want.x - r.size.x) / 2.0)
+	var gy := maxf(0.0, (want.y - r.size.y) / 2.0)
+	r = r.grow_individual(gx, gy, gx, gy).intersection(whole)
+	return r if r.has_area() else whole
+
+
+## A spot the crew has scouted (the tablet's fog): the replay shows guards only there.
+func _scouted(p: Vector2) -> bool:
+	return game.level == null or game.level._known(Level.cell_of(p))
+
+
+## The replay's guards where they were (the Night Cat chasing its dot included): their
+## position, facing and state, for the 3D figures only. Display: level.reset() in the next
+## _prepare_loop (end of the replay, or the loop's start) puts every guard back.
+func _pose_guards(t: float) -> void:
+	var gtr: Array = last.get("guards", [])
+	var gs: Array = game.level.guards if game.level != null else []
+	if gtr.is_empty() or gtr.size() != gs.size() or game.state_name() != "BRIEFING":
+		return
+	_posed = true
+	for k in gs.size():
+		var g: Dictionary = gs[k]
+		var path: PackedVector2Array = gtr[k]["p"]
+		var p := _at(path, t)
+		if p == Vector2.INF:
+			continue
+		var i := clampi(int(t / TRACK_EVERY), 0, path.size() - 1)
+		g["prev"] = g["pos"]
+		g["pos"] = p
+		g["dir"] = Vector2.from_angle(float((gtr[k]["a"] as PackedFloat32Array)[i]))
+		g["state"] = int((gtr[k]["s"] as PackedByteArray)[i])
 
 
 # ---------------------------------------------------------------- input
@@ -440,13 +529,24 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		k = event.physical_keycode
 	elif event is InputEventJoypadButton:
-		k = {JOY_BUTTON_DPAD_LEFT: KEY_P, JOY_BUTTON_B: KEY_BACKSPACE if mode() == REPLAY else -1}.get(event.button_index, -1)
+		k = {JOY_BUTTON_DPAD_LEFT: KEY_P, JOY_BUTTON_B: KEY_BACKSPACE if mode() == REPLAY else -1,
+			JOY_BUTTON_BACK: KEY_BACKSPACE}.get(event.button_index, -1)
+		if event.button_index == JOY_BUTTON_B and back_guarded():
+			k = KEY_ESCAPE
+	if k in [KEY_ESCAPE, KEY_BACKSPACE] and back_guarded():
+		vpt.set_input_as_handled()      # the replay just ended: a late "Back" goes nowhere (no undo, no menu)
+		return
 	if k == KEY_P and mode() == CHOICE:
 		_pick("replay")
 		vpt.set_input_as_handled()
 	elif k in [KEY_ESCAPE, KEY_BACKSPACE] and mode() == REPLAY:
 		_pick("back")
 		vpt.set_input_as_handled()
+
+
+## The replay ended (or was backed out of) less than BACK_GUARD s ago, and the choice is up.
+func back_guarded() -> bool:
+	return mode() == CHOICE and Gfx.now() - _replay_end_at < BACK_GUARD
 
 
 func _pick(what: String) -> void:
@@ -586,6 +686,31 @@ func _draw_replay(c: Control) -> void:
 				c.draw_polyline(pts, Color(col, 0.75), 2.5, not Ui.lite)
 			if not pts.is_empty():
 				c.draw_circle(pts[pts.size() - 1], 4.0, col)
+	# the guards: a short trail behind each (the last ~2 s), the cat's in its own colour
+	if v != null and v.cam != null:
+		for gt in last.get("guards", []):
+			var gp: PackedVector2Array = gt["p"]
+			if gp.is_empty():
+				continue
+			var cat: bool = String(gt.get("type", "")) == "cat"
+			var gcol: Color = Level.CAT_VIEW if cat else Gfx.DANGER.lightened(0.1)
+			var upto := mini(int(t / TRACK_EVERY), gp.size() - 1)
+			var pts := PackedVector2Array()
+			for k in range(maxi(0, upto - 60), upto + 1, 3):
+				var sp: Vector3 = v.to_screen(Heist3D.p3(gp[k], 0.08))
+				if sp.z > 0.0:
+					pts.append(Vector2(sp.x, sp.y))
+			if not _scouted(gp[upto]):
+				continue      # (only where the crew has scouted: the replay gives nothing away)
+			var hp: Vector3 = v.to_screen(Heist3D.p3(gp[upto], 0.08))
+			if hp.z > 0.0:
+				pts.append(Vector2(hp.x, hp.y))
+			if pts.size() >= 2:
+				c.draw_polyline(pts, Color(gcol, 0.55), 2.0, not Ui.lite)
+			if hp.z > 0.0:
+				var chase := cat and int((gt["s"] as PackedByteArray)[upto]) == GuardTypes.G_POUNCE
+				c.draw_circle(Vector2(hp.x, hp.y), 6.0 if chase else 4.5, Color(Ui.INK_1, 0.85))
+				c.draw_circle(Vector2(hp.x, hp.y), 4.5 if chase else 3.2, gcol)
 	# the key moments: a pop-up where each happened, as the playhead passes it
 	var evs: Array = last.get("events", [])
 	for i in evs.size():

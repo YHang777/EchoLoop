@@ -240,6 +240,38 @@ func _limits() -> void:
 	_ok("a crewmate cuffed: the nearest guard (a pup: \"Yip yip!\") gloats", e.size() == 1 and e[0][0] == "dog_gotcha"
 		and e[0][1] == l4.guards[1]["pos"] and String(e[0][4]).begins_with("Pup"), str(e))
 	crew[0].free()
+	# the nearest guard asleep (darted), EMP'd or a cat after a dot: the next one gloats, or nobody
+	for out_kind in ["sleep_t", "emp_t", "pounce"]:
+		var vb := GuardVoice.new()
+		var lb := _fake(2)
+		var cb: Array = [Actor.new()]
+		cb[0].position = lb.guards[1]["pos"] + Vector2(20, 0)
+		if out_kind == "pounce":
+			lb.guards[1]["state"] = GuardTypes.G_POUNCE
+		else:
+			lb.guards[1][out_kind] = 300
+		vb.tick(lb, 0.0, lp, cb)
+		cb[0].cuffed = true
+		var eb := vb.tick(lb, 0.1, lp, cb)
+		_ok("a crewmate cuffed next to a guard that's %s: it doesn't say 'Ha-ha!'" % {"sleep_t": "asleep", "emp_t": "EMP'd", "pounce": "after a dot"}[out_kind],
+			not eb.any(func(x): return x[5] == "gotcha" and x[1] == lb.guards[1]["pos"]), str(eb))
+		cb[0].free()
+	var v_out := GuardVoice.new()
+	var l_out := _fake(2)
+	l_out.guards[0]["emp_t"] = 300
+	l_out.guards[1]["sleep_t"] = 300
+	v_out.tick(l_out, 0.0, lp, [])
+	l_out.alarm = true
+	var quiet := v_out.tick(l_out, 0.1, lp, [])
+	_ok("the alarm with every guard out of it: nobody shouts", not quiet.any(func(x): return x[5] == "hey"), str(quiet))
+	# danger barks are never rate-limited: the window full, a "Hm?" still gets through
+	var v_win := GuardVoice.new()
+	var l_win := _fake(6)
+	v_win.tick(l_win, 0.0, lp, [])
+	for i in GuardVoice.WINDOW_MAX + 2:
+		v_win._mark(i % 6, "idle", 0.1)
+	_ok("a full window still lets \"Hm?\" and \"Hey!\" through (danger barks)", not v_win.allowed(1, "idle", 0.15)
+		and v_win.allowed(1, "sus", 0.15) and v_win.allowed(1, "hey", 0.15) and not v_win.say(l_win, 2, "sus", 0.15).is_empty())
 	# sleeping, talking, idle
 	var v5 := GuardVoice.new()
 	var l5 := _fake(3)

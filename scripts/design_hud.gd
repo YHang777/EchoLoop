@@ -22,7 +22,7 @@ const SIGHT_TIPS := {
 	"laser": "A laser beam. Touch it and the alarm goes: look for its switch, a plate or a breaker.",
 	"camera": "A camera. Stay out of its cone while it sweeps, or blind it with a tape loop or its switch.",
 	"keypad": "A keypad. Its code is split: half on a screen, half on a sticky note. Find both.",
-	"cat": "A night cat. It only sees what moves: freeze while it looks your way. A laser pointer leads it off.",
+	"cat": "A Night Cat. It only sees what moves: freeze while it looks your way. A Laser Pointer leads it off.",
 }
 ## Sharp levels (Pro and up, Level.sharp): the first time you walk through a door left open
 ## (a guard would notice it), or a guard finds one, whichever comes first: how to shut it
@@ -33,6 +33,7 @@ const SIGHT_TILES := 7.0      # how near it must be
 var _sight_kind := ""
 var _sight_at := -100.0
 var _sight_cell := Vector2i(-1, -1)
+var _sight_guard := -1          # the tip is about a guard that walks (the night cat): the arrow follows it
 var _sight_next := 0.0
 var _sight_level := 0
 var _door_in := Vector2i(-1, -1)     # the open doorway you stand in (the tip comes as you leave it)
@@ -87,11 +88,15 @@ func _process(_d: float) -> void:
 	if OS.has_feature("web") and _odd:      # browser: worked out (and redrawn) at most 30 times a second
 		return
 	_collect(Gfx.now())
+	if game.get("tablet_up") == true:
+		_here_at = []      # (the "Here" arrow points into the 3D view: not over the tablet's map)
 	var s := hash([_rings, _bubbles, _pill, _here_at, size])
 	if s != _sig:
 		_sig = s
 		queue_redraw()
-	var ts := hash([_tips, size, _tip_push(), Input.mouse_mode, Touch.last, GameSettings.inst().using_pad, game.get("lockpick") != null])
+	var lv_me = game.local_view().actor if game.has_method("local_view") else null
+	var ts := hash([_tips, size, _tip_push(), Input.mouse_mode, Touch.last, GameSettings.inst().using_pad, game.get("lockpick") != null,
+		lv_me != null and lv_me.cuffed])
 	if ts != _tip_sig:
 		_tip_sig = ts
 		_tip_layer.queue_redraw()
@@ -202,7 +207,7 @@ func _collect(now: float) -> void:
 		if _sight_kind != "" and now - _sight_at < SIGHT_S and not _closed.has("sight:%s@%s" % [_sight_kind, _sight_at]):
 			_tip_line("TIP", tip_text(_sight_kind), _sight_at, _sight_at + SIGHT_S, now, "sight:%s@%s" % [_sight_kind, _sight_at])
 			if playing and v != null and now - _sight_at < SIGHT_S - 0.4:
-				_here_at = _here_pos(v, _sight_cell, now, not _tips.is_empty())
+				_here_at = _here_pos(v, _sight_cell, now, not _tips.is_empty(), sight_spot())
 	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
 
 
@@ -397,10 +402,14 @@ func _draw_tips() -> void:
 		var fs := 15            # the tip's font size, and whether its TIP tag shows
 		var tagged := true
 		if Ui.compact and Touch.on and game != null and game.state_name() == "PLAYING":
-			# a phone in play: the card sits between the thumbs' buttons (the stick, Note, Run...),
-			# as near its usual place as it can, in at most three lines. A small screen whose
-			# middle is all buttons: a smaller font, then no tag, then over the stick ring's rim
-			# (never over its middle, where MOVE is written)
+			# a phone in play: the card docks at the top, right under the top bar (over the
+			# compass strip and the goal plate while it's up), so the middle of the screen, where
+			# the guard, the cat, its dot and the "Here" arrow are, stays clear. It sits between
+			# the corner buttons (Menu, View, the kit tiles...), in at most three lines. A small
+			# screen whose top is all buttons: lower down, a smaller font, then no tag, then over
+			# the stick ring's rim (never over its middle, where MOVE is written)
+			if ln == _tips[0]:
+				y = phone_tip_top()
 			var found := false
 			for pass_i: int in 4:
 				var pfs: int = [15, 13, 13, 13][pass_i]
@@ -465,6 +474,19 @@ func _draw_tips() -> void:
 		y += h + 8.0
 
 
+## A phone in play: the first tip card's text line (its top 20 px higher), right under the top
+## bar (Hud's LOOP / HAUL pills end at ~60 px).
+const PHONE_DOCK_Y := 86.0
+const PHONE_CUFFED_Y := 216.0
+
+
+## A phone in play: where the first tip card docks (under the top bar; in cuffs the top
+## belongs to the Cuffed card, so the tips wait under its strip).
+func phone_tip_top() -> float:
+	var me = game.local_view().actor if game != null and game.has_method("local_view") else null
+	return (PHONE_CUFFED_Y if me != null and me.cuffed else PHONE_DOCK_Y) + float(_tip_push())
+
+
 ## A phone in play: the widest stretch [x0, x1] of the row y0..y1 that no on-screen touch
 ## button (nor the move stick's ring) reaches into, around the screen's middle.
 func _free_band(y0: float, y1: float, rim_ok := false) -> Vector2:
@@ -526,6 +548,7 @@ func _sight_check(v, now: float) -> void:
 	if lv.get_instance_id() != _sight_level:
 		_sight_level = lv.get_instance_id()
 		_sight_kind = ""
+		_sight_guard = -1
 	if now < _sight_next or (_sight_kind != "" and now - _sight_at < SIGHT_S):
 		return
 	_sight_next = now + 0.25
@@ -553,9 +576,10 @@ func _sight_check(v, now: float) -> void:
 						spots.append([Level.center(k["cell"]), k["cell"], 1.2])
 			"cat":
 				if lv.has_cat:
-					for gd in lv.guards:
+					for gi in lv.guards.size():
+						var gd: Dictionary = lv.guards[gi]
 						if GuardTypes.is_cat(gd):
-							spots.append([gd["pos"], Level.cell_of(gd["pos"]), 0.5])
+							spots.append([gd["pos"], Level.cell_of(gd["pos"]), 0.5, gi])
 		for sp in spots:
 			var wp: Vector2 = sp[0]
 			if wp.distance_to(me.position) > SIGHT_TILES * Level.TILE:
@@ -567,6 +591,7 @@ func _sight_check(v, now: float) -> void:
 			_sight_kind = kind
 			_sight_at = now
 			_sight_cell = sp[1]
+			_sight_guard = int(sp[3]) if sp.size() > 3 else -1
 			return
 
 
@@ -615,6 +640,7 @@ func _door_check(v, now: float) -> void:
 	_sight_kind = "door_shut"
 	_sight_at = now
 	_sight_cell = at
+	_sight_guard = -1
 
 
 ## A speech bubble over a watcher: "?" (amber, round, fills with suspicion) or "!" (red, a
@@ -645,15 +671,25 @@ func _bubble(p: Vector2, st: int, fill: float, s: float, rot: float) -> void:
 
 ## Where the "Here" marker goes: [point, off screen, direction from the view centre], the
 ## point clamped inside the view when the spot is off screen or behind you.
-func _here_pos(v, cell: Vector2i, now: float, under_tip := false) -> Array:
-	var w3 := Heist3D.p3(Level.center(cell), 1.3)
+## Where the first-sight tip's "Here" arrow points (world px): the spot it was raised for, or,
+## for a guard that walks (the night cat), where that guard is now.
+func sight_spot() -> Vector2:
+	var lv: Level = game.level if game != null else null
+	if _sight_guard >= 0 and lv != null and _sight_guard < lv.guards.size():
+		return lv.guards[_sight_guard]["pos"]
+	return Level.center(_sight_cell)
+
+
+func _here_pos(v, cell: Vector2i, now: float, under_tip := false, at := Vector2.INF) -> Array:
+	# (over a walking guard, the night cat: just over its head, ~0.5 m tall; a spot: 1.3 m)
+	var w3 := Heist3D.p3(Level.center(cell) if at == Vector2.INF else at, 1.3 if at == Vector2.INF or _sight_guard < 0 else 0.8)
 	var s: Vector3 = v.to_screen(w3)
 	var vr: Rect2 = v.rect
 	var inner := vr.grow(-70.0)
 	inner.position.y += 60.0
 	inner.size.y -= 150.0
 	if under_tip:     # (never under the tip card: its "Here" label sits 40 px over the spot)
-		var top := 152.0 + 58.0 + 44.0 - inner.position.y
+		var top := (tips_end if tips_end > 0.0 else 152.0 + 58.0) + 44.0 - inner.position.y
 		if top > 0.0:
 			inner.position.y += top
 			inner.size.y -= top

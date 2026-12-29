@@ -626,6 +626,11 @@ static func animate(n: Dictionary, g: Dictionary, delta: float, t: float, sus: f
 				tail.rotation = Vector3(0.25, sin(t * 14.0) * 0.6, 0)
 				for e in n["eyes"]:
 					(e as Node3D).scale = Vector3.ONE * 1.35
+			elif GuardTypes.sniffing(g):
+				# bumped into someone standing still: nose down, sniffing, ears forward
+				head.rotation = Vector3(0.42, sin(t * 7.0) * 0.18, 0.0)
+				pivot.rotation.x = 0.1
+				tail.rotation = Vector3(0.1, sin(t * 3.0) * 0.2, 0)
 			else:
 				# strolling: the tail sways slowly, its tip curls
 				tail.rotation = Vector3(-0.1 + 0.05 * sin(t * 1.3), sin(t * 1.7) * 0.3, 0)
@@ -701,6 +706,8 @@ static func bark(g: Dictionary, level: Level, t: float) -> String:
 				if int(g.get("groom_t", 0)) > 0:
 					return "*lick lick*"
 				return ["*wiggle wiggle*", "Mrrrow!", "*pounce!*"][int(t * 1.5) % 3]
+			if GuardTypes.sniffing(g):
+				return "Sniff sniff?"      # it walked into someone standing still (GuardTypes._sniff)
 			if g.get("sus", 0.0) > 0.0:
 				return "Mrrp...?"
 			return "*purr*" if fmod(t, 9.0) < 1.0 else " "

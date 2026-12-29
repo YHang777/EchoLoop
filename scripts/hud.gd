@@ -398,6 +398,8 @@ const SOUND_CAPS := {"door": "Door", "unlock": "Lock clicks", "clunk": "Heavy cl
 	"huh": "Guard: \"Huh?\"", "guard_alert": "Guard: \"!\"", "steps": "Footsteps nearby", "laser": "Laser tripped!",
 	"rewind": "Time rewinds", "grab": "Picked something up", "coin": "Coin pocketed", "keyturn": "Key turns",
 	"ping_here": "Ping: Here", "ping_guard": "Ping: Guard!", "ping_loot": "Ping: Loot", "ping_door": "Ping: Door",
+	# the Night Cat (guards/guard_types.gd): it spots a laser dot, sniffs a still body, purrs after a chase
+	"meow": "Cat: \"Meow!\" (it saw the dot)", "sniff": "Cat: \"Sniff sniff?\"", "purr": "Cat purrs", "pointer": "Laser pointer clicks",
 	# the guards' barks (GuardVoice.CAP_KEY; each voice set gives its own words, GuardVoice.WORDS)
 	"g_hey": "Guard: \"Hey!\"", "g_search": "Guard mutters", "g_giveup": "Guard sighs", "g_gotcha": "Guard: \"Ha-ha!\"",
 	"g_talk": "Guards chatter", "g_idle": "Guard whistles", "g_sleep": "Guard snores"}
@@ -1428,6 +1430,8 @@ func _draw_tablet(t: float, shut := 1.0) -> void:
 	var items := [["fog", Color(0.04, 0.045, 0.06), "Unscouted"], ["you", you_c, "You"], ["echo", Gfx.GHOST_TINT, "Echo paths"],
 		["guard", Gfx.DANGER, "Guard view"], ["cam", Gfx.DANGER, "Camera"], ["exit", Gfx.GOOD, "Exit"],
 		["ping", Gfx.GOLD, "Ping (%s, hold: wheel)" % GameSettings.inst().hint("p1_ping")]]
+	if game.level != null and game.level.has_cat:
+		items.insert(4, ["guard", Level.CAT_VIEW, "Cat view (sees moves)"])
 	var touch_keys := Ui.compact and Touch.on      # (the TABLET button puts it away: no key hint)
 	var key_w := 0.0 if touch_keys else Ui.key_hint_w(GameSettings.inst().hint("p1_tablet"), "Put away", 12)
 	var btns: Array = game.touch_ui._buttons() if touch_keys and game.touch_ui != null else []
@@ -2035,21 +2039,24 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 		Ui.rrect(ci, cr, Color(0.07, 0.02, 0.03, 0.88), 10, Color(Gfx.DANGER, 0.7), 1)
 		var near := _nearest_crewmate(a)
 		var held := CoopHud.cuffed_line(game.level, a)      # co-op: the time left before the guards take you
+		var alone: bool = game.lives.size() <= 1 and game.ghosts.is_empty()     # solo, loop 1: nobody to come
 		var rk: float = game.level.rescue_progress(a)
 		if rk > 0.0:
 			Ui.meter(ci, Rect2(cr.position.x + 16, cr.end.y - 7, cr.size.x - 32, 3), rk, Gfx.GOOD, Color(0, 0, 0, 0.5), true)
 		if small:
 			Ui.eyebrow(ci, Vector2(cr.position.x + 16, cr.get_center().y + 4), "CUFFED", Gfx.DANGER.lightened(0.25), 12)
-			var s := (held if held != "" else "Waiting for a crewmate or an echo") + ("  ·  %s %d m away" % [near[0], near[1]] if near[0] != "" else "")
+			var s := cuffed_words(held, alone, true) \
+				+ ("  ·  %s %d m away" % [near[0], near[1]] if near[0] != "" else "")
 			ci.draw_string(Gfx.font(), Vector2(cr.position.x + 24 + Ui.eyebrow_w("CUFFED", 12), cr.get_center().y + 5), s,
 				HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 120 - Ui.eyebrow_w("CUFFED", 12), 12, Gfx.TEXT)
 			Ui.key_hint(ci, Vector2(cr.end.x - 16 - Ui.key_hint_w(gs.hint("p1_done"), "I'm done", 12), Ui.hint_baseline(cr.get_center().y)),
 				gs.hint("p1_done"), "I'm done", 12)
 		else:
 			Ui.display_c(ci, cr.position + Vector2(cr.size.x / 2.0, 26), "Cuffed", 26, Gfx.DANGER.lightened(0.15))
-			Gfx.text_c(ci, Gfx.font(), cr.position + Vector2(cr.size.x / 2.0, 52), held if held != "" else "A crewmate or an echo can free you", 13, Gfx.TEXT)
+			var sub := cuffed_words(held, alone, false)
+			Gfx.text_c(ci, Gfx.font(), cr.position + Vector2(cr.size.x / 2.0, 52), sub, 13, Gfx.TEXT)
 			Ui.hint_row(ci, cr.position.x, cr.position.y + 78, cr.size.x,
-				[[gs.hint("p1_use"), "Free (crewmate)"], [gs.hint("p1_done"), "I'm done"]], 12, 22.0)
+				[[gs.hint("p1_done"), "I'm done"]] if alone else [[gs.hint("p1_use"), "Free (crewmate)"], [gs.hint("p1_done"), "I'm done"]], 12, 22.0)
 	else:
 		_cuffed_at = -1.0
 	_draw_prompt(v, c)
@@ -2150,6 +2157,10 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 		ci.draw_arc(c, 26, 0, TAU, 48, Color(0, 0, 0, 0.35), 4.0)
 		ci.draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * watch, 48, col, 3.0)
 		Gfx.pill(ci, c + Vector2(0, -46), "Detected" if watch > 0.8 else "Being watched", 12, Color(Ui.INK_1, 0.7), col, 8)
+	# frozen in a Night Cat's gaze, unseen: a calm pip says it's working (keep still)
+	if a != null and unseen_by_cat(a):
+		# (a phone: under the crosshair, clear of the twist chip and the tip cards at the top)
+		_unseen_pip(c + Vector2(0, 64.0 if Ui.compact else (-46.0 if watch <= 0.0 else -72.0)))
 	# crosshair: a small dot
 	ci.draw_circle(c, 2.6, Color(0, 0, 0, 0.45))
 	ci.draw_circle(c, 2.0, Color(1, 1, 1, 0.9))
@@ -2157,6 +2168,51 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	var remaining: int = maxi(game.loop_ticks - game.tick, 0)
 	if remaining < 600 and game.state_name() == "PLAYING" and not Gfx.calm_fx:
 		Ui.light(ci, Vector2(W - EDGE - 60, 35), Vector2(70, 30), Color(Gfx.DANGER, 0.1 + 0.08 * sin(t * 8.0)))
+
+
+## True while `a` stands still inside a Night Cat's cone (it looks right at you, eyes open, not
+## sniffing, not touching you) and it isn't noticing you: the freeze is working. Display only.
+## The Cuffed card's words: the co-op hold line if there is one; solo with no echo yet,
+## nobody can come (so no "a crewmate can free you"). `small`: the slim strip's version.
+static func cuffed_words(held: String, alone: bool, small: bool) -> String:
+	if held != "":
+		return held
+	if small:
+		return "Nobody can free you this loop" if alone else "Waiting for a crewmate or an echo"
+	return "No crewmate or echo can free you this loop. End it and try again." if alone else "A crewmate or an echo can free you"
+
+
+func unseen_by_cat(a: Actor) -> bool:
+	var lv: Level = game.level
+	if lv == null or not lv.has_cat or a.walking or a.cuffed or game.state_name() != "PLAYING":
+		return false
+	for g in lv.guards:
+		if not GuardTypes.is_cat(g) or not GuardTypes.can_see(lv, g) or GuardTypes.sniffing(g) or g.get("watching") == a:
+			continue
+		if GuardTypes.in_whiskers(g, a.position):
+			continue
+		if lv._sees(g["pos"], DMath.angle(g["dir"]), float(g["fov"]), float(g["range"]), a.position):
+			return true
+	return false
+
+
+const UNSEEN_COL := Color(0.72, 0.95, 0.45)     # (the night cat's twist colour, Twists.INFO)
+
+
+## "Still · It can't see you": a closed eye and the words, in a soft pill (the cat's colour).
+func _unseen_pip(p: Vector2) -> void:
+	var txt := "Still  ·  It can't see you"
+	var fs := 12
+	var tw := Gfx.text_w(Gfx.bold(), txt, fs)
+	var r := Rect2(p.x - (tw + 40.0) / 2.0, p.y - 12.0, tw + 40.0, 24.0)
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.72), 12, Color(UNSEEN_COL, 0.55), 1)
+	var e := r.position + Vector2(16, 12)
+	# a closed eye: the lid's curve and three lashes
+	ci.draw_arc(e + Vector2(0, -3), 7.0, deg_to_rad(25), deg_to_rad(155), 12, UNSEEN_COL, 1.8, true)
+	for k in [-1, 0, 1]:
+		var q := e + Vector2(k * 4.6, 3.2 - absf(k) * 1.0)
+		ci.draw_line(q, q + Vector2(k * 1.4, 3.0), UNSEEN_COL, 1.4, true)
+	ci.draw_string(Gfx.bold(), Vector2(r.position.x + 30, r.position.y + 16.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UNSEEN_COL.lightened(0.25), 0.95))
 
 
 ## A marker floating over the objective (loot, then exit), clamped to the screen edge.
