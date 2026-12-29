@@ -96,8 +96,10 @@ async function measure(name, secs = SECS, act = null) {
 	if (process.env.ECHO_GLCOUNT === '1') {
 		const gc = await js(b, 'window.__gc'); await js(b, 'window.__gc = {}');
 		const nf = Math.max(1, (await js(b, 'window.__ft.length')) || 1);
-		const tot = Object.values(gc || {}).reduce((a, x) => a + x, 0);
-		console.log(`  WebGL calls a drawn frame: ${(tot / nf).toFixed(0)}; ` + Object.entries(gc || {}).sort((a, c) => c[1] - a[1]).slice(0, 16).map(([k, v]) => `${k} ${(v / nf).toFixed(1)}`).join(', '));
+		const ent = Object.entries(gc || {});
+		const tot = ent.filter(([k]) => k[0] !== '@').reduce((a, x) => a + x[1], 0);
+		console.log(`  WebGL calls a drawn frame: ${(tot / nf).toFixed(0)} (by program bound: ${ent.filter(([k]) => k[0] === '@').map(([k, v]) => `${k.slice(1)} ${(v / nf).toFixed(0)}`).join(', ')}); ` +
+			ent.filter(([k]) => k[0] !== '@').sort((a, c) => c[1] - a[1]).slice(0, 16).map(([k, v]) => `${k} ${(v / nf).toFixed(1)}`).join(', '));
 	}
 	if (process.env.ECHO_GLPARAM === '1') {
 		const gp = await js(b, 'window.__gp'); await js(b, 'window.__gp = {}');
@@ -133,6 +135,20 @@ async function walk() {
 	const side = walkT % 80 < 40 ? 'KeyA' : 'KeyD';
 	await keyEv('keyDown', side); await sleep(500); await keyEv('keyUp', side);
 }
+// the walkable hideout: W held while the view turns, then a step back (it stays in the room)
+async function hideoutWalk() {
+	await keyEv('keyDown', 'KeyW');
+	for (let i = 0; i < 6; i++) { await mouse('mouseMoved', W / 2 + ((walkT++ % 2) ? 40 : -40), H / 2); await sleep(120); }
+	await keyEv('keyUp', 'KeyW');
+	await keyEv('keyDown', 'KeyS'); await sleep(700); await keyEv('keyUp', 'KeyS');
+}
+// a load curtain (window.__echoCurtain, ?stats: scripts/load_curtain.gd) that comes up, then lifts
+async function waitCurtain(ms) {
+	const t0 = Date.now();
+	while (Date.now() - t0 < 8000 && !await js(b, '!!window.__echoCurtain')) await sleep(250);
+	while (Date.now() - t0 < ms && await js(b, '!!window.__echoCurtain')) await sleep(500);
+	console.log(`curtain lifted after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
 let wig = 0;
 async function wiggle() { wig++; await mouse('mouseMoved', 40 + (wig % 30) * 3, H - 60); await sleep(100); }
 
@@ -151,7 +167,10 @@ try {
 			window.__gc = {}; const P = WebGL2RenderingContext.prototype;
 			for (const k of Object.getOwnPropertyNames(P)) { let f; try { f = P[k]; } catch (e) { continue; }
 				if (typeof f !== 'function' || k === 'constructor') continue;
-				P[k] = function () { window.__gc[k] = (window.__gc[k] || 0) + 1; return f.apply(this, arguments); }; }
+				P[k] = function () { window.__gc[k] = (window.__gc[k] || 0) + 1;
+					if (k === 'useProgram') window.__gk = (arguments[0] && arguments[0].__kind) || 'other';
+					const q = '@' + (window.__gk || '-'); window.__gc[q] = (window.__gc[q] || 0) + 1;     // (by the kind of program bound: scene / canvas / sky / other)
+					return f.apply(this, arguments); }; }
 		}
 		if (${process.env.ECHO_GLPARAM === '1'}) {     // which getParameter calls a frame makes (each can be a GPU-process round trip)
 			window.__gp = {}; const gp = WebGL2RenderingContext.prototype.getParameter;
@@ -188,11 +207,15 @@ try {
 	await measure('title_live', SECS, wiggle);    // the live title (mouse moving)
 	await measure('title_keys', 12, async () => { await key(walkT++ % 2 ? 'KeyA' : 'KeyD'); await sleep(500); });   // job cards changing
 	if (process.env.ECHO_ONLY === 'title') throw new Error('ECHO_ONLY=title: stopped after the title');
-	await key('KeyS'); await key('Enter');        // Jobs & hideout: the hideout loads, on its Job Board tab
-	await sleep(15000);
-	await measure('hideout', SECS, async () => { await mouse('mouseMoved', 300 + (walkT++ % 20) * 40, 500); await sleep(150); });
-	await key('Escape');                          // (opened from the title, Esc goes back to it)
-	await sleep(10000);
+	await key('KeyS'); await key('Enter');        // Jobs & hideout: the walkable hideout (its first visit's tour runs behind the curtain)
+	await waitCurtain(60000);
+	await sleep(2000);
+	await measure('hideout', SECS, hideoutWalk);  // walking the room, looking round
+	// back to the title: Esc opens the hideout's Esc menu (Resume, Settings, Back to title)
+	await key('Escape'); await sleep(800);
+	await key('KeyS'); await key('KeyS'); await key('Enter');
+	if (!await waitState('TITLE', 30000) || !await waitFor(b, '!window.__echoCurtain', 30000)) console.log('the hideout did not go back to the title');
+	await sleep(8000);
 	await shot('03_title_back');
 	await key('KeyW');                            // Solo
 	await key('Enter');                            // Solo: training heist 1

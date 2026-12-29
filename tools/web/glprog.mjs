@@ -33,7 +33,8 @@ export const GLPROG_SRC = `(() => {
 			const vs = src.get(vsh) || '', fs = src.get(fsh) || '';
 			const defs = (fs.match(/^#define [A-Za-z_0-9]+/gm) || []).map((x) => x.slice(8));
 			const body = hash(vs.replace(/^#define.*\\n/gm, '').replace(/\\n+/g, '\\n') + fs.replace(/^#define.*\\n/gm, '').replace(/\\n+/g, '\\n'));
-			const kind = /light_process_omni|LIGHT_/.test(fs) ? 'scene' : /canvas|MODE_NINEPATCH|draw_data/.test(vs) ? 'canvas' : /sky|cubemap|radiance/.test(fs) ? 'sky' : 'other';
+			const kind = /LIGHT_FLAGS_BLEND_MASK/.test(fs) ? 'canvas' : /light_process_omni|LIGHT_/.test(fs) ? 'scene' : /canvas|MODE_NINEPATCH|draw_data/.test(vs) ? 'canvas' : /sky|cubemap|radiance/.test(fs) ? 'sky' : 'other';
+			p.__kind = kind;     // (fps_check.mjs ECHO_GLCOUNT: calls counted by the kind of program bound)
 			const cw = sh.reduce((a, x) => a + (x.__w || 0), 0);
 			if (window.__glpSrc && Object.keys(g.src || (g.src = {})).length < 600) g.src[hash(vs + fs)] = [vs, fs];
 			// ECHO_GLSRC (window.__glpCap): every program in link order with the game's scene then
@@ -87,3 +88,62 @@ export async function drainCap(js, b, cap) {
 		}
 	} finally { draining = false; }
 }
+
+// First draws (ECHO_DRAWSYNC=1 in browsers_check.mjs): a browser without a program cache or
+// KHR_parallel_shader_compile (Firefox on Windows) can do its expensive work at the first *draw*
+// of a program with a new vertex layout or framebuffer (ANGLE -> Direct3D compiles its "dynamic"
+// executables then), not at the link. The first draw of each program x vertex array x draw
+// framebuffer is followed by a getError(), a round trip that waits for the GPU process, so its
+// time is that draw's own cost. window.__gld.slow: every one over 4 ms (frame, ms, call, the
+// program's #defines and body key, curtain up or not); window.__gld.calls: other single WebGL
+// calls over 20 ms (texture uploads, buffer data, status queries).
+export const DRAWSYNC_SRC = `(() => {
+	const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+	if (!P) return;
+	const d = window.__gld = { slow: [], calls: [], firsts: 0, frame: 0, syncMs: 0 };
+	const R = window.requestAnimationFrame.bind(window);
+	const tick = () => { d.frame++; R(tick); }; R(tick);
+	const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i += 3) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+	let vaoN = 0, fboN = 0, cur = null, vao = 0, fbo = 0;
+	const src = new WeakMap();
+	const ss = P.shaderSource; P.shaderSource = function (sh, s) { src.set(sh, s); return ss.call(this, sh, s); };
+	const lp = P.linkProgram; P.linkProgram = function (p) {
+		try { const sh = this.getAttachedShaders(p) || []; let vs = '', fs = '';
+			for (const x of sh) { const s = src.get(x) || ''; if (/gl_FragColor|frag_color|layout\\(location = 0\\) out/.test(s) && !/gl_Position/.test(s)) fs = s; else vs = s; }
+			p.__defs = (fs.match(/^#define [A-Za-z_0-9]+/gm) || []).map((x) => x.slice(8)).filter((x) => !/^(M_PI|SHADER_IS_SRGB|SHADER_ADD_ALPHA|USE_GLES_OVER_GL)/.test(x)).join(' ');
+			p.__body = hash(vs.replace(/^#define.*\\n/gm, '') + fs.replace(/^#define.*\\n/gm, ''));
+			p.__stub = fs.length < 300; } catch (e) {}
+		return lp.call(this, p); };
+	const up = P.useProgram; P.useProgram = function (p) { cur = p; return up.call(this, p); };
+	const cv = P.createVertexArray; P.createVertexArray = function () { const v = cv.call(this); if (v) v.__n = ++vaoN; return v; };
+	const bv = P.bindVertexArray; P.bindVertexArray = function (v) { vao = v ? v.__n : 0; return bv.call(this, v); };
+	const cf = P.createFramebuffer; P.createFramebuffer = function () { const f = cf.call(this); if (f) f.__n = ++fboN; return f; };
+	const bf = P.bindFramebuffer; P.bindFramebuffer = function (t, f) { if (t === 0x8D40 || t === 0x8CA9) fbo = f ? f.__n : 0; return bf.call(this, t, f); };
+	const seen = new Set();
+	const ge0 = P.getError;
+	const covered = () => (window.__echoCurtain || document.getElementById('status')) ? 1 : 0;
+	for (const f of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
+		const o = P[f];
+		P[f] = function () {
+			const t0 = performance.now();
+			const r = o.apply(this, arguments);
+			const k = (cur ? (cur.__body || '?') + '/' + (cur.__defs || '') : '-') + '|' + vao + '|' + fbo + '|' + f;
+			if (!seen.has(k)) {
+				seen.add(k); d.firsts++;
+				ge0.call(this);
+				const ms = performance.now() - t0; d.syncMs += ms;
+				if (ms > 4) d.slow.push({ f: d.frame, ms: +ms.toFixed(1), call: f, n: arguments[f.startsWith('drawArrays') ? 2 : 1], body: cur && cur.__body, defs: cur && cur.__defs, vao, fbo, cu: covered(), sc: window.__echoScene || '' });
+			}
+			return r;
+		};
+	}
+	for (const f of ['texImage2D', 'texSubImage2D', 'compressedTexImage2D', 'compressedTexSubImage2D', 'texImage3D', 'texSubImage3D', 'texStorage2D', 'bufferData', 'bufferSubData',
+		'getProgramParameter', 'getShaderParameter', 'getUniformLocation', 'readPixels', 'getError', 'clientWaitSync', 'linkProgram', 'compileShader', 'blitFramebuffer', 'clear', 'generateMipmap']) {
+		const o = P[f]; if (!o) continue;
+		P[f] = function () {
+			const t0 = performance.now(); const r = o.apply(this, arguments); const ms = performance.now() - t0;
+			if (ms > 20) d.calls.push({ f: d.frame, ms: +ms.toFixed(1), call: f, a: Array.from(arguments).slice(0, 4).map((x) => typeof x === 'number' ? x : (x && x.constructor ? x.constructor.name + (x.length ? ':' + x.length : '') : String(x))).join(','), cu: covered(), sc: window.__echoScene || '' });
+			return r;
+		};
+	}
+})();`;
