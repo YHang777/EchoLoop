@@ -158,7 +158,7 @@ func _flow() -> void:
 	_ok("nobody waiting: opens a public room of its own", ok and fake.joins.is_empty() and fake.hosted == 1 and ui.quick and ui.public_room)
 	_ok("...listed as public and open (in the lobby, 1 of 4)", fake.pub.size() > 0 and fake.pub[-1] == [true, true], str(fake.pub))
 	var items: Array = ui._items()
-	_ok("...Start now / Copy room code (invite a friend) / Public: On", str(items[0][0]) == "Start now" and str(items[1][0]) == "Copy room code"
+	_ok("...Go to the lobby / Copy room code (invite a friend) / Public: On", str(items[0][0]) == "Go to the lobby" and str(items[1][0]) == "Copy room code"
 		and str(items[2][0]) == "Public room: On", str(items))
 	await _frames(2)
 	_ok("...the lobby says: Waiting for crew… 1/4 · Start solo anytime", game.lobby_msg == QuickPlay.waiting_line(1), game.lobby_msg)
@@ -183,7 +183,7 @@ func _flow() -> void:
 	_key(KEY_W)
 	_key(KEY_ENTER)
 	await _frames(2)
-	_ok("Start now: the page closes onto the crew lobby", not ui.visible and game.state == game.State.LOBBY and game.net.is_host)
+	_ok("Go to the lobby: the page closes onto the crew lobby", not ui.visible and game.state == game.State.LOBBY and game.net.is_host)
 	game.net.leave()
 	game.state = game.State.TITLE
 	# 3. Host a room: private until the host flips Public

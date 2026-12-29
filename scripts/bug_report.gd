@@ -201,14 +201,39 @@ static func feed_lines(g) -> Array:
 	return out
 
 
-## Takes the session's names and room codes out of one line.
+## Takes the session's names and room codes out of one line: whole words only (a crewmate
+## called "Al" must not turn "false" into "f<name>se"), any case. A name under 3 characters is
+## too common a word to hunt for in free text: it goes only where a name stands by itself (the
+## whole line, or a feed line's subject: "Al joined", "Al: ...").
 static func _names_out(s: String) -> String:
 	var sec: Dictionary = BugLog.secrets()
 	var keys: Array = sec.keys()
 	keys.sort_custom(func(a, b): return String(a).length() > String(b).length())     # (longest first)
 	for k in keys:
-		s = s.replacen(String(k), String(sec[k]))
+		var key := String(k)
+		var tag := String(sec[k])
+		if key.strip_edges() == "":
+			continue
+		if s.strip_edges().to_lower() == key.to_lower():
+			return tag
+		var re := RegEx.new()
+		var pat := _re_escape(key)
+		if key.length() < 3:
+			pat = "^(\\s*)" + pat + "(?=[\\s:,])"
+			if re.compile("(?i)" + pat) == OK:
+				s = re.sub(s, "$1" + tag, false)
+			continue
+		if re.compile("(?i)(?<![\\w])" + pat + "(?![\\w])") == OK:
+			s = re.sub(s, tag, true)
 	return s
+
+
+## `s` as a literal inside a regex.
+static func _re_escape(s: String) -> String:
+	var out := ""
+	for ch in s:
+		out += ("\\" + ch) if "\\^$.|?*+()[]{}-/#".contains(ch) else ch
+	return out
 
 
 ## The patterns no report may carry: user folders, email addresses, IP addresses (v4 and v6)

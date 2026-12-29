@@ -1182,7 +1182,7 @@ are stable (path hash + quality), so an old cached music pack still works with a
 
 `scripts/settings.gd` ("smooth mode"), browser only. **Graphics > Smooth mode: Auto / Off**
 (Auto by default). A slower device gets a lighter graphics level by itself, once, with the notice
-"Smooth mode on · change in Settings" (`window.echoToast` in `shell.html`; one asked for behind the
+"Smooth mode on · Settings > Graphics > Smooth mode" (`window.echoToast` in `shell.html`; one asked for behind the
 start screen waits for it). How it decides:
 
 1. **The device** at start-up (`device_tier`: the WebGL renderer, `navigator.hardwareConcurrency`,

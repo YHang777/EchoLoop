@@ -60,7 +60,7 @@ const MAX_DELAY := 10
 const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
-const PROTOCOL := 13             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s; 12: "count", the crew's 3 s countdown before a briefing's start; 13: reconnect + drop-in: rejoin keys, held seats, watch / resume RPCs, a lane can come back from GONE)
+const PROTOCOL := 14             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s; 12: "count", the crew's 3 s countdown before a briefing's start; 13: reconnect + drop-in: rejoin keys, held seats, watch / resume RPCs, a lane can come back from GONE; 14: the host's goodbye RPC, seats for watchers)
 const AUTH_MAGIC := "ECHOLOOP"
 const AUTH_TIMEOUT := 5.0        # s: a connection that doesn't complete the handshake is dropped
 const MAX_NAME := 16
@@ -91,6 +91,8 @@ var extra_rtt_ms := 0.0          # tests: pretend every seat's round trip is thi
 var desynced := false
 var session := 0                 # bumps whenever a session starts or ends (a stale deal can't land in a new one)
 var _host_seen_ms := 0           # client: when the host last sent anything (a crash vs a clean quit)
+var _host_left := false          # client: the host said goodbye (a clean leave, never a reconnect)
+var _bye_sent := false           # the goodbye of this session already went out (say_goodbye())
 const PEER_TIMEOUT := [32, 2500, 5000]     # ENet: a silent peer is dropped after 2.5-5 s (default ~10-30 s)
 const HOST_SILENT_MS := 1500     # client: no word from the host for this long before the drop = connection lost
 var desync_info := ""
@@ -184,6 +186,7 @@ func host(port := PORT) -> String:
 ## once when the session ends (leave()), e.g. to close the room's lobby.
 func host_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable()) -> String:
 	session += 1
+	_bye_sent = false
 	transport = kind
 	_on_close = on_close
 	_setup_auth()
@@ -246,6 +249,8 @@ static func _set_timeout(peer: MultiplayerPeer, id: int) -> void:
 ## [param key]: a rejoin key from an earlier seat in this room (a restarted game), or 0.
 func join_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable(), key := 0) -> String:
 	session += 1
+	_bye_sent = false
+	_host_left = false
 	rejoin_key = key
 	reconnecting = false
 	watching = false
@@ -364,10 +369,9 @@ func _rejoined() -> void:
 func leave() -> void:
 	if active or multiplayer.multiplayer_peer is ENetMultiplayerPeer or _on_close.is_valid():
 		session += 1
-	if active and not is_host and not reconnecting and multiplayer.multiplayer_peer != null \
-			and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
-		_bye.rpc_id(1)                     # a clean leave: the host frees our seat instead of holding it
-		multiplayer.multiplayer_peer.poll()
+	say_goodbye()
+	_bye_sent = false
+	_host_left = false
 	RejoinNote.clear()
 	for pair in [[multiplayer.peer_connected, _on_peer_connected], [multiplayer.peer_disconnected, _on_peer_disconnected],
 			[multiplayer.connected_to_server, _on_connected], [multiplayer.connection_failed, _on_connection_failed],
@@ -744,7 +748,7 @@ func _on_connection_failed() -> void:
 func _on_server_gone() -> void:
 	# a host that quits says goodbye at once; one that crashed or lost its connection goes
 	# silent first (no pings, no inputs) and is only dropped by the ENet timeout
-	var silent := Time.get_ticks_msec() - _host_seen_ms > HOST_SILENT_MS
+	var silent := Time.get_ticks_msec() - _host_seen_ms > HOST_SILENT_MS and not _host_left
 	if reconnecting:
 		rejoin_failed()
 		_drop_link()
@@ -788,6 +792,39 @@ func _hello(name: String, key: int) -> void:
 		_start_watch(id)      # drop-in: watch this loop, take a seat at the next one
 
 
+## Leaving on purpose (Leave crew, Exit game, the window's X): a client tells the host to free
+## its seat at once (no 30 s hold); the host tells the crew it left (they see "The host left",
+## never "Reconnecting..."). Sent once a session; leave() calls it, quit_game() calls it a
+## moment before leave() so the packet can go out before the peer closes.
+func say_goodbye() -> void:
+	if _bye_sent or not active or reconnecting:
+		return
+	var mp := multiplayer.multiplayer_peer
+	if mp == null or mp is OfflineMultiplayerPeer or mp.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	_bye_sent = true
+	if is_host:
+		if multiplayer.get_peers().size() > 0:
+			_host_bye.rpc()
+	else:
+		_bye.rpc_id(1)
+	mp.poll()
+
+
+## Host -> clients: the host left on purpose. Handled a frame later (not inside the peer's poll).
+@rpc("authority", "call_remote", "reliable")
+func _host_bye() -> void:
+	if is_host or not active:
+		return
+	_host_left = true
+	_host_gone.call_deferred(session)
+
+
+func _host_gone(s: int) -> void:
+	if s == session and active and _host_left:
+		_on_server_gone()
+
+
 ## Client -> host: leaving on purpose (Leave crew, quit): no seat hold, no reconnect.
 @rpc("any_peer", "call_remote", "reliable")
 func _bye() -> void:
@@ -822,6 +859,7 @@ func _start_watch(id: int) -> void:
 		return
 	_watchers.append(id)
 	_watch.rpc_id(id, _loop_snap, epoch, delay, _pack_log(), -1, 0)
+	_seats.rpc_id(id, _seat_info())      # the crew's names (the watching card, name tags, the feed)
 
 
 ## This loop's bundles so far, flat (lanes ints a tick) and compressed.
@@ -940,8 +978,17 @@ func poll() -> void:
 		for s in range(1, MAX_SEATS):
 			if seat_peer[s] > 1:
 				_ping.rpc_id(seat_peer[s], Time.get_ticks_msec())
-	if game.state == game.State.PLAYING or not game.deferred_cmds.is_empty():
+	if game.state == game.State.PLAYING:
+		# someone who arrived during the briefing's "Starting in 3…" waited it out unseated (a
+		# new seat would have stopped the crew's countdown): they watch this loop, seated at the next
+		for id in _pending.keys():
+			if _hello_key.has(id) and not _watchers.has(id):
+				_start_watch(id)
 		return
+	if not game.deferred_cmds.is_empty():
+		return
+	if go_counting:
+		return      # (seated after the countdown: the crew's start isn't cancelled by a joiner)
 	for id in _pending.keys():
 		if not _hello_key.has(id):
 			continue          # (its hello says whether it is a dropped player coming back)
@@ -1068,17 +1115,25 @@ func set_intel(mask: int) -> void:
 
 
 func _broadcast_seats() -> void:
+	var info := _seat_info()
+	for s in range(1, MAX_SEATS):
+		if seat_peer[s] > 1:
+			_seats.rpc_id(seat_peer[s], info)
+	for id in _watchers:
+		if seat_peer.find(id) < 0 and id in multiplayer.get_peers():
+			_seats.rpc_id(id, info)      # (a drop-in watcher sees the crew's names too)
+	seats_changed.emit()
+
+
+## The seat table as the crew gets it (_seats).
+func _seat_info() -> Dictionary:
 	var hold: Array = [0, 0, 0, 0]
 	var now := Time.get_ticks_msec()
 	for s in MAX_SEATS:
 		if int(seat_peer[s]) == -1:
 			hold[s] = maxi(0, int(hold_until[s]) - now)
-	var info := {"peer": seat_peer, "name": seat_name, "ready": seat_ready, "ping": seat_ping,
+	return {"peer": seat_peer, "name": seat_name, "ready": seat_ready, "ping": seat_ping,
 		"style": seat_style, "perks": seat_perks, "intel": crew_intel, "hold": hold}
-	for s in range(1, MAX_SEATS):
-		if seat_peer[s] > 1:
-			_seats.rpc_id(seat_peer[s], info)
-	seats_changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1098,7 +1153,7 @@ func _seats(info: Dictionary) -> void:
 	var pk = info.get("perks", [])
 	if pk is Array and pk.size() == MAX_SEATS:
 		for i in MAX_SEATS:
-			seat_perks[i] = (int(pk[i]) if typeof(pk[i]) == TYPE_INT else 0) & 15
+			seat_perks[i] = (int(pk[i]) if typeof(pk[i]) == TYPE_INT else 0) & 127     # (all 7 crew perk bits: set_profile, progression.gd)
 	var it = info.get("intel", 0)
 	crew_intel = int(it) & 255 if typeof(it) == TYPE_INT else 0
 	var hd = info.get("hold", [])

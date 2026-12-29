@@ -11,7 +11,7 @@ extends Node
 ##   5 Echo      next loop your echo repeats all of it and holds the plate for you
 ##   6 Vault     crack the safe, grab the bag, walk it out
 ## On first launch (after the story intro) the title asks "Play the guide" / "Skip". A "Skip
-## tutorial" pill stays on screen all through it (and a "Skip tutorial" row in the pause menu). The title's "Guide"
+## tutorial" pill stays on screen all through it (and a "Skip the guide" row in the pause menu). The title's "Guide"
 ## row plays it again any time. Progression.guide_state remembers it (1 skipped, 2 finished);
 ## with --no-save nothing is written.
 ##
@@ -351,7 +351,7 @@ func _input(event: InputEvent) -> void:
 		vpt.set_input_as_handled()
 		return
 	# (Esc / Start / a phone's MENU open the normal pause menu, game.gd: Settings are there for a
-	# newcomer, and its "Skip tutorial" row asks before leaving the guide)
+	# newcomer, and its "Skip the guide" row asks before leaving the guide)
 
 
 ## The answering finger's (or click's) trailing events, until it lifts: true = keep it here.
@@ -422,8 +422,8 @@ func _draw_ui() -> void:
 	var sz := c.size
 	var b := _last_beat_step()
 	var f := Gfx.bold()
-	var cap := "Skip tutorial"
-	var key := ""      # (a click or a tap; Esc / Start open the pause menu, which has a Skip tutorial row)
+	var cap := "Skip the guide"
+	var key := ""      # (a click or a tap; Esc / Start open the pause menu, which has a Skip the guide row)
 	var kw := (Ui.keycap_w(key, 11) + 8.0) if key != "" else 0.0
 	var step_s := ("Guide  ·  Step %d of %d" % [b, STEPS.size()]) if b > 0 else "Guide"
 	var w := 24.0 + kw + Gfx.text_w(f, cap, 14) + 24.0
@@ -483,7 +483,7 @@ func _draw_ui() -> void:
 ## then the step and its dots as two short lines. `kw`: a keycap's width before the caption.
 func zone_row(zone: Rect2, b: int, kw := 0.0) -> Array:
 	var step_s := ("Step %d of %d" % [b, STEPS.size()]) if b > 0 else "Guide"
-	var w := 18.0 + kw + Gfx.text_w(Gfx.bold(), "Skip tutorial", 14) + 18.0
+	var w := 18.0 + kw + Gfx.text_w(Gfx.bold(), "Skip the guide", 14) + 18.0
 	var total := w + 12.0 + maxf(Gfx.text_w(Gfx.font(), step_s, 11), STEPS.size() * 10.0)
 	var x := roundf(zone.get_center().x - total / 2.0)
 	return [Rect2(x, zone.position.y, total, zone.size.y), Rect2(x, zone.position.y, w, zone.size.y)]

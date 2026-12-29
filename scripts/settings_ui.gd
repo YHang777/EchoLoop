@@ -675,7 +675,7 @@ func _draw_header_compact() -> void:
 	var c := _cur()
 	if not c.is_empty():
 		var x := 150.0
-		var desc := String(c.get("desc", ""))
+		var desc: String = settings.row_desc(String(c["id"]), true) if c.has("id") else String(c.get("desc", ""))
 		draw_multiline_string(Gfx.font(), Vector2(x, 22), desc, HORIZONTAL_ALIGNMENT_LEFT, W - 70 - x, 12, 2, Gfx.TEXT_DIM.lightened(0.15))
 
 
@@ -797,6 +797,14 @@ func _draw_row(ci: CanvasItem, y: float, r: Dictionary, i: int, on: bool, _a: fl
 	Ui.row_select(ci, rr, k)
 	var lc := (Color(Gfx.TEXT, 0.8).lerp(Gfx.TEXT, k)) if not dis else Color(Gfx.TEXT_DIM, 0.6)
 	ci.draw_string(Gfx.font(), Vector2(24 + 3 * k, y + 23), r["label"], HORIZONTAL_ALIGNMENT_LEFT, CTRL_X - 40, 14, lc)
+	if settings.smooth_lowered(id):
+		# smooth mode shows a lighter value here than the saved one: say so (changing it wins)
+		var lw := minf(Gfx.text_w(Gfx.font(), String(r["label"]), 14), CTRL_X - 40.0)
+		var tx := 24 + 3 * k + lw + 10.0
+		var tw := Gfx.text_w(Gfx.bold(), "Smooth", 10) + 12.0
+		if tx + tw < CTRL_X - 12.0:
+			Ui.rrect(ci, Rect2(tx, y + 11, tw, 16), Color(Gfx.GOLD, 0.16), 8, Color(Gfx.GOLD, 0.55), 1)
+			Gfx.text_c(ci, Gfx.bold(), Vector2(tx + tw / 2.0, y + 19), "Smooth", 10, Gfx.GOLD.lightened(0.2))
 	var box := Rect2(CTRL_X, y + 6, CTRL_W, ROW_H - 14)
 	match r["type"]:
 		"choice", "list":
@@ -1000,7 +1008,7 @@ func _draw_side(_a: float) -> void:
 		_lock(self, Vector2(x + 5, y - 4), 7, Gfx.GOLD)
 		draw_string(Gfx.bold(), Vector2(x + 18, y), why, HORIZONTAL_ALIGNMENT_LEFT, w - 18, 12, Gfx.GOLD)
 		y += 24
-	var desc: String = c.get("desc", "")
+	var desc: String = settings.row_desc(String(c["id"])) if c.has("id") else String(c.get("desc", ""))
 	draw_multiline_string(Gfx.font(), Vector2(x, y), desc, HORIZONTAL_ALIGNMENT_LEFT, w, 13, -1, Color(Gfx.TEXT, 0.78))
 	var lines := Gfx.font().get_multiline_string_size(desc, HORIZONTAL_ALIGNMENT_LEFT, w, 13).y
 	y += lines + 18

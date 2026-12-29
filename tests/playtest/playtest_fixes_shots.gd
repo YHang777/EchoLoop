@@ -214,7 +214,7 @@ func resize(sz: Vector2i) -> void:
 # ---------------------------------------------------------------- scenarios
 
 ## Desktop: the first-launch question, the guide's briefing tip, its first view, Esc in the
-## guide (the pause menu with Skip tutorial), Settings over the heist (Audio), the loop choice.
+## guide (the pause menu with Skip the guide), Settings over the heist (Audio), the loop choice.
 func s_desk() -> void:
 	fresh()
 	await skip_intro()

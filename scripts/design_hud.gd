@@ -68,6 +68,8 @@ func _ready() -> void:
 
 
 var _odd := false
+## The bottom of the tip stack as last drawn (canvas y; 0 = no tip): NetHud's held-seat banner sits under it.
+static var tips_end := 0.0
 
 
 func _process(_d: float) -> void:
@@ -78,6 +80,7 @@ func _process(_d: float) -> void:
 		_sig = 0
 		_tip_sig = 0
 	if not on or not visible:
+		tips_end = 0.0
 		return
 	_odd = not _odd
 	if OS.has_feature("web") and _odd:      # browser: worked out (and redrawn) at most 30 times a second
@@ -177,6 +180,8 @@ func _collect(now: float) -> void:
 	var cu = game.get("curtain")
 	if cu != null and cu.is_up():
 		return      # (the load curtain shows its own tip: one tip on screen at a time)
+	if NetHud.card_up(game):
+		return      # (watching a loop before our seat, catching up, reconnecting: nothing to act on, and the status card sits there)
 	var beat := Onboarding.tutorial_beat(game)
 	if not beat.is_empty():
 		if String(beat["id"]) != _beat_id:
@@ -366,6 +371,7 @@ func _draw_tips() -> void:
 			cx = area.x
 			maxw = minf(maxw, area.y)
 	_close_hits.clear()
+	tips_end = 0.0
 	for ln in _tips:
 		var txt: String = ln[1]
 		var a: float = ln[2]
@@ -454,6 +460,7 @@ func _draw_tips() -> void:
 			Ui.eyebrow(_tip_layer, tag.position + Vector2(8, 15.5), ln[0], Color(Ui.ACCENT_INK, a))
 		_tip_layer.draw_multiline_string(font, Vector2(tag.end.x + 12.0, r2.position.y + 24.5 - (15 - fs) * 0.4), txt, HORIZONTAL_ALIGNMENT_LEFT,
 			tw + 2.0, fs, nl, Color(1, 1, 1, 0.96 * a))
+		tips_end = maxf(tips_end, r2.end.y)
 		y += h + 8.0
 
 

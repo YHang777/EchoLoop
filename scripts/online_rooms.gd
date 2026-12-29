@@ -29,6 +29,8 @@ enum Page { MENU, HOST, JOIN, DIRECT, BROWSER, NAME, QUICK }
 const NAME_IDEAS := ["Pip", "Bean", "Mochi", "Waffle", "Nugget", "Biscuit", "Pebble", "Noodle", "Dumpling",
 	"Sprout", "Toffee", "Puddle", "Bubbles", "Pickle", "Sesame", "Jellybean", "Muffin", "Button"]
 const HIT_NAME := -2             # _hits index: the name pill
+const HIT_CANCEL := -3           # _hits index: Cancel under a request in flight (a tap; Esc / pad B the same)
+const UNREACHABLE := "Can't reach the room server. Check your connection"
 
 # (vars: a phone's compact canvas lays the page out to its own size, _fit_phone)
 var W := 1152.0
@@ -83,6 +85,8 @@ var _pub_t := 0.0                # s to the next refresh of a public listing
 var _note_t := 0.0               # s to the next RejoinNote refresh
 var _quick_tr: Node = null       # the transport Find a crew uses
 var _rejoining := false          # QUICK page: getting back into the seat from a RejoinNote
+var _op := 0                     # bumps when a request starts or is cancelled: a stale answer is dropped
+var _quick_picks: Array = []     # Find a crew: the open rooms still to try (a refused join tries the next)
 
 
 func _ready() -> void:
@@ -342,7 +346,7 @@ func _items() -> Array:
 		Page.HOST:
 			if room != "":
 				var n: int = game.net.seat_count() if game.net.active else 1
-				var first := ["Start now", "Solo or with whoever's here; strangers can still drop in", true] if quick \
+				var first := ["Go to the lobby", start_hint(), true] if quick \
 					else ["Open the crew lobby", "Friends appear here as they join", true]
 				return [first, ["Copy room code", "Invite a friend too: puts only the code on your clipboard" if quick
 						else "Puts only the code on your clipboard, ready to paste", true],
@@ -362,6 +366,9 @@ func _items() -> Array:
 
 
 func _activate(i: int) -> void:
+	if i == HIT_CANCEL:
+		_back()
+		return
 	var items := _items()
 	if i >= 0 and i < items.size():
 		if items[i][2] and not busy:
@@ -417,6 +424,15 @@ func _activate(i: int) -> void:
 				game.state = game.State.LOBBY
 
 
+## Find a crew's room page: how the heist starts once in the lobby (the walkable hideout's ready
+## mat, or the 2D crew lobby's Enter).
+func start_hint() -> String:
+	var walk: bool = game != null and game.hideout_world != null and game.hideout_world.wants()
+	if walk:
+		return "Step on the mat to start" if Touch.on else "Press R or step on the mat to start"
+	return "Tap Start in the lobby" if Touch.on else "Press Enter to start"
+
+
 ## What Copy puts on the clipboard: only the code (a friend's Join page pastes it by itself).
 static func invite_text(code: String) -> String:
 	return RoomCode.pretty(code)
@@ -424,7 +440,9 @@ static func invite_text(code: String) -> String:
 
 func _back() -> void:
 	if busy:
-		return
+		cancel_busy()
+		if page == Page.JOIN:
+			return       # (the code stays in the box: Enter tries again)
 	match page:
 		Page.MENU:
 			close()
@@ -443,6 +461,32 @@ func _back() -> void:
 			_go(Page.MENU)
 
 
+## Esc / pad B / Cancel while a request is in flight (searching, joining, opening a room): drop
+## it at any stage. The transports' pending work is closed (a WebRTC room server socket, an Epic
+## lobby), the link too, and an answer that still comes back later is thrown away (_op).
+func cancel_busy() -> void:
+	_op += 1
+	busy = false
+	_joining = false
+	_quick_picks.clear()
+	status = ""
+	error = ""
+	game.net.leave()
+	for tr in [transport_override, _rtc, _eos]:
+		if tr != null and is_instance_valid(tr) and tr.has_method("close_room"):
+			tr.close_room()
+	game._play_ui("lever", -14.0, 1.6)
+
+
+## A request's answer after a cancel: let go of what it opened (the room too, unless a newer
+## request is already working on the same transport).
+func _drop_answer(r, tr: Node) -> void:
+	if r is Dictionary and r.get("peer") is MultiplayerPeer:
+		(r["peer"] as MultiplayerPeer).close()
+	if not busy and not _joining and not game.net.active and tr != null and is_instance_valid(tr) and tr.has_method("close_room"):
+		tr.close_room()
+
+
 func _host_room(public := false, tr: Node = null) -> void:
 	_go(Page.HOST)
 	room = ""
@@ -450,10 +494,15 @@ func _host_room(public := false, tr: Node = null) -> void:
 	public_room = public
 	_pub_sent = ""
 	busy = true
+	_op += 1
+	var op := _op
 	game.net.leave()
 	if tr == null:
 		tr = _room_node()
 	var r: Dictionary = await tr.host_room(game.net.my_name)
+	if op != _op:
+		_drop_answer(r, tr)
+		return       # (cancelled meanwhile)
 	busy = false
 	if r["err"] != "":
 		error = r["err"]
@@ -514,28 +563,42 @@ func _quick_play() -> void:
 	_go(Page.QUICK)
 	_rejoining = false
 	busy = true
+	_op += 1
+	var op := _op
 	status = "Looking for an open crew…"
 	game.net.leave()
 	var tr := _quick_node()
 	_quick_tr = tr
 	var found: Dictionary = await _with_timeout(tr.list_public.bind(game.net.my_name), QuickPlay.SEARCH_S)
-	if page != Page.QUICK:
+	if op != _op or page != Page.QUICK:
+		return       # (cancelled, or the player left the page meanwhile)
+	if String(found.get("err", "")) != "" and not found.get("timeout", false):
+		# the room server can't be reached (no connection, DNS, refused): say so now; opening a
+		# public room on the same server would only fail a few seconds later
 		busy = false
-		return       # (the player left the page meanwhile)
-	var tried: Array = []
-	if String(found.get("err", "")) == "":
-		var picks := QuickPlay.pick(found.get("rooms", []), Net.PROTOCOL, OS.has_feature("web"))
-		for code in picks:
-			status = "Found a crew: joining %s…" % RoomCode.pretty(code)
-			tried.append(code)
-			var r: Dictionary = await tr.join_room(code, game.net.my_name)
-			if page != Page.QUICK:
-				busy = false
-				return
-			if String(r["err"]) == "":
-				busy = false
-				_start_join(code, r["peer"], tr)
-				return
+		status = ""
+		error = UNREACHABLE
+		print("[quick] the room list failed: %s" % found["err"])
+		return
+	_quick_picks = QuickPlay.pick(found.get("rooms", []), Net.PROTOCOL, OS.has_feature("web")) if String(found.get("err", "")) == "" else []
+	_quick_next(tr, op)
+
+
+## Find a crew: joins the next open room still to try, else opens a public room of our own. Also
+## called when a host refused us after the link came up (full meanwhile: take_failure).
+func _quick_next(tr: Node, op: int) -> void:
+	while not _quick_picks.is_empty():
+		var code: String = _quick_picks.pop_front()
+		status = "Found a crew: joining %s…" % RoomCode.pretty(code)
+		var r: Dictionary = await tr.join_room(code, game.net.my_name)
+		if op != _op or page != Page.QUICK:
+			if op != _op:
+				_drop_answer(r, tr)
+			return
+		if String(r["err"]) == "":
+			busy = false
+			_start_join(code, r["peer"], tr)
+			return
 	busy = false
 	status = "No open crew right now: opening a public room…"
 	_host_room(true, tr)
@@ -543,12 +606,12 @@ func _quick_play() -> void:
 
 ## Awaits [param call] (a transport call), or gives up with an error after [param secs].
 func _with_timeout(call: Callable, secs: float) -> Dictionary:
-	var box := {"done": false, "r": {"err": "No answer from the room service."}}
+	var box := {"done": false, "r": {"err": "No answer from the room service.", "timeout": true}}
 	var run := func() -> void:
 		var r = await call.call()
 		if not box["done"]:
 			box["done"] = true
-			box["r"] = r if r is Dictionary else {"err": "No answer from the room service."}
+			box["r"] = r if r is Dictionary else {"err": "No answer from the room service.", "timeout": true}
 	run.call()
 	var t0 := Time.get_ticks_msec()
 	while not box["done"] and Time.get_ticks_msec() - t0 < secs * 1000.0:
@@ -650,7 +713,12 @@ func rejoin_from_note(note: Dictionary) -> void:
 		return
 	rtc_rooms = kind == "webrtc" and not use_rtc()
 	var tr := _rtc_node() if kind == "webrtc" else _eos_node()
+	_op += 1
+	var op := _op
 	var r: Dictionary = await tr.join_room(target, game.net.my_name)
+	if op != _op:
+		_drop_answer(r, tr)
+		return
 	busy = false
 	if page != Page.QUICK:
 		return
@@ -704,9 +772,14 @@ func _join_room() -> void:
 		return
 	error = ""
 	busy = true
+	_op += 1
+	var op := _op
 	game.net.leave()
 	var tr := _room_node()
 	var r: Dictionary = await tr.join_room(entry, game.net.my_name)
+	if op != _op:
+		_drop_answer(r, tr)
+		return       # (Esc while it worked)
 	busy = false
 	if r["err"] != "":
 		error = r["err"]
@@ -723,6 +796,15 @@ func take_failure(reason: String) -> bool:
 	_joining = false
 	game.state = game.State.TITLE
 	game.settings_open = true
+	if _join_page == Page.QUICK and not _rejoining and _quick_tr != null and is_instance_valid(_quick_tr):
+		# Find a crew: the host refused us after the link came up (full meanwhile, a version
+		# mismatch): like a refusal at the room service, try the next open room, else open one
+		print("[quick] a crew refused the join (%s): next" % reason)
+		open(func() -> void: game.settings_open = false, Page.QUICK)
+		busy = true
+		_op += 1
+		_quick_next(_quick_tr, _op)
+		return true
 	open(func() -> void: game.settings_open = false, _join_page)
 	error = _rtc.failed_reason if _rtc != null and _rtc_on() and _rtc.failed_reason != "" else reason
 	if _rtc != null:
@@ -783,6 +865,9 @@ func _input(event: InputEvent) -> void:
 			return
 		for h in _hits:
 			if h[0].has_point(_local(event.position)):
+				if h[1] == HIT_CANCEL:
+					_back()
+					return
 				if h[1] == HIT_NAME:
 					game._play_ui("lever", -14.0, 1.6)
 					if page == Page.NAME:
@@ -863,7 +948,7 @@ func _join_input(event: InputEvent) -> void:
 	if busy:
 		if (event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE) or \
 				(event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B):
-			pass      # an EOS request can't be cancelled midway; it ends with a result or a timeout
+			cancel_busy()      # (the code stays in the box)
 		return
 	if event is InputEventKey and event.pressed:
 		var kc: int = event.physical_keycode
@@ -1133,7 +1218,8 @@ const SHORT := {
 	"Puts only the code on your clipboard, ready to paste": "Just the code, ready to paste",
 	"Friends appear here as they join": "Friends show up as they join",
 	"Jump into an open crew, or open one and wait": "Join an open crew, or wait in yours",
-	"Solo or with whoever's here; strangers can still drop in": "Solo or with whoever's here",
+	"Press R or step on the mat to start": "R or the mat starts",
+	"Step on the mat to start": "The mat starts it",
 	"Invite a friend too: puts only the code on your clipboard": "Invite a friend too",
 	"Only friends with the code can join": "Friends with the code only",
 	"Look for an open crew again": "Look again",
@@ -1143,6 +1229,8 @@ const SHORT := {
 	"Public: On": "Public",            # (the narrowest card: the switch says on or off)
 	"Public: Off": "Public",
 	"Open the crew lobby": "Crew lobby",
+	"Go to the lobby": "To the lobby",
+	"To the lobby": "Lobby",
 	"Copy code": "Copy",
 	"Crew lobby": "Lobby",
 }
@@ -1157,6 +1245,8 @@ func _draw_host(r: Rect2, y: float, a: float) -> void:
 		Ui.spinner(self, Vector2(r.get_center().x, y + 52), 18.0, a)
 		var s := status if status != "" else ("Connecting…" if use_rtc() else "Connecting to Epic…")
 		Gfx.text_c(self, Gfx.bold(), Vector2(r.get_center().x, y + 104), s.replace("...", "…"), 16, Color(Gfx.TEXT, a))
+		if busy and not Ui.compact:
+			_draw_cancel(Vector2(r.get_center().x, minf(y + 160, r.end.y - 34)), a)
 		return
 	var box := Rect2(r.position.x + PAD, y + 16, r.size.x - PAD * 2.0, 88)
 	if Ui.compact:
@@ -1171,6 +1261,8 @@ func _draw_host(r: Rect2, y: float, a: float) -> void:
 	var who := "Room ready  ·  Waiting for friends" if n <= 1 else "Room ready  ·  %d of %d in the crew" % [n, Net.MAX_SEATS]
 	if quick:
 		who = QuickPlay.waiting_line(n)
+		if Ui.compact and Touch.on and game.hideout_world != null and game.hideout_world.wants():
+			who += "  ·  Step on the mat"      # (a phone's cards are one line: how to start goes here)
 	y = _draw_text(r, box.end.y + Ui.S3, who, Gfx.GOOD, a) + Ui.S2
 	_draw_items(r, y, a)
 
@@ -1186,6 +1278,8 @@ func _draw_quick(r: Rect2, y: float, a: float) -> void:
 			else "If nobody's waiting, you get a public room of your own"
 		Gfx.text_c(self, Gfx.font(), Vector2(cx, y + 126), Ui.fit(Gfx.font(), sub, Ui.T_BODY, r.size.x - PAD * 2.0), Ui.T_BODY,
 			Color(Gfx.TEXT_DIM, a))
+		if not Ui.compact:      # (a phone: the footer's Cancel pill is the button)
+			_draw_cancel(Vector2(cx, minf(y + 176, r.end.y - 34)), a)
 		return
 	if error != "":
 		y = _draw_text(r, y, error, Gfx.DANGER.lightened(0.15), a) + Ui.S4
@@ -1339,6 +1433,16 @@ func _draw_name(r: Rect2, y: float, a: float) -> void:
 		Gfx.text_c(self, Gfx.font(), Vector2(r.get_center().x, y + 8), error, Ui.T_BODY, Color(Gfx.DANGER.lightened(0.15), a))
 
 
+## "Cancel" under a request in flight: a tap / click (Esc or pad B do the same, the footer says so).
+func _draw_cancel(c: Vector2, a: float) -> void:
+	var w := Gfx.text_w(Gfx.bold(), "Cancel", 15) + 44.0
+	var cr := Rect2(c.x - w / 2.0, c.y - 20.0, w, 40.0)
+	var hover := cr.has_point(_local(get_viewport().get_mouse_position())) or sel == HIT_CANCEL
+	_hits.append([cr, HIT_CANCEL])
+	Ui.rrect(self, cr, Color(0, 0, 0, (0.5 if hover else 0.34) * a), 20.0, Color(1, 1, 1, (0.4 if hover else 0.18) * a), 1.0)
+	Gfx.text_c(self, Gfx.bold(), cr.get_center(), "Cancel", 15, Color(Gfx.TEXT if hover else Gfx.TEXT_DIM.lightened(0.2), a))
+
+
 func _draw_spinner(c: Vector2, a: float, rad := 18.0) -> void:
 	var t := Gfx.now() * 4.0
 	draw_arc(c, rad, 0.0, TAU, 40, Color(1, 1, 1, 0.08 * a), 3.0, true)
@@ -1349,7 +1453,7 @@ func _draw_footer(a: float) -> void:
 	var pad: bool = GameSettings.inst().using_pad
 	var keys: Array
 	if busy:
-		keys = []          # (a request in flight can't be cancelled: no keys that would do nothing)
+		keys = [["B", "Cancel"]] if pad else [["ESC", "Cancel"]]     # (any stage: cancel_busy; a phone taps Cancel)
 	elif page == Page.NAME:
 		keys = [["Y", "Random"], ["X", "Delete"], ["A", "Save"], ["B", "Back"]] if pad \
 			else [["TAB", "Random"], ["ENTER", "Save"], ["ESC", "Back"]]     # (a phone: "Random" is a tap pill too)

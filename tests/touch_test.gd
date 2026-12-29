@@ -88,7 +88,7 @@ func _layout_tests() -> void:
 				for zn in TouchLayout.hud_zones(sz, o):
 					if stick == 1 and TouchLayout._circle_hits(st[0], st[1], TouchLayout.hud_zones(sz, o)[zn]):
 						bad.append("stick on the HUD " + zn)
-				# the guide's Skip tutorial pill and step dots (tutorial.gd): off the stick's ring
+				# the guide's Skip the guide pill and step dots (tutorial.gd): off the stick's ring
 				# (the floating stick's resting ring too), the buttons (problems) and the other HUD text
 				var gz: Rect2 = TouchLayout.hud_zones(sz, o)["guide"]
 				if not gz.grow(0.5).encloses(game.guide.zone_row(gz, 6)[0]):

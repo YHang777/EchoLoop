@@ -215,6 +215,7 @@ func _draw_card() -> void:
 	r.position.y += (1.0 - a) * 12.0
 	var c := Ui.compact
 	_hits = [[r, "card"]]
+	Ui.rrect(self, r, Color(Ui.INK_1.darkened(0.12), 1.0), Ui.R_LG)     # (opaque: Settings' text behind never shows through)
 	Ui.panel(self, r, 1, 1.0, Gfx.GOLD)
 	var pad := 16.0 if c else 30.0
 	var x := r.position.x + pad
@@ -271,7 +272,7 @@ func _draw_card() -> void:
 	var gs = GameSettings.inst()
 	for b in [[cb, "Copy", "ENTER", Ui.ACCENT_INK], [xb, "Close", "ESC", Gfx.TEXT]].slice(0, 1 if back else 2):
 		var br: Rect2 = b[0]
-		var touch := Touch.on and Touch.last
+		var touch: bool = Touch.on and not (gs != null and gs.using_pad)     # (a phone: a tap, no keycaps)
 		var key: String = gs.menu_glyph(b[2]) if gs != null else String(b[2])
 		var lw := Gfx.text_w(Gfx.heading(), b[1], 16)
 		var kw := 0.0 if touch else Ui.keycap_w(key, 12) + 10.0

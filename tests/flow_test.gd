@@ -83,15 +83,15 @@ func _guide_tests() -> void:
 	_ok("guide: its attempt is never settled or paid", prog.attempt.is_empty())
 	_ok("guide: the briefing has a step", String(gd.beat().get("id", "")) == "move")
 	_ok("guide: Onboarding.tutorial_beat hands over to it", Onboarding.tutorial_beat(game).get("id", "") == "move")
-	# Esc opens the pause menu (Settings for a newcomer); its Skip tutorial row asks, then skips
+	# Esc opens the pause menu (Settings for a newcomer); its Skip the guide row asks, then skips
 	game.start_turn()
 	gd._input(_esc())
 	_ok("guide: Esc leaves the guide alone (no question straight away)", game.confirm.is_empty())
 	game._unhandled_input(_esc())
 	var ids: Array = game.pause_items().map(func(it): return String(it[0]))
-	_ok("guide: Esc opens the pause menu with Settings and Skip tutorial", game.pause_open and "settings" in ids and "skip_guide" in ids, str(ids))
+	_ok("guide: Esc opens the pause menu with Settings and Skip the guide", game.pause_open and "settings" in ids and "skip_guide" in ids, str(ids))
 	game._pause_pick("skip_guide")
-	_ok("guide: Skip tutorial asks first", not game.confirm.is_empty() and String(game.confirm["yes"]) == "Skip tutorial")
+	_ok("guide: Skip the guide asks first", not game.confirm.is_empty() and String(game.confirm["yes"]) == "Skip the guide")
 	var act: Callable = game.confirm.get("do", func() -> void: pass)
 	game.confirm = {}
 	act.call()

@@ -79,6 +79,9 @@ func _net_screens() -> void:
 	net.reconnect_until = Time.get_ticks_msec() + 24500
 	net._retry_at = Time.get_ticks_msec() + 9999999
 	await _u("n07_reconnecting", 12)
+	NetHud.ask_leave = true
+	await _u("n07b_reconnect_ask", 12)
+	NetHud.ask_leave = false
 	net.reconnecting = false
 	# ---- dropped in mid-heist: watching a crewmate until the next loop
 	net.watching = true
@@ -86,12 +89,44 @@ func _net_screens() -> void:
 	net.seat_peer = [1, 2, 0, 0]
 	net.seat_name = ["Pip", "Mochi", "", ""]
 	await _u("n08_watching", 12)
+	game.pause_open = true
+	await _u("n08b_watching_paused", 12)      # (the card waits under the pause menu)
+	game.pause_open = false
 	net.watching = false
 	# ---- back in the seat, catching up
 	net._await_resume = true
 	net.local_idx = 1
 	await _u("n09_catching_up", 12)
 	_net_reset()
+	# ---- a briefing's "Starting in 3…": clear of the Mastery card
+	game.set_players(1)
+	game.load_level(0)
+	game._show_briefing()
+	game.state = game.State.BRIEFING
+	game.go_count_at = Gfx.now() + 30.0
+	await _u("n10_go_count", 12)
+	game.go_count_at = -1.0
+	# ---- smooth mode on: the Graphics tab's tags and its row
+	var gs := GameSettings.inst()
+	gs._smooth_any = true
+	gs.values["smooth_on"] = 1
+	gs.smooth_refresh()
+	game._open_settings()
+	gs.ui.tab = 0
+	await _u("n11_smooth_graphics", 12)
+	var rows: Array = gs.ui._rows()
+	for i in rows.size():
+		if String(rows[i]["id"]) == "smooth_mode":
+			gs.ui.sel[0] = i
+	await _u("n11b_smooth_row", 12)
+	# ---- the bug report card
+	gs.ui.open_bug_report()
+	await _u("n12_bug_card", 12)
+	gs.values["smooth_on"] = 0
+	gs.smooth_refresh()
+	gs._smooth_any = false
+	gs.ui.close()
+	game.settings_open = false
 	game.state = game.State.TITLE
 
 
