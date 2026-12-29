@@ -48,6 +48,12 @@ await page.addInitScript(() => {
 	const R = window.requestAnimationFrame.bind(window);
 	window.requestAnimationFrame = (cb) => R((t) => { drew = false; const s = performance.now(); cb(t); if (drew) { if (last) window.__ft.push(s - last); last = s; } });
 });
+// ECHO_DRAWSYNC=1: the first-draw probe and the program-link counter (tools/web/glprog.mjs):
+// which draws / WebGL calls were slow, in which frame, behind the curtain or in view
+if (process.env.ECHO_DRAWSYNC === '1') {
+	const { GLPROG_SRC, DRAWSYNC_SRC } = await import('./glprog.mjs');
+	await page.addInitScript(GLPROG_SRC + '\n' + DRAWSYNC_SRC);
+}
 const report = { browser: bname, mode, version: browser.version(), steps: [], fps: {} };
 const step = (s) => { report.steps.push(s); console.log('STEP', s); };
 const shot = async (n) => { try { await page.screenshot({ path: join(out, n + '.png') }); } catch (e) { console.log('shot fail', e.message); } };
@@ -173,8 +179,10 @@ try {
 			await page.keyboard.up('KeyW');
 		});
 		if (lastState() === 'PLAYING') {
-			await page.keyboard.press('Escape'); await sleep(800);
-			for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyS'); await sleep(300); }
+			// (Firefox: the first Esc only ends the pointer lock and never reaches the page)
+			await page.evaluate(() => document.exitPointerLock && document.exitPointerLock()); await sleep(500);
+			await page.keyboard.press('Escape'); await sleep(1500);     // (the pause menu takes its first keys only once it is up)
+			for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyS'); await sleep(400); }
 			await page.keyboard.press('Enter');
 			await waitState('TITLE', 90000); await sleep(3000);     // (leaving takes a while: the pause menu's last row)
 		}
@@ -207,6 +215,20 @@ try {
 	step('error: ' + e.message.split('\n')[0]);
 	await shot('zz_error');
 } finally {
+	if (process.env.ECHO_DRAWSYNC === '1') {
+		try {
+			const d = await page.evaluate(() => ({ g: window.__gld, links: window.__glp ? window.__glp.links : [] }));
+			report.drawsync = d;
+			const fmt = (x) => `f${x.f} ${x.ms} ms ${x.call}${x.defs !== undefined ? ' ' + x.body + ' [' + (x.defs || '') + '] vao ' + x.vao + ' fbo ' + x.fbo : ' ' + x.a} ${x.sc}${x.cu ? ' (curtain)' : ' IN VIEW'}`;
+			console.log(`DRAWSYNC: ${d.g.firsts} first draws, ${d.g.syncMs.toFixed(0)} ms in them; slow first draws in view:`);
+			for (const x of d.g.slow.filter((x) => !x.cu).sort((a, c) => c.ms - a.ms).slice(0, 40)) console.log('  ' + fmt(x));
+			console.log('slow first draws behind the curtain: ' + d.g.slow.filter((x) => x.cu).length + ', ' + d.g.slow.filter((x) => x.cu).reduce((a, x) => a + x.ms, 0).toFixed(0) + ' ms');
+			console.log('single WebGL calls over 20 ms:');
+			for (const x of d.g.calls.sort((a, c) => c.ms - a.ms).slice(0, 30)) console.log('  ' + fmt(x));
+			const lv = d.links.filter((x) => !x.cu);
+			console.log(`program links in view: ${lv.length}, ${lv.reduce((a, x) => a + x.ms, 0).toFixed(0)} ms: ` + lv.slice(0, 20).map((x) => `${x.ms} ${x.body} ${x.sc}`).join(', '));
+		} catch (e) { console.log('drawsync summary failed: ' + e.message); }
+	}
 	report.errors = logs.filter((l) => l.includes('[exception]') || /SCRIPT ERROR|USER ERROR|^\[error\]/.test(l)).slice(0, 25);
 	writeFileSync(join(out, 'log.txt'), logs.join('\n'));
 	writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1));

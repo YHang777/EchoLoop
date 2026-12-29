@@ -643,6 +643,9 @@ CPU work ~2 ms, audio nothing measurable (stopping every player changed no frame
   first-run defaults no AA, no shadows, no glow, no particles / reflections, render scale 60 %
   (`settings.gd` `WEB_INTEGRATED`). The page also asks for the fast GPU on every WebGL context
   and shows the one-line Windows fix when the browser still picks the built-in one.
+- **No depth prepass** (`project.godot` `rendering/driver/depth_prepass/enable.web=false`): every
+  opaque mesh was drawn twice; WebGL calls a frame -25-33 % (hideout 14.5k -> 11.5k), Intel
+  briefing 77 -> 92 fps, hideout 1 % low 7-9 -> 10-13 (docs/WEB_DEMO.md, 2026-12-29 second pass).
 - **No area lights** (the page compiles them out of every shader: load time) and **no decorative
   lights**: ceiling lamps are painted pools (one additive MultiMesh), not SpotLights.
 - **Map pieces in chunks** (`Heist3D.WEB_CHUNK` 12 cells; props `PropBatch.WEB_CHUNK` 18 m) so

@@ -898,9 +898,9 @@ What the long frames were, and the fixes:
   warm-up ran 26 s into play.
 - Smaller: the held title shot skips `heist3d.update` (nothing moves); the briefing camera fit
   is reused while its inputs are unchanged; the vision-cone fans append whole arrays.
-- Tried and dropped: the depth prepass off on the web (no change in draws or frame rate on the
-  Intel laptop: the renderer reads the setting once at start-up); a run-time glyph warm-up
-  (single tasks over 2 s).
+- Tried and dropped: the depth prepass off on the web at run time (no change: the renderer reads
+  the setting once at start-up; done for real on 2026-12-29 in `project.godot`, see "Firefox's
+  stalls, the tour's long frames, the depth prepass"); a run-time glyph warm-up (single tasks over 2 s).
 
 Measured back to back on the dev laptop (main a411520 = before, this branch = after; idle
 machine except one headless test process). Phone: a copy of `phone_check.mjs` without its
@@ -1018,11 +1018,8 @@ the share card (no `navigator.share` with files on desktop Firefox / WebKit), `e
 reports a rounded name like "GTX 980, or similar"), and the prelink turning itself off when the
 list doesn't match (WebKit) or the extension is missing (Firefox).
 
-**Firefox's first loop stalls** (open): the heist's shader tour runs (it draws everything behind
-the curtain), yet Firefox on Windows still spent 6.4 s and 3.3 s in single frames early in the
-first loop, then ran at ~100 fps. Firefox has no KHR_parallel_shader_compile here, so the page's
-prelink can't help; the stalls look like ANGLE compiling draw-state variants at first real use.
-Not fixed in this pass.
+**Firefox's first loop stalls**: fixed in the next pass (below: "Firefox's stalls, the tour's long
+frames, the depth prepass").
 
 **Intel UHD re-check** (Chrome, `--force_low_power_gpu`, 1920 x 1080, headless; the browsers_check
 flow for title / briefing / heist and `fps_check.mjs` for the hideout): title 57 / 12.5, briefing
@@ -1030,8 +1027,74 @@ flow for title / briefing / heist and `fps_check.mjs` for the hideout): title 57
 briefing 92 / 40.5, heist walk 68 / 33: lower now everywhere except the title, with the 1 % lows
 still far from 60. Part of it is method (a different driver for the flow, the hideout now the
 walkable room with its tour), but the heist's 1 % low dropped clearly. Worth a profiling pass.
-`fps_check.mjs` no longer reaches the briefing in this build: Esc in the walkable hideout opens its
-menu instead of going back to the title, so its "training" rows were the hideout again.
+`fps_check.mjs` no longer reached the briefing in this build: Esc in the walkable hideout opens its
+menu instead of going back to the title, so its "training" rows were the hideout again (fixed in the
+next pass; re-measured there with one method: no regression since 912fa80).
+
+#### Firefox's stalls, the tour's long frames, the depth prepass (2026-12-29, second pass)
+
+**Firefox: what compiled in view.** `browsers_check.mjs` with `ECHO_DRAWSYNC=1` (new,
+`tools/web/glprog.mjs` `DRAWSYNC_SRC`, plus the program-link counter) times every program link and
+every first draw of a program x vertex array x framebuffer (a `getError()` round trip after it),
+in view or behind the curtain. The stalls were **program links in view**, 350-600 ms each in
+Firefox (no `KHR_parallel_shader_compile`, so no prelink): 33 links / 8.6 s once play began, 22 of
+them in one frame. Nearly all were **shadow variants**: on a graphics card (not an integrated
+GPU, not a phone) shadows are on by default, the key lamps and the flashlights cast them in play,
+but the briefing overview switches them off (`set_overhead`), so the heist's tour drew every
+material without a shadowed light: each material's shadow-map pass (`RENDER_SHADOWS`
+`MODE_RENDER_DEPTH`) and its shadowed-spot variant (`ADDITIVE_SPOT SHADOW_MODE_PCF_5`) first
+compiled in play. Chrome hid it (its prelink list has them, linked ahead in workers).
+
+Now the tour's probe spot sweeps the map a second time casting a shadow when shadows are on
+(`heist3d.gd` `_tour_shadow_probe`). Firefox desktop (GTX 1660 Ti, 1600 x 900), heist walk avg /
+1 % low (worst frame): before 42 / 1 (6404 ms), 102 / 9.4 (6279 ms); after 114 / 29.5 (140 ms),
+107 / 32 (105 ms). Links in view 33 / 8.6 s -> 23 / 1.4 s (the largest left: one shadowed-spot
+variant, 450 ms, and a few unshaded ones of 70-140 ms). The cost moved behind the curtain: the
+Firefox heist curtain is 20-27 s instead of ~9-10 s (the tour is ~70 frames of one new program
+each, 350+ ms a link); Chrome's is unchanged (prelinked: the tour 1.8-2.5 s).
+
+**The briefing's audio gap** (Chrome phone emulation, 2x CPU, `phone_check.mjs`): the 459 ms
+audible gap while the heist's curtain was up was the tour itself: all 83 stand-ins appeared in one
+frame (357 ms) and the probe lit the whole map in one frame (1030 ms), stalling the page past the
+audio worklet's buffer. The tour now goes a few new materials a frame (`TOUR_CAP` 6, halved after
+a long frame, one more after a short one, as `ShaderWarm` does): the stand-ins appear in groups,
+then the probe reaches one group at a time (render layer bit 20, `TOUR_PROBE_BIT`, on that group
+only; its shadow casters limited the same way). Two runs after: 0 audible gaps (before: 1, 459
+ms); the tour 26 frames, 1.9-2.5 s (before 7 frames, 1.6 s); its longest frame ~430 ms.
+
+**Intel UHD, one method** (`fps_check.mjs`, fixed: the walkable hideout is walked with W / S and
+the mouse, then left through its Esc menu; headless Chrome `--use-angle=d3d11
+--force_low_power_gpu`, 1920 x 1080). Back to back, the current main and **912fa80** built the
+same way: 912fa80 hideout 46.3 / 7.5, briefing 62.5 / 28.1, walk 47.1 / 22.9; current 47.9 / 8.8,
+77.4 / 36.8, 61.8 / 26.9. **No regression since 912fa80**: the lower numbers of the first pass were
+the other method (browsers_check's flow) and the machine (other agents' Godot processes and an
+emulator shared the CPU; run-to-run spread is +-15 %). The earlier 63 / 12.6 hideout was the menu
+hideout, not the walkable room.
+
+Where an Intel frame goes (Chrome trace, `ECHO_TRACE_SCENES`): Chrome's GPU process main thread
+is busy ~100 % of the time in the hideout and the heist (`CommandBufferService:PutChanged`: ANGLE
+turning WebGL calls into Direct3D 11 ones), while the game's own callback is 6-9 ms. So it is the
+number of WebGL calls, not pixels: `ECHO_GLCOUNT=1` counted 14,500 calls a frame in the hideout,
+15,400 in the briefing, 14,900 walking (mostly vertex attribute set-up, texture binds and uniforms
+per draw). **The depth prepass off on the web** (`project.godot`
+`rendering/driver/depth_prepass/enable.web=false`; Godot already turns it off for Mali, Adreno,
+PowerVR and Apple, but the browser's renderer string never matched): every opaque mesh was drawn
+twice (depth, then colour). Calls a frame: hideout 14.5k -> 11.5k, briefing 15.4k -> 11.2k,
+walking 14.9k -> 10.1k. Same picture (screenshots compared; the opaque pass is sorted front to
+back). Intel, avg / 1 % low, before (3 runs) -> after (3 runs):
+
+| | before | after |
+|---|---|---|
+| hideout (walking) | 47.9 / 8.8, 36.8 / 5.4, 46.3 / 7.5 | 51.7 / 11.4, 48.3 / 10.0, 53.8 / 12.7 |
+| training briefing | 77.4 / 36.8, 69.1 / 31.3, 89.6 / 39.0 | 92.1 / 44.6, 88.8 / 40.2, 97.2 / 42.9 |
+| training heist walk | 61.8 / 26.9, 69.6 / 31.0, 60.5 / 25.8 | 70.7 / 29.9, 65.4 / 21.6 (one run 42 / 13 with the CPU busy elsewhere) |
+
+The briefing is back above the earlier pass (92 / 40.5) and the hideout's 1 % low up by a third;
+the heist walk is unchanged within the noise (it is closer to the GPU's fill limit, where the
+prepass saved shading). **Not met:** 60 fps 1 % low on the Intel hideout and heist: the hideout's
+long frames (100-200 ms) are the GPU process catching up (`f_out`), still ~11k WebGL calls a frame.
+The prelink lists still hold the prepass programs (`MODE_RENDER_DEPTH` without `RENDER_SHADOWS`);
+the page links them ahead for nothing (worker time only) until a list is captured again.
 
 **Online across browsers** (`?selftest=net`, the scripted 3-loop lockstep, Chrome hosting, the
 local room server): Chrome <-> Firefox passed over WebRTC (identical end hashes, no desync);

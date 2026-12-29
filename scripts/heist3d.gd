@@ -1036,14 +1036,22 @@ func _build_warmup() -> void:
 # phone without KHR_parallel_shader_compile (the page's prelink can't help there). So once
 # the warm-up has every mesh back, still behind the curtain: the hidden and range-limited
 # meshes as stand-ins at their place, the warm cluster in front of the camera (mittens,
-# gadgets, holograms) under a fill light like the mittens' own two frames in, and two frames
-# later a faint spot light over the whole map, as a flashlight or a camera cone reaches anything.
-# Render only, never the sim; the curtain stays up until it's done (ShaderWarm.hold).
+# gadgets, holograms) under a fill light like the mittens' own, then a faint spot light over the
+# whole map, as a flashlight or a camera cone reaches anything; a few new materials a frame
+# (_tour_step). Render only, never the sim; the curtain stays up until it's done (ShaderWarm.hold).
 const TOUR_HOLD := "heist_tour"
 const TOUR_BIT := 1 << 17        # the warm cluster's render layer (no light of the map's reaches it)
 const FILL_BIT := 1 << 18        # ...its mittens: the tour's fill light reaches only those
-const TOUR_FRAMES := 7
-var _tour_k := -1                # frames of the tour drawn (-1: none)
+const TOUR_PROBE_BIT := 1 << 19  # (the tour only) the meshes the probe light reaches this frame
+const TOUR_CAP := 6              # new material ids a tour frame starts with (then by frame time)
+var _tour_k := -1                # tour frames drawn (-1: none)
+var _tour_phase := ""            # "stand" (stand-ins appear), "probe", "shadow" (lit by the probe), "tail"
+var _tour_todo: Array = []       # this phase's meshes still to do
+var _tour_seen := {}             # this phase's material ids done
+var _tour_lit: Array = []        # the meshes carrying TOUR_PROBE_BIT now
+var _tour_cap := TOUR_CAP
+var _tour_us := 0                # when the last tour frame ran
+var _tour_base_ms := 1e9         # the shortest frame between two tour frames (the scene's own cost)
 var _tour_copies: Array = []
 var _tour_lights: Array = []     # [fill OmniLight3D, probe SpotLight3D]
 var _tour_t0 := 0
@@ -1061,55 +1069,161 @@ func _tour_begin_build() -> void:
 	ShaderWarm.hold(TOUR_HOLD, true)
 
 
+## One tour frame. A material's first draw under a new light setup compiles (or, prelinked,
+## links from the cache) its program on that frame: drawing every stand-in at once, or lighting
+## the whole map with the probe in one frame, made 0.35-1 s frames behind the curtain (at 2x CPU)
+## that stalled the page long enough to break up the briefing's music. So a few new materials a
+## frame (TOUR_CAP, halved after a long frame, one more after a short one): the stand-ins appear
+## in groups, then the probe reaches one group at a time (TOUR_PROBE_BIT on those meshes only;
+## its shadow, when shadows are on, from that group only), then the same with its shadow.
 func _tour_step() -> void:
 	if _tour_k < 0 or not _staggered or not ShaderWarm.done(_stagger) or not _drawn():
 		return
+	var now := Time.get_ticks_usec()
 	if _tour_k == 0:
 		_tour_t0 = Time.get_ticks_msec()
 		ShaderWarm.hold(TOUR_HOLD, true)     # (from now: a long warm-up before it doesn't use up the hold's time)
 		_tour_stand_ins()
-	elif _tour_k == 2:
-		var fill := OmniLight3D.new()      # (like the mittens' fill: game.gd _update_fp_arms)
-		fill.name = "TourFill"
-		fill.omni_range = 2.0
-		fill.light_energy = 0.001
-		fill.light_specular = 0.0
-		fill.shadow_enabled = false
-		fill.light_cull_mask = FILL_BIT
-		add_child(fill)
-		_tour_lights.append(fill)
-	elif _tour_k == 4:
-		var lo := c3(Vector2i(0, 0))
-		var hi := c3(Vector2i(level.w - 1, level.h - 1))
-		var cam_y := 0.0
-		if game != null:
-			for v in game.views:
-				if v.active and v.cam != null and v.cam.is_inside_tree():
-					cam_y = maxf(cam_y, v.cam.global_position.y)
-		var top := maxf(cam_y + 4.0, 20.0)
-		var probe := SpotLight3D.new()
-		probe.name = "TourProbe"
-		probe.position = Vector3((lo.x + hi.x) / 2.0, top, (lo.z + hi.z) / 2.0)
-		probe.rotation.x = -PI / 2.0       # straight down
-		probe.spot_angle = 89.0
-		probe.spot_range = top + lo.distance_to(hi) + 4.0
-		probe.light_energy = 0.001         # (never seen: only its variant counts)
-		probe.light_specular = 0.0
-		probe.shadow_enabled = false
-		probe.light_cull_mask = (0xFFFFF & ~TOUR_BIT) | FILL_BIT     # (the map and your mittens; a held gadget is lit by the fill only)
-		add_child(probe)
-		_tour_lights.append(probe)
+		_tour_phase = "stand"
+		_tour_todo = _tour_copies.duplicate()
+		_tour_seen = {}
+		_tour_cap = TOUR_CAP
+		_tour_base_ms = 1e9
+	else:
+		var ms := (now - _tour_us) / 1000.0
+		_tour_base_ms = minf(_tour_base_ms, ms)
+		if ms > _tour_base_ms + 120.0:
+			_tour_cap = maxi(1, _tour_cap / 2)
+		elif ms < _tour_base_ms + 45.0:
+			_tour_cap = mini(_tour_cap + 1, 24)
+	_tour_us = now
+	for m in _tour_lit:
+		if is_instance_valid(m):
+			(m as GeometryInstance3D).layers &= ~TOUR_PROBE_BIT
+	_tour_lit.clear()
+	match _tour_phase:
+		"stand":
+			for m in _tour_take():
+				(m as GeometryInstance3D).layers = int(m.get_meta("tour_layers", 1))
+			if _tour_todo.is_empty():
+				_tour_fill()
+				_tour_probe()
+				_tour_next("probe")
+		"probe", "shadow":
+			for m in _tour_take():
+				(m as GeometryInstance3D).layers |= TOUR_PROBE_BIT
+				_tour_lit.append(m)
+			if _tour_todo.is_empty():
+				if _tour_phase == "probe" and _tour_shadow_probe():
+					_tour_next("shadow")
+				else:
+					_tour_phase = "tail"      # (one more frame: the last group's draw)
+		_:
+			_tour_phase = ""
 	if not _tour_lights.is_empty() and _warm != null and is_instance_valid(_tour_lights[0]):
 		(_tour_lights[0] as Node3D).global_position = _warm.global_position
 	_tour_k += 1
-	if _tour_k >= TOUR_FRAMES:
+	if _tour_phase == "":
 		if "--web-stats" in OS.get_cmdline_user_args():
-			print("[stats] heist tour done in %d ms" % (Time.get_ticks_msec() - _tour_t0))
+			print("[stats] heist tour done in %d ms, %d frames" % [Time.get_ticks_msec() - _tour_t0, _tour_k])
 		_tour_end()
 
 
+## The next phase: every mesh the probe should reach (the map, the stand-ins and your mittens;
+## a held gadget is lit by the fill only), a group a frame.
+func _tour_next(phase: String) -> void:
+	_tour_phase = phase
+	_tour_seen = {}
+	_tour_todo.clear()
+	for g in find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		if gi.layers == 0 or gi is GPUParticles3D or gi is CPUParticles3D or not gi.is_visible_in_tree():
+			continue
+		if _warm != null and _warm.is_ancestor_of(gi) and (gi.layers & FILL_BIT) == 0:
+			continue
+		_tour_todo.append(gi)
+
+
+## This frame's group from _tour_todo: meshes until _tour_cap new material ids (at least one).
+func _tour_take() -> Array:
+	var out: Array = []
+	var fresh := 0
+	while not _tour_todo.is_empty():
+		var g = _tour_todo.back()
+		if not is_instance_valid(g):
+			_tour_todo.pop_back()
+			continue
+		var keys := ShaderWarm._keys(g as GeometryInstance3D)
+		var n := 0
+		for k in keys:
+			if not _tour_seen.has(k):
+				n += 1
+		if not out.is_empty() and n > 0 and fresh + n > _tour_cap:
+			break
+		_tour_todo.pop_back()
+		fresh += n
+		for k in keys:
+			_tour_seen[k] = true
+		out.append(g)
+	return out
+
+
+func _tour_fill() -> void:
+	var fill := OmniLight3D.new()      # (like the mittens' fill: game.gd _update_fp_arms)
+	fill.name = "TourFill"
+	fill.omni_range = 2.0
+	fill.light_energy = 0.001
+	fill.light_specular = 0.0
+	fill.shadow_enabled = false
+	fill.light_cull_mask = FILL_BIT
+	add_child(fill)
+	_tour_lights.append(fill)
+
+
+## A faint spot from above the map reaching every mesh it is let reach (TOUR_PROBE_BIT), as a
+## flashlight or a camera cone reaches anything.
+func _tour_probe() -> void:
+	var lo := c3(Vector2i(0, 0))
+	var hi := c3(Vector2i(level.w - 1, level.h - 1))
+	var cam_y := 0.0
+	if game != null:
+		for v in game.views:
+			if v.active and v.cam != null and v.cam.is_inside_tree():
+				cam_y = maxf(cam_y, v.cam.global_position.y)
+	var top := maxf(cam_y + 4.0, 20.0)
+	var probe := SpotLight3D.new()
+	probe.name = "TourProbe"
+	probe.position = Vector3((lo.x + hi.x) / 2.0, top, (lo.z + hi.z) / 2.0)
+	probe.rotation.x = -PI / 2.0       # straight down
+	probe.spot_angle = 89.0
+	probe.spot_range = top + lo.distance_to(hi) + 4.0
+	probe.light_energy = 0.001         # (never seen: only its variant counts)
+	probe.light_specular = 0.0
+	probe.shadow_enabled = false
+	probe.light_cull_mask = TOUR_PROBE_BIT
+	if "shadow_caster_mask" in probe:
+		probe.set("shadow_caster_mask", TOUR_PROBE_BIT)     # (its shadow map: this frame's group only)
+	add_child(probe)
+	_tour_lights.append(probe)
+
+
+## With shadows on (a computer's default, not an integrated GPU's or a phone's) the key lamps and
+## the flashlights cast shadows in play, but the overview switches them off (set_overhead): every
+## material's shadow-map pass and its shadowed-spot variant first compiled as play began, 0.4-6 s
+## frames in Firefox (no KHR_parallel_shader_compile, so no prelink). So the probe sweeps the map
+## a second time casting a shadow. False when shadows are off.
+func _tour_shadow_probe() -> bool:
+	if _tour_lights.size() < 2 or not is_instance_valid(_tour_lights[1]) or GameSettings.inst().get_i("shadows") <= 0:
+		return false
+	var probe := _tour_lights[1] as SpotLight3D
+	probe.shadow_enabled = true
+	probe.shadow_blur = 1.2      # (as the key lamps)
+	return true
+
+
 ## The meshes the overview doesn't draw (hidden, or beyond their visibility range from up
-## there): a visible copy each at its place, sharing its mesh and materials.
+## there): a copy each at its place, sharing its mesh and materials, drawn by no camera until
+## its group's turn (its layers kept in the meta "tour_layers").
 func _tour_stand_ins() -> void:
 	for g in find_children("*", "GeometryInstance3D", true, false):
 		var gi := g as GeometryInstance3D
@@ -1126,6 +1240,8 @@ func _tour_stand_ins() -> void:
 		c.visible = true
 		c.visibility_range_begin = 0.0
 		c.visibility_range_end = 0.0
+		c.set_meta("tour_layers", gi.layers)
+		c.layers = 0
 		add_child(c)
 		c.global_transform = gi.global_transform
 		_tour_copies.append(c)
@@ -1134,6 +1250,12 @@ func _tour_stand_ins() -> void:
 
 
 func _tour_end() -> void:
+	for m in _tour_lit:
+		if is_instance_valid(m):
+			(m as GeometryInstance3D).layers &= ~TOUR_PROBE_BIT
+	_tour_lit.clear()
+	_tour_todo.clear()
+	_tour_phase = ""
 	for c in _tour_copies + _tour_lights:
 		if is_instance_valid(c):
 			(c as Node).queue_free()
