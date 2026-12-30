@@ -204,3 +204,186 @@ static func tools(m: PropMesh) -> void:
 		m.box("metal", Vector3(0.02, 0.08, 0.02), Vector3(0.42 + s * 0.011, 1.46, 0.05), 0.006, Vector3(0, 0, s * 0.1), steel)
 	# a roll of tape on its peg
 	m.torus("matte", 0.05, 0.02, Vector3(0.64, 1.38, 0.05), 20, 8, Vector3(PI / 2.0, 0, 0), Color(0.85, 0.85, 0.82))
+
+
+# ---------------------------------------------------------------- the heists' paintings
+# The egg world's own old masters, drawn after long out-of-copyright classics. Canvas space again;
+# everything is cut at the canvas (`lim` = half its size). Townsfolk, never the masked crew.
+
+const MASTERS := 8
+
+
+## A shape cut at the canvas's edge.
+static func cut(m: PropMesh, pts: PackedVector2Array, layer: int, col: Color, lim: Vector2) -> void:
+	for part in Geometry2D.intersect_polygons(pts, PackedVector2Array([-lim, Vector2(lim.x, -lim.y), lim, Vector2(-lim.x, lim.y)])):
+		shape(m, part, layer, col)
+
+
+static func _oval(c: Vector2, r: Vector2, n := 24, turn := 0.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		pts.append(c + (Vector2.from_angle(TAU * i / n) * r).rotated(turn))
+	return pts
+
+
+## The canvas filled from `lo` to `hi` of its height (0 = bottom, 1 = top).
+static func _fill(m: PropMesh, lim: Vector2, lo: float, hi: float, layer: int, col: Color) -> void:
+	var a := lerpf(-lim.y, lim.y, lo)
+	var b := lerpf(-lim.y, lim.y, hi)
+	shape(m, PackedVector2Array([Vector2(-lim.x, a), Vector2(lim.x, a), Vector2(lim.x, b), Vector2(-lim.x, b)]), layer, col)
+
+
+## Hills or waves: a ground line through `ys` (-1 .. 1 of the half height), filled down to the bottom.
+static func _ridge(m: PropMesh, lim: Vector2, ys: Array, layer: int, col: Color) -> void:
+	var pts := PackedVector2Array([Vector2(lim.x, -lim.y), -lim])
+	var n := (ys.size() - 1) * 5
+	for i in n + 1:
+		var u := float(i) / 5.0
+		var k := mini(int(u), ys.size() - 2)
+		pts.append(Vector2(lerpf(-lim.x, lim.x, float(i) / n), lerpf(ys[k], ys[k + 1], smoothstep(0.0, 1.0, u - k)) * lim.y))
+	cut(m, pts, layer, col, lim)
+
+
+## A sitter: the bare egg, eyes glancing aside by `look`, and a mouth ("smile", "o" or "line").
+static func _sitter(m: PropMesh, at: Vector2, r: float, skin: Color, layer: int, lim: Vector2, look := 0.3, mouth := "smile") -> void:
+	cut(m, _oval(at, Vector2(r, r * 1.22), 32), layer, skin.darkened(0.18), lim)
+	cut(m, _oval(at + Vector2(-r * 0.07, r * 0.05), Vector2(r * 0.9, r * 1.13), 32), layer + 1, skin, lim)
+	for s in [-1.0, 1.0]:
+		var e := at + Vector2(s * r * 0.33, r * 0.3)
+		disc(m, e, Vector2(r * 0.2, r * 0.23), layer + 2, Color(0.98, 0.96, 0.92), 16)
+		disc(m, e + Vector2(look * r * 0.24, -r * 0.02), Vector2(r * 0.11, r * 0.14), layer + 3, INK, 12)
+		disc(m, e + Vector2(look * r * 0.24 + r * 0.04, r * 0.05), Vector2.ONE * r * 0.035, layer + 4, Color.WHITE, 6)
+	var c := at + Vector2(r * 0.04, -r * 0.14)
+	match mouth:
+		"o":
+			disc(m, c - Vector2(0, r * 0.12), Vector2(r * 0.13, r * 0.21), layer + 2, INK, 14)
+		"line":
+			bar(m, c + Vector2(-r * 0.14, 0), c + Vector2(r * 0.14, 0), r * 0.045, layer + 2, INK)
+		_:
+			var arc: Array = []
+			for i in 7:
+				var u := i / 3.0 - 1.0
+				arc.append(c + Vector2(u * r * 0.2, r * 0.08 * (u * u - 0.5)))
+			path(m, arc, r * 0.045, layer + 2, INK)
+
+
+## Painting number `v` on a canvas `sz` (m) centred on the origin.
+static func master(m: PropMesh, v: int, sz: Vector2) -> void:
+	var lim := sz * 0.5
+	var h := lim.y
+	match posmod(v, MASTERS):
+		0:      # a starry night over an egg-roofed village
+			_fill(m, lim, 0.0, 1.0, 0, Color(0.13, 0.22, 0.45))
+			for k in 3:       # the wind, curling
+				var c := Vector2(lim.x * [-0.3, 0.12, 0.62][k], h * [0.42, 0.16, 0.05][k])
+				for q in 3:
+					var arc: Array = []
+					for i in 12:
+						var a := 0.5 + q * 2.1 + i * 0.36
+						arc.append(c + Vector2.from_angle(a) * h * (0.07 + 0.024 * i) * Vector2(1.45, 0.8))
+					path(m, arc.filter(func(p): return absf(p.x) < lim.x * 0.96 and absf(p.y) < h * 0.95), h * 0.035, 1 + q, [Color(0.35, 0.55, 0.78), Color(0.62, 0.76, 0.82), Color(0.24, 0.4, 0.66)][q])
+			for k in 6:
+				var s := Vector2(lim.x * [-0.86, -0.6, -0.1, 0.24, 0.5, 0.04][k], h * [0.55, 0.8, 0.8, 0.62, 0.78, 0.5][k])
+				disc(m, s, Vector2.ONE * h * 0.085, 4, Color(0.72, 0.74, 0.5), 14)
+				disc(m, s, Vector2.ONE * h * 0.045, 5, Color(1.0, 0.92, 0.6), 12)
+			disc(m, Vector2(lim.x * 0.8, h * 0.68), Vector2.ONE * h * 0.17, 4, Color(0.95, 0.8, 0.4), 22)
+			_ridge(m, lim, [-0.3, -0.42, -0.2, -0.36, -0.1], 5, Color(0.12, 0.2, 0.34))
+			_ridge(m, lim, [-0.7, -0.62, -0.72, -0.64, -0.7], 6, Color(0.1, 0.24, 0.24))
+			for k in 6:
+				var b := Vector2(lim.x * (-0.42 + k * 0.23), -h * (0.72 + 0.05 * (k % 2)))
+				disc(m, b, Vector2(h * 0.09, h * 0.12), 7, Color(0.28, 0.34, 0.42), 14)
+				disc(m, b + Vector2(0, -h * 0.02), Vector2(h * 0.025, h * 0.035), 8, Color(1.0, 0.8, 0.4), 8)
+			cut(m, PackedVector2Array([Vector2(-lim.x * 0.9, -h), Vector2(-lim.x * 0.6, -h), Vector2(-lim.x * 0.66, -h * 0.2), Vector2(-lim.x * 0.74, h * 0.5), Vector2(-lim.x * 0.82, -h * 0.2)]), 9, Color(0.07, 0.14, 0.13), lim)
+		1:      # the lady with the sly smile
+			_fill(m, lim, 0.0, 1.0, 0, Color(0.55, 0.6, 0.47))
+			_ridge(m, lim, [0.1, 0.32, 0.12, 0.2, 0.42], 1, Color(0.42, 0.5, 0.42))
+			_ridge(m, lim, [-0.22, 0.0, -0.2, -0.05, -0.28], 2, Color(0.4, 0.36, 0.22))
+			path(m, [Vector2(-lim.x * 0.95, -h * 0.5), Vector2(-lim.x * 0.72, -h * 0.34), Vector2(-lim.x * 0.8, -h * 0.18), Vector2(-lim.x * 0.6, -h * 0.08)], h * 0.05, 3, Color(0.66, 0.58, 0.4))
+			cut(m, _oval(Vector2(0, h * 0.06), Vector2(h * 0.56, h * 0.76), 32), 4, Color(0.2, 0.12, 0.08), lim)
+			cut(m, _oval(Vector2(0, -h * 1.02), Vector2(h * 0.86, h * 0.72), 32), 5, Color(0.2, 0.22, 0.16), lim)
+			_sitter(m, Vector2(0, -h * 0.02), h * 0.46, Color(0.95, 0.82, 0.6), 6, lim, 0.5)
+			for s in [-1.0, 1.0]:      # the parting of her hair, and folded mitts
+				cut(m, PackedVector2Array([Vector2(0, h * 0.57), Vector2(s * h * 0.3, h * 0.44), Vector2(s * h * 0.47, h * 0.06), Vector2(s * h * 0.5, h * 0.4), Vector2(s * h * 0.25, h * 0.66)]), 8, Color(0.2, 0.12, 0.08), lim)
+				cut(m, _oval(Vector2(s * h * 0.14, -h * 0.8), Vector2(h * 0.2, h * 0.11), 18, s * 0.2), 8, Color(0.9, 0.76, 0.54), lim)
+		2:      # still life: breakfast at the vault: fruit, an egg cup and one stray diamond
+			_fill(m, lim, 0.0, 1.0, 0, Color(0.22, 0.17, 0.14))
+			_fill(m, lim, 0.0, 0.34, 1, Color(0.62, 0.42, 0.24))
+			cut(m, PackedVector2Array([Vector2(-lim.x * 0.6, -h * 0.32), Vector2(lim.x * 0.5, -h * 0.32), Vector2(lim.x * 0.66, -h * 0.86), Vector2(lim.x * 0.2, -h * 0.74), Vector2(-lim.x * 0.3, -h), Vector2(-lim.x * 0.72, -h * 0.8)]), 2, Color(0.9, 0.87, 0.78), lim)
+			for f in [[-0.5, 0.0, 0.2, Color(0.85, 0.42, 0.16)], [-0.2, 0.02, 0.21, Color(0.72, 0.2, 0.15)], [-0.36, 0.26, 0.19, Color(0.9, 0.66, 0.2)]]:
+				var c := Vector2(lim.x * f[0], h * f[1])
+				disc(m, c, Vector2.ONE * h * f[2], 3, (f[3] as Color).darkened(0.25), 20)
+				disc(m, c + Vector2(-h * 0.03, h * 0.03), Vector2.ONE * h * f[2] * 0.8, 4, f[3], 20)
+			var bowl := PackedVector2Array()
+			for i in 13:
+				bowl.append(Vector2(-lim.x * 0.36, -h * 0.06) + Vector2.from_angle(PI + PI * i / 12.0) * Vector2(h * 0.56, h * 0.42))
+			shape(m, bowl, 5, Color(0.3, 0.45, 0.6))
+			cut(m, PackedVector2Array([Vector2(lim.x * 0.34, -h * 0.5), Vector2(lim.x * 0.58, -h * 0.5), Vector2(lim.x * 0.5, -h * 0.3), Vector2(lim.x * 0.62, -h * 0.06), Vector2(lim.x * 0.3, -h * 0.06), Vector2(lim.x * 0.42, -h * 0.3)]), 4, Color(0.8, 0.64, 0.32), lim)
+			disc(m, Vector2(lim.x * 0.46, h * 0.18), Vector2(h * 0.23, h * 0.3), 3, Color(0.95, 0.88, 0.74), 24)
+			var g := Vector2(lim.x * 0.1, -h * 0.62)
+			shape(m, PackedVector2Array([g + Vector2(-h * 0.13, h * 0.04), g + Vector2(-h * 0.07, h * 0.11), g + Vector2(h * 0.07, h * 0.11), g + Vector2(h * 0.13, h * 0.04), g + Vector2(0, -h * 0.12)]), 5, Color(0.55, 0.82, 0.9))
+			shape(m, PackedVector2Array([g + Vector2(-h * 0.05, h * 0.04), g + Vector2(h * 0.05, h * 0.04), g + Vector2(0, -h * 0.12)]), 6, Color(0.85, 0.96, 1.0))
+		3:      # the great wave, and a small boat of eggs under it
+			_fill(m, lim, 0.0, 1.0, 0, Color(0.9, 0.84, 0.68))
+			cut(m, PackedVector2Array([Vector2(lim.x * 0.05, -h * 0.4), Vector2(lim.x * 0.36, h * 0.12), Vector2(lim.x * 0.7, -h * 0.4)]), 1, Color(0.4, 0.5, 0.6), lim)
+			cut(m, PackedVector2Array([Vector2(lim.x * 0.258, -h * 0.05), Vector2(lim.x * 0.36, h * 0.12), Vector2(lim.x * 0.47, -h * 0.05), Vector2(lim.x * 0.36, h * 0.0)]), 2, Color(0.96, 0.95, 0.9), lim)
+			_ridge(m, lim, [-0.2, -0.45, -0.3, -0.5, -0.25], 3, Color(0.35, 0.52, 0.64))
+			for k in 3:
+				disc(m, Vector2(lim.x * (0.22 + k * 0.13), -h * 0.36), Vector2(h * 0.075, h * 0.1), 4, CREAM, 14)
+			cut(m, PackedVector2Array([Vector2(lim.x * 0.06, -h * 0.4), Vector2(lim.x * 0.62, -h * 0.4), Vector2(lim.x * 0.52, -h * 0.58), Vector2(lim.x * 0.16, -h * 0.58)]), 5, Color(0.66, 0.46, 0.26), lim)
+			var crest := PackedVector2Array([Vector2(-lim.x, -h), Vector2(-lim.x, h * 0.1)])
+			for p in [Vector2(-0.75, 0.55), Vector2(-0.45, 0.76), Vector2(-0.12, 0.7), Vector2(0.06, 0.44), Vector2(-0.12, 0.46), Vector2(-0.3, 0.3), Vector2(-0.36, 0.0), Vector2(-0.2, -0.4), Vector2(0.1, -0.68), Vector2(0.5, -0.76), Vector2(1.0, -0.6), Vector2(1.0, -1.0)]:
+				crest.append(p * lim)
+			cut(m, crest, 6, Color(0.14, 0.27, 0.45), lim)
+			path(m, [Vector2(-lim.x * 0.92, h * 0.0), Vector2(-lim.x * 0.7, h * 0.36), Vector2(-lim.x * 0.42, h * 0.52)], h * 0.05, 7, Color(0.45, 0.63, 0.75))
+			path(m, [Vector2(-lim.x * 0.82, -h * 0.4), Vector2(-lim.x * 0.62, h * 0.02), Vector2(-lim.x * 0.46, h * 0.16)], h * 0.05, 7, Color(0.45, 0.63, 0.75))
+			for p in [Vector2(-0.75, 0.55), Vector2(-0.6, 0.68), Vector2(-0.45, 0.76), Vector2(-0.28, 0.75), Vector2(-0.12, 0.7), Vector2(0.0, 0.58), Vector2(0.06, 0.42), Vector2(-0.04, 0.4)]:
+				disc(m, p * lim, Vector2.ONE * h * 0.09, 8, Color(0.96, 0.95, 0.9), 12)
+		4:      # the egg with the pearl earring
+			_fill(m, lim, 0.0, 1.0, 0, Color(0.09, 0.09, 0.1))
+			cut(m, _oval(Vector2(-h * 0.06, -h * 1.05), Vector2(h * 0.84, h * 0.62), 28), 1, Color(0.6, 0.42, 0.18), lim)
+			cut(m, PackedVector2Array([Vector2(h * 0.24, h * 0.7), Vector2(h * 0.66, h * 0.5), Vector2(h * 0.74, -h * 0.5), Vector2(h * 0.46, -h * 0.4)]), 2, Color(0.86, 0.68, 0.3), lim)
+			_sitter(m, Vector2(0, -h * 0.06), h * 0.52, Color(0.96, 0.84, 0.68), 3, lim, -0.45, "line")
+			var wrap := PackedVector2Array()
+			for i in 15:
+				wrap.append(Vector2(0, h * 0.36) + Vector2.from_angle(PI * i / 14.0) * Vector2(h * 0.55, h * 0.42))
+			cut(m, wrap, 6, Color(0.27, 0.45, 0.72), lim)
+			cut(m, _oval(Vector2(0, h * 0.36), Vector2(h * 0.56, h * 0.09), 24, -0.05), 7, Color(0.4, 0.6, 0.84), lim)
+			disc(m, Vector2(h * 0.47, -h * 0.26), Vector2.ONE * h * 0.095, 8, Color(0.78, 0.8, 0.82), 18)
+			disc(m, Vector2(h * 0.45, -h * 0.235), Vector2.ONE * h * 0.05, 9, Color.WHITE, 12)
+		5:      # the general, very pleased with his hat
+			_fill(m, lim, 0.0, 1.0, 0, Color(0.42, 0.36, 0.26))
+			_ridge(m, lim, [0.3, 0.05, 0.35, 0.0, 0.2], 1, Color(0.34, 0.31, 0.25))
+			_sitter(m, Vector2(0, -h * 0.16), h * 0.52, Color(0.93, 0.8, 0.62), 2, lim, 0.0, "line")
+			cut(m, _oval(Vector2(0, -h * 0.98), Vector2(h * 0.72, h * 0.56), 28), 5, Color(0.16, 0.2, 0.36), lim)
+			cut(m, PackedVector2Array([Vector2(-h * 0.13, -h * 0.44), Vector2(h * 0.13, -h * 0.44), Vector2(h * 0.09, -h), Vector2(-h * 0.09, -h)]), 6, Color(0.92, 0.9, 0.82), lim)
+			for s in [-1.0, 1.0]:
+				cut(m, _oval(Vector2(s * h * 0.6, -h * 0.66), Vector2(h * 0.19, h * 0.08), 16, -s * 0.35), 7, Color(0.86, 0.68, 0.3), lim)
+				for k in 2:
+					disc(m, Vector2(s * h * 0.2, -h * (0.62 + k * 0.18)), Vector2.ONE * h * 0.035, 7, Color(0.9, 0.74, 0.36), 10)
+			var hat := PackedVector2Array([Vector2(-h * 0.84, h * 0.3), Vector2(h * 0.84, h * 0.3), Vector2(h * 0.7, h * 0.42), Vector2(h * 0.4, h * 0.72), Vector2(0, h * 0.84), Vector2(-h * 0.4, h * 0.72), Vector2(-h * 0.7, h * 0.42)])
+			cut(m, hat, 7, Color(0.1, 0.1, 0.13), lim)
+			path(m, [Vector2(-h * 0.7, h * 0.34), Vector2(h * 0.7, h * 0.34)], h * 0.05, 8, Color(0.86, 0.68, 0.3))
+			disc(m, Vector2(h * 0.24, h * 0.56), Vector2.ONE * h * 0.09, 8, Color(0.3, 0.45, 0.72), 14)
+			disc(m, Vector2(h * 0.24, h * 0.56), Vector2.ONE * h * 0.045, 9, Color(0.95, 0.93, 0.86), 12)
+		6:      # the scream (someone found the vault empty)
+			for k in 5:
+				_ridge(m, lim, [1.0 - k * 0.24, 0.92 - k * 0.24, 1.0 - k * 0.22, 0.9 - k * 0.24, 1.0 - k * 0.25] if k > 0 else [1.0, 1.0, 1.0], k, [Color(0.8, 0.42, 0.2), Color(0.9, 0.58, 0.26), Color(0.82, 0.46, 0.24), Color(0.92, 0.7, 0.4), Color(0.3, 0.4, 0.5)][k])
+			_ridge(m, lim, [-0.25, -0.05, -0.3, -0.1, 0.25], 5, Color(0.18, 0.26, 0.36))
+			cut(m, PackedVector2Array([Vector2(-lim.x, -h * 0.1), Vector2(-lim.x, -h), Vector2(lim.x * 0.7, -h)]), 6, Color(0.5, 0.34, 0.22), lim)
+			for k in 2:
+				bar(m, Vector2(-lim.x * 0.99, h * (0.14 - k * 0.2)), Vector2(lim.x * (0.6 - k * 0.1), -h * 0.95), h * 0.045, 7, Color(0.36, 0.23, 0.15))
+			cut(m, _oval(Vector2(lim.x * 0.12, -h * 0.98), Vector2(h * 0.42, h * 0.5), 24), 8, Color(0.14, 0.15, 0.2), lim)
+			_sitter(m, Vector2(lim.x * 0.12, -h * 0.12), h * 0.42, Color(0.93, 0.84, 0.62), 9, lim, 0.0, "o")
+			for s in [-1.0, 1.0]:
+				disc(m, Vector2(lim.x * 0.12 + s * h * 0.36, -h * 0.26), Vector2(h * 0.1, h * 0.15), 12, Color(0.86, 0.74, 0.52), 16)
+		_:      # the modern one: a grid (it is probably upside down)
+			_fill(m, lim, 0.0, 1.0, 0, Color(0.94, 0.92, 0.86))
+			for b in [[-1.0, 0.2, -0.35, 1.0, Color(0.75, 0.2, 0.15)], [0.45, -1.0, 1.0, -0.45, Color(0.2, 0.33, 0.62)], [-1.0, -1.0, -0.6, -0.5, Color(0.9, 0.72, 0.25)], [0.45, 0.55, 1.0, 1.0, Color(0.9, 0.72, 0.25)]]:
+				shape(m, PackedVector2Array([Vector2(b[0], b[1]) * lim, Vector2(b[2], b[1]) * lim, Vector2(b[2], b[3]) * lim, Vector2(b[0], b[3]) * lim]), 1, b[4])
+			for x in [-0.35, 0.45]:
+				bar(m, Vector2(x * lim.x, -h), Vector2(x * lim.x, h), h * 0.06, 2, INK)
+			for y in [0.2, -0.45]:
+				bar(m, Vector2(-lim.x, y * h), Vector2(lim.x, y * h), h * 0.06, 3, INK)
+			bar(m, Vector2(-0.62 * lim.x, -h), Vector2(-0.62 * lim.x, -0.45 * h), h * 0.05, 2, INK)
+			bar(m, Vector2(0.45 * lim.x, 0.56 * h), Vector2(lim.x, 0.56 * h), h * 0.05, 2, INK)
+			disc(m, Vector2(0.05 * lim.x, -0.12 * h), Vector2(h * 0.17, h * 0.22), 2, CREAM.darkened(0.05), 20)

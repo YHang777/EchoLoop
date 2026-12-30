@@ -63,6 +63,7 @@ var yaw := 0.0
 var pitch := -0.15
 var third_person := true
 var tp_dist := TP_DIST
+var tight := 0.0                # a wall at your back: the camera is up and out to the side (as game._tp_xform)
 var focus := {}                 # the station you stand at ({} if none)
 var _fk := {}                   # id -> smoothed focus 0..1
 var mode := "walk"              # walk / ease_in / menu / ease_out
@@ -491,7 +492,11 @@ func _player_cam(delta: float) -> Transform3D:
 		return t
 	t.basis = Basis.from_euler(Vector3(pitch - 0.1, yaw, 0))
 	var head := Vector3(pos.x, TP_PIVOT, pos.y)
-	var pivot := head + t.basis.x * _cast(head, t.basis.x, TP_SHOULDER)
+	var room := _cast(head + t.basis.x * _cast(head, t.basis.x, TP_SHOULDER), t.basis.z, TP_DIST)
+	var tk := 1.0 - smoothstep(PlayerView.TP_TIGHT.x, PlayerView.TP_TIGHT.y, room)
+	tight = lerpf(tight, tk, 1.0 - exp(-7.0 * delta)) if delta > 0.0 else tk
+	head.y += _cast(head, Vector3.UP, PlayerView.TP_TIGHT_LIFT * tight)
+	var pivot := head + t.basis.x * _cast(head, t.basis.x, lerpf(TP_SHOULDER, PlayerView.TP_TIGHT_SHOULDER, tight))
 	var want := _cast(pivot, t.basis.z, TP_DIST)
 	tp_dist = want if want < tp_dist or delta <= 0.0 else lerpf(tp_dist, want, 1.0 - exp(-8.0 * delta))
 	t.origin = pivot + t.basis.z * tp_dist

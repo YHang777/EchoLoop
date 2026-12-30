@@ -3,6 +3,12 @@ extends RefCounted
 ## One player's screen: its own 3D viewport and camera (split screen), first-person
 ## arms, the item held in view, and the look angles that player controls.
 
+# third person (heists and the hideout), a wall at your back: no room behind you, so the camera rises and steps out to the side and looks
+# past your body (straight in along the shoulder, your own see-through egg filled half the screen)
+const TP_TIGHT := Vector2(0.8, 1.7)     # m of room behind: fully tight .. not at all
+const TP_TIGHT_LIFT := 0.6
+const TP_TIGHT_SHOULDER := 0.85
+
 var index := 0
 var player := "A"
 var vp: SubViewport
@@ -16,6 +22,7 @@ var yaw := 0.0
 var pitch := -0.08
 var bob := 0.0          # walk cycle phase (radians; one footstep per PI), driven by distance walked
 var bob_amp := 0.0      # 0 standing .. 1 walking (eases over 0.15 s)
+var tight := 0.0        # third person: 1 = a wall at your back, the camera is up and out to the side (smoothed)
 var tp_dist := 2.2      # third-person camera distance (smoothed)
 var duct := 0.0         # 0 .. 1: eases the third-person camera into its low crawl-duct framing
 var use_at := -10.0     # visual only: when this player last pressed use / throw / a lock pin (hand reach)

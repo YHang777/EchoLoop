@@ -3486,7 +3486,11 @@ func _tp_xform(v: PlayerView, delta: float) -> Transform3D:
 	var pitch := clampf(v.pitch, -1.1, 0.6)     # (first person looks further; its auto third-person view keeps this range)
 	t.basis = Basis.from_euler(Vector3(pitch - 0.1 * (1.0 - k), Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
 	var head := Heist3D.p3(p, lerpf(TP_PIVOT, TP_DUCT_PIVOT, k))
-	var side := _cam_cast(head, t.basis.x, lerpf(TP_SHOULDER, TP_DUCT_SHOULDER, k))
+	var room := _cam_cast(head + t.basis.x * _cam_cast(head, t.basis.x, TP_SHOULDER), t.basis.z, TP_DIST)
+	var tight := (1.0 - smoothstep(PlayerView.TP_TIGHT.x, PlayerView.TP_TIGHT.y, room)) * (1.0 - k)
+	v.tight = lerpf(v.tight, tight, 1.0 - exp(-7.0 * delta)) if delta > 0.0 else tight
+	head.y += _cam_cast(head, Vector3.UP, PlayerView.TP_TIGHT_LIFT * v.tight)
+	var side := _cam_cast(head, t.basis.x, lerpf(lerpf(TP_SHOULDER, PlayerView.TP_TIGHT_SHOULDER, v.tight), TP_DUCT_SHOULDER, k))
 	var pivot := head + t.basis.x * side
 	var want := _cam_cast(pivot, t.basis.z, lerpf(TP_DIST, TP_DUCT_DIST, k))
 	if want < v.tp_dist:

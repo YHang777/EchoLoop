@@ -234,7 +234,7 @@ static func _plant(m: PropMesh, d: PropMesh, v: int) -> void:
 					m.pop()
 
 
-## Abstract / landscape canvases in a frame. Museum ones are big, in heavy gilt, with a
+## The egg world's old masters (WallArt.master) in a frame. Museum ones are big, in heavy gilt, with a
 ## brass picture light over them.
 static func _painting(m: PropMesh, d: PropMesh, v: int, museum: bool) -> void:
 	if museum and v % 4 == 3:
@@ -242,6 +242,9 @@ static func _painting(m: PropMesh, d: PropMesh, v: int, museum: bool) -> void:
 		var sz := PropModels.fitted("fancy_picture_frame_01", 1.45, "w")
 		if sz != Vector3.ZERO:
 			m.model("fancy_picture_frame_01", Vector3(0, 1.62 - sz.y / 2, sz.z / 2), Vector3.ZERO, 1.45, "w")
+			m.push_at(Vector3(0, 1.62, 0.0125 - WallArt.Z))     # on the scan's own blank canvas (11 mm deep, 1.27 x 0.945 m)
+			WallArt.master(m, v, Vector2(1.268, 0.942))
+			m.pop()
 			_museum_trim(d, 1.62, sz.x, sz.y)
 			return
 	var w := 1.0 + (v % 3) * 0.22 if not museum else 1.35 + (v % 2) * 0.35
@@ -252,43 +255,9 @@ static func _painting(m: PropMesh, d: PropMesh, v: int, museum: bool) -> void:
 	_frame(m, w, h, bar, 0.06 if not museum else 0.08, fc, "gold" if fc.r > 0.5 else "paint", y)
 	var cw := w - bar * 2.4
 	var ch := h - bar * 2.4
-	var hue := fmod(v * 0.137 + 0.05, 1.0)
-	var ground := Color.from_hsv(hue, 0.18, 0.86)
-	var a := Color.from_hsv(fmod(hue + 0.5, 1.0), 0.45, 0.55)
-	var b := Color.from_hsv(fmod(hue + 0.08, 1.0), 0.35, 0.3)
-	var c := Color.from_hsv(fmod(hue + 0.25, 1.0), 0.5, 0.8)
-	var z := 0.035
-	m.col = ground
-	m.panel("matte", cw, ch, Vector3(0, y, z))
-	match v % 4:
-		0:  # landscape: sky, hills, a sun
-			m.col = Color.from_hsv(0.58, 0.25, 0.85)
-			m.panel("matte", cw, ch * 0.55, Vector3(0, y + ch * 0.225, z + 0.001))
-			m.col = Color(0.32, 0.45, 0.28)
-			m.extrude("matte", PackedVector2Array([Vector2(-cw / 2, -ch / 2), Vector2(cw / 2, -ch / 2), Vector2(cw / 2, 0.02),
-				Vector2(cw * 0.15, ch * 0.12), Vector2(-cw * 0.2, -0.02), Vector2(-cw / 2, ch * 0.08)]), 0.002, Vector3(0, y, z + 0.002))
-			m.col = Color(0.95, 0.8, 0.45)
-			m.cyl("matte", ch * 0.08, 0.002, Vector3(cw * 0.25, y + ch * 0.28, z + 0.002), 16, Vector3(PI / 2, 0, 0))
-		1:  # colour fields
-			m.col = a
-			m.panel("matte", cw * 0.9, ch * 0.42, Vector3(0, y + ch * 0.22, z + 0.001))
-			m.col = b
-			m.panel("matte", cw * 0.9, ch * 0.36, Vector3(0, y - ch * 0.24, z + 0.001))
-		2:  # still life: a vase and fruit
-			m.col = b
-			m.panel("matte", cw, ch * 0.3, Vector3(0, y - ch * 0.35, z + 0.001))
-			m.col = a
-			m.lathe("matte", [Vector2(0.04, 0), Vector2(0.09, 0.08), Vector2(0.05, 0.2), Vector2(0.06, 0.24)], Vector3(-cw * 0.1, y - ch * 0.25, z), 10, 60.0, Vector3.ZERO, true, Color(-1, 0, 0), PI)
-			m.col = c
-			m.sphere("matte", 0.04, Vector3(cw * 0.15, y - ch * 0.2, z), 8, 5, Color(-1, 0, 0), Vector3(1, 1, 0.2))
-			m.sphere("matte", 0.035, Vector3(cw * 0.22, y - ch * 0.19, z), 8, 5, Color(-1, 0, 0), Vector3(1, 1, 0.2))
-		_:  # portrait: a figure against a dark ground
-			m.col = Color(0.15, 0.13, 0.12)
-			m.panel("matte", cw, ch, Vector3(0, y, z + 0.0005))
-			m.col = a.darkened(0.3)
-			m.sphere("matte", ch * 0.3, Vector3(0, y - ch * 0.38, z), 12, 6, Color(-1, 0, 0), Vector3(1.0, 0.8, 0.1))
-			m.col = Color(0.85, 0.7, 0.58)
-			m.sphere("matte", ch * 0.13, Vector3(0, y + ch * 0.05, z), 12, 6, Color(-1, 0, 0), Vector3(0.85, 1.0, 0.12))
+	m.push_at(Vector3(0, y, 0))
+	WallArt.master(m, v, Vector2(cw, ch))
+	m.pop()
 	if museum:
 		_museum_trim(d, y, w, h)
 

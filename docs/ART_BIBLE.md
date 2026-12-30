@@ -445,6 +445,15 @@ Render only. No sim, collider or protocol change.
 - Tests: `tests/win_scene_test.gd`. Review shots: `tests/playtest/end_scene_shots.gd` (`crew=1` for solo),
   `tests/playtest/wall_art_shots.gd`.
 
+## Round 15: a wall at your back, and the egg world's old masters
+
+- Third person (heists and the hideout): with less than ~1.7 m behind you the camera rises 0.6 m and steps
+  out to 0.85 m, eased, so it looks past your body instead of through it (`PlayerView.TP_TIGHT*`,
+  `game._tp_xform`, `HideoutWorld._player_cam`). Right against a wall your egg is out of the picture.
+- Heist paintings: eight canvases after long out-of-copyright classics, with egg townsfolk (never the masked
+  crew), in the plain and the museum frames (`WallArt.master`). Everything is cut at the canvas's edge.
+- Tests: `tests/tp_camera_test.gd`. Review shots: `tests/playtest/r15_shots.gd`.
+
 ## 10. Camera and post
 
 - FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's
