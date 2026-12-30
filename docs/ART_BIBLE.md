@@ -437,7 +437,7 @@ Render only. No sim, collider or protocol change.
   stands low and only as far off as the row needs (`game.hero_dist`). Render only: `render_pos` is offset, the sim's
   places never change. Nobody walks through a wall; an egg round a corner celebrates where it stands.
 - **The grin** (`Cute.grin_mesh`): an open smile with a tongue for a win (`c["joy"]`), a loot grab and the cheerful
-  emotes. The sly line stays the resting face; the "o" stays for a fright.
+  emotes. The resting face is a small curved smirk (`Cute.smirk_mesh`; the old straight tilted line read as a frown); the "o" stays for a fright.
 - **The hideout's walls** (`scripts/props/wall_art.gd`): a gig poster of the crew, a night print of an egg and its fading
   echoes, a city map with tonight's route, and real tools on the workshop's board. Pictures show the game's own cast
   and idea, never abstract filler.

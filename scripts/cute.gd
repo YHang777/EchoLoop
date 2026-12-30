@@ -405,6 +405,27 @@ static func torus(inner: float, outer: float) -> TorusMesh:
 	return _meshes[key]
 
 
+## The resting face: a small sly smile facing -z, thick in the middle and curling up at the ends
+## (a straight tilted line read as a worried frown). Bent round the belly. Cached.
+static func smirk_mesh() -> Mesh:
+	var key := ["smirk"]
+	if not _meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.FORWARD)
+		var n := 12
+		var at := func(i: int, up: float) -> Vector3:
+			var u := 2.0 * i / n - 1.0
+			var x := u * 0.056
+			var y := 0.024 * (u * u - 0.5) + up * (0.0095 * sqrt(maxf(0.0, 1.0 - u * u * 0.86)))
+			return Vector3(x, y, x * x * 1.3)
+		for i in n:
+			for v in [[i, -1.0], [i + 1, 1.0], [i, 1.0], [i, -1.0], [i + 1, -1.0], [i + 1, 1.0]]:
+				st.add_vertex(at.call(v[0], v[1]))
+		_meshes[key] = st.commit()
+	return _meshes[key]
+
+
 ## An open smile facing -z: a straight lip on top, a round chin of a mouth under it, bent round the
 ## egg's belly. `w` its half width, `h` its depth, `out` m in front of the face. Cached.
 static func grin_mesh(w: float, h: float, out: float) -> Mesh:
@@ -607,8 +628,7 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		eyes.append(eye)
 		pupils.append(pupil)
 	# a small sly smile; an "o" only when startled
-	var smirk := _mi(capsule(0.011, 0.07), m["ink"], pivot, Vector3(0.03, 0.585, -0.393), Vector3(1, 1, 0.6),
-		Vector3(0, 0, PI / 2 + 0.22))
+	var smirk := _mi(smirk_mesh(), m["ink"], pivot, Vector3(0.012, 0.588, -0.402), Vector3.ONE, Vector3(0, 0, 0.14))
 	var mouth := _mi(torus(0.022, 0.04), m["ink"], pivot, Vector3(0, 0.56, -0.39), Vector3(1, 0.8, 1), Vector3(PI / 2, 0, 0))
 	mouth.visible = false
 	# the open grin (a win, a grab, a happy emote): a D on its back with a tongue in it
