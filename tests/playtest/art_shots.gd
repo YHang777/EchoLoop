@@ -134,6 +134,7 @@ func _job(name: String, arg: int) -> void:
 		game.run_cmd("level", arg)
 	else:
 		game.load_level(arg)
+	await create_timer(3.0).timeout        # the briefing camera glides in: judge where it settles
 	await _g(name + "_overview")
 	if ov_only:
 		return

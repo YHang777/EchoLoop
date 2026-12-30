@@ -2972,6 +2972,7 @@ func _make_terminal(cell: Vector2i) -> void:
 
 func _make_guard(kind := "guard") -> Dictionary:
 	var c := GuardModels.make(kind) if GuardModels.has_model(kind) else (Cute.watchman() if Art.new_look() else Cute.guard())   # archetypes: guards/guard_models.gd
+	GuardModels.bake(c, kind)
 	c["root"].set_meta("no_merge", true)
 	add_child(c["root"])
 	c["seed"] = float(get_child_count() % 17) * 0.37

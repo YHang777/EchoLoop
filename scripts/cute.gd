@@ -1007,18 +1007,48 @@ static func threat_mats() -> Array:
 
 ## A black glass visor band with two LED pills (every guard type wears one in the toy look):
 ## the pills carry the threat colour and shape. Fills c["threat"], c["pills"], c["threat_col"].
-static func threat_band(c: Dictionary, parent: Node3D, pos: Vector3, w: float, bulb: Material = null) -> void:
+## `bend`: the radius of the brow it wraps round (0 = a flat bar).
+static func threat_band(c: Dictionary, parent: Node3D, pos: Vector3, w: float, bulb: Material = null, bend := 0.0) -> void:
 	if not c.has("threat"):
 		var tm := threat_mats()
 		c["threat"] = [tm[0]] if bulb == null else [tm[0], bulb]
 		c["pills"] = []
 		c["threat_col"] = Art.THREAT_CALM
 	var glass := satin(Color(0.025, 0.03, 0.04), 0.05, Color.WHITE, 0.0, 0.0, 0.0, 0.35, 1.0)
-	_mi(ArtKit.squircle(0.5, 5.0), glass, parent, pos, Vector3(w, 0.13, 0.08))
+	if bend > 0.0:
+		_mi(visor_mesh(w, bend), glass, parent, pos)
+	else:
+		_mi(ArtKit.squircle(0.5, 5.0), glass, parent, pos, Vector3(w, 0.13, 0.08))
 	for x in [-w * 0.24, w * 0.24]:
-		var pill := _joint(parent, pos + Vector3(x, 0.0, -0.042))
+		var pill := _joint(parent, pos + Vector3(x, 0.0, -0.042 + (bend - sqrt(bend * bend - x * x) if bend > 0.0 else 0.0)))
+		if bend > 0.0:
+			pill.rotation.y = -asin(x / bend)
 		_mi(capsule(0.03, 0.11), c["threat"][0], pill, Vector3.ZERO, Vector3(1, 1, 0.4), Vector3(0, 0, PI / 2))
 		c["pills"].append(pill)
+
+
+## The visor band curved round a brow of radius `bend` (cached): a flat bar on a round head
+## stuck out at both ends.
+static func visor_mesh(w: float, bend: float) -> Mesh:
+	var key := ["visor", snappedf(w, 0.001), snappedf(bend, 0.001)]
+	if not _meshes.has(key):
+		var arr := ArtKit.squircle(0.5, 5.0).surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for i in v.size():
+			var x := v[i].x * w
+			var a := asin(clampf(x / bend, -0.98, 0.98))
+			v[i] = Vector3(x, v[i].y * 0.13, bend - bend * cos(a) + v[i].z * 0.08)
+			n[i] = Basis(Vector3.UP, -a) * (n[i] / Vector3(w, 0.13, 0.08)).normalized()
+		var out: Array = []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = v
+		out[Mesh.ARRAY_NORMAL] = n
+		out[Mesh.ARRAY_INDEX] = arr[Mesh.ARRAY_INDEX]
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		_meshes[key] = m
+	return _meshes[key]
 
 
 ## Recolours a guard's threat lights toward Art.threat(sus, alarm); the bulb flashes on alarm;
@@ -1065,9 +1095,9 @@ static func watchman() -> Dictionary:
 	var led: StandardMaterial3D = tm[0]
 	var bulb: StandardMaterial3D = tm[1]
 	# body: one big rounded cube, a hi-vis band, a belt with a buckle, a shield badge
-	_mi(ArtKit.squircle(0.5, 3.4), navy, pivot, Vector3(0, 0.74, 0), Vector3(1.14, 1.12, 0.92))
-	_mi(ArtKit.squircle(0.5, 3.4), hivis, pivot, Vector3(0, 0.9, 0), Vector3(1.155, 0.1, 0.935))
-	_mi(ArtKit.squircle(0.5, 3.4), dark, pivot, Vector3(0, 0.46, 0), Vector3(1.165, 0.1, 0.945))
+	_mi(ArtKit.squircle(0.5, 3.4, 40), navy, pivot, Vector3(0, 0.74, 0), Vector3(1.14, 1.12, 0.92))
+	_mi(ArtKit.squircle(0.5, 3.4, 40), hivis, pivot, Vector3(0, 0.9, 0), Vector3(1.155, 0.1, 0.935))
+	_mi(ArtKit.squircle(0.5, 3.4, 40), dark, pivot, Vector3(0, 0.46, 0), Vector3(1.165, 0.1, 0.945))
 	_mi(ArtKit.squircle(0.06, 3.0), gold, pivot, Vector3(0, 0.46, -0.47), Vector3(1.3, 0.9, 0.5))
 	_mi(ArtKit.squircle(0.07, 2.6), gold, pivot, Vector3(-0.24, 1.05, -0.45), Vector3(0.9, 1.1, 0.35))
 	# shoulder pads: wider than the body, so the outline is a "top-heavy" uniform, never an egg
@@ -1120,8 +1150,25 @@ static func watchman() -> Dictionary:
 		"threat": [led, bulb], "pills": pills, "threat_col": Art.THREAT_CALM}
 
 
-## First-person floating mitten: exactly the crew's third-person mitten (same mesh,
-## proportions and thumb), no arm. `side` -1 left / +1 right; the thumb points inward,
+## The first-person mitten: seen from behind the wrist, half a metre away, the figure's round
+## palm and tall thumb read as a bomb with a fuse. This one is the same mitten posed for that
+## view: the finger end reaches forward, the thumb lies along the inner side. One mesh, cached.
+static func fp_mitt_mesh(side: float) -> Mesh:
+	var key := ["fpmitt", side]
+	if not _meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.append_from(csphere(0.095), 0, Transform3D(Basis.from_scale(Vector3(1.0, 0.92, 0.95)), Vector3.ZERO))
+		var fb := Basis.from_euler(Vector3(-0.75, 0.0, 0.0)) * Basis.from_scale(Vector3(1.0, 1.3, 0.8))
+		st.append_from(csphere(0.086), 0, Transform3D(fb, Vector3(0.006 * side, 0.056, -0.052)))
+		var tb := Basis.from_euler(Vector3(-0.7, 0.0, 0.75 * side)) * Basis.from_scale(Vector3(0.95, 1.45, 0.95))
+		st.append_from(csphere(0.043), 0, Transform3D(tb, Vector3(-0.088 * side, 0.04, -0.045)))
+		_meshes[key] = st.commit()
+	return _meshes[key]
+
+
+## First-person floating mitten: the crew's third-person mitten, posed for the eye
+## (fp_mitt_mesh), no arm. `side` -1 left / +1 right; the thumb points inward,
 ## as on the figure. Built at model scale: the caller scales it down to FP_MITT_SCALE.
 ## Children: "squash" (scaled for squash & stretch) holding the mitten, and "pick", a
 ## small lock pick (hidden) for the lock-picking pose. A little extra self-light keeps
@@ -1134,7 +1181,8 @@ static func fp_mitt(col: Color, side: float, look := {}) -> Node3D:
 	var mitt := on_top(satin(Color(0.97, 0.96, 0.94), 0.78, Color.WHITE, 0.0, 0.0, 0.09, 0.3, 0.3, 0.0, 0.9))
 	if toy:
 		# graphite heist glove, a crew-colour cuff (same as the figure's): reads on any floor
-		mitt = on_top(satin(Art.GRAPHITE.lightened(0.08), 0.42, Color.WHITE, 0.0, 0.0, 0.06, 0.45, 0.6))
+		# (matte: a hard highlight on a dark ball was the brightest thing in the lower screen)
+		mitt = on_top(satin(Art.GRAPHITE.lightened(0.13), 0.68, Color.WHITE, 0.0, 0.0, 0.08, 0.5, 0.35))
 	# the wardrobe (Cosmetics.look_of): the same mitts the figure wears, so what you bought shows
 	# where you see it most. A little more self-light than the figure's, for dark rooms.
 	var kind: String = look.get("mitt", "mitt")
@@ -1154,11 +1202,11 @@ static func fp_mitt(col: Color, side: float, look := {}) -> Node3D:
 			if mc.a > 0.0 and not (toy and mc.is_equal_approx(Art.GRAPHITE)):
 				mitt = on_top(satin(mc, 0.78, Color.WHITE, 0.0, 0.0, 0.1, 0.22, 0.3, 0.0, 0.9))
 				cuff = null        # (as on the figure: a coloured mitt has no crew cuff)
-	_mi(mitt_mesh(side), mitt, sq, Vector3.ZERO)
+	_mi(fp_mitt_mesh(side), mitt, sq, Vector3.ZERO)
 	if cuff != null and knit_cuff:
-		_mi(cyl(0.062, 0.05, 0.07), cuff, sq, Vector3(0, -0.085, 0.0))
+		_mi(cyl(0.068, 0.06, 0.08), cuff, sq, Vector3(0, -0.085, 0.015), Vector3.ONE, Vector3(-0.2, 0, 0))
 	elif cuff != null:
-		_mi(torus(0.052, 0.088), cuff, sq, Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))
+		_mi(torus(0.045, 0.092), cuff, sq, Vector3(0, -0.072, 0.02), Vector3(1, 1.5, 1), Vector3(-0.2, 0, 0))
 	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))
 	pick.name = "pick"
 	pick.rotation = Vector3(-PI / 2 + 0.7, 0.0, 0.5 * side)
@@ -2156,20 +2204,58 @@ static func guard_react(n: Dictionary, delta: float, sus: float, alarm: bool, ou
 		and spin == 0.0
 
 
+## A walk from the ground covered, not the clock: advances c["phase"] by half a turn per
+## `stride` metres and returns how much of a walk it is (0 standing .. 1), eased. `c["pace"]`
+## (m/s) stands in for the movement on the review sheets, where nobody goes anywhere.
+static func gait(c: Dictionary, delta: float, stride: float, out: bool) -> float:
+	var at: Vector3 = (c["root"] as Node3D).position
+	var d := Vector2(at.x, at.z).distance_to(c.get("gait_at", Vector2(at.x, at.z)))
+	c["gait_at"] = Vector2(at.x, at.z)
+	if c.has("pace"):
+		d = float(c["pace"]) * delta
+	if d > 1.5:
+		d = 0.0                        # put somewhere else (a new loop), not walked there
+	if not out:
+		c["phase"] = fposmod(float(c["phase"]) + d / stride * PI, TAU)
+	var speed := d / maxf(delta, 0.0001)
+	var amp := move_toward(float(c.get("gait_k", 0.0)), 0.0 if out else clampf(speed / 0.7, 0.0, 1.0), delta * 5.0)
+	c["gait_k"] = amp
+	return amp
+
+
+## One foot of a walk: flat on the ground and carried back for half the cycle, then peeled
+## off heel first, swung forward and set down toe up.
+static func step_foot(f: Node3D, rest: Vector3, ph: float, swing: float, lift: float, amp: float) -> void:
+	var u := fposmod(ph / TAU, 1.0)
+	var z := 0.0
+	var y := 0.0
+	var tip := 0.0
+	if u < 0.5:
+		z = lerpf(-swing, swing, u * 2.0)
+	else:
+		var w := (u - 0.5) * 2.0
+		z = lerpf(swing, -swing, smoothstep(0.0, 1.0, w))
+		y = lift * sin(w * PI)
+		tip = lerpf(-0.6, 0.6, w) * sin(w * PI)
+	f.position = rest + Vector3(0, y, z) * amp
+	f.rotation.x = tip * amp
+
+
 static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, sus: float) -> void:
-	c["phase"] = float(c["phase"]) + delta * 7.0
+	# a patrol strut driven by the ground covered: planted feet, up over the standing leg, a
+	# squash as each boot lands; standing still he breathes (he used to march on the spot)
+	var amp := gait(c, delta, 0.62, false)
 	var ph: float = c["phase"]
 	var s := absf(sin(ph))
+	var roll := sin(ph) * 0.065 * amp
 	var pivot: Node3D = c["pivot"]
-	var sy := 1.0 + 0.025 * s - 0.05 * pow(1.0 - s, 6.0)
-	pivot.position.y = 0.05 * pow(s, 0.8)
+	var sy := 1.0 + amp * (0.025 * s - 0.045 * pow(1.0 - s, 5.0)) + 0.01 * sin(t * 1.8 + float(c.get("seed", 0.0)) * 5.0) * (1.0 - amp)
+	pivot.position = Vector3(-roll * 0.4, 0.045 * pow(s, 0.8) * amp, 0.0)
 	pivot.scale = Vector3(1.0 / sqrt(sy), sy, 1.0 / sqrt(sy))
-	pivot.rotation.z = sin(ph) * 0.05
+	pivot.rotation.z = roll
 	var feet: Array = c["feet"]
 	for i in 2:
-		var sw := sin(ph) * (1.0 if i == 0 else -1.0)
-		feet[i].position.z = -0.04 + sw * 0.15
-		feet[i].position.y = 0.07 + maxf(0.0, sw) * 0.05
+		step_foot(feet[i], Vector3(feet[i].position.x, 0.07, -0.04), ph + PI * i, 0.18, 0.09, amp)
 	# relaxed half-lids open up when suspicious; a quick blink now and then
 	var open := clampf(sus * 1.5, 0.0, 1.0)
 	if alarm:
@@ -2181,9 +2267,9 @@ static func animate_guard(c: Dictionary, delta: float, t: float, alarm: bool, su
 		e.scale = Vector3.ONE * (1.0 + 0.2 * open)
 	var head: Node3D = c["head"]
 	head.position.y = lerpf(head.position.y, 1.5 + (0.12 if alarm else 0.0), minf(1.0, delta * 10.0))
-	head.rotation = Vector3(0.06 * open, sin(t * 0.5) * 0.22 * (1.0 - open), 0.12 * open * sin(t * 3.0) * (0.0 if alarm else 1.0))
+	head.rotation = Vector3(0.06 * open, sin(t * 0.5) * 0.22 * (1.0 - open), 0.12 * open * sin(t * 3.0) * (0.0 if alarm else 1.0) - roll * 0.7)
 	# radio check now and then; on alarm the walkie-talkie stays up at the mouth
 	var talk := alarm or (fmod(t, 6.0) > 5.0 and sus == 0.0)
 	var lh: Node3D = c["lhand"]
-	lh.position = lh.position.lerp(Vector3(-0.3, 1.32, -0.35) if talk else Vector3(-0.58, 0.75, -0.15), minf(1.0, delta * 10.0))
+	lh.position = lh.position.lerp(Vector3(-0.3, 1.32, -0.35) if talk else Vector3(-0.58, 0.75 + 0.03 * s * amp, -0.15 + 0.17 * sin(ph) * amp), minf(1.0, delta * 10.0))
 	threat_update(c, delta, t, alarm, sus, blink)

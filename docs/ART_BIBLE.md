@@ -388,6 +388,34 @@ Review: `tests/playtest/guard_shots.gd` (`old` = rim off), `crew_reactions.gd on
 - **Lasers:** switching takes a 0.4 s stutter. Switching off, the beams sputter and thin;
   switching on, they blink in.
 
+### Round 10: the guard cast's uniforms, a real walk, first-person mitts, the briefing's framing
+Render only. No sim, collider or protocol change.
+- **Fitted clothes** (`GuardModels.zone` / `patch` / `on`): clothes are cut from the ellipsoid
+  they sit on, a few cm proud, with a rounded hem. Never put a second sphere inside the body
+  for a belly or a coat: only a jagged sliver of it shows (the Chief's navy uniform, the
+  Owl's chest and the Snoozer's tummy were all buried that way).
+- **The cast:** the Chief wears a double-breasted dress coat (gold hem, belt, tie, medal
+  ribbons, epaulettes, cuffs), a brush moustache and real tusks. The Snoozer has a cream tummy,
+  striped pyjama bottoms, slippers and a badge. The Owl has a navy night-shift cape, a barred
+  chest, a heart-shaped facial disc, wings on joints and toes. The Sniffer has a K9 harness;
+  the Drone a navy lid and prop guards. The cat's ears are pointed and all tails are attached.
+- **The visor band** curves round the brow (`threat_band(..., bend)`) and has a strap.
+- **Merged figures** (`GuardModels.bake`, in `Heist3D._make_guard`): one mesh per colour and
+  joint. A part that something animates by itself must be on the `keep` list (lids, `blink`).
+- **Walks come from the ground covered** (`Cute.gait`, `Cute.step_foot`, `GuardModels.GAIT`):
+  planted foot flat, the other peels off heel first and lands toe up; the body rolls over the
+  standing leg and the head stays level. A guard standing still breathes (the Watchman used to
+  march on the spot). Dogs and the cat trot on diagonals.
+- **Body language:** the Snoozer nods off on its feet and jerks awake; the Owl holds its head
+  still, snaps to a new heading, and lifts its wings on alarm; the Drone noses into its own
+  thrust with the lamp on a gimbal, so its pool of light stays put.
+- **First-person mitts** (`Cute.fp_mitt_mesh`): fingers reach forward, thumb along the inner
+  side, matte. The figure's own mitt read as a bomb with a fuse from behind the wrist.
+- **The briefing frames what is scouted** (`game._scouted_bounds`), growing each loop, in the
+  clear column between the cards when the map is compact.
+- Review: `guard_lineup.gd [walk]`, `guard_cast_shots.gd`, `art_shots.gd ov_only`.
+  Test: `tests/guard_look_test.gd`.
+
 ## 10. Camera and post
 
 - FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's

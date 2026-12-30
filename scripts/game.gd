@@ -3339,6 +3339,17 @@ func _briefing_xform(replay := false) -> Transform3D:
 	if replay and loop_choice != null:
 		box = loop_choice.replay_bounds(box)
 		c = Heist3D.p3(box.get_center())
+	elif fog != null:
+		box = _scouted_bounds(box)
+		c = Heist3D.p3(box.get_center())
+		# a map about as tall as it is wide stands in the clear column between the briefing card
+		# and the cards on the right, all the way down
+		var col_w := Hud.W - 392.0 - 436.0
+		if box.size.x < box.size.y * 1.35 and col_w > 240.0 and not Ui.compact:
+			goal = Rect2(436.0 / Hud.W, 74.0 / Hud.H, col_w / Hud.W, (Hud.H - 74.0 - 70.0) / Hud.H)
+		elif not Ui.compact and bottom * Hud.H - 194.0 > 150.0:
+			goal.position.y = 194.0 / Hud.H        # a wide one sits between the Mastery and Loadout cards
+			goal.end.y = bottom
 	var key := [level, c, aspect, vfov, goal, box]
 	if key == _brief_key:
 		return _brief_xf
@@ -3371,6 +3382,37 @@ func _briefing_xform(replay := false) -> Transform3D:
 	return _brief_xf
 
 
+## What the briefing looks at: the rooms scouted so far with a margin of the dark plateau round
+## them, growing with each loop. Framing the whole building left a first loop's few lit rooms
+## the size of a stamp in the corner of an empty black slab.
+func _scouted_bounds(whole: Rect2) -> Rect2:
+	if fog.version == _scout_v and _scout_lv == level:
+		return _scout_box
+	_scout_v = fog.version
+	_scout_lv = level
+	_scout_box = whole
+	var lo := Vector2i(level.w, level.h)
+	var hi := Vector2i(-1, -1)
+	for y in level.h:
+		for x in level.w:
+			if fog.is_seen(Vector2i(x, y)):
+				lo = lo.min(Vector2i(x, y))
+				hi = hi.max(Vector2i(x, y))
+	if hi.x < 0:
+		return whole
+	var b := Rect2(Vector2(lo) * Level.TILE, Vector2(hi - lo + Vector2i.ONE) * Level.TILE).grow(SCOUT_MARGIN * Level.TILE)
+	# never closer than a few rooms: the first loop knows little more than the way in
+	var least := Vector2(minf(SCOUT_LEAST.x * Level.TILE, whole.size.x), minf(SCOUT_LEAST.y * Level.TILE, whole.size.y))
+	var size := b.size.max(least)
+	_scout_box = Rect2(b.get_center() - size * 0.5, size)
+	return _scout_box
+
+
+const SCOUT_MARGIN := 1.0                # tiles of plateau round the scouted rooms
+const SCOUT_LEAST := Vector2(14, 14)     # tiles: the smallest area the briefing frames
+var _scout_v := -1
+var _scout_lv: Level
+var _scout_box := Rect2()
 var _brief_key: Array = []
 var _brief_xf := Transform3D()
 
