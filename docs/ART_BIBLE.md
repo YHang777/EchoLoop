@@ -416,6 +416,21 @@ Render only. No sim, collider or protocol change.
 - Review: `guard_lineup.gd [walk]`, `guard_cast_shots.gd`, `art_shots.gd ov_only`.
   Test: `tests/guard_look_test.gd`.
 
+## Round 11: the title's crew and the big floors
+
+- **Title** (`scripts/title_scene.gd`): the camera stands at eye level in the most open spot of the map behind the
+  menu; the four crew eggs wait there and player A's echo copies A's emotes 0.55 s later. The first screen shows who
+  you play and what an echo is. The crew keeps right of the menu and above the job cards. On a phone the
+  job cards fill that half: two of the crew and the echo stand in the job grid's empty last place, through a shifted
+  lens (turning the camera there stretched the eggs). Lights Out jobs keep the view of the whole map. New clothes from
+  the wardrobe show here at once. Web lite holds the picture still once it settles, as
+  before, and gets no key light.
+- **Floors** (`scripts/props/floor_art.gd`): up to four flat centrepieces per map: a brass medallion (bank), painted
+  bay markings (docks), a parquet star (museum), card suits (casino). They must stay **flat**: a big floor may look
+  furnished, never like it offers cover. They keep clear of walls, plates, consoles, belts and every other device.
+- Tests: `tests/title_scene_test.gd` (both), `tests/props_test.gd` (the meshes). Review shots:
+  `tests/playtest/title_shots.gd`, `tests/playtest/floor_shots.gd`.
+
 ## 10. Camera and post
 
 - FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's

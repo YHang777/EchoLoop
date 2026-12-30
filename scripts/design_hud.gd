@@ -467,7 +467,7 @@ func _draw_tips() -> void:
 		var r2 := Rect2(lcx - (tw + ew + 50.0 + xw) * 0.5, y - 20.0 + float(ln[3]), tw + ew + 50.0 + xw, h)
 		if docked:
 			_tip_rects.append(r2)
-		Ui.rrect(_tip_layer, r2, Color(Ui.INK_1, 0.9 * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
+		Ui.rrect(_tip_layer, r2, Color(Ui.INK_1, (0.98 if docked else 0.9) * a), 19.0, Color(Ui.ACCENT, 0.45 * a), 1.0)
 		if xw > 0.0:
 			var xc := Vector2(r2.end.x - 22.0, r2.position.y + 19.0)
 			if not hkey:

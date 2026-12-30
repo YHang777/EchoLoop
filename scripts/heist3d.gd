@@ -569,7 +569,7 @@ func _build_pools(lamp_cells: Array) -> void:
 	mm.mesh = q
 	mm.instance_count = lamp_cells.size()
 	for i in lamp_cells.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), c3(lamp_cells[i], 0.012)))
+		mm.set_instance_transform(i, Transform3D(Basis(), c3(lamp_cells[i], FloorArt.TOP + 0.003)))
 	_pool_mat = _shader_mat(POOL_SHADER)
 	_pool_mat.set_shader_parameter("tint", theme["light"])
 	_pool_mat.set_shader_parameter("strength", POOL_STRENGTH)
@@ -2327,9 +2327,31 @@ func _build_decor() -> void:
 					wall.add_prop(PropLib.get_prop("sconce"), t)
 					glow_sconces += 1
 	_batch.build(self)
+	_build_floor_art()
 	# wall props hug the walls: their shadows add little, but every shadowed lamp and
 	# moving flashlight would re-draw them (draw calls, render-thread CPU)
 	wall.build(self, false)
+
+
+var floor_art: Array = []      # this map's pieces: [position, radius, variant]
+
+
+## Flat centrepieces in the open floors (scripts/props/floor_art.gd): never under a gameplay object.
+func _build_floor_art() -> void:
+	floor_art = []
+	if theme.get("toy", {}).is_empty():
+		return
+	var keep := _keep_clear.duplicate()
+	keep.merge(FloorArt.device_cells(level))
+	for c in _vault_cells():
+		keep[c] = true
+	var th: String = level.def.get("theme", "bank")
+	var batch := PropBatch.new()
+	floor_art = FloorArt.places(level, keep)
+	for p in floor_art:
+		var turn := PI / 2 * (_hash(int(p[0].x), int(p[0].z), 5) % 4) if th == "docks" else 0.0
+		batch.add_prop(FloorArt.piece(th, int(p[2])), Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(p[1], 1.0, p[1])), p[0]))
+	batch.build(self, false)
 
 
 # ---------------------------------------------------------------- generated furniture (decor)

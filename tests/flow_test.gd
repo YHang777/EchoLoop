@@ -52,6 +52,8 @@ func _guide_tests() -> void:
 	# click) never reach the title row under the button: a phone's Skip picked a locked card
 	var sel0: int = game.menu_sel
 	var rows: Array = game.hud._mhits.get("title", [])
+	# (the F1 hint, online_help.gd, sits in a row by the same TITLE_Y / TITLE_RH; the heading's capitals start at 454)
+	_ok("title: all the menu rows clear the job cards' heading", Hud.TITLE_Y + Hud.TITLE_ITEMS.size() * Hud.TITLE_RH <= 446.0)
 	var at := Vector2(60, 100)
 	for h in rows:
 		if int(h[1]) != sel0:
@@ -172,7 +174,6 @@ func _loop_choice_tests() -> void:
 	_ok("choice: offline, the Esc menu holds the countdown", game.state_name() == "BRIEFING")
 	game.pause_open = false
 	lc.update(1.05)
-	_ok("online help: the F1 hint follows the title rows", is_equal_approx(Hud.TITLE_RH, 33.0))
 	_ok("choice: nobody chose: the loop starts itself at 3 s", game.state_name() == "PLAYING" and game.loop_no == 2 and lc.stats["auto"] == 1
 		and not lc.is_open())
 	# Rewind replay

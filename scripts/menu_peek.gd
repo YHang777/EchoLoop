@@ -137,8 +137,8 @@ func _process(delta: float) -> void:
 	if not free:
 		_wait = maxf(_wait, FIRST)
 		return
-	if not auto:
-		return
+	if not auto or (game.get("title_scene") != null and game.title_scene.visible):
+		return      # (the whole crew already stands on the title: no second blue egg at the edge)
 	_wait -= delta
 	if _wait <= 0.0:
 		if not force():

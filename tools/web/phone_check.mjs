@@ -53,12 +53,41 @@ const checkView = async (when) => {
 	if (v !== view0) viewBad.push(`${when}: ${v}`);
 	return v;
 };
+// The wasm heap in use (MB): its size only shows 20 % growth steps. Growth is blocked while malloc
+// takes every free block, then all of it is given back.
+const IN_USE = `window.__use = null; (async () => {
+	const mem = window.__wasmMem, exp = window.__wasmExp;
+	if (!mem || !exp) return -1;
+	if (!window.__mallocs) {
+		const src = await (await fetch('index.js')).text();
+		const name = (f) => ((src.split('Module["' + f + '"]=wasmExports["')[1]) || '').split('"')[0];
+		window.__mallocs = [name('_malloc'), name('_free')];
+	}
+	const [m, f] = window.__mallocs.map((n) => exp[n]);
+	if (!m || !f) return -2;
+	const got = []; let free = 0;
+	mem.grow = () => { throw new RangeError('blocked'); };
+	try {
+		for (const size of [1 << 20, 1 << 16, 1 << 12]) for (let q; (q = m(size)); ) { got.push(q); free += size; }
+	} finally { for (const q of got) f(q); delete mem.grow; }
+	return +((mem.buffer.byteLength - free) / 1048576).toFixed(1);
+})().then((v) => { window.__use = v; }, (e) => { window.__use = String(e); }); 0`;
+const inUse = async () => {
+	await js(b, IN_USE);
+	for (let i = 0; i < 40; i++) {
+		const v = await js(b, 'window.__use');
+		if (v !== null && v !== undefined) return v;
+		await new Promise((ok) => setTimeout(ok, 50));
+	}
+	return -3;
+};
 const shot = async (name) => {
 	const r = await send(b, 'Page.captureScreenshot', { format: 'png' });
 	if (r.result?.data) writeFileSync(join(out, name + '.png'), Buffer.from(r.result.data, 'base64'));
 	const m = await mem();
+	const use = process.env.ECHO_HEAP ? await inUse() : null;      // (it stalls the page a moment: only when asked)
 	const u = await js(b, 'window.__au ? window.__au.runs.length : -1');
-	console.log('shot', name, '| view', await checkView(name), m ? `| heap ${(m.w / 1048576).toFixed(0)} MB js ${(m.j / 1048576).toFixed(0)} MB` : '', `| audio gaps ${u}`);
+	console.log('shot', name, '| view', await checkView(name), m ? `| heap ${(m.w / 1048576).toFixed(0)} MB js ${(m.j / 1048576).toFixed(0)} MB${use === null ? '' : ` in use ${use} MB`}` : '', `| audio gaps ${u}`);
 };
 // the audio underruns so far (see the worklet tap below): every gap, the ones a player could hear
 // (music playing into it, at the page's fade gain then), and the longest frames
@@ -260,7 +289,7 @@ try {
 	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: (CAP ? 'window.__glpCap = 1;' : '') + GLPROG_SRC });
 	// the WebAssembly memory, for the heap size (the engine keeps it to itself)
 	await send(b, 'Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
-		const keep = (r) => { try { const i = r.instance || r; for (const k in i.exports) if (i.exports[k] instanceof WebAssembly.Memory) window.__wasmMem = i.exports[k]; } catch (e) {} return r; };
+		const keep = (r) => { try { const i = r.instance || r; for (const k in i.exports) if (i.exports[k] instanceof WebAssembly.Memory) { window.__wasmMem = i.exports[k]; window.__wasmExp = i.exports; } } catch (e) {} return r; };
 		const a = WebAssembly.instantiate, s = WebAssembly.instantiateStreaming;
 		WebAssembly.instantiate = function () { return a.apply(this, arguments).then(keep); };
 		if (s) WebAssembly.instantiateStreaming = function () { return s.apply(this, arguments).then(keep); };

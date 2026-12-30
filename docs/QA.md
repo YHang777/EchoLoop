@@ -289,7 +289,8 @@ Fixed since (open-items pass):
 
 ## Extraction: every heist can be escaped with the loot
 
-`tests/extract_test.gd -- --no-save` (about 10 min; `--long` about an hour, `--no-dyn` skips the
+`tests/extract_test.gd -- --no-save` (about 10 min, or the same work split over
+processes with `part=static,hand`, `part=t0,t1,daily` and `part=t2,t3`; `--long` about an hour, `--no-dyn` skips the
 solver and the reference plans for a 3 min run). It proves the crew can always carry the loot out
 through an exit, at every crew size, difficulty and modifier, and hunts for soft-locks.
 

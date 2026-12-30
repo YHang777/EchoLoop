@@ -90,6 +90,7 @@ var _look_poll := 0.0
 var _look_probe := ""          # ?stats: the last window.__echoMouse sent
 var _look_hint: Control        # web: "Click to look around" (made on first use)
 var design_hud: DesignHud      # the tip cards (their × close rects: touch_controls.gd, the web page's mouse look)
+var title_scene: TitleScene     # the crew behind the title (scripts/title_scene.gd)
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit
 const TITLE_ITEMS := 8
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
@@ -318,6 +319,9 @@ func _ready() -> void:
 	heist = Heist3D.new()
 	heist.game = self
 	add_child(heist)
+	title_scene = TitleScene.new()
+	title_scene.web_lite = heist.web_lite
+	add_child(title_scene)
 	for i in Gfx.SEATS.size():
 		views.append(_make_view(i))
 	WebBoot.step("views")
@@ -1190,6 +1194,7 @@ func load_level(i: int, crew := 0) -> void:
 		fog.apply_intel(fog.intel | Fog.I_BLUEPRINT)   # spree boon: Inside Man
 	_fit_tablet()
 	heist.build(level)
+	title_scene.setup(null if level.gear.has_mod(Modes.M_LIGHTS) else level)
 	ModesHud.apply_visuals(heist, level.gear.mode_bits)   # Lights Out (render only)
 	level.ray_override = heist.sight_ray     # the tablet's cones: cached rays (visual only)
 	overlay = Node2D.new()
@@ -2589,7 +2594,13 @@ func _web_look(want: bool, delta: float) -> void:
 				lbl.text = txt
 				_look_hint.reset_size()
 			var sz := get_viewport().get_visible_rect().size
-			_look_hint.position = Vector2((sz.x - _look_hint.size.x) * 0.5, sz.y * 0.2)     # (above the crew member in a third-person view)
+			var hy := sz.y * 0.2     # (above the crew member in a third-person view)
+			if design_hud != null and is_instance_valid(design_hud):
+				for r: Rect2 in design_hud.close_rects():
+					hy = maxf(hy, r.end.y + 14.0)     # (under the open tips: it covered the first one's words)
+			if hideout_world != null and hideout_world.covers():
+				hy = sz.y * 0.7      # (the hideout: the stations' names hang at the top, the goal line is at 0.8)
+			_look_hint.position = Vector2((sz.x - _look_hint.size.x) * 0.5, hy)
 	if _web_stats and not Touch.on:
 		# ?stats: what tools/web/mouse_look_check.mjs reads (window.__echoMouse)
 		var hw := hideout_world != null and hideout_world.covers()
@@ -3191,7 +3202,14 @@ func _process_body(delta: float) -> void:
 		if v.actor and playing:
 			self_layers[v.actor] = L_SELF[v.player]
 	heist.self_layers = self_layers
-	heist.ceiling_visible = playing
+	if state == State.TITLE and Ui.compact:
+		title_scene.gap = hud.title_gap(job_choices().size())
+		title_scene.aspect = Hud.W / maxf(Hud.H, 1.0)
+	if state == State.TITLE and title_scene.redress():
+		_still_frames = 0
+		_still_resets["clothes"] = int(_still_resets.get("clothes", 0)) + 1
+	var crew_title := state == State.TITLE and title_scene.ready_to_show()
+	heist.ceiling_visible = playing or crew_title
 	heist.hide_all_actors = state == State.TITLE
 	heist.focus_actor = local_view().actor if lockpick != null else null
 	heist.guided = guided_labels
@@ -3202,7 +3220,7 @@ func _process_body(delta: float) -> void:
 			var cam: Vector3 = v.cam.global_position
 			var focus: Vector3 = Heist3D.p3(heist.render_pos(v.actor), TP_PIVOT) if third_person or v.auto_k > 0.0 else cam
 			heist.eyes.append({"cam": cam, "focus": focus, "me": v.actor})
-	heist.set_overhead(not playing and state != State.FAILED and state != State.WON)
+	heist.set_overhead(not playing and state != State.FAILED and state != State.WON and not crew_title)
 	if heist.web_lite:
 		for v in views:     # browser: first person sees to the fog's end only (Heist3D.WEB_FAR)
 			v.cam.far = Heist3D.WEB_FAR if playing else 4000.0
@@ -3213,6 +3231,7 @@ func _process_body(delta: float) -> void:
 	# render) its 3D needn't animate either; it picks up again the frame the view draws again
 	if not (_still_frames > 8 and _title_still_ok()):
 		heist.update(delta, ghosts + lives, pings, playing or state == State.REWIND)
+		title_scene.update(delta, crew_title)
 	if WebProf.on:
 		WebProf.add("heist3d", Time.get_ticks_usec() - _ht)
 	WebProf.mark()
@@ -3521,6 +3540,9 @@ func _update_cameras(delta: float) -> void:
 			var a := TITLE_WEB_ANGLE if heist.web_lite else now * 0.06     # web lite: a still shot (_title_still)
 			target = Transform3D(Basis(), c + Vector3(cos(a) * 34.0, 22.0, sin(a) * 24.0)).looking_at(c, Vector3.UP)
 			smooth = 2.0
+			if title_scene.ready_to_show():
+				target = title_scene.cam_xform(not heist.web_lite)
+				smooth = 200.0     # (a cut into the room: a glide would fly through its walls)
 		State.FAILED when beat:      # face height, 3/4 in front of the caught egg, a soft push-in
 			var bt := maxf(beat_time(), 0.0)
 			if spotted_actor and is_instance_valid(spotted_actor):
@@ -3556,6 +3578,7 @@ func _update_cameras(delta: float) -> void:
 	for v in views:
 		if not v.active:
 			continue
+		title_scene.lens(v.cam)
 		if cut:
 			v.cam_xform = target
 		if playing and v.actor:
@@ -3576,7 +3599,7 @@ func _update_cameras(delta: float) -> void:
 				v.cam.global_transform = fpx
 				v.cam_xform = fpx
 		else:
-			v.cam.fov = _aspect_fov(fov, v)
+			v.cam.fov = _aspect_fov(title_scene.fov() if state == State.TITLE and title_scene.visible else fov, v)
 			v.cam_xform = v.cam_xform.interpolate_with(target, 1.0 - exp(-delta * smooth))
 			v.cam.global_transform = v.cam_xform
 		var since := now - fx_spotted_at

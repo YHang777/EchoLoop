@@ -3308,6 +3308,29 @@ func _draw_title(t: float) -> void:
 	ci.draw_set_transform(Vector2.ZERO)
 
 
+## A phone's job grid (two columns, right of the menu): the rect of place `i` for `n` cards.
+func _job_cell(n: int, i: int) -> Rect2:
+	var L := 24.0
+	var gap := 8.0
+	var gx := L + clampf(W * 0.36, 260.0, 340.0) + 16.0
+	var cw := floorf(minf(232.0, (W - gx - L - gap) / 2.0))
+	gx = W - L - cw * 2.0 - gap
+	var rows_n := ceili(n / 2.0)
+	# (a short screen, a browser bar showing: the cards give up height so the last row stays whole)
+	var ch := clampf((H - 14.0 - 40.0 - (rows_n - 1) * gap) / maxf(rows_n, 1.0), 80.0, 96.0)
+	var gy := maxf(40.0, H - 14.0 - rows_n * (ch + gap) + gap)
+	return Rect2(gx + (i % 2) * (cw + gap), gy + (i / 2) * (ch + gap), cw, ch)
+
+
+## The grid's empty last place (an odd number of cards), in 0..1 of the screen; none: Rect2().
+## The crew stands there (scripts/title_scene.gd).
+func title_gap(n: int) -> Rect2:
+	if n % 2 == 0:
+		return Rect2()
+	var r := _job_cell(n, n)
+	return Rect2(r.position / Vector2(W, H), r.size / Vector2(W, H))
+
+
 ## The title on a phone (Ui.compact, a canvas about 844 x 390): the wordmark and the menu in
 ## a left column of thumb-sized rows, the job cards in a two-column grid on the right.
 ## Tapping a row opens it; tapping a card plays it (no key hints: touch says it all).
@@ -3372,13 +3395,11 @@ func _title_compact(t: float, since: float, a: float) -> void:
 	var choices: Array = game.job_choices()
 	var n_jobs: int = choices.size()
 	var gap := 8.0
-	var gx := L + mw + 16.0
-	var cw := floorf(minf(232.0, (W - gx - L - gap) / 2.0))
-	gx = W - L - cw * 2.0 - gap
-	var rows_n := ceili(n_jobs / 2.0)
-	# (a short screen, a browser bar showing: the cards give up height so the last row stays whole)
-	var ch := clampf((H - 14.0 - 40.0 - (rows_n - 1) * gap) / maxf(rows_n, 1.0), 80.0, 96.0)
-	var gy := maxf(40.0, H - 14.0 - rows_n * (ch + gap) + gap)
+	var g0 := _job_cell(n_jobs, 0)
+	var cw := g0.size.x
+	var ch := g0.size.y
+	var gx := g0.position.x
+	var gy := g0.position.y
 	Ui.eyebrow(ci, Vector2(gx, gy - 10), "CHOOSE THE JOB", Color(Gfx.TEXT_DIM, a))
 	var jh: Array = []
 	for i in n_jobs:
@@ -3404,7 +3425,10 @@ func _title_backdrop(full: Rect2) -> void:
 	ci.draw_rect(full, Color(Ui.INK_0, 0.18))
 	Ui.hfade(ci, Rect2(0, 0, minf(W * 0.62, 820.0), H), Color(Ui.INK_0, 0.94))
 	Ui.hfade(ci, Rect2(0, 0, 560, H), Color(Ui.INK_0, 0.6))     # the menu column stays dark over a bright map
-	Ui.vfade(ci, Rect2(0, H - 260, W, 260), Color(Ui.INK_0, 0.9), true)
+	if Ui.compact and game.title_scene != null and game.title_scene.visible:
+		Ui.vfade(ci, Rect2(0, H - 40, W, 40), Color(Ui.INK_0, 0.5), true)     # (a phone: the crew stands in the grid's last place)
+	else:
+		Ui.vfade(ci, Rect2(0, H - 260, W, 260), Color(Ui.INK_0, 0.9), true)
 	Ui.vfade(ci, Rect2(0, 0, W, 120), Color(Ui.INK_0, 0.55))
 	Ui.light(ci, Vector2(-60, 40), Vector2(560, 380), Color(Gfx.GOLD, 0.07))
 
@@ -3442,13 +3466,14 @@ func _title_word(t: float, a: float, L: float) -> void:
 
 
 ## The title menu's row pitch (online_help.gd puts its F1 hint inside the selected row).
-const TITLE_RH := 33.0
+const TITLE_Y := 184.0
+const TITLE_RH := 32.0
 
 
 func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 	var row_i := 0
 	# ---- menu: one clean list; the selected row says what it does
-	var y := 196.0
+	var y := TITLE_Y
 	var rh := TITLE_RH   # (8 rows: the last one clears the job cards' heading)
 	var hits: Array = []
 	var guide_w := Ui.key_hint_w("F1", "Guide", 12) + 12.0 if game.menu_sel in [2, 3] else 0.0

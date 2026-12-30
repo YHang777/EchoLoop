@@ -23,6 +23,13 @@ func _initialize() -> void:
 		for v in 4:
 			fails += _check("%s/plinth/v%d" % [th, v], PropLib.furniture("plinth", th, 1, v), 60000)
 		fails += _check("lamp/" + th, PropLib.ceiling_lamp(th, Color(1, 0.9, 0.8)), 4000)
+	for th in ["bank", "museum", "casino", "docks"]:
+		for v in 4:
+			var fa := FloorArt.piece(th, v)
+			fails += _check("floor/%s/%d" % [th, v], fa, 1200)
+			if (fa["main"] as ArrayMesh).get_aabb().end.y > FloorArt.TOP + 0.001:
+				print("FAIL floor/%s/%d: not flat" % [th, v])
+				fails += 1
 	fails += _check("vent", PropLib.ceiling_vent(), 4000)
 	for k in PropParts.KINDS:
 		if PropParts.has(k):

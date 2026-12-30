@@ -27,6 +27,12 @@ func _initialize() -> void:
 	_main.call_deferred()
 
 
+var parts: PackedStringArray = []
+
+func _part(p: String) -> bool:
+	return parts.is_empty() or p in parts
+
+
 func _check(name: String, cond: bool, info := "") -> void:
 	if not cond:
 		failures += 1
@@ -45,12 +51,21 @@ static func _rng(a: Array) -> String:
 func _main() -> void:
 	var t0 := Time.get_ticks_msec()
 	var args := OS.get_cmdline_user_args()
-	_static_all()
-	_regressions()
-	_fuzz_all()
+	# part=static | hand | daily | t0 | t1... (commas join them): only those sections, so several
+	# processes can share the work. Together they are the whole test; no part= runs all of it.
+	for a in args:
+		if a.begins_with("part="):
+			parts = a.trim_prefix("part=").split(",")
+	for p in parts:
+		_check("part=%s exists" % p, p in ["static", "hand", "daily"] or (p.begins_with("t") and p.substr(1).is_valid_int() and int(p.substr(1)) in range(LevelGen.TIER_COUNT)))
+	if _part("static"):
+		_static_all()
+		_regressions()
+		_fuzz_all()
 	if not "--no-dyn" in args:
 		_dynamic_generated()
-		_dynamic_handmade()
+		if _part("hand"):
+			_dynamic_handmade()
 	say("== SUMMARY (%s, %.0f s)" % ["long" if long else "default", (Time.get_ticks_msec() - t0) / 1000.0])
 	for l in sum:
 		say("  " + l)
@@ -394,7 +409,10 @@ func _soft(kind: String, where: String, info: String) -> void:
 func _dynamic_generated() -> void:
 	say("== dynamic: deal() + solver bot on the dealt job")
 	var seeds := 2 if long else 1
+	_presolve(seeds)
 	for t in LevelGen.TIER_COUNT:
+		if not _part("t%d" % t):
+			continue
 		var lm: Array = []
 		var pm: Array = []
 		var n := 0
@@ -428,6 +446,8 @@ func _dynamic_generated() -> void:
 	# daily / weekly with their own modifiers
 	var c := 0
 	var w := 0
+	if not _part("daily"):
+		return
 	for k in (4 if long else 1):
 		var day := 20800 + k * 3
 		for cfg in [[Modes.daily_tier(day), Modes.daily_seed(day), Modes.daily_mods(day)], [2, Modes.weekly_seed(Modes.week_of(day)), Modes.weekly_mods(Modes.week_of(day))]]:
@@ -439,8 +459,50 @@ func _dynamic_generated() -> void:
 
 
 func _solve_dealt(t: int, crew: int, sd: int, m: int) -> Dictionary:
-	var full := LevelGen.deal(t, crew, sd, true, 8, m)
-	if not LevelGen.last_deal_proven:
+	var key := [t, crew, sd, m]
+	return _dealt[key] if _dealt.has(key) else _solve_job(t, crew, sd, m)
+
+
+var _dealt := {}            # [tier, crew, seed, mods] -> its result, proved ahead by _presolve
+
+
+## Every job the two loops above ask for, proved WORKERS at a time (one after another they were
+## most of the suite's running time). Same seeds, same checks: a job missing here is just
+## solved when it is asked for.
+const WORKERS := 2
+
+func _presolve(seeds: int) -> void:
+	var jobs: Array = []
+	for t in LevelGen.TIER_COUNT:
+		if not _part("t%d" % t):
+			continue
+		for crew in range(1, 5):
+			for i in seeds:
+				for m in [0] + SIM_MODS:
+					if m == 0 or long or crew == 2:
+						jobs.append([t, crew, 7000 + i * 211 + crew * 3 + t, m])
+		if t <= (3 if long else 1):
+			jobs.append([t, 2, 7100 + t, 0])
+	for k in ((4 if long else 1) if _part("daily") else 0):
+		var day := 20800 + k * 3
+		jobs.append([Modes.daily_tier(day), 2, Modes.daily_seed(day), Modes.daily_mods(day)])
+		jobs.append([2, 2, Modes.weekly_seed(Modes.week_of(day)), Modes.weekly_mods(Modes.week_of(day))])
+	var out: Array = []
+	out.resize(jobs.size())
+	if jobs.is_empty():
+		return
+	var g := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		out[i] = _solve_job(jobs[i][0], jobs[i][1], jobs[i][2], jobs[i][3]), jobs.size(), WORKERS)
+	WorkerThreadPool.wait_for_group_task_completion(g)
+	for i in jobs.size():
+		_dealt[jobs[i]] = out[i]
+
+
+## (runs on worker threads: deal_ex writes no shared state)
+func _solve_job(t: int, crew: int, sd: int, m: int) -> Dictionary:
+	var dealt := LevelGen.deal_ex(t, crew, sd, true, 8, m)
+	var full: int = dealt[0]
+	if not dealt[1]:
 		return {"ok": false, "reason": "deal found no provable job"}
 	var d := LevelGen.generate(t, full, crew)
 	if not ExtractCheck.issues(d, crew, m).is_empty():

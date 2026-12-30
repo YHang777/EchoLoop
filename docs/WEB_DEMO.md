@@ -107,7 +107,9 @@ this change after; the wasm heap only grows, in 20 % steps: 166, 199, 239, 286 M
 Left: the boot peak is the GDScript compile (all scripts are one dependency graph, compiled
 when `Settings` loads: in use ~46 -> ~86 MB, peak 166-199 MB); the idle title's still shot
 (`get_image()`, +10 MB kept) is what takes the heap from 166 to 199 now. Measure the heap in
-use, not only its size: tap `WebAssembly.Memory`, block `grow` and `malloc` until it fails.
+use, not only its size: `ECHO_HEAP=1 node tools/web/phone_check.mjs ...` prints it at every shot.
+The size alone misleads: the same build peaked at 199 MB in one run and 239 MB in the next
+(2026-12-30), with ~117-120 MB in use in a heist.
 
 #### Phone and PC frame rate (2026-12-25, second pass)
 

@@ -60,7 +60,7 @@ func _title_idle() -> bool:
 	var g = game
 	return g.state == g.State.TITLE and not g.settings_open and g.intro == null and g.prog != null \
 		and not g.prog.hideout.visible and g.confirm.is_empty() \
-		and not (Ui.compact and g.prog.ui_blocking())     # (a phone: not over the walkable hideout's crew fund either)
+		and not g.prog.ui_blocking()     # (nor over the walkable hideout: it lay across the room there)
 
 
 func _process(_d: float) -> void:
