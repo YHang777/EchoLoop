@@ -405,6 +405,30 @@ static func torus(inner: float, outer: float) -> TorusMesh:
 	return _meshes[key]
 
 
+## An open smile facing -z: a straight lip on top, a round chin of a mouth under it, bent round the
+## egg's belly. `w` its half width, `h` its depth, `out` m in front of the face. Cached.
+static func grin_mesh(w: float, h: float, out: float) -> Mesh:
+	var key := ["grin", w, h, out]
+	if not _meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_normal(Vector3.FORWARD)
+		var at := func(p: Vector2) -> Vector3: return Vector3(p.x, p.y, p.x * p.x * 1.3 - p.y * p.y * 0.4 - out)
+		var rim: Array = []
+		for i in 17:
+			var a := PI * i / 16.0
+			rim.append(Vector2(-cos(a) * w, -sin(a) * h + 0.16 * h * cos(a) * cos(a)))      # (the corners turn up)
+		var mid := Vector2(0, -h * 0.35)
+		for i in rim.size():
+			var a: Vector2 = rim[i]
+			var b: Vector2 = rim[(i + 1) % rim.size()]
+			st.add_vertex(at.call(mid))
+			st.add_vertex(at.call(a))
+			st.add_vertex(at.call(b))
+		_meshes[key] = st.commit()
+	return _meshes[key]
+
+
 ## The mitten as ONE mesh (one surface, one draw): a round palm and a stubby thumb that
 ## stands up on the inner side, so a thumbs-up reads (`side` -1 left, 1 right). Cached.
 static func mitt_mesh(side: float) -> Mesh:
@@ -587,6 +611,11 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		Vector3(0, 0, PI / 2 + 0.22))
 	var mouth := _mi(torus(0.022, 0.04), m["ink"], pivot, Vector3(0, 0.56, -0.39), Vector3(1, 0.8, 1), Vector3(PI / 2, 0, 0))
 	mouth.visible = false
+	# the open grin (a win, a grab, a happy emote): a D on its back with a tongue in it
+	var grin := _mi(grin_mesh(0.082, 0.085, 0.0), m["ink"], pivot, Vector3(0, 0.6, -0.399))
+	if not ghost:      # (an echo is see-through: a solid tongue would float in it)
+		_mi(grin_mesh(0.05, 0.036, 0.003), pbr(Color(0.93, 0.42, 0.42), 0.6), grin, Vector3(0, -0.046, 0))
+	grin.visible = false
 	# the hat (default: ribbed knit beanie, worn a little back, small pompom)
 	var hat := _joint(pivot, Vector3(0, 0.93, 0.02))
 	hat.rotation.x = 0.1
@@ -656,7 +685,7 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 		for f in feet:
 			f.visible = false
 	return {"root": root, "model": model, "pivot": pivot, "body": body, "eyes": eyes, "pupils": pupils,
-		"mouth": mouth, "smirk": smirk, "hands": hands, "feet": feet, "bag": bag, "pom": pom, "hat": hat,
+		"mouth": mouth, "smirk": smirk, "grin": grin, "hands": hands, "feet": feet, "bag": bag, "pom": pom, "hat": hat,
 		"tails": tails, "back": back, "phase": 0.0, "amp": 0.0, "alert_k": 0.0, "ghost": ghost, "tint": tint}
 
 
@@ -1926,14 +1955,21 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		pu.scale = Vector3.ONE * (1.0 - 0.25 * ak - 0.15 * _bump(spot_x - 0.05, 0.6))
 	c["mouth"].visible = (ak > 0.3 or cuffed or slump_k > 0.5 or (em == "faint" and _faint_k(ex) > 0.3)) and happy < 0.2
 	c["mouth"].scale = Vector3(1.0, 0.8, 1.0) * (0.7 if cuffed else 1.0 + 0.5 * ak)
-	var smirk: Node3D = c["smirk"]
-	smirk.visible = not c["mouth"].visible
-	if happy > 0.01:    # a wide grin
-		smirk.scale = Vector3(1.0 + 0.6 * happy, 1.0 + 2.0 * happy, 0.6)
-		smirk.rotation.z = lerpf(PI / 2 + 0.22, PI / 2, happy)
-	elif smirk.scale.y != 1.0:
-		smirk.scale = Vector3(1, 1, 0.6)
-		smirk.rotation.z = PI / 2 + 0.22
+	# the grin opens for a happy moment and stays for as long as `joy` is set (the win scene)
+	var joy := 0.0
+	if c.has("joy"):
+		c["joy_k"] = move_toward(float(c.get("joy_k", 0.0)), float(c["joy"]), delta * 5.0)
+		joy = c["joy_k"]
+		if joy > 0.4:
+			c["mouth"].visible = false
+	var grin_k := maxf(happy, joy)
+	var grin: Node3D = c["grin"]
+	var grins: bool = grin_k > 0.15 and not c["mouth"].visible
+	if grin.visible != grins:
+		grin.visible = grins
+	if grins:           # (a chuckle runs through it)
+		grin.scale = Vector3(0.7 + 0.3 * grin_k, grin_k * (0.92 + 0.08 * sin(t * 9.0 + seed * 7.0)), 1.0)
+	c["smirk"].visible = not c["mouth"].visible and not grins
 	# the sweat drop (spotted) and the dizzy stars (cuffed)
 	var drop_x := minf(spot_x, _rx(c, "caught"))   # spotted or cuffed: the sweat drop
 	var need_drop := drop_x < 1.3

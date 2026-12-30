@@ -3552,7 +3552,7 @@ func _update_cameras(delta: float) -> void:
 			smooth = 4.0
 		State.WON when beat:         # the hero shot: low, drifting round the crew, easing in
 			var bt := maxf(beat_time(), 0.0)
-			target = _crew_frame(null, 0.8 - 0.15 * smoothstep(0.0, 4.0, bt), 0.35 * smoothstep(0.0, 4.0, bt) - 0.15, -0.3)
+			target = _crew_frame(null, 1.12 - 0.12 * smoothstep(0.0, 4.0, bt), 0.35 * smoothstep(0.0, 4.0, bt) - 0.15, 0.0, false, true)
 			smooth = 3.0
 		State.FAILED:
 			if spotted_actor and is_instance_valid(spotted_actor):
@@ -3722,7 +3722,8 @@ func _caught_frame(me: Actor, bt: float) -> Transform3D:
 	return Transform3D(Basis(), eye).looking_at(p + Vector3(0, 0.7, 0), Vector3.UP)
 
 
-func _crew_frame(who: Actor, dist_k := 1.0, orbit := 0.0, lift := 0.0, solo := false) -> Transform3D:
+## `hero`: at face height and only as far off as the whole crew needs to fit (hero_dist).
+func _crew_frame(who: Actor, dist_k := 1.0, orbit := 0.0, lift := 0.0, solo := false, hero := false) -> Transform3D:
 	var me: Actor = who if who != null else (local_view().actor if local_view() != null else null)
 	if me == null:
 		return _overhead_xform()
@@ -3741,7 +3742,13 @@ func _crew_frame(who: Actor, dist_k := 1.0, orbit := 0.0, lift := 0.0, solo := f
 	if f.length() < 0.1:
 		f = Vector2(0, 1)
 	f = f.normalized()
+	if hero and heist.huddle_dir != Vector2.ZERO:
+		f = heist.huddle_dir
 	var d := 2.7 + spread * Heist3D.S * 1.5
+	if hero:
+		var cam := local_view().cam
+		var win := cam.get_viewport().get_visible_rect().size
+		d = hero_dist(spread * Heist3D.S, cam.fov, win.x / maxf(win.y, 1.0))
 	# in front of them if the room allows, else the nearest clear side (never inside a wall)
 	var best := f
 	var best_k := -1.0
@@ -3762,8 +3769,19 @@ func _crew_frame(who: Actor, dist_k := 1.0, orbit := 0.0, lift := 0.0, solo := f
 	if orbit != 0.0 and best_k >= 1.0:
 		best = best.rotated(orbit)
 	var p := Heist3D.p3(c, 0.75)
+	if hero:      # low, looking a touch down past the crew's feet: the haul's card sits under them
+		var low := p + Vector3(best.x, 0, best.y) * d + Vector3(0, 0.12 + d * 0.06 + lift, 0)
+		return Transform3D(Basis(), low).looking_at(p - Vector3(0, 0.2, 0), Vector3.UP)
 	var eye := p + Vector3(best.x, 0, best.y) * d + Vector3(0, 1.05 + d * 0.15 + lift, 0)
 	return Transform3D(Basis(), eye).looking_at(p, Vector3.UP)
+
+
+## How far the win's camera stands from the middle of a crew `spread` m wide (the farthest egg's
+## distance from it): every egg inside the picture whichever way the row runs, never closer than
+## a lone egg looks good at.
+static func hero_dist(spread: float, vfov: float, aspect: float) -> float:
+	var side := tan(deg_to_rad(vfov) * 0.5) * aspect
+	return maxf(2.1, maxf(spread + 1.5, (spread + 0.75) / side + 0.4))
 
 
 const FP_MITT_SCALE := 0.3    # the figure's mitten, shrunk to sit ~0.4 m from the eye

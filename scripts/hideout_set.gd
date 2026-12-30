@@ -644,24 +644,15 @@ func _poster(m: PropMesh, d: PropMesh, p: Vector3, yaw: float, sz: Vector2, c: C
 	m.pop()
 	d.push_at(p, Vector3(0, yaw, 0))
 	match v:
-		0:      # a gig poster: a big circle + bars
-			d.col = Color(0.98, 0.86, 0.6)
-			d.cyl("matte", sz.x * 0.3, 0.004, Vector3(0, sz.y * 0.12, 0.036), 28, Vector3(PI / 2.0, 0, 0))
-			d.col = Color(0.12, 0.1, 0.1)
-			for k in 3:
-				d.panel("matte", sz.x * (0.7 - k * 0.15), 0.04, Vector3(0, -sz.y * 0.28 - k * 0.07, 0.037))
-		1:      # a print-shop advert: stripes
-			for k in 5:
-				d.col = Color(0.95, 0.9, 0.78) if k % 2 == 0 else Color(0.85, 0.55, 0.25)
-				d.panel("matte", sz.x * 0.86, sz.y * 0.1, Vector3(0, sz.y * (0.3 - k * 0.15), 0.036))
-		2:      # a city map: streets + red pins
-			d.col = Color(0.95, 0.93, 0.85)
-			for k in 7:
-				d.panel("matte", sz.x * 0.92, 0.012, Vector3(0, -sz.y * 0.4 + k * sz.y * 0.13, 0.036), Vector3(0, 0, 0.05 * (k % 3 - 1)))
-				d.panel("matte", 0.012, sz.y * 0.9, Vector3(-sz.x * 0.42 + k * sz.x * 0.14, 0, 0.0365))
-			d.col = Color(0.9, 0.15, 0.12)
-			for k in 4:
-				d.sphere("gloss", 0.018, Vector3(sin(k * 2.1) * sz.x * 0.3, cos(k * 1.3) * sz.y * 0.3, 0.05), 8, 5)
+		0:
+			WallArt.gig(d, sz, c)
+			var b := Basis(Vector3.UP, yaw)
+			_label("The Echoes", p + b * Vector3(0, -sz.y * 0.34, 0.042), yaw, 64, WallArt.CREAM, _font_b, 0.0019)
+			_label("One night, six loops", p + b * Vector3(0, -sz.y * 0.42, 0.042), yaw, 32, c.lightened(0.45), _font_b, 0.0019)
+		1:
+			WallArt.echoes(d, sz)
+		2:
+			WallArt.city(d, sz)
 	d.pop()
 
 
@@ -755,13 +746,7 @@ func _station_meshes(m: PropMesh, d: PropMesh) -> void:
 	m.tube("metal", Vector3(0.62, 0.92, 0.9), Vector3(0.78, 0.92, 0.9), 0.008, 6)
 	m.col = Color(0.55, 0.45, 0.32)
 	m.box("paint", Vector3(1.7, 0.95, 0.03), Vector3(0, 1.55, 0.015))
-	m.col = Color(0.7, 0.72, 0.75)
-	for k in 7:
-		var x := -0.7 + k * 0.23
-		m.tube("metal", Vector3(x, 1.3 + (k % 3) * 0.1, 0.05), Vector3(x, 1.75 - (k % 2) * 0.1, 0.05), 0.012 + (k % 3) * 0.005, 6)
-	m.col = Color(0.8, 0.25, 0.15)
-	m.box("paint", Vector3(0.22, 0.05, 0.05), Vector3(-0.45, 1.85, 0.05), 0.01)
-	m.box("paint", Vector3(0.3, 0.06, 0.06), Vector3(0.3, 1.85, 0.05), 0.01)
+	WallArt.tools(m)
 	m.col = Color(0.85, 0.65, 0.2)
 	m.box("paint", Vector3(0.36, 0.14, 0.2), Vector3(-0.5, 0.89, 0.4), 0.02)
 	m.pop()

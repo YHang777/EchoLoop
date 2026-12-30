@@ -3369,7 +3369,86 @@ func _apply_fade(c: Dictionary, f: float) -> void:
 # ---------------------------------------------------------------- per-frame update
 
 func render_pos(a: Actor) -> Vector2:
-	return a.prev_position.lerp(a.position, Engine.get_physics_interpolation_fraction())
+	var p := a.prev_position.lerp(a.position, Engine.get_physics_interpolation_fraction())
+	return p if huddle.is_empty() or not huddle.has(a) else p.lerp(huddle[a], _huddle_k)
+
+
+# ---- the win's huddle: the crew nearby scamper together for the group shot (render only: their
+# places in the sim never change; render_pos moves the figure, the bag and the camera alike)
+var huddle := {}                   # Actor -> its place in the row (sim px)
+var huddle_dir := Vector2.ZERO     # where the row faces, and the camera stands
+var _huddle_k := 0.0
+const HUDDLE_GAP := 1.05           # m between two eggs
+const HUDDLE_FROM := 0.1           # s into the scene...
+const HUDDLE_TO := 0.85            # ...and when the last egg arrives
+
+
+## Sight and a floor all the way from `a` to `b` (sim px)?
+func _open_line(a: Vector2, b: Vector2) -> bool:
+	var n := maxi(1, int(a.distance_to(b) / (Level.TILE * 0.25)))
+	for i in n + 1:
+		var q := a.lerp(b, float(i) / n)
+		var c := Vector2i(floori(q.x / Level.TILE), floori(q.y / Level.TILE))
+		if level.tile_at(c) != Level.FLOOR or level.blocks_sight(c):
+			return false
+	return true
+
+
+## Places for the crew within 5 cells of whoever has the loot (or `me`): a row beside them, facing
+## a side with room for the camera. Anyone round a corner, cuffed or climbing stays where they are.
+func plan_huddle(me: Actor, crew: Array) -> void:
+	huddle = {}
+	huddle_dir = Vector2.ZERO
+	_huddle_k = 0.0
+	if me == null:
+		return
+	var mid := me
+	for a in crew:
+		if a.held != null and a.held["kind"] == "loot" and a.position.distance_to(me.position) < 5.0 * Level.TILE:
+			mid = a
+	var others: Array = []
+	for a in crew:
+		if a != mid and not a.cuffed and a.climb == 0 and a.position.distance_to(mid.position) < 5.0 * Level.TILE:
+			others.append(a)
+	if others.is_empty() or mid.climb > 0:
+		return
+	var f := Vector2(mid.facing).normalized() if Vector2(mid.facing).length() > 0.1 else Vector2(0, 1)
+	var best := {}
+	for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, PI]:
+		var dir := f.rotated(turn)
+		if not _open_line(mid.position, mid.position + dir * 3.2 / S):
+			continue
+		var side := Vector2(-dir.y, dir.x)
+		var row := {}
+		var used := {}
+		for slot in [1, -1, 2, -2, 3, -3]:
+			var at: Vector2 = mid.position + side * slot * HUDDLE_GAP / S + dir * absf(slot) * 0.16 / S
+			if not _open_line(mid.position, at):
+				continue
+			var who: Actor = null      # the nearest egg that can walk straight there takes it
+			for a in others:
+				if not used.has(a) and _open_line(a.position, at) and (who == null or a.position.distance_to(at) < who.position.distance_to(at)):
+					who = a
+			if who != null:
+				used[who] = true
+				row[who] = at
+		if row.size() > best.size():
+			best = row
+			huddle_dir = dir
+		if best.size() == others.size():
+			break
+	if not best.is_empty():
+		best[mid] = mid.position
+	huddle = best
+
+
+func _huddle_step(bt: float) -> void:
+	_huddle_k = smoothstep(HUDDLE_FROM, HUDDLE_TO, bt) if bt >= 0.0 and not Ui.calm_motion else 1.0      # (Reduce motion: the camera cuts, so do they)
+
+
+## Is this figure on its way to its place in the row?
+func _scampers(a: Actor) -> bool:
+	return huddle.has(a) and _huddle_k > 0.0 and _huddle_k < 0.98 and a.position.distance_to(huddle[a]) > 0.3 / S
 
 
 func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
@@ -3855,6 +3934,12 @@ func _crew_moments(pings: Array) -> void:
 	var busy := won or failed or _slumped
 	_slumped = failed
 	var bt: float = game.beat_time() if game.has_method("beat_time") else -1.0
+	if not won:
+		if not huddle.is_empty():
+			huddle = {}
+			huddle_dir = Vector2.ZERO
+	elif not huddle.is_empty():
+		_huddle_step(bt)
 	if bt >= 0.0 and (won or st == game.State.FAILED):
 		_end_scene(won, bt)
 	elif not _beat_seen.is_empty():
@@ -3870,6 +3955,8 @@ func _crew_moments(pings: Array) -> void:
 		var sa = game.spotted_actor if failed else null
 		var victim: bool = sa == null or not is_instance_valid(sa) or sa == a
 		Cute.set_slump(c, failed and a != null and not a.is_ghost and victim and (bt < 0.0 or bt > 1.6))
+		if a != null and not a.is_ghost and (won or c.has("joy")):
+			c["joy"] = 1.0 if won else 0.0
 		if won and bt >= 0.0:
 			continue          # the win scene poses everyone itself
 		if won and not Cute.emoting(c):
@@ -3888,7 +3975,8 @@ func _crew_moments(pings: Array) -> void:
 ## decided the result). Beats fire once each as the clock passes them, so a skipped or
 ## dropped frame never doubles one. Desktop throws world sparkles; the browser and phones
 ## keep the same poses and timing without them (puff() is a no-op there).
-##   WON   0.2-1.4  each egg's own celebration, staggered
+##   WON   0.1-0.85 the crew nearby scamper together into a row (plan_huddle)
+##         0.2-1.4  each egg's own celebration, staggered
 ##         1.5-3.0  the carrier hoists the bag and shakes the loot out, piece by piece
 ##                  (the HUD's tally counts each one in: Hud._draw_tally)
 ##         3.3      a group cheer; the card at 4.0
@@ -3907,6 +3995,8 @@ func _end_scene(won: bool, bt: float) -> void:
 	if bt < _beat_last - 0.05:
 		_beat_seen.clear()          # a new scene
 	_beat_last = bt
+	if won and _beat(bt, 0.0, "huddle"):
+		plan_huddle(game.local_view().actor if game.local_view() != null else null, game.lives)
 	var crew: Array = []
 	for id in _chars:
 		var a = _chars[id].get("actor")
@@ -3923,7 +4013,10 @@ func _end_scene(won: bool, bt: float) -> void:
 		var moves := ["victory", "twirl", "flex", "thumbs", "party"]
 		for i in crew.size():
 			var c: Dictionary = crew[i]
-			if _beat(bt, 0.2 + 0.3 * i, ["own", i]) and (c != carrier or bt < WIN_LOOT_AT - 0.9):
+			var at := 0.2 + 0.3 * i
+			if huddle.has(c.get("actor")):
+				at = 0.2 if c == carrier else HUDDLE_TO + 0.1 + 0.2 * i      # (whoever scampers over first arrives)
+			if _beat(bt, at, ["own", i]) and (c != carrier or bt < WIN_LOOT_AT - 0.9):
 				var m: String = moves[(i + int(float(c.get("seed", 0.0)) * 3.0)) % moves.size()]
 				Cute.emote(c, m)
 				if m == "party":
@@ -4248,7 +4341,13 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 			# hauled up into the vent: an arc from the floor to the crawl space
 			var k := 1.0 - float(a.climb) / Level.CLIMB_TICKS
 			node.position = p3(a.climb_from.lerp(a.climb_to, smoothstep(0.35, 1.0, k)), sin(clampf(k * 1.4, 0.0, 1.0) * PI * 0.5) * 0.55)
-		node.rotation.y = lerp_angle(node.rotation.y, float(c["yaw_over"]) if c.has("yaw_over") else yaw_of(a.facing), delta * (6.0 if c.has("yaw_over") else 16.0))
+		var face := yaw_of(a.facing)
+		if c.has("yaw_over"):
+			face = c["yaw_over"]
+		var scamper := _scampers(a)
+		if huddle.has(a):      # to its place, then round to the camera
+			face = yaw_of((huddle[a] as Vector2) - a.position) if scamper else yaw_of(huddle_dir)
+		node.rotation.y = lerp_angle(node.rotation.y, face, delta * (6.0 if c.has("yaw_over") else 16.0))
 		var fade := _crew_fade(a, node.position) if playing else 1.0
 		_apply_fade(c, fade)
 		var vis := not hide_all_actors and fade > 0.01
@@ -4261,7 +4360,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		_crew_edges(a, c)
 		var adt: float = c.get("anim_dt", 0.0) + delta
 		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2) and _anim_due(node.position, id % 7):
-			Cute.animate_thief(c, minf(adt, 0.25), _t, a.walking and playing, a.alert or a.cuffed, loot,
+			Cute.animate_thief(c, minf(adt, 0.25), _t, (a.walking and playing) or scamper, a.alert or a.cuffed, loot,
 				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
 			adt = 0.0
 		c["anim_dt"] = adt

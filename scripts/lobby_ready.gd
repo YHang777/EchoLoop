@@ -519,11 +519,9 @@ func build_mat(room: Node3D) -> void:
 	_label.pixel_size = 0.0026
 	_label.outline_size = 0
 	_label.modulate = Color(1.0, 0.92, 0.7, 0.9)
-	# flat on the floor along the mat's near edge, reading the right way up from the hideout
-	# camera: at the centre it hid under the eggs standing on the mat, and floating over the
-	# mat it left the close hideout camera's frame
-	_label.basis = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -PI / 2.0)
-	_label.position = Vector3(0, 0.031, -MAT_R * 0.7)
+	# flat on the floor along the mat's near edge (at the centre it hid under the eggs standing
+	# on the mat, and floating over the mat it left the close hideout camera's frame)
+	_turn_label(PI)
 	_mat.add_child(_label)
 	if not OS.has_feature("web"):
 		_light = OmniLight3D.new()     # a warm glow on the eggs standing on it (desktop only)
@@ -535,9 +533,25 @@ func build_mat(room: Node3D) -> void:
 		_mat.add_child(_light)
 
 
+## The mat's words stand along its edge at `yaw` (0 = the +z side), upright for a viewer there.
+func _turn_label(yaw: float) -> void:
+	_label_yaw = yaw
+	var b := Basis(Vector3.UP, yaw)
+	_label.basis = b * Basis(Vector3.RIGHT, -PI / 2.0)
+	_label.position = b * Vector3(0, 0.031, MAT_R * 0.7)
+
+
+var _label_yaw := 0.0
+
 func _animate_mat() -> void:
 	if _mat == null or not hw.active:
 		return
+	# the words slide round the edge to whoever looks: from the street door they were upside down
+	var cam: Camera3D = hw.cam
+	if cam != null:
+		var to := cam.global_position - _mat.global_position
+		if Vector2(to.x, to.z).length() > MAT_R * 0.5:      # (right over the mat there is no near edge)
+			_turn_label(lerp_angle(_label_yaw, atan2(to.x, to.z), 1.0 - exp(-6.0 * get_process_delta_time())))
 	var rc := ready_count() if game.net.active else Vector2i(1 if on_mat else 0, 1)
 	var k := float(rc.x) / float(maxi(rc.y, 1))
 	var col: Color = Gfx.GOLD.lerp(Gfx.GOOD, k)

@@ -2,10 +2,11 @@ extends "res://tests/playtest/playtest.gd"
 ## Frame sequences of the end-of-heist scenes (game._crew_beat, Heist3D._end_scene,
 ## Hud._draw_tally) plus the loot-grab arc. Needs a GPU; never
 ## writes the save:
-##   godot --path . --resolution 1920x1080 --script res://tests/playtest/end_scene_shots.gd -- --no-save [tag=r9]
+##   godot --path . --resolution 1920x1080 --script res://tests/playtest/end_scene_shots.gd -- --no-save [tag=r9] [crew=1]
 ## Writes shots/art_end_<tag>_<win|fail>_<n>_<t>s.png, _grab_<n>.png.
 
 var tag := "r9"
+var crew := 3
 
 
 func _shot(name: String) -> void:
@@ -68,6 +69,8 @@ func _main() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("tag="):
 			tag = a.substr(4)
+		elif a.begins_with("crew="):      # the win scene's crew (1 = solo)
+			crew = int(a.substr(5))
 	await _wait(5)
 	game.prog.persist = false
 	game.beat_forced = true
@@ -97,7 +100,7 @@ func _main() -> void:
 	await _wait(30)
 	if game.prog.payout_ui != null:
 		game.prog.payout_ui.visible = false
-	begin(0, 3)
+	begin(0, crew)
 	start()
 	await _wait(40)
 	_give(game.lives[0])

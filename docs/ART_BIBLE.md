@@ -431,6 +431,20 @@ Render only. No sim, collider or protocol change.
 - Tests: `tests/title_scene_test.gd` (both), `tests/props_test.gd` (the meshes). Review shots:
   `tests/playtest/title_shots.gd`, `tests/playtest/floor_shots.gd`.
 
+## Round 13: the win's group shot, the grin and the hideout's walls
+
+- **The win** (`Heist3D.plan_huddle`): the crew near whoever has the loot scamper into a row beside them, and the camera
+  stands low and only as far off as the row needs (`game.hero_dist`). Render only: `render_pos` is offset, the sim's
+  places never change. Nobody walks through a wall; an egg round a corner celebrates where it stands.
+- **The grin** (`Cute.grin_mesh`): an open smile with a tongue for a win (`c["joy"]`), a loot grab and the cheerful
+  emotes. The sly line stays the resting face; the "o" stays for a fright.
+- **The hideout's walls** (`scripts/props/wall_art.gd`): a gig poster of the crew, a night print of an egg and its fading
+  echoes, a city map with tonight's route, and real tools on the workshop's board. Pictures show the game's own cast
+  and idea, never abstract filler.
+- **The ready mat's** words slide round its edge to face whoever looks.
+- Tests: `tests/win_scene_test.gd`. Review shots: `tests/playtest/end_scene_shots.gd` (`crew=1` for solo),
+  `tests/playtest/wall_art_shots.gd`.
+
 ## 10. Camera and post
 
 - FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's
