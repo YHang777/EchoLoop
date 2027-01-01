@@ -69,7 +69,7 @@ static func bot(game, lv: Level, a: Actor, back := true) -> int:
 		var away: float = a.position.distance_to(o.position)
 		if away < 46.0 and a.shove_cd == 0 and a.held == null and o.safe == 0 and lv._reach(a.position, o.position):
 			return Actor.encode(0, 0, Actor.yaw_to_q((o.position - a.position).angle()), false, true, false)
-		if away < (6.0 if Rush.loaded(a) else 2.5) * Level.TILE and lv._clear_line(a.position, o.position) and not Rush.at_van(lv, a):
+		if away < (6.0 if Rush.loaded(a) else 2.5) * Level.TILE and lv._clear_line(a.position, o.position) and not Rush.at_van(lv, a) and a.van_t < 300:
 			goal = Rush.nearest_exit(lv, a.position)
 	for o in lv._actors if goal == Vector2.INF else []:      # a friend in the cell comes first
 		if o.jailed and not a.held and a.pocket.size() < Rush.pocket_max(a):
@@ -135,7 +135,7 @@ static func cop(lv: Level, a: Actor) -> int:
 	var goal := Vector2.INF
 	var best := INF
 	for t in lv._actors:
-		if t.cop or t.jailed or t.safe > 0 or Rush.at_van(lv, t):
+		if t.cop or t.jailed or t.safe > 0 or Rush.at_van(lv, t) or a.van_t > 300:
 			continue
 		var d: float = a.position.distance_to(t.position)
 		if d < best and d < 12 * Level.TILE and lv._clear_line(a.position, t.position):
@@ -144,7 +144,7 @@ static func cop(lv: Level, a: Actor) -> int:
 	var f := 0
 	if goal != Vector2.INF and a.ice_cd == 0 and best > 60.0:
 		f = Actor.THROW
-	if goal == Vector2.INF and not lv.rush_clues.is_empty():
+	if goal == Vector2.INF and not lv.rush_clues.is_empty() and a.van_t <= 300:
 		goal = lv.rush_clues[-1]["pts"][0]
 	if goal == Vector2.INF:
 		var pts := [Vector2i(5, 6), Vector2i(25, 6), Vector2i(25, 12), Vector2i(7, 12)]

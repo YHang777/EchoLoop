@@ -2925,7 +2925,7 @@ func pause_items() -> Array:
 		items.insert(1, ["hideout", "Hideout", true, ""])     # H on the keyboard; the gamepad's way in
 	if state == State.PLAYING:
 		var ok := not net.active or net.is_host or net.desynced     # (an out-of-sync client may ask the host)
-		items.append(["restart", "Restart loop", ok, "" if ok else "host only"])
+		items.append(["restart", "Restart loop" if not level.rush else "Restart round", ok, "" if ok else "host only"])
 	if guide != null and guide.active and not net.active:
 		items.append(["skip_guide", "Skip the guide", true, ""])     # (the guided tutorial: asks first)
 	items.append(["title", "Leave to title", true, "leaves the online crew" if net.active else ""])

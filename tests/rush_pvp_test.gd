@@ -61,6 +61,7 @@ func _go() -> void:
 	_freeze()
 	_grab()
 	_shove()
+	_standoff()
 	_places()
 	_clues()
 	_end()
@@ -90,7 +91,7 @@ func _rotation() -> void:
 		ok(game.lives.size() == 2 and game.lives.filter(func(a): return a.cop).size() == 1, "round %d: one guard, one thief" % (r + 1))
 		ok(_cop().player != first, "the sides swapped")
 		first = _cop().player
-	ok(int(game.level.def["target"]) == 3000 and game.level.guards.size() == 2, "goal for one thief, two computer guards help")
+	ok(int(game.level.def["target"]) == 2500 and game.level.guards.size() == 2, "goal for one thief, two computer guards help")
 
 
 func _freeze() -> void:
@@ -159,6 +160,46 @@ func _grab() -> void:
 		_tick()
 	var s := RushPvp.score(game.level, game.lives)
 	ok(th.jailed and cops[1].nabbed == 1 and cops[0].assists == 1 and cops[0].nabbed == 0 and int(s[cops[1].player]) - int(s[cops[0].player]) == RushPvp.CATCH - RushPvp.ASSIST, "a freeze that helps a mate's catch counts")
+
+
+
+func _standoff() -> void:
+	_start(4)
+	var lv: Level = game.level
+	var c := _cop()
+	var t := _thief()
+	var van := Level.center(lv.exit_cells[1])
+	for i in RushPvp.HEAD_START:
+		_tick()
+	t.position = van + Vector2(20, 0)
+	c.position = Level.center(Vector2i(20, 6))
+	_tick()
+	ok(Rush.at_van(lv, t), "the van protects a thief")
+	for i in RushPvp.LINGER:
+		_tick()
+	ok(not Rush.at_van(lv, t) and RushPvp.overstayed(t), "not forever: ten seconds")
+	c.position = t.position + Vector2(18, 0)
+	_tick()
+	ok(t.grab_t > 0, "then a guard may come in and grab them")
+	t.grab_t = 0
+	c.ice = 0
+	t.position = Level.center(Vector2i(20, 6))
+	c.position = van + Vector2(RushPvp.KEEP_OFF + 30, 0)
+	for i in 240:
+		_tick()
+	ok(t.van_t == 0, "away from it for a while: it protects again")
+	for i in RushPvp.CAMP:
+		_tick()
+	t.safe = 0
+	t.position = c.position + Vector2(18, 0)
+	_tick()
+	_tick(Actor.NEUTRAL | Actor.THROW)
+	ok(RushPvp.overstayed(c) and t.grab_t == 0 and c.wind == 0, "a guard who waits at the van catches nobody")
+	t.position = Level.center(Vector2i(24, 2))
+	c.position = Level.center(Vector2i(20, 6))
+	for i in 240:
+		_tick()
+	ok(not RushPvp.overstayed(c), "until they have gone looking")
 
 
 func _shove() -> void:

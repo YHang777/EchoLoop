@@ -384,6 +384,7 @@ static func jail(lv: Level, a: Actor) -> void:
 	a.caught += 1
 	a.jailed = true
 	a.jail_t = 0
+	a.van_t = 0
 	a.drill_t = 0
 	a.vel = Vector2.ZERO
 	a.walking = false
@@ -403,7 +404,7 @@ static func cell_at(lv: Level) -> Vector2:
 
 static func _free(lv: Level, a: Actor, how: String) -> void:
 	a.jailed = false
-	a.safe = SAFE
+	a.safe = SAFE if not lv._actors.any(func(o): return o.cop) else SAFE + 120      # (guard players think ahead)
 	a.position = Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1] + 2))
 	a.prev_position = a.position
 	a.hist.clear()
@@ -453,7 +454,7 @@ static func _cell(lv: Level, actors: Array) -> void:
 		if help and a.jail_t > 0 and alone:
 			a.jail_t += CELL_SELF / CELL_HELP      # (a friend is quicker than your own lockpick)
 		if a.jail_t >= (CELL_SELF if alone else CELL_HELP):
-			_free(lv, a, "picked the lock of the cell" if alone and not help else "is free again")
+			_free(lv, a, "picked the lock of the cell" if alone and not help else "got out of the cell")
 
 
 ## Guards win: everyone is in the cell at once. Alone: the third time. Guard players need their
@@ -629,7 +630,7 @@ static func _hands(lv: Level, a: Actor) -> void:
 	# a safe: hold E (a Safecracker only has to stand there)
 	var safe = lv.locked_safe_near(a) if a.held == null else null
 	if safe == null or not (a.use_held or a.power == "cracker"):
-		a.drill_t = 0
+		a.drill_t = maxi(0, a.drill_t - 1)      # (let go for a moment: most of it is still there)
 	else:
 		a.drill_t += 1
 		if a.drill_t >= (1 if a.power == "cracker" else CRACK):
@@ -698,7 +699,7 @@ static func _credit(lv: Level, a: Actor, loot: Array) -> void:
 
 ## At the van: it takes your loot, and no guard touches you.
 static func at_van(lv: Level, a: Actor) -> bool:
-	return near_van(lv, a.position)
+	return near_van(lv, a.position) and not RushPvp.overstayed(a)
 
 
 ## The way out to run to: the nearest one that is open (the van, or a back door held open).
@@ -724,7 +725,7 @@ static func near_van(lv: Level, p: Vector2) -> bool:
 
 
 static func _bank(lv: Level, a: Actor) -> void:
-	if not at_van(lv, a) or not loaded(a):
+	if not near_van(lv, a.position) or not loaded(a):
 		return
 	var loot: Array = a.pocket.duplicate()
 	if a.held != null and value(a.held["kind"]) > 0:

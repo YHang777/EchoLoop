@@ -387,6 +387,8 @@ func _process(_delta: float) -> void:
 				was[2] = true       # once per item per loop
 			_seen[i] = [carried, gone, was[2]]
 	_pops = _pops.filter(func(p): return Gfx.now() - float(p[2]) < POP_S)
+	if game.level != null and game.level.rush and game.rush_ui.guard():
+		_pops.clear()      # (the other side's money: it read like the guard's own reward)
 	var vis: bool = not _pops.is_empty() and st == "PLAYING" and game.get("tablet_up") != true
 	if _ui.visible != vis:
 		_ui.visible = vis

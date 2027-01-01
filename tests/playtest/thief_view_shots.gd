@@ -25,6 +25,18 @@ func _main() -> void:
 	lv.tick = RushPvp.HEAD_START + 60
 	for a in game.lives:
 		a.ice = 0
+	var van := Level.center(lv.exit_cells[1])
+	_stand(me, van + Vector2(10, 0), 0.0)
+	game.local_view().yaw = 0.0
+	me.van_t = RushPvp.LINGER - 200
+	await _sim(10)
+	await _snap("t_van")
+	_stand(me, Rush.cell_at(lv) + Vector2(-200, 120), 0.0)
+	_stand(c, me.position + Vector2(-90, 0), 0.0)
+	c.safe = 0
+	me.van_t = 0
+	await _sim(4)
+	await _snap("t_behind")
 	_stand(me, Rush.cell_at(lv) + Vector2(0, 160), -PI / 2)
 	game.local_view().yaw = -PI / 2
 	_stand(c, me.position + Vector2(10, -120), PI / 2)

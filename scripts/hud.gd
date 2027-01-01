@@ -1774,7 +1774,7 @@ func _draw_sensor_card(v: PlayerView, c: Vector2) -> void:
 		if p["cell"] == here:
 			var what := VaultEntry.controls(game.level, p["ch"])
 			if what != "":
-				Gfx.pill(ci, c + Vector2(0, 76), "This plate works %s while someone stands on it" % what, 13, Color(Ui.INK_1, 0.86), Gfx.TEXT, 10)
+				Gfx.pill(ci, c + Vector2(0, 76), ("This plate works %s while someone stands on it" % what) if not game.level.rush else "This plate opens %s for %d s" % [what, int(game.level.def.get("hold", Rush.DOOR)) / 60], 13, Color(Ui.INK_1, 0.86), Gfx.TEXT, 10)
 			return
 	# at the edge of a drop, facing it
 	var ahead := Level.cell_of(v.actor.position + Vector2.from_angle(v.yaw) * Level.TILE * 1.1)

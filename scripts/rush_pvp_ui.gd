@@ -82,9 +82,17 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	for s in lv.rush_shots:
 		if not s["hit"] and me.position.distance_to(s["from"]) < 60.0:
 			Gfx.pill(ui, Vector2(W / 2, H / 2 + 44), "Missed", 15, Color(Ui.INK_1, 0.8), ICY, 9)
-	var near_van: bool = lv.exit_cells.any(func(e): return me.position.distance_to(Level.center(e)) < RushPvp.KEEP_OFF + 8.0)
-	if near_van or (me.position.distance_to(Rush.cell_at(lv)) < RushPvp.CELL_OFF + 8.0 and game.lives.any(func(a): return a.jailed)):
-		Gfx.pill(ui, Vector2(W / 2, H * (big_y() + 0.03)), "Guards can't go nearer to the %s" % ("van" if near_van else "cell"), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
+	var near_van: bool = RushPvp.van_dist(lv, me.position) < RushPvp.KEEP_OFF + 8.0
+	var open: bool = game.lives.any(func(a): return not a.cop and not a.jailed and RushPvp.overstayed(a))
+	var say := Vector2(W / 2, H * (big_y() + 0.03))
+	if RushPvp.overstayed(me):
+		Gfx.pill(ui, say, "You waited at the van too long: go further in to catch again", 15, Color(Ui.INK_1, 0.88), Gfx.DANGER.lightened(0.25), 10)
+	elif open:
+		Gfx.pill(ui, say, "A thief stayed at the van too long: go and get them!", 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
+	elif me.van_t > RushPvp.CAMP - 240:
+		Gfx.pill(ui, say, "Don't wait at the van: in %d s you can't catch here" % ceili((RushPvp.CAMP - me.van_t) / 60.0), 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
+	elif near_van or (me.position.distance_to(Rush.cell_at(lv)) < RushPvp.CELL_OFF + 8.0 and game.lives.any(func(a): return a.jailed)):
+		Gfx.pill(ui, say, "Guards can't cross the line round the %s" % ("van" if near_van else "cell"), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
 	# a thin cross: the shot goes where you look
 	var c := Vector2(W / 2, H / 2)
 	var cc := Color(ICY if me.ice_cd == 0 else Gfx.TEXT_DIM, 0.8)
@@ -92,8 +100,14 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		ui.draw_line(c + d * 6.0, c + d * 13.0, cc, 2.0, true)
 	if me.wind > 0:
 		ui.draw_arc(c, 10.0 + mini(me.wind, RushPvp.AIM) * 2.0, 0, TAU, 32, ICY, 3.0, true)
+	for t in game.lives:      # just out of the cell, or back from a rewind: not yet
+		if not t.cop and not t.jailed and t.safe > 0 and not RushPvp.hidden(me, t):
+			var tp: Vector3 = v.to_screen(Heist3D.p3(game.heist.render_pos(t), 0.55))
+			if tp.z > 0.0:
+				Gfx.pill(ui, Vector2(tp.x, tp.y), "Safe %d s" % ceili(t.safe / 60.0), 12, Color(Ui.INK_1, 0.8), Gfx.TEXT_DIM.lightened(0.3), 8)
 	# the clues: where they are, or which way
 	var shown := 0
+	var put: Array = []
 	for i in range(lv.rush_clues.size() - 1, -1, -1):
 		var cl: Dictionary = lv.rush_clues[i]
 		var pts: PackedVector2Array = cl["pts"]
@@ -108,6 +122,9 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 			p = Vector2(W / 2 + clampf(rel / (PI * 0.6), -1.0, 1.0) * (W / 2 - 120), H * 0.42 + shown * 30)
 			txt = txt.replace(" from here", "")
 			txt = ("‹  %s" if rel < 0.0 else "%s  ›") % txt
+		while put.any(func(q): return absf(q.x - p.x) < 170.0 and absf(q.y - p.y) < 27.0):
+			p.y += 9.0
+		put.append(p)
 		Gfx.pill(ui, p, txt, 13, Color(Ui.INK_1, 0.35 + 0.5 * k), Color(col, 0.4 + 0.6 * k), 9)
 		shown += 1
 		if shown >= 3:
@@ -150,6 +167,8 @@ static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
 	if lv.tick < RushPvp.HEAD_START:
 		Gfx.pill(ui, Vector2(W / 2, 156), "The guards start in %d s: go!" % ceili((RushPvp.HEAD_START - lv.tick) / 60.0), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.25), 11)
 	if me.ice <= 0:
+		if not me.jailed and me.grab_t <= 0:
+			_warn(ui, W, H, me)
 		return false
 	var k := float(me.ice) / RushPvp.ICE
 	ui.draw_rect(Rect2(0, 0, W, H), Color(0.45, 0.8, 1.0, 0.16 + 0.14 * k))
@@ -161,6 +180,51 @@ static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
 	Ui.rrect(ui, Rect2(W / 2 - 130, H * fy + 42, 260, 8), Color(0, 0, 0, 0.4), 4)
 	Ui.rrect(ui, Rect2(W / 2 - 130, H * fy + 42, 260 * k, 8), ICY, 4)
 	return true
+
+
+## A thief's warnings: a shot about to come, a guard player behind, and the van that won't
+## protect forever. Only what you could see if you turned round.
+static func _warn(ui: RushUi, W: float, H: float, me: Actor) -> void:
+	var game = ui.game
+	var lv: Level = game.level
+	var say := Vector2(W / 2, H * (big_y() + 0.03))
+	for c in game.lives:
+		if not c.cop or c.down > 0 or RushPvp.hidden(me, c):
+			continue
+		var to: Vector2 = me.position - c.position
+		if c.wind > 0 and c.ice == 0 and to.length() < RushPvp.REACH and to.dot(c.facing) > 0.0 and absf(to.cross(c.facing)) < RushPvp.WIDTH * 2.5:
+			Gfx.pill(ui, say, "Freeze shot: sidestep!", 20, Color(Ui.INK_1, 0.9), ICY, 12)
+			return
+	for c in game.lives:
+		if not c.cop or c.down > 0 or RushPvp.hidden(me, c) or me.position.distance_to(c.position) > 7.0 * Level.TILE or Rush.at_van(lv, me):
+			continue
+		var rel := wrapf((c.position - me.position).angle() - game.local_view().yaw, -PI, PI)
+		if absf(rel) > 0.9:
+			var txt := "Guard behind you" if absf(rel) > 2.3 else "‹  Guard on your left" if rel < 0.0 else "Guard on your right  ›"
+			Gfx.pill(ui, say, txt, 16, Color(Ui.INK_1, 0.88), Gfx.DANGER.lightened(0.25), 10)
+			return
+	if RushPvp.overstayed(me):
+		Gfx.pill(ui, say, "The van doesn't protect you any more: go!", 16, Color(Ui.INK_1, 0.88), Gfx.DANGER.lightened(0.25), 10)
+	elif me.van_t > RushPvp.LINGER - 300:
+		Gfx.pill(ui, say, "Move on: guards may come to the van in %d s" % ceili((RushPvp.LINGER - me.van_t) / 60.0), 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
+
+
+## The line guard players can't cross: round the van, and round a cell with somebody in it.
+static var _line_for = null
+static var _line: PackedVector2Array = []
+
+
+static func _lines(lv: Level) -> PackedVector2Array:
+	if _line_for == lv.def and not _line.is_empty():
+		return _line
+	_line_for = lv.def
+	_line = PackedVector2Array()
+	for e in lv.exit_cells:
+		for i in 48:
+			var p := Level.center(e) + Vector2.from_angle(TAU * i / 48.0) * RushPvp.KEEP_OFF
+			if lv.tile_at(Level.cell_of(p)) == Level.FLOOR and RushPvp.van_dist(lv, p) > RushPvp.KEEP_OFF - 1.0:
+				_line.append(p)
+	return _line
 
 
 ## Frost round the edge of the screen: white at the rim, gone towards the middle, with a few
@@ -268,6 +332,20 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 				m.scale = Vector3.ONE * (0.3 if pts.size() == 1 else 0.3 if i == 0 else 0.19 - 0.011 * mini(i, 10)) * (0.4 + 0.6 * k)
 				(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if pts.size() == 1 else ICY, 0.25 + 0.6 * k)
 	_hide(fx, "clue", n)
+	n = 0
+	if me != null and not game.rush_match.is_empty():
+		var open: bool = game.lives.any(func(a): return not a.cop and not a.jailed and RushPvp.overstayed(a))
+		var pts := _lines(lv).duplicate()
+		if me.cop and game.lives.any(func(a): return a.jailed):
+			for i in 28:
+				pts.append(Rush.cell_at(lv) + Vector2.from_angle(TAU * i / 28.0) * RushPvp.CELL_OFF)
+		for p in pts:
+			var m := _mesh(fx, "line", n)
+			n += 1
+			m.position = Heist3D.p3(p, 0.03)
+			m.scale = Vector3(0.07, 0.03, 0.07)
+			(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.DANGER if open else COP.lightened(0.2) if me.cop else Gfx.GOOD, 0.75)
+	_hide(fx, "line", n)
 
 
 static func _mesh(fx: Node3D, kind: String, i: int) -> MeshInstance3D:

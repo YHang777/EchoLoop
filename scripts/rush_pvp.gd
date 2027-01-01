@@ -8,17 +8,20 @@ const ROUND_SHIFT := 16        # and above that the round of the match (0-7)
 const ICE := 90                # ticks a frozen thief stands still (1.5 s)
 const ICE_CD := 1200           # ticks until the next freeze shot (20 s)
 const HEAD_START := 480        # ticks guard players wait before they may move (8 s)
-const AIM := 12                # ticks between the key and the shot: a moment to dodge
+const AIM := 24                # ticks between the key and the shot: a moment to dodge
 const REACH := 10.0 * 32.0     # px the shot flies
 const WIDTH := 20.0            # px from its line that still hit
 const HOLD := Rush.GRAB + 20   # ticks a guard player stands still after grabbing
 const FLOORED := 150           # ticks a guard player lies on the floor after a shove
-const KEEP_OFF := 6.0 * 32.0   # px guard players stay away from the van
+const KEEP_OFF := 4.0 * 32.0   # px guard players stay away from the van
+const LINGER := 600            # ticks a thief may stay around the van before it protects them no more
+const CAMP := 480              # ticks a guard may wait around the van before they can't catch anyone there
+const CAMP_R := 8.0 * 32.0     # px from the van that count as waiting there
 const KEYS := 90               # ticks a door stays open for a guard player (they have keys)
 const CLUE := 480              # ticks a clue lasts
 const CATCH := 800             # $ for putting a thief in the cell
 const ASSIST := 400            # $ for freezing a thief a mate then catches
-const GOAL := 0.6              # of what thieves need against computer guards
+const GOAL := 0.5              # of what thieves need against computer guards
 const CELL_OFF := 2.6 * 32.0   # px guard players stay away from a cell with somebody in it: no camping
 const SAVED := 0.15            # share of the loot still in the building, split by the guards
 
@@ -99,13 +102,37 @@ static func hidden(me: Actor, a: Actor, always := false) -> bool:
 	return always or not me.level._clear_line(me.position, a.position)
 
 
+static func van_dist(lv: Level, p: Vector2) -> float:
+	var d := INF
+	for e in lv.exit_cells:
+		d = minf(d, p.distance_to(Level.center(e)))
+	return d
+
+
+## Nobody may turn the van into a standoff: a thief who stays there too long is fair game, and a
+## guard who waits there too long can't catch until they have been away for a while.
+static func overstayed(a: Actor) -> bool:
+	return a.van_t >= (CAMP if a.cop else LINGER)
+
+
+static func _linger(lv: Level, a: Actor) -> void:
+	if a.jailed or lv.tick < HEAD_START:
+		a.van_t = 0
+		return
+	var most := CAMP if a.cop else LINGER
+	if van_dist(lv, a.position) < (CAMP_R if a.cop else KEEP_OFF):
+		a.van_t = mini(most + 120, a.van_t + 1)
+	else:
+		a.van_t = maxi(0, a.van_t - 3)
+
+
 static func speed(a: Actor) -> float:
 	return 0.98 + 0.03 * (Rush.level_of(a.level) - 1)
 
 
 ## The throw key: the freeze shot goes off a moment later, where you look then.
 static func act(a: Actor) -> String:
-	if a.ice_cd > 0 or a.wind > 0 or a.ice > HOLD:
+	if a.ice_cd > 0 or a.wind > 0 or a.ice > HOLD or overstayed(a):
 		return ""
 	var me: int = a.level._actors.find(a)
 	if a.ice > 0 and a.level._actors.any(func(t): return t.grab_t > 0 and t.grab_cop == me):
@@ -172,6 +199,8 @@ static func step(lv: Level, actors: Array) -> void:
 	for a in actors:
 		a.ice = maxi(0, a.ice - 1)
 		a.ice_cd = maxi(0, a.ice_cd - 1)
+		_linger(lv, a)
+	var open: bool = actors.any(func(t): return not t.cop and not t.jailed and overstayed(t))
 	for i in actors.size():
 		var c: Actor = actors[i]
 		if not c.cop or c.down > 0:
@@ -183,7 +212,7 @@ static func step(lv: Level, actors: Array) -> void:
 		# not in front of the van: thieves must be able to get there
 		for e in lv.exit_cells:
 			var at := Level.center(e)
-			if c.position.distance_to(at) < KEEP_OFF and c.position.distance_to(at) < c.prev_position.distance_to(at):
+			if not open and c.position.distance_to(at) < KEEP_OFF and c.position.distance_to(at) < c.prev_position.distance_to(at):
 				c.position = c.prev_position
 				c.vel = Vector2.ZERO
 		var jc := Rush.cell_at(lv)
@@ -203,7 +232,7 @@ static func step(lv: Level, actors: Array) -> void:
 				t.floored += 1
 				floor_cop(lv, c, t.tag)
 				break
-			if c.ice == 0 and t.safe == 0 and not Rush.at_van(lv, t):
+			if c.ice == 0 and t.safe == 0 and not overstayed(c) and not Rush.at_van(lv, t):
 				t.grab_t = Rush.GRAB
 				t.grab_by = -1
 				t.grab_cop = i
@@ -249,7 +278,7 @@ static func final(m: Dictionary) -> bool:
 
 static func hash_into(lv: Level, parts: Array) -> void:
 	for a in lv._actors:
-		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + a.assists * 2003 + a.iced_by * 31 + int(a.cop) * 17)
+		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + a.assists * 2003 + a.van_t * 13 + a.iced_by * 31 + int(a.cop) * 17)
 	parts.append(lv.rush_clues.size())
 
 

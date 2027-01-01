@@ -118,6 +118,7 @@ var ice_cd := 0                     # a guard: ticks until the next freeze shot;
 var wind := 0                       # a guard: ticks until the shot goes off
 var grab_cop := -1                  # which body holds it (-1: a computer guard, grab_by)
 var iced_by := -1                   # a thief: the guard whose shot froze them last (while ice_cd runs)
+var van_t := 0                      # guard rounds: ticks spent around the van lately (RushPvp.linger)
 var assists := 0                    # a guard: thieves they froze that a mate then caught
 var nabbed := 0                     # a guard: thieves put in the cell
 var hits := 0                       # a guard: thieves frozen
