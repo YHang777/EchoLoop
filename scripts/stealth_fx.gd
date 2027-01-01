@@ -142,8 +142,8 @@ static func clatter_radius(lv: Level) -> float:
 
 func _sprint_rings(delta: float) -> void:
 	for a in game.ghosts + game.lives:
-		if a == null or not is_instance_valid(a):
-			continue
+		if a == null or not is_instance_valid(a) or a.cop or RushPvp.hidden(game.local_view().actor, a):
+			continue      # (the Rush: a ring through the wall would tell the other side where they are)
 		var id: int = a.get_instance_id()
 		var r := sprint_radius(level, a) if a.walking else 0.0
 		if r <= 0.0:
@@ -349,7 +349,7 @@ func _footsteps() -> void:
 	for id in heist._chars:
 		var c: Dictionary = heist._chars[id]
 		var a = c.get("actor")
-		if a == null or not is_instance_valid(a) or not a.walking or a.sprinting or a.climb != 0:
+		if a == null or not is_instance_valid(a) or RushPvp.hidden(game.local_view().actor, a) or not a.walking or a.sprinting or a.climb != 0:
 			_steps.erase(id)
 			continue
 		var root: Node3D = c["root"]

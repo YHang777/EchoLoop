@@ -2213,10 +2213,10 @@ func control_keys() -> Array:
 	if game.level != null and game.level.rush:
 		if game.rush_ui.guard():
 			return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_throw"), "Freeze a thief"],
-				[gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "Give up"]]
+				[gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"]]
 		return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_throw"), "Throw / shove"],
 			[game.rush_ui.back_key(), "Rewind"], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"],
-			[gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "Give up"]]
+			[gs.hint("p1_camera"), "Camera"]]
 	return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"],
 		[gs.hint("p1_throw"), "Throw / shove"], [gs.hint("p1_ping"), "Ping (hold: wheel)"],
 		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_note"), "Echo note"], [gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "End loop"]]
@@ -2832,14 +2832,17 @@ func _draw_go_banner(t: float) -> void:
 	var a := clampf((1.2 - since) * 2.5, 0.0, 1.0) * Ui.ease_out(since / 0.15)
 	var frozen: bool = game.freeze_ticks > 0
 	var c := Vector2(W / 2.0, H / 2.0 - 40)
-	var txt := "LOOP %d" % game.loop_no if frozen else "GO"
+	var rush: bool = game.level != null and game.level.rush
+	if rush and game.rush_ui.guard():
+		return      # (a guard player has the head start's own countdown there)
+	var txt := ("LOOP %d" % game.loop_no if not rush else "READY") if frozen else "GO"
 	var grow := Ui.ease_out(since / 0.5)
 	Ui.rule(ci, Vector2(c.x - 120 - 80 * grow, c.y - 40), 240 + 160 * grow, Color(Gfx.GOLD, 0.7 * a), 2.0)
 	Ui.rule(ci, Vector2(c.x - 120 - 80 * grow, c.y + 38), 240 + 160 * grow, Color(Gfx.GOLD, 0.7 * a), 2.0)
 	Ui.light(ci, c, Vector2(240, 70), Color(0, 0, 0, 0.35 * a))
 	Ui.display_c(ci, c + Vector2(0, 2), txt, 56, Color(0, 0, 0, 0.4 * a))
 	Ui.display_c(ci, c, txt, 56, Color(Gfx.TEXT, a))
-	if frozen:
+	if frozen and not rush:
 		var sub := "%d live  ·  %d echo%s" % [game.lives.size(), game.ghosts.size(), "" if game.ghosts.size() == 1 else "es"]
 		Gfx.text_c(ci, Gfx.caps(), c + Vector2(0, 58), sub.to_upper(), Ui.tmin(), Color(Gfx.GHOST_TINT, a))
 		# this loop's echoes step in, one pop each (newest last), under the count

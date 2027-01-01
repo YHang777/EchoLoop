@@ -39,12 +39,14 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
 - Giving up asks twice.
 - Guard players wait 8 s (a head start), have keys to the locked doors, can't come within 6 tiles of
   the van, and lie down for 2.5 s when shoved. The freeze shot flies 10 tiles and can be dodged.
-- A catch is worth $800, and the guards split 25% of what is left in the building. 1 guard for 2 or 3
+- A catch is worth $800, and the guards split 15% of what is left in the building. 1 guard for 2 or 3
   players, 2 guards from 4 on. Neither side sees the other's name tags or pings through walls.
 - Guards win a round with 2 + 2 catches per thief (4, 6, 10), not when the cell is full once: that
   ended rounds in 15-40 s. Anyone in the cell can pick its lock (7 s), a friend outside is faster, and
   guards can't stand near a cell with somebody in it. Thieves need 60% of the usual goal. Bot rounds
   now last 1-2.5 minutes, guards still win them: watch this with real players.
+- "Clues only" holds for everything on a guard's screen: no name tags, sprint rings or footstep dust
+  of thieves who are out of sight.
 - After a rewind no guard can grab you for 1.5 s; a thawed thief can't be frozen again for 3 s.
 - Rooms hold six (the Rush only, two guard); a heist still takes four.
 - The live site keeps the loop game until the user has tried the new Rush and likes it.

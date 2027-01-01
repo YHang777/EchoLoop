@@ -80,13 +80,17 @@ static func solve(list: Array, blocks: Array, bounds: Rect2) -> Array:
 					under = true
 			if under:
 				r["fade"] = TAG_FADE
-			# a tag stays on its crewmate: at most a row up off a HUD plate, else faded where it is
-			for off in [Vector2.ZERO, Vector2(0, -(m[0].y + GAP))]:
+			# a tag stays on its crewmate: at most a row up off a HUD plate (two off other tags),
+			# else faded where it is
+			for n in 3:
+				var off := Vector2(0, -n * (m[0].y + GAP))
+				if taken.any(func(t): return String(t[1]) == "tag" and (t[0] as Rect2).intersects(Rect2(tr.position + off, tr.size))):
+					continue
 				if _free(Rect2(tr.position + off, tr.size), taken, blocks, bounds, true):
 					r["rect"] = Rect2(tr.position + off, tr.size)
 					r["mode"] = FULL
 					break
-			if r["mode"] == HIDDEN and bounds.encloses(tr):
+			if r["mode"] == HIDDEN and bounds.encloses(tr) and not (r.has("rush") and blocks.any(func(b): return b.intersects(tr))):
 				r["rect"] = tr
 				r["mode"] = FULL
 				r["fade"] = TAG_FADE
@@ -145,6 +149,11 @@ static func _free(rc: Rect2, taken: Array, blocks: Array, bounds: Rect2, tag: bo
 	return true
 
 
+static func _holding(g) -> bool:
+	var v = g.local_view()
+	return v != null and v.actor != null and v.actor.cop and v.actor.ice > 0
+
+
 ## The HUD's own rects in view `vr` (HUD px): nothing of this layout covers them.
 func hud_blocks(vr: Rect2) -> Array:
 	var g = fx.game
@@ -169,6 +178,8 @@ func hud_blocks(vr: Rect2) -> Array:
 		out.append(Rect2(0, fy - 6.0, fw, rows * 32.0 + 8.0))              # the feed (top left)
 	if now - float(g.get("fx_turn_start") if g.get("fx_turn_start") != null else -99.0) < 1.25:
 		out.append(Rect2(W / 2.0 - 210.0, H / 2.0 - 90.0, 420.0, 100.0))   # the GO banner
+	if g.level != null and g.level.rush and _holding(g):      # a guard player's "Hold on…" / "Got one!"
+		out.append(Rect2(W / 2.0 - 150.0, H * 0.27 - 34.0, 300.0, 84.0))
 	if g.hud != null and g.hud.has_method("touch_zones"):
 		for z in g.hud.touch_zones().values():
 			out.append(z)

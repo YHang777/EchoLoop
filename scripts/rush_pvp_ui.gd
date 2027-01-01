@@ -65,9 +65,25 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	if me.down > 0:
 		Ui.display_c(ui, Vector2(W / 2, H * 0.36), "Flattened!", 48, Gfx.TEXT)
 		return
-	if me.ice > 0:
-		Ui.display_c(ui, Vector2(W / 2, H * 0.34), "Got one!", 48, Gfx.GOLD)
+	if me.ice > 0:      # holding somebody: it only counts once they are in the cell
+		var mine: int = game.lives.find(me)
+		var held: Array = game.lives.filter(func(a): return a.grab_t > 0 and a.grab_cop == mine)
+		if not held.is_empty():
+			_held = held[0]
+			Ui.display_c(ui, Vector2(W / 2, H * 0.27), "Hold on…", 48, Gfx.TEXT)
+			Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.27 + 38, 260, 8), Color(0, 0, 0, 0.5), 4)
+			Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.27 + 38, 260 * (1.0 - float(held[0].grab_t) / Rush.GRAB), 8), Gfx.GOLD, 4)
+		elif is_instance_valid(_held) and _held.jailed:
+			Ui.display_c(ui, Vector2(W / 2, H * 0.27), "Got one!", 48, Gfx.GOLD)
+		else:
+			Ui.display_c(ui, Vector2(W / 2, H * 0.27), "Slipped away!", 48, Gfx.TEXT_DIM.lightened(0.3))
 		return
+	for s in lv.rush_shots:
+		if not s["hit"] and me.position.distance_to(s["from"]) < 60.0:
+			Gfx.pill(ui, Vector2(W / 2, H / 2 + 44), "Missed", 15, Color(Ui.INK_1, 0.8), ICY, 9)
+	var near_van: bool = lv.exit_cells.any(func(e): return me.position.distance_to(Level.center(e)) < RushPvp.KEEP_OFF + 8.0)
+	if near_van or (me.position.distance_to(Rush.cell_at(lv)) < RushPvp.CELL_OFF + 8.0 and game.lives.any(func(a): return a.jailed)):
+		Gfx.pill(ui, Vector2(W / 2, H * 0.3), "Guards can't go nearer to the %s" % ("van" if near_van else "cell"), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
 	# a thin cross: the shot goes where you look
 	var c := Vector2(W / 2, H / 2)
 	var cc := Color(ICY if me.ice_cd == 0 else Gfx.TEXT_DIM, 0.8)
@@ -138,6 +154,9 @@ static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
 	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260, 8), Color(0, 0, 0, 0.4), 4)
 	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260 * k, 8), ICY, 4)
 	return true
+
+
+static var _held = null      # the thief this screen's guard last had hold of (looks only)
 
 
 ## Under a round's result: what everybody has after this round. Returns the headline.

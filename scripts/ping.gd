@@ -542,6 +542,8 @@ func _update_tags() -> void:
 			continue
 		if RushPvp.hidden(me, a):
 			continue          # (the other side: no tag gives them away)
+		if a.jailed:
+			continue          # (the Rush's own "in the cell" label names them)
 		if a.cuffed and game.level != null and game.level.coop_rescue() and game.level.cuff_ticks(a) >= 0:
 			continue          # held in cuffs on the clock: the HUD's "Free B" / "Free Pip" marker names them
 		var col: Color = a.color
@@ -550,7 +552,7 @@ func _update_tags() -> void:
 		_tags[a.player] = {"alpha": k}
 		if labels != null and k > 0.01:
 			labels.add("tag", wp, _name_of(a.player), {"col": col.lerp(Color.WHITE, 0.25), "alpha": k,
-				"ink": col.darkened(0.8), "size": 12, "lift": 0.0})
+				"ink": col.darkened(0.8), "size": 12, "lift": 0.0}.merged({"rush": true} if game.level.rush else {}))
 
 
 ## A name tag's alpha: gone right next to the camera, solid from TAG_NEAR.y, TAG_WALL when a

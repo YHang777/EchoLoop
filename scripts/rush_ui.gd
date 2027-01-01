@@ -476,7 +476,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves him over." % GameSettings.inst().hint("p1_throw").capitalize()
 	hint += " %s takes you back 4 seconds, without your loot." % ("REWIND" if Touch.on else back_key())
 	if guard():
-		hint = "Every locked door opens for you. You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
+		hint = "Locked doors open for you, cracked ones don't. You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
 	for l in _wrap(hint, 13, box.end.x - x):
 		draw_string(Gfx.font(), Vector2(x, y + 10), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM.lightened(0.3))
 		y += 18.0
@@ -719,7 +719,7 @@ func _draw_alarm(W: float) -> void:
 	Ui.display(self, Vector2(r.position.x + 162, 51), game.fmt_time(game.tick), 22, Gfx.TEXT)
 	if Gfx.now() - _lvl_at < 2.5:
 		var woke: bool = game.level.guards.any(func(g): return int(g["wake"]) == lvl)
-		Gfx.pill(self, Vector2(r.get_center().x, 78), "A guard woke up!" if woke else "The guards get faster", 13, Color(Ui.INK_1, 0.85), col, 9)
+		Gfx.pill(self, Vector2(r.get_center().x, 78), "A guard woke up!" if woke else "You get faster" if guard() else "The guards get faster", 13, Color(Ui.INK_1, 0.85), col, 9)
 
 
 ## Bottom centre: the rewind, ready or filling up.
@@ -865,7 +865,8 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
 	if not paid.is_empty():      # what it's worth back home
 		var bits := ["%s for the hideout fund" % money(paid["fund"]), "%s for you" % money(paid["cut"]), "%d rep" % paid["rep"]]
-		bits.append("Your best haul here!" if paid["new_best"] else "Best here: %s" % money(paid["best"]))
+		if not guard():
+			bits.append("Your best haul here!" if paid["new_best"] else "Best here: %s" % money(paid["best"]))
 		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, hy + (106.0 if not low else 54.0)), "   ·   ".join(PackedStringArray(bits)), 15 if not low else 13, Gfx.GOLD if won else Gfx.TEXT_DIM.lightened(0.3))
 	if not crew():      # alone: how it went
 		var me: Actor = game.lives[0] if not game.lives.is_empty() else null
@@ -879,7 +880,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 				draw_rect(Rect2(W / 2 - half + 18, fy + (32.0 if not low else 28.0), tw - 36, 1), Color(1, 1, 1, 0.08))
 	_draw_plan(Rect2(W / 2 + (0.0 if not low else 8.0), ty, half - (0.0 if not low else 8.0), 250 if not low else H - ty - 78.0), false)
 	if not low:
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went" if not pvp() else "A catch is worth $%d. Guards also share a quarter of what the thieves left." % RushPvp.CATCH, 14, Gfx.TEXT_DIM.lightened(0.3))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went" if not pvp() else "A catch is worth $%d. Guards also share 15%% of what the thieves left." % RushPvp.CATCH, 14, Gfx.TEXT_DIM.lightened(0.3))
 	if Touch.on:
 		_again = _button(Vector2(W / 2 - (0.0 if won or redo_left <= 0 else 110.0), H - 34), again_text(), Gfx.GOLD)
 		_menu = Rect2()      # (the corner's Menu, scripts/touch_back.gd)

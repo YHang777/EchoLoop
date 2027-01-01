@@ -2170,6 +2170,8 @@ func _push_feed(text: String) -> void:
 		col = Gfx.PLAYER[text[0]]          # the seat token, not a word ("All…") or a name
 	text = _feed_words(text, feed_names()).replace("echo Echo ", "Echo ").replace(" You", " you")
 	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key (after the seats: a key may be E or F)
+	if text.begins_with("Alarm: Grab") and rush_ui.guard():
+		text = "Alarm: Thieves in the building"
 	if text.begins_with("Alarm:"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
 		for e in feed:
@@ -3752,7 +3754,7 @@ func _update_cameras(delta: float) -> void:
 			else:
 				fpx = _fps_xform(v)
 			v.cam.fov = _aspect_fov(fov - 6.0 * (1.0 if third_person else ak), v)
-			if freeze_ticks > 0:
+			if freeze_ticks > 0 and not level.rush:      # (the Rush has no map to fly in from: it went through the roof)
 				var k := 1.0 - float(freeze_ticks) / FREEZE_TICKS
 				k = k * k * (3.0 - 2.0 * k)
 				v.cam.global_transform = v.cam_xform.interpolate_with(fpx, k)

@@ -19,7 +19,7 @@ const CLUE := 480              # ticks a clue lasts
 const CATCH := 800             # $ for putting a thief in the cell
 const GOAL := 0.6              # of what thieves need against computer guards
 const CELL_OFF := 2.6 * 32.0   # px guard players stay away from a cell with somebody in it: no camping
-const SAVED := 0.25            # share of the loot still in the building, split by the guards
+const SAVED := 0.15            # share of the loot still in the building, split by the guards
 
 
 static func on(sd: int) -> bool:
