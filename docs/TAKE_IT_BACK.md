@@ -47,6 +47,9 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
   now last 1-2.5 minutes, guards still win them: watch this with real players.
 - "Clues only" holds for everything on a guard's screen: no name tags, sprint rings or footstep dust
   of thieves who are out of sight.
+- Tab (held) is a map of the building: your own side, the loot that is left (a guard sees where it
+  started), and for guards the clues. The other side is never on it.
+- Freezing a thief a mate then catches is worth $400 to the one who froze them.
 - After a rewind no guard can grab you for 1.5 s; a thawed thief can't be frozen again for 3 s.
 - Rooms hold six (the Rush only, two guard); a heist still takes four.
 - The live site keeps the loop game until the user has tried the new Rush and likes it.
