@@ -149,6 +149,8 @@ func _collect(now: float) -> void:
 		# "?" / "!" bubbles over watchers
 		var watchers: Array = []
 		for i in lv.guards.size():
+			if int(lv.guards[i].get("sleep_t", 0)) > 0 or GuardTypes.napping(lv, lv.guards[i]):
+				continue      # (out cold or napping: his "Zzz" says it, an old "!" over it lies)
 			watchers.append(["g%d" % i, lv.guards[i], Heist3D.p3(lv.guards[i]["pos"], 2.3)])
 		for i in lv.cams.size():
 			watchers.append(["c%d" % i, lv.cams[i], Heist3D.p3(lv.cams[i]["pos"], 2.0)])
@@ -163,6 +165,7 @@ func _collect(now: float) -> void:
 			var sp = _screen(v, w[2])
 			if sp == null:
 				continue
+			sp.y = maxf(sp.y, v.rect.position.y + 100.0)      # (a guard right at you: under the bars and the compass)
 			var age := now - float(rec[1])
 			var alarm := st == 2
 			var s := 1.0

@@ -163,7 +163,7 @@ void fragment() {
 		c = lo_col * (0.95 + 0.08 * id);
 		c *= mix(1.0, 1.06, field) * (1.0 - 0.35 * groove);
 		c *= 0.96 + 0.06 * noise(vec2(u * 0.7, y * 9.0));      // a whisper of grain, very low contrast
-		h = field * 0.008 + step(0.0, inset) * 0.004;
+		h = field * 0.008 + smoothstep(-0.003 - aa, 0.003 + aa, inset) * 0.004;      // (a hard step here drew the groove as a dotted line)
 		rough = 0.42;
 	} else if (y < dado_h && lo_mode == 2) {
 		// dressed stone: 1.2 x 0.45 m ashlar courses with a fine recessed joint and a soft
@@ -228,7 +228,7 @@ void fragment() {
 		metal = 0.45;
 	}
 	// dark skirting: a 14 cm plinth with a rounded top edge
-	float sk = 1.0 - smoothstep(0.135, 0.14 + aa, y);
+	float sk = 1.0 - smoothstep(0.135 - aa, 0.14 + aa, y);
 	c = mix(c, skirt_col, sk);
 	h += sk * 0.01;
 	rough = mix(rough, 0.4, sk);
@@ -402,8 +402,9 @@ static func rail_mesh(length: float, h: float, depth: float) -> Mesh:
 	var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 	for i in v.size():
 		# capsule along Y -> bar along X, h tall, depth deep
-		v[i] = Vector3(v[i].y * h, v[i].x * h, v[i].z * depth)
-		nn[i] = Vector3(nn[i].y / h, nn[i].x / h, nn[i].z / depth).normalized()
+		# (turned, not mirrored: swapping the two alone drew it inside out)
+		v[i] = Vector3(v[i].y * h, -v[i].x * h, v[i].z * depth)
+		nn[i] = Vector3(nn[i].y / h, -nn[i].x / h, nn[i].z / depth).normalized()
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_NORMAL] = nn
 	arr[Mesh.ARRAY_TANGENT] = null

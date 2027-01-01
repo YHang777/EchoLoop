@@ -1221,6 +1221,12 @@ func _draw_vote(t: float) -> void:
 	var cap := "Not done" if mine else "I'm done"
 	if game.level != null and game.level.rush:
 		cap = "Play on" if mine else "Give up"
+		if passed:
+			txt = "Giving up…"
+		elif n_done > 0:
+			txt = "%d of %d want to give up" % [n_done, voters.size()]
+			if not voter:
+				txt = "Your crew decides  ·  " + txt
 	var tw := Gfx.text_w(Gfx.bold(), txt, 12) if txt != "" else 0.0
 	var kw := Ui.key_hint_w(key, cap, 12) if voter and not passed else 0.0
 	var pw := 16.0 + tw + (18.0 if tw > 0.0 and kw > 0.0 else 0.0) + kw + 16.0

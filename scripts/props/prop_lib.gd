@@ -216,6 +216,11 @@ static func _plant(m: PropMesh, d: PropMesh, v: int) -> void:
 				var rr := 0.12 + 0.06 * sin(i * 1.7)
 				m.col = LEAF.lerp(LEAF2, float((i * 5) % 7) / 7.0)
 				var p := Vector3(cos(a) * rr, y, z + clampf(sin(a) * rr, -0.15, 0.17))
+				# a stalk from the trunk, so no leaf floats
+				var ty := minf(y - 0.05, 1.14)
+				m.col = Color(0.3, 0.36, 0.16)
+				m.pipe("leaf", [Vector3(0.02 - 0.04 * clampf((ty - 0.8) / 0.35, 0.0, 1.0), ty, z + 0.01), p], 0.006, 5)
+				m.col = LEAF.lerp(LEAF2, float((i * 5) % 7) / 7.0)
 				m.push(Transform3D(Basis.from_euler(Vector3(0.5 * sin(a), -a, 0.35)), p))
 				m.sphere("leaf", 0.1, Vector3(0.07, 0, 0), 8, 5, Color(-1, 0, 0), Vector3(1.0, 0.18, 0.62))
 				m.pop()
@@ -236,20 +241,23 @@ static func _plant(m: PropMesh, d: PropMesh, v: int) -> void:
 
 ## The egg world's old masters (WallArt.master) in a frame. Museum ones are big, in heavy gilt, with a
 ## brass picture light over them.
+const MUSEUM_Y := 1.96      # (the middle of a museum picture: its frame clears the brass chair rail)
+
+
 static func _painting(m: PropMesh, d: PropMesh, v: int, museum: bool) -> void:
 	if museum and v % 4 == 3:
 		# an old master in a carved gilt frame (scan), with its picture light
 		var sz := PropModels.fitted("fancy_picture_frame_01", 1.45, "w")
 		if sz != Vector3.ZERO:
-			m.model("fancy_picture_frame_01", Vector3(0, 1.62 - sz.y / 2, sz.z / 2), Vector3.ZERO, 1.45, "w")
-			m.push_at(Vector3(0, 1.62, 0.0125 - WallArt.Z))     # on the scan's own blank canvas (11 mm deep, 1.27 x 0.945 m)
+			m.model("fancy_picture_frame_01", Vector3(0, MUSEUM_Y - sz.y / 2, sz.z / 2), Vector3.ZERO, 1.45, "w")
+			m.push_at(Vector3(0, MUSEUM_Y, 0.0125 - WallArt.Z))     # on the scan's own blank canvas (11 mm deep, 1.27 x 0.945 m)
 			WallArt.master(m, v, Vector2(1.268, 0.942))
 			m.pop()
-			_museum_trim(d, 1.62, sz.x, sz.y)
+			_museum_trim(d, MUSEUM_Y, sz.x, sz.y)
 			return
 	var w := 1.0 + (v % 3) * 0.22 if not museum else 1.35 + (v % 2) * 0.35
 	var h := 0.78 if not museum else 1.0 + (v % 3) * 0.12
-	var y := 1.72 if not museum else 1.62
+	var y := 1.72 if not museum else MUSEUM_Y
 	var bar := 0.07 if not museum else 0.11
 	var fc := Color(0.08, 0.08, 0.09) if (not museum and v % 2 == 0) else Color(0.8, 0.62, 0.3)
 	_frame(m, w, h, bar, 0.06 if not museum else 0.08, fc, "gold" if fc.r > 0.5 else "paint", y)

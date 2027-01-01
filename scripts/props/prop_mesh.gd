@@ -210,7 +210,11 @@ func tri(slot: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vect
 	var v: Array = s[0]
 	var n: Array = s[1]
 	var k: Array = s[2]
-	if xf.basis.determinant() < 0.0:
+	# the drawn side is the one the normals point to, whichever way round the corners came
+	# (every lathe, pipe and ball used to be inside out: tests/prop_faces_test.gd)
+	var face := (b - a).cross(c - a).dot(na + nb + nc)
+	var keep := face < 0.0 if absf(face) > 1e-12 else false
+	if keep != (xf.basis.determinant() < 0.0):
 		v.append_array([xf * a, xf * b, xf * c])
 		n.append_array([(nb_ * na).normalized(), (nb_ * nb).normalized(), (nb_ * nc).normalized()])
 	else:
