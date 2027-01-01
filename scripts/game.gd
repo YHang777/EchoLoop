@@ -790,6 +790,8 @@ func twist_rule(job: int, forced: bool) -> int:
 func host_level_arg(arg: int, deal := true) -> int:
 	var job := arg & 255
 	if job == Rush.JOB and arg >= 0:
+		if not RushPvp.may_ask(arg >> 8, rush_match):
+			return -1
 		return job | (RushPvp.redeal(arg >> 8) << 8) if deal else 0
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return -1
@@ -2207,7 +2209,7 @@ func _apply(a: Actor, f: int) -> void:
 		var t := level.throw(a)
 		if t != "":
 			did = t
-	if f & Actor.PING:
+	if f & Actor.PING and not RushPvp.hidden(local_view().actor, a, true):      # (the other side's pings are theirs)
 		var pk := Actor.ping_kind(f)
 		_play("ping", 0.0 if not a.is_ghost else -6.0, [1.0, 0.75, 1.2][pk])
 		pings.append({"pos": a.position, "tag": a.tag, "until": tick + PING_TICKS, "color": a.color, "kind": pk,

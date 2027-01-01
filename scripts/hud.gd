@@ -1217,6 +1217,8 @@ func _draw_vote(t: float) -> void:
 		txt = "Your crew decides  ·  " + txt
 	var key := GameSettings.inst().hint("p1_done")     # (the rebindable "I'm done" key: G / RB by default)
 	var cap := "Not done" if mine else "I'm done"
+	if game.level != null and game.level.rush:
+		cap = "Play on" if mine else "Give up"
 	var tw := Gfx.text_w(Gfx.bold(), txt, 12) if txt != "" else 0.0
 	var kw := Ui.key_hint_w(key, cap, 12) if voter and not passed else 0.0
 	var pw := 16.0 + tw + (18.0 if tw > 0.0 and kw > 0.0 else 0.0) + kw + 16.0
@@ -2209,6 +2211,9 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 func control_keys() -> Array:
 	var gs := GameSettings.inst()
 	if game.level != null and game.level.rush:
+		if game.rush_ui.guard():
+			return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_throw"), "Freeze a thief"],
+				[gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "Give up"]]
 		return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_throw"), "Throw / shove"],
 			[game.rush_ui.back_key(), "Rewind"], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"],
 			[gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "Give up"]]

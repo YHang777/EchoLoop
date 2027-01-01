@@ -132,7 +132,7 @@ func _collect(now: float) -> void:
 		var cam: Camera3D = v.cam
 		# sprint noise rings (floor circles, projected); a steady alpha on built-in GPUs
 		for a in game.ghosts + game.lives:
-			if not a.sprinting:
+			if not a.sprinting or RushPvp.hidden(v.actor, a):
 				continue
 			var pts := PackedVector2Array()
 			var ok := true

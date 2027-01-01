@@ -1,0 +1,249 @@
+class_name RushPvpUi
+## What the Rush shows when players guard (rush_pvp.gd): the guard's card and view, clues, the
+## freeze, the match table. Draws only; called by RushUi (`ui`).
+
+const ICY := Color(0.62, 0.9, 1.0)
+const COP := Color(0.5, 0.65, 1.0)
+
+
+## Who guards: the switch before the first round.
+static func mode_text(ui: RushUi) -> String:
+	return "Guards: %s" % ("players" if ui.pvp() else "computer")
+
+
+static func draw_mode(ui: RushUi, c: Vector2) -> Rect2:
+	var txt := mode_text(ui) if Touch.on else "V   " + mode_text(ui)
+	var w := Gfx.text_w(Gfx.bold(), txt, 15) + 32.0
+	var r := Rect2(c.x - w / 2, c.y - 17, w, 34)
+	var col: Color = COP if ui.pvp() else Gfx.GOLD
+	Ui.rrect(ui, r, Color(col, 0.16), 14, Color(col, 0.8), 1.5)
+	Gfx.text_c(ui, Gfx.bold(), r.get_center(), txt, 15, col.lightened(0.2))
+	return r
+
+
+## The draft page of somebody who guards this round: what they can do, in place of the cards.
+static func draw_card(ui: RushUi, W: float, t: float) -> void:
+	var k := Ui.ease_out_back(clampf(t / 0.3, 0.0, 1.0))
+	var r := Rect2(W / 2 - 430, 140 + (1.0 - k) * 60, 860, 196)
+	Ui.shadow(ui, r, 18)
+	Ui.rrect(ui, r, Color(Ui.INK_1).lerp(COP, 0.16), 18, COP, 2.5)
+	Ui.display_c(ui, Vector2(W / 2, r.position.y + 36), "You guard this round", 30, Gfx.TEXT)
+	var key := "Throw" if Touch.on else GameSettings.inst().hint("p1_throw")
+	var tips := [["Catch", "Run into a thief to grab them. They go to the cell."],
+		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 seconds." % key],
+		["Clues", "You see where loot was just taken, and the trail of a rewind."]]
+	for i in 3:
+		var x := r.position.x + 24 + i * 274
+		var b := Rect2(x, r.position.y + 66, 264, 110)
+		Ui.rrect(ui, b, Color(0, 0, 0, 0.25), 12)
+		Gfx.text_c(ui, Gfx.heading(), Vector2(b.get_center().x, b.position.y + 22), tips[i][0], 19, [Gfx.GOLD, ICY, Gfx.GOOD][i])
+		var y := b.position.y + 48
+		for l in ui._wrap(tips[i][1], 14, b.size.x - 24):
+			Gfx.text_c(ui, Gfx.font(), Vector2(b.get_center().x, y), l, 14, Gfx.TEXT)
+			y += 19
+
+
+## "3 s ago"
+static func _ago(lv: Level, t: int) -> String:
+	var s := (lv.tick - t) / 60
+	return "just now" if s < 1 else "%d s ago" % s
+
+
+static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
+	var game = ui.game
+	var lv: Level = game.level
+	var v = game.local_view()
+	var inside: int = game.lives.filter(func(a): return a.jailed).size()
+	var thieves: int = game.lives.filter(func(a): return not a.cop).size()
+	var row := "Guard  ·  %d caught  ·  %d of %d in the cell" % [me.nabbed, inside, thieves] if thieves > 1 else "Guard  ·  %d of %d catches" % [me.nabbed, Rush.LIVES]
+	Gfx.pill(ui, Vector2(W / 2, 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
+	_freeze_button(ui, W, H, me)
+	if lv.tick < RushPvp.HEAD_START and me.ice > 0:
+		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, H * 0.58), "The thieves get a head start", 20, Gfx.TEXT)
+		Ui.display_c(ui, Vector2(W / 2, H * 0.58 + 52), str(ceili(me.ice / 60.0)), 64, COP.lightened(0.3))
+		return
+	if me.down > 0:
+		Ui.display_c(ui, Vector2(W / 2, H * 0.36), "Flattened!", 48, Gfx.TEXT)
+		return
+	if me.ice > 0:
+		Ui.display_c(ui, Vector2(W / 2, H * 0.34), "Got one!", 48, Gfx.GOLD)
+		return
+	# a thin cross: the shot goes where you look
+	var c := Vector2(W / 2, H / 2)
+	var cc := Color(ICY if me.ice_cd == 0 else Gfx.TEXT_DIM, 0.8)
+	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		ui.draw_line(c + d * 6.0, c + d * 13.0, cc, 2.0, true)
+	if me.wind > 0:
+		ui.draw_arc(c, 10.0 + me.wind * 2.0, 0, TAU, 32, ICY, 3.0, true)
+	# the clues: where they are, or which way
+	var shown := 0
+	for i in range(lv.rush_clues.size() - 1, -1, -1):
+		var cl: Dictionary = lv.rush_clues[i]
+		var pts: PackedVector2Array = cl["pts"]
+		var at: Vector2 = pts[0]
+		var col: Color = Gfx.GOLD if pts.size() == 1 else ICY
+		var k := 1.0 - float(lv.tick - int(cl["t"])) / RushPvp.CLUE
+		var txt := "%s %s" % ["Loot taken" if pts.size() == 1 else "Rewind", _ago(lv, int(cl["t"]))]
+		var sp: Vector3 = v.to_screen(Heist3D.p3(at, 1.3))
+		var p := Vector2(sp.x, sp.y)
+		if sp.z <= 0.0 or p.x < 110 or p.x > W - 110 or p.y < 150 or p.y > H - 140:
+			var rel := wrapf((at - me.position).angle() - v.yaw, -PI, PI)
+			p = Vector2(W / 2 + clampf(rel / (PI * 0.6), -1.0, 1.0) * (W / 2 - 120), H * 0.42 + shown * 30)
+			txt = ("‹  %s" if rel < 0.0 else "%s  ›") % txt
+		Gfx.pill(ui, p, txt, 13, Color(Ui.INK_1, 0.35 + 0.5 * k), Color(col, 0.4 + 0.6 * k), 9)
+		shown += 1
+		if shown >= 3:
+			break
+
+
+static func _freeze_button(ui: RushUi, W: float, H: float, me: Actor) -> void:
+	var ready := me.ice_cd == 0
+	var hints: Rect2 = ui.game.hud._controls_bar(Rect2(0, 0, W, H))
+	var c := Vector2(W / 2, H - 64.0 if hints.size.x <= 0.0 else hints.position.y - 46.0)
+	var rad := 27.0
+	if Touch.on:
+		c = Vector2(W - 290.0, H - 60.0)
+		rad += 7.0
+	ui._back_btn = Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2)
+	var col: Color = ICY if ready else Gfx.TEXT_DIM
+	ui.draw_circle(c, rad, Color(Ui.INK_1, 0.86))
+	ui.draw_arc(c, rad - 3.0, -PI / 2, -PI / 2 + TAU * (1.0 - float(me.ice_cd) / RushPvp.ICE_CD), 48, col, 4.0, true)
+	for i in 3:      # a snowflake
+		var d := Vector2.from_angle(i * PI / 3.0 + PI / 2) * rad * 0.48
+		ui.draw_line(c - d, c + d, col, 2.5, true)
+		for s in [-1.0, 1.0]:
+			for q in [-0.5, 0.5]:
+				ui.draw_line(c + d * s * 0.55, c + d * s * 0.55 + (d * s).rotated(q * 1.6) * 0.35, col, 2.0, true)
+	var txt := "Freeze" if ready else "%d s" % ceili(me.ice_cd / 60.0)
+	if Touch.on:
+		Gfx.text_c(ui, Gfx.bold(), c + Vector2(0, rad + 10), txt, 12, col)
+	else:
+		Gfx.pill(ui, c + Vector2(0, rad + 6), "%s  %s" % [GameSettings.inst().hint("p1_throw"), txt], 12, Color(Ui.INK_1, 0.9), col, 8)
+
+
+## On a thief's screen: the head start, and being frozen. True: nothing else is drawn over it.
+static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
+	var lv: Level = ui.game.level
+	if lv.tick < RushPvp.HEAD_START:
+		Gfx.pill(ui, Vector2(W / 2, 156), "The guards start in %d s: go!" % ceili((RushPvp.HEAD_START - lv.tick) / 60.0), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.25), 11)
+	if me.ice <= 0:
+		return false
+	var k := float(me.ice) / RushPvp.ICE
+	ui.draw_rect(Rect2(0, 0, W, H), Color(0.45, 0.8, 1.0, 0.16 + 0.14 * k))
+	for i in 5:      # frost closing in from the edges
+		ui.draw_rect(Rect2(i * 9, i * 9, W - i * 18, H - i * 18), Color(0.85, 0.97, 1.0, (0.3 - i * 0.055) * k), false, 10.0)
+	if me.grab_t > 0:
+		return false
+	Ui.display_c(ui, Vector2(W / 2, H * 0.34), "Frozen!", 58, Color(0.92, 0.98, 1.0))
+	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260, 8), Color(0, 0, 0, 0.4), 4)
+	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260 * k, 8), ICY, 4)
+	return true
+
+
+## Under a round's result: what everybody has after this round. Returns the headline.
+static func headline(ui: RushUi) -> String:
+	var m: Dictionary = ui.game.rush_match
+	if not RushPvp.final(m):
+		return "Round %d of %d" % [int(m["round"]) + 1, RushPvp.rounds(m["order"].size())]
+	var best := 0
+	for p in m["total"]:
+		best = maxi(best, int(m["total"][p]))
+	var top: Array = m["total"].keys().filter(func(p): return int(m["total"][p]) == best)
+	if top.size() != 1:
+		return "It's a tie!"
+	return "You win the match!" if top[0] == ui.seat() else "%s wins the match" % ui.seat_label(top[0])
+
+
+## [who, as what, colour, this round, the match so far], the best first.
+static func rows(ui: RushUi) -> Array:
+	var game = ui.game
+	var m: Dictionary = game.rush_match
+	var out: Array = []
+	for a in game.lives:
+		var what: String = ("Guard, %d" % a.nabbed) if a.cop else Rush.POWERS.get(a.power, {"name": "Thief"})["name"]
+		out.append([ui.seat_label(a.player), what, Gfx.PLAYER[a.player], int(m.get("last", {}).get(a.player, 0)), int(m["total"].get(a.player, 0))])
+	out.sort_custom(func(x, y): return x[4] > y[4])
+	return out
+
+
+# ---------------------------------------------------------------- in the building
+
+## Freeze shots, ice round the frozen, and (for guards) the clues on the floor.
+static func world(ui: RushUi, fx: Node3D) -> void:
+	var game = ui.game
+	var lv: Level = game.level
+	var me: Actor = game.local_view().actor
+	var n := 0
+	for s in lv.rush_shots:
+		var k: float = 1.0 - (lv.tick - int(s["t"])) / 30.0
+		var far: Vector2 = (s["to"] as Vector2) - (s["from"] as Vector2)
+		var mine: bool = me != null and me.position.distance_to(s["from"]) < 20.0      # (your own: it starts ahead of your eyes)
+		var a := Heist3D.p3((s["from"] as Vector2) + far.normalized() * minf(far.length() * 0.5, 50.0 if mine else 16.0), 0.7)
+		var b := Heist3D.p3(s["to"], 0.85)
+		var m := _mesh(fx, "shot", n)
+		n += 1
+		m.visible = a.distance_to(b) > 0.2
+		if m.visible:
+			m.look_at_from_position((a + b) / 2.0, b)
+			m.scale = Vector3(0.05 * k + 0.008, 0.05 * k + 0.008, a.distance_to(b))
+			(m.material_override as StandardMaterial3D).albedo_color = Color(ICY, 0.85 * k)
+	_hide(fx, "shot", n)
+	n = 0
+	for a in game.lives:
+		if a.cop and a.wind > 0:      # about to fire: a cold light in the guard's hands
+			var w := _mesh(fx, "ice", n)
+			n += 1
+			w.position = Heist3D.p3(a.position + a.facing * 16.0, 0.85)
+			w.scale = Vector3.ONE * 0.12 * (1.0 + (RushPvp.AIM - a.wind) / 6.0)
+		if a.cop or a.ice <= 0 or a == me:
+			continue
+		var m := _mesh(fx, "ice", n)
+		n += 1
+		m.position = Heist3D.p3(game.heist.render_pos(a), 0.62)
+		m.scale = Vector3(0.62, 0.82, 0.62) * minf(1.0, a.ice / 8.0)
+	_hide(fx, "ice", n)
+	n = 0
+	if me != null and me.cop:
+		for cl in lv.rush_clues:
+			var pts: PackedVector2Array = cl["pts"]
+			var k: float = 1.0 - float(lv.tick - int(cl["t"])) / RushPvp.CLUE
+			for i in pts.size():
+				var m := _mesh(fx, "clue", n)
+				n += 1
+				m.position = Heist3D.p3(pts[i], 0.08 + 0.05 * sin(Gfx.now() * 3.0 + i))
+				m.scale = Vector3.ONE * (0.3 if pts.size() == 1 else 0.13 + 0.01 * i) * (0.4 + 0.6 * k)
+				(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if pts.size() == 1 else ICY, 0.25 + 0.6 * k)
+	_hide(fx, "clue", n)
+
+
+static func _mesh(fx: Node3D, kind: String, i: int) -> MeshInstance3D:
+	var nm := "%s%d" % [kind, i]
+	if fx.has_node(nm):
+		var old: MeshInstance3D = fx.get_node(nm)
+		old.visible = true
+		return old
+	var m := MeshInstance3D.new()
+	m.name = nm
+	if kind == "shot":
+		m.mesh = BoxMesh.new()
+	else:
+		var s := SphereMesh.new()
+		s.radius = 1.0
+		s.height = 2.0 if kind == "ice" else 0.5
+		s.radial_segments = 20
+		s.rings = 10
+		m.mesh = s
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.7, 0.93, 1.0, 0.42)
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.add_child(m)
+	return m
+
+
+static func _hide(fx: Node3D, kind: String, from: int) -> void:
+	while fx.has_node("%s%d" % [kind, from]):
+		fx.get_node("%s%d" % [kind, from]).visible = false
+		from += 1

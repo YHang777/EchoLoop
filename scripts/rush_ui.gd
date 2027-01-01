@@ -36,6 +36,7 @@ var _cage: Node3D = null        # bars round the cell
 var _mark: Node3D = null        # where a rewind would take you
 var _seen_cd := 0
 var give_at := -10.0            # G was pressed once: again to give up
+var _mode := Rect2()            # before the first round: who guards
 var _fx: Node3D = null
 var _bombs: Array = []
 var _booms: Array = []
@@ -50,6 +51,27 @@ func on() -> bool:
 	return game != null and game.level != null and game.level.rush
 
 
+## Do players guard, and does the local one this round?
+func pvp() -> bool:
+	return game != null and not game.rush_match.is_empty()
+
+
+func guard() -> bool:
+	return pvp() and seat() in game.rush_cops()
+
+
+## The only thief (1 against 1): picks the cell's lock alone, like when playing alone.
+func lone() -> bool:
+	return game.lives.filter(func(a): return not a.cop).size() == 1
+
+
+func flip_mode() -> void:
+	if can_switch() and game.players.size() > 1:
+		var b := Rush.building_of(game.level_seed)
+		game._play_ui("ui_toggle")
+		game.net.request("level", Rush.JOB | ((Rush.seed_for(b) if pvp() else RushPvp.seed_for(b, 0)) << 8))
+
+
 func drafting() -> bool:
 	return on() and game.state_name() == "BRIEFING" and not game.pause_open and not game.settings_open
 
@@ -60,7 +82,7 @@ func offer() -> Array:
 
 ## The local player's seat, and how an echo is called: "2" alone, "B2" in a crew.
 func seat() -> String:
-	return Gfx.SEATS[game.net.local_idx] if game.net.active else "A"
+	return Gfx.SEATS[game.net.local_idx]
 
 
 func crew() -> bool:
@@ -79,6 +101,8 @@ func seat_label(p: String) -> String:
 
 
 func pick(i: int) -> void:
+	if guard():
+		return
 	var o := offer()
 	sel = clampi(i, 0, o.size() - 1)
 	game._play_ui("button")
@@ -91,6 +115,10 @@ func _process(_d: float) -> void:
 		queue_redraw()
 	if on():
 		_world()
+		var who_sees: Actor = game.local_view().actor
+		for a in game.lives:      # (the tablet's dots: never the other side)
+			if is_instance_valid(a):
+				a.visible = not RushPvp.hidden(who_sees, a, true)
 
 
 func _input(event: InputEvent) -> void:
@@ -106,7 +134,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			hit_back = _back_btn.has_point(game.hud.get_global_transform_with_canvas().affine_inverse() * event.position)
 		if hit_back:
-			game._pending_bits |= Actor.CRACK      # (the Rush's rewind rides on the lock puzzle's bit)
+			game._pending_bits |= Actor.THROW if guard() and event is InputEventScreenTouch else 0 if guard() else Actor.CRACK      # (the Rush's rewind rides on the lock puzzle's bit)
 			get_viewport().set_input_as_handled()
 			return
 	if finale_on() and visible and Gfx.now() - finale_at > 0.6 and event.is_pressed() and not event.is_echo() \
@@ -119,6 +147,8 @@ func _input(event: InputEvent) -> void:
 		var hit := true
 		if _again.has_point(at):
 			again()
+		elif _mode.has_point(at):
+			flip_mode()
 		elif _prev.has_point(at) or _next.has_point(at):
 			step(-1 if _prev.has_point(at) else 1)
 		elif _redo.has_point(at):
@@ -150,6 +180,8 @@ func _input(event: InputEvent) -> void:
 			pick(k - KEY_1)
 		elif k in [KEY_UP, KEY_DOWN, KEY_W, KEY_S] and can_switch():
 			step(1 if k in [KEY_DOWN, KEY_S] else -1)
+		elif k == KEY_V:
+			flip_mode()
 		elif k in [KEY_A, KEY_LEFT]:
 			sel = posmod(sel - 1, 3)
 		elif k in [KEY_D, KEY_RIGHT]:
@@ -161,7 +193,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var p: Vector2 = game.hud.get_global_transform_with_canvas().affine_inverse() * event.position
-		for i in _cards.size():
+		for i in _cards.size() if not guard() else 0:
 			if (_cards[i][1] as Rect2).has_point(p):
 				pick(i)
 		get_viewport().set_input_as_handled()
@@ -169,10 +201,18 @@ func _input(event: InputEvent) -> void:
 
 ## The result's button: the same place again, or after a win the next one.
 func again() -> void:
+	if pvp() and not RushPvp.final(game.rush_match):
+		game.net.request("level", Rush.JOB | (RushPvp.seed_for(Rush.building_of(game.level_seed), int(game.rush_match["round"]) + 1) << 8))
+		return
+	if pvp():
+		start(Rush.building_of(game.level_seed) + 1)
+		return
 	start(Rush.building_of(game.level_seed) + (1 if game.state_name() == "WON" else 0))
 
 
 func again_text() -> String:
+	if pvp():
+		return "New match" if RushPvp.final(game.rush_match) else "Next round: sides swap"
 	if game.state_name() != "WON":
 		return "Rob it again"
 	return "Next: %s" % Rush.BUILDINGS[posmod(Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size())]["name"]
@@ -210,12 +250,12 @@ func start(building := -1) -> void:
 		game.set_players(1)
 	if not game.net.active or game.net.is_host:
 		game.modes.use_standard()
-	game.net.request("level", game.level_arg(Rush.JOB) if building < 0 else Rush.JOB | (Rush.seed_for(building) << 8))      # (a crew: the host deals the seed)
+	game.net.request("level", game.level_arg(Rush.JOB) if building < 0 else Rush.JOB | ((RushPvp.seed_for(building, 0) if pvp() else Rush.seed_for(building)) << 8))      # (a crew: the host deals the seed)
 
 
 ## Before the first loop: another building. After a win: on to the next one.
 func can_switch() -> bool:
-	return drafting() and game.loop_no == 1 and game.recordings.is_empty()
+	return drafting() and game.loop_no == 1 and game.recordings.is_empty() and (not pvp() or int(game.rush_match["round"]) == 0)
 
 
 func step(d: int) -> void:
@@ -238,10 +278,11 @@ func _draw_crew(W: float) -> void:
 			if rec["player"] == p:
 				sum += int(rec.get("earned", 0))
 		var P: Dictionary = Rush.POWERS.get(String(game.rush_picks.get(p, "")), {})
-		var txt := "%s: %s" % [seat_label(p), P["name"] if not P.is_empty() else "Choosing…"]
+		var cop: bool = p in game.rush_cops()
+		var txt := "%s: %s" % [seat_label(p), "Guard" if cop else P["name"] if not P.is_empty() else "Choosing…"]
 		if sum > 0:
 			txt += "  +%s" % money(sum)      # (what their echoes bring in)
-		var col: Color = P.get("col", Gfx.TEXT_DIM.lightened(0.2))
+		var col: Color = RushPvpUi.COP if cop else P.get("col", Gfx.TEXT_DIM.lightened(0.2))
 		Gfx.pill(self, Vector2(W / 2 + (i - (n - 1) / 2.0) * minf(290.0, (W - 60.0) / n), 104), txt, 14, Color(col, 0.18), col, 12)
 
 
@@ -251,6 +292,7 @@ func _draw() -> void:
 	_menu = Rect2()
 	_prev = Rect2()
 	_next = Rect2()
+	_mode = Rect2()
 	# the HUD's own canvas: laid out in its units, whatever the window
 	var xf: Transform2D = game.hud.get_transform()
 	draw_set_transform_matrix(xf)
@@ -279,8 +321,8 @@ func _draw_draft(W: float, H: float) -> void:
 	var t := Gfx.now() - _opened
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var goal: int = game.level.def["target"]
-	Ui.display_c(self, Vector2(W / 2, 40), "Who are you this time?", 34, Gfx.TEXT)
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), "Get %s into the van. No time limit, but the guards get tougher the more you take." % money(goal), 16, Gfx.TEXT_DIM.lightened(0.3))
+	Ui.display_c(self, Vector2(W / 2, 40), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34, Gfx.TEXT)
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards lock them all up. Then the sides swap.") % money(goal), 16, Gfx.TEXT_DIM.lightened(0.3))
 	if can_switch():      # which building: part of the plan
 		var nm := "%s   %d / %d" % [game.level.def["name"], Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size()]
 		var nw := Gfx.text_w(Gfx.heading(), nm, 20)
@@ -299,12 +341,16 @@ func _draw_draft(W: float, H: float) -> void:
 	# the crew so far
 	if crew():
 		_draw_crew(W)
+		if can_switch() and game.players.size() > 1:
+			_mode = RushPvpUi.draw_mode(self, Vector2(W - 130, 30))
 	_draw_plan(Rect2(W / 2 - 440, 366, 880, H - 366 - 40))
 	var o := offer()
 	var cw := minf(290.0, (W - 120.0) / 3.0)
 	var ch := 196.0
 	_cards.clear()
-	for i in o.size():
+	if guard():
+		RushPvpUi.draw_card(self, W, t)
+	for i in o.size() if not guard() else 0:
 		var P: Dictionary = Rush.POWERS[o[i]]
 		var k := Ui.ease_out_back(clampf((t - i * 0.07) / 0.3, 0.0, 1.0))
 		var r := Rect2(W / 2 + (i - 1) * (cw + 24) - cw / 2, 140.0 + (1.0 - k) * 60 - (6 if i == sel else 0), cw, ch)
@@ -324,6 +370,7 @@ func _draw_draft(W: float, H: float) -> void:
 			y += 21
 		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1) if not mine else "Yours", 16, P["col"], Ui.INK_1, 14)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), ("Starting in %d…" % ceili(game.go_count_at - Gfx.now()) if game.go_count_at > Gfx.now() \
+		else "Waiting for the thieves to choose their powers." + ("   V: who guards." if can_switch() else "") if guard() \
 		else "Waiting for the others. You can still change your mind." if game.rush_picks.has(seat()) \
 		else ("Tap a card. REWIND takes you back 4 seconds." if Touch.on else "Press 1, 2 or 3, or click a card." + ("   W / S: another building." if can_switch() else ""))), 15, Gfx.TEXT_DIM.lightened(0.2))
 	if Touch.on:
@@ -412,6 +459,8 @@ func _draw_plan(box: Rect2, key := true) -> void:
 		y += 21.0
 	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves him over." % GameSettings.inst().hint("p1_throw").capitalize()
 	hint += " %s takes you back 4 seconds, without your loot." % ("REWIND" if Touch.on else back_key())
+	if guard():
+		hint = "Every locked door opens for you. You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
 	for l in _wrap(hint, 13, box.end.x - x):
 		draw_string(Gfx.font(), Vector2(x, y + 10), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM.lightened(0.3))
 		y += 18.0
@@ -480,6 +529,11 @@ func _draw_play(W: float, H: float) -> void:
 	var me: Actor = game.local_view().actor
 	if me == null:
 		return
+	if me.cop:
+		_draw_alarm(W)
+		RushPvpUi.draw_guard(self, W, H, me)
+		_draw_give(W, H)
+		return
 	# one row under it: the power, then the pockets (they used to hang over the hands and the prompt)
 	var P: Dictionary = Rush.POWERS.get(me.power, {})
 	var mx := Rush.pocket_max(me)
@@ -516,8 +570,9 @@ func _draw_play(W: float, H: float) -> void:
 		Gfx.pill(self, Vector2(W / 2, top + 112.0), note, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
 	_draw_alarm(W)
 	_draw_back(W, H, me)
-	if Gfx.now() - give_at < 3.0:
-		Gfx.pill(self, Vector2(W / 2, H * 0.3), "Press %s again to give up the round" % GameSettings.inst().hint("p1_done"), 16, Color(Ui.INK_1, 0.92), Gfx.DANGER.lightened(0.2), 12)
+	_draw_give(W, H)
+	if pvp() and not me.jailed and RushPvpUi.draw_thief(self, W, H, me):
+		return
 	if me.jailed:
 		_draw_cell(W, H, me)
 		return
@@ -560,6 +615,11 @@ func _draw_play(W: float, H: float) -> void:
 				Ui.rrect(self, Rect2(W / 2 - sk / 2 - 12, H / 2 - 62, sk + 24, 32), Color(Ui.INK_1, 0.88), 14, Color(Gfx.GOLD, 0.8), 1.5)
 				Ui.key_hint(self, Vector2(W / 2 - sk / 2, H / 2 - 40), GameSettings.inst().hint("p1_throw"), "Shove him!", 16)
 				break
+		for o in game.lives:      # (a guard player too)
+			var os: Vector2 = o.position - me.position
+			if o.cop and o.down == 0 and o.safe == 0 and os.length() < Rush.SHOVE and os.normalized().dot(me.facing) > 0.5 and lv._reach(me.position, o.position):
+				_prompt(W, H, GameSettings.inst().hint("p1_throw"), "Shove the guard!")
+				break
 	# a guard after you whom you can't see: which way he comes from
 	if me.down == 0:
 		for g in lv.guards:
@@ -583,6 +643,11 @@ func _draw_play(W: float, H: float) -> void:
 			elif cp.z > 0.0:
 				Gfx.pill(self, Vector2(cp.x, cp.y), "%s: in the cell" % seat_label(a.player), 13, Color(Ui.INK_1, 0.8), Gfx.PLAYER[a.player], 9)
 			break
+
+
+func _draw_give(W: float, H: float) -> void:
+	if Gfx.now() - give_at < 3.0:
+		Gfx.pill(self, Vector2(W / 2, H * 0.3), "Press %s again to give up the round" % GameSettings.inst().hint("p1_done"), 16, Color(Ui.INK_1, 0.92), Gfx.DANGER.lightened(0.2), 12)
 
 
 func back_key() -> String:
@@ -662,7 +727,7 @@ func _draw_cell(W: float, H: float, me: Actor) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.07, 0.14, 0.4))
 	Ui.display_c(self, Vector2(W / 2, H * 0.36), "Caught!", 54, Gfx.TEXT)
 	var key := "USE" if Touch.on else GameSettings.inst().hint("p1_use")
-	if game.lives.size() == 1:
+	if lone():
 		var left: int = Rush.LIVES - me.caught
 		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.36 + 42), "%s, and the round is over" % ("Caught once more" if left == 1 else "Caught %d more times" % left), 18, Gfx.TEXT)
 		_prompt(W, H, key, "Pick the lock (hold)", float(me.jail_t) / Rush.CELL_SELF)
@@ -719,14 +784,18 @@ func _draw_finale(W: float, H: float) -> void:
 func _draw_end(W: float, H: float, won: bool) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var lv: Level = game.level
-	Ui.display_c(self, Vector2(W / 2, H * 0.13), "Cleaned out!" if won else ("Locked up!" if Rush.lost(game.lives, game.gone) else "Called off"), 56, Gfx.GOLD if won else Gfx.TEXT)
+	if pvp():
+		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(("THIEVES WIN" if won else "GUARDS WIN"), 14) / 2.0, H * 0.13 - 42), "THIEVES WIN" if won else "GUARDS WIN", Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)
+	Ui.display_c(self, Vector2(W / 2, H * 0.13), RushPvpUi.headline(self) if pvp() else "Cleaned out!" if won else ("Locked up!" if Rush.lost(game.lives, game.gone) else "Called off"), 56, Gfx.GOLD if won else Gfx.TEXT)
 	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]
 	for i in stats.size():
 		var sx := W / 2 + (i - 1) * 160.0
 		Ui.eyebrow(self, Vector2(sx - Ui.eyebrow_w(stats[i][0], 11) / 2.0, H * 0.13 + 54), stats[i][0], Gfx.TEXT_DIM.lightened(0.2), 11)
 		Ui.display_c(self, Vector2(sx, H * 0.13 + 74), stats[i][1], 26, Gfx.TEXT)
 	var rows: Array = []      # [who, as what, colour, $]
-	if crew():      # one row per player: all of their bodies together
+	if pvp():
+		rows = RushPvpUi.rows(self)
+	elif crew():      # one row per player: all of their bodies together
 		for p in game.players:
 			var all: Array = (game.ghosts + game.lives).filter(func(a): return a.player == p)
 			var sum := 0
@@ -743,9 +812,12 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		var y := H * 0.33 + i * 50
 		var r := Rect2(W / 2 - 470, y, 420, 42)
 		Ui.rrect(self, r, Color(q[2], 0.14), 12, Color(q[2], 0.5), 1.25)
-		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, 180 if crew() else 100, 18, Gfx.TEXT)
-		draw_string(Gfx.font(), Vector2(r.position.x + (210 if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, q[2])
-		var s := money(q[3])
+		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, (130 if pvp() else 180) if crew() else 100, 18, Gfx.TEXT)
+		draw_string(Gfx.font(), Vector2(r.position.x + ((150 if pvp() else 210) if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, q[2])
+		var s := money(q[3]) if not pvp() else money(q[4])
+		if pvp():      # this round, then the match so far
+			var plus := "+" + money(q[3])
+			draw_string(Gfx.font(), Vector2(r.end.x - 110 - Gfx.text_w(Gfx.font(), plus, 15), y + 27), plus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT_DIM.lightened(0.35))
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
 	if not paid.is_empty():      # what it's worth back home
 		var bits := ["%s for the hideout fund" % money(paid["fund"]), "%s for you" % money(paid["cut"]), "%d rep" % paid["rep"]]
@@ -789,6 +861,7 @@ func _world() -> void:
 		_cage = null
 		_mark = null
 	_cell_and_mark()
+	RushPvpUi.world(self, _fx)
 	var bs: Array = game.level.rush_bombs
 	while _bombs.size() < bs.size():
 		var m := MeshInstance3D.new()

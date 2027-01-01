@@ -540,6 +540,8 @@ func _update_tags() -> void:
 	for a in (game.lives if playing else []):
 		if a == null or not is_instance_valid(a) or a == me:
 			continue
+		if RushPvp.hidden(me, a):
+			continue          # (the other side: no tag gives them away)
 		if a.cuffed and game.level != null and game.level.coop_rescue() and game.level.cuff_ticks(a) >= 0:
 			continue          # held in cuffs on the clock: the HUD's "Free B" / "Free Pip" marker names them
 		var col: Color = a.color

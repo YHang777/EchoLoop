@@ -37,6 +37,10 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
   guard, gets you out. (From a newcomer's playtest: catches felt instant.)
 - A shove needs 4 s before the next one; a Bruiser flattens a guard only at a sprint, every 6 s.
 - Giving up asks twice.
+- Guard players wait 8 s (a head start), have keys to the locked doors, can't come within 4 tiles of
+  the van, and lie down for 2.5 s when shoved. The freeze shot flies 10 tiles and can be dodged.
+- A catch is worth $800, and the guards split 25% of what is left in the building. 1 guard for 2 or 3
+  players, 2 guards from 4 on. Neither side sees the other's name tags or pings through walls.
 - The live site keeps the loop game until the user has tried the new Rush and likes it.
 
 ## Still to ask

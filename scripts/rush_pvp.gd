@@ -32,6 +32,11 @@ static func seed_for(building: int, n: int) -> int:
 	return Rush.seed_for(building) | BIT | ((n & 7) << ROUND_SHIFT)
 
 
+## May a player ask for this seed? (A match starts at round 1 and goes on one round at a time.)
+static func may_ask(sd: int, m: Dictionary) -> bool:
+	return not on(sd) or round_of(sd) == 0 or (not m.is_empty() and round_of(sd) - int(m["round"]) in [0, 1] and round_of(sd) < rounds(m["order"].size()))
+
+
 ## The host's fresh seed for what somebody asked for: the same building, kind and round.
 static func redeal(sd: int) -> int:
 	return seed_for(Rush.building_of(sd), round_of(sd)) if on(sd) else Rush.seed_for(Rush.building_of(sd))
@@ -63,6 +68,13 @@ static func thin_out(d: Dictionary, cops: int) -> Dictionary:
 	d = d.duplicate(true)
 	d["guards"] = (d["guards"] as Array).filter(func(g): return int(g.get("wake", 0)) == 0).slice(0, 2 if cops < 2 else 1)
 	return d
+
+
+## Is `a` on the other side from `me`, and out of sight (or: whatever `me` sees)? Render only.
+static func hidden(me: Actor, a: Actor, always := false) -> bool:
+	if me == null or a == null or me.cop == a.cop:
+		return false
+	return always or not me.level._clear_line(me.position, a.position)
 
 
 static func speed(a: Actor) -> float:
@@ -190,6 +202,10 @@ static func score(lv: Level, lives: Array) -> Dictionary:
 static func bank(g) -> void:
 	if g.rush_match.is_empty():
 		return
+	if int(g.rush_match.get("banked", -1)) == int(g.rush_match["round"]):      # (the same round once more: it replaces the old one)
+		for p in g.rush_match["last"]:
+			g.rush_match["total"][p] = int(g.rush_match["total"][p]) - int(g.rush_match["last"][p])
+	g.rush_match["banked"] = g.rush_match["round"]
 	g.rush_match["last"] = score(g.level, g.lives)
 	for p in g.rush_match["last"]:
 		g.rush_match["total"][p] = int(g.rush_match["total"].get(p, 0)) + int(g.rush_match["last"][p])

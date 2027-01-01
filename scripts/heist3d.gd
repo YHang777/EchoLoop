@@ -3309,7 +3309,8 @@ func _make_camera(c: Dictionary) -> Dictionary:
 
 
 func _make_character(a: Actor) -> Dictionary:
-	var c := Cute.thief(a.color, a.is_ghost, Cosmetics.look_of(a.player))   # progression hook: wardrobe (visual only)
+	var c := Cute.thief(a.color if not a.cop else Color(0.16, 0.24, 0.46).lerp(a.color, 0.12), a.is_ghost, \
+		Cosmetics.look_of(a.player) if not a.cop else {"body": "solid", "hat": "officer", "hat_col2": a.color})   # progression hook: wardrobe (visual only)
 	c["root"].set_meta("no_merge", true)
 	add_child(c["root"])
 	c["actor"] = a

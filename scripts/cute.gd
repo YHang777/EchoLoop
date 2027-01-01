@@ -810,6 +810,14 @@ static func _hat(hat: Node3D, kind: String, look: Dictionary, m: Dictionary, wc:
 			pom.position.y = 0.24
 			_mi(csphere(0.032), satin(c2, 0.55), pom, Vector3(0, -0.04, 0))
 			_mi(csphere(0.034), twill, hat, Vector3(0, 0.18, 0), Vector3(1, 0.4, 1))
+		"officer":      # a guard player's peaked cap: navy, a band in the seat's colour, a gold badge
+			var navy := satin(Color(0.13, 0.19, 0.36), 0.55, Color.WHITE, 0.0, 0.0, lift)
+			var peak := satin(Color(0.05, 0.06, 0.1), 0.25, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.8)
+			_mi(cyl(0.33, 0.1, 0.36), satin(hc2, 0.5, Color.WHITE, 0.0, 0.0, lift), hat, Vector3(0, 0.0, 0))
+			_mi(csphere(0.42), navy, hat, Vector3(0, 0.13, 0.01), Vector3(1, 0.36, 1))
+			_mi(csphere(0.27), peak, hat, Vector3(0, -0.02, -0.3), Vector3(1.1, 0.12, 0.8))
+			_mi(csphere(0.07), satin(Color(1.0, 0.78, 0.3), 0.25), hat, Vector3(0, 0.1, -0.385), Vector3(1, 1.15, 0.4))
+			pom.visible = false
 		"cat":
 			_mi(csphere(0.33), knit, hat, Vector3(0, 0.05, 0), Vector3(1, 0.62, 1))
 			_mi(cyl(0.345, 0.09), cuff, hat, Vector3.ZERO)
