@@ -1,7 +1,7 @@
 extends SceneTree
 ## The Rush online the way players do it (two headless copies, real key presses): choose it in
 ## the crew lobby, ready up, each takes a card, the countdown, a loop, "play it again" by the
-## joiner, to the last loop, then "Rob it again" by the joiner. Run tests/rush_lobby_net.ps1.
+## joiner, a rewind each, both give up, then "Rob it again" by the joiner. Run tests/rush_lobby_net.ps1.
 
 var game
 var role := "host"
@@ -82,26 +82,21 @@ func _go() -> void:
 	ok(await until(at("PLAYING"), 10), "loop 1 runs")
 	ok(game.lives.size() == 2 and game.lives[0].power == Rush.offer_for(game.level_seed, 1, "A", [])[0] \
 		and game.lives[1].power == Rush.offer_for(game.level_seed, 1, "B", [])[1], "each has the card they took")
-	ok(await until(at("BRIEFING", 2), 40), "the next draft")
-	if role == "join":
-		await key(KEY_BACKSPACE)
-	ok(await until(at("BRIEFING", 1), 10) and game.recordings.is_empty() and game.rush_ui.redo_left == 0, "the joiner takes loop 1 back for everyone")
-	for n in range(1, 6):
-		if not await until(at("BRIEFING", n), 40):
-			ok(false, "draft %d never came: %s loop %d" % [n, game.state_name(), game.loop_no])
-			break
-		await key(KEY_3)
-		if not await until(at("PLAYING", n), 20):
-			ok(false, "loop %d never started: %s" % [n, game.state_name()])
-			break
-	ok(await until(at("OUT_OF_TURNS"), 40), "out of loops after five")
+	# the real rewind key, then both give up (G)
+	var me: int = game.net.local_idx
+	await until(func(): return game.tick > 90, 10)
+	await key(KEY_R)
+	ok(await until(func(): return game.lives[me].back_cd > 0, 5), "R rewinds")
+	ok(await until(func(): return game.lives.all(func(a): return a.back_cd > 0), 8), "and everyone sees the other's")
+	await key(KEY_G)
+	ok(await until(at("OUT_OF_TURNS"), 30), "both give up: the round is over")
 	ok(not game.net.desynced, "in sync")
 	var old: int = game.level_seed
 	if role == "join":
 		await create_timer(1.0).timeout
 		await key(KEY_ENTER)
 	ok(await until(func(): return game.state_name() == "BRIEFING" and game.loop_no == 1 and game.level_seed != old, 20), "Rob it again, for everyone")
-	ok(game.recordings.is_empty() and game.rush_ui.redo_left == 1 and game.players.size() == 2, "a fresh run with the same crew")
+	ok(game.recordings.is_empty() and game.players.size() == 2, "a fresh run with the same crew")
 	print("FLOW_SEED %d" % game.level_seed)
 	print("FLOW_DONE %s %d failures" % [role, bad])
 	await create_timer(2.5).timeout

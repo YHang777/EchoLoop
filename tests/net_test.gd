@@ -21,7 +21,8 @@ extends "res://tests/run_tests.gd"
 ##   the solver's win on it must replay the same online.
 ##   Rush variant (tests/net4.ps1 -Rush, or "rush" in the args; combines with -Drop / -Late):
 ##   the Rush (scripts/rush.gd), every seat drafts its own power ("pick") and plays the greedy
-##   bot of tests/rush_bot.gd.
+##   bot of tests/rush_bot.gd (rewinds, the cell, friends freed), one round of at most 90 s.
+##   Late: D watches the round to its end (a seat comes with the next round).
 ##   Reconnect variant (tests/net_reconnect.ps1, "rejoin" in the args, crew 3): seat C is idle
 ##   in loop 2; at tick --die-at of loop 2 its process kills itself (no goodbye: a crash or a
 ##   dead Wi-Fi) after writing its rejoin key to --key-file. The script starts it again with
@@ -250,6 +251,8 @@ func _rush_main(wait: int) -> void:
 			var ins: Array = []
 			for i in lanes.size():
 				var f: int = Bot.bot(game, game.level, game.lives[i]) if game.tick >= wait else Actor.NEUTRAL
+				if game.tick == 5400:
+					f |= Actor.END      # (everyone gives up: a round has no time limit)
 				ins.append(f)
 				lanes[i].append(f)
 			game.sim_tick(ins)
@@ -360,14 +363,20 @@ func _online(want: String) -> void:
 		elif role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == want_level and not wait_late:
 			started = game.loop_no
 			game.net.request("start")
+		if rush_mode and saw_watch and not game.net.watching:
+			break                # (the round D watched is over)
 		if st in ["WON", "FAILED", "OUT_OF_TURNS"] and game.level_index == want_level and game.net.epoch > 0:
 			break
 	var got := "%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()]
 	print("ONLINE  ", got, "  crew=", game.level.crew_size, "  desync=", game.net.desynced)
 	var ok: bool = got == want and not game.net.desynced and game.level.crew_size == (crew - 1 if late else crew) \
 		and game.level.gear.code == gear_code
+	if rush_mode and late and role == "join" and game.net.local_idx == 3:
+		ok = not game.net.desynced
 	var others: int = game.net.occupied().size() - 1
 	print("  [%s] crew marks from seats %s (want %d)" % [role, str(marks_from.keys()), others])
+	if rush_mode and late:      # (D only watches this round: it has no body to say hello from)
+		others = others - 1 if game.net.local_idx < crew - 1 else 0
 	ok = ok and (marks_from.size() >= others or rejoin_key != 0)     # (a rejoiner came back after this loop's hellos)
 	# every 60th tick this copy simulated online hashes like the offline run (rejoin: loop 1 only,
 	# loop 2 carries the GONE flag while C was away)
@@ -410,7 +419,10 @@ func _online(want: String) -> void:
 		elif rejoin_key != 0:
 			ok = ok and saw_catchup and game.net.local_idx == 2
 			print("  [join] back in seat %s, caught up %s" % [Gfx.SEATS[game.net.local_idx], saw_catchup])
-	if drop_mode:
+	if drop_mode and rush_mode:
+		ok = not game.net.desynced and game.state_name() in ["WON", "OUT_OF_TURNS"] and game.tick > quit_at
+		print("  [%s] after the drop: %s at tick %d" % [role, game.state_name(), game.tick])
+	elif drop_mode:
 		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] \
 			and game.ghosts.size() >= crew + maxi(game.loop_no - 2, 0) * (crew - 1) \
 			and game.ghosts.size() <= crew + maxi(game.loop_no - 2, 0) * (crew if rush_mode else crew - 1)   # D's loop-1 echo stays; none after (the Rush goes on at once: idle ones while the seat is held)
