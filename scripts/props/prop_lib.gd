@@ -677,12 +677,9 @@ static func _extinguisher(m: PropMesh, d: PropMesh) -> void:
 	m.box("metal", Vector3(0.06, 0.08, 0.05), Vector3(0, 0.75, 0.03), 0.01)
 	d.col = OFFWHITE
 	d.lathe("matte", [Vector2(0.0865, 0.6), Vector2(0.0865, 0.75)], Vector3(0, 0, 0.12), 16, 30.0, Vector3(0, 1.0, 0), false, Color(-1, 0, 0), 1.6)
-	# a manual call point (scan) beside it
-	var fa := PropModels.fitted("fire_alarm", 0.24, "h")
-	d.model("fire_alarm", Vector3(0.34, 1.2, fa.z / 2), Vector3.ZERO, 0.24)
 	# the red FIRE sign above
-	d.col = Color(0.8, 0.12, 0.1)
-	d.box("gloss", Vector3(0.2, 0.2, 0.01), Vector3(0, 1.3, 0.005), 0.004)
+	d.col = Color(0.42, 0.06, 0.05)     # (dull: brighter than the real switches, it read as one)
+	d.box("matte", Vector3(0.2, 0.2, 0.01), Vector3(0, 1.3, 0.005), 0.004)
 	d.col = OFFWHITE
 	d.panel("matte", 0.12, 0.03, Vector3(0, 1.3, 0.0105))
 

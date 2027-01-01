@@ -1199,6 +1199,42 @@ func take_events() -> Array:
 
 # ---------------------------------------------------------------- actions
 
+## The shut timed door whose inside `a` stands at (index in doors, -1: none). A door on a timer has
+## a push bar on the side its buttons can't be reached from: the way out never depends on them.
+func push_bar(a: Actor) -> int:
+	for i in doors.size():
+		var d: Dictionary = doors[i]
+		if d["open"] or d.get("invert", false) or not _near(a, d["cell"], 1.5) or d["chs"].size() != 1:
+			continue
+		var mine: Array = buttons.filter(func(b): return b["ch"] in d["chs"] and int(b["shuttle"]) != 0)
+		if not mine.is_empty() and _inside_of(d["cell"], cell_of(a.position), mine):
+			return i
+	return -1
+
+
+## No button of `mine` stands on this side of the door (every other door counts as open). Cached:
+## the map never changes.
+func _inside_of(door: Vector2i, from: Vector2i, mine: Array) -> bool:
+	var side := from - door
+	if side.x != 0 and side.y != 0 or side == Vector2i.ZERO:
+		return false                # straight in front of it only
+	var key := "bar_%d_%d_%d_%d" % [door.x, door.y, signi(side.x) + 1, signi(side.y) + 1]
+	if not has_meta(key):
+		var seen := {door: true, from: true}
+		var q: Array = [from]
+		var i := 0
+		while i < q.size():
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n: Vector2i = q[i] + d
+				if not seen.has(n):
+					seen[n] = true
+					if tile_at(n) == FLOOR:
+						q.append(n)
+			i += 1
+		set_meta(key, not mine.any(func(b): return seen.has(b["cell"])))
+	return get_meta(key)
+
+
 func _near(a: Actor, c: Vector2i, tiles: float) -> bool:
 	return a.position.distance_to(center(c)) <= tiles * TILE
 
@@ -1245,6 +1281,14 @@ func interact(a: Actor) -> String:
 			events.append("%s pressed the %s" % [a.tag, "button, the other one is next" if sg != 0 else "button"])
 			sounds.append(["button", a.position])
 			return "button"
+	var bar := push_bar(a)
+	if bar >= 0:
+		for b in buttons:
+			if b["ch"] in doors[bar]["chs"]:
+				b["timer"] = b["hold"]
+		events.append("%s pushed the door open from the inside" % a.tag)
+		sounds.append(["button", a.position])
+		return "push"
 	for l in levers:
 		if _near(a, l["cell"], 1.2):
 			if l["spring"]:
@@ -1256,6 +1300,10 @@ func interact(a: Actor) -> String:
 			return "lever"
 	for dk in dualkeys:
 		if _near(a, dk["cell"], 1.2):
+			if tick - int(dk["last"]) > 180 and not latched.has(dk["ch"]):
+				var mates := dualkeys.filter(func(o): return o["ch"] == dk["ch"] and o != dk)
+				if not mates.is_empty() and not mates.any(func(o): return tick - int(o["last"]) <= int(dk["window"])):
+					events.append("%s turned one key: the other must turn at the same moment" % a.tag)
 			dk["last"] = tick
 			dk["by"] = _actors.find(a)
 			sounds.append(["keyturn", center(dk["cell"])])
@@ -1466,6 +1514,8 @@ func interact_info(a: Actor) -> Dictionary:
 	for b in buttons:
 		if _near(a, b["cell"], 1.2):
 			return {"verb": "press the button", "icon": "hand", "pos": center(b["cell"]), "cell": b["cell"]}
+	if push_bar(a) >= 0:
+		return {"verb": "push the door open", "icon": "hand", "pos": center(doors[push_bar(a)]["cell"]), "cell": doors[push_bar(a)]["cell"], "touch": "Push"}
 	for l in levers:
 		if _near(a, l["cell"], 1.2):
 			if l["spring"]:
@@ -1821,7 +1871,7 @@ func _update_coop(actors: Array) -> void:
 			hi = maxi(hi, dk["last"])
 		if lo >= 0 and hi - lo <= int(groups[ch][0]["window"]):
 			latched[ch] = true
-			events.append("The keys turned together: the console unlocked")
+			events.append("The keys turned together: the lock is open")
 			sounds.append(["clunk", center(groups[ch][0]["cell"])])
 			var live_t: Actor = null       # a live player and an echo turned them: an echo combo
 			var echo_t: Actor = null

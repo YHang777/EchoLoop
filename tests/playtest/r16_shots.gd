@@ -52,5 +52,15 @@ func _main() -> void:
 		var c: Vector2i = lv.dev.relays[0]["cell"]
 		var d: Vector2i = lv.mounted[c][0]
 		await _snap("relay", Level.center(c) + Vector2(d) * 110.0, Vector2(-d).angle(), 0.0)
+		await _snap("relay_near", Level.center(c) + Vector2(d) * 52.0, Vector2(-d).angle(), 0.0)
+		# its door, with an echo about to press that switch
+		var ch: int = lv.dev.relays[0]["ch"]
+		for dr in lv.doors:
+			if ch in dr["chs"]:
+				game.recordings = [{"player": "A", "loop": 1, "frames": PackedInt32Array(), "path": PackedVector2Array(),
+					"marks": [{"tick": lv.tick + 900, "pos": Level.center(c), "text": "relay"}]}]
+				await _snap("relay_door", Level.center(dr["cell"]) - Vector2(56, 0), 0.0, 0.0)
+				game.recordings = []
+				await _snap("wing_back", Level.center(dr["cell"]) + Vector2(150, 0), PI, 0.1)
 		break
 	quit()

@@ -1645,7 +1645,7 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	if kind != _prompt_kind:      # a new prompt: count it (the verb is spelled out the first 3 times)
 		_prompt_kind = kind
 		_prompt_seen[kind] = int(_prompt_seen.get(kind, 0)) + 1
-	var guided: bool = game.get("guided_labels") == true or int(_prompt_seen.get(kind, 0)) <= 3
+	var guided: bool = kind != "drop" or game.get("guided_labels") == true or int(_prompt_seen.get(kind, 0)) <= 3     # (a bare icon told newcomers nothing)
 	var hold: bool = info.get("hold", false)
 	# under what it's about (its screen point), kept near the crosshair
 	var sp: Vector3 = v.to_screen(Heist3D.p3(on, 0.4)) if v.cam != null else Vector3(c.x, c.y, -1)
@@ -1705,20 +1705,29 @@ func _draw_vault_card(v: PlayerView, c: Vector2) -> void:
 	if int(st["need"]) > 1:
 		head += "  ·  %d of %d" % [st["on"], st["need"]]
 	var line := String(st["rule"])
-	if int(st["left_s"]) > 0:
+	if String(st["next"]["kind"]) == "key" and not (st["next"]["left"] as Array).any(func(kc): return VaultEntry.known(game.fog, kc)):
+		var wind := VaultEntry.bearing(game.level, game.fog, v.actor.position, st["next"]["left"])
+		if wind != "" and not st["next"].get("guard", false):
+			line += ": look " + wind
+	var help := VaultEntry.help(game.level, game.recordings, st)
+	if not help.is_empty():
+		line = help["line"]
+	elif int(st["left_s"]) > 0:
 		line = "%s: %d s left" % [st["next"]["name"], st["left_s"]]
 	var tip := ""
 	var nk := String(st["next"]["kind"])
-	if nk == "plate":
-		var etas: Array = (st["next"]["left"] as Array).map(func(pc): return VaultEntry.echo_eta(game.level, game.recordings, pc)).filter(func(s): return s > 0)
-		if not etas.is_empty():
-			line = "Wait here: your echo gets to the plate in %d s" % etas.min()
-		elif game.lives.size() == 1:
+	if not help.is_empty():
+		pass
+	elif nk == "plate":
+		if game.lives.size() == 1:
 			tip = "Alone? Stand on it, press %s to end the loop, and your echo holds it next time." % GameSettings.inst().hint("p1_done")
+	elif nk in ["shuttle", "button"] and game.lives.size() == 1:
+		tip = "Alone? Press them for a while, then %s: your echo opens it while you wait here." % GameSettings.inst().hint("p1_done")
 	elif (int(st["need"]) > 1 and nk in ["wheel", "dualkey", "cryptex", "relay"]) and game.lives.size() == 1:
 		tip = "Alone? Your echoes from earlier loops count too."
 	var w := maxf(maxf(Gfx.text_w(Gfx.bold(), head, 15) + 24.0, Gfx.text_w(Gfx.font(), line, 14)), Gfx.text_w(Gfx.font(), tip, 12)) + 36.0
-	var r := Rect2(c.x - w / 2.0, c.y + 30.0, w, 54.0 if tip == "" else 73.0)
+	var r := Rect2(c.x - w / 2.0, c.y + 60.0, w,      # (under the stamina bar)
+		 54.0 if tip == "" else 73.0)
 	Ui.shadow(ci, r, 14, 10.0, 0.35, Vector2(0, 3))
 	Ui.rrect(ci, r, Color(Ui.INK_1, 0.86), 14, Color(Gfx.GOLD, 0.45), 1.25)
 	var hx := c.x - (Gfx.text_w(Gfx.bold(), head, 15) + 20.0) / 2.0
@@ -2375,6 +2384,13 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 		var pulse := 0.6 + 0.4 * sin(t * 2.4)
 		ci.draw_circle(pr.position + Vector2(13, 12), 3.0, Color(obj["col"], pulse))
 		ci.draw_string(Gfx.bold(), pr.position + Vector2(22, 16.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(obj["col"], 0.95))
+		for o in obj.get("also", []):      # the same lock's other switches somebody has seen: small and quiet
+			var os: Vector3 = v.to_screen(o[0])
+			if os.z > 0.0 and v.rect.grow(-60.0).has_point(Vector2(os.x, os.y)):
+				var op := Vector2(os.x, os.y)
+				var oc := Color(Gfx.GOLD, 0.6)
+				ci.draw_polyline(PackedVector2Array([op + Vector2(0, -6), op + Vector2(5, 0), op + Vector2(0, 6), op + Vector2(-5, 0), op + Vector2(0, -6)]), oc, 1.25)
+				Gfx.pill(ci, op + Vector2(0, 18), o[1], 11, Color(Ui.INK_1, 0.6), oc, 7)
 		if not obj.has("pos"):
 			return
 	# behind a wall: at the doorway on the way there, with the distance on foot

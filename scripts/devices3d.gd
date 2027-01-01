@@ -450,10 +450,10 @@ func _build_relays(steel: Material, dark: Material, trim: Material) -> void:
 			var cap := h._add(Cute.cyl(0.095, 0.06), h._glow(Color(0.95, 0.28, 0.22), 1.1), n, Vector3(0, 0.98, 0.1))
 			cap.rotation.x = PI / 2
 			caps.append(cap)
-			# the step number as pips above the button (no digits: count the dots)
-			var o: int = rl["order"]
-			for i in o:
-				h._add(Cute.sphere(0.022), trim, n, Vector3((i - (o - 1) / 2.0) * 0.06, 1.18, 0.085))
+			# the step number on a lit plate over the button (two small dots went unseen)
+			h._add(PropLib.bevel_box(Vector3(0.3, 0.3, 0.05)), h._glow(Color(0.98, 0.8, 0.36), 0.9), n, Vector3(0, 1.42, 0.03))
+			var num: Label3D = h._label(str(int(rl["order"])), 72, Color(0.1, 0.08, 0.06), n, Vector3(0, 1.42, 0.06), false)
+			num.double_sided = false
 			h._icon(rl["ch"], n, Vector3(0, 0.62, 0.02), Vector3(PI / 2, 0, 0), 0.2)
 		var r: Dictionary = rl
 		h._coop.append(func(delta):

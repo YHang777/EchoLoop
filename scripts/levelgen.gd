@@ -74,7 +74,7 @@ const STYLES := {
 			"Old Mint", "Wexford", "Marrow & Sons", "Goldcrest"],
 		"post": ["Depository", "Savings & Loan", "Trust Company", "Reserve", "Exchange", "Bank"],
 		"signs": ["TELLERS: CLOSED", "PLEASE WAIT HERE", "VAULT HOURS: NEVER", "NO LOITERING", "INTEREST: SOME", "SMILE! :)",
-			"STAFF ONLY", "MIND THE ROPE", "TWO-PERSON RULE", "FREE PENS (NOT REALLY)"],
+			"STAFF ONLY", "MIND THE ROPE", "ONE QUEUE ONLY", "FREE PENS (NOT REALLY)"],
 		"rooms": ["tellers", "office", "records", "lounge", "office"]},
 	"museum": {"pre": ["Verity", "Halcyon", "Marlowe", "Northlight", "Aurelian", "Saint Ives", "Whitcombe", "Lumen", "Ashby",
 			"Cobalt", "Ellery", "Thistle"],
@@ -172,7 +172,7 @@ static func registry() -> Dictionary:
 		# seconds and they only work in turn, so one body (an echo) paces between them all loop
 		"shuttle_door": {"role": "gate", "min_tier": 0, "weight": 1.3, "hands": 1, "needs": ["gate_wall", "wall_spot"],
 			"place": "place_shuttle_door", "solve": "solve_shuttle", "move": true,
-			"intel": "One spine door runs on two timer switches that only work in turn. Somebody has to keep pacing between them."},
+			"intel": "One inner door runs on two timer buttons that only work in turn. Somebody has to keep pacing between them. From the inside it just pushes open."},
 		"breaker_laser": {"role": "gate", "min_tier": 2, "weight": 1.3, "hands": 1, "needs": ["gate_wall", "wall_spot"],
 			"place": "place_breaker_laser", "solve": "solve_breaker", "intel": "The beams share a breaker. Somebody pinned the fuse map up nowhere near the box."},
 		"tape_loop": {"role": "aid", "min_tier": 1, "weight": 0.6, "hands": 1, "needs": ["wall_spot"],

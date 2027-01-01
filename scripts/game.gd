@@ -1904,7 +1904,7 @@ func sim_tick(inputs: Array) -> void:
 			_play("combo_sting")                # its own sting (Sfx._combo_sting: arpeggio, sparkle, echo tail)
 			_play("crew_yay", -9.0, 1.18)       # and a little cheer under it
 			if hud != null and hud.get("fx") != null:
-				hud.fx.fire("combo", e.substr(12).strip_edges())    # the HUD's combo toast (coop_hud.gd)
+				hud.fx.fire("combo", e.substr(12).strip_edges().replace("echo Echo ", "Echo "))    # the HUD's combo toast (coop_hud.gd)
 		if " got cuffed by " in e:
 			caught_log.append(e.get_slice(" ", 0))
 			if e.get_slice(" ", 0).length() > 1:
@@ -2036,7 +2036,7 @@ func _push_feed(text: String) -> void:
 	var col: Color = Gfx.TEXT
 	if text.length() > 0 and text[0] in Gfx.SEATS and (text.length() == 1 or not text[1].to_upper() in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
 		col = Gfx.PLAYER[text[0]]          # the seat token, not a word ("All…") or a name
-	text = _feed_words(text, feed_names())
+	text = _feed_words(text, feed_names()).replace("echo Echo ", "Echo ")
 	if text.begins_with("Alarm:"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
 		for e in feed:
@@ -4136,7 +4136,17 @@ func _vault_job(v: PlayerView) -> Dictionary:
 	if not go.is_empty():      # a door on a timer stands open: how long it still does
 		var gp := Level.center(go["cell"])
 		var gs := "The door is open for %d s: go!" % int(go["s"])
+		if int(go["walk"]) > int(go["s"]) * 6 + 4:      # (76 m in 3 s: nobody makes that)
+			gs = "The door is open for %d s, too far for you. " % int(go["s"]) + ("The others can go through" if lives.size() > 1
+				else "Keep pressing, then %s: your echo opens it next loop" % GameSettings.inst().hint("p1_done"))
+			return {"label": gs, "chip": gs, "col": Gfx.GOLD, "search": true}
 		return {"label": "Door", "chip": gs, "col": Gfx.GOOD, "pos": Heist3D.p3(gp, 1.4), "p2": gp}
+	if VaultEntry.holding(level, fog, v.actor) and VaultEntry.echo_eta(level, recordings, v.actor.cell()) < 0:
+		# on the plate the goal jumped to "Find the vault", and people stepped off it again
+		var hs := "You hold the door open. Press %s: your echo will stand here next loop" % GameSettings.inst().hint("p1_done")
+		if lives.size() > 1:
+			hs = "You hold the door open for the others"
+		return {"label": hs, "chip": hs, "col": Gfx.GOOD, "search": true}
 	var door := VaultEntry.gate(level, fog, v.actor.cell())
 	if door == VaultEntry.NONE:
 		return {}
@@ -4144,6 +4154,16 @@ func _vault_job(v: PlayerView) -> Dictionary:
 	if st.is_empty():
 		return {}
 	var chip := ("Open the vault:  " if door == VaultEntry.cell(level) else "Open the door:  ") + String(st["rule"]) + ("  ·  %d of %d" % [st["on"], st["need"]] if int(st["need"]) > 1 else "")
+	var help := VaultEntry.help(level, recordings, st)
+	var targets: Array = st["next"]["left"]
+	var what := String(st["next"]["name"])
+	if not help.is_empty():      # what the echoes do on their own
+		chip = ("Vault:  " if door == VaultEntry.cell(level) else "Door:  ") + String(help["short"])
+		targets = help["free"]
+		what = String(help.get("name", what))
+		if help["wait"]:
+			var dp := Level.center(door)
+			return {"label": "Wait here", "chip": chip, "col": Gfx.GOOD, "pos": Heist3D.p3(dp, 1.4), "p2": dp}
 	if int(st["left_s"]) > 0:
 		chip += "  ·  %d s left" % st["left_s"]
 	if st["digits"] != "":
@@ -4151,19 +4171,20 @@ func _vault_job(v: PlayerView) -> Dictionary:
 	var out := {"label": chip, "chip": chip, "col": Gfx.GOLD, "search": true}
 	var from: Vector2 = v.actor.position if v.actor != null else Level.center(st["cell"])
 	var best := Vector2i(-1, -1)
-	for c in st["next"]["left"]:
+	for c in targets:
 		if VaultEntry.known(fog, c) and (best.x < 0 or Level.center(c).distance_to(from) < Level.center(best).distance_to(from)):
 			best = c
 	if best.x >= 0:
-		out["label"] = String(st["next"]["name"])
+		out["label"] = what
 		var at2 := VaultEntry.face(level, best, from)
 		out["pos"] = Heist3D.p3(at2, 1.95)      # (over it: on a wall switch it hid the switch)
 		out["p2"] = at2
 	else:      # not found yet: at least which way to look
-		var wind := VaultEntry.bearing(fog, from, st["next"]["left"])
+		var wind := VaultEntry.bearing(level, fog, from, targets)
 		if wind != "":
 			out["label"] = chip + "  ·  look " + wind
 			out["chip"] = out["label"]
+	out["also"] = VaultEntry.others(level, fog, st, best).map(func(o): return [Heist3D.p3(VaultEntry.face(level, o[0], from), 1.95), o[1]])
 	return out
 
 
@@ -4171,6 +4192,7 @@ func _draw_overlay() -> void:
 	var font := Gfx.font()
 	var t := Gfx.now()
 	if show_paths and state != State.TITLE:
+		var labels: Array = []
 		for rec in recordings:
 			var name := ghost_tag(rec)
 			var base: Color = Cosmetics.trail_of(rec["player"], Gfx.PLAYER[rec["player"]])   # progression hook: echo trail colour
@@ -4198,6 +4220,9 @@ func _draw_overlay() -> void:
 				var label := "%s %s %s" % [name, m["text"], fmt_time(m["tick"])]
 				var w := Gfx.text_w(font, label, 11) + 10
 				var lr := Rect2(m["pos"] + Vector2(8, -18), Vector2(w, 16))
+				if labels.any(func(q): return (q as Rect2).intersects(lr)):
+					continue      # (a key turned ten times in a row smeared into one black bar)
+				labels.append(lr)
 				Gfx.rrect(overlay, lr, Color(0, 0, 0, 0.55 if not done else 0.2), 5)
 				overlay.draw_string(font, lr.position + Vector2(5, 12), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c)
 	for p in pings:

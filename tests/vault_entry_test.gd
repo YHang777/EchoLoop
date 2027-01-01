@@ -150,6 +150,69 @@ func _switches() -> void:
 		path.append(Level.center(Vector2i(5, 5)) if i >= 60 else Level.center(Vector2i(9, 5)))
 	ok(VaultEntry.echo_eta(lv2, [{"path": path}], Vector2i(5, 5)) == ceili((60 - lv2.tick) / 60.0), "the echo's arrival")
 	ok(VaultEntry.echo_eta(lv2, [{"path": path}], Vector2i(9, 5)) == -1, "an echo that walks on holds nothing")
+	ok(VaultEntry.echo_eta(lv2, [], Vector2i(7, 7)) == -1 and VaultEntry.echo_eta(lv2, [{"path": PackedVector2Array([Level.center(Vector2i(7, 7))])}], Vector2i(7, 7)) >= 0,
+		"a plate looked at before the echo existed: its countdown comes once it does")
+	_help()
+	_bars()
+
+
+## Timed doors push open from the inside, never from the buttons' side.
+func _bars() -> void:
+	var n := 0
+	for sd in range(1, 60):
+		if n >= 4:
+			break
+		game.run_cmd("level", LevelGen.JOB0 | (sd << 8))
+		game.start_turn()
+		var lv: Level = game.level
+		for d in lv.doors:
+			if not lv.buttons.any(func(b): return b["ch"] in d["chs"] and int(b["shuttle"]) != 0):
+				continue
+			n += 1
+			var a: Actor = game.lives[0]
+			var sides := []
+			for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if lv.tile_at(d["cell"] + off) == Level.FLOOR:
+					a.position = Level.center(d["cell"] + off)
+					sides.append(lv.push_bar(a) >= 0)
+			ok(sides.count(true) == 1 and sides.count(false) == 1, "one side pushes, the other doesn't: %s seed %d" % [sides, sd])
+			for off in [Vector2i(1, 0), Vector2i(-1, 0)]:
+				a.position = Level.center(d["cell"] + off)
+				if lv.push_bar(a) >= 0:
+					ok(lv.interact(a) == "push", "it opens with the use key")
+					lv.step(game.lives)
+					ok(d["open"], "and it is open")
+	ok(n >= 4, "timed doors found: %d" % n)
+
+
+## The echoes' own plans: a key or switch an echo is about to work is never the goal.
+func _help() -> void:
+	var met := {}
+	for sd in range(1, 80):
+		if met.size() == 2:
+			break
+		game.run_cmd("level", LevelGen.JOB0 + ((sd % 3) << 4) | (sd << 8))
+		game.start_turn()
+		var lv: Level = game.level
+		for d in lv.doors:
+			var st := VaultEntry.status(lv, d["cell"])
+			if st.is_empty() or not st["next"]["kind"] in ["relay", "dualkey"] or met.has(st["next"]["kind"]):
+				continue
+			var kind: String = st["next"]["kind"]
+			met[kind] = true
+			var one: Vector2i = st["next"]["left"][0]
+			var rec := {"path": PackedVector2Array(), "marks": [{"tick": lv.tick + 600, "pos": Level.center(one), "text": "key turn" if kind == "dualkey" else "relay"}]}
+			ok(VaultEntry.help(lv, [], st).is_empty(), kind + ": no echoes, no help")
+			var h := VaultEntry.help(lv, [rec], st)
+			ok(not h.is_empty() and h["secs"] == 10 and not h["wait"] and not one in h["free"] and h["free"].size() >= 1, "%s: the other one is the goal: %s" % [kind, h])
+			if kind == "relay":
+				var two := VaultEntry.relay_cell(lv, lv.dev.relays[0]["ch"], 2)
+				var h2 := VaultEntry.help(lv, [{"path": PackedVector2Array(), "marks": [{"tick": lv.tick + 600, "pos": Level.center(two), "text": "relay"}]}], st)
+				ok(not h2.is_empty() and h2["free"] == [one], "the echo does switch 2: switch 1 is ours: %s" % h2)
+			rec["marks"][0]["tick"] = lv.tick - 1
+			ok(VaultEntry.help(lv, [rec], st).is_empty(), kind + ": a press in the past counts no more")
+			ok(VaultEntry.bearing(lv, game.fog, game.lives[0].position, st["next"]["left"]) != "", kind + ": a way to look")
+	ok(met.size() == 2, "no relay or key job found: %s" % met)
 
 
 func _check(tag: String, kinds: Dictionary) -> void:

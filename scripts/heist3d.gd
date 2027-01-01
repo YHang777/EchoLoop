@@ -1577,6 +1577,17 @@ func _build_geometry() -> void:
 				lamp_cells.append(c)
 		if lamp_cells.size() <= MAX_LAMPS:
 			break
+	# a lamp in front of a wing's or the vault's sign hid it: one tile to the side instead
+	var gen0: Dictionary = level.def.get("gen", {})
+	if gen0.has("spine"):
+		var sy: int = gen0["spine"][2]
+		for i in lamp_cells.size():
+			var lc: Vector2i = lamp_cells[i]
+			for dy in ([] if lc.y != sy else [2, -2, 1, -1]):
+				var to: Vector2i = lc + Vector2i(0, dy)
+				if level.tile_at(to) == Level.FLOOR and not lamp_cells.has(to) and not level._door_at.has(to):
+					lamp_cells[i] = to
+					break
 	lamp_cells.sort_custom(func(a, b): return a.y * 1000 + a.x < b.y * 1000 + b.x)
 	var key := {}
 	if not lamp_cells.is_empty():
@@ -1786,8 +1797,15 @@ func _build_flow() -> void:
 			c3(gate, WALL_H - 0.25) - Vector3(1.05, 0, 0), false)
 		l.rotation.y = -PI * 0.5
 		l.pixel_size = 0.006
+		l.double_sided = false      # (from behind it read mirrored: the wing you go back to instead)
+		var bk := _label("WING %s" % char(65 + i), 40, (theme["trim"] as Color).lightened(0.2), self,
+			c3(gate, WALL_H - 0.25) + Vector3(1.05, 0, 0), false)
+		bk.rotation.y = PI * 0.5
+		bk.pixel_size = 0.006
+		bk.double_sided = false
 		var gc: Vector2i = gate
 		_fogables.append([l, func(): return gc])
+		_fogables.append([bk, func(): return gc])
 
 
 ## Floor cells behind a dealt job's vault door (the strongroom), or [] (hand-made heists,
@@ -3409,7 +3427,8 @@ func _crew_fade(a: Actor, pos: Vector3) -> float:
 			continue
 		var cam: Vector3 = e["cam"]
 		var dc := cam.distance_to(body)
-		f = minf(f, smoothstep(NEAR_FADE.x, NEAR_FADE.y, dc))
+		var far := 1.6 if a.is_ghost else 1.0     # (starting next to your own echo, it filled half the view)
+		f = minf(f, smoothstep(NEAR_FADE.x * far, NEAR_FADE.y * far, dc))
 		var focus: Vector3 = e["focus"]
 		var seg := focus - cam
 		var to := body - cam

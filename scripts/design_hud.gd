@@ -818,6 +818,14 @@ func _here_pos(v, cell: Vector2i, now: float, under_tip := false, at := Vector2.
 			dir = (tp - p).normalized()
 	if dir == Vector2.ZERO:
 		dir = (p - vr.get_center()).normalized()
+	if off:      # (a phone: never under a button; further in until its label is clear of them all)
+		var circles := touch_circles(game, vr.size)
+		var step := -12.0 if p.x > vr.get_center().x else 12.0
+		for i in 30:
+			var box := Rect2(p - Vector2(130, 24), Vector2(160, 48)) if step < 0.0 else Rect2(p - Vector2(30, 24), Vector2(160, 48))
+			if not circles.any(func(q): return box.grow(float(q[1])).has_point(q[0])):
+				break
+			p.x += step
 	if not off and not Ui.calm_motion and not Ui.lite:     # (built-in GPUs: still, so a still view never redraws)
 		p.y += absf(sin(now * 3.2)) * -8.0
 	return [_q2(p), off, (dir * 64.0).round() / 64.0]

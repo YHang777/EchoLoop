@@ -898,6 +898,9 @@ func _contract_detail(r: Rect2, job: int) -> void:
 	if not dealt:
 		var sx := r.end.x - 24 - n_train * 30 + 6
 		Ui.eyebrow(self, Vector2(sx - 12 - Ui.eyebrow_w("PATH"), hy), "PATH", Color(Gfx.TEXT_DIM, 0.8))
+		if job + 1 < n_train and prog.game.best_stars(job) <= 0:      # (they look like buttons: say why they aren't yet)
+			var why := "Finish heist %d to open %d" % [job + 1, job + 2]
+			draw_string(Gfx.font(), Vector2(sx - 30 - Ui.eyebrow_w("PATH") - Gfx.text_w(Gfx.font(), why, 12), hy), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.9))
 		for i in n_train:
 			var c := Vector2(sx + i * 30 + 12, hy - 4)
 			var done: bool = prog.game.best_stars(i) > 0

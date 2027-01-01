@@ -81,7 +81,8 @@ static func locks(lv: Level, at := NONE) -> Array:
 		return out
 	if lv._lock_at.has(c):
 		var keys: Array = lv.items.filter(func(it): return it["kind"] == "key" and not it["gone"]).map(func(it): return Level.cell_of(it["pos"]))
-		out.append({"kind": "key", "name": "Key", "on": 1 if lv._lock_at[c]["open"] else 0, "need": 1, "left": keys})
+		out.append({"kind": "key", "name": "Key", "on": 1 if lv._lock_at[c]["open"] else 0, "need": 1, "left": keys,
+			"guard": lv.items.any(func(it): return it["kind"] == "key" and not it["gone"] and int(it.get("guard", -1)) >= 0)})
 		return out
 	for ch in lv._door_at[c]["chs"]:
 		var e := _lock(lv, ch)
@@ -167,7 +168,7 @@ static func rule(e: Dictionary) -> String:
 		"wheel": return "Turn the big wheel, %d at once" % n if n > 1 else "Turn the big wheel"
 		"dualkey": return "Turn %s key switch%s at the same moment" % [many, "" if n == 1 else "es"]
 		"cryptex": return "Turn %s wall ring%s to the lit notch" % [many, s]
-		"key": return "Bring the key"
+		"key": return "Bring the key: a guard carries one" if e.get("guard", false) else "Bring the key"
 		"code": return "Find the code, on a screen and a sticky note"
 		"keypad": return "Enter the code on the keypad"
 		"lever": return "Flip %s lever%s" % [many, s]
@@ -207,7 +208,8 @@ static func status(lv: Level, at := NONE) -> Dictionary:
 ## How long until an echo stands on `c` and stays there (s), 0 when it does, -1 for never.
 ## `reach` in tiles: beside it counts (a mirror). recordings: game.recordings.
 static func echo_eta(lv: Level, recordings: Array, c: Vector2i, reach := 0.6) -> int:
-	var key := "eta_%d_%d" % [c.x, c.y]
+	# (per set of echoes: the level outlives the loop, and loop 1's "never" stuck for good)
+	var key := "eta_%d_%d_%d_%d_%d" % [c.x, c.y, recordings.size(), 0 if recordings.is_empty() else recordings[-1]["path"].size(), int(reach * 10.0)]
 	if not lv.has_meta(key):
 		var ticks: Array = []
 		for r in recordings:
@@ -237,15 +239,137 @@ static func controls(lv: Level, ch: int) -> String:
 const WINDS := ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
 
 
-## Which way to look for a switch nobody has seen yet ("north-west"), "" for a secret one.
-static func bearing(fog, from: Vector2, cells: Array) -> String:
-	var best := Vector2.INF
+## Which way to walk for a switch nobody has seen yet ("north-west"): toward the next doorway on
+## the way there, not straight at it through the walls. "" for a secret one.
+static func bearing(lv: Level, fog, from: Vector2, cells: Array) -> String:
+	var at := Level.cell_of(from)
+	var best := NONE
 	for c in cells:
 		if fog != null and fog.hidden(c):
 			continue
-		if best == Vector2.INF or Level.center(c).distance_to(from) < best.distance_to(from):
-			best = Level.center(c)
-	return "" if best == Vector2.INF else String(WINDS[posmod(roundi((best - from).angle() / (PI / 4.0)), 8)])
+		if best == NONE or Vector2(c - at).length() < Vector2(best - at).length():
+			best = c
+	if best == NONE:
+		return ""
+	var sig := "%s|%s|%d" % [at, best, fog.version if fog != null else 0]
+	if lv.get_meta("look_sig", "") != sig:
+		lv.set_meta("look_sig", sig)
+		lv.set_meta("look", route(lv, fog, at, best))
+	var to := Level.center(lv.get_meta("look")[0]) - from
+	return "%s, %d m on foot" % [WINDS[posmod(roundi(to.angle() / (PI / 4.0)), 8)], int(lv.get_meta("look")[1]) * 2]
+
+
+## How long until an echo next presses (turns) the device at `c` (s), -1 for never again.
+static func press_eta(lv: Level, recordings: Array, c: Vector2i) -> int:
+	var best := -1
+	for r in recordings:
+		for m in r.get("marks", []):
+			if int(m["tick"]) < lv.tick or not String(m["text"]) in ["relay", "key turn", "button"]:
+				continue
+			if (m["pos"] as Vector2).distance_to(Level.center(c)) < 1.6 * Level.TILE:
+				best = int(m["tick"]) if best < 0 else mini(best, int(m["tick"]))
+				break
+	return -1 if best < 0 else ceili((best - lv.tick) / 60.0)
+
+
+## What the echoes will do about this lock on their own: {"line", "free": [cells nobody covers],
+## "wait": they do all of it}, or {} when they do none. So the goal never sends anyone to a
+## switch their own echo is about to press.
+static func help(lv: Level, recordings: Array, st: Dictionary) -> Dictionary:
+	if recordings.is_empty() or st.is_empty():
+		return {}
+	var left: Array = st["next"]["left"]
+	match String(st["next"]["kind"]):
+		"plate":
+			var etas: Array = left.map(func(c): return echo_eta(lv, recordings, c))
+			var free: Array = left.filter(func(c): return echo_eta(lv, recordings, c) <= 0)
+			if left.is_empty() or etas.max() <= 0:
+				return {}
+			if free.is_empty():
+				return {"line": "Wait here: your echo gets to the plate in %d s" % etas.max(), "free": free, "wait": true, "secs": etas.max(), "short": "your echo gets to the plate in %d s" % etas.max()}
+			return {"line": "Your echo takes one plate in %d s: take the other" % etas.max(), "free": free, "wait": false, "secs": etas.max(), "short": "your echo takes one plate in %d s, take the other" % etas.max()}
+		"shuttle", "button":
+			var next := -1
+			for b in lv.buttons:
+				if b["ch"] in lv._door_at.get(st["cell"], {}).get("chs", []):
+					var e := press_eta(lv, recordings, b["cell"])
+					if e >= 0 and (next < 0 or e < next):
+						next = e
+			if next < 0:
+				return {}
+			var in_s := "now" if next <= 0 else "in %d s" % next
+			return {"line": "Wait here: your echo opens it " + in_s, "free": [], "wait": true, "secs": next, "short": "your echo opens it %s, be there" % in_s}
+		"dualkey":
+			var first := NONE
+			for c in left:
+				var e := press_eta(lv, recordings, c)
+				if e >= 0 and (first == NONE or e < press_eta(lv, recordings, first)):
+					first = c
+			if first == NONE:
+				return {}
+			var s := press_eta(lv, recordings, first)
+			var rest: Array = left.filter(func(c): return c != first and absi(press_eta(lv, recordings, c) - s) > 1)
+			var when := "now" if s <= 0 else "in %d s" % s
+			if rest.is_empty():
+				return {"line": "Wait here: your echoes turn the keys " + when, "free": [], "wait": true, "secs": s, "short": "your echoes turn the keys " + when}
+			return {"line": "Your echo turns a key %s: turn the other at that moment" % when, "free": rest, "wait": false, "secs": s, "short": "your echo turns its key %s, turn the other with it" % when}
+		"relay":
+			var ch := -1
+			for d in lv.dev.relays:
+				if d["cell"] in left:
+					ch = d["ch"]
+			var from := int(st["next"]["on"]) + 1
+			var n := from
+			var s := -1
+			while n <= int(st["next"]["need"]):
+				var c := relay_cell(lv, ch, n)
+				var e := press_eta(lv, recordings, c) if c != NONE else -1
+				if e < 0:
+					break
+				s = e if s < 0 else s
+				n += 1
+			if n == from:
+				# the first one is ours; an echo does the next: press just before it does
+				var nc := relay_cell(lv, ch, from + 1)
+				var ne := press_eta(lv, recordings, nc) if nc != NONE else -1
+				if ne < 0:
+					return {}
+				var at := "now" if ne <= 1 else "in %d s" % ne
+				return {"line": "Your echo presses switch %d %s: press switch %d just before" % [from + 1, at, from], "free": left, "wait": false, "secs": ne,
+					"short": "your echo presses switch %d %s, press switch %d just before" % [from + 1, at, from]}
+			var when := "now" if s <= 0 else "in %d s" % s
+			if n > int(st["next"]["need"]):
+				return {"line": "Wait here: your echo presses switch %d %s" % [from, when], "free": [], "wait": true, "secs": s, "short": "your echo presses switch %d %s" % [from, when]}
+			return {"line": "Your echo presses switch %d %s: be at switch %d" % [n - 1, when, n], "free": [relay_cell(lv, ch, n)], "wait": false, "secs": s,
+				"name": "Switch %d" % n, "short": "your echo presses switch %d %s, be at switch %d" % [n - 1, when, n]}
+	return {}
+
+
+static func relay_cell(lv: Level, ch: int, order: int) -> Vector2i:
+	for d in lv.dev.relays:
+		if d["ch"] == ch and int(d["order"]) == order:
+			return d["cell"]
+	return NONE
+
+
+## The other devices of the same lock somebody has seen: [[cell, name]], for quiet extra markers.
+static func others(lv: Level, fog, st: Dictionary, but: Vector2i) -> Array:
+	var out: Array = []
+	var ch := -1
+	for d in lv.dev.relays + lv.dualkeys:
+		if d["cell"] in st["next"]["left"]:
+			ch = d["ch"]
+	for d in lv.dev.relays + lv.dualkeys:
+		if d["ch"] == ch and d["cell"] != but and known(fog, d["cell"]):
+			out.append([d["cell"], "Switch %d" % int(d["order"]) if d.has("order") else "Key switch"])
+	return out
+
+
+## `a` stands on the plate that holds the open door on the way.
+static func holding(lv: Level, fog, a: Actor) -> bool:
+	gate(lv, fog, a.cell())
+	var c: Vector2i = lv.get_meta("gate_open", NONE)
+	return c != NONE and lv.plates.any(func(p): return p["cell"] == a.cell() and p["ch"] in lv._door_at[c]["chs"])
 
 
 ## The timed door on the way that stands open right now: {"cell", "s"}, or {}.
@@ -261,7 +385,7 @@ static func timed(lv: Level, fog, from: Vector2i) -> Dictionary:
 				left = maxi(left, int(b["timer"]))
 		if lv.dev.chains.has(ch):
 			left = maxi(left, int(lv.dev.chains[ch]["timer"]))
-	return {"cell": c, "s": ceili(left / 60.0)} if left > 0 else {}
+	return {"cell": c, "s": ceili(left / 60.0), "walk": int(route(lv, fog, from, c)[1]) * 2} if left > 0 else {}
 
 
 ## The door to work on next, from where the crew stands: the first shut door on the way to the
