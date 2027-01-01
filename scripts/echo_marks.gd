@@ -315,7 +315,7 @@ static func warn_scale(eta: int) -> float:
 ## The words over a warning ring: none until WARN_LABEL_TICKS before the action (the ring
 ## alone says "soon"), then "Grab 0.6" (or "! Grab" when it's spoiled).
 static func warn_text(word: String, eta: int, bad: bool) -> String:
-	if eta > WARN_LABEL_TICKS:
+	if eta > WARN_LABEL_TICKS or (Rush.playing and bad):      # (the Rush: what an echo misses is free again, no alarm)
 		return ""
 	return ("! " + word) if bad else "%s %.1f" % [word, float(eta) / 60.0]
 

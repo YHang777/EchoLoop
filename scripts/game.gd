@@ -91,8 +91,8 @@ var _look_probe := ""          # ?stats: the last window.__echoMouse sent
 var _look_hint: Control        # web: "Click to look around" (made on first use)
 var design_hud: DesignHud      # the tip cards (their × close rects: touch_controls.gd, the web page's mouse look)
 var title_scene: TitleScene     # the crew behind the title (scripts/title_scene.gd)
-var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit
-const TITLE_ITEMS := 8
+var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit, 8 the Rush
+const TITLE_ITEMS := 9
 var rush_ui: RushUi = null
 var rush_pick := ""            # the Rush: the power for the coming loop (tests; else rush_picks)
 var rush_picks := {}           # the Rush: seat -> the power it drafted for the coming loop
@@ -1991,6 +1991,8 @@ func sim_tick(inputs: Array) -> void:
 	for e in level.take_events():
 		if loop_choice != null:
 			loop_choice.note(tick, e)
+		if level.rush and e.begins_with("Echo combo!"):
+			continue                            # (one every few seconds)
 		if e.begins_with("Echo combo!"):
 			_play("combo_sting")                # its own sting (Sfx._combo_sting: arpeggio, sparkle, echo tail)
 			_play("crew_yay", -9.0, 1.18)       # and a little cheer under it
@@ -2532,6 +2534,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						guide.start()
 					7:
 						_ask_quit()
+					8:
+						rush_ui.start()
 			return
 		State.LOBBY:
 			if k == KEY_O:
@@ -4203,8 +4207,9 @@ func objective(v: PlayerView) -> Dictionary:
 	if level.rush:
 		if v.actor == null or not Rush.loaded(v.actor):
 			return {}
-		var van := Rush.nearest_exit(level, v.actor.position)
-		return {"pos": Heist3D.p3(van, 1.4), "p2": van, "label": "Van", "col": Gfx.GOOD}
+		var soon: Array = rush_ui.holds().filter(func(h): return tick > h[1] - 600 and tick < h[2] - 60).map(func(h): return h[3])
+		var van := Rush.nearest_exit(level, v.actor.position, soon)
+		return {"pos": Heist3D.p3(van, 1.4), "p2": van, "label": "Van" if van.x < level.w * 16.0 else "Back door", "col": Gfx.GOOD}
 	for it in level.items:
 		if it["kind"] != "loot" or it["gone"]:
 			continue

@@ -276,6 +276,12 @@ func _online(want: String) -> void:
 	if crew == 2:
 		game.net.force_delay = Net.DELAY
 	game.net.extra_rtt_ms = lag
+	# the latecomer waits until the host is playing loop 1 (not a fixed time: a busy PC is slower)
+	var mark := OS.get_environment("NET4_MARK")
+	if late and "arrive" in OS.get_cmdline_user_args():
+		var w0 := Time.get_ticks_msec()
+		while not FileAccess.file_exists(mark) and Time.get_ticks_msec() - w0 < 60000:
+			await process_frame
 	var err: String = await _connect()
 	if err != "":
 		print("NETFAIL ", err)
@@ -331,6 +337,8 @@ func _online(want: String) -> void:
 			OS.kill(OS.get_process_id())       # a crash: no goodbye packet
 			return
 		var now := "%s L%d loop%d" % [st, game.level_index, game.loop_no]
+		if late and role == "host" and mark != "" and st == "PLAYING" and game.loop_no == 1 and now != last:
+			FileAccess.open(mark, FileAccess.WRITE).close()
 		if now != last:
 			print("  [%s] %s tick=%d epoch=%d delay=%d t=%d" % [role, now, game.tick, game.net.epoch, game.net.delay,
 				Time.get_ticks_msec() - t0])

@@ -3763,7 +3763,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		else:
 			n["spot"].spot_angle = rad_to_deg(float(g["fov"]) / 2.0)
 		n["spot"].light_color = Color(1, 0.3, 0.25) if level.alarm else Color(1.0, 0.93, 0.75).lerp(Color(1, 0.6, 0.3), maxf(sus, 0.35 if curious else 0.0))
-		_set_alert_sign(n["sign"], maxf(sus, 0.25 if curious else 0.0), level.alarm)
+		_set_alert_sign(n["sign"], maxf(sus, 0.25 if curious else 0.0) if not level.rush else 0.0, level.alarm)      # (the Rush: the HUD's "!" says it)
 		if st == Level.G_TALK and not level.alarm:
 			n["sign"].text = ""
 		var line := ""

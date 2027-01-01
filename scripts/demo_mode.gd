@@ -66,10 +66,19 @@ static func title_hidden(i: int, in_browser := web()) -> bool:
 	return (i == 2 and active() and not in_browser) or (i == 3 and (active() or in_browser)) or (i == 7 and in_browser)
 
 
+## The title rows from top to bottom (a row keeps its number: the Rush came later, it is 8).
+const TITLE_ORDER := [0, 8, 1, 2, 3, 4, 5, 6, 7]
+
+
+## Which line of the menu row i is on.
+static func title_line(i: int) -> int:
+	return TITLE_ORDER.slice(0, TITLE_ORDER.find(i)).filter(func(k): return not title_hidden(k)).size()
+
+
 ## The next title row that's shown, moving dir (+1 / -1) from i.
 static func title_step(i: int, dir: int, n: int) -> int:
 	for k in n:
-		i = posmod(i + dir, n)
+		i = TITLE_ORDER[posmod(TITLE_ORDER.find(i) + dir, n)]
 		if not title_hidden(i):
 			return i
 	return i

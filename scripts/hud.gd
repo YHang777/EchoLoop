@@ -36,7 +36,8 @@ var _compass := {}             # PlayerView -> {yaw, pos, at}: the compass shows
 const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout", "Daily job, weekly heist, crime spree"],
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
-	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"]]
+	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"],
+	["The Rush", "New: one place, one more of you each loop"]]      # (drawn second: DemoMode.TITLE_ORDER)
 ## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
 static func title_sub(i: int) -> String:
 	return "Your hideout, Casing jobs and the trophy shelf" if i == 1 and DemoMode.active() else String(TITLE_ITEMS[i][1])
@@ -3471,7 +3472,7 @@ func _title_compact(t: float, since: float, a: float) -> void:
 		Ui.badge(ci, Vector2(L + Gfx.text_w(df, "ECHO LOOP", 44) + 50, wy - 16), "FREE DEMO", Gfx.GOLD, 11, 10.0, a)
 	# ---- menu: one row per thumb (at least 44 px), the selected row's line under it
 	var rows: Array = []
-	for i in TITLE_ITEMS.size():
+	for i in DemoMode.TITLE_ORDER:
 		if not DemoMode.title_hidden(i):
 			rows.append(i)
 	var y0 := wy + 26.0
@@ -3594,17 +3595,17 @@ func _title_word(t: float, a: float, L: float) -> void:
 
 ## The title menu's row pitch (online_help.gd puts its F1 hint inside the selected row).
 const TITLE_Y := 184.0
-const TITLE_RH := 32.0
+const TITLE_RH := 29.0
 
 
 func _title_menu(t: float, since: float, L: float, oy: float) -> void:
 	var row_i := 0
 	# ---- menu: one clean list; the selected row says what it does
 	var y := TITLE_Y
-	var rh := TITLE_RH   # (8 rows: the last one clears the job cards' heading)
+	var rh := TITLE_RH   # (9 rows: the last one clears the job cards' heading)
 	var hits: Array = []
 	var guide_w := Ui.key_hint_w("F1", "Guide", 12) + 12.0 if game.menu_sel in [2, 3] else 0.0
-	for i in TITLE_ITEMS.size():
+	for i in DemoMode.TITLE_ORDER:
 		if DemoMode.title_hidden(i):
 			continue      # online / quit in the web demo
 		var sel: bool = i == game.menu_sel
@@ -3669,7 +3670,7 @@ func _title_foot(a: float, L: float, oy: float) -> void:
 	# ---- footer: keys left
 	var fy := 622.0
 	var kx := L
-	var go: String = ["Play", "Open", "Open", "Open", "Open", "Play", "Play", "Quit"][clampi(game.menu_sel, 0, 7)]
+	var go: String = ["Play", "Open", "Open", "Open", "Open", "Play", "Play", "Quit", "Play"][clampi(game.menu_sel, 0, 8)]
 	var fk: Array = []
 	for k in [["W / S", "Menu"], ["A / D", "Job"], ["ENTER", go]]:
 		var w := Ui.key_hint(ci, Vector2(kx, fy), k[0], k[1], 12, a)

@@ -33,13 +33,16 @@ function Start-Copy([string]$name, [string[]]$extra) {
 $procs = @()
 $tail = if ($Drop) { @("drop") } elseif ($Late) { @("late") } else { @() }
 $flags = if ($Rush) { @("rush") } elseif ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } elseif ($TwistKind -eq "cat") { "twist_cat" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
+$mark = Join-Path $logs "loop1.flag"
+Remove-Item $mark -ErrorAction SilentlyContinue
+$env:NET4_MARK = $mark
 $procs += Start-Copy "host" (@("host", "4", "$Lag") + $tail + $flags)
 Start-Sleep -Seconds 2
 foreach ($i in 1..3) {
     $mine = if ($Drop -and $i -eq 3) { @("600") } else { $tail }
-    $procs += Start-Copy "join$i" (@("join", "4", "0") + $mine + $flags)
+    $when = if ($Late -and $i -eq 3) { @("arrive") } else { @() }    # D connects once loop 1 is running (the host leaves a mark)
+    $procs += Start-Copy "join$i" (@("join", "4", "0") + $mine + $flags + $when)
     Start-Sleep -Milliseconds 400
-    if ($Late -and $i -eq 2) { Start-Sleep -Seconds 7 }    # D arrives while loop 1 is running
 }
 $procs | Wait-Process -Timeout 300 -ErrorAction SilentlyContinue
 $procs | Where-Object { -not $_.HasExited } | Stop-Process -Force

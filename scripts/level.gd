@@ -162,6 +162,7 @@ var dev: Devices              # mirrors, palm scanners, keycards, tape loops, br
 func load_level(d: Dictionary) -> void:
 	def = d
 	rush = bool(d.get("rush", false))
+	Rush.playing = rush
 	var eff := _apply_variants(d)
 	var rows: Array = eff["map"]
 	h = rows.size()

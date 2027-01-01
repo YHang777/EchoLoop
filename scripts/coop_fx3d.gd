@@ -304,7 +304,7 @@ func _update_arc(delta: float) -> void:
 	var land: Vector2 = tp["land"]
 	_arc_ring.position = Heist3D.p3(land, 0.03 if catcher == null else 1.0)
 	_arc_ring.rotation.y = _t * 1.5
-	_arc_label.text = ("%s catches" % (catcher as Actor).tag) if catcher != null else ""
+	_arc_label.text = ("%s catches" % (catcher as Actor).tag) if catcher != null and not Rush.playing else ""
 	# under the catcher's feet: their name tag owns the space over their head
 	_arc_label.position = Heist3D.p3(land, 0.02)
 	_arc_label.offset = Vector2(0, -30)

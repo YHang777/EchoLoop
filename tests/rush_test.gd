@@ -100,6 +100,8 @@ func _run(game, sd: int, loops: int) -> Dictionary:
 		var h := 0
 		var bad := 0
 		var drift := 0.0
+		var fell := -9999     # the tick of the last tumble
+		var gap := 9999
 		var by := {}          # (the level is reset when the loop ends: read it just before)
 		var haul := 0
 		var carried := 0
@@ -109,6 +111,8 @@ func _run(game, sd: int, loops: int) -> Dictionary:
 				bad += 1
 			if me.down == Rush.DOWN:
 				out["down"] += 1
+				gap = mini(gap, lv.tick - fell)
+				fell = lv.tick
 				ok(me.pocket.is_empty() and me.held == null, "seed %d loop %d: flattened, loot spilled" % [sd, n + 1])
 			if lv.tick % 300 == 0:
 				h = hash([h, lv.haul, me.position, game.ghosts.map(func(g): return g.position), lv.guards.map(func(g): return g["pos"])])
@@ -125,6 +129,7 @@ func _run(game, sd: int, loops: int) -> Dictionary:
 			game.sim_tick([Bot.bot(game, lv, me)])
 		out["hash"].append(h)
 		ok(drift < 1.0, "seed %d loop %d: echoes keep to their routes (%.1f px off at most)" % [sd, n + 1, drift])
+		ok(gap >= Rush.DOWN + Rush.SAFE, "seed %d loop %d: time to get away between two tumbles (%d ticks at least)" % [sd, n + 1, gap])
 		ok(bad == 0, "seed %d loop %d: nothing in the hands while flat (%d ticks)" % [sd, n + 1, bad])
 		var sum := 0
 		for k in by:

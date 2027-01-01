@@ -10,9 +10,11 @@ extends RefCounted
 ## Pure simulation rules, called by Level when the heist's data says "rush": ticks and sim state
 ## only, so echoes replay exactly. Looks: rush_ui.gd (cards, goal, bombs).
 
+static var playing := false    # the loaded heist is a Rush (for looks only)
 const JOB := 32                # the "level" command's job id (beside 0-3 hand-made, 4-7 dealt)
 const DOWN := 90              # ticks on the floor
-const SAFE := 180               # ticks nobody can knock you down again
+const GLOAT := 200              # ticks a guard stays put, proud of himself, after flattening you
+const SAFE := 240               # ticks nobody can knock you down again
 const STUN := 240              # ticks a guard sees stars
 const POCKET := 3              # jewels you carry at once, next to whatever is in your hands
 const CRACK := 150             # ticks of holding E at a safe
@@ -475,12 +477,13 @@ static func at_van(lv: Level, a: Actor) -> bool:
 
 
 ## The way out to run to: the nearest one that is open (the van, or a back door held open).
-static func nearest_exit(lv: Level, p: Vector2) -> Vector2:
+## soon: channels of doors an echo opens in a moment (for the HUD).
+static func nearest_exit(lv: Level, p: Vector2, soon: Array = []) -> Vector2:
 	var best := Level.center(lv.exit_cells[1])
 	var bd := INF
 	for c in lv.exit_cells:
 		var at := Level.center(c)
-		var shut: bool = lv.doors.any(func(dr): return not dr["open"] and not dr["chs"][0] in lv.def["weak"] \
+		var shut: bool = lv.doors.any(func(dr): return not dr["open"] and not dr["chs"][0] in lv.def["weak"] and not dr["chs"][0] in soon \
 			and Level.center(dr["cell"]).distance_to(at) < 4.5 * Level.TILE)
 		if not shut and p.distance_to(at) < bd:
 			bd = p.distance_to(at)
@@ -590,7 +593,8 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 			g["home"] = g["pos"]
 		g["state"] = Level.G_INVESTIGATE
 		_run(lv, g, g["target"], 1.25 + minf(0.35, maxf(0.0, lv.tick - lv.rush_alarm) / 60.0 * 0.01 if lv.rush_alarm >= 0 else 0.0))
-		for a in actors:
+		for i in actors.size():
+			var a: Actor = actors[i]
 			if a.down == 0 and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
 				if a.power == "bruiser":
 					stun(lv, g, a.tag)
@@ -599,8 +603,12 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 					g["hunt"] = -1
 				elif a.safe == 0 and not at_van(lv, a) and not (a.power == "sneak" and not loaded(a)):
 					knock(lv, a, "a guard")
-					g["rest"] = 70
-					g["hunt"] = -1
+					# (the others lose sight of you too: one tumble is funny, three in a row aren't)
+					for o in lv.guards:
+						if is_same(o, g) or int(o["hunt"]) == i:
+							o["rest"] = maxi(int(o["rest"]), GLOAT)
+							o["hunt"] = -1
+							o["alert_t"] = 0
 				return
 	elif g["state"] != Level.G_PATROL:
 		if _run(lv, g, g["home"], 1.0):
