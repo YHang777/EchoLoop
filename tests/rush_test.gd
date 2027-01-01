@@ -125,7 +125,7 @@ func _main() -> void:
 	while game.state_name() == "PLAYING":
 		game.sim_tick([Actor.NEUTRAL])
 	ok((game.recordings[0]["took"] as Array).size() == 1, "the bar left on the floor is free next loop")
-	game.rush_ui.redo()
+	game.run_cmd("undo", 0)
 	ok(game.recordings.is_empty() and game.loop_no == 1 and game.rush_ui.redo_left == 0, "one loop can be played again")
 	print("rush_test: %d failures" % fails)
 	quit(1 if fails else 0)

@@ -19,6 +19,9 @@ extends "res://tests/run_tests.gd"
 ##   in the args): the dealt job carries a heist twist (scripts/twists.gd: the guard pup, the
 ##   moving safe or the night cat: -TwistKind cat) in its seed, so every copy rebuilds the twisted level from the seed and
 ##   the solver's win on it must replay the same online.
+##   Rush variant (tests/net4.ps1 -Rush, or "rush" in the args; combines with -Drop / -Late):
+##   the Rush (scripts/rush.gd), every seat drafts its own power ("pick") and plays the greedy
+##   bot of tests/rush_bot.gd.
 ##   Reconnect variant (tests/net_reconnect.ps1, "rejoin" in the args, crew 3): seat C is idle
 ##   in loop 2; at tick --die-at of loop 2 its process kills itself (no goodbye: a crash or a
 ##   dead Wi-Fi) after writing its rejoin key to --key-file. The script starts it again with
@@ -44,6 +47,7 @@ var gear_code := 0         # progression: the crew loadout every copy plays with
 var gen_mode := false      # "gen": play a dealt job instead of heist 3
 var want_level := 2        # the job id every copy plays
 var gen_seed := 0
+var rush_mode := false     # "rush": play the Rush
 var twist := Twists.NONE   # "twist" / "twist_move": the dealt job carries this heist twist
 var rejoin := false        # "rejoin": the reconnect variant (tests/net_reconnect.ps1)
 var die_at := 0            # --die-at=N: kill this process at tick N of loop 2
@@ -60,7 +64,8 @@ func _initialize() -> void:
 		twist = Twists.MOVE
 	elif "twist_cat" in OS.get_cmdline_user_args():
 		twist = Twists.CAT
-	gen_mode = gen_mode or twist != Twists.NONE
+	rush_mode = "rush" in OS.get_cmdline_user_args()
+	gen_mode = gen_mode or twist != Twists.NONE or rush_mode
 	rejoin = "rejoin" in OS.get_cmdline_user_args()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--die-at="):
@@ -69,7 +74,7 @@ func _initialize() -> void:
 			key_file = a.get_slice("=", 1)
 		elif a.begins_with("--rejoin-key="):
 			rejoin_key = int(a.get_slice("=", 1))
-	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move", "twist_cat", "rejoin"])   # flags are not positional
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move", "twist_cat", "rejoin", "rush"])   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0
@@ -158,6 +163,9 @@ func _gen_loops(wait: int) -> Array:
 func _net_main() -> void:
 	# 1. offline reference run
 	var wait := Net.DELAY if crew == 2 else Net.MAX_DELAY
+	if rush_mode:
+		await _rush_main(wait)
+		return
 	if gen_mode:
 		await _gen_main(wait)
 		return
@@ -218,6 +226,34 @@ func _gen_main(wait: int) -> void:
 			for c in game.cur:
 				recs.append(c["frames"])
 		_recs.append(recs)
+	await _online("%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()])
+
+
+## The Rush: the offline reference run with the greedy bot in every seat, then the same online.
+func _rush_main(wait: int) -> void:
+	var Bot = load("res://tests/rush_bot.gd")
+	want_level = Rush.JOB
+	gen_seed = 3
+	game.set_players(crew - 1 if late else crew)
+	game.run_cmd("level", want_level | (gen_seed << 8))
+	game.net.record_hashes = true
+	while game.state_name() == "BRIEFING":
+		if late and game.loop_no == 2:
+			game.players = Gfx.SEATS.slice(0, crew)
+		for p in game.players:
+			game.rush_picks[p] = Rush.offer_for(game.level_seed, game.loop_no, p, game.recordings)[0]
+		game.start_turn()
+		var lanes: Array = []      # (what was pressed: nothing is recorded while you lie on the floor)
+		for a in game.lives:
+			lanes.append(PackedInt32Array())
+		while game.is_playing():
+			var ins: Array = []
+			for i in lanes.size():
+				var f: int = Bot.bot(game, game.level, game.lives[i]) if game.tick >= wait else Actor.NEUTRAL
+				ins.append(f)
+				lanes[i].append(f)
+			game.sim_tick(ins)
+		_recs.append(lanes)
 	await _online("%s loop=%d tick=%d hash=%d" % [game.state_name(), game.loop_no, game.tick, game.world_hash()])
 
 
@@ -308,7 +344,12 @@ func _online(want: String) -> void:
 			hello_epoch = game.net.epoch
 			game.net.send_mark([99, game.net.local_idx, game.net.epoch])
 		var wait_late: bool = late and game.loop_no == 2 and game.players.size() < crew
-		if role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == want_level and not wait_late:
+		if rush_mode and st == "BRIEFING" and started < game.loop_no and game.level_index == want_level and not wait_late:
+			started = game.loop_no
+			var me: int = game.net.local_idx
+			var card: String = Rush.offer_for(game.level_seed, game.loop_no, Gfx.SEATS[me], game.recordings)[0]
+			game.net.request("pick", me | (Rush.POWERS.keys().find(card) << 3))
+		elif role == "host" and st == "BRIEFING" and started < game.loop_no and game.level_index == want_level and not wait_late:
 			started = game.loop_no
 			game.net.request("start")
 		if st in ["WON", "FAILED", "OUT_OF_TURNS"] and game.level_index == want_level and game.net.epoch > 0:
@@ -363,7 +404,8 @@ func _online(want: String) -> void:
 			print("  [join] back in seat %s, caught up %s" % [Gfx.SEATS[game.net.local_idx], saw_catchup])
 	if drop_mode:
 		ok = not game.net.desynced and game.state_name() in ["WON", "FAILED", "OUT_OF_TURNS"] \
-			and game.ghosts.size() == crew + maxi(game.loop_no - 2, 0) * (crew - 1)   # D's loop-1 echo stays; none after
+			and game.ghosts.size() >= crew + maxi(game.loop_no - 2, 0) * (crew - 1) \
+			and game.ghosts.size() <= crew + maxi(game.loop_no - 2, 0) * (crew if rush_mode else crew - 1)   # D's loop-1 echo stays; none after (the Rush goes on at once: idle ones while the seat is held)
 		print("  [%s] after the drop: crew %s, ghosts %d, players %s" % [role, str(game.net.occupied()), game.ghosts.size(),
 			str(game.players)])
 	print("NET %s %s %s" % [role.to_upper(), Gfx.SEATS[game.net.local_idx], "PASS" if ok else "FAIL"])

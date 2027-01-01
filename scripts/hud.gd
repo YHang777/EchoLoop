@@ -3328,6 +3328,8 @@ func _draw_tally(t: float) -> void:
 
 ## Lobby line for a choice: "PRO  ·  sealed dossier" / "TRAINING  ·  HEIST 1: THE NAME".
 func _choice_text(job: int) -> String:
+	if job == Rush.JOB:
+		return "The Rush  ·  Everyone robs, loop after loop"
 	if LevelGen.is_dealt(job):
 		var T: Dictionary = LevelGen.tier_info(LevelGen.tier_of(job))
 		var lock: String = "" if game.prog.tier_unlocked(LevelGen.tier_of(job)) else ("  ·  Full game" if DemoMode.active() else "  ·  " + game.prog.tier_lock_reason(LevelGen.tier_of(job)))

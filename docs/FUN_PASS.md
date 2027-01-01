@@ -51,3 +51,20 @@ open the vault for everybody.
   and why. Nothing after that step is built before the answer is yes.
 
 Kept from the first plan, for the classic heists: "hurry up" (hold a key, time runs 4x, solo).
+
+## What two blind players said (2027-01-01)
+
+Player 1 played both modes: Rush 7/10, classic 5/10 ("something happens every few seconds").
+Player 2 played the Rush only: 6/10 ("the planning is an 8, being flattened a 3"). So it goes on.
+Learned, and built in:
+
+- The plan is the heart of it. Before each loop the card screen shows the building: loot, safes,
+  cracked doors, vault and plate, guards' rounds, every echo's route, when an echo holds the vault.
+- Echoes must be dependable. They keep their speed and deliver exactly what they delivered
+  (recorded, not simulated again); only delivered loot is theirs, the rest is free again.
+- Losing time must feel fair: 1.5 s on the floor, 3 s safe after, safe at the van, a warning for
+  guards out of view, a shove or thrown loot for everybody, one loop per run to play again,
+  the vault opens from the inside.
+- `tests/rush_bot.gd` plays greedily and should win in loop 4 or 5: retune the goal with it.
+
+Not done: phones, online, pay, more buildings, sound of its own, the big finish from above.

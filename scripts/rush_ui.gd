@@ -36,15 +36,34 @@ func drafting() -> bool:
 
 
 func offer() -> Array:
-	var taken: Array = game.recordings.map(func(r): return String(r.get("power", "")))
-	return Rush.offer(game.level_seed, game.loop_no, taken)
+	return Rush.offer_for(game.level_seed, game.loop_no, seat(), game.recordings)
+
+
+## The local player's seat, and how an echo is called: "2" alone, "B2" in a crew.
+func seat() -> String:
+	return Gfx.SEATS[game.net.local_idx] if game.net.active else "A"
+
+
+func crew() -> bool:
+	return game.players.size() > 1 or game.recordings.any(func(r): return r["player"] != "A")
+
+
+func who(tag: String) -> String:
+	return tag if crew() else tag.substr(1)
+
+
+func seat_label(p: String) -> String:
+	if p == seat():
+		return "You"
+	var n: String = game.net.name_of(p)
+	return n if n != "" else "Player " + p
 
 
 func pick(i: int) -> void:
 	var o := offer()
-	game.rush_pick = o[clampi(i, 0, o.size() - 1)]
+	sel = clampi(i, 0, o.size() - 1)
 	game._play_ui("button")
-	game.net.request("start")
+	game.net.request("pick", Gfx.SEATS.find(seat()) | (Rush.POWERS.keys().find(o[sel]) << 3))
 
 
 func _process(_d: float) -> void:
@@ -69,21 +88,21 @@ func _input(event: InputEvent) -> void:
 			start()
 			get_viewport().set_input_as_handled()
 			return
-	if on() and visible and event is InputEventKey and event.pressed and event.physical_keycode == KEY_BACKSPACE \
+	if on() and visible and ((event is InputEventKey and event.pressed and event.physical_keycode == KEY_BACKSPACE) \
+			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X)) \
 			and game.state_name() in ["BRIEFING", "OUT_OF_TURNS"]:
-		if not event.echo:
-			redo()
+		if not event.is_echo() and redo_left > 0 and not game.recordings.is_empty():
+			game.net.request("undo")
 		get_viewport().set_input_as_handled()
 		return
-	if on() and visible and game.state_name() in ["WON", "OUT_OF_TURNS"] and event is InputEventKey and event.pressed and not event.echo \
-			and event.physical_keycode in [KEY_R, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+	if on() and visible and game.state_name() in ["WON", "OUT_OF_TURNS"] and game._menu_key(event) in [KEY_R, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		start()
 		get_viewport().set_input_as_handled()
 		return
 	if not drafting() or Gfx.now() - _opened < 0.25:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var k: int = event.physical_keycode
+	if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.pressed):
+		var k: int = game._menu_key(event)
 		if k in [KEY_1, KEY_2, KEY_3]:
 			pick(k - KEY_1)
 		elif k in [KEY_A, KEY_LEFT]:
@@ -103,13 +122,15 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## One bad loop per run may be thrown away (an echo's mistake used to stay for good).
+## One bad loop per run may be thrown away (an echo's mistake used to stay for good): the
+## "undo" command, so on every PC of a crew.
 func redo() -> void:
 	if redo_left <= 0 or game.recordings.is_empty():
 		return
 	redo_left -= 1
-	var last: Dictionary = game.recordings.pop_back()
-	game.loop_no = int(last["loop"])
+	game.loop_no = int(game.recordings.back()["loop"])
+	game.recordings = game.recordings.filter(func(r): return int(r["loop"]) != game.loop_no)
+	game.rush_picks.clear()
 	game._play_ui("button")
 	game._show_briefing()
 
@@ -123,15 +144,33 @@ func holds() -> Array:
 
 
 func start() -> void:
-	redo_left = 1
-	game.set_players(1)
-	game.modes.use_standard()
-	game.run_cmd("level", Rush.JOB | ((randi() & 0xffff) << 8))
+	if not game.net.active:
+		game.set_players(1)
+	if not game.net.active or game.net.is_host:
+		game.modes.use_standard()
+	game.net.request("level", game.level_arg(Rush.JOB))      # (a crew: the host deals the seed)
 
 
 static func money(n: int) -> String:
 	var s := str(n)
 	return "$" + (s if n < 1000 else s.substr(0, s.length() - 3) + "," + s.substr(s.length() - 3))
+
+
+## A crew's row under the title: who has chosen what, and what each one's echoes bring in.
+func _draw_crew(W: float) -> void:
+	var n: int = game.players.size()
+	for i in n:
+		var p: String = game.players[i]
+		var sum := 0
+		for rec in game.recordings:
+			if rec["player"] == p:
+				sum += int(rec.get("earned", 0))
+		var P: Dictionary = Rush.POWERS.get(String(game.rush_picks.get(p, "")), {})
+		var txt := "%s: %s" % [seat_label(p), P["name"] if not P.is_empty() else "Choosing…"]
+		if sum > 0:
+			txt += "  +%s" % money(sum)      # (what their echoes bring in)
+		var col: Color = P.get("col", Gfx.TEXT_DIM.lightened(0.2))
+		Gfx.pill(self, Vector2(W / 2 + (i - (n - 1) / 2.0) * minf(290.0, (W - 60.0) / n), 104), txt, 14, Color(col, 0.18), col, 12)
 
 
 func _draw() -> void:
@@ -175,7 +214,9 @@ func _draw_draft(W: float, H: float) -> void:
 		line = "Your echoes bring in about %s on their own. You need %s in one loop." % [money(last), money(goal)]
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), line, 16, Gfx.TEXT_DIM.lightened(0.3))
 	# the crew so far
-	var n: int = game.recordings.size()
+	if crew():
+		_draw_crew(W)
+	var n: int = game.recordings.size() if not crew() else 0
 	for i in n:
 		var r: Dictionary = game.recordings[i]
 		var P: Dictionary = Rush.POWERS.get(String(r.get("power", "")), {"name": "?", "col": Gfx.TEXT})
@@ -190,6 +231,7 @@ func _draw_draft(W: float, H: float) -> void:
 		var k := Ui.ease_out_back(clampf((t - i * 0.07) / 0.3, 0.0, 1.0))
 		var r := Rect2(W / 2 + (i - 1) * (cw + 24) - cw / 2, 140.0 + (1.0 - k) * 60 - (6 if i == sel else 0), cw, ch)
 		_cards.append([o[i], r])
+		var mine: bool = game.rush_picks.get(seat(), "") == o[i]
 		if k <= 0.01:
 			continue
 		Ui.shadow(self, r, 18)
@@ -202,8 +244,10 @@ func _draw_draft(W: float, H: float) -> void:
 		for s in _wrap(P["line"], 15, cw - 36):
 			Gfx.text_c(self, Gfx.font(), Vector2(c.x, y), s, 15, Gfx.TEXT_DIM.lightened(0.35))
 			y += 21
-		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1), 16, P["col"], Ui.INK_1, 14)
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), "Press 1, 2 or 3, or click a card. Your echo keeps the power for good." + ("   Backspace: play loop %d again (once per run)." % (game.loop_no - 1) if redo_left > 0 and not game.recordings.is_empty() else ""), 15, Gfx.TEXT_DIM.lightened(0.2))
+		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1) if not mine else "Yours", 16, P["col"], Ui.INK_1, 14)
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), ("Starting in %d…" % ceili(game.go_count_at - Gfx.now()) if game.go_count_at > Gfx.now() \
+		else "Waiting for the others. You can still change your mind." if game.rush_picks.has(seat()) \
+		else "Press 1, 2 or 3, or click a card. Your echo keeps the power for good.") + ("   Backspace: play loop %d again (once per run)." % (game.loop_no - 1) if redo_left > 0 and not game.recordings.is_empty() else ""), 15, Gfx.TEXT_DIM.lightened(0.2))
 
 
 ## The building from above: what is where and worth what, and where each echo walks. So a loop
@@ -259,7 +303,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	if not game.recordings.is_empty():
 		hint = "Faded loot: an echo takes it. Lines: where they walk."
 		for h in holds():
-			hint += " Echo %d holds the vault open from %s to %s." % [h[0], game.fmt_time(h[1]), game.fmt_time(h[2])]
+			hint += " Echo %s holds the vault open from %s to %s." % [who(h[0]), game.fmt_time(h[1]), game.fmt_time(h[2])]
 	for l in _wrap(hint, 13, box.end.x - x):
 		draw_string(Gfx.font(), Vector2(x, y + 10), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM.lightened(0.3))
 		y += 18.0
@@ -320,7 +364,7 @@ func _draw_play(W: float, H: float) -> void:
 	if k > 0.03:
 		Ui.rrect(self, Rect2(r.position + Vector2(4, 4), Vector2((r.size.x - 8) * k, 24)), Color(Gfx.GOLD, 0.4 + 0.4 * b), 12)
 	Gfx.text_c(self, Gfx.bold(), r.get_center(), "%s / %s" % [money(lv.haul), money(goal)], int(18 + 4 * b), Gfx.TEXT)
-	var me: Actor = game.lives[0] if not game.lives.is_empty() else null
+	var me: Actor = game.local_view().actor
 	if me == null:
 		return
 	# one row under it: the power, then the pockets (they used to hang over the hands and the prompt)
@@ -351,10 +395,10 @@ func _draw_play(W: float, H: float) -> void:
 	var vault := ""
 	for h in holds():
 		if lv.tick >= h[1] and lv.tick < h[2]:
-			vault = "Echo %d holds the vault open: %d s" % [h[0], ceili((h[2] - lv.tick) / 60.0)]
+			vault = "Echo %s holds the vault open: %d s" % [who(h[0]), ceili((h[2] - lv.tick) / 60.0)]
 			break
 		elif lv.tick < h[1]:
-			vault = "Echo %d opens the vault in %d s" % [h[0], ceili((h[1] - lv.tick) / 60.0)]
+			vault = "Echo %s opens the vault in %d s" % [who(h[0]), ceili((h[1] - lv.tick) / 60.0)]
 			break
 	if vault != "" and not lv.latched.get(1, false):
 		Gfx.pill(self, Vector2(W / 2, top + 78.0), vault, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
@@ -368,14 +412,14 @@ func _draw_play(W: float, H: float) -> void:
 		var ip: Vector3 = v.to_screen(Heist3D.p3(it["pos"], 1.1))
 		if ip.z <= 0.0:
 			continue
-		var who := String(lv.rush_claims.get(it["id"], ""))
-		var txt := "Echo %s takes this" % who.substr(1) if who != "" else money(Rush.value(it["kind"]))
+		var taker := String(lv.rush_claims.get(it["id"], ""))
+		var txt := "Echo %s takes this" % who(taker) if taker != "" else money(Rush.value(it["kind"]))
 		var tw := Gfx.text_w(Gfx.bold(), txt, 12) + 16.0
 		var tr := Rect2(ip.x - tw / 2, ip.y - 10, tw, 20)
 		if used.any(func(q): return (q as Rect2).intersects(tr)):
 			continue
 		used.append(tr)
-		var tc: Color = Gfx.GHOST_TINT if who != "" else Gfx.GOLD
+		var tc: Color = Gfx.GHOST_TINT if taker != "" else Gfx.GOLD
 		Gfx.pill(self, Vector2(ip.x, ip.y), txt, 12, Color(Ui.INK_1, 0.7), tc, 8)
 	# a guard within reach of a shove
 	if me.down == 0 and me.held == null and me.shove_cd == 0 and not (me.power == "bomber" and not me.bombed) and me.power != "bruiser":
@@ -419,16 +463,27 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		var sx := W / 2 + (i - 1) * 160.0
 		Ui.eyebrow(self, Vector2(sx - Ui.eyebrow_w(stats[i][0], 11) / 2.0, H * 0.13 + 54), stats[i][0], Gfx.TEXT_DIM.lightened(0.2), 11)
 		Ui.display_c(self, Vector2(sx, H * 0.13 + 74), stats[i][1], 26, Gfx.TEXT)
-	var rows: Array = game.ghosts + game.lives
+	var rows: Array = []      # [who, as what, colour, $]
+	if crew():      # one row per player: all of their bodies together
+		for p in game.players:
+			var all: Array = (game.ghosts + game.lives).filter(func(a): return a.player == p)
+			var sum := 0
+			for a in all:
+				sum += int(lv.rush_by.get(a.tag, 0))
+			rows.append([seat_label(p), "With %d echo%s" % [all.size() - 1, "" if all.size() == 2 else "es"], Gfx.PLAYER[p], sum])
+		rows.sort_custom(func(x, y): return x[3] > y[3])
+	else:
+		for a in game.ghosts + game.lives:
+			var P: Dictionary = Rush.POWERS.get(a.power, {"name": "?", "col": Gfx.TEXT})
+			rows.append(["You" if not a.is_ghost else "Echo %s" % a.tag.substr(1), P["name"], P["col"], int(lv.rush_by.get(a.tag, 0))])
 	for i in rows.size():
-		var a: Actor = rows[i]
-		var P: Dictionary = Rush.POWERS.get(a.power, {"name": "?", "col": Gfx.TEXT})
+		var q: Array = rows[i]
 		var y := H * 0.33 + i * 50
 		var r := Rect2(W / 2 - 470, y, 420, 42)
-		Ui.rrect(self, r, Color(P["col"], 0.14), 12, Color(P["col"], 0.5), 1.25)
-		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), "You" if not a.is_ghost else "Echo %s" % a.tag.substr(1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.TEXT)
-		draw_string(Gfx.font(), Vector2(r.position.x + 120, y + 27), P["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, P["col"])
-		var s := money(int(lv.rush_by.get(a.tag, 0)))
+		Ui.rrect(self, r, Color(q[2], 0.14), 12, Color(q[2], 0.5), 1.25)
+		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, 180 if crew() else 100, 18, Gfx.TEXT)
+		draw_string(Gfx.font(), Vector2(r.position.x + (210 if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, q[2])
+		var s := money(q[3])
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
 	_draw_plan(Rect2(W / 2 + 0, H * 0.33, 470, 250), false)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, H * 0.33 + 262), "Where everyone went", 14, Gfx.TEXT_DIM.lightened(0.3))

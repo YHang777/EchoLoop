@@ -94,7 +94,8 @@ var title_scene: TitleScene     # the crew behind the title (scripts/title_scene
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit
 const TITLE_ITEMS := 8
 var rush_ui: RushUi = null
-var rush_pick := ""            # the Rush: the power drafted for the coming loop
+var rush_pick := ""            # the Rush: the power for the coming loop (tests; else rush_picks)
+var rush_picks := {}           # the Rush: seat -> the power it drafted for the coming loop
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
 var join_ip := "127.0.0.1"
 var typing_ip := false
@@ -641,6 +642,31 @@ func set_players(n: int) -> void:
 	players = Gfx.SEATS.slice(0, clampi(n, 1, Gfx.SEATS.size()))
 
 
+## The Rush: a seat took a card (arg = seat | power number << 3). The loop starts once every
+## seat has one. Until then a seat can change its mind.
+func _rush_picked(arg: int) -> void:
+	var p := arg >> 3
+	if not level.rush or state != State.BRIEFING or p < 0 or p >= Rush.POWERS.size() or (arg & 7) >= Gfx.SEATS.size():
+		return
+	var seat: String = Gfx.SEATS[arg & 7]
+	var power: String = Rush.POWERS.keys()[p]
+	if not seat in players or not power in Rush.offer_for(level_seed, loop_no, seat, recordings):
+		return
+	rush_picks[seat] = power
+	_rush_go()
+
+
+## (A seat held for a player who dropped doesn't keep the crew waiting: it gets its first card.)
+func rush_all_picked() -> bool:
+	return not rush_picks.is_empty() and players.all(func(p): return rush_picks.has(p) \
+		or (net.active and int(net.seat_peer[Gfx.SEATS.find(p)]) == -1))
+
+
+func _rush_go() -> void:
+	if level.rush and state == State.BRIEFING and rush_all_picked() and (not net.active or net.is_host):
+		net.request.call_deferred("start")      # (the host starts it, for everybody)
+
+
 func local_view() -> PlayerView:
 	return views[net.local_idx]
 
@@ -669,13 +695,20 @@ func run_cmd(cmd: String, arg: int) -> void:
 				if arg & (1 << s):
 					ps.append(Gfx.SEATS[s])
 			players = ps
-			if state in [State.BRIEFING, State.FAILED, State.WON, State.REWIND]:
+			if state in [State.BRIEFING, State.FAILED, State.WON, State.REWIND] and not (level.rush and state == State.WON):
 				_show_briefing()
+				_rush_go()
 		"mode":
 			modes.apply_code(arg)          # host-only: the mode + modifiers of the next "level"
 		"undo":
-			undo_turn()
+			if level.rush:
+				rush_ui.redo()             # (once per run)
+			else:
+				undo_turn()
+		"pick":
+			_rush_picked(arg)
 		"briefing":
+			rush_picks.clear()
 			_show_briefing()
 		"replay":
 			loop_choice.start_replay(arg)   # between loops: the crew watches the last loop again
@@ -745,6 +778,8 @@ func twist_rule(job: int, forced: bool) -> int:
 ## Crew Rank gate on Legend.
 func host_level_arg(arg: int, deal := true) -> int:
 	var job := arg & 255
+	if job == Rush.JOB and arg >= 0:
+		return level_arg(job) if deal else 0
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return -1
 	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
@@ -830,6 +865,9 @@ func cancel_deal() -> void:
 ## Host: a client's "level" request, checked (host_level_arg) and dealt by the host.
 func host_level(arg: int, then: Callable) -> void:
 	var job := arg & 255
+	if job == Rush.JOB and arg >= 0:
+		then.call(level_arg(job))      # ("Rob it again": a fresh draft)
+		return
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return
 	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
@@ -889,7 +927,7 @@ func def_for(job: int, sd: int, crew: int) -> Dictionary:
 	if job == 0 and guide != null and guide.active:
 		return Tutorial.DEF             # the guide's practice map (tutorial.gd)
 	if job == Rush.JOB:
-		return Rush.DEF
+		return Rush.def_for(crew)
 	if LevelGen.is_dealt(job) and job >= levels.size():     # (tests append custom maps after the four)
 		return LevelGen.generate(LevelGen.tier_of(job), sd, crew)
 	return levels[clampi(job, 0, levels.size() - 1)]
@@ -916,8 +954,13 @@ static func job_label(job: int) -> String:
 	return "HEIST %d" % (job + 1)
 
 
+## The online lobby's list: the Rush comes last.
+func lobby_choices() -> Array:
+	return job_choices() + [Rush.JOB]
+
+
 func choice_job(sel: int) -> int:
-	var ch := job_choices()
+	var ch := job_choices() if state != State.LOBBY else lobby_choices()
 	return ch[posmod(sel, ch.size())]
 
 
@@ -939,7 +982,10 @@ func snapshot() -> PackedByteArray:
 	var recs: Array = []
 	for r in recordings:
 		recs.append({"player": r["player"], "loop": r["loop"], "frames": r["frames"], "path": r["path"], "marks": r["marks"]})
-	var d := {"state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
+		if level.rush:
+			for k in ["power", "earned", "knocks", "took", "loads", "banked"]:
+				recs.back()[k] = r[k]
+	var d := {"picks": rush_picks.duplicate(), "redo": rush_ui.redo_left, "state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
 		"recordings": recs, "gear": level.gear.code if level.gear else 0, "mode": modes.code,   # progression hook: gear; game mode
 		"kit": level.gear.kits.duplicate() if level.gear else [0, 0, 0, 0], "residual": level.residual.duplicate(true)}
 	var raw := var_to_bytes(d)
@@ -964,6 +1010,14 @@ func apply_snapshot(bytes: PackedByteArray) -> bool:
 	level_seed = int(d.get("seed", 0))
 	load_level(int(d["level"]), int(d["crew"]))
 	recordings = d["recordings"]
+	if level.rush and not recordings.all(Rush.valid_rec):
+		recordings = []
+		return false
+	if d.get("picks") is Dictionary:
+		for p in d["picks"]:
+			if p is String and Gfx.SEATS.has(p) and d["picks"][p] is String and Rush.POWERS.has(d["picks"][p]):
+				rush_picks[p] = d["picks"][p]
+	rush_ui.redo_left = clampi(int(d["redo"]), 0, 1) if typeof(d.get("redo")) == TYPE_INT else 0
 	loop_no = int(d["loop"])
 	var res = d.get("residual", [])     # Residual Copy items (sim state between loops)
 	if res is Array and res.size() <= 4:
@@ -1184,6 +1238,8 @@ func load_level(i: int, crew := 0) -> void:
 		prog.settle(self)          # progression hook: close the previous attempt (bust / walked away)
 	level_index = i if i == Rush.JOB else clampi(i, 0, maxi(levels.size(), LevelGen.JOB0 + LevelGen.TIER_COUNT) - 1)
 	crew_lock = crew if crew > 0 else players.size()
+	rush_picks.clear()
+	rush_ui.redo_left = 1
 	ghosts.clear()
 	lives.clear()
 	if level:
@@ -1262,7 +1318,8 @@ func _prepare_loop() -> void:
 		var p: String = players[i]
 		var a := _spawn(p, p, false)
 		a.facing = Vector2.RIGHT
-		a.power = rush_pick if level.rush else ""
+		if level.rush:
+			a.power = rush_picks.get(p, rush_pick if rush_pick != "" else Rush.offer_for(level_seed, loop_no, p, recordings)[0])
 		lives.append(a)
 		done.append(false)
 		gone.append(false)
@@ -1918,9 +1975,9 @@ func sim_tick(inputs: Array) -> void:
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
 			f = (f & (1023 | Actor.PING | (Actor.DIGIT_MASK if f & Actor.PING else 0))) | Actor.NEUTRAL
 		cur[i]["frames"].append(f)
-		level.rush_frames = cur[i]["frames"].size()
 		if level.rush:
-			Rush.note_load(level, lives[i])
+			lives[i].rec_n = cur[i]["frames"].size()
+			Rush.note_load(lives[i])
 		_apply(lives[i], f)
 		cur[i]["path"].append(lives[i].position)
 	var seen := level.step(ghosts + lives)
@@ -2210,6 +2267,7 @@ func _end_loop() -> void:
 		saved.append("Echo %s" % ghost_tag(recordings.back()))
 		if not Onboarding.is_idle(cur[i]["frames"], cur[i]["path"]):
 			idle = false
+	rush_picks.clear()
 	# Residual Copy: a key or keycard in a live player's hands reappears at their spawn
 	level.residual = []
 	for i in lives.size():
@@ -2485,9 +2543,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					lobby_mode = posmod(lobby_mode + (1 if k in [KEY_S, KEY_DOWN] else -1), Modes.MODE_COUNT)
 					modes.announce(lobby_mode)       # the crew sees the mode in their lobby at once
 				elif k in [KEY_A, KEY_LEFT] and lobby_mode == Modes.STANDARD:   # daily / weekly / spree set the job
-					hud.title_sel = posmod(hud.title_sel - 1, job_choices().size())
+					hud.title_sel = posmod(hud.title_sel - 1, lobby_choices().size())
 				elif k in [KEY_D, KEY_RIGHT] and lobby_mode == Modes.STANDARD:
-					hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
+					hud.title_sel = posmod(hud.title_sel + 1, lobby_choices().size())
 				elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 					var job := choice_job(hud.title_sel)
 					if lobby_mode == Modes.STANDARD and LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):

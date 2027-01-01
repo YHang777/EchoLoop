@@ -69,6 +69,52 @@ static func value(kind: String) -> int:
 	return int(VALUES.get(kind, 0))
 
 
+## More loot and a higher goal for a crew: [cell, what] per extra player, on top of DEF's map.
+const MORE := [
+	[[3, 1, "J"], [5, 4, "J"], [14, 1, "G"], [12, 6, "J"], [20, 6, "J"], [26, 1, "$"], [6, 2, "G"]],
+	[[3, 3, "G"], [13, 4, "J"], [16, 12, "J"], [25, 10, "J"], [28, 1, "$"], [22, 1, "G"], [14, 8, "G"]],
+	[[10, 3, "G"], [8, 7, "J"], [22, 9, "J"], [27, 7, "G"], [28, 4, "$"], [19, 3, "G"], [6, 12, "J"]],
+]
+const GOALS := [5000, 8500, 10500, 12000]
+
+
+static func def_for(crew: int) -> Dictionary:
+	var n := clampi(crew, 1, 4)
+	if n == 1:
+		return DEF
+	var d: Dictionary = DEF.duplicate(true)
+	for k in n - 1:
+		for m in MORE[k]:
+			var row: String = d["map"][m[1]]
+			assert(row[m[0]] == ".", "loot for a crew goes on free floor")
+			d["map"][m[1]] = row.substr(0, m[0]) + m[2] + row.substr(m[0] + 1)
+	d["target"] = GOALS[n - 1]
+	d["goal"] = "Carry %s to the van in one loop" % RushUi.money(GOALS[n - 1])
+	return d
+
+
+## The cards on offer to seat `p` ("A".."D") before the next loop: its own draft.
+static func offer_for(seed: int, n: int, p: String, recordings: Array) -> Array:
+	var taken: Array = recordings.filter(func(r): return r["player"] == p).map(func(r): return String(r.get("power", "")))
+	return offer(seed + Gfx.SEATS.find(p) * 104729, n, taken)
+
+
+## What an echo needs beside its inputs: checked when it comes from another PC (a snapshot).
+static func valid_rec(r: Dictionary) -> bool:
+	if not (r.get("power") is String) or not (r["power"] == "" or POWERS.has(r["power"])) or typeof(r.get("earned")) != TYPE_INT:
+		return false
+	for k in ["knocks", "took", "loads", "banked"]:
+		if not (r.get(k) is Array) or r[k].size() > 4000:
+			return false
+	if r["knocks"].any(func(x): return typeof(x) != TYPE_INT) or r["took"].any(func(x): return typeof(x) != TYPE_INT):
+		return false
+	if r["loads"].any(func(x): return not (x is Array) or x.size() != 2 or typeof(x[0]) != TYPE_INT or typeof(x[1]) != TYPE_FLOAT \
+			or not (x[1] > 0.1 and x[1] < 3.0)):
+		return false
+	return not r["banked"].any(func(x): return not (x is Array) or x.size() != 2 or typeof(x[0]) != TYPE_INT or not (x[1] is Array) \
+		or x[1].any(func(i): return typeof(i) != TYPE_INT))
+
+
 ## The three cards on offer before loop `n`: never one you already drafted while others are left.
 static func offer(seed: int, n: int, taken: Array) -> Array:
 	var left: Array = POWERS.keys().filter(func(k): return not k in taken)
@@ -119,10 +165,10 @@ static func speed(a: Actor) -> float:
 
 ## The living, before each recorded frame: how fast it goes. Its echo does the same whatever it
 ## carries, or it would drift off its route.
-static func note_load(lv: Level, a: Actor) -> void:
+static func note_load(a: Actor) -> void:
 	var k := speed(a)
 	if a.loads.is_empty() or float(a.loads[-1][1]) != k:
-		a.loads.append([lv.rush_frames - 1, k])
+		a.loads.append([a.rec_n - 1, k])
 
 
 static func pocket_max(a: Actor) -> int:
@@ -145,7 +191,7 @@ static func knock(lv: Level, a: Actor, by: String) -> void:
 	a.down = DOWN
 	a.spilled = loaded(a)
 	if not a.is_ghost:
-		a.knocks.append(lv.rush_frames)
+		a.knocks.append(a.rec_n)
 	a.drill_t = 0
 	a.vel = Vector2.ZERO
 	a.walking = false
@@ -314,7 +360,7 @@ static func _credit(lv: Level, a: Actor, loot: Array) -> void:
 		if not it["id"] in a.took:
 			a.took.append(it["id"])
 	if not a.is_ghost:
-		a.banked.append([lv.rush_frames, loot.map(func(it): return it["id"])])
+		a.banked.append([a.rec_n, loot.map(func(it): return it["id"])])
 	lv.haul += sum
 	lv.rush_by[a.tag] = int(lv.rush_by.get(a.tag, 0)) + sum
 	lv.events.append("%s put %s in the van" % [a.tag, RushUi.money(sum)])
@@ -345,7 +391,7 @@ static func _bank(lv: Level, a: Actor) -> void:
 		_credit(lv, a, loot)
 
 
-## When each echo stands on a plate: [[loop, from tick, to tick], ...], a second or longer.
+## When each echo stands on a plate: [[its tag, from tick, to tick], ...], a second or longer.
 static func holds(lv: Level, recordings: Array) -> Array:
 	var out: Array = []
 	for r in recordings:
@@ -357,7 +403,7 @@ static func holds(lv: Level, recordings: Array) -> Array:
 				from = i
 			elif not on and from >= 0:
 				if i - from >= 60:
-					out.append([int(r["loop"]), from, i])
+					out.append([String(r["player"]) + str(r["loop"]), from, i])
 				from = -1
 	return out
 

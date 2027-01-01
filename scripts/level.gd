@@ -44,7 +44,6 @@ var codes := {}               # code name -> Array of digits
 var latch_chs := {}           # channels that stay on once they have been on
 var rush := false             # the Rush's rules (rush.gd), from the heist's data
 var rush_claims := {}         # loot id -> tag of the echo that carries it this loop
-var rush_frames := 0          # frames recorded so far (the living body's), for its knocks
 var rush_by := {}             # tag -> $ that body carried out this loop
 var rush_alarm := -1          # tick the alarm went off, -1: quiet
 var rush_bombs: Array = []    # {"pos", "t": ticks to the bang, "by"}

@@ -16,15 +16,19 @@ func _initialize() -> void:
 func _go() -> void:
 	await process_frame
 	game.prog.persist = false
-	for sd in [1, 2]:
-		game.set_players(1)
+	var crew := 1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("crew="):
+			crew = int(a.get_slice("=", 1))
+	for sd in [1, 2] if crew == 1 else [1]:
+		game.set_players(crew)
 		game.run_cmd("level", Rush.JOB | (sd << 8))
 		while game.state_name() == "BRIEFING":
-			var taken: Array = game.recordings.map(func(r): return r["power"])
-			game.rush_pick = Rush.offer(sd, game.loop_no, taken)[0]
+			game.rush_pick = ""
 			game.start_turn()
 			var lv: Level = game.level
 			var knocks := 0
+			var powers := "/".join(game.lives.map(func(a): return a.power))
 			while game.state_name() == "PLAYING":
 				var me: Actor = game.lives[0]
 				var n: int = game.loop_no
@@ -32,12 +36,12 @@ func _go() -> void:
 					knocks += 1
 				var hauled := lv.haul
 				var by: Dictionary = lv.rush_by.duplicate()
-				game.sim_tick([bot(game, lv, me)])
+				game.sim_tick(game.lives.map(func(a): return bot(game, lv, a)))
 				if game.state_name() != "PLAYING":
 					for r in game.recordings:
-						if int(r["loop"]) < n and int(by.get("A%d" % r["loop"], 0)) != int(r["earned"]) and game.state_name() != "WON":
-							print("  ECHO OFF: A%d earned %d, its echo %d" % [r["loop"], r["earned"], by.get("A%d" % r["loop"], 0)])
-					print("seed %d loop %d %s: %d by %s, flattened %d times, %s" % [sd, n, game.rush_pick, maxi(hauled, lv.haul), by, knocks, game.state_name()])
+						if int(r["loop"]) < n and int(by.get(r["player"] + str(r["loop"]), 0)) != int(r["earned"]) and game.state_name() != "WON":
+							print("  ECHO OFF: %s%d earned %d, its echo %d" % [r["player"], r["loop"], r["earned"], by.get(r["player"] + str(r["loop"]), 0)])
+					print("seed %d loop %d %s: %d by %s, flattened %d times, %s" % [sd, n, powers, maxi(hauled, lv.haul), by, knocks, game.state_name()])
 	quit()
 
 

@@ -9,6 +9,7 @@ param(
     [switch]$Drop,     # seat D disconnects at tick 600 of loop 1; A-C must stay in sync and finish
     [switch]$Late,     # seat D connects during loop 1, watches it (drop-in), is seated at the briefing and plays loop 2
     [switch]$Gen,      # play a dealt (generated) Pro job instead of heist 3 (combines with -Drop / -Late)
+    [switch]$Rush,     # play the Rush: every seat drafts its own power (combines with -Drop / -Late)
     [switch]$Twist,    # a dealt Pro job with a heist twist in its seed (twists.gd): the guard pup...
     [string]$TwistKind = "dog"   # ...or "move" (the moving safe), or "cat" (the night cat)
 )
@@ -18,7 +19,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not (Get-Command $Godot -ErrorAction SilentlyContinue)) {
     $Godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\godot_console.exe"
 }
-$logs = Join-Path ([System.IO.Path]::GetTempPath()) "echoloop_net4"
+$logs = Join-Path ([System.IO.Path]::GetTempPath()) "echoloop_net4$(if ($Rush) { "_rush" })"
 New-Item -ItemType Directory -Force $logs | Out-Null
 $test = "res://tests/net_test.gd"
 
@@ -31,7 +32,7 @@ function Start-Copy([string]$name, [string[]]$extra) {
 
 $procs = @()
 $tail = if ($Drop) { @("drop") } elseif ($Late) { @("late") } else { @() }
-$flags = if ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } elseif ($TwistKind -eq "cat") { "twist_cat" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
+$flags = if ($Rush) { @("rush") } elseif ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } elseif ($TwistKind -eq "cat") { "twist_cat" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
 $procs += Start-Copy "host" (@("host", "4", "$Lag") + $tail + $flags)
 Start-Sleep -Seconds 2
 foreach ($i in 1..3) {

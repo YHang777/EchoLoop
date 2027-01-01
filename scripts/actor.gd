@@ -98,6 +98,7 @@ var down := 0                       # ticks left on the floor (its recording wai
 var safe := 0                       # ticks nobody can knock it down again
 var pocket: Array = []              # jewels carried besides `held` (item dictionaries)
 var took: Array = []                # loot ids it picked up: its echo's alone in later loops
+var rec_n := 0                     # the living: frames recorded so far (an echo counts with frame_i)
 var banked: Array = []              # [frame, loot ids]: what it delivered when; its echo delivers the same
 var loads: Array = []               # [frame, speed]: how fast it went, so its echo keeps pace without the loot
 var spilled := false                # it had loot when it was knocked down (the card says so)

@@ -60,7 +60,7 @@ const MAX_DELAY := 10
 const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
-const PROTOCOL := 17             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s; 12: "count", the crew's 3 s countdown before a briefing's start; 13: reconnect + drop-in: rejoin keys, held seats, watch / resume RPCs, a lane can come back from GONE; 14: the host's goodbye RPC, seats for watchers; 15: the Night Cat guard (a heist twist) and the Laser Pointer gadget; 16: the cat stops to sniff a still body it bumps into, aim-distance nudges in the input (the pointer follows the camera pitch); 17: push bars on the inside of timed doors)
+const PROTOCOL := 18             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s; 12: "count", the crew's 3 s countdown before a briefing's start; 13: reconnect + drop-in: rejoin keys, held seats, watch / resume RPCs, a lane can come back from GONE; 14: the host's goodbye RPC, seats for watchers; 15: the Night Cat guard (a heist twist) and the Laser Pointer gadget; 16: the cat stops to sniff a still body it bumps into, aim-distance nudges in the input (the pointer follows the camera pitch); 17: push bars on the inside of timed doors; 18: the Rush online: "pick", drafted powers and deliveries in the recordings)
 const AUTH_MAGIC := "ECHOLOOP"
 const AUTH_TIMEOUT := 5.0        # s: a connection that doesn't complete the handshake is dropped
 const MAX_NAME := 16
@@ -73,7 +73,7 @@ const HITCH_MS := 250            # host: a gap this long between two physics fra
 const STALL_KICK_MS := 30000     # host: a seat that sends no input for this long is dropped
 const MARK_RATE := 8              # crew marks (aimed pings, echo notes) per second per client; more are dropped
 const MARK_MAX := 8               # ints in one crew mark
-const CLIENT_CMDS := ["start", "undo", "level", "briefing", "trim", "delay", "replay"]   # never "loadout" / "seats"
+const CLIENT_CMDS := ["pick", "start", "undo", "level", "briefing", "trim", "delay", "replay"]   # never "loadout" / "seats"
 const HOLD_MS := 30000           # host: a dropped player's seat (and name) waits this long for them to reconnect
 const RETRY_MS := 3000           # client: a reconnect attempt that hasn't got back in by then is retried
 const WATCH_MAX := 60 * 60 * 15 * 4   # ints in a watch log (a 15 min loop for 4 lanes): bigger is refused
@@ -672,6 +672,7 @@ func _on_peer_disconnected(id: int) -> void:
 	seat_ping[s] = 0
 	if hold:
 		hold_until[s] = Time.get_ticks_msec() + HOLD_MS     # name, outfit and perks stay for their return
+		game._rush_go()                                     # (the Rush: nobody waits for their card)
 	else:
 		_free_seat_info(s)
 	_drop_lane(s)
@@ -1207,6 +1208,10 @@ func _request(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
 			return
 		game.host_level(arg, func(a: int) -> void: _issue("level", a, epoch, game.state != game.State.PLAYING))
 		return
+	if cmd == "pick":
+		arg = (arg & ~7) | seat_peer.find(id)      # the Rush: a card for your own seat only
+	elif cmd == "start" and game.level.rush and not game.rush_all_picked():
+		return                                   # (someone is still choosing)
 	_issue(cmd, arg, ep, after_loop)
 
 
