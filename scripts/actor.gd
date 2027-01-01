@@ -111,6 +111,14 @@ var floored := 0                    # guards it flattened
 var jailed := false                 # in the cell: waits for a friend, or picks the lock alone
 var jail_t := 0                     # ticks the cell's lock was worked on
 var caught := 0                     # times it was caught this round
+# guard players (rush_pvp.gd)
+var cop := false                    # this body guards
+var ice := 0                        # ticks it can't move: a frozen thief, or a guard holding somebody
+var ice_cd := 0                     # a guard: ticks until the next freeze shot
+var wind := 0                       # a guard: ticks until the shot goes off
+var grab_cop := -1                  # which body holds it (-1: a computer guard, grab_by)
+var nabbed := 0                     # a guard: thieves put in the cell
+var hits := 0                       # a guard: thieves frozen
 var bomb_cd := 0                    # ticks until a Bomber has a new bomb
 var banked: Array = []              # [frame, loot ids]: what it delivered when; its echo delivers the same
 var loads: Array = []               # [frame, speed]: how fast it went, so its echo keeps pace without the loot

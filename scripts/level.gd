@@ -48,6 +48,8 @@ var rush_by := {}             # tag -> $ that body carried out this loop
 var rush_heat := 0            # points for what was stolen and seen: the alarm level (Rush.level_of)
 var rush_open := {}           # door channel -> the tick it shuts again
 var rush_alarm := -1          # tick the alarm went off, -1: quiet
+var rush_clues: Array = []    # {"pts": where, "t": tick}: what guard players get to see
+var rush_shots: Array = []    # {"from", "to", "t", "hit"}: freeze shots just fired
 var rush_bombs: Array = []    # {"pos", "t": ticks to the bang, "by"}
 var latched := {}             # channel -> true (this loop)
 var mounted := {}             # wall-mounted prop cell -> Array of open sides (Vector2i)
@@ -1267,7 +1269,7 @@ func _near(a: Actor, c: Vector2i, tiles: float) -> bool:
 ## holds (wheel spoke, spring lever, brace) > give > drop > pick up > snatch.
 ## Returns a short verb for the ghost timeline ("" if nothing happened).
 func interact(a: Actor) -> String:
-	if a.cuffed or a.tablet or a.climb > 0:
+	if a.cop or a.cuffed or a.tablet or a.climb > 0:
 		return ""
 	var held = a.held
 	var friend := _cuffed_near(a)
@@ -1525,7 +1527,7 @@ func _call_police(pos: Vector2, why: String) -> void:
 ## Mirrors interact(): {"verb", "icon", "pos", "cell"} or {}. "icon" is one of
 ## hand, key, gear, lock, keypad, climb, give, free, safe.
 func interact_info(a: Actor) -> Dictionary:
-	if a.cuffed or a.climb > 0:
+	if a.cop or a.cuffed or a.climb > 0:
 		return {}
 	var held = a.held
 	var friend := _cuffed_near(a)

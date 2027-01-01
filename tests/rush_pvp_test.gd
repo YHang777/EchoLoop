@@ -1,0 +1,235 @@
+extends SceneTree
+## Guard players in the Rush (scripts/rush_pvp.gd, docs/TAKE_IT_BACK.md): the rotation, the
+## freeze shot, the grab, the clues, the keys, the score of a match, and bots playing both sides
+## twice with the same result.
+
+const Bot = preload("res://tests/rush_bot.gd")
+var game
+var fails := 0
+var checks := 0
+
+
+func _initialize() -> void:
+	game = load("res://scenes/main.tscn").instantiate()
+	game.test_mode = true
+	root.add_child(game)
+	_go.call_deferred()
+
+
+func ok(c: bool, what: String) -> void:
+	checks += 1
+	print(("ok    " if c else "FAIL  ") + what)
+	if not c:
+		fails += 1
+
+
+func _start(crew: int, n := 0, power := "sprinter", quiet := true, sd := 5) -> Level:
+	if n == 0:
+		game.set_players(crew)
+	game.run_cmd("level", Rush.JOB | ((sd | RushPvp.BIT | (n << RushPvp.ROUND_SHIFT)) << 8))
+	game.rush_pick = power
+	game.start_turn()
+	if quiet:
+		ok(game.lives.all(func(a): return a.ice == (RushPvp.HEAD_START if a.cop else 0)), "the thieves get a head start") if n == 0 and crew == 4 else null
+		for a in game.lives:
+			a.ice = 0
+		for g in game.level.guards:
+			g["sleep_t"] = 99999
+	return game.level
+
+
+func _cop() -> Actor:
+	return game.lives.filter(func(a): return a.cop)[0]
+
+
+func _thief() -> Actor:
+	return game.lives.filter(func(a): return not a.cop)[0]
+
+
+## One tick: what the guard presses, what the first thief presses.
+func _tick(c := Actor.NEUTRAL, t := Actor.NEUTRAL) -> void:
+	game.sim_tick(game.lives.map(func(a): return c if a == _cop() else t if a == _thief() else Actor.NEUTRAL))
+
+
+func _face(a: Actor, at: Vector2, keys := 0) -> int:
+	return Actor.encode(0, 0, Actor.yaw_to_q((at - a.position).angle()), false, false, false) | keys
+
+
+func _go() -> void:
+	await process_frame
+	_rotation()
+	_freeze()
+	_grab()
+	_shove()
+	_places()
+	_clues()
+	_end()
+	_bots()
+	print("rush_pvp_test: %d failures, %d checks" % [fails, checks])
+	quit(1 if fails else 0)
+
+
+func _rotation() -> void:
+	for n in range(2, 7):
+		var seats: Array = ["A", "B", "C", "D", "E", "F"].slice(0, n)
+		var order := RushPvp.order_for(77, seats)
+		var seen: Array = []
+		for r in RushPvp.rounds(n):
+			var g := RushPvp.guards(order, r)
+			ok(g.size() in [1, 2] and n - g.size() in [1, 2, 3, 4], "%d players, round %d: %d guard(s)" % [n, r + 1, g.size()])
+			seen += g
+		seen.sort()
+		ok(seen == seats, "%d players: everyone guards once" % n)
+	ok(Rush.building_of(RushPvp.seed_for(2, 3)) == 2 and RushPvp.round_of(RushPvp.seed_for(2, 3)) == 3 and RushPvp.on(RushPvp.redeal(RushPvp.seed_for(1, 2))) \
+		and not RushPvp.on(Rush.seed_for(2)), "building, round and kind ride in the seed")
+	var first := ""
+	for r in 2:
+		_start(2, r)
+		ok(game.lives.size() == 2 and game.lives.filter(func(a): return a.cop).size() == 1, "round %d: one guard, one thief" % (r + 1))
+		ok(_cop().player != first, "the sides swapped")
+		first = _cop().player
+	ok(int(game.level.def["target"]) == 5000 and game.level.guards.size() == 2, "goal for one thief, two computer guards help")
+
+
+func _freeze() -> void:
+	for how in ["hit", "dodge", "wall"]:
+		var lv := _start(2)
+		var c := _cop()
+		var t := _thief()
+		for i in 60:
+			_tick()
+		c.position = Level.center(Vector2i(10 if how != "wall" else 14, 6))
+		t.position = Level.center(Vector2i(16, 6)) if how != "wall" else Level.center(Vector2i(14, 2))
+		_tick(_face(c, t.position, Actor.THROW))
+		for i in RushPvp.AIM + 1:
+			if how == "dodge":
+				t.position.y += 4.0
+			_tick(_face(c, Vector2(9999, c.position.y) if how != "wall" else t.position))
+		ok((t.ice > 0) == (how == "hit"), "freeze, %s: %d ticks" % [how, t.ice])
+		ok(c.ice_cd > 1100 and lv.rush_shots.size() == 1, "%s: the shot flew, 20 s until the next" % how)
+		if how == "hit":
+			var at := t.position
+			_tick(Actor.NEUTRAL, Actor.encode(1, 0, 0, false, false, false, true) | Actor.CRACK)
+			_tick(Actor.NEUTRAL, Actor.encode(1, 0, 0, false, false, false, true) | Actor.CRACK)
+			ok(t.position == at and t.rewinds == 0, "frozen: no step, no rewind")
+			for i in RushPvp.ICE:
+				_tick()
+			_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.CRACK)
+			ok(t.ice == 0 and t.rewinds == 1, "thawed: the rewind works again")
+
+
+func _grab() -> void:
+	for how in ["nothing", "rewind"]:
+		_start(2)
+		var c := _cop()
+		var t := _thief()
+		for i in 120:
+			_tick()
+		t.position = Level.center(Vector2i(14, 6))
+		c.position = t.position + Vector2(18, 0)
+		_tick()
+		ok(t.grab_t > 0 and c.ice > 0, "a guard player grabs by touch")
+		if how == "rewind":
+			_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.CRACK)
+		for i in Rush.GRAB + 2:
+			_tick()
+		ok(t.jailed == (how == "nothing") and c.nabbed == (1 if how == "nothing" else 0), "%s: %s" % [how, "the cell" if t.jailed else "free"])
+
+
+func _shove() -> void:
+	var lv := _start(2)
+	var c := _cop()
+	var t := _thief()
+	for i in 60:
+		_tick()
+	t.position = Level.center(Vector2i(14, 6))
+	c.position = t.position + Vector2(44, 0)
+	_tick(Actor.NEUTRAL, _face(t, c.position, Actor.THROW))
+	ok(c.down > 0 and t.shove_cd > 0, "a thief shoves the guard player to the floor")
+	var at := c.position
+	for i in 40:
+		_tick(Actor.encode(1, 0, 0, false, false, false, true))
+	ok(c.position == at, "down: he stays there")
+	for i in 130:
+		_tick()
+	ok(c.down == 0 and c.safe > 0, "up again, safe for a moment")
+	# he takes nothing
+	c.position = Level.center(Vector2i(24, 13))
+	for it in lv.items:
+		if it["kind"] == "gem" and not it["gone"]:
+			c.position = it["pos"]
+			_tick(Actor.NEUTRAL | Actor.INTERACT)
+			break
+	ok(c.pocket.is_empty() and c.held == null and lv.interact_info(c).is_empty(), "guards take no loot")
+
+
+func _places() -> void:
+	var lv := _start(2)
+	var c := _cop()
+	c.position = Level.center(Vector2i(8, 7))
+	for i in 240:
+		_tick(Actor.encode(1, 0, Actor.yaw_to_q(PI), false, false, false, true))
+	ok(not lv.exit_cells.any(func(e): return c.position.distance_to(Level.center(e)) < RushPvp.KEEP_OFF - 8.0), "guards stay away from the van")
+	c.position = Level.center(Vector2i(24, 3))
+	for i in 20:
+		_tick(Actor.encode(1, 0, 0, false, false, false, true))
+	ok(lv.doors.any(func(d): return d["open"] and d["chs"][0] == 1), "guards have the key to the vault")
+
+
+func _clues() -> void:
+	for power in ["sprinter", "sneak"]:
+		var lv := _start(2, 0, power)
+		var t := _thief()
+		for i in 60:
+			_tick(Actor.NEUTRAL, Actor.encode(1, 0, 0, false, false, false, true))
+		var gem: Dictionary = lv.items.filter(func(i): return i["kind"] == "gem")[0]
+		t.position = gem["pos"]
+		_tick()
+		_tick()
+		ok(lv.rush_clues.size() == (1 if power == "sprinter" else 0), "%s takes a jewel: %d clue(s)" % [power, lv.rush_clues.size()])
+		var n := lv.rush_clues.size()
+		_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.CRACK)
+		ok(lv.rush_clues.size() == n + 1 and (lv.rush_clues[-1]["pts"] as PackedVector2Array).size() > 2, "a rewind leaves a trail")
+		for i in RushPvp.CLUE + 2:
+			_tick()
+		ok(lv.rush_clues.is_empty(), "clues fade")
+
+
+func _end() -> void:
+	_start(4)
+	var thieves: Array = game.lives.filter(func(a): return not a.cop)
+	ok(thieves.size() == 2, "four players: two against two")
+	Rush.jail(game.level, thieves[0])
+	_tick()
+	ok(game.state_name() == "PLAYING", "one of two in the cell: on it goes")
+	Rush.jail(game.level, thieves[1])
+	_tick()
+	ok(game.state_name() == "OUT_OF_TURNS", "both in the cell: the guards win")
+	_start(2)
+	var c := _cop()
+	c.nabbed = 2
+	game.level.rush_by[_thief().tag] = 1200
+	Rush.jail(game.level, _thief())
+	_thief().caught = 3
+	_tick()
+	var m: Dictionary = game.rush_match
+	ok(game.state_name() == "OUT_OF_TURNS" and int(m["total"][c.player]) > 1600 and int(m["total"][_thief().player]) == 1200, "the match's totals: %s" % str(m["total"]))
+	ok(not RushPvp.final(m), "one more round")
+	_start(2, 1)
+	ok(int(game.rush_match["total"][c.player if is_instance_valid(c) else game.rush_match["order"][0]]) > 1600 and RushPvp.final(game.rush_match), "the totals go on into the last round")
+
+
+func _bots() -> void:
+	for crew in [2, 4]:
+		var was := 0
+		for turn in 2:
+			var lv := _start(crew, 0, "magnet", false, 9)
+			while game.state_name() == "PLAYING" and game.tick < 7200:
+				game.sim_tick(game.lives.map(func(a): return Bot.cop(lv, a) if a.cop else Bot.bot(game, lv, a)))
+			var h: int = game.world_hash()
+			if turn == 0:
+				print("%d players: %s after %d s, %s, caught %s, frozen %s" % [crew, game.state_name(), game.tick / 60, str(game.rush_match["total"]),
+					str(game.lives.map(func(a): return a.caught)), str(game.lives.map(func(a): return a.hits))])
+			else:
+				ok(h == was, "%d players: the same inputs, the same round" % crew)
+			was = h

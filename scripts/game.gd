@@ -95,6 +95,7 @@ var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 set
 const TITLE_ITEMS := 9
 var rush_ui: RushUi = null
 var rush_pick := ""            # the Rush: the power for the coming loop (tests; else rush_picks)
+var rush_match := {}          # guard players: {"order": seats as they guard, "total": seat -> $, "round"} (rush_pvp.gd)
 var rush_picks := {}           # the Rush: seat -> the power it drafted for the coming loop
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
 var join_ip := "127.0.0.1"
@@ -642,6 +643,13 @@ func set_players(n: int) -> void:
 	players = Gfx.SEATS.slice(0, clampi(n, 1, Gfx.SEATS.size()))
 
 
+## The seats that guard this round (none against computer guards).
+func rush_cops() -> Array:
+	if rush_match.is_empty():
+		return []
+	return RushPvp.guards(rush_match["order"], rush_match["round"]).filter(func(p): return p in players)
+
+
 ## The Rush: a seat took a card (arg = seat | power number << 3). The loop starts once every
 ## seat has one. Until then a seat can change its mind.
 func _rush_picked(arg: int) -> void:
@@ -650,7 +658,7 @@ func _rush_picked(arg: int) -> void:
 		return
 	var seat: String = Gfx.SEATS[arg & 7]
 	var power: String = Rush.POWERS.keys()[p]
-	if not seat in players or not power in Rush.offer_for(level_seed, loop_no, seat, recordings):
+	if not seat in players or seat in rush_cops() or not power in Rush.offer_for(level_seed, loop_no, seat, recordings):
 		return
 	rush_picks[seat] = power
 	_rush_go()
@@ -658,7 +666,8 @@ func _rush_picked(arg: int) -> void:
 
 ## (A seat held for a player who dropped doesn't keep the crew waiting: it gets its first card.)
 func rush_all_picked() -> bool:
-	return not rush_picks.is_empty() and players.all(func(p): return rush_picks.has(p) \
+	var cops := rush_cops()
+	return not rush_picks.is_empty() and players.all(func(p): return rush_picks.has(p) or p in cops \
 		or (net.active and int(net.seat_peer[Gfx.SEATS.find(p)]) == -1))
 
 
@@ -727,7 +736,7 @@ func level_arg(i: int) -> int:
 			return (i & 255) | (level_seed << 8)
 		return deal_arg(i)
 	if i == Rush.JOB:      # (the same building again, another draft)
-		return i | (Rush.seed_for(Rush.building_of(level_seed) if level_index == Rush.JOB else 0) << 8)
+		return i | (RushPvp.redeal(level_seed if level_index == Rush.JOB else 0) << 8)
 	return (i & 255) | ((randi() % 32768) << 8)
 
 
@@ -781,7 +790,7 @@ func twist_rule(job: int, forced: bool) -> int:
 func host_level_arg(arg: int, deal := true) -> int:
 	var job := arg & 255
 	if job == Rush.JOB and arg >= 0:
-		return job | (Rush.seed_for(Rush.building_of(arg >> 8)) << 8) if deal else 0
+		return job | (RushPvp.redeal(arg >> 8) << 8) if deal else 0
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return -1
 	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
@@ -868,7 +877,7 @@ func cancel_deal() -> void:
 func host_level(arg: int, then: Callable) -> void:
 	var job := arg & 255
 	if job == Rush.JOB and arg >= 0:
-		then.call(job | (Rush.seed_for(Rush.building_of(arg >> 8)) << 8))      # (they name the building, the draft is the host's)
+		then.call(job | (RushPvp.redeal(arg >> 8) << 8))      # (they name the building, the draft is the host's)
 		return
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return
@@ -987,7 +996,7 @@ func snapshot() -> PackedByteArray:
 		if level.rush:
 			for k in ["power", "earned", "knocks", "took", "loads", "banked"]:
 				recs.back()[k] = r[k]
-	var d := {"picks": rush_picks.duplicate(), "redo": rush_ui.redo_left, "state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
+	var d := {"match": rush_match.duplicate(true), "picks": rush_picks.duplicate(), "redo": rush_ui.redo_left, "state": state_name(), "level": level_index, "crew": crew_lock, "seed": level_seed, "loop": loop_no, "players": players,
 		"recordings": recs, "gear": level.gear.code if level.gear else 0, "mode": modes.code,   # progression hook: gear; game mode
 		"kit": level.gear.kits.duplicate() if level.gear else [0, 0, 0, 0], "residual": level.residual.duplicate(true)}
 	var raw := var_to_bytes(d)
@@ -1010,6 +1019,7 @@ func apply_snapshot(bytes: PackedByteArray) -> bool:
 			prog.synced_kit[i] = int(kit[i]) if (kit[i] is int) else 0
 	modes.apply_code(int(d["mode"]) if typeof(d.get("mode")) == TYPE_INT else 0)
 	level_seed = int(d.get("seed", 0))
+	rush_match = RushPvp.valid_match(d.get("match"))
 	load_level(int(d["level"]), int(d["crew"]))
 	recordings = d["recordings"]
 	if level.rush and not recordings.all(Rush.valid_rec):
@@ -1258,7 +1268,18 @@ func load_level(i: int, crew := 0) -> void:
 	minimap_vp.add_child(level)
 	level.level_seed = Twists.strip(level_seed)     # (keypad codes, variants: the twist bits stay out)
 	level.forced_variants = variant_override
-	level.load_level(def_for(level_index, level_seed, crew_lock))
+	if level_index != Rush.JOB or not RushPvp.on(level_seed):
+		rush_match = {}
+	elif rush_match.has("keep"):        # (somebody joins a running match: as the host has it)
+		rush_match.erase("keep")
+	elif RushPvp.round_of(level_seed) == 0 or rush_match.is_empty():
+		rush_match = {"order": RushPvp.order_for(level_seed, players), "total": {}, "round": RushPvp.round_of(level_seed)}
+	else:
+		rush_match["round"] = RushPvp.round_of(level_seed)
+		rush_match.erase("cops")
+	var cops: int = rush_match.get_or_add("cops", rush_cops().size()) if not rush_match.is_empty() else 0
+	var def := def_for(level_index, level_seed, maxi(1, crew_lock - cops))
+	level.load_level(RushPvp.thin_out(def, cops) if not rush_match.is_empty() else def)
 	fog.range_tiles = Fog.RANGE * (0.5 if level.gear.has_mod(Modes.M_LIGHTS) else 1.0)   # Lights Out: map only up close
 	fog.setup(level)
 	level.fog = fog
@@ -1322,6 +1343,12 @@ func _prepare_loop() -> void:
 		var a := _spawn(p, p, false)
 		a.facing = Vector2.RIGHT
 		if level.rush:
+			if p in rush_cops():
+				a.cop = true
+				a.ice = RushPvp.HEAD_START
+				a.position = Rush.cell_at(level) + Vector2(level.TILE * (1 if lives.is_empty() or not lives.any(func(o): return o.cop) else -1), 2 * level.TILE)
+				a.prev_position = a.position
+		if level.rush and not a.cop:
 			a.power = rush_picks.get(p, rush_pick if rush_pick != "" else Rush.offer_for(level_seed, loop_no, p, recordings)[0])
 		lives.append(a)
 		done.append(false)
@@ -1977,6 +2004,8 @@ func sim_tick(inputs: Array) -> void:
 			continue
 		if lives[i].grab_t > 0:      # held by a guard: look, and rewind
 			f = (f & (1023 | Actor.CRACK)) | Actor.NEUTRAL
+		if lives[i].ice > 0:      # frozen, or a guard holding somebody: look round
+			f = (f & 1023) | Actor.NEUTRAL
 		if lives[i].jailed:      # in the cell: look around, hold E, call for help
 			f = (f & (1023 | Actor.USE_HELD | Actor.PING | Actor.EMOTE | (Actor.DIGIT_MASK if f & (Actor.PING | Actor.EMOTE) else 0))) | Actor.NEUTRAL
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
@@ -2296,6 +2325,7 @@ func _end_loop() -> void:
 		message = "OUT OF LOOPS"
 		fail_info = Onboarding.fail_info({}, "OUT_OF_TURNS")
 		if level.rush:
+			RushPvp.bank(self)
 			rush_ui.settle(false)
 		return
 	loop_no += 1
@@ -2400,6 +2430,7 @@ func _win() -> void:
 		rush_ui._bodies_memo.clear()
 		rush_ui._last_sum = 0
 		rush_ui.finale_at = Gfx.now()
+		RushPvp.bank(self)
 		rush_ui.settle(true)          # its own pay and result page
 	if guide != null and guide.active:
 		guide.on_win()                # the guide: remembered as done, never paid

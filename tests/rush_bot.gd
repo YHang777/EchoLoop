@@ -120,3 +120,26 @@ static func _next(lv: Level, from: Vector2i, to: Vector2i) -> Vector2i:
 		if d.has(n) and d[n] < d.get(best, 9999):
 			best = n
 	return to if from == to else best
+
+
+## A guard player: after the nearest thief he can see, else to the last clue, else round the building.
+static func cop(lv: Level, a: Actor) -> int:
+	var goal := Vector2.INF
+	var best := INF
+	for t in lv._actors:
+		if t.cop or t.jailed or t.safe > 0 or Rush.at_van(lv, t):
+			continue
+		var d: float = a.position.distance_to(t.position)
+		if d < best and d < 12 * Level.TILE and lv._clear_line(a.position, t.position):
+			best = d
+			goal = t.position
+	var f := 0
+	if goal != Vector2.INF and a.ice_cd == 0 and best > 60.0:
+		f = Actor.THROW
+	if goal == Vector2.INF and not lv.rush_clues.is_empty():
+		goal = lv.rush_clues[-1]["pts"][0]
+	if goal == Vector2.INF:
+		var pts := [Vector2i(5, 6), Vector2i(25, 6), Vector2i(25, 12), Vector2i(7, 12)]
+		goal = Level.center(pts[(lv.tick / 300) % 4])
+	var at := goal if lv._clear_line(a.position, goal) else Level.center(_next(lv, Level.cell_of(a.position), Level.cell_of(goal)))
+	return f | Actor.encode(1 if a.position.distance_to(at) > 6.0 else 0, 0, Actor.yaw_to_q((at - a.position).angle()), false, false, false, true)

@@ -1,0 +1,221 @@
+class_name RushPvp
+## The Rush with guard players (docs/TAKE_IT_BACK.md): who guards in which round, what a guard
+## can do (grab by touch, the freeze shot), the clues they get, and the score of a match.
+## Everything here but the match's totals is sim state: the same on every PC.
+
+const BIT := 1 << 15           # in a run's seed, above the building number: guards are players
+const ROUND_SHIFT := 16        # and above that the round of the match (0-7)
+const ICE := 90                # ticks a frozen thief stands still (1.5 s)
+const ICE_CD := 1200           # ticks until the next freeze shot (20 s)
+const HEAD_START := 480        # ticks guard players wait before they may move (8 s)
+const AIM := 12                # ticks between the key and the shot: a moment to dodge
+const REACH := 10.0 * 32.0     # px the shot flies
+const WIDTH := 20.0            # px from its line that still hit
+const HOLD := Rush.GRAB + 20   # ticks a guard player stands still after grabbing
+const FLOORED := 150           # ticks a guard player lies on the floor after a shove
+const KEEP_OFF := 4.0 * 32.0   # px guard players stay away from the van
+const KEYS := 90               # ticks a door stays open for a guard player (they have keys)
+const CLUE := 480              # ticks a clue lasts
+const CATCH := 800             # $ for putting a thief in the cell
+const SAVED := 0.25            # share of the loot still in the building, split by the guards
+
+
+static func on(sd: int) -> bool:
+	return sd & BIT != 0
+
+
+static func round_of(sd: int) -> int:
+	return (sd >> ROUND_SHIFT) & 7
+
+
+static func seed_for(building: int, n: int) -> int:
+	return Rush.seed_for(building) | BIT | ((n & 7) << ROUND_SHIFT)
+
+
+## The host's fresh seed for what somebody asked for: the same building, kind and round.
+static func redeal(sd: int) -> int:
+	return seed_for(Rush.building_of(sd), round_of(sd)) if on(sd) else Rush.seed_for(Rush.building_of(sd))
+
+
+## The seats in the order they guard, drawn from the first round's seed.
+static func order_for(sd: int, players: Array) -> Array:
+	var out := players.duplicate()
+	out.sort_custom(func(a, b): return Level.h3(sd & 8191, "guards" + a, 3) < Level.h3(sd & 8191, "guards" + b, 3))
+	return out
+
+
+static func guards_at_once(n: int) -> int:
+	return 1 if n < 4 else 2
+
+
+## Rounds until everyone has guarded once.
+static func rounds(n: int) -> int:
+	return ceili(float(n) / guards_at_once(n))
+
+
+static func guards(order: Array, n: int) -> Array:
+	var k := guards_at_once(order.size())
+	return order.slice(n * k, (n + 1) * k)
+
+
+## The building for a round with guard players: one or two computer guards help them.
+static func thin_out(d: Dictionary, cops: int) -> Dictionary:
+	d = d.duplicate(true)
+	d["guards"] = (d["guards"] as Array).filter(func(g): return int(g.get("wake", 0)) == 0).slice(0, 2 if cops < 2 else 1)
+	return d
+
+
+static func speed(a: Actor) -> float:
+	return 1.05 + 0.03 * (Rush.level_of(a.level) - 1)
+
+
+## The throw key: the freeze shot goes off a moment later, where you look then.
+static func act(a: Actor) -> String:
+	if a.ice_cd > 0 or a.ice > 0 or a.wind > 0:
+		return ""
+	a.ice_cd = ICE_CD
+	a.wind = AIM
+	a.level.sounds.append(["windup", a.position])
+	return "aim"
+
+
+static func _shoot(lv: Level, a: Actor, actors: Array) -> void:
+	var hit: Actor = null
+	var best := REACH
+	for t in actors:
+		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.safe > 0 or Rush.at_van(lv, t):
+			continue
+		var to: Vector2 = t.position - a.position
+		var ahead := to.dot(a.facing)
+		if ahead > 0.0 and ahead < best and absf(to.cross(a.facing)) < WIDTH and lv._clear_line(a.position, t.position):
+			best = ahead
+			hit = t
+	var end := a.position + a.facing * best
+	if hit == null:
+		var d := 16.0
+		while d < REACH and lv._clear_line(a.position, a.position + a.facing * d):
+			d += 16.0
+		end = a.position + a.facing * minf(d, REACH)
+	lv.rush_shots.append({"from": a.position, "to": end, "t": lv.tick, "hit": hit != null})
+	lv.sounds.append(["dart", a.position])
+	if hit == null:
+		return
+	hit.ice = ICE
+	hit.vel = Vector2.ZERO
+	hit.walking = false
+	hit.drill_t = 0
+	a.hits += 1
+	lv.events.append("%s froze %s" % [a.tag, hit.tag])
+	lv.sounds.append(["emp", hit.position])
+
+
+## A shove, a charge, a bomb or flying loot: a guard player lies on the floor for a while.
+static func floor_cop(lv: Level, a: Actor, who: String) -> void:
+	if a.down > 0 or a.safe > 0:
+		return
+	a.down = FLOORED
+	a.wind = 0
+	a.ice = 0
+	a.vel = Vector2.ZERO
+	a.walking = false
+	lv.events.append("%s flattened %s" % [who, a.tag])
+	lv.sounds.append(["shove", a.position])
+
+
+static func clue(lv: Level, a: Actor, pts: PackedVector2Array) -> void:
+	if a.power != "sneak" or pts.size() > 1:
+		lv.rush_clues.append({"pts": pts, "t": lv.tick})
+
+
+static func step(lv: Level, actors: Array) -> void:
+	lv.rush_clues = lv.rush_clues.filter(func(c): return lv.tick - int(c["t"]) < CLUE)
+	lv.rush_shots = lv.rush_shots.filter(func(s): return lv.tick - int(s["t"]) < 30)
+	for a in actors:
+		a.ice = maxi(0, a.ice - 1)
+		a.ice_cd = maxi(0, a.ice_cd - 1)
+	for i in actors.size():
+		var c: Actor = actors[i]
+		if not c.cop or c.down > 0:
+			continue
+		if c.wind > 0:
+			c.wind -= 1
+			if c.wind == 0:
+				_shoot(lv, c, actors)
+		# not in front of the van: thieves must be able to get there
+		for e in lv.exit_cells:
+			var at := Level.center(e)
+			if c.position.distance_to(at) < KEEP_OFF and c.position.distance_to(at) < c.prev_position.distance_to(at):
+				c.position = c.prev_position
+				c.vel = Vector2.ZERO
+		for dr in lv.doors:      # they have the keys (not to the cracked doors)
+			if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and c.walking and lv._near(c, dr["cell"], 1.5):
+				lv.rush_open[dr["chs"][0]] = maxi(int(lv.rush_open.get(dr["chs"][0], 0)), lv.tick + KEYS)
+				lv.latched[dr["chs"][0]] = true
+				lv.sounds.append(["unlock", c.position])
+		for t in actors:
+			if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.position.distance_to(c.position) > 22.0 or not lv._reach(c.position, t.position):
+				continue
+			if t.power == "bruiser" and Rush.charging(t) and c.safe == 0:
+				t.shove_cd = Rush.CHARGE_CD
+				t.floored += 1
+				floor_cop(lv, c, t.tag)
+				break
+			if c.ice == 0 and t.safe == 0 and not Rush.at_van(lv, t):
+				t.grab_t = Rush.GRAB
+				t.grab_by = -1
+				t.grab_cop = i
+				c.ice = HOLD
+				lv.events.append("%s grabbed %s!" % [c.tag, t.tag])
+				lv.sounds.append(["crew_eep", t.position])
+				break
+
+
+## $ each body earned this round: thieves what they carried out, guards for catches and what is left.
+static func score(lv: Level, lives: Array) -> Dictionary:
+	var left := 0
+	for it in lv.items:
+		if not it["gone"]:
+			left += Rush.value(it["kind"])
+	for a in lives:
+		for it in a.pocket:
+			left += Rush.value(it["kind"])
+	var cops: Array = lives.filter(func(a): return a.cop)
+	var out := {}
+	for a in lives:
+		out[a.player] = a.nabbed * CATCH + int(left * SAVED / cops.size() / 10.0) * 10 if a.cop else int(lv.rush_by.get(a.tag, 0))
+	return out
+
+
+## The round is over: what everyone earned goes on the match's totals.
+static func bank(g) -> void:
+	if g.rush_match.is_empty():
+		return
+	g.rush_match["last"] = score(g.level, g.lives)
+	for p in g.rush_match["last"]:
+		g.rush_match["total"][p] = int(g.rush_match["total"].get(p, 0)) + int(g.rush_match["last"][p])
+
+
+## Is this the match's last round?
+static func final(m: Dictionary) -> bool:
+	return int(m["round"]) + 1 >= rounds(m["order"].size())
+
+
+static func hash_into(lv: Level, parts: Array) -> void:
+	for a in lv._actors:
+		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + int(a.cop) * 17)
+	parts.append(lv.rush_clues.size())
+
+
+## A match as it comes from another PC (a snapshot): null when it isn't one.
+static func valid_match(m: Variant) -> Dictionary:
+	if not (m is Dictionary) or not (m.get("order") is Array) or not (m.get("total") is Dictionary) or m["order"].size() > Gfx.SEATS.size():
+		return {}
+	if not m["order"].all(func(p): return p is String and p in Gfx.SEATS) or typeof(m.get("round")) != TYPE_INT \
+			or typeof(m.get("cops")) != TYPE_INT:
+		return {}
+	var total := {}
+	for p in m["total"]:
+		if not (p is String and p in Gfx.SEATS) or typeof(m["total"][p]) != TYPE_INT:
+			return {}
+		total[p] = clampi(m["total"][p], 0, 1000000)
+	return {"order": m["order"].duplicate(), "total": total, "round": clampi(m["round"], 0, 7), "cops": clampi(m["cops"], 0, 2), "keep": true}

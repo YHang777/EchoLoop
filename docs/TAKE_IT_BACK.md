@@ -19,6 +19,10 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
 | Sides | Swap every round; best total score wins |
 | Heist and Rush | Heist: big, slow, exploring, keys and a vault. Rush: small, fast, powers, lots of loot |
 | Powers | Rush only, pick one |
+| Rounds in a PvP match | Until everyone has been a guard once (2 players: 2 rounds, 6 players: 3) |
+| What a guard scores for | Each thief put in jail, and a share of the loot still in the building at the end |
+| Computer guards in PvP | One or two slow helpers beside the guard players |
+| What a guard player knows | Clues only: where loot was just taken, and a glowing trail where a thief rewound. Never the exact place |
 | Name | Take It Back |
 | Old modes | Both lose the loops; maps and items may stay |
 | Build order | 1. Rush against computer guards. 2. Guard players. 3. Heists |
@@ -37,5 +41,5 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
 
 ## Still to ask
 
-Rounds in a PvP match, what a guard scores for, how a freeze looks on the thief's screen, what
+How a freeze looks on the thief's screen, what
 happens when a player leaves, hats and money in the new modes, whether the intro story changes.

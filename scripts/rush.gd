@@ -174,7 +174,7 @@ const SEED_BITS := 13          # a run's seed: the building number above these b
 
 
 static func building_of(sd: int) -> int:
-	return posmod(sd >> SEED_BITS, BUILDINGS.size())
+	return posmod((sd >> SEED_BITS) & 3, BUILDINGS.size())
 
 
 static func seed_for(building: int) -> int:
@@ -250,6 +250,8 @@ static func reset(lv: Level) -> void:
 	lv.rush_heat = 0
 	lv.rush_open.clear()
 	lv.rush_bombs.clear()
+	lv.rush_clues.clear()
+	lv.rush_shots.clear()
 	lv.rush_by.clear()
 	lv.rush_claims.clear()
 	for i in lv.items.size():
@@ -277,6 +279,8 @@ static func free_for(lv: Level, a: Actor, it: Dictionary) -> bool:
 
 
 static func speed(a: Actor) -> float:
+	if a.cop:
+		return RushPvp.speed(a)
 	if a.power == "sprinter":
 		return 1.5
 	if a.is_ghost:
@@ -344,7 +348,7 @@ static func _spill(lv: Level, a: Actor) -> void:
 # ---------------------------------------------------------------- the rewind, the cell, the alarm
 
 static func can_rewind(a: Actor) -> bool:
-	return a.back_cd == 0 and not a.jailed and a.down == 0 and a.hist.size() > 30
+	return not a.cop and a.ice == 0 and a.back_cd == 0 and not a.jailed and a.down == 0 and a.hist.size() > 30
 
 
 ## Back to where you were 4 s ago. Only you: what you carry stays behind on the floor.
@@ -352,6 +356,10 @@ static func rewind(lv: Level, a: Actor) -> String:
 	if not can_rewind(a):
 		return ""
 	var from := a.position
+	var trail := PackedVector2Array([from])
+	for i in range(a.hist.size() - 1, -1, -24):
+		trail.append(a.hist[i])
+	RushPvp.clue(lv, a, trail)
 	_spill(lv, a)
 	a.position = a.hist[0]
 	a.prev_position = a.position
@@ -407,8 +415,9 @@ static func _grabs(lv: Level, actors: Array) -> void:
 	for a in actors:
 		if a.grab_t <= 0:
 			continue
-		var g: Dictionary = lv.guards[a.grab_by]
-		if int(g["sleep_t"]) > 0:
+		var g: Dictionary = lv.guards[a.grab_by] if a.grab_cop < 0 else {}
+		var by: Actor = actors[a.grab_cop] if a.grab_cop >= 0 else null
+		if by.down > 0 if by != null else int(g["sleep_t"]) > 0:
 			a.grab_t = 0
 			a.safe = 90
 			lv.events.append("%s slipped free" % a.tag)
@@ -416,9 +425,12 @@ static func _grabs(lv: Level, actors: Array) -> void:
 		a.grab_t -= 1
 		if a.grab_t == 0:
 			jail(lv, a)
+			a.ice = 0
+			if by != null:
+				by.nabbed += 1
 			# (the others lose sight of you too: no second grab right after the first)
 			for o in lv.guards:
-				if is_same(o, g) or int(o["hunt"]) == actors.find(a):
+				if by == null and is_same(o, g) or int(o["hunt"]) == actors.find(a):
 					o["rest"] = maxi(int(o["rest"]), GLOAT)
 					o["hunt"] = -1
 					o["alert_t"] = 0
@@ -429,8 +441,8 @@ static func _cell(lv: Level, actors: Array) -> void:
 	var inside: Array = actors.filter(func(a): return a.jailed)
 	if inside.is_empty():
 		return
-	var alone := actors.size() == 1
-	var help: bool = not alone and actors.any(func(a): return not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
+	var alone := actors.filter(func(a): return not a.cop).size() == 1
+	var help: bool = not alone and actors.any(func(a): return not a.cop and not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
 	for a in inside:
 		a.jail_t = a.jail_t + 1 if help or (alone and a.use_held) else maxi(0, a.jail_t - 2)
 		if a.jail_t >= (CELL_SELF if alone else CELL_HELP):
@@ -439,13 +451,18 @@ static func _cell(lv: Level, actors: Array) -> void:
 
 ## Guards win: everyone is in the cell at once. Alone: the third time.
 static func lost(lives: Array, gone: Array) -> bool:
+	var thieves: Array = lives.filter(func(a): return not a.cop)
+	if thieves.size() == 1 and thieves[0].caught >= LIVES:
+		return true
 	if lives.size() == 1:
-		return lives[0].caught >= LIVES
+		return false
 	var here: Array = []
 	for i in lives.size():
-		if i >= gone.size() or not gone[i]:
+		if not lives[i].cop and (i >= gone.size() or not gone[i]):
 			here.append(lives[i])
-	return not here.is_empty() and here.all(func(a): return a.jailed)
+	if here.is_empty():
+		return thieves.size() < lives.size()      # (the last thief left: the guards win)
+	return thieves.size() > 1 and here.all(func(a): return a.jailed)
 
 
 ## 1 (quiet) to 5: each step makes every guard faster and sharper, and at 3 and 5 one wakes up.
@@ -478,6 +495,8 @@ static func stun(lv: Level, g: Dictionary, who: String) -> void:
 
 ## The throw key with empty hands. Bomber: the bomb. Everyone: shove the guard in front (short).
 static func act(lv: Level, a: Actor) -> String:
+	if a.cop:
+		return RushPvp.act(a)
 	if a.power == "bomber" and not a.bombed:
 		a.bombed = true
 		a.bomb_cd = 1200
@@ -495,6 +514,13 @@ static func act(lv: Level, a: Actor) -> String:
 			a.shove_cd = SHOVE_CD
 			a.floored += 1
 			stun(lv, g, a.tag)
+			return "shove"
+	for c in lv._actors:
+		var to: Vector2 = c.position - a.position
+		if c.cop and c.down == 0 and c.safe == 0 and to.length() < SHOVE and to.normalized().dot(a.facing) > 0.5 and lv._reach(a.position, c.position):
+			a.shove_cd = SHOVE_CD
+			a.floored += 1
+			RushPvp.floor_cop(lv, c, a.tag)
 			return "shove"
 	return ""
 
@@ -523,7 +549,7 @@ static func step(lv: Level, actors: Array) -> void:
 		it["cool"] = maxi(0, int(it["cool"]) - 1)
 	# a plate holds its door open a while after you step off: time to get there alone
 	for p in lv.plates:
-		if actors.any(func(a): return not a.jailed and a.cell() == p["cell"]):
+		if actors.any(func(a): return not a.cop and not a.jailed and a.cell() == p["cell"]):
 			lv.rush_open[p["ch"]] = lv.tick + int(lv.def.get("hold", DOOR))
 	for ch in lv.rush_open:
 		if int(lv.rush_open[ch]) > lv.tick:
@@ -531,11 +557,15 @@ static func step(lv: Level, actors: Array) -> void:
 		else:
 			lv.latched.erase(ch)
 	lv._update_world(actors)
+	RushPvp.step(lv, actors)
 	_grabs(lv, actors)
 	_cell(lv, actors)
 	for it in lv.items:      # the first touch of every piece of loot counts towards the alarm
 		if not it["hot"] and (it["carrier"] != null or String(it["by"]) != "") and value(it["kind"]) > 0:
 			it["hot"] = true
+			for a in actors:
+				if a.tag == it["by"]:
+					RushPvp.clue(lv, a, PackedVector2Array([a.position]))
 			_heat(lv, {"gem": 1, "gold": 2, "loot": 4}.get(it["kind"], 1))
 	for a in actors:
 		if a.is_ghost and a.down == 0 and not a.knocks.is_empty() and a.frame_i >= int(a.knocks[0]):
@@ -549,7 +579,7 @@ static func step(lv: Level, actors: Array) -> void:
 	for it in lv.items:
 		_flying(lv, it)
 	for a in actors:
-		if a.down == 0 and not a.jailed:
+		if a.down == 0 and not a.jailed and not a.cop:
 			_hands(lv, a)
 			if not a.is_ghost:
 				_bank(lv, a)
@@ -625,6 +655,10 @@ static func _flying(lv: Level, it: Dictionary) -> void:
 		for g in lv.guards:
 			if int(g["sleep_t"]) == 0 and (g["pos"] as Vector2).distance_to(it["pos"]) < 26.0:
 				stun(lv, g, String(it["by"]))
+				it["fly"] = 0.0
+		for c in lv._actors:
+			if c.cop and c.down == 0 and c.position.distance_to(it["pos"]) < 26.0:
+				RushPvp.floor_cop(lv, c, String(it["by"]))
 				it["fly"] = 0.0
 	if not near_van(lv, it["pos"]):
 		return
@@ -723,6 +757,9 @@ static func _boom(lv: Level, b: Dictionary) -> void:
 	for g in lv.guards:
 		if at.distance_to(g["pos"]) < BLAST + 16.0:
 			stun(lv, g, b["by"])
+	for c in lv._actors:
+		if c.cop and at.distance_to(c.position) < BLAST + 16.0:
+			RushPvp.floor_cop(lv, c, b["by"])
 
 
 # ---------------------------------------------------------------- guards
@@ -742,7 +779,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 	var best := INF
 	for i in actors.size():
 		var a: Actor = actors[i]
-		if a.down > 0 or a.jailed or a.grab_t > 0 or a.safe > 0 or at_van(lv, a) or (a.power == "sneak" and not loaded(a)):
+		if a.cop or a.down > 0 or a.jailed or a.grab_t > 0 or a.safe > 0 or at_van(lv, a) or (a.power == "sneak" and not loaded(a)):
 			continue
 		var to: Vector2 = a.position - g["pos"]
 		var d := to.length()
@@ -777,7 +814,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 		_run(lv, g, g["target"], 1.16 + 0.07 * (lvl - 1))
 		for i in actors.size():
 			var a: Actor = actors[i]
-			if a.down == 0 and not a.jailed and a.grab_t == 0 and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
+			if not a.cop and a.down == 0 and not a.jailed and a.grab_t == 0 and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
 				if a.power == "bruiser" and charging(a):
 					_charge(lv, a, g)
 				elif a.is_ghost:
@@ -786,6 +823,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 				elif a.safe == 0 and not at_van(lv, a) and not (a.power == "sneak" and not loaded(a)):
 					a.grab_t = GRAB
 					a.grab_by = lv.guards.find(g)
+					a.grab_cop = -1
 					g["rest"] = GRAB + 30
 					lv.events.append("%s got grabbed!" % a.tag)
 					lv.sounds.append(["crew_eep", a.position])
@@ -842,6 +880,7 @@ static func hash_into(lv: Level, parts: Array) -> void:
 	parts.append(lv.rush_heat)
 	for a in lv._actors:
 		parts.append(a.grab_t)
+	RushPvp.hash_into(lv, parts)
 	for b in lv.rush_bombs:
 		parts.append(int(b["t"]) + 100)
 	for a in lv._actors:
