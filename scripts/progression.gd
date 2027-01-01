@@ -186,6 +186,7 @@ var coach_seen := {}              # coach card id -> true (Onboarding: shown onc
 var records := {}                 # local leaderboards: key -> {"ticks", "loops", "haul", "runs", "crew"} (record_run)
 var star_goals := {}              # "job id" -> bitmask of the heist's 3 star goals ever met (results.gd)
 var guide_state := 0              # the guided first heist (tutorial.gd): 0 never asked, 1 skipped, 2 finished
+var rush_best := {}               # the Rush: "building|crew" -> the most ever carried out in one loop
 var combo_best := 0               # most echo combos pulled off in one heist (the "In Sync" trophy)
 var combo_total := 0              # echo combos ever (stats)
 var trophies := {}                # trophy id -> true (trophies.gd: the hideout's shelf; most unlock a hat)
@@ -334,6 +335,7 @@ func reset_state() -> void:
 	records = {}
 	star_goals = {}
 	guide_state = 0
+	rush_best = {}
 	combo_best = 0
 	combo_total = 0
 	trophies = {}
@@ -465,6 +467,14 @@ func load_from(c: ConfigFile) -> void:
 				if m > 0:
 					star_goals[str(int(str(k)))] = m
 	guide_state = SaveIO.num(c.get_value(SECTION, "guide", 0), 0, 0, 2)
+	rush_best = {}
+	var rb = c.get_value(SECTION, "rush_best", {})
+	if rb is Dictionary:
+		for b in Rush.BUILDINGS.size():
+			for n in range(1, 5):
+				var m := SaveIO.num(rb.get("%d|%d" % [b, n], 0), 0, 0, 1 << 24)
+				if m > 0:
+					rush_best["%d|%d" % [b, n]] = m
 	combo_best = SaveIO.num(c.get_value(SECTION, "combo_best", 0), 0, 0, 999)
 	combo_total = SaveIO.num(c.get_value(SECTION, "combo_total", 0), 0, 0, 1 << 24)
 	# trophies (added later: older saves don't have the key, and earn what they already
@@ -500,6 +510,7 @@ func save_to(c: ConfigFile) -> void:
 	c.set_value(SECTION, "records", records)
 	c.set_value(SECTION, "star_goals", star_goals)
 	c.set_value(SECTION, "guide", guide_state)
+	c.set_value(SECTION, "rush_best", rush_best)
 	c.set_value(SECTION, "combo_best", combo_best)
 	c.set_value(SECTION, "combo_total", combo_total)
 	c.set_value(SECTION, "trophies", trophies)
@@ -1486,11 +1497,37 @@ func on_result(g, result: String) -> void:
 		_settle_won(g)
 
 
+## The Rush is over: a win pays a share of the haul, a near miss a little of it (`paid`: what
+## this run already paid, when its last loop was played again). -> {"fund", "cut", "rep",
+## "best" (before this run), "new_best"}
+const RUSH_SHARE := 0.3
+const RUSH_MISS := 0.08
+
+
+func on_rush(g, won: bool, paid: Dictionary = {}) -> Dictionary:
+	if not attempt.is_empty():
+		attempt["open"] = false
+	var haul: int = g.level.haul
+	var crew: int = maxi(g.players.size(), 1)
+	var key := "%d|%d" % [Rush.building_of(g.level_seed), crew]
+	var best := int(rush_best.get(key, 0))
+	var pay := roundi(haul * (RUSH_SHARE if won else RUSH_MISS))
+	var out := {"fund": roundi(pay * CREW_SHARE), "cut": roundi(pay * (1.0 - CREW_SHARE)) / crew,
+		"rep": haul / 50 + (30 if won else 0), "best": best, "new_best": haul > best}
+	rush_best[key] = maxi(best, haul)
+	_apply_result(maxi(int(out["fund"]) - int(paid.get("fund", 0)), 0), maxi(int(out["cut"]) - int(paid.get("cut", 0)), 0),
+		maxi(int(out["rep"]) - int(paid.get("rep", 0)), 0), 0, {})
+	save()
+	return out
+
+
 ## Close the current attempt if it wasn't won: busted, out of loops / walked away, or nothing.
 func settle(g) -> void:
 	if attempt.is_empty() or not attempt.get("open", false):
 		return
 	attempt["open"] = false
+	if g.level != null and g.level.rush:
+		return                    # (the Rush: paid by on_rush, nothing to lose by leaving)
 	var gear := Gear.new(int(attempt["code"]), attempt.get("kit", []))
 	var loops: int = _loops_played(g)
 	if bust_sticks(g):

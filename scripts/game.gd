@@ -1242,6 +1242,7 @@ func load_level(i: int, crew := 0) -> void:
 	crew_lock = crew if crew > 0 else players.size()
 	rush_picks.clear()
 	rush_ui.redo_left = 1
+	rush_ui.paid = {}
 	ghosts.clear()
 	lives.clear()
 	if level:
@@ -2290,6 +2291,8 @@ func _end_loop() -> void:
 		fx_card_at = Gfx.now()
 		message = "OUT OF LOOPS"
 		fail_info = Onboarding.fail_info({}, "OUT_OF_TURNS")
+		if level.rush:
+			rush_ui.settle(false)
 		return
 	loop_no += 1
 	if test_mode:
@@ -2393,7 +2396,7 @@ func _win() -> void:
 		rush_ui._bodies_memo.clear()
 		rush_ui._last_sum = 0
 		rush_ui.finale_at = Gfx.now()
-		return                        # (the prototype pays nothing yet: rush_ui.gd shows the result)
+		rush_ui.settle(true)          # its own pay and result page
 	if guide != null and guide.active:
 		guide.on_win()                # the guide: remembered as done, never paid
 		return

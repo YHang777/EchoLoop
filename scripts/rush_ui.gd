@@ -17,6 +17,7 @@ var _bodies_memo: Array = []
 var _last_sum := 0
 var _redo := Rect2()            # "play it again" and "Menu": a tap works too
 var _menu := Rect2()
+var paid := {}                 # what this run paid (Progression.on_rush)
 var redo_left := 1              # one loop per run may be played again
 var _holds: Array = []
 var _holds_key := ""
@@ -157,6 +158,12 @@ func again_text() -> String:
 	if game.state_name() != "WON":
 		return "Rob it again"
 	return "Next: %s" % Rush.BUILDINGS[posmod(Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size())]["name"]
+
+
+## The run is over: paid once (playing the last loop again pays only what it adds).
+func settle(won: bool) -> void:
+	if game.prog != null:
+		paid = game.prog.on_rush(game, won, paid)
 
 
 ## One bad loop per run may be thrown away (an echo's mistake used to stay for good): the
@@ -639,6 +646,10 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		draw_string(Gfx.font(), Vector2(r.position.x + (210 if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, q[2])
 		var s := money(q[3])
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
+	if not paid.is_empty():      # what it's worth back home
+		var bits := ["%s for the hideout fund" % money(paid["fund"]), "%s for you" % money(paid["cut"]), "%d rep" % paid["rep"]]
+		bits.append("Your best haul here!" if paid["new_best"] else "Best here: %s" % money(paid["best"]))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.13 + 106), "   ·   ".join(PackedStringArray(bits)), 15, Gfx.GOLD if won else Gfx.TEXT_DIM.lightened(0.3))
 	_draw_plan(Rect2(W / 2 + 0, H * 0.33, 470, 250), false)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, H * 0.33 + 262), "Where everyone went", 14, Gfx.TEXT_DIM.lightened(0.3))
 	if Touch.on:

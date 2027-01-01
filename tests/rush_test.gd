@@ -160,7 +160,16 @@ func _main() -> void:
 	var a := _run(game, 2, 5)
 	ok(a["state"] in ["WON", "OUT_OF_TURNS"], "the run ends: %s" % a["state"])
 	ok(a["down"] > 0, "guards flatten a careless robber")
+	# paid once, a best haul kept, and leaving afterwards files no abandoned heist
+	var pr = game.prog
+	var paid: Dictionary = game.rush_ui.paid
+	ok(pr.crew_fund == pr.START_FUND + paid["fund"] and paid["fund"] > 0 and pr.rep == paid["rep"], "the run pays the hideout: %s" % paid)
+	ok(pr.rush_best.get("0|1", 0) == game.level.haul, "the best haul is kept: %s" % pr.rush_best)
+	var fund: int = pr.crew_fund
+	game.rush_ui.settle(a["state"] == "WON")
+	ok(pr.crew_fund == fund, "the same run never pays twice")
 	var b := _run(game, 2, 3)
+	ok(pr.crew_fund == fund and pr.history.is_empty(), "leaving a Rush files no abandoned heist")
 	ok(b["hash"] == a["hash"].slice(0, 3), "the same inputs play out the same twice")
 	# a safe opens for everybody: 2.5 s of holding E, at once for a Safecracker
 	for p in Rush.POWERS:
