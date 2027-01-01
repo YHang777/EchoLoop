@@ -33,6 +33,7 @@ var persist_save := true      # false for tests, bots and `-- --no-save`: never 
 var levels: Array = []
 var level_index := 0              # job id: 0-3 hand-made heists, LevelGen.JOB0 + tier = a dealt job
 var deal_solves := true           # host: prove every dealt job with the solver bot (tests may skip it)
+var _loading := -1             # the job being built (the curtain's tips)
 var curtain: LoadCurtain = null   # see scripts/load_curtain.gd
 var peek: MenuPeek = null         # the crew peeking in on the title (scripts/menu_peek.gd)
 var dealing := ""                 # shown while the host proves a fresh job (worker thread)
@@ -387,6 +388,7 @@ func _ready() -> void:
 		add_child(de)     # the browser demo's end screen + CTA
 	if not test_mode:
 		curtain = LoadCurtain.new()     # hides the level-load hitch (visual only)
+		curtain.rush = func() -> bool: return _loading == Rush.JOB
 		add_child(curtain)
 		peek = MenuPeek.new()           # the crew peeks in on the title (visual only)
 		peek.game = self
@@ -1245,6 +1247,7 @@ func par() -> int:
 func load_level(i: int, crew := 0) -> void:
 	_still_frames = 0     # a new map behind the title: render it again
 	_still_resets["level"] = int(_still_resets.get("level", 0)) + 1
+	_loading = i
 	if curtain != null:
 		curtain.cover()            # (client-side: the build's hitch happens behind it)
 		Sfx.hush(true, true)       # a phone: streamed music stays faded until the briefing is up (sfx.gd)

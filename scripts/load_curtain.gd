@@ -57,6 +57,17 @@ const TIPS := [
 		"touch": "Done early? Tap {p1_done} to end the loop and rewind."},
 	"Watch your echoes: a guard who spots one is just as much trouble as one who spots you.",
 ]
+## The Rush plays by other rules: its own tips (no loops, no echoes).
+const RUSH_TIPS := [
+	{"pc": "R takes you back 4 seconds, without your loot. Put it in the van first.",
+		"touch": "REWIND takes you back 4 seconds, without your loot. Put it in the van first."},
+	"Jewels go in your pocket. A gold bar fills your hands.",
+	"A friend in the cell? Hold {p1_use} at the bars to let them out.",
+	"A guard in your way? {p1_throw} shoves him over.",
+	"The alarm goes up with every haul, and it never comes down.",
+	"The round plate on the floor opens the vault. Someone can stand on it.",
+]
+var rush := Callable()      # is the Rush what's loading? (set by the game)
 const TIP_EVERY := 6.0      # s, while the wait card stays up
 static var _tip_n := -1
 var _tip := ""
@@ -221,13 +232,14 @@ func _draw_card() -> void:
 func _next_tip() -> String:
 	_tip_n = (_tip_n + 1) % TIPS.size()
 	_tip_at = _wait_t
-	return tip_text(_tip_n, Touch.on)
+	return tip_text(_tip_n, Touch.on, rush.is_valid() and rush.call())
 
 
 ## Tip `i` as the player reads it: the phone wording on a touch screen, the key names filled in
 ## (the on-screen button names on a phone, else the bound key / pad button). Starts with a capital.
-static func tip_text(i: int, touch: bool) -> String:
-	var t = TIPS[posmod(i, TIPS.size())]
+static func tip_text(i: int, touch: bool, the_rush := false) -> String:
+	var from: Array = RUSH_TIPS if the_rush else TIPS
+	var t = from[posmod(i, from.size())]
 	var s: String = (t["touch"] if touch else t["pc"]) if t is Dictionary else String(t)
 	var gs := GameSettings.inst()
 	var re := RegEx.create_from_string("\\{(p1_[a-z0-9_]+)\\}")

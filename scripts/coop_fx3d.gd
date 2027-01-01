@@ -287,7 +287,7 @@ func _update_arc(delta: float) -> void:
 	var total: float = tp["total"]
 	var catcher = tp["catch"]
 	var col: Color = (Art.INTERACT if Art.new_look() else Gfx.GOOD) if catcher != null else Color(1.0, 0.95, 0.85)
-	_arc_mat.albedo_color = Color(col, (0.55 if catcher != null else 0.32) * _arc_k)
+	_arc_mat.albedo_color = Color(col, (0.75 if catcher != null else 0.62) * _arc_k)
 	var start: Vector2 = pts[0]
 	for i in ARC_DOTS:
 		var d: MeshInstance3D = _arc_dots[i]

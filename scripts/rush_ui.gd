@@ -364,10 +364,11 @@ func _draw_draft(W: float, H: float) -> void:
 		draw_circle(c, 42, Color(P["col"], 0.22))
 		_glyph(o[i], c, P["col"])
 		Ui.display_c(self, Vector2(c.x, r.position.y + 120.0), P["name"], 26, Gfx.TEXT)
-		var y := r.position.y + 146.0
-		for s in _wrap(String(P["line"]).replace("press F", "press Throw" if Touch.on else "press " + GameSettings.inst().hint("p1_throw")), 15, cw - 36):
+		var lines := _wrap(String(P["line"]).replace("press F", "press Throw" if Touch.on else "press " + GameSettings.inst().hint("p1_throw")), 15, cw - 36)
+		var y := r.position.y + (146.0 if lines.size() < 3 else 142.0)      # (three lines: clear of the number)
+		for s in lines:
 			Gfx.text_c(self, Gfx.font(), Vector2(c.x, y), s, 15, Gfx.TEXT_DIM.lightened(0.35))
-			y += 21
+			y += 21 if lines.size() < 3 else 17
 		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1) if not mine else "Yours", 16, P["col"], Ui.INK_1, 14)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), ("Starting in %d…" % ceili(game.go_count_at - Gfx.now()) if game.go_count_at > Gfx.now() \
 		else "Waiting for the thieves to choose their powers." + ("   V: who guards." if can_switch() else "") if guard() \
@@ -454,7 +455,11 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	var y := box.position.y + 12.0
 	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"],
 			[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"], [Gfx.GOOD, "Your van, where you start"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught"]]:
-		Ui.rrect(self, Rect2(x, y - 6, 12, 12), row[0], 3)
+		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
+			for i in 4:
+				draw_line(Vector2(x + 1.5 + i * 3.0, y - 6), Vector2(x + 1.5 + i * 3.0, y + 6), Color(0.8, 0.85, 0.95), 1.5)
+		else:
+			Ui.rrect(self, Rect2(x, y - 6, 12, 12), row[0], 3)
 		draw_string(Gfx.font(), Vector2(x + 22, y + 5), row[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
 		y += 21.0
 	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves him over." % GameSettings.inst().hint("p1_throw").capitalize()
@@ -566,6 +571,9 @@ func _draw_play(W: float, H: float) -> void:
 			note = "%s is open: %d s" % [nm.left(1).to_upper() + nm.substr(1), ceili(left / 60.0)]
 	if me.safe > 0:
 		note = "No guard can catch you for %d s: run!" % ceili(me.safe / 60.0)
+	elif Gfx.now() - _haul_at < 4.0 and int(lv.rush_by.get(me.tag, 0)) > 0 and me.pocket.is_empty() and Rush.can_rewind(me) \
+			and me.hist[0].distance_to(me.position) > 96.0:
+		note = "In the van! %s takes you back to where you grabbed it" % ("REWIND" if Touch.on else back_key())
 	if note != "" and not me.jailed:
 		Gfx.pill(self, Vector2(W / 2, top + 112.0), note, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
 	_draw_alarm(W)
@@ -594,6 +602,10 @@ func _draw_play(W: float, H: float) -> void:
 	var used: Array = [Rect2(W / 2 - 160, 0, 320, top + 126.0), Rect2(W / 2 - 60, H - 110, 120, 110), Rect2(W - 270, 0, 270, 96), Rect2(W / 2 - 150, H / 2 - 40, 300, 150)]
 	if DesignHud.tips_end > 0.0:
 		used.append(Rect2(W / 2 - 350, 0, 700, DesignHud.tips_end + 4.0))
+	for g in lv.guards:      # (a guard's "!" is worth more than a price)
+		var gp: Vector3 = v.to_screen(Heist3D.p3(g["pos"], 2.3))
+		if gp.z > 0.0 and Level.watch_stage(g) > 0:
+			used.append(Rect2(gp.x - 26, gp.y - 34, 52, 56))
 	for it in near.slice(0, 5):
 		var ip: Vector3 = v.to_screen(Heist3D.p3(it["pos"], 1.1))
 		if ip.z <= 0.0:
@@ -628,7 +640,7 @@ func _draw_play(W: float, H: float) -> void:
 			if g.get("watching") == me and gt.length() < 260.0 and absf(rel) > deg_to_rad(48.0):
 				var side := 1.0 if rel > 0.0 else -1.0
 				var behind := absf(rel) > deg_to_rad(130.0)
-				var pc := Vector2(W / 2 + side * minf(W * 0.34, 400.0), H * 0.5)
+				var pc := Vector2(W / 2 + side * minf(W * 0.34, 400.0), H * 0.58)      # (under the van's arrow)
 				var pulse := 0.75 + 0.25 * sin(Gfx.now() * 12.0) * (0.0 if Gfx.calm_fx else 1.0)
 				Ui.arrow_head(self, pc + Vector2(side * 74.0, 0), 0.0 if side > 0.0 else PI, 14.0, Color(Gfx.DANGER.lightened(0.15), pulse))
 				Gfx.pill(self, pc, "Guard behind you!" if behind else "Guard!", 15, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.2), 10)

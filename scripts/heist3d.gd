@@ -1720,6 +1720,8 @@ func _build_exits() -> void:
 				_add(_box(size), edge, self, c3(c, 0.02) + Vector3(d.x, 0, d.y) * 0.9)
 		mid /= group.size()
 		_light(self, mid + Vector3(0, 1.4, 0), Gfx.GOOD, 2.2, 5.5)
+		if level.rush and group.size() > 2:
+			_build_van(mid, 1.0 if mid.x < level.w * S * Level.TILE * 0.5 else -1.0)
 		# a lit EXIT box hung from the ceiling on two rods over the middle of the strip, lettered
 		# on both faces, depth-tested like any fixture (no billboard text through the walls)
 		var lo := Vector2i(1 << 20, 1 << 20)
@@ -1746,6 +1748,53 @@ func _build_exits() -> void:
 			_add(_box(Vector3(0.015, 0.3, 0.015)), Cute.pbr(Color(0.2, 0.2, 0.22), 0.4, 0.8), sign, Vector3(rx, 0.28, 0))
 		var ec: Vector2i = group[group.size() / 2]
 		_fogables.append([sign, func(): return ec])
+
+
+## The Rush: the getaway van, backed up to the way out with its doors open, so "into the van" is a
+## thing you can see from across the hall. Render only; side: +1 = it looks east, into the building.
+func _build_van(mid: Vector3, side: float) -> void:
+	var van := Node3D.new()
+	van.position = mid - Vector3(side * S * Level.TILE * 0.5, 0, 0)
+	van.rotation.y = 0.0 if side > 0.0 else PI
+	add_child(van)
+	var paint := Cute.pbr(Color(0.9, 0.86, 0.74), 0.35, 0.1)
+	var stripe := Cute.pbr(Gfx.GOLD.darkened(0.08), 0.4, 0.1)
+	var dark := Cute.pbr(Color(0.07, 0.07, 0.09), 0.6, 0.2)
+	var steel := Cute.pbr(Color(0.62, 0.64, 0.68), 0.35, 0.7)
+	var warm := _glow(Color(1.0, 0.72, 0.38), 0.55)
+	# the body round the opening
+	_add(_box(Vector3(0.5, 0.26, 2.9)), paint, van, Vector3(0.25, 1.92, 0))
+	for z in [-1.34, 1.34]:
+		_add(_box(Vector3(0.5, 1.6, 0.24)), paint, van, Vector3(0.25, 1.2, z))
+		_add(_box(Vector3(0.02, 0.22, 0.13)), _glow(Color(1.0, 0.16, 0.12), 1.6), van, Vector3(0.505, 0.72, z))
+		_add(_box(Vector3(0.02, 0.1, 0.13)), _glow(Color(1.0, 0.6, 0.15), 1.2), van, Vector3(0.505, 0.9, z))
+		var wheel := _add(Cute.cyl(0.27, 0.26), dark, van, Vector3(0.36, 0.27, z * 0.78))
+		wheel.rotation.x = PI / 2
+	_add(_box(Vector3(0.56, 0.22, 2.92)), paint, van, Vector3(0.28, 0.5, 0))
+	_add(_box(Vector3(0.16, 0.13, 3.0)), steel, van, Vector3(0.56, 0.36, 0))
+	# inside: a warm lit back wall, a shelf and what you came for
+	_add(_box(Vector3(0.04, 1.2, 2.45)), warm, van, Vector3(0.05, 1.2, 0))
+	_add(_box(Vector3(0.42, 0.04, 2.44)), steel, van, Vector3(0.25, 0.63, 0))
+	_add(_box(Vector3(0.24, 0.04, 2.44)), steel, van, Vector3(0.17, 1.28, 0))
+	for b in [[-0.85, 0.2], [-0.42, 0.24], [0.9, 0.22]]:
+		var sack := _add(Cute.sphere(b[1]), Cute.pbr(Color(0.62, 0.46, 0.3), 0.9), van, Vector3(0.26, 0.64 + b[1] * 0.9, b[0]))
+		sack.scale = Vector3(0.85, 1.0, 1.0)
+		_add(Cute.cyl(b[1] * 0.28, 0.1), Cute.pbr(Color(0.5, 0.36, 0.22), 0.9), van, Vector3(0.26, 0.66 + b[1] * 1.9, b[0]))
+	for i in 3:
+		_add(_box(Vector3(0.2, 0.17, 0.3)), Cute.pbr(Color(0.35, 0.42, 0.55), 0.6), van, Vector3(0.18, 1.39, -0.8 + i * 0.52))
+	# the two doors, folded right back against the wall
+	for z in [-1.0, 1.0]:
+		_add(_box(Vector3(0.09, 1.55, 1.28)), paint, van, Vector3(0.5, 1.2, z * 2.14))
+		_add(_box(Vector3(0.012, 0.12, 1.2)), stripe, van, Vector3(0.55, 0.86, z * 2.14))
+		_add(_box(Vector3(0.02, 0.46, 0.86)), Cute.pbr(Color(0.2, 0.28, 0.36), 0.1, 0.3), van, Vector3(0.55, 1.5, z * 2.14))
+		_add(_box(Vector3(0.05, 0.05, 0.2)), steel, van, Vector3(0.57, 1.06, z * 2.62))
+	var plate := _label("GETAWAY", 64, Color(0.1, 0.12, 0.2), van, Vector3(0.575, 0.5, 0), false)
+	_add(_box(Vector3(0.01, 0.15, 0.62)), Cute.pbr(Color(0.95, 0.93, 0.85), 0.5), van, Vector3(0.564, 0.5, 0))
+	plate.pixel_size = 0.0019
+	plate.outline_size = 0
+	plate.rotation.y = PI / 2
+	plate.double_sided = false
+	_light(van, Vector3(0.9, 1.3, 0), Color(1.0, 0.72, 0.4), 1.3, 3.2)
 
 
 ## Dealt jobs: a runner carpet down the spine from the lobby to the vault hall, chevrons
@@ -2313,7 +2362,7 @@ func _build_decor() -> void:
 						continue
 					else:
 						kind = props[h % props.size()]
-				if Vector2(n).distance_to(Vector2(loot_cell)) < 2.6:
+				if Vector2(n).distance_to(Vector2(loot_cell)) < 2.6 and not level.rush:      # (the Rush: gold you can't take would fool a thief)
 					kind = "gold"
 				elif kind == "sign" and signs.is_empty():
 					kind = "painting"

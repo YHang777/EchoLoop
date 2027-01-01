@@ -126,6 +126,10 @@ func _tension_live() -> void:
 
 func _tips() -> void:
 	var n := LoadCurtain.TIPS.size()
+	for i in LoadCurtain.RUSH_TIPS.size():      # (the Rush has no loops and no echoes)
+		for touch in [false, true]:
+			var rt := LoadCurtain.tip_text(i, touch, true).to_lower()
+			_ok("the Rush's tip %d: no loops, no echoes, no raw names" % i, not "loop" in rt and not "echo" in rt and not "{" in rt)
 	_ok("tips: at least ten", n >= 10, str(n))
 	var bad: Array = []
 	var differ := 0
