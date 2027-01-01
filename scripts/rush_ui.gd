@@ -26,6 +26,15 @@ var _shown := -1                # loop the draft was opened for
 var _opened := 0.0
 var _haul := 0
 var _haul_at := -10.0
+var _lvl := 1
+var _lvl_at := -10.0
+var _was_ready := false
+var _ready_at := -10.0
+var _back_at := -10.0
+var _back_btn := Rect2()        # the touch button
+var _cage: Node3D = null        # bars round the cell
+var _mark: Node3D = null        # where a rewind would take you
+var _seen_cd := 0
 var _fx: Node3D = null
 var _bombs: Array = []
 var _booms: Array = []
@@ -91,6 +100,14 @@ func _input(event: InputEvent) -> void:
 		start()
 		get_viewport().set_input_as_handled()
 		return
+	if on() and visible and game.state_name() == "PLAYING" and event.is_pressed() and not event.is_echo():
+		var hit_back: bool = (event is InputEventKey and event.physical_keycode == KEY_R) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_LEFT_SHOULDER)
+		if event is InputEventScreenTouch:
+			hit_back = _back_btn.has_point(game.hud.get_global_transform_with_canvas().affine_inverse() * event.position)
+		if hit_back:
+			game._pending_bits |= Actor.CRACK      # (the Rush's rewind rides on the lock puzzle's bit)
+			get_viewport().set_input_as_handled()
+			return
 	if finale_on() and visible and Gfx.now() - finale_at > 0.6 and event.is_pressed() and not event.is_echo() \
 			and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton):
 		finale_at = -100.0
@@ -261,14 +278,8 @@ func _draw_draft(W: float, H: float) -> void:
 	var t := Gfx.now() - _opened
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var goal: int = game.level.def["target"]
-	Ui.display_c(self, Vector2(W / 2, 40), "Loop %d of %d: who are you this time?" % [game.loop_no, game.max_loops()], 34, Gfx.TEXT)
-	var last := 0
-	for r in game.recordings:
-		last += int(r.get("earned", 0))
-	var line := "Carry out %s in one loop. Every loop, all your earlier selves rob the place with you." % money(goal)
-	if game.loop_no > 1:
-		line = "Your echoes bring in about %s on their own. You need %s in one loop." % [money(last), money(goal)]
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), line, 16, Gfx.TEXT_DIM.lightened(0.3))
+	Ui.display_c(self, Vector2(W / 2, 40), "Who are you this time?", 34, Gfx.TEXT)
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), "Get %s into the van. No time limit, but the guards get tougher the more you take." % money(goal), 16, Gfx.TEXT_DIM.lightened(0.3))
 	if can_switch():      # which building: part of the plan
 		var nm := "%s   %d / %d" % [game.level.def["name"], Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size()]
 		var nw := Gfx.text_w(Gfx.heading(), nm, 20)
@@ -287,11 +298,6 @@ func _draw_draft(W: float, H: float) -> void:
 	# the crew so far
 	if crew():
 		_draw_crew(W)
-	var n: int = game.recordings.size() if not crew() else 0
-	for i in n:
-		var r: Dictionary = game.recordings[i]
-		var P: Dictionary = Rush.POWERS.get(String(r.get("power", "")), {"name": "?", "col": Gfx.TEXT})
-		Gfx.pill(self, Vector2(W / 2 + (i - (n - 1) / 2.0) * minf(232.0, (W - 60.0) / n), 104), "Echo %d  %s  %s" % [r["loop"], P["name"], money(int(r.get("earned", 0)))], 14, Color(P["col"], 0.18), P["col"], 12)
 	_draw_plan(Rect2(W / 2 - 440, 366, 880, H - 366 - 40))
 	var o := offer()
 	var cw := minf(290.0, (W - 120.0) / 3.0)
@@ -318,11 +324,8 @@ func _draw_draft(W: float, H: float) -> void:
 		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1) if not mine else "Yours", 16, P["col"], Ui.INK_1, 14)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), ("Starting in %d…" % ceili(game.go_count_at - Gfx.now()) if game.go_count_at > Gfx.now() \
 		else "Waiting for the others. You can still change your mind." if game.rush_picks.has(seat()) \
-		else ("Tap a card. Your echo keeps the power for good." if Touch.on else "Press 1, 2 or 3, or click a card. Your echo keeps the power for good." + ("   W / S: another building." if can_switch() else ""))) \
-		+ ("   Backspace: play loop %d again (once per run)." % (game.loop_no - 1) if redo_left > 0 and not game.recordings.is_empty() and not Touch.on else ""), 15, Gfx.TEXT_DIM.lightened(0.2))
+		else ("Tap a card. REWIND takes you back 4 seconds." if Touch.on else "Press 1, 2 or 3, or click a card." + ("   W / S: another building." if can_switch() else ""))), 15, Gfx.TEXT_DIM.lightened(0.2))
 	if Touch.on:
-		if redo_left > 0 and not game.recordings.is_empty():
-			_redo = _button(Vector2(W - 120, H - 30), "Play loop %d again" % (game.loop_no - 1))
 		_menu = _button(Vector2(60, 30), "Menu")
 
 
@@ -354,6 +357,10 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	for p in lv.plates:
 		draw_circle(at.call(Level.center(p["cell"])), s * 0.5, _ch(p["ch"]))
 		draw_arc(at.call(Level.center(p["cell"])), s * 0.75, 0, TAU, 20, _ch(p["ch"]), 1.5, true)
+	var jc: Vector2 = at.call(Rush.cell_at(lv))
+	draw_rect(Rect2(jc - Vector2(s, s) * 0.6, Vector2(s, s) * 1.2), Color(0.1, 0.12, 0.16))
+	for i in 4:
+		draw_line(jc + Vector2((i - 1.5) * s * 0.36, -s * 0.6), jc + Vector2((i - 1.5) * s * 0.36, s * 0.6), Color(0.8, 0.85, 0.95), 1.5)
 	for g in lv.guards:      # the guards' rounds
 		var gp: Array = g["pts"]
 		for i in gp.size() - 1:
@@ -398,15 +405,12 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
 	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"],
-			[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"], [Gfx.GOOD, "Your van, where you start"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"]]:
+			[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"], [Gfx.GOOD, "Your van, where you start"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught"]]:
 		Ui.rrect(self, Rect2(x, y - 6, 12, 12), row[0], 3)
 		draw_string(Gfx.font(), Vector2(x + 22, y + 5), row[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
 		y += 21.0
 	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves him over." % GameSettings.inst().hint("p1_throw").capitalize()
-	if not game.recordings.is_empty():
-		hint = "Faded loot: an echo takes it. Lines: where they walk."
-		for h in holds():
-			hint += " Echo %s holds %s open while the clock shows %s to %s." % [who(h[0]), lv.def["opens"][h[3]], game.fmt_time(game.loop_ticks - h[1]), game.fmt_time(game.loop_ticks - h[2])]
+	hint += " %s takes you back 4 seconds, without your loot." % ("REWIND" if Touch.on else back_key())
 	for l in _wrap(hint, 13, box.end.x - x):
 		draw_string(Gfx.font(), Vector2(x, y + 10), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM.lightened(0.3))
 		y += 18.0
@@ -465,7 +469,7 @@ func _draw_play(W: float, H: float) -> void:
 			_haul_at = Gfx.now()
 		_haul = lv.haul
 	var b := Ui.bump(Gfx.now() - _haul_at)
-	var top: float = game.hud._top_stack_y() + 24.0
+	var top := 14.0
 	var r := Rect2(W / 2 - 150, top, 300, 32)
 	Ui.rrect(self, r, Color(Ui.INK_1, 0.86), 20, Color(Gfx.GOLD, 0.4 + 0.6 * b), 1.5)
 	var k := clampf(float(lv.haul) / goal, 0.0, 1.0)
@@ -479,7 +483,7 @@ func _draw_play(W: float, H: float) -> void:
 	var P: Dictionary = Rush.POWERS.get(me.power, {})
 	var mx := Rush.pocket_max(me)
 	var full := me.pocket.size() >= mx
-	var name := ("Pockets full: run to the van!" if full else String(P.get("name", "")) + (": bomb used" if me.bombed else ""))
+	var name := ("Pockets full: run to the van!" if full else String(P.get("name", "")) + (": next bomb in %d s" % ceili(me.bomb_cd / 60.0) if me.bombed else ""))
 	var fg: Color = Gfx.GOLD if full else P.get("col", Gfx.TEXT)
 	var nw := Gfx.text_w(Gfx.bold(), name, 13)
 	var rw := nw + 18.0 + mx * 20.0 + 24.0
@@ -493,51 +497,41 @@ func _draw_play(W: float, H: float) -> void:
 			draw_colored_polygon(pts, Color(0.5, 0.9, 1.0))
 		pts.append(pts[0])
 		draw_polyline(pts, Color(1, 1, 1, 0.5), 1.25, true)
-	if me.down > 0:
-		draw_rect(Rect2(0, 0, W, H), Color(0.3, 0.02, 0.05, 0.35))
-		Ui.display_c(self, Vector2(W / 2, H * 0.42), "Flattened!", 54, Gfx.TEXT)
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.42 + 42), ("Up again in %d s. Your loot is on the floor" if me.spilled else "Up again in %d s") % ceili(me.down / 60.0), 18, Gfx.TEXT)
 	# who is who: each echo's power over its head, guards on the floor
 	var v = game.local_view()
-	# what the nearest loot is worth, or which echo comes back for it
-	var vault := ""
-	for h in holds():
-		if lv.latched.get(h[3], false):
-			continue
-		if lv.tick >= h[1] and lv.tick < h[2]:
-			vault = "Echo %s holds %s open: %d s" % [who(h[0]), lv.def["opens"][h[3]], ceili((h[2] - lv.tick) / 60.0)]
-			break
-		elif lv.tick < h[1]:
-			vault = "Echo %s opens %s in %d s" % [who(h[0]), lv.def["opens"][h[3]], ceili((h[1] - lv.tick) / 60.0)]
-			break
+	var note := ""
 	for p in lv.plates:
-		if p["cell"] == me.cell() and not lv.latched.get(p["ch"], false):
-			vault = "You hold %s open. Your echo will too" % lv.def["opens"][p["ch"]]
+		var left: int = int(lv.rush_open.get(p["ch"], 0)) - lv.tick
+		if left > 0:
+			var nm := String(lv.def["opens"][p["ch"]])
+			note = "%s is open: %d s" % [nm.left(1).to_upper() + nm.substr(1), ceili(left / 60.0)]
 	if me.safe > 0:
-		vault = "Nobody can flatten you for %d s: run!" % ceili(me.safe / 60.0)
-	if vault != "" and me.down == 0:
-		Gfx.pill(self, Vector2(W / 2, top + 78.0), vault, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
+		note = "No guard can catch you for %d s: run!" % ceili(me.safe / 60.0)
+	if note != "" and not me.jailed:
+		Gfx.pill(self, Vector2(W / 2, top + 112.0), note, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
+	_draw_alarm(W)
+	_draw_back(W, H, me)
+	if me.jailed:
+		_draw_cell(W, H, me)
+		return
+	# what the nearest loot is worth
 	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
 		and me.position.distance_to(it["pos"]) < 300.0 and lv._reach(me.position, it["pos"]))
 	near.sort_custom(func(p, q): return me.position.distance_squared_to(p["pos"]) < me.position.distance_squared_to(q["pos"]))
-	var used: Array = [Rect2(W / 2 - 160, 0, 320, top + 92.0), Rect2(W / 2 - 150, H / 2 - 40, 300, 150)]
-	if me.down > 0:      # (nothing over "Flattened!")
-		used.append(Rect2(W / 2 - 220, H * 0.42 - 50, 440, 120))
+	var used: Array = [Rect2(W / 2 - 160, 0, 320, top + 126.0), Rect2(W / 2 - 60, H - 110, 120, 110), Rect2(W - 270, 0, 270, 96), Rect2(W / 2 - 150, H / 2 - 40, 300, 150)]
 	if DesignHud.tips_end > 0.0:
 		used.append(Rect2(W / 2 - 350, 0, 700, DesignHud.tips_end + 4.0))
 	for it in near.slice(0, 5):
 		var ip: Vector3 = v.to_screen(Heist3D.p3(it["pos"], 1.1))
 		if ip.z <= 0.0:
 			continue
-		var taker := String(lv.rush_claims.get(it["id"], ""))
-		var txt := "Echo %s takes this" % who(taker) if taker != "" else money(Rush.value(it["kind"]))
+		var txt := money(Rush.value(it["kind"]))
 		var tw := Gfx.text_w(Gfx.bold(), txt, 12) + 16.0
 		var tr := Rect2(ip.x - tw / 2, ip.y - 10, tw, 20)
 		if used.any(func(q): return (q as Rect2).intersects(tr)):
 			continue
 		used.append(tr)
-		var tc: Color = Gfx.GHOST_TINT if taker != "" else Gfx.GOLD
-		Gfx.pill(self, Vector2(ip.x, ip.y), txt, 12, Color(Ui.INK_1, 0.7), tc, 8)
+		Gfx.pill(self, Vector2(ip.x, ip.y), txt, 12, Color(Ui.INK_1, 0.7), Gfx.GOLD, 8)
 	# a guard within reach of a shove
 	if me.down == 0 and me.held == null and me.shove_cd == 0 and not (me.power == "bomber" and not me.bombed) and me.power != "bruiser":
 		for g in lv.guards:
@@ -561,15 +555,103 @@ func _draw_play(W: float, H: float) -> void:
 				Ui.arrow_head(self, pc + Vector2(side * 74.0, 0), 0.0 if side > 0.0 else PI, 14.0, Color(Gfx.DANGER.lightened(0.15), pulse))
 				Gfx.pill(self, pc, "Guard behind you!" if behind else "Guard!", 15, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.2), 10)
 				break
-	for g in game.ghosts:
-		var sp: Vector3 = v.to_screen(Heist3D.p3(g.position, 2.25))
-		if sp.z > 0.9 and sp.z < 16.0 and POWER_OK(g) and lv._clear_line(me.position, g.position) and not used.any(func(q): return (q as Rect2).has_point(Vector2(sp.x, sp.y))):
-			var Q: Dictionary = Rush.POWERS[g.power]
-			Gfx.pill(self, Vector2(sp.x, sp.y), Q["name"] if g.down == 0 else "Ouch!", 12, Color(Q["col"], 0.3), Q["col"], 8)
+	# a friend in the cell: who, and how to get them out
+	for a in game.lives:
+		if a.jailed and a != me:
+			var cp: Vector3 = v.to_screen(Heist3D.p3(a.position, 2.3))
+			var near_cell: bool = me.position.distance_to(a.position) < 1.8 * Level.TILE
+			if near_cell:
+				_prompt(W, H, GameSettings.inst().hint("p1_use"), "Free %s (hold)" % seat_label(a.player), float(a.jail_t) / Rush.CELL_HELP)
+			elif cp.z > 0.0:
+				Gfx.pill(self, Vector2(cp.x, cp.y), "%s: in the cell" % seat_label(a.player), 13, Color(Ui.INK_1, 0.8), Gfx.PLAYER[a.player], 9)
+			break
 
 
-static func POWER_OK(a: Actor) -> bool:
-	return Rush.POWERS.has(a.power)
+func back_key() -> String:
+	return "LB" if GameSettings.inst().using_pad else "R"
+
+
+func _prompt(W: float, H: float, key: String, txt: String, k := 0.0) -> void:
+	var w := Ui.key_hint_w(key, txt, 16)
+	var r := Rect2(W / 2 - w / 2 - 12, H / 2 + 56, w + 24, 32)
+	Ui.rrect(self, r, Color(Ui.INK_1, 0.88), 14, Color(Gfx.GOOD, 0.8), 1.5)
+	if k > 0.0:
+		Ui.rrect(self, Rect2(r.position + Vector2(4, r.size.y - 6), Vector2((r.size.x - 8) * clampf(k, 0.0, 1.0), 3)), Gfx.GOOD, 2)
+	Ui.key_hint(self, Vector2(W / 2 - w / 2, H / 2 + 78), key, txt, 16)
+
+
+## Top right: how alarmed the building is (1-5) and how long you have been in.
+func _draw_alarm(W: float) -> void:
+	var lvl := Rush.level_of(game.level)
+	if lvl != _lvl:
+		if lvl > _lvl:
+			_lvl_at = Gfx.now()
+		_lvl = lvl
+	var col: Color = [Gfx.GOOD, Gfx.GOLD, Gfx.GOLD, Color(1.0, 0.55, 0.25), Gfx.DANGER][lvl - 1]
+	var b := Ui.bump(Gfx.now() - _lvl_at, 0.6)
+	var right := W - 20.0
+	var tz: Dictionary = game.hud.touch_zones()
+	if not tz.is_empty():
+		right = (tz["top"] as Rect2).end.x
+	var r := Rect2(right - 232, 10, 232, 50)
+	Ui.rrect(self, r, Color(Ui.INK_1, 0.86), 14, Color(col, 0.35 + 0.6 * b), 1.5)
+	Ui.eyebrow(self, Vector2(r.position.x + 16, 28), "ALARM", Gfx.TEXT_DIM.lightened(0.2), 11)
+	for i in 5:
+		Ui.rrect(self, Rect2(r.position.x + 16 + i * 25, 38, 20, 10), col if i < lvl else Color(1, 1, 1, 0.1), 4)
+	Ui.eyebrow(self, Vector2(r.position.x + 162, 28), "TIME", Gfx.TEXT_DIM.lightened(0.2), 11)
+	Ui.display(self, Vector2(r.position.x + 162, 51), game.fmt_time(game.tick), 22, Gfx.TEXT)
+	if Gfx.now() - _lvl_at < 2.5:
+		var woke: bool = game.level.guards.any(func(g): return int(g["wake"]) == lvl)
+		Gfx.pill(self, Vector2(r.get_center().x, 78), "A guard woke up!" if woke else "The guards get faster", 13, Color(Ui.INK_1, 0.85), col, 9)
+
+
+## Bottom centre: the rewind, ready or filling up.
+func _draw_back(W: float, H: float, me: Actor) -> void:
+	var ready := Rush.can_rewind(me)
+	var k := 1.0 - float(me.back_cd) / Rush.BACK_CD
+	var c := Vector2(W / 2, H - 64.0)
+	var col: Color = Color(0.45, 0.85, 1.0) if ready else Gfx.TEXT_DIM
+	if ready and not _was_ready:
+		_ready_at = Gfx.now()
+		game._play_ui("choice_tick", -6.0, 1.5)
+	_was_ready = ready
+	var rad := 27.0 + 6.0 * Ui.bump(Gfx.now() - _ready_at, 0.4)
+	if Touch.on:      # (a thumb's button, by the other ones)
+		c = Vector2(W - 290.0, H - 60.0)
+		rad += 7.0
+	_back_btn = Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2)
+	draw_circle(c, rad, Color(Ui.INK_1, 0.86))
+	draw_arc(c, rad - 3.0, -PI / 2, -PI / 2 + TAU * k, 48, col, 4.0, true)
+	# a clock hand arrow running backwards
+	draw_arc(c, rad * 0.42, -PI * 0.35, PI * 1.2, 24, col, 3.0, true)
+	Ui.arrow_head(self, c + Vector2.from_angle(-PI * 0.35) * rad * 0.42, -PI * 0.85, 8.0, col)
+	var txt := "Rewind" if ready else ("%d s" % ceili(me.back_cd / 60.0) if me.back_cd > 0 else "Rewind")
+	if Touch.on:
+		Gfx.text_c(self, Gfx.bold(), c + Vector2(0, rad + 10), txt, 12, col)
+	else:
+		Gfx.pill(self, c + Vector2(0, rad + 6), "%s  %s" % [back_key(), txt], 12, Color(Ui.INK_1, 0.9), col, 8)
+	var since := Gfx.now() - _back_at
+	if since < 0.5 and not Gfx.calm_fx:      # the jump itself: a cool flash closing in
+		var q := 1.0 - since / 0.5
+		for i in 4:
+			draw_arc(Vector2(W / 2, H / 2), lerpf(60.0, W * 0.62, q) + i * 26.0, 0, TAU, 64, Color(0.5, 0.88, 1.0, 0.5 * q), 10.0 * q, true)
+		draw_rect(Rect2(0, 0, W, H), Color(0.4, 0.8, 1.0, 0.22 * q))
+
+
+## In the cell.
+func _draw_cell(W: float, H: float, me: Actor) -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.07, 0.14, 0.4))
+	Ui.display_c(self, Vector2(W / 2, H * 0.36), "Caught!", 54, Gfx.TEXT)
+	var key := "USE" if Touch.on else GameSettings.inst().hint("p1_use")
+	if game.lives.size() == 1:
+		var left: int = Rush.LIVES - me.caught
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.36 + 42), "%s, and the round is over" % ("Caught once more" if left == 1 else "Caught %d more times" % left), 18, Gfx.TEXT)
+		_prompt(W, H, key, "Pick the lock (hold)", float(me.jail_t) / Rush.CELL_SELF)
+	else:
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.36 + 42), "A friend can let you out: they hold %s at the cell" % key, 18, Gfx.TEXT)
+		if me.jail_t > 0:
+			_prompt(W, H, "…", "Opening", float(me.jail_t) / Rush.CELL_HELP)
+
 
 
 ## Everyone in the loop just played: [path, colour, deliveries [[tick, ids], ...], is an echo].
@@ -607,7 +689,7 @@ func _draw_finale(W: float, H: float) -> void:
 	if sum > _last_sum and _last_sum >= 0:
 		game._play_ui("coin", -8.0, 1.0 + 0.5 * k)
 	_last_sum = sum
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 30), "All %d of you, one loop" % _bodies().size(), 18, Gfx.TEXT_DIM.lightened(0.3))
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 30), "The whole robbery once more" if _bodies().size() == 1 else "All %d of you, the whole robbery" % _bodies().size(), 18, Gfx.TEXT_DIM.lightened(0.3))
 	Ui.display_c(self, Vector2(W / 2, 74), money(sum), int(48 + 8 * fresh * (0.0 if Gfx.calm_fx else 1.0)), Gfx.GOLD)
 	var bw := minf(W - 120.0, (H - 180.0) * 2.0)
 	_draw_plan(Rect2(W / 2 - bw / 2, 112, bw, bw / 2), false)
@@ -618,8 +700,8 @@ func _draw_finale(W: float, H: float) -> void:
 func _draw_end(W: float, H: float, won: bool) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var lv: Level = game.level
-	Ui.display_c(self, Vector2(W / 2, H * 0.13), "Cleaned out!" if won else "Out of loops", 56, Gfx.GOLD if won else Gfx.TEXT)
-	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["LOOP", "%d / %d" % [game.loop_no, game.max_loops()]]]
+	Ui.display_c(self, Vector2(W / 2, H * 0.13), "Cleaned out!" if won else ("Locked up!" if Rush.lost(game.lives, game.gone) else "Called off"), 56, Gfx.GOLD if won else Gfx.TEXT)
+	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]
 	for i in stats.size():
 		var sx := W / 2 + (i - 1) * 160.0
 		Ui.eyebrow(self, Vector2(sx - Ui.eyebrow_w(stats[i][0], 11) / 2.0, H * 0.13 + 54), stats[i][0], Gfx.TEXT_DIM.lightened(0.2), 11)
@@ -631,7 +713,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 			var sum := 0
 			for a in all:
 				sum += int(lv.rush_by.get(a.tag, 0))
-			rows.append([seat_label(p), "With %d echo%s" % [all.size() - 1, "" if all.size() == 2 else "es"], Gfx.PLAYER[p], sum])
+			rows.append([seat_label(p), Rush.POWERS.get(all[0].power, {"name": "?"})["name"], Gfx.PLAYER[p], sum])
 		rows.sort_custom(func(x, y): return x[3] > y[3])
 	else:
 		for a in game.ghosts + game.lives:
@@ -675,6 +757,9 @@ func _world() -> void:
 		_fx = Node3D.new()
 		game.heist.add_child(_fx)
 		_bombs.clear()
+		_cage = null
+		_mark = null
+	_cell_and_mark()
 	var bs: Array = game.level.rush_bombs
 	while _bombs.size() < bs.size():
 		var m := MeshInstance3D.new()
@@ -702,3 +787,52 @@ func _world() -> void:
 			var k := -t / 30.0
 			m.scale = Vector3.ONE * (1.0 + 9.0 * k)
 			m.material_override.albedo_color = Color(1, 0.75, 0.3, 0.7 * (1.0 - k))
+
+
+static func _bar(parent: Node3D, mesh: Mesh, at: Vector3, col: Color, glow := 0.0) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = 0.6
+	mat.roughness = 0.35
+	if glow > 0.0:
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = glow
+	m.material_override = mat
+	m.position = at
+	parent.add_child(m)
+	return m
+
+
+## The cell (a round cage), and a ring on the floor where a rewind would take you.
+func _cell_and_mark() -> void:
+	if _cage == null:
+		_cage = Node3D.new()
+		_cage.position = Heist3D.p3(Rush.cell_at(game.level), 0.0)
+		_fx.add_child(_cage)
+		var rod := CylinderMesh.new()
+		rod.top_radius = 0.045
+		rod.bottom_radius = 0.045
+		rod.height = 2.5
+		rod.radial_segments = 8
+		for i in 12:
+			var d := Vector2.from_angle(i * TAU / 12) * 1.0
+			_bar(_cage, rod, Vector3(d.x, 1.25, d.y), Color(0.55, 0.6, 0.7))
+		for y in [0.06, 2.5]:
+			_bar(_cage, Cute.torus(0.94, 1.08), Vector3(0, y, 0), Color(0.95, 0.72, 0.3), 0.25)
+	if _mark == null:
+		_mark = Node3D.new()
+		_fx.add_child(_mark)
+		_bar(_mark, Cute.torus(0.42, 0.5), Vector3(0, 0.06, 0), Color(0.4, 0.85, 1.0), 1.6)
+		_bar(_mark, Cute.torus(0.2, 0.25), Vector3(0, 0.06, 0), Color(0.4, 0.85, 1.0), 1.6)
+	var me: Actor = game.local_view().actor
+	_mark.visible = me != null and game.state_name() == "PLAYING" and Rush.can_rewind(me) and me.hist[0].distance_to(me.position) > 24.0
+	if _mark.visible:
+		_mark.position = Heist3D.p3(me.hist[0], 0.0)
+		_mark.rotation.y = -Gfx.now() * 2.0
+	if me != null:
+		if me.back_cd > _seen_cd + 30:
+			_back_at = Gfx.now()
+		_seen_cd = me.back_cd

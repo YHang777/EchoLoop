@@ -1,9 +1,9 @@
 extends SceneTree
-## Plays the Rush greedily: every body heads for the nearest free loot, then the van. Prints what
-## each loop earns, and checks that echoes repeat themselves exactly. For tuning rush.gd's numbers.
+## Plays a round of the Rush greedily (rush.gd, docs/TAKE_IT_BACK.md): nearest loot, then the van;
+## shoves a guard in reach, rewinds when one is about to catch it, frees friends from the cell.
+## Prints how each round went. For tuning the numbers.  Args: crew=N building=B dumb (no rewind)
 
 var game
-var plan := {}
 
 
 func _initialize() -> void:
@@ -13,59 +13,67 @@ func _initialize() -> void:
 	process_frame.connect(_go, CONNECT_ONE_SHOT)
 
 
+static func arg(k: String, d: int) -> int:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with(k + "="):
+			return int(a.get_slice("=", 1))
+	return d
+
+
 func _go() -> void:
 	await process_frame
 	game.prog.persist = false
-	var crew := 1
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("crew="):
-			crew = int(a.get_slice("=", 1))
-	var b := 0
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("building="):
-			b = int(a.get_slice("=", 1)) << Rush.SEED_BITS
-	for sd in [b + 1, b + 2] if crew == 1 else [b + 1]:
-		game.set_players(crew)
-		game.run_cmd("level", Rush.JOB | (sd << 8))
-		while game.state_name() == "BRIEFING":
-			game.rush_pick = ""
-			game.start_turn()
-			var lv: Level = game.level
-			var knocks := 0
-			var powers := "/".join(game.lives.map(func(a): return a.power))
-			while game.state_name() == "PLAYING":
-				var me: Actor = game.lives[0]
-				var n: int = game.loop_no
-				if me.down == Rush.DOWN:
-					knocks += 1
-				var hauled := lv.haul
-				var by: Dictionary = lv.rush_by.duplicate()
-				game.sim_tick(game.lives.map(func(a): return bot(game, lv, a)))
-				if game.state_name() != "PLAYING":
-					for r in game.recordings:
-						if int(r["loop"]) < n and int(by.get(r["player"] + str(r["loop"]), 0)) != int(r["earned"]) and game.state_name() != "WON":
-							print("  ECHO OFF: %s%d earned %d, its echo %d" % [r["player"], r["loop"], r["earned"], by.get(r["player"] + str(r["loop"]), 0)])
-					print("seed %d loop %d %s: %d by %s, flattened %d times, %s" % [sd, n, powers, maxi(hauled, lv.haul), by, knocks, game.state_name()])
+	var dumb := "dumb" in OS.get_cmdline_user_args()
+	for sd in range(1, 5):
+		game.set_players(arg("crew", 1))
+		game.run_cmd("level", Rush.JOB | ((arg("building", 0) << Rush.SEED_BITS | sd) << 8))
+		game.rush_pick = ""
+		game.start_turn()
+		var lv: Level = game.level
+		var rew := 0
+		var marks: Array = []
+		while game.state_name() == "PLAYING" and lv.tick < 60 * 600:
+			var fs: Array = game.lives.map(func(a): return bot(game, lv, a, not dumb))
+			for f in fs:
+				rew += 1 if f & Actor.CRACK else 0
+			game.sim_tick(fs)
+			if lv.tick % 1800 == 0:
+				marks.append("%d/%d" % [lv.haul, Rush.level_of(lv)])
+		var left := 0
+		for it in lv.items:
+			if not it["gone"]:
+				left += Rush.value(it["kind"])
+		print("seed %d %s: %s, $%d of $%d in %d s, level %d, caught %s, rewound %d, $%d left | each 30 s: %s" % [sd, "/".join(game.lives.map(func(a): return a.power)),
+			game.state_name(), lv.haul, lv.def["target"], lv.tick / 60, Rush.level_of(lv), game.lives.map(func(a): return a.caught), rew, left, " ".join(marks)])
 	quit()
 
 
-static func bot(game, lv: Level, a: Actor) -> int:
+static func bot(game, lv: Level, a: Actor, back := true) -> int:
 	if a.down > 0:
 		return Actor.NEUTRAL
-	for g in lv.guards:      # a guard in reach: a shove
+	if a.jailed:
+		return Actor.NEUTRAL | Actor.USE_HELD
+	for g in lv.guards:
 		var t: Vector2 = g["pos"] - a.position
-		if a.held == null and a.shove_cd == 0 and int(g["sleep_t"]) == 0 and t.length() < 38.0 and lv._reach(a.position, g["pos"]):
+		if int(g["sleep_t"]) > 0 or a.safe > 0 or t.length() > 60.0 or not lv._reach(a.position, g["pos"]):
+			continue
+		if a.held == null and a.shove_cd == 0 and t.length() < 50.0:      # a guard in reach: a shove
 			return Actor.encode(0, 0, Actor.yaw_to_q(t.angle()), false, true, false)
+		if back and int(g["hunt"]) >= 0 and t.length() < 34.0 and Rush.can_rewind(a):
+			return Actor.NEUTRAL | Actor.CRACK
 	var goal := Vector2.INF
 	var use := false
-	if a.held != null or a.pocket.size() >= Rush.pocket_max(a) or lv.tick > game.loop_ticks - 600 and Rush.loaded(a):
+	for o in lv._actors:      # a friend in the cell comes first
+		if o.jailed and not a.held and a.pocket.size() < Rush.pocket_max(a):
+			goal = Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1] + 1))
+			use = a.position.distance_to(Rush.cell_at(lv)) < 50.0
+	if goal == Vector2.INF and (a.held != null or a.pocket.size() >= Rush.pocket_max(a)):
 		goal = Rush.nearest_exit(lv, a.position)
-	else:
+	elif goal == Vector2.INF:
 		var best := INF
-		var from := Level.cell_of(a.position)
-		var dist := _flood(lv, from)
+		var dist := _flood(lv, Level.cell_of(a.position))
 		for it in lv.items:
-			if it["gone"] or it["carrier"] != null or not it["kind"] in ["gem", "gold", "loot"] or not Rush.free_for(lv, a, it):
+			if it["gone"] or it["carrier"] != null or not it["kind"] in ["gem", "gold", "loot"]:
 				continue
 			var c := Level.cell_of(it["pos"])
 			if not dist.has(c):
@@ -76,13 +84,16 @@ static func bot(game, lv: Level, a: Actor) -> int:
 				goal = it["pos"]
 		if goal != Vector2.INF and a.position.distance_to(goal) < 30.0:
 			use = true
+		if goal == Vector2.INF and Rush.loaded(a):
+			goal = Rush.nearest_exit(lv, a.position)
+		if goal == Vector2.INF:      # nothing left in reach: a plate opens more
+			for p in lv.plates:
+				if dist.has(p["cell"]) and not lv.latched.get(p["ch"], false):
+					goal = Level.center(p["cell"])
 	if goal == Vector2.INF:
 		goal = Rush.nearest_exit(lv, a.position)
-	var r: Array = VaultEntry.route(lv, null, Level.cell_of(a.position), Level.cell_of(goal))
-	var to: Vector2 = goal if r[0] == Level.cell_of(goal) else Level.center(r[0])
-	# (one cell at a time: doorways)
-	var next := _next(lv, Level.cell_of(a.position), Level.cell_of(goal))
-	to = goal if next == Level.cell_of(goal) else Level.center(next)
+	var next := _next(lv, Level.cell_of(a.position), Level.cell_of(goal))      # (one cell at a time: doorways)
+	var to: Vector2 = goal if next == Level.cell_of(goal) else Level.center(next)
 	var f := Actor.encode(1 if a.position.distance_to(to) > 6.0 else 0, 0, Actor.yaw_to_q((to - a.position).angle()), use and lv.tick % 10 == 0, false, false, true)
 	return f | (Actor.USE_HELD if use else 0)
 

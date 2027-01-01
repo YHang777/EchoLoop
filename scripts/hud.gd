@@ -903,6 +903,12 @@ func _level_title() -> String:
 
 
 func _draw_top_bar(t: float) -> void:
+	if game.level.rush:      # (the Rush draws its own: money, alarm, time)
+		if not Ui.compact and game.state_name() != "BRIEFING":
+			Ui.vfade(ci, Rect2(0, 0, W, 84), Color(0, 0, 0, 0.45))
+			Ui.eyebrow_over(ci, Vector2(22, 26), game.job_label(game.level_index).to_upper(), Color(Gfx.GOLD, 0.95), 11)
+			Ui.display(ci, Vector2(21, 50), _level_title(), 20, Color(Gfx.TEXT, 0.95), true)
+		return
 	# A light fade from the top edge, the job's name on the left, then two plates of labelled
 	# groups: LOOP (2 / 6, a bar with the par marked) | CREW (lettered chips) | ECHOES (a count),
 	# and HAUL | POLICE (once called) | TIME LEFT. Every value has a word over it: no cryptic pips.
@@ -1265,6 +1271,8 @@ func haul() -> int:
 # ---------------------------------------------------------------- timeline
 
 func _draw_timeline(t: float) -> void:
+	if game.level.rush:
+		return      # (no loops, no time limit)
 	if game.get("tablet_up") == true:
 		return      # (under the tablet: nothing pokes out below its bezel)
 	if game.state_name() == "BRIEFING" and game.recordings.is_empty():
@@ -1563,6 +1571,8 @@ func touch_zones() -> Dictionary:
 
 
 func _top_stack_y() -> float:
+	if game.level != null and game.level.rush:
+		return 90.0      # (under the money bar and the pockets)
 	return 106.0 if ModesHud._active(game) else 78.0
 
 
@@ -2196,6 +2206,10 @@ func _draw_view_overlay_slow(v: PlayerView, t: float) -> void:
 ## The first-loop controls bar: follows the bindings (Settings > Controls) and the device in use.
 func control_keys() -> Array:
 	var gs := GameSettings.inst()
+	if game.level != null and game.level.rush:
+		return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_throw"), "Throw / shove"],
+			[game.rush_ui.back_key(), "Rewind"], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"],
+			[gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "Give up"]]
 	return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"],
 		[gs.hint("p1_throw"), "Throw / shove"], [gs.hint("p1_ping"), "Ping (hold: wheel)"],
 		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_note"), "Echo note"], [gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "End loop"]]

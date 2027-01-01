@@ -99,6 +99,13 @@ var safe := 0                       # ticks nobody can knock it down again
 var pocket: Array = []              # jewels carried besides `held` (item dictionaries)
 var took: Array = []                # loot ids it picked up: its echo's alone in later loops
 var rec_n := 0                     # the living: frames recorded so far (an echo counts with frame_i)
+# Take It Back (the Rush, docs/TAKE_IT_BACK.md)
+var hist := PackedVector2Array()    # where it stood in the last Rush.BACK ticks
+var back_cd := 0                    # ticks until it can rewind again
+var jailed := false                 # in the cell: waits for a friend, or picks the lock alone
+var jail_t := 0                     # ticks the cell's lock was worked on
+var caught := 0                     # times it was caught this round
+var bomb_cd := 0                    # ticks until a Bomber has a new bomb
 var banked: Array = []              # [frame, loot ids]: what it delivered when; its echo delivers the same
 var loads: Array = []               # [frame, speed]: how fast it went, so its echo keeps pace without the loot
 var spilled := false                # it had loot when it was knocked down (the card says so)

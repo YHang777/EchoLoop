@@ -1241,7 +1241,7 @@ func load_level(i: int, crew := 0) -> void:
 	level_index = i if i == Rush.JOB else clampi(i, 0, maxi(levels.size(), LevelGen.JOB0 + LevelGen.TIER_COUNT) - 1)
 	crew_lock = crew if crew > 0 else players.size()
 	rush_picks.clear()
-	rush_ui.redo_left = 1
+	rush_ui.redo_left = 0
 	rush_ui.paid = {}
 	ghosts.clear()
 	lives.clear()
@@ -1975,6 +1975,8 @@ func sim_tick(inputs: Array) -> void:
 			lives[i].walking = false
 			cur[i]["path"].append(lives[i].position)
 			continue
+		if lives[i].jailed:      # in the cell: look around, hold E, call for help
+			f = (f & (1023 | Actor.USE_HELD | Actor.PING | Actor.EMOTE | (Actor.DIGIT_MASK if f & (Actor.PING | Actor.EMOTE) else 0))) | Actor.NEUTRAL
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
 			f = (f & (1023 | Actor.PING | (Actor.DIGIT_MASK if f & Actor.PING else 0))) | Actor.NEUTRAL
 		cur[i]["frames"].append(f)
@@ -2042,7 +2044,7 @@ func sim_tick(inputs: Array) -> void:
 		_fail(seen)
 	elif level.loot_escaped():
 		_win()
-	elif tick >= loop_ticks or vote_passed():
+	elif tick >= loop_ticks or vote_passed() or (level.rush and Rush.lost(lives, gone)):
 		_end_loop()
 
 
@@ -2163,8 +2165,8 @@ func _apply(a: Actor, f: int) -> void:
 	var did := ""
 	if f & Actor.INTERACT:
 		did = level.interact(a)
-	if f & Actor.CRACK:
-		did = level.crack(a)
+	if f & Actor.CRACK:      # (the Rush has no lock puzzle: there it is the rewind)
+		did = level.crack(a) if not level.rush else Rush.rewind(level, a)
 	var digit := Actor.digit_of(f)
 	if digit >= 0:
 		var k := level.keypad_input(a, digit)
