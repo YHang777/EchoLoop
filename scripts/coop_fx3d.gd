@@ -289,6 +289,12 @@ func _update_arc(delta: float) -> void:
 	var col: Color = (Art.INTERACT if Art.new_look() else Gfx.GOOD) if catcher != null else Color(1.0, 0.95, 0.85)
 	_arc_mat.albedo_color = Color(col, (0.75 if catcher != null else 0.62) * _arc_k)
 	var start: Vector2 = pts[0]
+	# it leaves from the right hand: seen from straight behind, the whole arc was one column
+	# of dots in the middle of the view (a newcomer took it for a floating "!")
+	var hand := Vector2.ZERO
+	if not game.third_person and pts.size() > 1:
+		var dir := ((pts[pts.size() - 1] as Vector2) - start).normalized()
+		hand = Vector2(-dir.y, dir.x) * 20.0
 	for i in ARC_DOTS:
 		var d: MeshInstance3D = _arc_dots[i]
 		var f := (i + 1.5) / float(ARC_DOTS + 1)      # (the first dots sit out of your face)
@@ -296,7 +302,7 @@ func _update_arc(delta: float) -> void:
 		var p: Vector2 = pts[idx]
 		var k := start.distance_to(p) / maxf(total, 1.0)
 		# the flying item's own height curve (heist3d: 0.8 + 1.4 sin(k pi)), a gentle bob
-		d.position = Heist3D.p3(p, 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4)
+		d.position = Heist3D.p3(p + hand * (1.0 - k), 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4)
 		# (small specks that start past arm's length: up close they were big white discs in the view)
 		var far: float = heist.view_pos.distance_to(d.position)
 		d.visible = idx > 0 and far > 1.1

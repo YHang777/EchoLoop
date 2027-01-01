@@ -2476,9 +2476,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# rebindable one-shot actions (Settings > Controls): "I'm done" and the camera view
 	if not typing_ip and not keypad_open and lockpick == null and event.is_action_pressed("p1_done") and state == State.PLAYING:
+		if level.rush and Gfx.now() - rush_ui.voted_at < 0.6:
+			return      # (G hammered: the third press took the vote back unseen)
 		if level.rush and Gfx.now() - rush_ui.give_at > 3.0 and not done[players.find(rush_ui.seat())]:
 			rush_ui.give_at = Gfx.now()      # (a whole round: asked twice)
 			return
+		if level.rush:
+			rush_ui.voted_at = Gfx.now()
+			rush_ui.give_at = -10.0
 		_pending_bits ^= Actor.END     # toggles "I'm done"; the loop ends when every live player is done
 		return
 	if not typing_ip and not keypad_open and event.is_action_pressed("p1_camera") and state not in [State.TITLE, State.LOBBY]:

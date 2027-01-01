@@ -35,6 +35,7 @@ var _back_btn := Rect2()        # the touch button
 var _cage: Node3D = null        # bars round the cell
 var _mark: Node3D = null        # where a rewind would take you
 var _seen_cd := 0
+var voted_at := -10.0           # ...and the vote went in: a third quick press would take it back
 var give_at := -10.0            # G was pressed once: again to give up
 var _mode := Rect2()            # before the first round: who guards
 var _fx: Node3D = null
@@ -875,7 +876,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	var tw := half - (50.0 if not low else 12.0)
 	var side := "Thieves win!" if won else "Guards win!"
 	if pvp():
-		var eb := RushPvpUi.headline(self).to_upper() if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!")
+		var eb := RushPvpUi.headline(self).to_upper() + ("  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST") if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!")
 		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(eb, 14) / 2.0, hy - (42.0 if not low else 28.0)), eb, Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)
 	Ui.display_c(self, Vector2(W / 2, hy), (side if not RushPvp.final(game.rush_match) else RushPvpUi.headline(self)) if pvp() else "Cleaned out!" if won else ("Locked up!" if Rush.lost(game.lives, game.gone) else "Called off"), 56 if not low else 32, Gfx.GOLD if won else Gfx.TEXT)
 	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]

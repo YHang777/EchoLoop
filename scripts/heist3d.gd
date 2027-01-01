@@ -3767,6 +3767,10 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 				e["tick"] = level.tick
 			var ip: Vector2 = (e["prev"] as Vector2).lerp(e["cur"], frac) if flying or riding else it["pos"]
 			node.position = p3(ip, y)
+			# right at the camera it shrinks out of the way: a money bag filled the whole view
+			var near := clampf((node.position.distance_to(view_pos) - 0.35) / 0.95, 0.12, 1.0)
+			if not is_equal_approx(node.scale.x, near):
+				node.scale = Vector3.ONE * near
 			spin.rotation.y += delta * (14.0 if flying else 2.0)
 
 	_prof("h3d_items")
@@ -3775,6 +3779,11 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		var n: Dictionary = _guards[i]
 		var prev: Vector2 = g.get("prev", g["pos"])
 		n["root"].position = p3(prev.lerp(g["pos"], frac))
+		# the camera is inside him (he walked through you): not his inside, please
+		var inside: bool = Vector2(n["root"].position.x - view_pos.x, n["root"].position.z - view_pos.z).length() < 0.42 and view_pos.y < 1.7
+		if inside != n.get("inside", false):
+			n["inside"] = inside
+			n["root"].visible = not inside
 		n["root"].rotation.y = lerp_angle(n["root"].rotation.y, yaw_of(g["dir"]), delta * 10.0)
 		var sus: float = g.get("sus", 0.0)
 		var st: int = g.get("state", Level.G_PATROL)

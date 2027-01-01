@@ -59,6 +59,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	Gfx.pill(ui, Vector2(ui.top_mid(W), 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
 	_freeze_button(ui, W, H, me)
 	if lv.tick < RushPvp.HEAD_START and me.ice > 0:
+		Ui.rrect(ui, Rect2(W / 2 - 150, H * 0.58 - 24, 300, 116), Color(Ui.INK_1, 0.78), 18)      # (readable over anything bright)
 		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, H * 0.58), "The thieves get a head start", 20, Gfx.TEXT)
 		Ui.display_c(ui, Vector2(W / 2, H * 0.58 + 52), str(ceili(me.ice / 60.0)), 64, COP.lightened(0.3))
 		return
