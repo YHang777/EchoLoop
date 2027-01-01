@@ -31,9 +31,9 @@ static func draw_card(ui: RushUi, W: float, t: float) -> void:
 	Ui.display_c(ui, Vector2(W / 2, r.position.y + 36), "You guard this round", 30, Gfx.TEXT)
 	var key := "The snowflake button" if Touch.on else GameSettings.inst().hint("p1_throw")
 	var bw := (cw - 68.0) / 3.0
-	var tips := [["Catch", "Run into a thief to grab them. They go to the cell."],
-		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 seconds." % key],
-		["Clues", "You see where loot was just taken, and the trail of a rewind."]]
+	var tips := [["Catch", "Run into a thief to grab them. They go to the cell, until a friend opens it."],
+		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 s. Ready again after 20 s." % key],
+		["Clues", "You see where loot was just taken, and the trail of a rewind. Thieves get 8 s to hide."]]
 	for i in 3:
 		var x := r.position.x + 24 + i * (bw + 10.0)
 		var b := Rect2(x, r.position.y + 66, bw, 110)

@@ -37,7 +37,7 @@ const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
 	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"],
-	["The Rush", "New: rob the place, rewind when it goes wrong"]]      # (drawn second: DemoMode.TITLE_ORDER)
+	["The Rush", "New: grab it, run, rewind"]]      # (drawn second: DemoMode.TITLE_ORDER)
 ## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
 static func title_sub(i: int) -> String:
 	return "Your hideout, Casing jobs and the trophy shelf" if i == 1 and DemoMode.active() else String(TITLE_ITEMS[i][1])
@@ -375,7 +375,7 @@ func _draw_slow2(t: float) -> void:
 		_draw_desync(desync_msg)
 	match st:
 		"BRIEFING":
-			if not game.replay_on():     # (Rewind replay plays over the map: loop_choice.gd)
+			if not game.replay_on() and not game.level.rush:     # (the Rush has its own page. Rewind replay plays over the map: loop_choice.gd)
 				_draw_briefing(t)
 				if (not Ui.compact or brief_tab == 1) and not game.loop_choice_up():     # (the choice panel sits there)
 					ModesHud.draw_briefing(ci, game, t)
@@ -693,7 +693,7 @@ func _draw_pause(t: float) -> void:
 	var a := _modal_panel("pause", r, Gfx.GOLD)
 	var eb := _level_title().to_upper()
 	if game.state_name() in ["PLAYING", "BRIEFING", "FAILED"]:
-		eb += "  ·  LOOP %d" % game.loop_no
+		eb += "  ·  LOOP %d" % game.loop_no if not game.level.rush else "  ·  THE RUSH"
 	Ui.eyebrow(ci, r.position + Vector2(28, 34), eb, Color(Gfx.GOLD, 0.85 * a))
 	Ui.display(ci, r.position + Vector2(27, 66), "Paused", 32, Color(Gfx.TEXT, a))
 	if online:

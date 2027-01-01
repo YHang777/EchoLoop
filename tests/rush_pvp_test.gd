@@ -65,6 +65,7 @@ func _go() -> void:
 	_clues()
 	_end()
 	_bots()
+	_breather()
 	_six()
 	print("rush_pvp_test: %d failures, %d checks" % [fails, checks])
 	quit(1 if fails else 0)
@@ -234,6 +235,32 @@ func _bots() -> void:
 			else:
 				ok(h == was, "%d players: the same inputs, the same round" % crew)
 			was = h
+
+
+## No chains: a rewind and a thaw both give a moment, and a new match starts at round 1.
+func _breather() -> void:
+	var lv := _start(2)
+	var c := _cop()
+	var t := _thief()
+	c.position = Vector2(lv.w * 16, 8 * 32)
+	for i in 60:
+		_tick()
+	Rush.rewind(lv, t)
+	ok(t.safe == Rush.BACK_SAFE, "after a rewind no guard can grab you for a moment")
+	t.safe = 0
+	t.position = Level.center(Vector2i(16, 6))
+	c.position = Level.center(Vector2i(13, 6))
+	for i in 2:
+		c.ice_cd = 0
+		_tick(_face(c, t.position, Actor.THROW))
+		for k in RushPvp.AIM + 2:
+			_tick(_face(c, t.position))
+		ok(c.hits == 1, "the first freeze takes" if i == 0 else "...and a thief who just thawed can't be frozen again")
+		t.ice = 0
+		c.position = Level.center(Vector2i(13, 6))
+	game.run_cmd("level", Rush.JOB | ((5 | RushPvp.BIT | (1 << RushPvp.ROUND_SHIFT)) << 8))
+	var sd: int = game.level_arg(Rush.JOB) >> 8
+	ok(RushPvp.on(sd) and RushPvp.round_of(sd) == 0, "left in round 2: The Rush opens a new match")
 
 
 ## Six in a room: the Rush takes them all (two guard), a heist is refused.

@@ -26,6 +26,15 @@ func _main() -> void:
 	game.rush_picks[game.players.filter(func(p): return not p in cops)[1]] = "magnet"
 	await _wait(60)
 	await _snap("draft")
+	game.pause_open = true
+	await _wait(20)
+	await _snap("paused")
+	game.pause_open = false
+	var me_was: int = game.net.local_idx
+	game.net.local_idx = Gfx.SEATS.find(cops[0])
+	await _wait(50)
+	await _snap("draft_guard")
+	game.net.local_idx = me_was
 	game.rush_pick = "sprinter"
 	game.start_turn()
 	game.freeze_ticks = 0

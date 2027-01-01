@@ -332,7 +332,7 @@ func _draw_draft(W: float, H: float) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var goal: int = game.level.def["target"]
 	Ui.display_c(self, Vector2(W / 2, 40 if not (crew() and can_switch()) else 47), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34 if not (crew() and can_switch()) else 27, Gfx.TEXT)
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards lock them all up. Then the sides swap.") % money(goal), 16, Gfx.TEXT_DIM.lightened(0.3))
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards lock them all up." + (" Then the sides swap." if not RushPvp.final(game.rush_match) else " The last round!")) % money(goal), 16, Gfx.TEXT_DIM.lightened(0.3))
 	if can_switch():      # which building: part of the plan
 		var nm := "%s   %d / %d" % [game.level.def["name"], Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size()]
 		var nw := Gfx.text_w(Gfx.heading(), nm, 20)
@@ -465,7 +465,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
 	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"],
-			[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"], [Gfx.GOOD, "Your van, where you start"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught"]]:
+			[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"], [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
 		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
 			for i in 4:
 				draw_line(Vector2(x + 1.5 + i * 3.0, y - 6), Vector2(x + 1.5 + i * 3.0, y + 6), Color(0.8, 0.85, 0.95), 1.5)
@@ -661,12 +661,12 @@ func _draw_play(W: float, H: float) -> void:
 	# a friend in the cell: who, and how to get them out
 	for a in game.lives:
 		if a.jailed and a != me:
-			var cp: Vector3 = v.to_screen(Heist3D.p3(a.position, 2.3))
+			var cp: Vector3 = v.to_screen(Heist3D.p3(a.position, 2.75))
 			var near_cell: bool = me.position.distance_to(a.position) < 1.8 * Level.TILE
 			if near_cell:
 				_prompt(W, H, GameSettings.inst().hint("p1_use"), "Free %s (hold)" % seat_label(a.player), float(a.jail_t) / Rush.CELL_HELP)
 			elif cp.z > 0.0:
-				Gfx.pill(self, Vector2(cp.x, cp.y), "%s: in the cell" % seat_label(a.player), 13, Color(Ui.INK_1, 0.8), Gfx.PLAYER[a.player], 9)
+				Gfx.pill(self, Vector2(clampf(cp.x, 110.0, W - 110.0), cp.y), "%s: in the cell" % seat_label(a.player), 13, Color(Ui.INK_1, 0.8), Gfx.PLAYER[a.player], 9)
 			break
 
 
@@ -780,7 +780,7 @@ func _bodies() -> Array:
 		_bodies_memo.append([rec["path"], Rush.POWERS.get(String(rec.get("power", "")), {"col": Gfx.TEXT})["col"], rec["banked"], true])
 	for i in game.lives.size():
 		if i < game.cur.size():
-			_bodies_memo.append([game.cur[i]["path"], Rush.POWERS.get(game.lives[i].power, {"col": Gfx.TEXT})["col"], game.lives[i].banked, false])
+			_bodies_memo.append([game.cur[i]["path"], Rush.POWERS.get(game.lives[i].power, {"col": Gfx.TEXT})["col"] if not crew() else Gfx.PLAYER[game.lives[i].player], game.lives[i].banked, false])
 	return _bodies_memo
 
 
@@ -879,7 +879,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 				draw_rect(Rect2(W / 2 - half + 18, fy + (32.0 if not low else 28.0), tw - 36, 1), Color(1, 1, 1, 0.08))
 	_draw_plan(Rect2(W / 2 + (0.0 if not low else 8.0), ty, half - (0.0 if not low else 8.0), 250 if not low else H - ty - 78.0), false)
 	if not low:
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went", 14, Gfx.TEXT_DIM.lightened(0.3))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went" if not pvp() else "A catch is worth $%d. Guards also share a quarter of what the thieves left." % RushPvp.CATCH, 14, Gfx.TEXT_DIM.lightened(0.3))
 	if Touch.on:
 		_again = _button(Vector2(W / 2 - (0.0 if won or redo_left <= 0 else 110.0), H - 34), again_text(), Gfx.GOLD)
 		_menu = Rect2()      # (the corner's Menu, scripts/touch_back.gd)

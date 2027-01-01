@@ -114,7 +114,7 @@ var caught := 0                     # times it was caught this round
 # guard players (rush_pvp.gd)
 var cop := false                    # this body guards
 var ice := 0                        # ticks it can't move: a frozen thief, or a guard holding somebody
-var ice_cd := 0                     # a guard: ticks until the next freeze shot
+var ice_cd := 0                     # a guard: ticks until the next freeze shot; a thief: until the cold can take hold again
 var wind := 0                       # a guard: ticks until the shot goes off
 var grab_cop := -1                  # which body holds it (-1: a computer guard, grab_by)
 var nabbed := 0                     # a guard: thieves put in the cell

@@ -738,7 +738,8 @@ func level_arg(i: int) -> int:
 			return (i & 255) | (level_seed << 8)
 		return deal_arg(i)
 	if i == Rush.JOB:      # (the same building again, another draft)
-		return i | (RushPvp.redeal(level_seed if level_index == Rush.JOB else 0) << 8)
+		var b := Rush.building_of(level_seed) if level_index == Rush.JOB else 0
+		return i | ((RushPvp.seed_for(b, 0) if level_index == Rush.JOB and RushPvp.on(level_seed) else Rush.seed_for(b)) << 8)      # (always a new match)
 	return (i & 255) | ((randi() % 32768) << 8)
 
 
@@ -2167,7 +2168,7 @@ func _push_feed(text: String) -> void:
 	var col: Color = Gfx.TEXT
 	if text.length() > 0 and text[0] in Gfx.SEATS and (text.length() == 1 or not text[1].to_upper() in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
 		col = Gfx.PLAYER[text[0]]          # the seat token, not a word ("All…") or a name
-	text = _feed_words(text, feed_names()).replace("echo Echo ", "Echo ")
+	text = _feed_words(text, feed_names()).replace("echo Echo ", "Echo ").replace(" You", " you")
 	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key (after the seats: a key may be E or F)
 	if text.begins_with("Alarm:"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)

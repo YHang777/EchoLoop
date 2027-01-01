@@ -20,6 +20,7 @@ const POCKET := 3              # jewels you carry at once, next to whatever is i
 const CRACK := 150             # ticks of holding E at a safe
 const FUSE := 50
 const BACK := 240              # ticks a rewind takes you back (4 s)
+const BACK_SAFE := 90           # ticks after a rewind in which no guard can grab you (two of them could chain grabs)
 const BACK_CD := 900           # ticks until the next one (15 s)
 const CELL_HELP := 120         # ticks of holding E at the cell to free everyone in it
 const CELL_SELF := 420         # alone: ticks of holding E inside to pick the lock
@@ -369,6 +370,7 @@ static func rewind(lv: Level, a: Actor) -> String:
 	a.back_yaw = a.looks[0]
 	a.rewinds += 1
 	a.grab_t = 0
+	a.safe = maxi(a.safe, BACK_SAFE)
 	a.hist.clear()
 	a.looks.clear()
 	lv.events.append("%s rewound 4 seconds" % a.tag)

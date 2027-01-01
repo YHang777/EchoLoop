@@ -42,6 +42,9 @@ static func redeal(sd: int) -> int:
 	return seed_for(Rush.building_of(sd), round_of(sd)) if on(sd) else Rush.seed_for(Rush.building_of(sd))
 
 
+const THAW := 180             # ticks after a freeze in which the same thief can't be frozen again
+
+
 ## The seats in the order they guard, drawn from the first round's seed.
 static func order_for(sd: int, players: Array) -> Array:
 	var out := players.duplicate()
@@ -95,8 +98,8 @@ static func _shoot(lv: Level, a: Actor, actors: Array) -> void:
 	var hit: Actor = null
 	var best := REACH
 	for t in actors:
-		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.safe > 0 or Rush.at_van(lv, t):
-			continue
+		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.safe > 0 or t.ice_cd > 0 or Rush.at_van(lv, t):
+			continue      # (ice_cd on a thief: just thawed, the cold doesn't take)
 		var to: Vector2 = t.position - a.position
 		var ahead := to.dot(a.facing)
 		if ahead > 0.0 and ahead < best and absf(to.cross(a.facing)) < WIDTH and lv._clear_line(a.position, t.position):
@@ -113,6 +116,7 @@ static func _shoot(lv: Level, a: Actor, actors: Array) -> void:
 	if hit == null:
 		return
 	hit.ice = ICE
+	hit.ice_cd = ICE + THAW
 	hit.vel = Vector2.ZERO
 	hit.walking = false
 	hit.drill_t = 0
