@@ -90,7 +90,7 @@ static func solve(list: Array, blocks: Array, bounds: Rect2) -> Array:
 					r["rect"] = Rect2(tr.position + off, tr.size)
 					r["mode"] = FULL
 					break
-			if r["mode"] == HIDDEN and bounds.encloses(tr) and not (r.has("rush") and blocks.any(func(b): return b.intersects(tr))):
+			if r["mode"] == HIDDEN and bounds.encloses(tr) and not (r.has("rush") and (blocks + taken.map(func(t): return t[0])).any(func(b): return b.intersects(tr))):      # (the Rush: no two names on one spot)
 				r["rect"] = tr
 				r["mode"] = FULL
 				r["fade"] = TAG_FADE

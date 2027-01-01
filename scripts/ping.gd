@@ -542,7 +542,7 @@ func _update_tags() -> void:
 			continue
 		if RushPvp.hidden(me, a):
 			continue          # (the other side: no tag gives them away)
-		if a.jailed or me != null and is_instance_valid(me) and me.jailed:      # (or they would stand in the big "Caught!")
+		if a.jailed or me != null and is_instance_valid(me) and (me.jailed or me.ice > 0 or me.grab_t > 0):      # (or they would stand in the big "Caught!", or on the face you hold)
 			continue          # (the Rush's own "in the cell" label names them)
 		if a.cuffed and game.level != null and game.level.coop_rescue() and game.level.cuff_ticks(a) >= 0:
 			continue          # held in cuffs on the clock: the HUD's "Free B" / "Free Pip" marker names them

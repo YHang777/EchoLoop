@@ -2160,7 +2160,8 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 func feed_names() -> Array:
 	if net == null or not net.active:
 		return ["You"] if level != null and level.rush else []
-	return range(Net.MAX_SEATS).map(func(s): return net.name_of(s))
+	var rush: bool = level != null and level.rush
+	return range(Net.MAX_SEATS).map(func(s): return "You" if rush and s == net.local_idx else net.name_of(s))
 
 
 ## A sim event line for the feed (it starts with the seat or echo tag that did it: "B grabbed…").
