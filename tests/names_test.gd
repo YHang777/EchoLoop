@@ -32,8 +32,8 @@ func _online(on: bool) -> void:
 	n.active = on
 	n.is_host = on
 	n.local_idx = 0
-	n.seat_peer = [1, 5, 6, 0] if on else [0, 0, 0, 0]
-	n.seat_name = ["Big D", "Pip", "Player C", ""] if on else ["", "", "", ""]
+	n.seat_peer = [1, 5, 6, 0, 0, 0] if on else [0, 0, 0, 0]
+	n.seat_name = ["Big D", "Pip", "Player C", "", "", ""] if on else ["", "", "", ""]
 
 
 func _feed(line: String) -> Dictionary:

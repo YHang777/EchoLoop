@@ -176,7 +176,7 @@ static func where_line(g) -> String:
 	return " · ".join(out)
 
 
-## "no (protocol 11)" or "yes, client in seat B, 3 of 4 seats, room code link (protocol 11)".
+## "no (protocol 11)" or "yes, client in seat B, 3 of 6 seats, room code link (protocol 11)".
 static func online_line(g) -> String:
 	var proto: int = load("res://scripts/net.gd").PROTOCOL
 	var n = g.get("net") if g != null and is_instance_valid(g) else null
@@ -184,7 +184,7 @@ static func online_line(g) -> String:
 		return "no (protocol %d)" % proto
 	var link: String = {"enet": "direct IP", "eos": "room code", "webrtc": "room code (browser)"}.get(String(n.transport), String(n.transport))
 	var role := "host" if n.is_host else "client in seat %s" % "ABCD"[clampi(int(n.local_idx), 0, 3)]
-	var s := "yes, %s, %d of 4 seats, %s link" % [role, int(n.seat_count()), link]
+	var s := "yes, %s, %d of %d seats, %s link" % [role, int(n.seat_count()), Net.MAX_SEATS, link]
 	if n.desynced:
 		s += ", OUT OF SYNC"
 	return s + " (protocol %d)" % proto

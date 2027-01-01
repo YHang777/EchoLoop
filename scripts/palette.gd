@@ -25,7 +25,7 @@ const MODES := ["Off", "Deuteranopia", "Protanopia", "Tritanopia"]
 ##               colour-blind modes: apart from loot and the threat ramp)
 const SETS := [
 	# Off: the shipped colours
-	{"PLAYER": {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3), "C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)},
+	{"PLAYER": {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3), "C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75), "E": Color(0.9, 0.88, 0.82), "F": Color(0.63, 0.5, 0.96)},
 		"DANGER": Color(0.94, 0.3, 0.3), "GOOD": Color(0.38, 0.86, 0.6),
 		"CONE_CALM": Color(1, 0.85, 0.3), "CONE_ALERT": Color(1, 0.15, 0.1),
 		"THREAT": [Color(0.62, 0.86, 1.0), Color(1.0, 0.68, 0.18), Color(1.0, 0.2, 0.22)],
@@ -33,7 +33,7 @@ const SETS := [
 		"INTERACT": Color(0.42, 1.0, 0.82), "NOISE": Color(0.96, 0.74, 0.32)},
 	# Deuteranopia (green-weak, the most common): Okabe-Ito blue vs orange instead of green vs
 	# red; lasers go magenta (red beams turn a dull olive), loot a pale yellow apart from danger
-	{"PLAYER": {"A": Color(0.34, 0.71, 0.91), "B": Color(0.9, 0.62, 0.0), "C": Color(0.94, 0.89, 0.26), "D": Color(0.8, 0.47, 0.65)},
+	{"PLAYER": {"A": Color(0.34, 0.71, 0.91), "B": Color(0.9, 0.62, 0.0), "C": Color(0.94, 0.89, 0.26), "D": Color(0.8, 0.47, 0.65), "E": Color(0.92, 0.92, 0.92), "F": Color(0.0, 0.62, 0.45)},
 		"DANGER": Color(0.95, 0.45, 0.05), "GOOD": Color(0.3, 0.62, 1.0),
 		"CONE_CALM": Color(0.55, 0.82, 1.0), "CONE_ALERT": Color(1.0, 0.45, 0.0),
 		"THREAT": [Color(0.55, 0.82, 1.0), Color(0.94, 0.89, 0.26), Color(1.0, 0.45, 0.0)],
@@ -41,14 +41,14 @@ const SETS := [
 		"INTERACT": Color(0.35, 0.92, 1.0), "NOISE": Color(0.94, 0.94, 0.96)},
 	# Protanopia (red-blind: reds look dark): the same blue / yellow axis, but danger is a
 	# bright orange-yellow and lasers a light pink-violet so neither sinks into the shadows
-	{"PLAYER": {"A": Color(0.3, 0.62, 1.0), "B": Color(1.0, 0.72, 0.1), "C": Color(0.92, 0.92, 0.92), "D": Color(0.72, 0.5, 0.95)},
+	{"PLAYER": {"A": Color(0.3, 0.62, 1.0), "B": Color(1.0, 0.72, 0.1), "C": Color(0.92, 0.92, 0.92), "D": Color(0.72, 0.5, 0.95), "E": Color(0.2, 0.85, 0.8), "F": Color(0.95, 0.45, 0.4)},
 		"DANGER": Color(1.0, 0.62, 0.0), "GOOD": Color(0.35, 0.68, 1.0),
 		"CONE_CALM": Color(0.6, 0.85, 1.0), "CONE_ALERT": Color(1.0, 0.62, 0.0),
 		"THREAT": [Color(0.6, 0.85, 1.0), Color(0.98, 0.95, 0.55), Color(1.0, 0.62, 0.0)],
 		"WARN": Color(0.98, 0.9, 0.4), "LASER": Color(1.0, 0.5, 1.0), "LOOT": Color(1.0, 0.97, 0.75),
 		"INTERACT": Color(0.4, 0.95, 1.0), "NOISE": Color(0.94, 0.94, 0.96)},
 	# Tritanopia (blue-yellow): red / cyan / white / magenta; no blue vs yellow pairs
-	{"PLAYER": {"A": Color(0.3, 0.82, 0.9), "B": Color(0.95, 0.38, 0.32), "C": Color(0.9, 0.9, 0.9), "D": Color(0.88, 0.3, 0.75)},
+	{"PLAYER": {"A": Color(0.3, 0.82, 0.9), "B": Color(0.95, 0.38, 0.32), "C": Color(0.9, 0.9, 0.9), "D": Color(0.88, 0.3, 0.75), "E": Color(0.45, 0.8, 0.4), "F": Color(0.95, 0.72, 0.5)},
 		"DANGER": Color(0.95, 0.2, 0.25), "GOOD": Color(0.3, 0.85, 0.9),
 		"CONE_CALM": Color(1.0, 0.86, 0.9), "CONE_ALERT": Color(1.0, 0.12, 0.2),
 		"THREAT": [Color(0.9, 0.92, 0.95), Color(1.0, 0.55, 0.78), Color(1.0, 0.12, 0.2)],

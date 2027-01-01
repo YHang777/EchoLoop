@@ -1,6 +1,6 @@
 class_name Net
 extends Node
-## Online play: deterministic lockstep for 1-4 players (seats A-D, A = host).
+## Online play: deterministic lockstep for 1-4 players, 6 in the Rush (seats A-F, A = host).
 ##
 ## Every PC runs the same simulation. Topology is a star: each client sends only
 ## its own input (one int per tick, scheduled `delay` ticks ahead) to the host.
@@ -53,8 +53,9 @@ signal crew_mark(seat: int, m: Array)   # a crewmate's aimed ping / echo note (p
 signal reconnect_changed         # client: started / stopped reconnecting (the HUD's overlay)
 
 const PORT := 24680
-const MAX_SEATS := 4
-const MAX_CLIENTS := 3
+const MAX_SEATS := 6             # (the Rush; a heist takes HEIST_SEATS: seats_open)
+const MAX_CLIENTS := 5
+const HEIST_SEATS := 4
 const DELAY := 4                 # minimum input delay in ticks (~67 ms)
 const MAX_DELAY := 10
 const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
@@ -98,22 +99,22 @@ const HOST_SILENT_MS := 1500     # client: no word from the host for this long b
 var desync_info := ""
 
 # seat table (host: the truth; clients: a copy for the lobby UI)
-var seat_peer: Array = [0, 0, 0, 0]     # peer id per seat (0 = free, 1 = host)
-var seat_name: Array = ["", "", "", ""]
-var seat_ready: Array = [false, false, false, false]
-var seat_ping: Array = [0, 0, 0, 0]     # round trip in ms
+var seat_peer: Array = [0, 0, 0, 0, 0, 0]     # peer id per seat (0 = free, 1 = host)
+var seat_name: Array = ["", "", "", "", "", ""]
+var seat_ready: Array = [false, false, false, false, false, false]
+var seat_ping: Array = [0, 0, 0, 0, 0, 0]     # round trip in ms
 # player profiles (lobby info, never a sim command): wardrobe outfit per seat (visual only),
 # crew perk bits per seat (the host folds them into the "loadout" code, which is hashed), and
 # the intel the host bought for this contract (visual only: every crew tablet shows it)
-var seat_style: Array = [{}, {}, {}, {}]
-var seat_perks: Array = [0, 0, 0, 0]
+var seat_style: Array = [{}, {}, {}, {}, {}, {}]
+var seat_perks: Array = [0, 0, 0, 0, 0, 0]
 var crew_intel := 0
 var my_style := {}
 var my_perks := 0
 var _profiles: Dictionary = {}          # host: peer id -> [style, perks]
 var _pending: Dictionary = {}           # host: peer id -> name ("" until hello) waiting for a seat
 var _ping_t := 0.0
-var _rtt: Array = [0.0, 0.0, 0.0, 0.0]
+var _rtt: Array = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 # lockstep state of the current loop
 var lanes := 0                   # live players this loop (= game.players.size())
@@ -152,8 +153,8 @@ var _try_open := false           # client: an attempt is under way (its link is 
 var watching := false            # client: watching a running loop until the next loop seats us (drop-in)
 var _await_resume := false       # client: rejoined mid-loop; our lane comes back at the tick the host picks
 var _resume_asked := false
-var hold_until: Array = [0, 0, 0, 0]    # ms per seat: > 0 while a dropped seat waits for its player (seat_peer -1)
-var _seat_key: Array = [0, 0, 0, 0]     # host: each seat's rejoin key (only its own player ever gets it)
+var hold_until: Array = [0, 0, 0, 0, 0, 0]    # ms per seat: > 0 while a dropped seat waits for its player (seat_peer -1)
+var _seat_key: Array = [0, 0, 0, 0, 0, 0]     # host: each seat's rejoin key (only its own player ever gets it)
 var _hello_key: Dictionary = {}  # host: peer id -> the rejoin key it said hello with
 var _watchers: Array = []        # host: peer ids (no seat yet) streamed the running loop's bundles
 var _loop_snap := PackedByteArray()   # host: game.snapshot() at this loop's start
@@ -199,14 +200,14 @@ func host_with(peer: MultiplayerPeer, kind := "enet", on_close := Callable()) ->
 	desync_log.clear()
 	_rate.clear()
 	local_idx = 0
-	seat_peer = [1, 0, 0, 0]
-	seat_name = [_name_or_default(0), "", "", ""]
-	seat_ready = [true, false, false, false]
-	seat_style = [my_style, {}, {}, {}]
-	seat_perks = [my_perks, 0, 0, 0]
+	seat_peer = [1, 0, 0, 0, 0, 0]
+	seat_name = [_name_or_default(0), "", "", "", "", ""]
+	seat_ready = [true, false, false, false, false, false]
+	seat_style = [my_style, {}, {}, {}, {}, {}]
+	seat_perks = [my_perks, 0, 0, 0, 0, 0]
 	crew_intel = 0
-	hold_until = [0, 0, 0, 0]
-	_seat_key = [0, 0, 0, 0]
+	hold_until = [0, 0, 0, 0, 0, 0]
+	_seat_key = [0, 0, 0, 0, 0, 0]
 	_hello_key.clear()
 	_watchers.clear()
 	_resume_at.clear()
@@ -395,8 +396,8 @@ func leave() -> void:
 	_try_open = false
 	rejoin_key = 0
 	rejoin_cb = Callable()
-	hold_until = [0, 0, 0, 0]
-	_seat_key = [0, 0, 0, 0]
+	hold_until = [0, 0, 0, 0, 0, 0]
+	_seat_key = [0, 0, 0, 0, 0, 0]
 	_hello_key.clear()
 	_watchers.clear()
 	_resume_at.clear()
@@ -407,10 +408,10 @@ func leave() -> void:
 	local_idx = 0
 	desynced = false
 	desync_info = ""
-	seat_peer = [0, 0, 0, 0]
-	seat_ready = [false, false, false, false]
-	seat_style = [{}, {}, {}, {}]
-	seat_perks = [0, 0, 0, 0]
+	seat_peer = [0, 0, 0, 0, 0, 0]
+	seat_ready = [false, false, false, false, false, false]
+	seat_style = [{}, {}, {}, {}, {}, {}]
+	seat_perks = [0, 0, 0, 0, 0, 0]
 	crew_intel = 0
 	_profiles.clear()
 	_pending.clear()
@@ -492,7 +493,7 @@ static func label(g, seat, fallback := "") -> String:
 		return n.seat_label(seat, fallback)
 	if fallback != "":
 		return fallback
-	return "Player " + (String(seat) if seat is String else Gfx.SEATS[clampi(int(seat), 0, 3)])
+	return "Player " + (String(seat) if seat is String else Gfx.SEATS[clampi(int(seat), 0, MAX_SEATS - 1)])
 
 
 # ---------------------------------------------------------------- handshake + abuse limits
@@ -597,6 +598,11 @@ func occupied() -> Array:
 	return out
 
 
+## How many may be in the room now: a heist takes four, the lobby and the Rush six.
+func seats_open() -> int:
+	return HEIST_SEATS if game.state not in [game.State.LOBBY, game.State.TITLE] and game.level != null and not game.level.rush else MAX_SEATS
+
+
 func seat_count() -> int:
 	return occupied().size()
 
@@ -642,8 +648,8 @@ func _on_peer_connected(id: int) -> void:
 		return
 	_set_timeout(multiplayer.multiplayer_peer, id)
 	# (a held seat may be this player coming back: their hello's key decides)
-	if seat_count() + _pending.size() >= MAX_SEATS and held_count() == 0:
-		_kick.rpc_id(id, "The crew is full (4 players).")
+	if seat_count() + _pending.size() >= seats_open() and held_count() == 0:
+		_kick.rpc_id(id, "The crew is full (%d players)." % seats_open())
 		return
 	_pending[id] = ""
 
@@ -785,8 +791,8 @@ func _hello(name: String, key: int) -> void:
 		if int(seat_peer[s]) == -1:
 			_reclaim(id, s)
 			return
-	if seat_count() + _pending.size() > MAX_SEATS:
-		_kick.rpc_id(id, "The crew is full (4 players).")
+	if seat_count() + _pending.size() > seats_open():
+		_kick.rpc_id(id, "The crew is full (%d players)." % seats_open())
 		_pending.erase(id)
 		return
 	if game.state == game.State.PLAYING:
@@ -994,8 +1000,8 @@ func poll() -> void:
 		if not _hello_key.has(id):
 			continue          # (its hello says whether it is a dropped player coming back)
 		var s := seat_peer.find(0)
-		if s < 0:
-			_kick.rpc_id(id, "The crew is full (4 players).")
+		if s < 0 or seat_count() >= seats_open():
+			_kick.rpc_id(id, "The crew is full (%d players)." % seats_open())
 			_pending.erase(id)
 			continue
 		seat_peer[s] = id
@@ -1128,7 +1134,7 @@ func _broadcast_seats() -> void:
 
 ## The seat table as the crew gets it (_seats).
 func _seat_info() -> Dictionary:
-	var hold: Array = [0, 0, 0, 0]
+	var hold: Array = [0, 0, 0, 0, 0, 0]
 	var now := Time.get_ticks_msec()
 	for s in MAX_SEATS:
 		if int(seat_peer[s]) == -1:
@@ -1216,6 +1222,11 @@ func _request(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
 
 
 func _issue(cmd: String, arg: int, ep: int, after_loop: bool) -> void:
+	if cmd == "level" and (arg & 255) != Rush.JOB and seat_count() > HEIST_SEATS:
+		var why := "Heists take %d players. With %d, choose The Rush." % [HEIST_SEATS, seat_count()]
+		game.lobby_msg = why
+		game.push_feed_line(why)
+		return
 	if cmd == "start" and _go_counts():
 		# a briefing's start (anyone's Enter): the crew sees "Starting in 3…" first, so nobody is
 		# thrown into the loop mid-read. Nobody can skip it; more starts meanwhile do nothing.

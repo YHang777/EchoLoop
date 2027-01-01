@@ -68,7 +68,7 @@ No router setup, no IP addresses, no Epic account.
 3. Everyone lands in the crew lobby as usual. Joiners press Enter when ready, and the host
    picks the heist.
 
-How it works: the room is an Epic Online Services lobby (4 players max). The traffic is
+How it works: the room is an Epic Online Services lobby (6 players max). The traffic is
 Epic P2P: a direct connection when the two routers allow it, otherwise Epic's relay servers.
 Each PC signs in anonymously with a device ID. Details, the plugin and licence facts:
 [EOS_PLAN.md](EOS_PLAN.md).
@@ -80,7 +80,7 @@ What the messages mean:
 | Online rooms unavailable in this build | This copy has no EOS credentials (for example a development build). Use Direct IP. |
 | No internet connection, or Epic didn't answer | Check the connection and try again. |
 | Room … not found | Typo in the code, or the host closed the room. Ask for a new code. |
-| Room … is full | 4 players are already in. |
+| Room … is full | 6 players are already in (4 during a heist). |
 | A different version of Echo Loop | Everyone needs the same game version. Update and retry. |
 | Epic Online Services is unavailable right now | Epic outage. Try later, or use Direct IP. |
 
@@ -165,7 +165,7 @@ address (Tailscale: `100.x.y.z`).
   for Echo Loop (private networks at least).
 - **Same version:** everyone needs the same version. A joiner with another version is told
   which versions differ.
-- **Crew is full:** a crew is up to 4 players.
+- **Crew is full:** a heist takes up to 4 players, The Rush up to 6.
 - **No answer:** after 15 s the join screen gives up and says so. Check the address, that the
   host is still in their crew lobby, and (over the internet) that the port is open.
 

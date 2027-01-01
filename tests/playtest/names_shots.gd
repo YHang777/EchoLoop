@@ -48,9 +48,9 @@ func _shots() -> void:
 	net.local_idx = 0
 	net.transport = "webrtc"
 	game.online_ui.room = "K7QXD4"
-	net.seat_peer = [1, 1, 1, 0]
-	net.seat_name = ["Bartholomew Pipz", "WWWWWWWWWWWWWWWW", "Bo", ""]
-	net.seat_ready = [true, true, false, false]
+	net.seat_peer = [1, 1, 1, 0, 0, 0]
+	net.seat_name = ["Bartholomew Pipz", "WWWWWWWWWWWWWWWW", "Bo", "", "", ""]
+	net.seat_ready = [true, true, false, false, false, false]
 	game.state = game.State.LOBBY
 	game.players = net.occupied()
 	lr._spawn_in()
@@ -62,7 +62,7 @@ func _shots() -> void:
 	hw.leave()
 	net.is_host = false
 	net.local_idx = 1
-	net.seat_peer = [1, 7, 8, 0]
+	net.seat_peer = [1, 7, 8, 0, 0, 0]
 	await _snap("02_2d_lobby_client", 20)
 	net.leave()
 	quit()

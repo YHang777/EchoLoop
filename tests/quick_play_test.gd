@@ -5,7 +5,7 @@ extends "res://tests/run_tests.gd"
 ## - The Play online flow with a fake room transport (the same interface as
 ##   scripts/webrtc_transport.gd / eos_transport.gd), driven with real input (root.push_input):
 ##   joins the best open room (after one that filled up meanwhile), or opens a PUBLIC room and
-##   waits ("Waiting for crew… 1/4 · Start solo anytime"); a search that never answers gives up
+##   waits ("Waiting for crew… 1/6 · Start solo anytime"); a search that never answers gives up
 ##   after SEARCH_S and opens a room; Host a room stays private until Public is flipped; a room
 ##   mid-heist is hidden from the list.
 ## - RejoinNote (a restarted game's way back into its seat) and Net's seat hold / banner.
@@ -100,7 +100,7 @@ func _pick_rules() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var rooms := [
-		{"code": "AAAAAA", "n": 4, "open": true, "proto": Net.PROTOCOL},        # full
+		{"code": "AAAAAA", "n": 6, "open": true, "proto": Net.PROTOCOL},        # full
 		{"code": "BBBBBB", "n": 2, "open": false, "proto": Net.PROTOCOL},       # mid-heist
 		{"code": "CCCCCC", "n": 1, "open": true, "proto": Net.PROTOCOL - 1},    # another version
 		{"code": "DDDDDD", "n": 1, "open": true, "proto": Net.PROTOCOL},
@@ -119,8 +119,8 @@ func _pick_rules() -> void:
 		many.append({"code": "H%05d" % i, "n": 1})
 	_ok("pick: at most MAX_TRIES rooms", QuickPlay.pick(many, Net.PROTOCOL, false).size() == QuickPlay.MAX_TRIES)
 	_ok("pick: none open -> empty (open our own)", QuickPlay.pick([rooms[0], rooms[1]], Net.PROTOCOL, false).is_empty())
-	_ok("waiting line: 1/4, start solo anytime", QuickPlay.waiting_line(1) == "Waiting for crew… 1/4  ·  Start solo anytime")
-	_ok("waiting line with company", QuickPlay.waiting_line(3).begins_with("3/4 in the crew"))
+	_ok("waiting line: 1/6, start solo anytime", QuickPlay.waiting_line(1) == "Waiting for crew… 1/6  ·  Start solo anytime")
+	_ok("waiting line with company", QuickPlay.waiting_line(3).begins_with("3/6 in the crew"))
 
 
 func _flow() -> void:
@@ -132,7 +132,7 @@ func _flow() -> void:
 	ui.add_child(fake)
 	ui.transport_override = fake
 	# 1. an open room exists (the fullest one filled up meanwhile): join the next best
-	fake.rooms = [{"code": "AAAAAA", "n": 3}, {"code": "BBBBBB", "n": 1}, {"code": "CCCCCC", "n": 4}]
+	fake.rooms = [{"code": "AAAAAA", "n": 3}, {"code": "BBBBBB", "n": 1}, {"code": "CCCCCC", "n": 6}]
 	fake.full_codes = ["AAAAAA"]
 	game._open_online()
 	await _frames(2)
@@ -149,7 +149,7 @@ func _flow() -> void:
 	game.net.leave()
 	game.state = game.State.TITLE
 	# 2. no open room: a public room of our own, waiting
-	fake.rooms = [{"code": "AAAAAA", "n": 4}, {"code": "BBBBBB", "n": 2, "open": false}]
+	fake.rooms = [{"code": "AAAAAA", "n": 6}, {"code": "BBBBBB", "n": 2, "open": false}]
 	fake.joins.clear()
 	game._open_online()
 	await _frames(2)
@@ -161,7 +161,7 @@ func _flow() -> void:
 	_ok("...Go to the lobby / Copy room code (invite a friend) / Public: On", str(items[0][0]) == "Go to the lobby" and str(items[1][0]) == "Copy room code"
 		and str(items[2][0]) == "Public room: On", str(items))
 	await _frames(2)
-	_ok("...the lobby says: Waiting for crew… 1/4 · Start solo anytime", game.lobby_msg == QuickPlay.waiting_line(1), game.lobby_msg)
+	_ok("...the lobby says: Waiting for crew… 1/6 · Start solo anytime", game.lobby_msg == QuickPlay.waiting_line(1), game.lobby_msg)
 	_shot("quick_host")
 	# Public off with the keys (S S Enter), then on again
 	_key(KEY_S)
@@ -275,9 +275,9 @@ func _hold_rules() -> void:
 	# a held seat: named, counted, not blocking the start, banner with a countdown
 	net.active = true
 	net.is_host = true
-	net.seat_peer = [1, -1, 0, 0]
-	net.seat_name = ["Host", "Mochi", "", ""]
-	net.seat_ready = [true, false, false, false]
+	net.seat_peer = [1, -1, 0, 0, 0, 0]
+	net.seat_name = ["Host", "Mochi", "", "", "", ""]
+	net.seat_ready = [true, false, false, false, false, false]
 	net.hold_until = [0, Time.get_ticks_msec() + 27000, 0, 0]
 	_ok("a held seat keeps its name and its place in the crew", net.name_of(1) == "Mochi" and net.occupied() == ["A", "B"] and net.held_count() == 1)
 	_ok("...doesn't hold up the start (all ready)", net.all_ready())

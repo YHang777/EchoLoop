@@ -49,7 +49,7 @@ static func pick(rooms: Array, proto: int, web: bool, exclude: Array = [], rng: 
 static func open_now(game, public: bool) -> bool:
 	if not public or game == null or not game.net.active or not game.net.is_host:
 		return false
-	return game.state in [game.State.LOBBY, game.State.BRIEFING] and game.net.seat_count() < Net.MAX_SEATS
+	return game.state in [game.State.LOBBY, game.State.BRIEFING] and game.net.seat_count() < game.net.seats_open()
 
 
 ## "Waiting for crew… 1/4  ·  Start solo anytime" (the quick-play host's line).

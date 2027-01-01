@@ -17,9 +17,9 @@ func _lobby(prog) -> void:
 	net.local_idx = 0
 	net.transport = "webrtc"
 	game.online_ui.room = "K7QXD4"
-	net.seat_peer = [1, 1, 1, 0]
-	net.seat_name = ["Ace", "Bo", "Cy", ""]
-	net.seat_ready = [true, false, false, false]
+	net.seat_peer = [1, 1, 1, 0, 0, 0]
+	net.seat_name = ["Ace", "Bo", "Cy", "", "", ""]
+	net.seat_ready = [true, false, false, false, false, false]
 	game.state = game.State.LOBBY
 	game.players = net.occupied()
 	hw.lobby._spawn_in()
@@ -37,7 +37,7 @@ func _lobby(prog) -> void:
 	hw.leave()
 	net.active = false
 	net.is_host = false
-	net.seat_peer = [0, 0, 0, 0]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
 	game.state = game.State.TITLE
 
 

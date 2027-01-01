@@ -312,5 +312,5 @@ func _net_profile() -> void:
 		"style": [{}, FANCY_B, {"hat": "bogus"}, {}], "perks": [0, 6, 0, 0], "intel": 0})
 	t._ok("...with them, every seat's look and perks arrive", net.seat_style[1]["hat"] == "headphones"
 		and net.seat_style[2]["hat"] == "beanie" and net.seat_perks[1] == 6)
-	net.seat_style = [{}, {}, {}, {}]
-	net.seat_perks = [0, 0, 0, 0]
+	net.seat_style = [{}, {}, {}, {}, {}, {}]
+	net.seat_perks = [0, 0, 0, 0, 0, 0]

@@ -4830,7 +4830,7 @@ func rebuild_paths(recordings: Array) -> void:
 	_sight_dirty = true
 	for c in _paths_root.get_children():
 		c.free()
-	var counts := {"A": 0, "B": 0, "C": 0, "D": 0}
+	var counts := {"A": 0, "B": 0, "C": 0, "D": 0, "E": 0, "F": 0}
 	var dot := Cute.cyl(0.045, 0.01)
 	for rec in recordings:
 		counts[rec["player"]] += 1

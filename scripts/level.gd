@@ -309,8 +309,9 @@ func _build_blocks() -> void:
 func _fill_spawns(rows: Array) -> void:
 	if not spawns.has("A"):
 		spawns["A"] = center(Vector2i(1, 1))
-	var order := {"B": ["A", Vector2i(1, 0)], "C": ["A", Vector2i(0, 1)], "D": ["B", Vector2i(0, 1)]}
-	for p in ["B", "C", "D"]:
+	var order := {"B": ["A", Vector2i(1, 0)], "C": ["A", Vector2i(0, 1)], "D": ["B", Vector2i(0, 1)],
+		"E": ["C", Vector2i(0, 1)], "F": ["D", Vector2i(0, 1)]}
+	for p in ["B", "C", "D"] + (["E", "F"] if rush else []):
 		if spawns.has(p):
 			continue
 		var from := cell_of(spawns[order[p][0]])

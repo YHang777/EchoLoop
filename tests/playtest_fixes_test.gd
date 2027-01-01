@@ -452,7 +452,7 @@ func _online_flow() -> void:
 	_ok("countdown: a briefing", game.state_name() == "BRIEFING")
 	net.active = true
 	net.is_host = true
-	net.seat_peer = [1, 0, 0, 0]
+	net.seat_peer = [1, 0, 0, 0, 0, 0]
 	game.test_mode = false
 	await create_timer(game.CONFIRM_GRACE_MS / 1000.0 + 0.1).timeout
 	_key(KEY_ENTER)

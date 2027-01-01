@@ -41,7 +41,7 @@ var _beat_t := -10.0
 var _t := 0.0
 var _was_active := false
 var _me_spawn := false
-var _prev := [false, false, false, false]
+var _prev := [false, false, false, false, false, false]
 var _hops: Array = []               # [fig, t, height, dur]
 var _puffs: Array = []              # [Node3D, t, material]
 var _mat: Node3D
@@ -106,7 +106,7 @@ static func step(cd: float, all: bool, delta: float) -> Array:
 
 ## The spawn spot of a seat: a row just inside the street door.
 static func spawn_spot(seat: int) -> Vector2:
-	return ST.collide(ST.SPAWN + Vector2((clampi(seat, 0, 3) - 1.5) * 0.75, 0.0))
+	return ST.collide(ST.SPAWN + Vector2((clampi(seat, 0, 5) % 4 - 1.5) * 0.75, 0.0 if seat < 4 else 0.75))
 
 
 # ---------------------------------------------------------------- state
@@ -123,7 +123,7 @@ func ready_of(s: int) -> bool:
 	var net = game.net
 	if not net.active:
 		return false
-	if s < 0 or s >= 4 or int(net.seat_peer[s]) == 0:
+	if s < 0 or s >= Net.MAX_SEATS or int(net.seat_peer[s]) == 0:
 		return false
 	return host_ready if s == 0 else bool(net.seat_ready[s])
 
@@ -139,7 +139,7 @@ func all_ready() -> bool:
 func ready_count() -> Vector2i:
 	var n := 0
 	var r := 0
-	for s in 4:
+	for s in Net.MAX_SEATS:
 		if int(game.net.seat_peer[s]) != 0:
 			n += 1
 			r += 1 if ready_of(s) else 0
@@ -338,7 +338,7 @@ func _track_mat() -> void:
 
 ## Someone became ready: their egg hops (render only).
 func _edges() -> void:
-	for s in 4:
+	for s in Net.MAX_SEATS:
 		var r := ready_of(s)
 		if r and not _prev[s]:
 			_cheer(_fig(s), "victory")
@@ -708,7 +708,7 @@ func hud_rects() -> Array:
 func _draw_checks(c: Control) -> void:
 	if not game.net.active:
 		return
-	for s in 4:
+	for s in Net.MAX_SEATS:
 		if not ready_of(s):
 			continue
 		var pop := 1.0 + 0.25 * maxf(0.0, 1.0 - (_t - _beat_t) / 0.3) if cd_left >= 0.0 else 1.0
@@ -807,7 +807,7 @@ func _draw_corner(c: Control, sz: Vector2) -> void:
 	var net = game.net
 	var code := room_code()
 	var rows: Array = []
-	for s in 4:
+	for s in Net.MAX_SEATS:
 		if int(net.seat_peer[s]) != 0:
 			rows.append(s)
 	var notes := corner_notes()

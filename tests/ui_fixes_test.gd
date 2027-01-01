@@ -190,8 +190,8 @@ func _lobby_copy() -> void:
 	net.local_idx = 0
 	net.transport = "webrtc"
 	game.online_ui.room = "K7QXD4"
-	net.seat_peer = [1, 7, 0, 0]
-	net.seat_ready = [true, false, false, false]
+	net.seat_peer = [1, 7, 0, 0, 0, 0]
+	net.seat_ready = [true, false, false, false, false, false]
 	game.players = net.occupied()
 	game.state = game.State.LOBBY
 	hw.enter()
@@ -255,7 +255,7 @@ func _lobby_copy() -> void:
 	hw.leave()
 	net.active = false
 	net.is_host = false
-	net.seat_peer = [0, 0, 0, 0]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
 	net.transport = ""
 	game.state = game.State.TITLE
 

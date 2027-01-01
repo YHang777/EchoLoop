@@ -131,10 +131,10 @@ func _privacy() -> void:
 	var name0 := gs.player_name
 	gs.player_name = "Zuzu Quokka"
 	var net = game.net
-	net.seat_name = ["Zuzu Quokka", "Mossbeard", "", ""]
+	net.seat_name = ["Zuzu Quokka", "Mossbeard", "", "", "", ""]
 	game.online_ui.room = "K7QXD4"
 	BugLog.remember_secrets(game)
-	net.seat_name = ["", "", "", ""]          # Mossbeard left: still kept out of the log lines
+	net.seat_name = ["", "", "", "", "", ""]          # Mossbeard left: still kept out of the log lines
 	game.online_ui.room = ""
 	print("joined: Zuzu Quokka and Mossbeard in room K7QXD4 (K7Q-XD4)")
 	push_warning("relay from %s failed, retry %s" % [_ip4(), _ip6()])

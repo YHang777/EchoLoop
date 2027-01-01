@@ -83,17 +83,17 @@ const LOCKDOWN_TICKS := 10 * 60
 const SEAT_BITS := 10             # per seat: 4 tool bits, 3 bits smoke count, 3 bits wedge count (perks: PERK_SHIFT)
 
 var code := 0
-var tools: Array = [0, 0, 0, 0]  # per seat (A-D)
-var smoke: Array = [0, 0, 0, 0]  # legacy: smoke charges in the loadout code per seat
-var wedge: Array = [0, 0, 0, 0]
+var tools: Array = [0, 0, 0, 0, 0, 0]  # per seat (A-D)
+var smoke: Array = [0, 0, 0, 0, 0, 0]  # legacy: smoke charges in the loadout code per seat
+var wedge: Array = [0, 0, 0, 0, 0, 0]
 var kit: Array = []              # per seat: SLOTS x [gadget index (Gadgets.IDS), charges]
-var kits: Array = [0, 0, 0, 0]   # the "kit" codes this Gear was built from
+var kits: Array = [0, 0, 0, 0, 0, 0]   # the "kit" codes this Gear was built from
 var upg := 0                     # Workshop Mk II bits (bit = gadget index; Gadgets.KIT_BAG_BIT)
 var echo := 0                    # index into ECHO_IDS (one crew echo slot)
 var cell := false                # Extra Loop Cell brought
 var heat := 0                    # 0-5
-var perks: Array = [0, 0, 0, 0]  # crew perk bits per seat
-var xbits: Array = [0, 0, 0, 0]  # rank 10-30 per-seat bits (X_*), from the kit codes
+var perks: Array = [0, 0, 0, 0, 0, 0]  # crew perk bits per seat
+var xbits: Array = [0, 0, 0, 0, 0, 0]  # rank 10-30 per-seat bits (X_*), from the kit codes
 var crew_x := 0                  # crew-wide bits (C_*): OR of every seat's kit code
 var mode_bits := 0               # game modes (modes.gd): contract modifiers | spree boons << 8. Set before the level loads.
 var bust_now := false            # Glass Cannon / Ghost: a cuff this tick is a bust (game.sim_tick calls the police)
@@ -167,7 +167,7 @@ func _init(c := 0, kit_codes: Array = []) -> void:
 	for s in 4:
 		perks[s] = (c >> (PERK_SHIFT + s * 4)) & 15
 	kit = []
-	for s in 4:
+	for s in kits.size():      # (seats E and F bring nothing: the Rush has no gear)
 		var kc: int = int(kit_codes[s]) if s < kit_codes.size() else 0
 		kits[s] = kc
 		if kc & 0xFFFFFF:

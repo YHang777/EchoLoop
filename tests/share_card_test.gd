@@ -117,27 +117,27 @@ func _words() -> void:
 	_ok("the crew's colours are the seat colours", inf["crew"][1]["color"] == Gfx.PLAYER["B"])
 	var net = game.net
 	net.active = true
-	net.seat_peer = [1, 7, 8, 0]
-	net.seat_name = ["Pipkin", "Mossbeard", "Player C", ""]
+	net.seat_peer = [1, 7, 8, 0, 0, 0]
+	net.seat_name = ["Pipkin", "Mossbeard", "Player C", "", "", ""]
 	game.players = ["A", "B", "C"]
 	var on := ShareCard.info_from(game, won)
 	_ok("online: the chosen names, a seat without one says Player C", ShareCard.crew_labels(on) == ["Pipkin", "Mossbeard", "Player C"],
 		str(ShareCard.crew_labels(on)))
 	net.active = false
-	net.seat_peer = [0, 0, 0, 0]
-	net.seat_name = ["", "", "", ""]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
+	net.seat_name = ["", "", "", "", "", ""]
 	game.players = ["A", "B"]
 
 
 func _render() -> void:
 	var net = game.net
 	net.active = true
-	net.seat_peer = [1, 7, 0, 0]
-	net.seat_name = ["Pipkin", "Mossbeard", "", ""]
+	net.seat_peer = [1, 7, 0, 0, 0, 0]
+	net.seat_name = ["Pipkin", "Mossbeard", "", "", "", ""]
 	var inf := ShareCard.info_from(game, won)
 	net.active = false
-	net.seat_peer = [0, 0, 0, 0]
-	net.seat_name = ["", "", "", ""]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
+	net.seat_name = ["", "", "", "", "", ""]
 	ShareCard.last_drawn = PackedStringArray()
 	var img: Image = await ShareCard.render(root, inf)
 	_ok("the card is 1200 x 630", img != null and img.get_size() == Vector2i(1200, 630), str(img.get_size() if img else null))

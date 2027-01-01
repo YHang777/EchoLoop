@@ -4,7 +4,7 @@ extends Node
 ## so nothing in a build without them refers to the plugin's classes.
 ##
 ## - Login: EOS Connect with a Device ID (anonymous; players need no Epic account).
-## - Host: an EOS lobby (max 4 members) whose "code" attribute is the room code; the host's
+## - Host: an EOS lobby (max 6 members) whose "code" attribute is the room code; the host's
 ##   ProductUserId is the lobby owner and the "host" attribute. Then an EOSGMultiplayerPeer
 ##   server on the P2P socket, handed to Net.host_with(): NAT traversal + Epic relays.
 ## - Join: search lobbies by code, join it, then an EOSGMultiplayerPeer client to the owner.
@@ -153,7 +153,7 @@ func _join_room(c: String, display_name: String) -> Dictionary:
 	if typeof(proto) == TYPE_INT and int(proto) != Net.PROTOCOL:
 		return {"err": "That room runs a different version of Echo Loop (%s). Both players need the same version." % str(target.get_attribute_value("ver", "?"))}
 	if target.available_slots <= 0:
-		return {"err": "Room %s is full (4 players)." % RoomCode.pretty(c)}
+		return {"err": "Room %s is full." % RoomCode.pretty(c)}
 	status.emit("Joining room %s…" % RoomCode.pretty(c))
 	var l: HLobby = await lobbies.join_async(target)
 	if l == null:
@@ -249,7 +249,7 @@ func _explain(r: int, what: String) -> String:
 		EOS.Result.TooManyRequests:
 			return "Couldn't %s: Epic is busy. Wait a moment and try again." % what
 		EOS.Result.LobbyTooManyPlayers:
-			return "That room is full (4 players)."
+			return "That room is full."
 		EOS.Result.NotFound:
 			return "That room is gone. Ask the host for a new code."
 		EOS.Result.ServiceFailure:

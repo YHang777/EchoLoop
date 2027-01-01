@@ -199,8 +199,8 @@ func _fake_online(host: bool) -> void:
 	net.active = true
 	net.is_host = host
 	net.local_idx = 0 if host else 1
-	net.seat_peer = [1, 7, 0, 0]
-	net.seat_ready = [true, false, false, false]
+	net.seat_peer = [1, 7, 0, 0, 0, 0]
+	net.seat_ready = [true, false, false, false, false, false]
 	game.players = net.occupied()
 	game.state = game.State.LOBBY
 

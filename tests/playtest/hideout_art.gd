@@ -26,7 +26,7 @@ func _shots() -> void:
 	hw._me_key = ""
 	_at(Vector2(9.4, 8.6), 0.35, -0.2)
 	# two crewmates in menus sit on the sofa (HideoutWorld.SOFA_SEATS), one stands by them
-	game.net.seat_name = ["Ace", "Bo", "Cy", "Di"]
+	game.net.seat_name = ["Ace", "Bo", "Cy", "Di", "", ""]
 	var solo := "solo" in OS.get_cmdline_user_args()
 	hw.idle_all = solo
 	for s in ([] if solo else [1, 2, 3]):

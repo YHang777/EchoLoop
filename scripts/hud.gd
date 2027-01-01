@@ -2692,10 +2692,10 @@ func _draw_lobby(t: float) -> void:
 
 
 var _lobby_squeeze := 0.0     # a short phone screen: px the crew lobby card gave up (_draw_lobby)
-var _seat_seen := [false, false, false, false]
-var _seat_at := [-10.0, -10.0, -10.0, -10.0]       # a player took the seat (its card flips in)
-var _ready_seen := [false, false, false, false]
-var _ready_at := [-10.0, -10.0, -10.0, -10.0]      # the seat readied up (the badge pops)
+var _seat_seen := [false, false, false, false, false, false]
+var _seat_at := [-10.0, -10.0, -10.0, -10.0, -10.0, -10.0]       # a player took the seat (its card flips in)
+var _ready_seen := [false, false, false, false, false, false]
+var _ready_at := [-10.0, -10.0, -10.0, -10.0, -10.0, -10.0]      # the seat readied up (the badge pops)
 var _lobby_drawn := -10.0
 
 
@@ -2729,8 +2729,8 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT_DIM)
 	for s in Net.MAX_SEATS:
 		var p: String = Gfx.SEATS[s]
-		var pitch := maxf(34.0, 42.0 - _lobby_squeeze * 0.25)
-		var row := Rect2(r.position.x + 28, r.position.y + 104 - minf(8.0, _lobby_squeeze * 0.2) + s * pitch, r.size.x - 56, pitch - 8.0)     # S5 under the title, S2 apart
+		var pitch := maxf(34.0, 42.0 - _lobby_squeeze * 0.25) * 4.0 / Net.MAX_SEATS
+		var row := Rect2(r.position.x + 28, r.position.y + 104 - minf(8.0, _lobby_squeeze * 0.2) + s * pitch, r.size.x - 56, pitch - 4.0)     # S5 under the title, S2 apart
 		var taken: bool = net.seat_peer[s] != 0
 		var me: bool = s == net.local_idx
 		# a join: the seat card flips over (a vertical squash through zero) to show the new face,
@@ -2755,7 +2755,7 @@ func _draw_lobby_seats(r: Rect2) -> void:
 		if taken:
 			Ui.hfade(ci, Rect2(row.position, Vector2(140, row.size.y)), Color(Gfx.PLAYER[p], 0.1))
 		var cy := row.get_center().y
-		Ui.crew_chip(ci, Vector2(row.position.x + 26, cy), p, 22.0, "live" if taken else "open", 1.0 if taken else 0.35)
+		Ui.crew_chip(ci, Vector2(row.position.x + 26, cy), p, 19.0, "live" if taken else "open", 1.0 if taken else 0.35)
 		if not taken:
 			ci.draw_string(Gfx.font(), Vector2(row.position.x + 50, cy + 5), "Open seat", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 				Color(Gfx.TEXT_DIM, 0.85))

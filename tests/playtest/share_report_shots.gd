@@ -52,8 +52,8 @@ func _share(prog) -> void:
 	# a crew of four, online names (one long), to see the card with every seat
 	var net = game.net
 	net.active = true
-	net.seat_peer = [1, 7, 8, 9]
-	net.seat_name = ["Pipkin", "Mossbeard the Bold", "Bo", "Player D"]
+	net.seat_peer = [1, 7, 8, 9, 0, 0]
+	net.seat_name = ["Pipkin", "Mossbeard the Bold", "Bo", "Player D", "", ""]
 	game.players = ["A", "B", "C", "D"]
 	prog.payout_ui.open_share()
 	for i in 60:
@@ -65,8 +65,8 @@ func _share(prog) -> void:
 		sh.image.save_png("res://shots/share_card_%s_4.png" % cur)
 	sh.close()
 	net.active = false
-	net.seat_peer = [0, 0, 0, 0]
-	net.seat_name = ["", "", "", ""]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
+	net.seat_name = ["", "", "", "", "", ""]
 	game.players = ["A", "B"]
 	prog.payout_ui.visible = false
 

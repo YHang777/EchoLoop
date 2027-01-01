@@ -65,6 +65,7 @@ func _go() -> void:
 	_clues()
 	_end()
 	_bots()
+	_six()
 	print("rush_pvp_test: %d failures, %d checks" % [fails, checks])
 	quit(1 if fails else 0)
 
@@ -233,3 +234,23 @@ func _bots() -> void:
 			else:
 				ok(h == was, "%d players: the same inputs, the same round" % crew)
 			was = h
+
+
+## Six in a room: the Rush takes them all (two guard), a heist is refused.
+func _six() -> void:
+	game.net.host(24698)
+	for s in range(1, 6):
+		game.net.seat_peer[s] = 100 + s
+	game.state = game.State.LOBBY
+	ok(game.net.seats_open() == 6, "the lobby has six seats")
+	var was: int = game.net.epoch
+	game.net._issue("level", 1, game.net.epoch, false)
+	ok(game.net.epoch == was and game.state == game.State.LOBBY and "Rush" in game.lobby_msg, "six can't start a heist, and the lobby says why")
+	game.net.leave()
+	game.lobby_msg = ""
+	var lv := _start(6)
+	ok(game.lives.size() == 6 and game.lives.filter(func(a): return a.cop).size() == 2, "six in the Rush: two guard")
+	var spots := {}
+	for a in game.lives.filter(func(x): return not x.cop):
+		spots[a.position] = true
+	ok(spots.size() == 4 and lv.spawns.has("F"), "...and everyone has their own place to start")

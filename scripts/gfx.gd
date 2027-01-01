@@ -25,7 +25,7 @@ static func busy_frame() -> bool:
 static var DANGER := Color(0.94, 0.3, 0.3)
 static var GOOD := Color(0.38, 0.86, 0.6)
 static var PLAYER := {"A": Color(0.36, 0.64, 0.95), "B": Color(0.95, 0.6, 0.3),
-	"C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75)}
+	"C": Color(0.35, 0.85, 0.55), "D": Color(0.92, 0.42, 0.75), "E": Color(0.9, 0.88, 0.82), "F": Color(0.63, 0.5, 0.96)}
 static var CONE_CALM := Color(1, 0.85, 0.3)      # guard / camera vision cone: calm .. alert
 static var CONE_ALERT := Color(1, 0.15, 0.1)
 ## Toy look (docs/ART_BIBLE.md): the threat ramp calm -> curious -> alarm of the guards'
@@ -37,9 +37,10 @@ static var WARN := Color(1.0, 0.55, 0.2)
 static var LASER := Color(1.0, 0.08, 0.08)
 static var NOISE := Color(0.96, 0.74, 0.32)
 static var calm_fx := false                      # "Reduce flashing": alarm / police lights pulse slowly
-const SEATS := ["A", "B", "C", "D"]          # seat 0 = host
-## Colour-blind friendly marker per player: A circle, B triangle, C square, D diamond.
-const SHAPE := {"A": "circle", "B": "triangle", "C": "square", "D": "diamond"}
+const SEATS := ["A", "B", "C", "D", "E", "F"]   # (E and F: the Rush only, heists take four)
+# seat 0 = host
+## Colour-blind friendly marker per player: A circle, B triangle, C square, D diamond, E hexagon, F cross.
+const SHAPE := {"A": "circle", "B": "triangle", "C": "square", "D": "diamond", "E": "hexagon", "F": "cross"}
 const GHOST_TINT := Color(0.62, 0.9, 1.0)
 
 static var _bold: Font
@@ -356,6 +357,12 @@ static func player_shape(ci: CanvasItem, player: String, c: Vector2, r: float, c
 		"diamond":
 			for i in 4:
 				pts.append(c + Vector2.from_angle(rot + TAU * i / 4.0) * Vector2(r * 1.25, r * 1.25) * Vector2(0.85 if i % 2 == 0 else 1.0, 1.0))
+		"hexagon":
+			for i in 6:
+				pts.append(c + Vector2.from_angle(rot + TAU * i / 6.0) * r * 1.12)
+		"cross":
+			for i in 12:      # a plus: two corners per arm end, one in each notch
+				pts.append(c + (Vector2(1.15, [-0.42, 0.42][i % 3]) if i % 3 < 2 else Vector2(0.42, 0.42)).rotated(rot + TAU * (i / 3) / 4.0) * r)
 		_:
 			if width > 0.0:
 				ci.draw_arc(c, r, 0, TAU, 20, col, width)

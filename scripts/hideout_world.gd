@@ -870,7 +870,7 @@ func _net_tick(delta: float) -> void:
 	_net_t = 1.0 / NET_HZ
 	if net.is_host:
 		var all := PackedFloat32Array()
-		for s in 4:
+		for s in Net.MAX_SEATS:
 			var d: PackedFloat32Array = _my_packet() if s == 0 else _net_in.get(s, _empty())
 			if s > 0 and net.seat_peer[s] == 0:
 				d = _empty()
@@ -912,7 +912,7 @@ func _hw_up(d: PackedFloat32Array) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _hw_down(d: PackedFloat32Array) -> void:
-	if not game.net.active or game.net.is_host or d.size() != NET_SIZE * 4 + 1:
+	if not game.net.active or game.net.is_host or d.size() != NET_SIZE * Net.MAX_SEATS + 1:
 		return
 	_apply_all(d)
 
@@ -920,7 +920,7 @@ func _hw_down(d: PackedFloat32Array) -> void:
 func _apply_all(d: PackedFloat32Array) -> void:
 	var mine: int = game.net.local_idx
 	var occ: Array = game.net.occupied()
-	for s in 4:
+	for s in Net.MAX_SEATS:
 		if s == mine or not occ.has(Gfx.SEATS[s]):
 			if peers.has(s):
 				_drop_peer(s)
@@ -986,7 +986,7 @@ func _update_idlers(delta: float) -> void:
 	for s in peers:
 		used[Gfx.SEATS[s]] = true
 	if game.net.active:
-		for s in 4:
+		for s in Net.MAX_SEATS:
 			if int(game.net.seat_peer[s]) != 0:
 				used[Gfx.SEATS[s]] = true
 	for L: String in IDLERS:

@@ -87,7 +87,7 @@ starts by itself after 3 seconds.
 
 | | |
 |---|---|
-| 👥 **1–4 players online, or solo** | Deterministic lockstep netcode. Wait for the crew in a walkable lobby: step on the ready mat, watch the ✓ marks fill in, and a 3-2-1 countdown starts the heist. Friends join between loops. Solo plays the same heists with your own echoes. |
+| 👥 **1–4 players online (up to 6 in The Rush), or solo** | Deterministic lockstep netcode. Wait for the crew in a walkable lobby: step on the ready mat, watch the ✓ marks fill in, and a 3-2-1 countdown starts the heist. Friends join between loops. Solo plays the same heists with your own echoes. |
 | 👻 **Your past runs are the crew** | Up to 12 echoes replay every input: held buttons, hand-offs, pings and gadgets. Each echo wears a badge with its loop number, and a ring warns you a second before it grabs, presses or opens something. |
 | 📣 **Co-op without voice chat** | Aimed pings that know what they're on (Guard!, Loot!, Door!, Here!), crewmates' name tags, and echo notes you leave for the next loop ("Wait here"). |
 | 🔐 **Co-op devices** | Dual keys, vault wheel, split keypad codes, leg-up vents, hand-offs, dead-man's plates, spring levers, mirror relays and more ([DEVICES.md](docs/DEVICES.md)). |

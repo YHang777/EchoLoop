@@ -80,9 +80,9 @@ func _host_flow() -> void:
 	net.active = true
 	net.is_host = true
 	net.local_idx = 0
-	net.seat_peer = [1, 1, 0, 0]
-	net.seat_name = ["Ace", "Bo", "", ""]
-	net.seat_ready = [true, false, false, false]
+	net.seat_peer = [1, 1, 0, 0, 0, 0]
+	net.seat_name = ["Ace", "Bo", "", "", "", ""]
+	net.seat_ready = [true, false, false, false, false, false]
 	game.players = net.occupied()
 	game.state = game.State.LOBBY
 	lr._reset()
@@ -149,8 +149,8 @@ func _crew_copy() -> void:
 	net.active = true
 	net.is_host = false
 	net.local_idx = 1
-	net.seat_peer = [1, 7, 0, 0]
-	net.seat_ready = [true, true, false, false]
+	net.seat_peer = [1, 7, 0, 0, 0, 0]
+	net.seat_ready = [true, true, false, false, false, false]
 	game.state = game.State.LOBBY
 	lr._reset()
 	lr.receive(true, 2500)

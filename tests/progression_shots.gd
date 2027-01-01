@@ -108,13 +108,13 @@ func _shots() -> void:
 	# armory with a 3-player online crew (host)
 	game.net.active = true
 	game.net.is_host = true
-	game.net.seat_peer = [1, 2, 3, 0]
+	game.net.seat_peer = [1, 2, 3, 0, 0, 0]
 	prog.hideout.seat = 1
 	prog.hideout.sel[2] = _buy_rows() + 1
 	await _snap("4b_armory_crew")
 	game.net.active = false
 	game.net.is_host = false
-	game.net.seat_peer = [0, 0, 0, 0]
+	game.net.seat_peer = [0, 0, 0, 0, 0, 0]
 	prog.hideout.seat = 0
 	prog.hideout.open(3)
 	prog.hideout.sel[3] = 1

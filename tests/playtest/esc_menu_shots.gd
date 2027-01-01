@@ -46,15 +46,15 @@ func _esc_screens() -> void:
 	game.state = game.State.LOBBY
 	game.net.is_host = true
 	game.net.active = true
-	game.net.seat_peer = [1, 0, 0, 0]
-	game.net.seat_name = ["Ace", "", "", ""]
-	game.net.seat_ready = [true, false, false, false]
+	game.net.seat_peer = [1, 0, 0, 0, 0, 0]
+	game.net.seat_name = ["Ace", "", "", "", "", ""]
+	game.net.seat_ready = [true, false, false, false, false, false]
 	em.open("lobby")
 	await _u("esc_5_lobby", 30)
 	em.close()
 	game.net.active = false
 	game.net.is_host = false
-	game.net.seat_peer = [0, 0, 0, 0]
+	game.net.seat_peer = [0, 0, 0, 0, 0, 0]
 	game.state = game.State.TITLE
 
 

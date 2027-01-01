@@ -15,8 +15,8 @@ func _net_reset() -> void:
 	net.reconnecting = false
 	net.watching = false
 	net._await_resume = false
-	net.seat_peer = [0, 0, 0, 0]
-	net.seat_name = ["", "", "", ""]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
+	net.seat_name = ["", "", "", "", "", ""]
 	net.hold_until = [0, 0, 0, 0]
 	net.local_idx = 0
 
@@ -42,8 +42,8 @@ func _net_screens() -> void:
 	var net = game.net
 	net.active = true
 	net.is_host = true
-	net.seat_peer = [1, 0, 0, 0]
-	net.seat_name = ["Pip", "", "", ""]
+	net.seat_peer = [1, 0, 0, 0, 0, 0]
+	net.seat_name = ["Pip", "", "", "", "", ""]
 	ui._go(ui.Page.HOST)
 	ui.room = "K7QXD4"
 	ui.quick = true
@@ -66,14 +66,14 @@ func _net_screens() -> void:
 	_hud_scene()
 	net.active = true
 	net.is_host = true
-	net.seat_peer = [1, -1, 0, 0]
-	net.seat_name = ["Pip", "Mochi", "", ""]
+	net.seat_peer = [1, -1, 0, 0, 0, 0]
+	net.seat_name = ["Pip", "Mochi", "", "", "", ""]
 	net.hold_until = [0, Time.get_ticks_msec() + 27500, 0, 0]
 	await _u("n06_held_seat", 12)
 	# ---- our own link dropped: Reconnecting…
 	net.is_host = false
 	net.local_idx = 1
-	net.seat_peer = [1, 2, 0, 0]
+	net.seat_peer = [1, 2, 0, 0, 0, 0]
 	net.hold_until = [0, 0, 0, 0]
 	net.reconnecting = true
 	net.reconnect_until = Time.get_ticks_msec() + 24500
@@ -86,8 +86,8 @@ func _net_screens() -> void:
 	# ---- dropped in mid-heist: watching a crewmate until the next loop
 	net.watching = true
 	net.local_idx = 0
-	net.seat_peer = [1, 2, 0, 0]
-	net.seat_name = ["Pip", "Mochi", "", ""]
+	net.seat_peer = [1, 2, 0, 0, 0, 0]
+	net.seat_name = ["Pip", "Mochi", "", "", "", ""]
 	await _u("n08_watching", 12)
 	game.pause_open = true
 	await _u("n08b_watching_paused", 12)      # (the card waits under the pause menu)

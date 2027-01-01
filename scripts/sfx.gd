@@ -380,7 +380,7 @@ const UI_ALIAS := {"lever": "ui_move", "button": "ui_select", "drop": "ui_error"
 const SURFACE := {"museum": "step_wood", "bank": "step_marble", "casino": "step_carpet", "docks": "step_concrete"}
 const LOOPS := ["music/title", "music/lounge", "music/briefing", "amb/", "sfx/loop_"]
 const THEMES := ["museum", "bank", "casino", "docks"]
-const SEAT_PITCH := {"A": 1.0, "B": 1.12, "C": 0.9, "D": 1.22}
+const SEAT_PITCH := {"A": 1.0, "B": 1.12, "C": 0.9, "D": 1.22, "E": 0.82, "F": 1.32}
 
 # game.State values (scripts/game.gd), mirrored to avoid a cyclic preload
 const S_TITLE := 0

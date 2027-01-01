@@ -15,7 +15,7 @@ export const PROTO = 1;                 // signalling protocol version (the URL'
 export const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // = scripts/room_code.gd
 export const CODE_LEN = 6;
 export const LIMITS = {
-	seats: 4,                           // host + 3 joiners (= Net.MAX_SEATS)
+	seats: 6,                           // host + 5 joiners (= Net.MAX_SEATS)
 	maxMsg: 16 * 1024,                  // bytes per message (an SDP is 2-6 KB)
 	roomTtlMs: 6 * 3600 * 1000,         // a room lives at most this long
 	burst: 80,                          // messages per socket: bucket size...
@@ -39,7 +39,7 @@ export const CLOSE = { bad_code: 4001, full: 4002, version: 4003, too_big: 4004,
 	expired: 4006, bad_msg: 4007, host_left: 4008, busy: 4009, kicked: 4010 };
 const TEXT = {
 	bad_code: 'No room with that code. Check the code, or ask the host for a new one.',
-	full: 'That room is full (4 players).',
+	full: 'That room is full.',
 	version: 'That room runs a different version of Echo Loop. Both players need the same version.',
 	too_big: 'Message too large.',
 	rate: 'Too many messages.',

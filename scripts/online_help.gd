@@ -672,7 +672,7 @@ const TOPICS := [
 	{"title": "Troubleshooting", "art": "fix", "steps": [
 		"The first time you host, Windows may ask about the firewall: choose Allow for Echo Loop.",
 		"Everyone needs the same version of Echo Loop. The join screen says so if they differ.",
-		"A crew is up to 4 players. Still stuck? Check the address and that the host is in their lobby."]},
+		"A heist takes up to 4 players, The Rush up to 6. Still stuck? Check the address and that the host is in their lobby."]},
 ]
 
 

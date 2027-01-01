@@ -1099,7 +1099,7 @@ func my_seat() -> String:
 func refresh_outfits() -> void:
 	var d := {}
 	if game != null and game.net.active:
-		for s in 4:
+		for s in Net.MAX_SEATS:
 			d[Gfx.SEATS[s]] = game.net.seat_style[s]
 	d[my_seat()] = outfit
 	Cosmetics.seat_outfits = d
@@ -1112,7 +1112,7 @@ func push_profile() -> void:
 		game.net.set_profile(outfit, perk_bits())
 
 
-var _seen_perks: Array = [0, 0, 0, 0]
+var _seen_perks: Array = [0, 0, 0, 0, 0, 0]
 
 
 func _on_seats_changed() -> void:

@@ -274,7 +274,7 @@ func _lobby_reconnect() -> void:
 	net.active = true
 	net.is_host = false
 	net.local_idx = 1
-	net.seat_peer = [1, 2, 0, 0]
+	net.seat_peer = [1, 2, 0, 0, 0, 0]
 	game.state = game.State.LOBBY
 	lr._spawn_in()
 	await _frames(2)
@@ -287,7 +287,7 @@ func _lobby_reconnect() -> void:
 	_ok("lobby: after the reconnect we're back in the walkable lobby (not the 2D crew lobby)", hw.active and game.state == game.State.LOBBY, "%s %s" % [hw.active, game.state_name()])
 	hw.leave()
 	net.active = false
-	net.seat_peer = [0, 0, 0, 0]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
 	net.local_idx = 0
 	game.state = game.State.TITLE
 	game.test_mode = old_test
@@ -348,8 +348,8 @@ func _corner_notes() -> void:
 	net.active = true
 	net.is_host = true
 	net.local_idx = 0
-	net.seat_peer = [1, -1, 0, 0]
-	net.seat_name = ["Pip", "Mochi", "", ""]
+	net.seat_peer = [1, -1, 0, 0, 0, 0]
+	net.seat_name = ["Pip", "Mochi", "", "", "", ""]
 	net.hold_until = [0, Time.get_ticks_msec() + 26500, 0, 0]
 	game.state = game.State.LOBBY
 	var ui = game.online_ui
@@ -360,7 +360,7 @@ func _corner_notes() -> void:
 	var texts := notes.map(func(n): return String(n[0]))
 	_ok("corner: the held seat shows", texts.any(func(t): return t.begins_with("Mochi lost connection  ·  Waiting 2")), str(texts))
 	_ok("corner: the public room shows", texts.any(func(t): return t.begins_with("Public  ·  Strangers can join  ·  ")), str(texts))
-	net.seat_peer = [1, 0, 0, 0]
+	net.seat_peer = [1, 0, 0, 0, 0, 0]
 	texts = lr.corner_notes().map(func(n): return String(n[0]))
 	_ok("corner: Find a crew's wait shows", texts.has(QuickPlay.waiting_line(1)), str(texts))
 	_ok("corner: the card grows for them", LobbyReady.corner_rect(Vector2(1152, 648), 1, 2).size.y > LobbyReady.corner_rect(Vector2(1152, 648), 1).size.y)
@@ -369,8 +369,8 @@ func _corner_notes() -> void:
 	ui.room = ""
 	net.active = false
 	net.is_host = false
-	net.seat_peer = [0, 0, 0, 0]
-	net.seat_name = ["", "", "", ""]
+	net.seat_peer = [0, 0, 0, 0, 0, 0]
+	net.seat_name = ["", "", "", "", "", ""]
 	net.hold_until = [0, 0, 0, 0]
 	game.state = game.State.TITLE
 	lr.free()

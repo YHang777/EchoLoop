@@ -17,8 +17,8 @@ const SAVE_PATH := "user://echo_loop_save.cfg"
 const TURN_SPEED := 2.6       # keyboard turning (player 2), radians per second
 const PAD_LOOK := 3.2
 # render layers: who can see what in split screen
-const L_SELF := {"A": 2, "B": 4, "C": 32, "D": 64}       # your own body: hidden from your first-person camera
-const L_ARMS := {"A": 8, "B": 16, "C": 128, "D": 256}    # your arms + held item: only in your camera
+const L_SELF := {"A": 2, "B": 4, "C": 32, "D": 64, "E": 512, "F": 1024}       # your own body: hidden from your first-person camera
+const L_ARMS := {"A": 8, "B": 16, "C": 128, "D": 256, "E": 2048, "F": 4096}    # your arms + held item: only in your camera
 const GHOST_CAP := 12          # ghost bodies at most: max loops = 1 + 12 / crew size
 const ALL_LAYERS := 0xFFFFF
 const MINIMAP_PX := Vector2(880, 500)   # the planning tablet's map texture (fits any map size)
@@ -49,7 +49,7 @@ var actor_layer: Node2D
 var hud: Hud
 var heist: Heist3D
 var minimap_vp: SubViewport
-var views: Array = []          # PlayerView per seat A-D (only the local one renders)
+var views: Array = []          # PlayerView per seat A-F (only the local one renders)
 var sfx: Sfx
 var third_person := false
 var mouse_sens := 0.0025       # radians per mouse count at sensitivity 1.0
@@ -1065,9 +1065,9 @@ static func parse_snapshot(bytes: PackedByteArray) -> Variant:
 	for k in ["state", "level", "crew", "loop", "players", "recordings"]:
 		if not d.has(k):
 			return null
-	if not (d["players"] is Array) or d["players"].is_empty() or d["players"].size() > 4 or not (d["recordings"] is Array) \
+	if not (d["players"] is Array) or d["players"].is_empty() or d["players"].size() > Net.MAX_SEATS or not (d["recordings"] is Array) \
 			or typeof(d["level"]) != TYPE_INT or typeof(d["crew"]) != TYPE_INT or typeof(d["loop"]) != TYPE_INT \
-			or not (d["state"] is String) or d["loop"] < 1 or d["loop"] > 64 or d["crew"] < 0 or d["crew"] > 4:
+			or not (d["state"] is String) or d["loop"] < 1 or d["loop"] > 64 or d["crew"] < 0 or d["crew"] > Net.MAX_SEATS:
 		return null
 	for p in d["players"]:
 		if not (p is String) or not Gfx.SEATS.has(p):
@@ -1381,8 +1381,8 @@ static var _re_seat: RegEx
 ## called by name. Only the sim's seat tokens are rewritten (one pass), never a name's letters.
 static func _feed_words(text: String, names: Array = []) -> String:
 	if _re_echo == null:
-		_re_echo = RegEx.create_from_string("(?<![\\w'])(?<!Echo )([A-D])(\\d+)(?![\\w])")     # ("Echo A1" stays as it is)
-		_re_seat = RegEx.create_from_string("(?<![\\w'(])(?<!Seat )([A-D])(?=[\\s'!.,:]|$)")
+		_re_echo = RegEx.create_from_string("(?<![\\w'])(?<!Echo )([A-F])(\\d+)(?![\\w])")     # ("Echo A1" stays as it is)
+		_re_seat = RegEx.create_from_string("(?<![\\w'(])(?<!Seat )([A-F])(?=[\\s'!.,:]|$)")
 	text = _re_echo.sub(text, "Echo $1$2", true)
 	if names.is_empty():
 		text = _re_seat.sub(text, "Player $1", true)
@@ -1390,7 +1390,7 @@ static func _feed_words(text: String, names: Array = []) -> String:
 		var out := ""
 		var at := 0
 		for m in _re_seat.search_all(text):
-			var i := "ABCD".find(m.get_string(1))
+			var i := "ABCDEF".find(m.get_string(1))
 			var nm: String = String(names[i]) if i >= 0 and i < names.size() else ""
 			out += text.substr(at, m.get_start() - at) + (nm if nm != "" else "Player " + m.get_string(1))
 			at = m.get_end()
@@ -1411,7 +1411,7 @@ func _spawn(p: String, tag: String, ghost: bool) -> Actor:
 	a.tag = tag
 	a.is_ghost = ghost
 	a.color = Gfx.PLAYER[p]
-	a.position = level.spawns.get(p, Vector2(48, 48))
+	a.position = level.spawns.get(p, level.spawns.get("D", Vector2(48, 48)))      # (seat E or F in a heist: beside D)
 	a.prev_position = a.position
 	actor_layer.add_child(a)
 	return a
@@ -2156,16 +2156,16 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 func feed_names() -> Array:
 	if net == null or not net.active:
 		return ["You"] if level != null and level.rush else []
-	return [net.name_of(0), net.name_of(1), net.name_of(2), net.name_of(3)]
+	return range(Net.MAX_SEATS).map(func(s): return net.name_of(s))
 
 
 ## A sim event line for the feed (it starts with the seat or echo tag that did it: "B grabbed…").
 func _push_feed(text: String) -> void:
-	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key
 	var col: Color = Gfx.TEXT
 	if text.length() > 0 and text[0] in Gfx.SEATS and (text.length() == 1 or not text[1].to_upper() in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
 		col = Gfx.PLAYER[text[0]]          # the seat token, not a word ("All…") or a name
 	text = _feed_words(text, feed_names()).replace("echo Echo ", "Echo ")
+	text = text.replace("[use]", GameSettings.inst().hint("p1_use"))     # the sim's text names no key (after the seats: a key may be E or F)
 	if text.begins_with("Alarm:"):
 		# one alarm line per alarm (a theft, a camera and a cuffing can all call it)
 		for e in feed:
