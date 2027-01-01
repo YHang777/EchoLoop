@@ -480,7 +480,7 @@ func _four_player_tests() -> void:
 		game.load_level(li)
 		var cells := {}
 		var ok: bool = game.level.crew_size == 4
-		for p in Gfx.SEATS:
+		for p in Gfx.SEATS.slice(0, Net.HEIST_SEATS):
 			var c: Vector2i = Level.cell_of(game.level.spawns.get(p, Vector2(-99, -99)))
 			ok = ok and game.level.tile_at(c) == Level.FLOOR and not cells.has(c)
 			cells[c] = true

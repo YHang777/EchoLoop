@@ -371,15 +371,15 @@ func _corner_notes() -> void:
 	net.is_host = false
 	net.seat_peer = [0, 0, 0, 0, 0, 0]
 	net.seat_name = ["", "", "", "", "", ""]
-	net.hold_until = [0, 0, 0, 0]
+	net.hold_until = [0, 0, 0, 0, 0, 0]
 	game.state = game.State.TITLE
 	lr.free()
 
 
 func _net_rules() -> void:
 	var net = game.net
-	net._seats({"peer": [1, 2, 0, 0], "name": ["Pip", "Bo", "", ""], "ready": [true, false, false, false], "ping": [0, 0, 0, 0],
-		"perks": [0, 127, 0, 0]})
+	net._seats({"peer": [1, 2, 0, 0, 0, 0], "name": ["Pip", "Bo", "", "", "", ""], "ready": [true, false, false, false, false, false], "ping": [0, 0, 0, 0, 0, 0],
+		"perks": [0, 127, 0, 0, 0, 0]})
 	_ok("perks: all 7 crew perk bits reach the crew (& 127)", int(net.seat_perks[1]) == 127)
 	var info: Dictionary = net._seat_info()
 	_ok("seats: one table for seated players and watchers", info.has("name") and info.has("hold"))

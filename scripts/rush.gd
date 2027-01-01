@@ -40,7 +40,7 @@ const POWERS := {
 	"cracker": {"name": "Safecracker", "line": "Safes open at a touch. Others need 3 seconds.", "col": Color(0.98, 0.8, 0.36)},
 	"sneak": {"name": "Sneak", "line": "Guards don't see you while you carry nothing.", "col": Color(0.66, 0.6, 1.0)},
 	"magnet": {"name": "Magnet", "line": "Jewels fly to you, and you can hold eight.", "col": Color(1.0, 0.5, 0.8)},
-	"bomber": {"name": "Bomber", "line": "Press F for a bomb, then run. Opens doors and safes. A new one every 20 seconds.", "col": Color(1.0, 0.6, 0.2)},
+	"bomber": {"name": "Bomber", "line": "Press F to drop a bomb. Opens doors and safes, every 20 s.", "col": Color(1.0, 0.6, 0.2)},
 }
 
 const DEF := {

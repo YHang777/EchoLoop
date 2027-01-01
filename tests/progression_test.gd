@@ -368,8 +368,8 @@ func _net_code() -> void:
 	var seats := [_seat(Gear.T_WRENCH | Gear.T_SCANNER, 2, 1), _seat(Gear.T_HARNESS), _seat(0, 0, 3), _seat(Gear.T_MIC, 1)]
 	var code := Gear.encode(seats, 3, true, 4)
 	var g := Gear.new(code)
-	t._ok("the loadout code round-trips (4 seats, echo, cell, Heat)", g.tools == [9, 4, 0, 2] and g.smoke == [2, 0, 0, 1]
-		and g.wedge == [1, 0, 3, 0] and g.echo_id() == "paradox_damper" and g.cell and g.heat == 4)
+	t._ok("the loadout code round-trips (4 seats, echo, cell, Heat)", g.tools == [9, 4, 0, 2, 0, 0] and g.smoke == [2, 0, 0, 1, 0, 0]
+		and g.wedge == [1, 0, 3, 0, 0, 0] and g.echo_id() == "paradox_damper" and g.cell and g.heat == 4)
 	game.run_cmd("loadout", code)
 	game.set_players(1)
 	game.load_level(1)

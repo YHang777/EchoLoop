@@ -138,7 +138,7 @@ func _perks() -> void:
 	# the code carries 4 perk bits per seat, next to the rest of the loadout
 	var seats := [_seat(Gear.P_FINGERS, Gear.T_WRENCH), _seat(Gear.P_SOFT | Gear.P_MULE), _seat(0), _seat(15, Gear.T_MIC)]
 	var g := Gear.new(Gear.encode(seats, 2, true, 3))
-	t._ok("perks ride in the loadout code (4 bits per seat) without disturbing the rest", g.perks == [1, 6, 0, 15]
+	t._ok("perks ride in the loadout code (4 bits per seat) without disturbing the rest", g.perks == [1, 6, 0, 15, 0, 0]
 		and g.tools == [1, 0, 0, 2] and g.echo_id() == "delay_line" and g.cell and g.heat == 3)
 	# Packmule
 	_with(0, [_seat()])
@@ -306,10 +306,10 @@ func _net_profile() -> void:
 		and clean["back"] == "back_none")
 	# an older peer's seats info (no style / perks / intel keys) still works
 	var keep: Array = net.seat_style.duplicate()
-	net._seats({"peer": [0, 0, 0, 0], "name": ["", "", "", ""], "ready": [false, false, false, false], "ping": [0, 0, 0, 0]})
+	net._seats({"peer": [0, 0, 0, 0, 0, 0], "name": ["", "", "", "", "", ""], "ready": [false, false, false, false, false, false], "ping": [0, 0, 0, 0, 0, 0]})
 	t._ok("...and seats info without the profile keys is accepted", net.seat_style == keep and net.crew_intel == 0)
-	net._seats({"peer": [0, 0, 0, 0], "name": ["", "", "", ""], "ready": [false, false, false, false], "ping": [0, 0, 0, 0],
-		"style": [{}, FANCY_B, {"hat": "bogus"}, {}], "perks": [0, 6, 0, 0], "intel": 0})
+	net._seats({"peer": [0, 0, 0, 0, 0, 0], "name": ["", "", "", "", "", ""], "ready": [false, false, false, false, false, false], "ping": [0, 0, 0, 0, 0, 0],
+		"style": [{}, FANCY_B, {"hat": "bogus"}, {}, {}, {}], "perks": [0, 6, 0, 0, 0, 0], "intel": 0})
 	t._ok("...with them, every seat's look and perks arrive", net.seat_style[1]["hat"] == "headphones"
 		and net.seat_style[2]["hat"] == "beanie" and net.seat_perks[1] == 6)
 	net.seat_style = [{}, {}, {}, {}, {}, {}]

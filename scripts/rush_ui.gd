@@ -321,7 +321,7 @@ func _draw_draft(W: float, H: float) -> void:
 	var t := Gfx.now() - _opened
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var goal: int = game.level.def["target"]
-	Ui.display_c(self, Vector2(W / 2, 40), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34, Gfx.TEXT)
+	Ui.display_c(self, Vector2(W / 2, 40 if not (crew() and can_switch()) else 47), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34 if not (crew() and can_switch()) else 27, Gfx.TEXT)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards lock them all up. Then the sides swap.") % money(goal), 16, Gfx.TEXT_DIM.lightened(0.3))
 	if can_switch():      # which building: part of the plan
 		var nm := "%s   %d / %d" % [game.level.def["name"], Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size()]
@@ -364,7 +364,7 @@ func _draw_draft(W: float, H: float) -> void:
 		draw_circle(c, 42, Color(P["col"], 0.22))
 		_glyph(o[i], c, P["col"])
 		Ui.display_c(self, Vector2(c.x, r.position.y + 120.0), P["name"], 26, Gfx.TEXT)
-		var lines := _wrap(String(P["line"]).replace("press F", "press Throw" if Touch.on else "press " + GameSettings.inst().hint("p1_throw")), 15, cw - 36)
+		var lines := _wrap(String(P["line"]).replace("Press F", "Tap Throw" if Touch.on else "Press " + GameSettings.inst().hint("p1_throw")), 15, cw - 36)
 		var y := r.position.y + (146.0 if lines.size() < 3 else 142.0)      # (three lines: clear of the number)
 		for s in lines:
 			Gfx.text_c(self, Gfx.font(), Vector2(c.x, y), s, 15, Gfx.TEXT_DIM.lightened(0.35))
