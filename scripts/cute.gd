@@ -321,6 +321,11 @@ static func holo_raw(col: Color, seed := 0.0) -> ShaderMaterial:
 static var _top_shader: Shader
 
 
+## In front of the world, yet right among themselves: their depth is squeezed to just behind the
+## lens. (Without a depth test the far side of a thumb was painted over the palm.)
+const TOP_VERTEX := "void vertex() {\n\tlpos = VERTEX;\n\tPOSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));\n\tPOSITION.z = mix(POSITION.w, POSITION.z, 0.02);\n}"
+
+
 ## The same satin, drawn over the world (first-person mittens and belly): a wall right
 ## in front of your face can't slice through your own body. Cached per material.
 static func on_top(m: ShaderMaterial) -> ShaderMaterial:
@@ -329,7 +334,8 @@ static func on_top(m: ShaderMaterial) -> ShaderMaterial:
 		return _mats[key]
 	if _top_shader == null:
 		_top_shader = Shader.new()
-		_top_shader.code = SATIN.replace("render_mode diffuse_lambert_wrap;", "render_mode diffuse_lambert_wrap, depth_test_disabled;") \
+		_top_shader.code = SATIN.replace("render_mode diffuse_lambert_wrap;", "render_mode diffuse_lambert_wrap, depth_draw_always;") \
+			.replace("void vertex() { lpos = VERTEX; }", TOP_VERTEX) \
 			.replace("ALBEDO = c;", "ALBEDO = c;\n\tALPHA = 1.0;")
 	var t := m.duplicate() as ShaderMaterial
 	t.shader = _top_shader
@@ -1206,25 +1212,65 @@ static func watchman() -> Dictionary:
 		"threat": [led, bulb], "pills": pills, "threat_col": Art.THREAT_CALM}
 
 
-## The first-person mitten: seen from behind the wrist, half a metre away, the figure's round
-## palm and tall thumb read as a bomb with a fuse. This one is the same mitten posed for that
-## view: the finger end reaches forward, the thumb lies along the inner side. One mesh, cached.
+## The finger direction of the first-person mitten, in its own space (forward and up).
+const FP_REACH := Vector3(0.0, 0.73, -0.683)
+
+
+static func _fp_capsule(p: Vector3, a: Vector3, b: Vector3, r0: float, r1: float) -> float:
+	var ab := b - a
+	var k := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	return p.distance_to(a + ab * k) - lerpf(r0, r1, k)
+
+
+## How far a point is from the mitten's skin (x: the side away from the thumb, y: towards the
+## fingers, z: the back of the hand): a flat, rounded palm and a thumb that flow into each other.
+static func _fp_skin(p: Vector3) -> float:
+	var palm := _fp_capsule(Vector3(p.x, p.y, p.z * 1.15), Vector3(0, -0.025, 0), Vector3(0.004, 0.045, 0), 0.084, 0.095) / 1.15
+	var thumb := _fp_capsule(p, Vector3(-0.06, -0.01, 0.0), Vector3(-0.118, 0.036, 0.004), 0.038, 0.036)
+	var h := clampf(0.5 + 0.5 * (thumb - palm) / 0.022, 0.0, 1.0)
+	return lerpf(thumb, palm, h) - 0.022 * h * (1.0 - h)
+
+
+## The first-person mitten, seen from behind the wrist half a metre away: one smooth skin (three
+## balls stuck together looked like lumps), the finger end forward, the thumb on the inner side.
 static func fp_mitt_mesh(side: float) -> Mesh:
 	var key := ["fpmitt", side]
 	if not _meshes.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st.append_from(csphere(0.095), 0, Transform3D(Basis.from_scale(Vector3(1.0, 0.92, 0.95)), Vector3.ZERO))
-		var fb := Basis.from_euler(Vector3(-0.75, 0.0, 0.0)) * Basis.from_scale(Vector3(1.0, 1.3, 0.8))
-		st.append_from(csphere(0.086), 0, Transform3D(fb, Vector3(0.006 * side, 0.056, -0.052)))
-		var tb := Basis.from_euler(Vector3(-0.7, 0.0, 0.75 * side)) * Basis.from_scale(Vector3(0.95, 1.45, 0.95))
-		st.append_from(csphere(0.043), 0, Transform3D(tb, Vector3(-0.088 * side, 0.04, -0.045)))
+		var hand := Basis(Vector3.RIGHT, FP_REACH, Vector3.RIGHT.cross(FP_REACH))
+		var mid := Vector3(-0.022, 0.018, 0.0)
+		var rows := 22
+		var cols := 36
+		for i in rows + 1:
+			for j in cols + 1:
+				var th := PI * i / rows
+				var ph := TAU * j / cols
+				var d := Vector3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph))
+				var r := 0.2
+				for n in 14:      # from outside in, until it touches the skin
+					r -= _fp_skin(mid + d * r) * 0.9
+				var p := mid + d * r
+				var e := 0.002
+				var nm := Vector3(_fp_skin(p + Vector3(e, 0, 0)) - _fp_skin(p - Vector3(e, 0, 0)), _fp_skin(p + Vector3(0, e, 0)) - _fp_skin(p - Vector3(0, e, 0)),
+					_fp_skin(p + Vector3(0, 0, e)) - _fp_skin(p - Vector3(0, 0, e))).normalized()
+				p.x *= side
+				nm.x *= side
+				st.set_normal(hand * nm)
+				st.set_uv(Vector2(float(j) / cols, float(i) / rows))
+				st.add_vertex(hand * p)
+		for i in rows:
+			for j in cols:
+				var q := i * (cols + 1) + j
+				var w := q + cols + 1
+				for v in ([q, w, q + 1, q + 1, w, w + 1] if side > 0.0 else [q, q + 1, w, q + 1, w + 1, w]):
+					st.add_index(v)
 		_meshes[key] = st.commit()
 	return _meshes[key]
 
 
 ## First-person floating mitten: the crew's third-person mitten, posed for the eye
-## (fp_mitt_mesh), no arm. `side` -1 left / +1 right; the thumb points inward,
+## (fp_mitt_mesh), no arm: the crew have none. Game shows them only while they do something. `side` -1 left / +1 right; the thumb points inward,
 ## as on the figure. Built at model scale: the caller scales it down to FP_MITT_SCALE.
 ## Children: "squash" (scaled for squash & stretch) holding the mitten, and "pick", a
 ## small lock pick (hidden) for the lock-picking pose. A little extra self-light keeps
@@ -1259,10 +1305,12 @@ static func fp_mitt(col: Color, side: float, look := {}) -> Node3D:
 				mitt = on_top(satin(mc, 0.78, Color.WHITE, 0.0, 0.0, 0.1, 0.22, 0.3, 0.0, 0.9))
 				cuff = null        # (as on the figure: a coloured mitt has no crew cuff)
 	_mi(fp_mitt_mesh(side), mitt, sq, Vector3.ZERO)
-	if cuff != null and knit_cuff:
-		_mi(cyl(0.068, 0.06, 0.08), cuff, sq, Vector3(0, -0.085, 0.015), Vector3.ONE, Vector3(-0.2, 0, 0))
-	elif cuff != null:
-		_mi(torus(0.045, 0.092), cuff, sq, Vector3(0, -0.072, 0.02), Vector3(1, 1.5, 1), Vector3(-0.2, 0, 0))
+	# the cuff: a soft round band over the wrist
+	var wrist := FP_REACH * -0.084
+	var along := Basis(Vector3.RIGHT, FP_REACH, Vector3.RIGHT.cross(FP_REACH)).get_euler()
+	var band := cuff if cuff != null else mitt
+	for c in [0.0, -0.03] if knit_cuff else [0.0]:
+		_mi(csphere(0.084), band, sq, wrist + FP_REACH * c, Vector3(1.04, 0.34, 0.96), along)
 	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))
 	pick.name = "pick"
 	pick.rotation = Vector3(-PI / 2 + 0.7, 0.0, 0.5 * side)

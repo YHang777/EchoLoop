@@ -31,7 +31,7 @@ static func draw_card(ui: RushUi, W: float, t: float) -> void:
 	Ui.display_c(ui, Vector2(W / 2, r.position.y + 36), "You guard this round", 30, Gfx.TEXT)
 	var key := "The snowflake button" if Touch.on else GameSettings.inst().hint("p1_throw")
 	var bw := (cw - 68.0) / 3.0
-	var tips := [["Catch", "Run into a thief to grab them. They go to the cell, until they get out. Enough catches win the round."],
+	var tips := [["Catch", "Run into a thief to grab them: they go to the cell. They can shove you over when you are close."],
 		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 s. Ready again after 20 s." % key],
 		["Clues", "You see where loot was just taken, and the trail of a rewind. Thieves get 8 s to hide."]]
 	for i in 3:
@@ -65,6 +65,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		return
 	if me.down > 0:
 		Ui.display_c(ui, Vector2(W / 2, H * 0.36), "Flattened!", 48, Gfx.TEXT)
+		Gfx.pill(ui, Vector2(W / 2, H * 0.36 + 46), "A thief got you first. Up again in %d s. Freeze them before you get close" % ceili(me.down / 60.0), 15, Color(Ui.INK_1, 0.88), Gfx.TEXT, 10)
 		return
 	if me.ice > 0:      # holding somebody: it only counts once they are in the cell
 		var mine: int = game.lives.find(me)
@@ -101,10 +102,12 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		ui.draw_line(c + d * 6.0, c + d * 13.0, cc, 2.0, true)
 	if me.wind > 0:
 		ui.draw_arc(c, 10.0 + mini(me.wind, RushPvp.AIM) * 2.0, 0, TAU, 32, ICY, 3.0, true)
+	var safes: Array = []
 	for t in game.lives:      # just out of the cell, or back from a rewind: not yet
 		if not t.cop and not t.jailed and t.safe > 0 and not RushPvp.hidden(me, t):
 			var tp: Vector3 = v.to_screen(Heist3D.p3(game.heist.render_pos(t), 0.55))
-			if tp.z > 0.0:
+			if tp.z > 0.0 and not safes.any(func(q): return absf(q.x - tp.x) < 70.0 and absf(q.y - tp.y) < 24.0):
+				safes.append(tp)
 				Gfx.pill(ui, Vector2(tp.x, tp.y), "Safe %d s" % ceili(t.safe / 60.0), 12, Color(Ui.INK_1, 0.8), Gfx.TEXT_DIM.lightened(0.3), 8)
 	# the clues: where they are, or which way
 	var shown := 0
@@ -185,6 +188,9 @@ static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
 
 ## A thief's warnings: a shot about to come, a guard player behind, and the van that won't
 ## protect forever. Only what you could see if you turned round.
+static var warned := -10        # the frame a warning about a guard player was last up (one warning at a time)
+
+
 static func _warn(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var game = ui.game
 	var lv: Level = game.level
@@ -193,15 +199,19 @@ static func _warn(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		if not c.cop or c.down > 0 or RushPvp.hidden(me, c):
 			continue
 		var to: Vector2 = me.position - c.position
-		if c.wind > 0 and c.ice == 0 and to.length() < RushPvp.REACH and to.dot(c.facing) > 0.0 and absf(to.cross(c.facing)) < RushPvp.WIDTH * 2.5:
-			Gfx.pill(ui, say, "Freeze shot: sidestep!", 20, Color(Ui.INK_1, 0.9), ICY, 12)
+		var aim: Vector2 = c.shot if c.wind <= RushPvp.LOCK else c.facing
+		if c.wind > 0 and c.ice == 0 and me.safe == 0 and to.length() < RushPvp.REACH and to.dot(aim) > 0.0 and absf(to.cross(aim)) < RushPvp.WIDTH * 2.5:
+			var fr := wrapf((-to).angle() - game.local_view().yaw, -PI, PI)
+			warned = Engine.get_process_frames()
+			Gfx.pill(ui, say, "Freeze shot%s: sidestep!" % (" from behind" if absf(fr) > 2.3 else "" if absf(fr) < 0.9 else " from the left" if fr < 0.0 else " from the right"), 20, Color(Ui.INK_1, 0.9), ICY, 12)
 			return
 	for c in game.lives:
-		if not c.cop or c.down > 0 or RushPvp.hidden(me, c) or me.position.distance_to(c.position) > 7.0 * Level.TILE or Rush.at_van(lv, me):
+		if not c.cop or c.down > 0 or RushPvp.hidden(me, c) or me.position.distance_to(c.position) > 7.0 * Level.TILE or Rush.at_van(lv, me) or me.safe > 0:
 			continue
 		var rel := wrapf((c.position - me.position).angle() - game.local_view().yaw, -PI, PI)
 		if absf(rel) > 0.9:
 			var txt := "Guard behind you" if absf(rel) > 2.3 else "‹  Guard on your left" if rel < 0.0 else "Guard on your right  ›"
+			warned = Engine.get_process_frames()
 			Gfx.pill(ui, say, txt, 16, Color(Ui.INK_1, 0.88), Gfx.DANGER.lightened(0.25), 10)
 			return
 	if RushPvp.overstayed(me):
@@ -314,6 +324,10 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 			n += 1
 			w.position = Heist3D.p3(a.position + a.facing * 16.0, 0.85)
 			w.scale = Vector3.ONE * 0.12 * (1.0 + maxi(0, RushPvp.AIM - a.wind) / 6.0)
+			if a == me and not game.third_person:      # your own: at the mitt (at full size it covered half the screen)
+				var cam: Transform3D = game.local_view().cam.global_transform
+				w.position = cam * Vector3(0.085, -0.075, -0.62)
+				w.scale *= 0.08
 		if a.cop or a.ice <= 0 or a == me:
 			continue
 		var m := _mesh(fx, "ice", n)
@@ -340,12 +354,18 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 		if me.cop and game.lives.any(func(a): return a.jailed):
 			for i in 28:
 				pts.append(Rush.cell_at(lv) + Vector2.from_angle(TAU * i / 28.0) * RushPvp.CELL_OFF)
-		for p in pts:
+		var cell_n := pts.size() - (28 if me.cop and game.lives.any(func(a): return a.jailed) else 0)
+		for p in pts:      # painted dashes along it (dots this far apart were not seen at all)
 			var m := _mesh(fx, "line", n)
+			var mid := Rush.cell_at(lv) if n >= cell_n else Level.center(lv.exit_cells[0])
+			for e in lv.exit_cells if n < cell_n else []:
+				if p.distance_to(Level.center(e)) < p.distance_to(mid):
+					mid = Level.center(e)
 			n += 1
-			m.position = Heist3D.p3(p, 0.03)
-			m.scale = Vector3(0.07, 0.03, 0.07)
-			(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.DANGER if open else COP.lightened(0.2) if me.cop else Gfx.GOOD, 0.75)
+			m.position = Heist3D.p3(p, 0.035)
+			m.rotation.y = -(p - mid).angle()
+			m.scale = Vector3(0.11, 0.012, 0.62 if n <= cell_n else 0.34)
+			(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.DANGER if open else COP.lightened(0.5) if me.cop else Gfx.GOOD, 0.9)
 	_hide(fx, "line", n)
 
 
@@ -357,14 +377,14 @@ static func _mesh(fx: Node3D, kind: String, i: int) -> MeshInstance3D:
 		return old
 	var m := MeshInstance3D.new()
 	m.name = nm
-	if kind == "shot":
+	if kind in ["shot", "line"]:
 		m.mesh = BoxMesh.new()
 	else:
 		var s := SphereMesh.new()
 		s.radius = 1.0
 		s.height = 2.0 if kind == "ice" else 0.5
-		s.radial_segments = 20
-		s.rings = 10
+		s.radial_segments = 48 if kind == "ice" else 20
+		s.rings = 24 if kind == "ice" else 10
 		m.mesh = s
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

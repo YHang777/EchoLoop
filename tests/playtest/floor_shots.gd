@@ -1,40 +1,51 @@
-extends "res://tests/playtest/art_shots.gd"
-## The floor centrepieces (scripts/props/floor_art.gd): each theme's first piece from standing
-## height and from above. Run: --script res://tests/playtest/floor_shots.gd -- --no-save [only=bank,docks]
+extends "res://tests/playtest/guard_view_shots.gd"
+## Guard rounds: a guard on the floor (seen and felt), a freeze shot from the side, the van line. GPU.
 
 
-func _shots() -> void:
-	tag = "floor"
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("only="):
-			only = Array(a.substr(5).split(","))
+func _main() -> void:
 	await _wait(5)
 	game.prog.persist = false
-	game.show_paths = false
-	pin = ArtPin.new()
-	root.add_child(pin)
-	for th in ["docks", "bank", "museum", "casino"]:
-		if not _want(th):
-			continue
-		for sd in range(400, 520):
-			if String(LevelGen.generate(1, sd, 2).get("theme", "")) == th:
-				game.run_cmd("level", (LevelGen.JOB0 + 1) | (sd << 8))
-				break
-		if "ov" in OS.get_cmdline_user_args():
-			game.fog.seen.fill(1)
-			game.fog.version += 1
-			await create_timer(3.0).timeout
-			await _g(th + "_ov")
-		game.start_turn()
-		await _wait(30)
-		var ps: Array = game.heist.floor_art
-		print(th, " pieces ", ps.size(), " ", ps.map(func(q): return q[1]))
-		if ps.is_empty():
-			continue
-		var p: Vector3 = ps[0][0]
-		pin.cam = game.local_view().cam
-		pin.fov = 65.0
-		pin.on = true
-		pin.xf = Transform3D(Basis(), p + Vector3(0.6, 1.5, 4.6)).looking_at(p + Vector3(0, 0.2, 0), Vector3.UP)
-		await _g(th)
+	game.set_players(4)
+	game.run_cmd("level", Rush.JOB | ((5 | RushPvp.BIT) << 8))
+	var cops: Array = game.rush_cops()
+	var mine: Array = game.players.filter(func(p): return not p in cops)
+	game.net.local_idx = Gfx.SEATS.find(mine[0])
+	game.rush_pick = "sneak"
+	await _wait(20)
+	game.start_turn()
+	game.freeze_ticks = 0
+	await _sim(40)
+	await _wait(90)
+	var lv: Level = game.level
+	lv.tick = RushPvp.HEAD_START + 60
+	var me: Actor = game.local_view().actor
+	var c: Actor = game.lives.filter(func(a): return a.cop)[0]
+	for a in game.lives:
+		a.ice = 0
+	_stand(me, Rush.cell_at(lv) + Vector2(-200, 120), 0.0)
+	game.local_view().yaw = 0.0
+	_stand(c, me.position + Vector2(62, 4), PI)
+	RushPvp.floor_cop(lv, c, me.tag)
+	await _sim(50)
+	await _snap("f_down")
+	c.down = 0
+	_stand(c, me.position + Vector2(-20, -110), PI / 2 - 0.18)
+	c.ice_cd = 0
+	await _sim(1, {c: Actor.encode(0, 0, Actor.yaw_to_q(PI / 2 - 0.18), false, true, false)})
+	await _sim(6, {c: Actor.encode(0, 0, Actor.yaw_to_q(PI / 2 - 0.18), false, false, false)})
+	await _snap("f_aim")
+	game.net.local_idx = Gfx.SEATS.find(c.player)
+	await _wait(5)
+	c.wind = 0
+	_stand(c, Level.center(lv.exit_cells[1]) + Vector2(RushPvp.KEEP_OFF + 20, 0), PI)
+	game.local_view().yaw = PI
+	game.local_view().pitch = -0.2
+	await _sim(20)
+	await _snap("f_line")
+	_stand(c, Vector2(250, 208), PI)
+	await _sim(10)
+	await _snap("f_line2")
+	RushPvp.floor_cop(lv, c, me.tag)
+	await _sim(20)
+	await _snap("f_me")
 	quit()

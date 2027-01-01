@@ -165,6 +165,9 @@ for every district; the warm "sodium night" alternative was rejected and removed
 - Kit: graphite heist gloves with a crew-colour cuff (third and first person: FP hands now
   read on bright floors and look like gear, not cotton balls), graphite sneakers with a
   cream sole and a crew-colour toe cap, mask band, knit beanie with pompom, earpiece.
+- First person: the crew have no arms, so nothing hangs in view while you walk. Round mittens come up
+  only to do something (one to use, throw or aim; both to carry, grip or pick a lock). Your belly shows
+  only when you look down. (The user found idle hands weird, and hands on sleeves weirder.)
 - Wardrobe items keep working; they inherit the new materials.
 - Emotes (Phase 2): wave, thumbs-up mitt, "shh" (mitt to mask), victory hop, slumped
   "busted"; each 0.6-1.2 s, squash-and-stretch first, then secondary motion on the pompom and

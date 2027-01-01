@@ -8,7 +8,8 @@ const ROUND_SHIFT := 16        # and above that the round of the match (0-7)
 const ICE := 90                # ticks a frozen thief stands still (1.5 s)
 const ICE_CD := 1200           # ticks until the next freeze shot (20 s)
 const HEAD_START := 480        # ticks guard players wait before they may move (8 s)
-const AIM := 24                # ticks between the key and the shot: a moment to dodge
+const AIM := 30                # ticks between the key and the shot: a moment to dodge
+const LOCK := 15               # ...and from here on the aim is settled: a sidestep now gets out of it
 const REACH := 10.0 * 32.0     # px the shot flies
 const WIDTH := 20.0            # px from its line that still hit
 const HOLD := Rush.GRAB + 20   # ticks a guard player stands still after grabbing
@@ -16,12 +17,12 @@ const FLOORED := 150           # ticks a guard player lies on the floor after a 
 const KEEP_OFF := 4.0 * 32.0   # px guard players stay away from the van
 const LINGER := 600            # ticks a thief may stay around the van before it protects them no more
 const CAMP := 480              # ticks a guard may wait around the van before they can't catch anyone there
-const CAMP_R := 8.0 * 32.0     # px from the van that count as waiting there
+const CAMP_R := 6.0 * 32.0     # px from the van that count as waiting there
 const KEYS := 90               # ticks a door stays open for a guard player (they have keys)
 const CLUE := 480              # ticks a clue lasts
 const CATCH := 800             # $ for putting a thief in the cell
 const ASSIST := 400            # $ for freezing a thief a mate then catches
-const GOAL := 0.5              # of what thieves need against computer guards
+const GOAL := 0.4              # of what thieves need against computer guards
 const CELL_OFF := 2.6 * 32.0   # px guard players stay away from a cell with somebody in it: no camping
 const SAVED := 0.15            # share of the loot still in the building, split by the guards
 
@@ -78,11 +79,13 @@ static func catches(lives: Array) -> int:
 
 
 static func goal(lives: Array) -> int:
-	return goal_for(lives.filter(func(a): return not a.cop).size())
+	var cops := lives.filter(func(a): return a.cop).size()
+	return goal_for(lives.size() - cops, cops)
 
 
-static func goal_for(thieves: int) -> int:
-	return 2 + 2 * thieves
+## (Two guards catch about twice as fast: two more for the second one.)
+static func goal_for(thieves: int, cops: int) -> int:
+	return 3 * thieves + 2 * cops
 
 
 ## The building for a round with guard players: one or two computer guards help them, and the
@@ -115,12 +118,20 @@ static func overstayed(a: Actor) -> bool:
 	return a.van_t >= (CAMP if a.cop else LINGER)
 
 
-static func _linger(lv: Level, a: Actor) -> void:
+## A thief this guard sees and could catch: then being near the van is a chase, not waiting.
+static func chasing(lv: Level, c: Actor, actors: Array) -> bool:
+	return actors.any(func(t): return not t.cop and not t.jailed and c.position.distance_to(t.position) < 7.0 * 32.0 \
+		and not Rush.at_van(lv, t) and lv._clear_line(c.position, t.position))
+
+
+static func _linger(lv: Level, a: Actor, actors: Array) -> void:
 	if a.jailed or lv.tick < HEAD_START:
 		a.van_t = 0
 		return
 	var most := CAMP if a.cop else LINGER
 	if van_dist(lv, a.position) < (CAMP_R if a.cop else KEEP_OFF):
+		if a.cop and chasing(lv, a, actors):
+			return      # (the clock stands still: it never runs out in a chase, and a chase never winds it back)
 		a.van_t = mini(most + 120, a.van_t + 1)
 	else:
 		a.van_t = maxi(0, a.van_t - 3)
@@ -150,16 +161,16 @@ static func _shoot(lv: Level, a: Actor, actors: Array) -> void:
 		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.safe > 0 or t.ice_cd > 0 or Rush.at_van(lv, t):
 			continue      # (ice_cd on a thief: just thawed, the cold doesn't take)
 		var to: Vector2 = t.position - a.position
-		var ahead := to.dot(a.facing)
-		if ahead > 0.0 and ahead < best and absf(to.cross(a.facing)) < WIDTH and lv._clear_line(a.position, t.position):
+		var ahead := to.dot(a.shot)
+		if ahead > 0.0 and ahead < best and absf(to.cross(a.shot)) < WIDTH and lv._clear_line(a.position, t.position):
 			best = ahead
 			hit = t
-	var end := a.position + a.facing * best
+	var end := a.position + a.shot * best
 	if hit == null:
 		var d := 16.0
-		while d < REACH and lv._clear_line(a.position, a.position + a.facing * d):
+		while d < REACH and lv._clear_line(a.position, a.position + a.shot * d):
 			d += 16.0
-		end = a.position + a.facing * minf(d, REACH)
+		end = a.position + a.shot * minf(d, REACH)
 	lv.rush_shots.append({"from": a.position, "to": end, "t": lv.tick, "hit": hit != null})
 	lv.sounds.append(["dart", a.position])
 	if hit == null:
@@ -199,20 +210,23 @@ static func step(lv: Level, actors: Array) -> void:
 	for a in actors:
 		a.ice = maxi(0, a.ice - 1)
 		a.ice_cd = maxi(0, a.ice_cd - 1)
-		_linger(lv, a)
+		_linger(lv, a, actors)
 	var open: bool = actors.any(func(t): return not t.cop and not t.jailed and overstayed(t))
 	for i in actors.size():
 		var c: Actor = actors[i]
 		if not c.cop or c.down > 0:
 			continue
 		if c.wind > 0:
+			if c.wind == LOCK:
+				c.shot = c.facing
 			c.wind -= 1
 			if c.wind == 0:
 				_shoot(lv, c, actors)
-		# not in front of the van: thieves must be able to get there
+		# not in front of the van: thieves must be able to get there (one they froze on the way is theirs)
+		var iced: bool = actors.any(func(t): return not t.cop and t.ice > 0 and not t.jailed and c.position.distance_to(t.position) < 4.0 * 32.0 and not Rush.at_van(lv, t))
 		for e in lv.exit_cells:
 			var at := Level.center(e)
-			if not open and c.position.distance_to(at) < KEEP_OFF and c.position.distance_to(at) < c.prev_position.distance_to(at):
+			if not open and not iced and c.position.distance_to(at) < KEEP_OFF and c.position.distance_to(at) < c.prev_position.distance_to(at):
 				c.position = c.prev_position
 				c.vel = Vector2.ZERO
 		var jc := Rush.cell_at(lv)
@@ -278,7 +292,7 @@ static func final(m: Dictionary) -> bool:
 
 static func hash_into(lv: Level, parts: Array) -> void:
 	for a in lv._actors:
-		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + a.assists * 2003 + a.van_t * 13 + a.iced_by * 31 + int(a.cop) * 17)
+		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + a.assists * 2003 + a.van_t * 13 + a.iced_by * 31 + int(a.shot.x * 512.0) * 37 + int(a.cop) * 17)
 	parts.append(lv.rush_clues.size())
 
 

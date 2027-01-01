@@ -58,7 +58,7 @@ func _main() -> void:
 	mate.caught = 4
 	await _sim(30, {mate: Actor.NEUTRAL | Actor.USE_HELD})
 	await _snap("t_help")
-	mate.caught = 5
+	mate.caught = 10
 	lv.rush_by[me.tag] = 1400
 	await _sim(2)
 	await _wait(40)
@@ -70,7 +70,7 @@ func _main() -> void:
 	game.freeze_ticks = 0
 	await _sim(5)
 	for a in game.lives:
-		a.caught = 9
+		a.caught = 16
 	await _sim(2)
 	await _wait(40)
 	await _snap("t_end6")

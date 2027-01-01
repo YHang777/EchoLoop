@@ -4521,6 +4521,12 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
 			adt = 0.0
 		c["anim_dt"] = adt
+		if level.rush:      # shoved over: flat on the back until they get up again
+			var lie := move_toward(float(c.get("lie", 0.0)), 1.0 if a.down > 0 else 0.0, delta * (6.0 if a.down > 0 else 3.5))
+			if lie > 0.0 or c.get("lie", 0.0) > 0.0:
+				c["lie"] = lie
+				node.rotation.x = 1.4 * lie * lie
+				node.position.y += 0.3 * lie
 		if a.is_ghost:
 			_update_trail(c, delta, a.walking and playing)
 		elif not web_lite and game != null and game.state == game.State.REWIND:

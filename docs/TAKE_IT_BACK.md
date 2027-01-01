@@ -38,12 +38,14 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
 - A shove needs 4 s before the next one; a Bruiser flattens a guard only at a sprint, every 6 s.
 - Giving up asks twice.
 - Guard players wait 8 s (a head start), have keys to the locked doors, can't come within 4 tiles of
-  the van, and lie down for 2.5 s when shoved. The freeze shot flies 10 tiles and can be dodged.
+  the van, and lie down for 2.5 s when shoved. The freeze shot flies 10 tiles, half a second
+  after the key; its aim settles a quarter of a second before, so a sidestep gets out of it.
 - A catch is worth $800, and the guards split 15% of what is left in the building. 1 guard for 2 or 3
   players, 2 guards from 4 on. Neither side sees the other's name tags or pings through walls.
-- Guards win a round with 2 + 2 catches per thief (4, 6, 10), not when the cell is full once: that
+- Guards win a round with 3 catches per thief and 2 per guard player (5 with two players, 10 with four, 16
+  with six), not when the cell is full once: that
   ended rounds in 15-40 s. Anyone in the cell can pick its lock (7 s), a friend outside is faster, and
-  guards can't stand near a cell with somebody in it. Thieves need 50% of the usual goal. Bot rounds
+  guards can't stand near a cell with somebody in it. Thieves need 40% of the usual goal. Bot rounds
   now last 1-2.5 minutes, guards still win them: watch this with real players.
 - "Clues only" holds for everything on a guard's screen: no name tags, sprint rings or footstep dust
   of thieves who are out of sight.
@@ -51,7 +53,8 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
   started), and for guards the clues. The other side is never on it.
 - Freezing a thief a mate then catches is worth $400 to the one who froze them.
 - No standoff at the van: a thief around it for more than 10 s is fair game there, and a guard who
-  waits within 8 tiles of it for more than 8 s can't catch until they have been away. The line guards
+  waits within 6 tiles of it for more than 8 s can't catch until they have been away. A thief in sight
+  stops that clock (a chase isn't waiting), and a guard may cross the line for a thief who was frozen near it. The line guards
   can't cross is drawn on the floor. (From a newcomer's playtest: a round stood still for 4 minutes.)
 - A thief is warned of a guard player behind them or about to shoot, if nothing stands between them.
 - After a rewind no guard can grab you for 1.5 s; a thawed thief can't be frozen again for 3 s.

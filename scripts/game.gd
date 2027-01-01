@@ -3956,7 +3956,7 @@ static func hero_dist(spread: float, vfov: float, aspect: float) -> float:
 	return maxf(2.1, maxf(spread + 1.5, (spread + 0.75) / side + 0.4))
 
 
-const FP_MITT_SCALE := 0.3    # the figure's mitten, shrunk to sit ~0.4 m from the eye
+const FP_MITT_SCALE := 0.36    # the figure's mitten, shrunk to sit ~0.4 m from the eye
 const FP_BELLY_SCALE := 0.62
 
 
@@ -4058,12 +4058,19 @@ func _update_fp_arms(v: PlayerView) -> void:
 	if thr_t >= 0.0 and thr_t < 1.0:
 		wind_k = smoothstep(0.0, 0.25, thr_t) * (1.0 - smoothstep(0.25, 0.4, thr_t))
 		toss_k = smoothstep(0.25, 0.42, thr_t) * (1.0 - smoothstep(0.55, 1.0, thr_t))
+	# The crew are round and have no arms: mitts that hang in the air while you walk only look
+	# odd. So they come up when they do something, and are gone again a moment after.
+	var aiming: bool = a0.cop and a0.wind > 0
+	if picking or kind != "" or not gad.is_empty() or gripping or aiming or use_t >= 0.0 and use_t < 1.0 or thr_t >= 0.0 and thr_t < 1.0 \
+			or grab_k + spot_k + shove_k > 0.0 or ek > 0.0 or a0.cop and a0.ice > 0:
+		fx["busy"] = now
+	fx["up"] = move_toward(float(fx.get("up", 0.0)), 1.0 if now - float(fx.get("busy", -9.0)) < 0.25 else 0.0, dt * 7.0)
 	for side: float in [-1.0, 1.0]:
 		var m: Node3D = v.arms.get_node("L" if side < 0 else "R")
 		var right := side > 0.0
-		# rest: floating at the lower sides, beside the round body, thumbs inward
-		var pos := Vector3(0.25 * side, -0.15, -0.42)
-		var rot := Vector3(-0.15, 0.5 * side, -0.2 * side)
+		# ready: upright, near the middle, palms turned in, as when they carry something
+		var pos := Vector3(0.14 * side, -0.16, -0.45)
+		var rot := Vector3(-0.1, 0.85 * side, 0.1 * side)
 		var sq := Vector3.ONE
 		if picking:
 			pos = Vector3(0.07, -0.15, -0.4) if right else Vector3(-0.1, -0.17, -0.41)
@@ -4089,6 +4096,12 @@ func _update_fp_arms(v: PlayerView) -> void:
 			rot = Vector3(-0.6, 0.7 * side, -0.1 * side)
 			sq = Vector3(1.1, 0.88, 1.08)
 			pos.x -= 0.006 * side * (0.5 + 0.5 * sin(now * 18.0))
+		elif a0.cop and a0.ice > 0:      # holding on to a thief
+			pos = Vector3(0.14 * side, -0.1, -0.46)
+			rot = Vector3(-0.3, 0.8 * side, 0.0)
+		elif aiming and right:            # the freeze shot: the right mitt out in front
+			pos = Vector3(0.1, -0.1, -0.5)
+			rot = Vector3(-0.5, 0.25, -0.1)
 		# walk: a hop-bob in sync with the footsteps, opposite-phase swing (as on the figure)
 		pos.y += (0.016 * s - 0.012 * land) * walk
 		if kind == "" and not picking and not gripping:
@@ -4126,6 +4139,9 @@ func _update_fp_arms(v: PlayerView) -> void:
 			pos = pos.lerp(g[0], ek)
 			rot = rot.lerp(g[1], ek)
 			sq = sq.lerp(g[2], ek)
+		# nothing to do: out of sight, below the screen (one hand is enough to use, throw or aim)
+		var both := kind != "" or picking or gripping or ek > 0.0 or grab_k + spot_k + shove_k > 0.0 or a0.cop and a0.ice > 0
+		pos.y -= 0.26 * (1.0 - float(fx["up"]) * (1.0 if right or both else 0.0))
 		var k := 1.0 - exp(-dt * 16.0)
 		if not m.visible:
 			m.position = pos + Vector3(0, -0.12, 0.04)  # float up from below
@@ -4143,6 +4159,7 @@ func _update_fp_arms(v: PlayerView) -> void:
 	var half_fov := tan(deg_to_rad(v.cam.fov) * 0.5)
 	var body := Vector3(0.0, -0.485 - (0.88 * half_fov - 0.5435) / 1.8 - 0.012 * land, -0.42)
 	var tilt := clampf(v.pitch, -0.35, 0.35) * 0.1     # a touch more belly when looking down
+	body.y += 0.05 - 0.21 * (1.0 - smoothstep(0.3, 0.75, -v.pitch))      # your own body: only when you look down
 	belly.position = Basis(Vector3.RIGHT, -tilt) * body
 	belly.rotation = Vector3(-tilt, 0.0, sin(v.bob) * 0.05 * walk)
 	belly.get_node("squash").scale = Vector3(1.0 / sqrt(bsy), bsy, 1.0 / sqrt(bsy))

@@ -116,6 +116,7 @@ var cop := false                    # this body guards
 var ice := 0                        # ticks it can't move: a frozen thief, or a guard holding somebody
 var ice_cd := 0                     # a guard: ticks until the next freeze shot; a thief: until the cold can take hold again
 var wind := 0                       # a guard: ticks until the shot goes off
+var shot := Vector2.RIGHT           # a guard: where the shot goes, settled RushPvp.LOCK ticks before it does
 var grab_cop := -1                  # which body holds it (-1: a computer guard, grab_by)
 var iced_by := -1                   # a thief: the guard whose shot froze them last (while ice_cd runs)
 var van_t := 0                      # guard rounds: ticks spent around the van lately (RushPvp.linger)

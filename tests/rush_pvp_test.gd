@@ -55,6 +55,10 @@ func _face(a: Actor, at: Vector2, keys := 0) -> int:
 	return Actor.encode(0, 0, Actor.yaw_to_q((at - a.position).angle()), false, false, false) | keys
 
 
+func _walk(a: Actor, at: Vector2) -> int:
+	return Actor.encode(1, 0, Actor.yaw_to_q((at - a.position).angle()), false, false, false)
+
+
 func _go() -> void:
 	await process_frame
 	_rotation()
@@ -91,7 +95,7 @@ func _rotation() -> void:
 		ok(game.lives.size() == 2 and game.lives.filter(func(a): return a.cop).size() == 1, "round %d: one guard, one thief" % (r + 1))
 		ok(_cop().player != first, "the sides swapped")
 		first = _cop().player
-	ok(int(game.level.def["target"]) == 2500 and game.level.guards.size() == 2, "goal for one thief, two computer guards help")
+	ok(int(game.level.def["target"]) == 2000 and game.level.guards.size() == 2, "goal for one thief, two computer guards help")
 
 
 func _freeze() -> void:
@@ -184,17 +188,44 @@ func _standoff() -> void:
 	t.grab_t = 0
 	c.ice = 0
 	t.position = Level.center(Vector2i(20, 6))
-	c.position = van + Vector2(RushPvp.KEEP_OFF + 30, 0)
+	c.position = Vector2(174, 208)      # (the open passage above the kiosk)
 	for i in 240:
 		_tick()
 	ok(t.van_t == 0, "away from it for a while: it protects again")
+	for a in game.lives:      # (nobody in sight: waiting, not a chase)
+		if a != c:
+			a.position = Level.center(Vector2i(24, 2))
 	for i in RushPvp.CAMP:
+		t.safe = 9      # (no computer guard may take them meanwhile)
 		_tick()
+	ok(not t.jailed and t.grab_t == 0, "the thief is free to be caught")
 	t.safe = 0
 	t.position = c.position + Vector2(18, 0)
 	_tick()
 	_tick(Actor.NEUTRAL | Actor.THROW)
 	ok(RushPvp.overstayed(c) and t.grab_t == 0 and c.wind == 0, "a guard who waits at the van catches nobody")
+	c.van_t = 100
+	for i in 60:
+		t.safe = 9
+		t.grab_t = 0
+		t.position = c.position + Vector2(60, 0)
+		_tick()
+	ok(c.van_t == 100, "a thief in sight is a chase, not waiting: the clock stands still")
+	c.ice = 0
+	c.van_t = 0
+	c.position = Vector2(146, 208)
+	t.position = Vector2(104, 208)
+	t.safe = 0
+	t.van_t = 0
+	t.ice = 80
+	for i in 40:
+		_tick(_walk(c, t.position))
+	ok(t.grab_t > 0 or t.jailed, "a thief frozen just over the line can be fetched")
+	t.grab_t = 0
+	t.ice = 0
+	t.jailed = false
+	c.ice = 0
+	c.van_t = RushPvp.CAMP + 60
 	t.position = Level.center(Vector2i(24, 2))
 	c.position = Level.center(Vector2i(20, 6))
 	for i in 240:
@@ -270,7 +301,7 @@ func _end() -> void:
 	ok(game.state_name() == "PLAYING", "one of two in the cell: on it goes")
 	Rush.jail(game.level, thieves[1])
 	_tick()
-	ok(game.state_name() == "PLAYING" and RushPvp.goal(game.lives) == 6, "both in the cell: not over, the guards need six catches")
+	ok(game.state_name() == "PLAYING" and RushPvp.goal(game.lives) == 10, "both in the cell: not over, the guards need ten catches")
 	for i in Rush.CELL_SELF:
 		_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.USE_HELD)
 	ok(not thieves[0].jailed and thieves[1].jailed, "a thief picks the lock from the inside")
@@ -281,15 +312,15 @@ func _end() -> void:
 	for i in 90:
 		_tick(_face(c0, jc) | Actor.encode(1, 0, Actor.yaw_to_q((jc - c0.position).angle()), false, false, false))
 	ok(c0.position.distance_to(jc) > RushPvp.CELL_OFF - 8.0, "no guard camps at a cell with somebody in it")
-	thieves[0].caught = 5
+	thieves[0].caught = 10 - thieves[1].caught
 	_tick()
-	ok(game.state_name() == "OUT_OF_TURNS", "the sixth catch: the guards win")
+	ok(game.state_name() == "OUT_OF_TURNS", "the tenth catch: the guards win")
 	_start(2)
 	var c := _cop()
 	c.nabbed = 2
 	game.level.rush_by[_thief().tag] = 1200
 	Rush.jail(game.level, _thief())
-	_thief().caught = 4
+	_thief().caught = 5
 	_tick()
 	var m: Dictionary = game.rush_match
 	ok(game.state_name() == "OUT_OF_TURNS" and int(m["total"][c.player]) > 1600 and int(m["total"][_thief().player]) == 1200, "the match's totals: %s" % str(m["total"]))

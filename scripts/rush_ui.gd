@@ -336,7 +336,7 @@ func _draw_draft(W: float, H: float) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var goal: int = game.level.def["target"]
 	Ui.display_c(self, Vector2(W / 2, 40 if not (crew() and can_switch()) else 47), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34 if not (crew() and can_switch()) else 27, Gfx.TEXT)
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards must make %d catches." + (" Then the sides swap." if not RushPvp.final(game.rush_match) else " The last round!")) % (money(goal) if not pvp() else [money(goal), RushPvp.goal_for(game.players.size() - game.rush_cops().size())]), 16, Gfx.TEXT_DIM.lightened(0.3))
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards must make %d catches." + (" Then the sides swap." if not RushPvp.final(game.rush_match) else " The last round!")) % (money(goal) if not pvp() else [money(goal), RushPvp.goal_for(game.players.size() - game.rush_cops().size(), game.rush_cops().size())]), 16, Gfx.TEXT_DIM.lightened(0.3))
 	if can_switch():      # which building: part of the plan
 		var nm := "%s   %d / %d" % [game.level.def["name"], Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size()]
 		var nw := Gfx.text_w(Gfx.heading(), nm, 20)
@@ -379,7 +379,7 @@ func _draw_draft(W: float, H: float) -> void:
 		draw_circle(c, 42, Color(P["col"], 0.22))
 		_glyph(o[i], c, P["col"])
 		Ui.display_c(self, Vector2(c.x, r.position.y + 120.0), P["name"], 26, Gfx.TEXT)
-		var lines := _wrap(String(P["line"]).replace("Press F", "Tap Throw" if Touch.on else "Press " + GameSettings.inst().hint("p1_throw")), 15, cw - 36)
+		var lines := _wrap((String(P["line"]) if not (pvp() and o[i] == "sneak") else "Computer guards don't see you while you carry nothing. Your loot leaves no clue.").replace("Press F", "Tap Throw" if Touch.on else "Press " + GameSettings.inst().hint("p1_throw")), 15, cw - 36)
 		var y := r.position.y + (146.0 if lines.size() < 3 else 141.0)      # (three lines: clear of the number)
 		for s in lines:
 			Gfx.text_c(self, Gfx.font(), Vector2(c.x, y), s, 15 if lines.size() < 3 else 13, Gfx.TEXT_DIM.lightened(0.35))
@@ -601,7 +601,7 @@ func _draw_play(W: float, H: float) -> void:
 	var full := me.pocket.size() >= mx
 	var name := ("Pockets full: run to the van!" if full else String(P.get("name", "")) + (": next bomb in %d s" % ceili(me.bomb_cd / 60.0) if me.bombed else ""))
 	if me.power == "sneak" and not full:      # (does it work right now?)
-		name = "Sneak: seen while you carry" if Rush.loaded(me) else "Sneak: unseen"
+		name = "Sneak: seen while you carry" if Rush.loaded(me) else "Sneak: unseen" if not pvp() else "Sneak: computer guards can't see you"
 	elif me.power == "bruiser" and not full and me.shove_cd > 0:
 		name = "Bruiser: catching breath, %d s" % ceili(me.shove_cd / 60.0)
 	var fg: Color = Gfx.GOLD if full else P.get("col", Gfx.TEXT)
@@ -696,7 +696,7 @@ func _draw_play(W: float, H: float) -> void:
 		for g in lv.guards:
 			var gt: Vector2 = g["pos"] - me.position
 			var rel := wrapf(gt.angle() - v.yaw, -PI, PI)
-			if g.get("watching") == me and gt.length() < 260.0 and absf(rel) > deg_to_rad(48.0):
+			if Engine.get_process_frames() - RushPvpUi.warned > 2 and g.get("watching") == me and gt.length() < 260.0 and absf(rel) > deg_to_rad(48.0):
 				var side := 1.0 if rel > 0.0 else -1.0
 				var behind := absf(rel) > deg_to_rad(130.0)
 				var pc := Vector2(W / 2 + side * minf(W * 0.34, 400.0), H * 0.58)      # (under the van's arrow)
@@ -712,7 +712,7 @@ func _draw_play(W: float, H: float) -> void:
 			if near_cell:
 				_prompt(W, H, GameSettings.inst().hint("p1_use"), "Free %s (hold)" % seat_label(a.player), float(a.jail_t) / (Rush.CELL_HELP if not pvp() else Rush.CELL_SELF))
 			elif cp.z > 0.0:
-				Gfx.pill(self, Vector2(clampf(cp.x, 110.0, W - 110.0), cp.y), "%s: in the cell" % seat_label(a.player), 13, Color(Ui.INK_1, 0.8), Gfx.PLAYER[a.player], 9)
+				Gfx.pill(self, Vector2(clampf(cp.x, 110.0, W - 110.0), maxf(cp.y, 152.0)), "%s: in the cell" % seat_label(a.player), 13, Color(Ui.INK_1, 0.8), Gfx.PLAYER[a.player], 9)
 			break
 
 
@@ -876,7 +876,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	var tw := half - (50.0 if not low else 12.0)
 	var side := "Thieves win!" if won else "Guards win!"
 	if pvp():
-		var eb := RushPvpUi.headline(self).to_upper() + ("  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST") if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!")
+		var eb := RushPvpUi.headline(self).to_upper() + ("  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST") if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!") + ("  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST")
 		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(eb, 14) / 2.0, hy - (42.0 if not low else 28.0)), eb, Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)
 	Ui.display_c(self, Vector2(W / 2, hy), (side if not RushPvp.final(game.rush_match) else RushPvpUi.headline(self)) if pvp() else "Cleaned out!" if won else ("Locked up!" if Rush.lost(game.lives, game.gone) else "Called off"), 56 if not low else 32, Gfx.GOLD if won else Gfx.TEXT)
 	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]
@@ -917,7 +917,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 			draw_string(Gfx.font(), Vector2(r.end.x - 110 - Gfx.text_w(Gfx.font(), plus, 15), y + 27), plus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT_DIM.lightened(0.35))
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
 	if not paid.is_empty() and not (pvp() and low):      # what it's worth back home
-		var bits := ["%s for the hideout fund" % money(paid["fund"]), "%s for you" % money(paid["cut"]), "%d rep" % paid["rep"]]
+		var bits := ["%s for the hideout fund" % money(paid["fund"]), "Your cut: %s" % money(paid["cut"]), "%d rep" % paid["rep"]]
 		if not guard():
 			bits.append("Your best haul here!" if paid["new_best"] else "Best here: %s" % money(paid["best"]))
 		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, hy + (106.0 if not low else 54.0)), "   ·   ".join(PackedStringArray(bits)), 15 if not low else 13, Gfx.GOLD if won else Gfx.TEXT_DIM.lightened(0.3))

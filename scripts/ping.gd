@@ -533,6 +533,11 @@ func _name_of(player: String) -> String:
 	return "Player " + player
 
 
+## A guard player on the floor (the big "Flattened!" is up).
+static func level_down(a) -> bool:
+	return a.cop and a.down > 0
+
+
 func _update_tags() -> void:
 	var playing: bool = game.state == game.State.PLAYING and not heist.hide_all_actors and not game.net.reconnecting   # (no tags over the Reconnecting card)
 	var me = heist.viewer
@@ -542,7 +547,7 @@ func _update_tags() -> void:
 			continue
 		if RushPvp.hidden(me, a):
 			continue          # (the other side: no tag gives them away)
-		if a.jailed or me != null and is_instance_valid(me) and (me.jailed or me.ice > 0 or me.grab_t > 0):      # (or they would stand in the big "Caught!", or on the face you hold)
+		if a.jailed or me != null and is_instance_valid(me) and (me.jailed or me.ice > 0 or me.grab_t > 0 or level_down(me)):      # (or they would stand in the big "Caught!", or on the face you hold)
 			continue          # (the Rush's own "in the cell" label names them)
 		if a.cuffed and game.level != null and game.level.coop_rescue() and game.level.cuff_ticks(a) >= 0:
 			continue          # held in cuffs on the clock: the HUD's "Free B" / "Free Pip" marker names them
