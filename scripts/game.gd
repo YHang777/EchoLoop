@@ -1975,6 +1975,8 @@ func sim_tick(inputs: Array) -> void:
 			lives[i].walking = false
 			cur[i]["path"].append(lives[i].position)
 			continue
+		if lives[i].grab_t > 0:      # held by a guard: look, and rewind
+			f = (f & (1023 | Actor.CRACK)) | Actor.NEUTRAL
 		if lives[i].jailed:      # in the cell: look around, hold E, call for help
 			f = (f & (1023 | Actor.USE_HELD | Actor.PING | Actor.EMOTE | (Actor.DIGIT_MASK if f & (Actor.PING | Actor.EMOTE) else 0))) | Actor.NEUTRAL
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
@@ -2122,7 +2124,7 @@ func _play(name: String, db := 0.0, pitch := 1.0) -> void:
 ## "Player B"). Presentation only: the sim's events never carry a name.
 func feed_names() -> Array:
 	if net == null or not net.active:
-		return []
+		return ["You"] if level != null and level.rush else []
 	return [net.name_of(0), net.name_of(1), net.name_of(2), net.name_of(3)]
 
 
@@ -2435,6 +2437,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# rebindable one-shot actions (Settings > Controls): "I'm done" and the camera view
 	if not typing_ip and not keypad_open and lockpick == null and event.is_action_pressed("p1_done") and state == State.PLAYING:
+		if level.rush and Gfx.now() - rush_ui.give_at > 3.0 and not done[players.find(rush_ui.seat())]:
+			rush_ui.give_at = Gfx.now()      # (a whole round: asked twice)
+			return
 		_pending_bits ^= Actor.END     # toggles "I'm done"; the loop ends when every live player is done
 		return
 	if not typing_ip and not keypad_open and event.is_action_pressed("p1_camera") and state not in [State.TITLE, State.LOBBY]:

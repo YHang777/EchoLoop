@@ -47,6 +47,12 @@ func _main() -> void:
 		game.sim_tick([Actor.NEUTRAL])
 		await process_frame
 	await _snap("cage")
+	await _run_bot(func(): return me.grab_t > 0, 20000)
+	me.back_cd = 0
+	for i in 12:
+		game.sim_tick([Actor.NEUTRAL])
+		await process_frame
+	await _snap("grab")
 	await _run_bot(func(): return me.jailed, 20000)
 	for i in 90:
 		game.sim_tick([Actor.NEUTRAL | Actor.USE_HELD])

@@ -107,6 +107,32 @@ func _cell() -> void:
 	ok(game.state_name() == "OUT_OF_TURNS", "everyone in the cell: the guards win")
 
 
+## A guard's hold: 0.75 s in which a rewind or a friend's shove gets you out.
+func _grab() -> void:
+	for how in ["nothing", "rewind", "friend"]:
+		var lv := _start(3, "sprinter", 2 if how == "friend" else 1)
+		var me: Actor = game.lives[0]
+		var g: Dictionary = lv.guards[0]
+		_ticks(300)
+		me.position = Level.center(Vector2i(12, 7))
+		g["pos"] = me.position + Vector2(30, 0)
+		g["dir"] = Vector2.LEFT
+		g["sleep_t"] = 0
+		var n := 0
+		while me.grab_t == 0 and n < 60:
+			_ticks(1)
+			n += 1
+		ok(me.grab_t > 0 and not me.jailed, "a guard grabs first (%s)" % how)
+		if how == "rewind":
+			_ticks(1, Actor.NEUTRAL | Actor.CRACK)
+		elif how == "friend":
+			var b: Actor = game.lives[1]
+			b.position = g["pos"] + Vector2(40, 0)
+			game.sim_tick([Actor.NEUTRAL, Actor.encode(0, 0, Actor.yaw_to_q(PI), false, true, false)])
+		_ticks(Rush.GRAB + 2)
+		ok(me.jailed == (how == "nothing"), "%s: %s" % [how, "the cell" if me.jailed else "free"])
+
+
 func _alarm() -> void:
 	var lv := _start(3, "sneak", 1, 0, false)
 	ok(Rush.level_of(lv) == 1 and lv.guards.filter(func(g): return g["sleep_t"] > 0).size() == 2, "two guards nap while it is quiet")
@@ -177,6 +203,7 @@ func _main() -> void:
 	game.prog.persist = false
 	_rewind()
 	_cell()
+	_grab()
 	_alarm()
 	_rounds()
 	print("rush_test: %d failures" % fails)

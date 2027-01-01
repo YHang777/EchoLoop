@@ -35,7 +35,7 @@ func _go() -> void:
 		while game.state_name() == "PLAYING" and lv.tick < 60 * 600:
 			var fs: Array = game.lives.map(func(a): return bot(game, lv, a, not dumb))
 			for f in fs:
-				rew += 1 if f & Actor.CRACK else 0
+				rew = game.lives[0].rewinds
 			game.sim_tick(fs)
 			if lv.tick % 1800 == 0:
 				marks.append("%d/%d" % [lv.haul, Rush.level_of(lv)])
@@ -53,14 +53,14 @@ static func bot(game, lv: Level, a: Actor, back := true) -> int:
 		return Actor.NEUTRAL
 	if a.jailed:
 		return Actor.NEUTRAL | Actor.USE_HELD
+	if a.grab_t > 0:
+		return Actor.NEUTRAL | (Actor.CRACK if back and a.grab_t < 30 else 0)
 	for g in lv.guards:
 		var t: Vector2 = g["pos"] - a.position
 		if int(g["sleep_t"]) > 0 or a.safe > 0 or t.length() > 60.0 or not lv._reach(a.position, g["pos"]):
 			continue
 		if a.held == null and a.shove_cd == 0 and t.length() < 50.0:      # a guard in reach: a shove
 			return Actor.encode(0, 0, Actor.yaw_to_q(t.angle()), false, true, false)
-		if back and int(g["hunt"]) >= 0 and t.length() < 34.0 and Rush.can_rewind(a):
-			return Actor.NEUTRAL | Actor.CRACK
 	var goal := Vector2.INF
 	var use := false
 	for o in lv._actors:      # a friend in the cell comes first

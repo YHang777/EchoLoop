@@ -37,7 +37,7 @@ const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
 	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"],
-	["The Rush", "New: one place, one more of you each loop"]]      # (drawn second: DemoMode.TITLE_ORDER)
+	["The Rush", "New: rob the place, rewind when it goes wrong"]]      # (drawn second: DemoMode.TITLE_ORDER)
 ## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
 static func title_sub(i: int) -> String:
 	return "Your hideout, Casing jobs and the trophy shelf" if i == 1 and DemoMode.active() else String(TITLE_ITEMS[i][1])
@@ -1736,6 +1736,8 @@ func _draw_vault_card(v: PlayerView, c: Vector2) -> void:
 	var nk := String(st["next"]["kind"])
 	if not help.is_empty():
 		pass
+	elif nk == "plate" and game.level.rush:
+		tip = "Step on it: the door stays open for %d seconds." % (int(game.level.def["hold"]) / 60)
 	elif nk == "plate":
 		if game.lives.size() == 1:
 			tip = "Alone? Stand on it, press %s to end the loop, and your echo holds it next time." % GameSettings.inst().hint("p1_done")

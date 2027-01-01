@@ -186,7 +186,8 @@ try {
 			await page.keyboard.press('Enter');
 			await waitState('TITLE', 90000); await sleep(3000);     // (leaving takes a while: the pause menu's last row)
 		}
-		await page.keyboard.press('KeyS'); await sleep(400); await page.keyboard.press('Enter');
+		for (let i = 0; i < 2; i++) { await page.keyboard.press('KeyS'); await sleep(400); }     // (past The Rush)
+		 await page.keyboard.press('Enter');
 		await sleep(20000);
 		await page.mouse.click(800, 450); await sleep(1000);
 		await measure('hideout', 12, async () => { await page.keyboard.down('KeyW'); for (let i = 0; i < 6; i++) { await page.mouse.move(800 + (i % 2 ? 40 : -40), 450); await sleep(120); } await page.keyboard.up('KeyW'); await page.keyboard.down('KeyS'); await sleep(700); await page.keyboard.up('KeyS'); });

@@ -89,6 +89,8 @@ func _go() -> void:
 	ok(await until(func(): return game.lives[me].back_cd > 0, 5), "R rewinds")
 	ok(await until(func(): return game.lives.all(func(a): return a.back_cd > 0), 8), "and everyone sees the other's")
 	await key(KEY_G)
+	ok(game.state_name() == "PLAYING", "G asks first")
+	await key(KEY_G)
 	ok(await until(at("OUT_OF_TURNS"), 30), "both give up: the round is over")
 	ok(not game.net.desynced, "in sync")
 	var old: int = game.level_seed

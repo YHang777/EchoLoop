@@ -29,6 +29,10 @@ limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
   time you are caught the round is lost.
 - "Tougher" is an alarm level from 1 to 5: faster guards that see further, and one more guard at
   levels 3 and 5.
+- A guard grabs you for 0.75 s before it is the cell. A ready rewind, or a friend's shove on that
+  guard, gets you out. (From a newcomer's playtest: catches felt instant.)
+- A shove needs 4 s before the next one; a Bruiser flattens a guard only at a sprint, every 6 s.
+- Giving up asks twice.
 - The live site keeps the loop game until the user has tried the new Rush and likes it.
 
 ## Still to ask

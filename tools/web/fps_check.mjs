@@ -207,7 +207,7 @@ try {
 	await measure('title_live', SECS, wiggle);    // the live title (mouse moving)
 	await measure('title_keys', 12, async () => { await key(walkT++ % 2 ? 'KeyA' : 'KeyD'); await sleep(500); });   // job cards changing
 	if (process.env.ECHO_ONLY === 'title') throw new Error('ECHO_ONLY=title: stopped after the title');
-	await key('KeyS'); await key('Enter');        // Jobs & hideout: the walkable hideout (its first visit's tour runs behind the curtain)
+	await key('KeyS'); await key('KeyS'); await key('Enter');        // (past The Rush) Jobs & hideout: the walkable hideout (its first visit's tour runs behind the curtain)
 	await waitCurtain(60000);
 	await sleep(2000);
 	await measure('hideout', SECS, hideoutWalk);  // walking the room, looking round
@@ -217,11 +217,12 @@ try {
 	if (!await waitState('TITLE', 30000) || !await waitFor(b, '!window.__echoCurtain', 30000)) console.log('the hideout did not go back to the title');
 	await sleep(8000);
 	await shot('03_title_back');
-	await key('KeyW');                            // Solo
+	await key('KeyW'); await key('KeyW');         // Solo
 	await key('Enter');                            // Solo: training heist 1
 	await waitState('BRIEFING', 90000);
 	await measure('training_briefing', 10);
 	for (let i = 0; i < 6 && lastState() !== 'PLAYING'; i++) { await key('Enter'); await sleep(3000); }
+	if (lastState() !== 'PLAYING') throw new Error('NOT IN THE HEIST (' + lastState() + '): did the title menu change?');
 	await measure('training_walk', SECS, walk);
 	if (process.env.ECHO_CASING !== '1') throw new Error('done after the training heist (ECHO_CASING=1 goes on to a Casing job)');
 	// back to the title: Esc, the pause menu's last row (Leave to title)

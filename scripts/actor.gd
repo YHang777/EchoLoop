@@ -102,6 +102,12 @@ var rec_n := 0                     # the living: frames recorded so far (an echo
 # Take It Back (the Rush, docs/TAKE_IT_BACK.md)
 var hist := PackedVector2Array()    # where it stood in the last Rush.BACK ticks
 var back_cd := 0                    # ticks until it can rewind again
+var grab_t := 0                     # a guard has hold of it: ticks until it goes to the cell
+var grab_by := -1                   # (which guard)
+var back_yaw := 0.0                 # where it looked 4 s before the last rewind (for the camera)
+var looks := PackedFloat32Array()   # where it looked in the last Rush.BACK ticks
+var rewinds := 0                    # (for the result page)
+var floored := 0                    # guards it flattened
 var jailed := false                 # in the cell: waits for a friend, or picks the lock alone
 var jail_t := 0                     # ticks the cell's lock was worked on
 var caught := 0                     # times it was caught this round

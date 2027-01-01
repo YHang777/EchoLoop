@@ -129,6 +129,8 @@ static func persist_open(lv: Level, dr: Dictionary) -> bool:
 ## The door (or unlocked key door) `a` could pull shut or push open with [use]: within 1.25
 ## tiles, facing it, not standing in it. {} if none. {"d": door or lock, "lock": bool, "open": bool}
 static func door_near(lv: Level, a: Actor) -> Dictionary:
+	if lv.rush:
+		return {}      # (the Rush: smashed doors stay open, the others have their plates)
 	var best := {}
 	var bd := 1.25 * Level.TILE
 	for dr in lv.doors:

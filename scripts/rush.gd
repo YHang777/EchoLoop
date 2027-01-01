@@ -23,6 +23,9 @@ const BACK := 240              # ticks a rewind takes you back (4 s)
 const BACK_CD := 900           # ticks until the next one (15 s)
 const CELL_HELP := 120         # ticks of holding E at the cell to free everyone in it
 const CELL_SELF := 420         # alone: ticks of holding E inside to pick the lock
+const GRAB := 45               # ticks a guard holds you before it is the cell: rewind, or a friend shoves him
+const SHOVE_CD := 240          # ticks between two shoves
+const CHARGE_CD := 360         # ticks between two guards a Bruiser runs over
 const LIVES := 3               # alone: caught this often, the round is over
 const DOOR := 720              # ticks a door stays open after you step off its plate (a building's "hold")
 const HEAT := 9                # points per alarm level
@@ -32,7 +35,7 @@ const BLAST := 2.7 * 32.0
 const VALUES := {"gem": 150, "gold": 400, "loot": 1000, "coin": 10}
 const WEIGHTS := {"gem": 1.0, "gold": 0.8, "loot": 0.8}
 const POWERS := {
-	"bruiser": {"name": "Bruiser", "line": "Run into guards to flatten them. Cracked doors give way.", "col": Color(0.95, 0.42, 0.32)},
+	"bruiser": {"name": "Bruiser", "line": "Sprint into a guard to flatten him. Cracked doors give way.", "col": Color(0.95, 0.42, 0.32)},
 	"sprinter": {"name": "Sprinter", "line": "Half as fast again, never tired, loot weighs nothing.", "col": Color(0.35, 0.85, 1.0)},
 	"cracker": {"name": "Safecracker", "line": "Safes open at a touch. Others need 3 seconds.", "col": Color(0.98, 0.8, 0.36)},
 	"sneak": {"name": "Sneak", "line": "Guards don't see you while you carry nothing.", "col": Color(0.66, 0.6, 1.0)},
@@ -355,8 +358,12 @@ static func rewind(lv: Level, a: Actor) -> String:
 	a.vel = Vector2.ZERO
 	a.drill_t = 0
 	a.back_cd = BACK_CD
+	a.back_yaw = a.looks[0]
+	a.rewinds += 1
+	a.grab_t = 0
 	a.hist.clear()
-	lv.events.append("%s took it back" % a.tag)
+	a.looks.clear()
+	lv.events.append("%s rewound 4 seconds" % a.tag)
 	lv.sounds.append(["rewind", from])
 	return "rewind"
 
@@ -372,7 +379,9 @@ static func jail(lv: Level, a: Actor) -> void:
 	a.walking = false
 	a.position = cell_at(lv)
 	a.prev_position = a.position
+	a.grab_t = 0
 	a.hist.clear()
+	a.looks.clear()
 	lv.events.append("%s got caught!" % a.tag)
 	lv.sounds.append(["cuffs", a.position])
 	alarm(lv, a.position)
@@ -388,8 +397,31 @@ static func _free(lv: Level, a: Actor, how: String) -> void:
 	a.position = Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1] + 2))
 	a.prev_position = a.position
 	a.hist.clear()
+	a.looks.clear()
 	lv.events.append("%s %s" % [a.tag, how])
 	lv.sounds.append(["unlock", a.position])
+
+
+## A guard got hold of somebody: a moment in which a rewind, or a friend's shove, still helps.
+static func _grabs(lv: Level, actors: Array) -> void:
+	for a in actors:
+		if a.grab_t <= 0:
+			continue
+		var g: Dictionary = lv.guards[a.grab_by]
+		if int(g["sleep_t"]) > 0:
+			a.grab_t = 0
+			a.safe = 90
+			lv.events.append("%s slipped free" % a.tag)
+			continue
+		a.grab_t -= 1
+		if a.grab_t == 0:
+			jail(lv, a)
+			# (the others lose sight of you too: no second grab right after the first)
+			for o in lv.guards:
+				if is_same(o, g) or int(o["hunt"]) == actors.find(a):
+					o["rest"] = maxi(int(o["rest"]), GLOAT)
+					o["hunt"] = -1
+					o["alert_t"] = 0
 
 
 ## The cell's lock: a friend outside holds E, or (alone in the building) you do it yourself.
@@ -432,7 +464,7 @@ static func _heat(lv: Level, n: int) -> void:
 	for g in lv.guards:
 		if int(g["wake"]) > 0 and int(g["wake"]) <= now and int(g["sleep_t"]) > STUN:
 			g["sleep_t"] = 0
-			lv.events.append("A guard woke up")
+			lv.events.append("One of the guards woke up")
 
 
 static func stun(lv: Level, g: Dictionary, who: String) -> void:
@@ -457,10 +489,11 @@ static func act(lv: Level, a: Actor) -> String:
 		return "bomb"
 	if a.shove_cd > 0:
 		return ""
-	a.shove_cd = 45
 	for g in lv.guards:
 		var to: Vector2 = g["pos"] - a.position
-		if to.length() < SHOVE and to.normalized().dot(a.facing) > 0.2 and lv._reach(a.position, g["pos"]):
+		if to.length() < SHOVE and to.normalized().dot(a.facing) > 0.5 and int(g["sleep_t"]) == 0 and lv._reach(a.position, g["pos"]):
+			a.shove_cd = SHOVE_CD
+			a.floored += 1
 			stun(lv, g, a.tag)
 			return "shove"
 	return ""
@@ -482,8 +515,10 @@ static func step(lv: Level, actors: Array) -> void:
 		a.bombed = a.bomb_cd > 0
 		if not a.jailed:
 			a.hist.append(a.position)
+			a.looks.append(DMath.angle(a.facing))
 			if a.hist.size() > BACK:
 				a.hist.remove_at(0)
+				a.looks.remove_at(0)
 	for it in lv.items:
 		it["cool"] = maxi(0, int(it["cool"]) - 1)
 	# a plate holds its door open a while after you step off: time to get there alone
@@ -496,6 +531,7 @@ static func step(lv: Level, actors: Array) -> void:
 		else:
 			lv.latched.erase(ch)
 	lv._update_world(actors)
+	_grabs(lv, actors)
 	_cell(lv, actors)
 	for it in lv.items:      # the first touch of every piece of loot counts towards the alarm
 		if not it["hot"] and (it["carrier"] != null or String(it["by"]) != "") and value(it["kind"]) > 0:
@@ -706,7 +742,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 	var best := INF
 	for i in actors.size():
 		var a: Actor = actors[i]
-		if a.down > 0 or a.jailed or a.safe > 0 or at_van(lv, a) or (a.power == "sneak" and not loaded(a)):
+		if a.down > 0 or a.jailed or a.grab_t > 0 or a.safe > 0 or at_van(lv, a) or (a.power == "sneak" and not loaded(a)):
 			continue
 		var to: Vector2 = a.position - g["pos"]
 		var d := to.length()
@@ -741,20 +777,18 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 		_run(lv, g, g["target"], 1.16 + 0.07 * (lvl - 1))
 		for i in actors.size():
 			var a: Actor = actors[i]
-			if a.down == 0 and not a.jailed and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
-				if a.power == "bruiser":
-					stun(lv, g, a.tag)
+			if a.down == 0 and not a.jailed and a.grab_t == 0 and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
+				if a.power == "bruiser" and charging(a):
+					_charge(lv, a, g)
 				elif a.is_ghost:
 					g["rest"] = 70         # he grabs thin air and looks silly for a moment
 					g["hunt"] = -1
 				elif a.safe == 0 and not at_van(lv, a) and not (a.power == "sneak" and not loaded(a)):
-					jail(lv, a)
-					# (the others lose sight of you too: one tumble is funny, three in a row aren't)
-					for o in lv.guards:
-						if is_same(o, g) or int(o["hunt"]) == i:
-							o["rest"] = maxi(int(o["rest"]), GLOAT)
-							o["hunt"] = -1
-							o["alert_t"] = 0
+					a.grab_t = GRAB
+					a.grab_by = lv.guards.find(g)
+					g["rest"] = GRAB + 30
+					lv.events.append("%s got grabbed!" % a.tag)
+					lv.sounds.append(["crew_eep", a.position])
 				return
 	elif g["state"] != Level.G_PATROL:
 		if _run(lv, g, g["home"], 1.0):
@@ -764,8 +798,18 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 		g["pos"] = pose[0]
 		g["dir"] = pose[1]
 		for a in actors:      # a Bruiser walks straight through him
-			if a.power == "bruiser" and a.down == 0 and a.position.distance_to(g["pos"]) < 20.0:
-				stun(lv, g, a.tag)
+			if a.power == "bruiser" and charging(a) and a.position.distance_to(g["pos"]) < 20.0:
+				_charge(lv, a, g)
+
+
+static func charging(a: Actor) -> bool:
+	return a.sprinting and a.shove_cd == 0 and not a.jailed and a.grab_t == 0
+
+
+static func _charge(lv: Level, a: Actor, g: Dictionary) -> void:
+	a.shove_cd = CHARGE_CD
+	a.floored += 1
+	stun(lv, g, a.tag)
 
 
 ## One tick toward `to` at `k` x walking pace: straight when the way is clear, else along cells.
@@ -796,6 +840,8 @@ static func _run(lv: Level, g: Dictionary, to: Vector2, k: float) -> bool:
 static func hash_into(lv: Level, parts: Array) -> void:
 	parts.append(lv.rush_alarm)
 	parts.append(lv.rush_heat)
+	for a in lv._actors:
+		parts.append(a.grab_t)
 	for b in lv.rush_bombs:
 		parts.append(int(b["t"]) + 100)
 	for a in lv._actors:
