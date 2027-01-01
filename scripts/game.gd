@@ -4251,7 +4251,7 @@ func interact_prompt(v: PlayerView) -> String:
 ## no direction. With the loot it points at the nearest exit the crew knows about.
 func objective(v: PlayerView) -> Dictionary:
 	if level.rush:
-		if v.actor == null or not Rush.loaded(v.actor):
+		if v.actor == null or not Rush.loaded(v.actor) or v.actor.ice > 0:
 			return {}
 		var soon: Array = rush_ui.holds().filter(func(h): return tick > h[1] - 600 and tick < h[2] - 60).map(func(h): return h[3])
 		var van := Rush.nearest_exit(level, v.actor.position, soon)

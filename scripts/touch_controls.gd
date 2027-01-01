@@ -153,6 +153,10 @@ func _shown_ids() -> Array:
 	var carrying: bool = v != null and v.actor != null and (v.actor.held != null or game.level.rush)
 	if not carrying and not editing:
 		ids.erase("p1_throw")
+	if game.level != null and game.level.rush:
+		ids.erase("p1_note")      # (no echoes to leave a note for)
+		if v != null and v.actor != null and v.actor.cop:
+			ids.erase("p1_throw")      # (the snowflake is that button)
 	return ids
 
 

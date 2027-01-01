@@ -24,17 +24,19 @@ static func draw_mode(ui: RushUi, c: Vector2) -> Rect2:
 ## The draft page of somebody who guards this round: what they can do, in place of the cards.
 static func draw_card(ui: RushUi, W: float, t: float) -> void:
 	var k := Ui.ease_out_back(clampf(t / 0.3, 0.0, 1.0))
-	var r := Rect2(W / 2 - 430, 140 + (1.0 - k) * 60, 860, 196)
+	var cw := minf(860.0, W - 40.0)
+	var r := Rect2(W / 2 - cw / 2, 140 + (1.0 - k) * 60, cw, 196)
 	Ui.shadow(ui, r, 18)
 	Ui.rrect(ui, r, Color(Ui.INK_1).lerp(COP, 0.16), 18, COP, 2.5)
 	Ui.display_c(ui, Vector2(W / 2, r.position.y + 36), "You guard this round", 30, Gfx.TEXT)
-	var key := "Throw" if Touch.on else GameSettings.inst().hint("p1_throw")
+	var key := "The snowflake button" if Touch.on else GameSettings.inst().hint("p1_throw")
+	var bw := (cw - 68.0) / 3.0
 	var tips := [["Catch", "Run into a thief to grab them. They go to the cell."],
 		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 seconds." % key],
 		["Clues", "You see where loot was just taken, and the trail of a rewind."]]
 	for i in 3:
-		var x := r.position.x + 24 + i * 274
-		var b := Rect2(x, r.position.y + 66, 264, 110)
+		var x := r.position.x + 24 + i * (bw + 10.0)
+		var b := Rect2(x, r.position.y + 66, bw, 110)
 		Ui.rrect(ui, b, Color(0, 0, 0, 0.25), 12)
 		Gfx.text_c(ui, Gfx.heading(), Vector2(b.get_center().x, b.position.y + 22), tips[i][0], 19, [Gfx.GOLD, ICY, Gfx.GOOD][i])
 		var y := b.position.y + 48
@@ -56,7 +58,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var inside: int = game.lives.filter(func(a): return a.jailed).size()
 	var thieves: int = game.lives.filter(func(a): return not a.cop).size()
 	var row := "Guard  ·  %d caught  ·  %d of %d in the cell" % [me.nabbed, inside, thieves] if thieves > 1 else "Guard  ·  %d of %d catches" % [me.nabbed, Rush.LIVES]
-	Gfx.pill(ui, Vector2(W / 2, 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
+	Gfx.pill(ui, Vector2(ui.top_mid(W), 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
 	_freeze_button(ui, W, H, me)
 	if lv.tick < RushPvp.HEAD_START and me.ice > 0:
 		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, H * 0.58), "The thieves get a head start", 20, Gfx.TEXT)
@@ -160,7 +162,7 @@ static func rows(ui: RushUi) -> Array:
 	var m: Dictionary = game.rush_match
 	var out: Array = []
 	for a in game.lives:
-		var what: String = ("Guard, %d" % a.nabbed) if a.cop else Rush.POWERS.get(a.power, {"name": "Thief"})["name"]
+		var what: String = ("%d caught" % a.nabbed) if a.cop else Rush.POWERS.get(a.power, {"name": "Thief"})["name"]
 		out.append([ui.seat_label(a.player), what, Gfx.PLAYER[a.player], int(m.get("last", {}).get(a.player, 0)), int(m["total"].get(a.player, 0))])
 	out.sort_custom(func(x, y): return x[4] > y[4])
 	return out

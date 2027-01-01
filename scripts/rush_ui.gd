@@ -283,7 +283,17 @@ func _draw_crew(W: float) -> void:
 		if sum > 0:
 			txt += "  +%s" % money(sum)      # (what their echoes bring in)
 		var col: Color = RushPvpUi.COP if cop else P.get("col", Gfx.TEXT_DIM.lightened(0.2))
-		Gfx.pill(self, Vector2(W / 2 + (i - (n - 1) / 2.0) * minf(290.0, (W - 60.0) / n), 104), txt, 14, Color(col, 0.18), col, 12)
+		var pitch := minf(290.0, (W - 60.0) / n)
+		if Gfx.text_w(Gfx.bold(), txt, 14) + 30.0 > pitch:      # (six on a phone, or long names: smaller, then cut)
+			txt = txt.replace("Choosing…", "…")
+			while txt.length() > 6 and Gfx.text_w(Gfx.bold(), txt, 11) + 30.0 > pitch:
+				var at := txt.find(":")
+				if at < 4:
+					break
+				txt = txt.left(at - 1).trim_suffix("…").strip_edges().left(at - 2) + "…" + txt.substr(at)
+			Gfx.pill(self, Vector2(W / 2 + (i - (n - 1) / 2.0) * pitch, 104), txt, 11, Color(col, 0.18), col, 10)
+			continue
+		Gfx.pill(self, Vector2(W / 2 + (i - (n - 1) / 2.0) * pitch, 104), txt, 14, Color(col, 0.18), col, 12)
 
 
 func _draw() -> void:
@@ -343,7 +353,8 @@ func _draw_draft(W: float, H: float) -> void:
 		_draw_crew(W)
 		if can_switch() and game.players.size() > 1:
 			_mode = RushPvpUi.draw_mode(self, Vector2(W - 130, 30))
-	_draw_plan(Rect2(W / 2 - 440, 366, 880, H - 366 - 40))
+	if H > 520.0:      # (a phone on its side has no room for the plan)
+		_draw_plan(Rect2(W / 2 - 440, 366, 880, H - 366 - 40))
 	var o := offer()
 	var cw := minf(290.0, (W - 120.0) / 3.0)
 	var ch := 196.0
@@ -365,13 +376,13 @@ func _draw_draft(W: float, H: float) -> void:
 		_glyph(o[i], c, P["col"])
 		Ui.display_c(self, Vector2(c.x, r.position.y + 120.0), P["name"], 26, Gfx.TEXT)
 		var lines := _wrap(String(P["line"]).replace("Press F", "Tap Throw" if Touch.on else "Press " + GameSettings.inst().hint("p1_throw")), 15, cw - 36)
-		var y := r.position.y + (146.0 if lines.size() < 3 else 142.0)      # (three lines: clear of the number)
+		var y := r.position.y + (146.0 if lines.size() < 3 else 141.0)      # (three lines: clear of the number)
 		for s in lines:
-			Gfx.text_c(self, Gfx.font(), Vector2(c.x, y), s, 15, Gfx.TEXT_DIM.lightened(0.35))
-			y += 21 if lines.size() < 3 else 17
+			Gfx.text_c(self, Gfx.font(), Vector2(c.x, y), s, 15 if lines.size() < 3 else 13, Gfx.TEXT_DIM.lightened(0.35))
+			y += 21 if lines.size() < 3 else 15
 		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1) if not mine else "Yours", 16, P["col"], Ui.INK_1, 14)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), ("Starting in %d…" % ceili(game.go_count_at - Gfx.now()) if game.go_count_at > Gfx.now() \
-		else "Waiting for the thieves to choose their powers." + ("   V: who guards." if can_switch() else "") if guard() \
+		else "Waiting for the thieves to choose their powers." + ("   V: who guards." if can_switch() and not Touch.on else "") if guard() \
 		else "Waiting for the others. You can still change your mind." if game.rush_picks.has(seat()) \
 		else ("Tap a card. REWIND takes you back 4 seconds." if Touch.on else "Press 1, 2 or 3, or click a card." + ("   W / S: another building." if can_switch() else ""))), 15, Gfx.TEXT_DIM.lightened(0.2))
 	if Touch.on:
@@ -525,7 +536,9 @@ func _draw_play(W: float, H: float) -> void:
 		_haul = lv.haul
 	var b := Ui.bump(Gfx.now() - _haul_at)
 	var top := 14.0
-	var r := Rect2(W / 2 - 150, top, 300, 32)
+	var bw := 300.0 if not Touch.on else 200.0
+	var mid := top_mid(W)
+	var r := Rect2(mid - bw / 2, top, bw, 32)
 	Ui.rrect(self, r, Color(Ui.INK_1, 0.86), 20, Color(Gfx.GOLD, 0.4 + 0.6 * b), 1.5)
 	var k := clampf(float(lv.haul) / goal, 0.0, 1.0)
 	if k > 0.03:
@@ -551,7 +564,7 @@ func _draw_play(W: float, H: float) -> void:
 	var fg: Color = Gfx.GOLD if full else P.get("col", Gfx.TEXT)
 	var nw := Gfx.text_w(Gfx.bold(), name, 13)
 	var rw := nw + 18.0 + mx * 20.0 + 24.0
-	var rr := Rect2(W / 2 - rw / 2, top + 38.0, rw, 24)
+	var rr := Rect2(mid - rw / 2, top + 38.0, rw, 24)
 	Ui.rrect(self, rr, Color(Ui.INK_1, 0.8), 12, Color(fg, 0.5), 1.25)
 	draw_string(Gfx.bold(), Vector2(rr.position.x + 12, rr.position.y + 16.5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, fg)
 	for i in mx:
@@ -675,6 +688,19 @@ func _prompt(W: float, H: float, key: String, txt: String, k := 0.0) -> void:
 	Ui.key_hint(self, Vector2(W / 2 - w / 2, Ui.hint_baseline(r.position.y + 16, 16)), key, txt, 16)
 
 
+func _alarm_rect(W: float) -> Rect2:
+	var right := W - 20.0
+	var tz: Dictionary = game.hud.touch_zones()
+	if not tz.is_empty():
+		right = (tz["top"] as Rect2).end.x
+	return Rect2(right - 232, 10, 232, 50)
+
+
+## Where the money bar and the row under it sit: the middle, on a phone left of the alarm.
+func top_mid(W: float) -> float:
+	return W / 2 if not Touch.on else minf(W / 2, _alarm_rect(W).position.x - 12.0 - 100.0)
+
+
 ## Top right: how alarmed the building is (1-5) and how long you have been in.
 func _draw_alarm(W: float) -> void:
 	var lvl := Rush.level_of(game.level)
@@ -684,11 +710,7 @@ func _draw_alarm(W: float) -> void:
 		_lvl = lvl
 	var col: Color = [Gfx.GOOD, Gfx.GOLD, Gfx.GOLD, Color(1.0, 0.55, 0.25), Gfx.DANGER][lvl - 1]
 	var b := Ui.bump(Gfx.now() - _lvl_at, 0.6)
-	var right := W - 20.0
-	var tz: Dictionary = game.hud.touch_zones()
-	if not tz.is_empty():
-		right = (tz["top"] as Rect2).end.x
-	var r := Rect2(right - 232, 10, 232, 50)
+	var r := _alarm_rect(W)
 	Ui.rrect(self, r, Color(Ui.INK_1, 0.86), 14, Color(col, 0.35 + 0.6 * b), 1.5)
 	Ui.eyebrow(self, Vector2(r.position.x + 16, 28), "ALARM", Gfx.TEXT_DIM.lightened(0.2), 11)
 	for i in 5:
@@ -796,14 +818,23 @@ func _draw_finale(W: float, H: float) -> void:
 func _draw_end(W: float, H: float, won: bool) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var lv: Level = game.level
+	var low := H < 560.0      # a phone on its side: everything tighter, one line of numbers
+	var hy := H * 0.13 if not low else 44.0
+	var ty := H * 0.33 if not low else 118.0      # where the table starts
+	var step := 50.0 if not low else 36.0
+	var rh := 42.0 if not low else 31.0
+	var half := minf(470.0, W / 2 - 24.0)
+	var tw := half - (50.0 if not low else 12.0)
 	if pvp():
-		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(("THIEVES WIN" if won else "GUARDS WIN"), 14) / 2.0, H * 0.13 - 42), "THIEVES WIN" if won else "GUARDS WIN", Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)
-	Ui.display_c(self, Vector2(W / 2, H * 0.13), RushPvpUi.headline(self) if pvp() else "Cleaned out!" if won else ("Locked up!" if Rush.lost(game.lives, game.gone) else "Called off"), 56, Gfx.GOLD if won else Gfx.TEXT)
+		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(("THIEVES WIN" if won else "GUARDS WIN"), 14) / 2.0, hy - (42.0 if not low else 28.0)), "THIEVES WIN" if won else "GUARDS WIN", Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)
+	Ui.display_c(self, Vector2(W / 2, hy), RushPvpUi.headline(self) if pvp() else "Cleaned out!" if won else ("Locked up!" if Rush.lost(game.lives, game.gone) else "Called off"), 56 if not low else 32, Gfx.GOLD if won else Gfx.TEXT)
 	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]
-	for i in stats.size():
+	if low:
+		Gfx.text_c(self, Gfx.bold(), Vector2(W / 2, hy + 30), "%s of %s   ·   %s" % [stats[0][1], stats[1][1], stats[2][1]], 15, Gfx.TEXT)
+	for i in stats.size() if not low else 0:
 		var sx := W / 2 + (i - 1) * 160.0
-		Ui.eyebrow(self, Vector2(sx - Ui.eyebrow_w(stats[i][0], 11) / 2.0, H * 0.13 + 54), stats[i][0], Gfx.TEXT_DIM.lightened(0.2), 11)
-		Ui.display_c(self, Vector2(sx, H * 0.13 + 74), stats[i][1], 26, Gfx.TEXT)
+		Ui.eyebrow(self, Vector2(sx - Ui.eyebrow_w(stats[i][0], 11) / 2.0, hy + 54), stats[i][0], Gfx.TEXT_DIM.lightened(0.2), 11)
+		Ui.display_c(self, Vector2(sx, hy + 74), stats[i][1], 26, Gfx.TEXT)
 	var rows: Array = []      # [who, as what, colour, $]
 	if pvp():
 		rows = RushPvpUi.rows(self)
@@ -821,11 +852,12 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 			rows.append(["You" if not a.is_ghost else "Echo %s" % a.tag.substr(1), P["name"], P["col"], int(lv.rush_by.get(a.tag, 0))])
 	for i in rows.size():
 		var q: Array = rows[i]
-		var y := H * 0.33 + i * 50
-		var r := Rect2(W / 2 - 470, y, 420, 42)
+		var y := ty + i * step
+		var r := Rect2(W / 2 - half, y, tw, rh)
+		y -= (42.0 - rh) / 2.0
 		Ui.rrect(self, r, Color(q[2], 0.14), 12, Color(q[2], 0.5), 1.25)
-		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, (130 if pvp() else 180) if crew() else 100, 18, Gfx.TEXT)
-		draw_string(Gfx.font(), Vector2(r.position.x + ((150 if pvp() else 210) if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, q[2])
+		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, ((130 if not low else 108) if pvp() else 180) if crew() else 100, 18 if not low else 16, Gfx.TEXT)
+		draw_string(Gfx.font(), Vector2(r.position.x + (((150 if not low else 128) if pvp() else 210) if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if not low else 15, q[2])
 		var s := money(q[3]) if not pvp() else money(q[4])
 		if pvp():      # this round, then the match so far
 			var plus := "+" + money(q[3])
@@ -834,24 +866,25 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	if not paid.is_empty():      # what it's worth back home
 		var bits := ["%s for the hideout fund" % money(paid["fund"]), "%s for you" % money(paid["cut"]), "%d rep" % paid["rep"]]
 		bits.append("Your best haul here!" if paid["new_best"] else "Best here: %s" % money(paid["best"]))
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.13 + 106), "   ·   ".join(PackedStringArray(bits)), 15, Gfx.GOLD if won else Gfx.TEXT_DIM.lightened(0.3))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, hy + (106.0 if not low else 54.0)), "   ·   ".join(PackedStringArray(bits)), 15 if not low else 13, Gfx.GOLD if won else Gfx.TEXT_DIM.lightened(0.3))
 	if not crew():      # alone: how it went
 		var me: Actor = game.lives[0] if not game.lives.is_empty() else null
 		if me != null:
 			var facts := [["Rewinds", me.rewinds], ["Times caught", me.caught], ["Guards flattened", me.floored], ["Alarm level", Rush.level_of(lv)]]
 			for i in facts.size():
-				var fy := H * 0.33 + 66 + i * 40
-				draw_string(Gfx.font(), Vector2(W / 2 - 452, fy + 20), facts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Gfx.TEXT_DIM.lightened(0.3))
+				var fy := ty + (66.0 if not low else 42.0) + i * (40.0 if not low else 34.0)
+				draw_string(Gfx.font(), Vector2(W / 2 - half + 18, fy + 20), facts[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Gfx.TEXT_DIM.lightened(0.3))
 				var fv := str(facts[i][1])
-				draw_string(Gfx.bold(), Vector2(W / 2 - 68 - Gfx.text_w(Gfx.bold(), fv, 18), fy + 20), fv, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.TEXT)
-				draw_rect(Rect2(W / 2 - 452, fy + 32, 384, 1), Color(1, 1, 1, 0.08))
-	_draw_plan(Rect2(W / 2 + 0, H * 0.33, 470, 250), false)
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, H * 0.33 + 262), "Where everyone went", 14, Gfx.TEXT_DIM.lightened(0.3))
+				draw_string(Gfx.bold(), Vector2(W / 2 - half + tw - 18 - Gfx.text_w(Gfx.bold(), fv, 18), fy + 20), fv, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.TEXT)
+				draw_rect(Rect2(W / 2 - half + 18, fy + (32.0 if not low else 28.0), tw - 36, 1), Color(1, 1, 1, 0.08))
+	_draw_plan(Rect2(W / 2 + (0.0 if not low else 8.0), ty, half - (0.0 if not low else 8.0), 250 if not low else H - ty - 78.0), false)
+	if not low:
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went", 14, Gfx.TEXT_DIM.lightened(0.3))
 	if Touch.on:
-		_again = _button(Vector2(W / 2 - 130, H - 40), again_text(), Gfx.GOLD)
-		_menu = _button(Vector2(W / 2 + 60, H - 40), "Menu")
+		_again = _button(Vector2(W / 2 - (0.0 if won or redo_left <= 0 else 110.0), H - 34), again_text(), Gfx.GOLD)
+		_menu = Rect2()      # (the corner's Menu, scripts/touch_back.gd)
 		if not won and redo_left > 0:
-			_redo = _button(Vector2(W / 2 + 230, H - 40), "Play the last loop again")
+			_redo = _button(Vector2(W / 2 + 130, H - 34), "Play the last loop again")
 		return
 	var kw1 := Ui.key_hint_w("ENTER", again_text(), 15)
 	var kw2 := Ui.key_hint_w("ESC", "Menu", 15)
