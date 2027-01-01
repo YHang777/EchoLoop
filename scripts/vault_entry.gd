@@ -19,6 +19,8 @@ static func cell(lv: Level) -> Vector2i:
 
 
 static func _find(lv: Level) -> Vector2i:
+	if lv.def.has("vault"):      # (the Rush names it)
+		return Vector2i(lv.def["vault"][0], lv.def["vault"][1])
 	var gen: Dictionary = lv.def.get("gen", {})
 	if gen.has("vault_door"):
 		var vd: Vector2i = gen["vault_door"]

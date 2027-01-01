@@ -145,11 +145,12 @@ func _buttons() -> Array:
 	return out
 
 
-## The buttons a heist shows now: Throw only while you carry something.
+## The buttons a heist shows now: Throw only while you carry something (in the Rush always: it
+## shoves guards and drops the bomb).
 func _shown_ids() -> Array:
 	var ids: Array = TouchLayout.BUTTONS.keys()
 	var v = game.local_view() if game != null else null
-	var carrying: bool = v != null and v.actor != null and v.actor.held != null
+	var carrying: bool = v != null and v.actor != null and (v.actor.held != null or game.level.rush)
 	if not carrying and not editing:
 		ids.erase("p1_throw")
 	return ids

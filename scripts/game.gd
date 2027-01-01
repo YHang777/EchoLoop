@@ -726,6 +726,8 @@ func level_arg(i: int) -> int:
 		if i == level_index and level != null and level.def.has("gen") and crew_lock == _crew_now():
 			return (i & 255) | (level_seed << 8)
 		return deal_arg(i)
+	if i == Rush.JOB:      # (the same building again, another draft)
+		return i | (Rush.seed_for(Rush.building_of(level_seed) if level_index == Rush.JOB else 0) << 8)
 	return (i & 255) | ((randi() % 32768) << 8)
 
 
@@ -779,7 +781,7 @@ func twist_rule(job: int, forced: bool) -> int:
 func host_level_arg(arg: int, deal := true) -> int:
 	var job := arg & 255
 	if job == Rush.JOB and arg >= 0:
-		return level_arg(job) if deal else 0
+		return job | (Rush.seed_for(Rush.building_of(arg >> 8)) << 8) if deal else 0
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return -1
 	if LevelGen.is_dealt(job) and not prog.tier_unlocked(LevelGen.tier_of(job)):
@@ -866,7 +868,7 @@ func cancel_deal() -> void:
 func host_level(arg: int, then: Callable) -> void:
 	var job := arg & 255
 	if job == Rush.JOB and arg >= 0:
-		then.call(level_arg(job))      # ("Rob it again": a fresh draft)
+		then.call(job | (Rush.seed_for(Rush.building_of(arg >> 8)) << 8))      # (they name the building, the draft is the host's)
 		return
 	if job >= LevelGen.JOB0 + LevelGen.TIER_COUNT or arg < 0:
 		return
@@ -927,7 +929,7 @@ func def_for(job: int, sd: int, crew: int) -> Dictionary:
 	if job == 0 and guide != null and guide.active:
 		return Tutorial.DEF             # the guide's practice map (tutorial.gd)
 	if job == Rush.JOB:
-		return Rush.def_for(crew)
+		return Rush.def_for(crew, sd)
 	if LevelGen.is_dealt(job) and job >= levels.size():     # (tests append custom maps after the four)
 		return LevelGen.generate(LevelGen.tier_of(job), sd, crew)
 	return levels[clampi(job, 0, levels.size() - 1)]
@@ -2386,6 +2388,9 @@ func _win() -> void:
 	last_stars = int(Results.on_win(self)["stars"])    # the heist's 3 star goals (results.gd), saved
 	message = "HEIST COMPLETE in loop %d (%d stars)" % [loop_no, last_stars]
 	if level.rush:
+		rush_ui._bodies_memo.clear()
+		rush_ui._last_sum = 0
+		rush_ui.finale_at = Gfx.now()
 		return                        # (the prototype pays nothing yet: rush_ui.gd shows the result)
 	if guide != null and guide.active:
 		guide.on_win()                # the guide: remembered as done, never paid
@@ -4198,7 +4203,7 @@ func objective(v: PlayerView) -> Dictionary:
 	if level.rush:
 		if v.actor == null or not Rush.loaded(v.actor):
 			return {}
-		var van := Level.center(level.exit_cells[1])
+		var van := Rush.nearest_exit(level, v.actor.position)
 		return {"pos": Heist3D.p3(van, 1.4), "p2": van, "label": "Van", "col": Gfx.GOOD}
 	for it in level.items:
 		if it["kind"] != "loot" or it["gone"]:

@@ -20,7 +20,11 @@ func _go() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("crew="):
 			crew = int(a.get_slice("=", 1))
-	for sd in [1, 2] if crew == 1 else [1]:
+	var b := 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("building="):
+			b = int(a.get_slice("=", 1)) << Rush.SEED_BITS
+	for sd in [b + 1, b + 2] if crew == 1 else [b + 1]:
 		game.set_players(crew)
 		game.run_cmd("level", Rush.JOB | (sd << 8))
 		while game.state_name() == "BRIEFING":
@@ -55,7 +59,7 @@ static func bot(game, lv: Level, a: Actor) -> int:
 	var goal := Vector2.INF
 	var use := false
 	if a.held != null or a.pocket.size() >= Rush.pocket_max(a) or lv.tick > game.loop_ticks - 600 and Rush.loaded(a):
-		goal = Level.center(lv.exit_cells[1])
+		goal = Rush.nearest_exit(lv, a.position)
 	else:
 		var best := INF
 		var from := Level.cell_of(a.position)
@@ -73,7 +77,7 @@ static func bot(game, lv: Level, a: Actor) -> int:
 		if goal != Vector2.INF and a.position.distance_to(goal) < 30.0:
 			use = true
 	if goal == Vector2.INF:
-		goal = Level.center(lv.exit_cells[1])
+		goal = Rush.nearest_exit(lv, a.position)
 	var r: Array = VaultEntry.route(lv, null, Level.cell_of(a.position), Level.cell_of(goal))
 	var to: Vector2 = goal if r[0] == Level.cell_of(goal) else Level.center(r[0])
 	# (one cell at a time: doorways)

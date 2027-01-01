@@ -32,6 +32,8 @@ const POWERS := {
 
 const DEF := {
 	"name": "Jewel Box",
+	"about": "The vault opens while someone stands on its plate. An echo can do that for you.",
+	"opens": {1: "the vault"}, "goals": [5000, 8500, 10500, 12000],
 	"rush": true, "target": 5000, "goal": "Carry $5,000 to the van in one loop",
 	"hint": "Grab it, run it to the van, do it again with one more of you.",
 	"loop_seconds": 45, "max_loops": 5, "par": 5, "par_solo": 5, "theme": "bank",
@@ -75,21 +77,121 @@ const MORE := [
 	[[3, 3, "G"], [13, 4, "J"], [16, 12, "J"], [25, 10, "J"], [28, 1, "$"], [22, 1, "G"], [14, 8, "G"]],
 	[[10, 3, "G"], [8, 7, "J"], [22, 9, "J"], [27, 7, "G"], [28, 4, "$"], [19, 3, "G"], [6, 12, "J"]],
 ]
-const GOALS := [5000, 8500, 10500, 12000]
+
+## A second way out at the far end: it only opens while someone stands on a plate back near the
+## van. One of you holds it and every run from the far rooms gets short.
+const MUSEUM := {
+	"name": "Night Museum",
+	"about": "The far door is a second way out. It opens while someone stands on its plate, near your van.",
+	"opens": {2: "the back door"}, "goals": [6000, 9500, 11500, 13000],
+	"rush": true, "target": 6000, "goal": "Carry $6,000 out in one loop",
+	"hint": "The back door is the short way out: somebody has to hold it open.",
+	"loop_seconds": 45, "max_loops": 5, "par": 5, "par_solo": 5, "theme": "museum",
+	"map": [
+		"##############################",
+		"#J....J#..G...G..#J...$..J#..#",
+		"#......#.........#........#..X",
+		"#..$...a....J....b........w..X",
+		"#J....J#..J...J..#J..G...J#..#",
+		"###.######.#####.####.########",
+		"#............................#",
+		"X............................#",
+		"X...####.##...J...###d###....#",
+		"X...#G...G#.......#$...G#..J.#",
+		"X1..#..q..#...J...#.....#....#",
+		"#...#######.......#######....#",
+		"#.......J..........J.......J.#",
+		"#J...........J..............J#",
+		"##############################"],
+	"legend": {
+		"a": {"type": "door", "ch": 91}, "b": {"type": "door", "ch": 92}, "d": {"type": "door", "ch": 93},
+		"w": {"type": "door", "ch": 2}, "q": {"type": "plate", "ch": 2}},
+	"weak": [91, 92, 93],
+	"guards": [
+		{"path": [[4, 6], [26, 6]], "speed": 1.8, "range": 5.5, "fov": 90, "offset": 14},
+		{"path": [[26, 12], [6, 12]], "speed": 1.8, "range": 5.5, "fov": 90},
+		{"path": [[23, 4], [23, 2], [19, 2], [19, 4]], "speed": 1.4, "range": 5.0, "fov": 90}],
+	"cameras": [],
+}
+
+## Two doors, one behind the other: the first plate opens the room with the second plate, and that
+## one opens the vault. It takes a chain of you.
+const CASINO := {
+	"name": "Lucky Casino",
+	"about": "Two plates in a row: the first opens the counting room, the one inside opens the vault.",
+	"opens": {1: "the counting room", 2: "the vault"}, "goals": [6000, 9500, 11500, 13000],
+	"rush": true, "target": 6000, "goal": "Carry $6,000 out in one loop",
+	"hint": "One holds the first door, one holds the vault, the rest carry.",
+	"loop_seconds": 45, "max_loops": 5, "par": 5, "par_solo": 5, "theme": "casino", "vault": [24, 3],
+	"map": [
+		"##############################",
+		"#G..G..#J....J....J#....#$.$.#",
+		"#......#...........#.p..#....#",
+		"#..J...a.....$.....v....u.$..#",
+		"#J....G#..G.....G..#....#$..$#",
+		"####.#######.#################",
+		"#............................#",
+		"X....J...........J...........#",
+		"X.....##e##.......##f##......#",
+		"X.....#G.G#...J...#J.J#...J..#",
+		"X1....#...#.......#.$.#......#",
+		"#.....#####.......#####......#",
+		"#..J.q.....J..........J....J.#",
+		"#............................#",
+		"##############################"],
+	"legend": {
+		"a": {"type": "door", "ch": 91}, "e": {"type": "door", "ch": 92}, "f": {"type": "door", "ch": 93},
+		"v": {"type": "door", "ch": 1}, "q": {"type": "plate", "ch": 1},
+		"u": {"type": "door", "ch": 2}, "p": {"type": "plate", "ch": 2}},
+	"weak": [91, 92, 93],
+	"guards": [
+		{"path": [[3, 6], [26, 6]], "speed": 1.8, "range": 5.5, "fov": 90, "offset": 14},
+		{"path": [[26, 12], [6, 12]], "speed": 1.8, "range": 5.5, "fov": 90},
+		{"path": [[9, 2], [17, 2]], "speed": 1.4, "range": 5.0, "fov": 90}],
+	"cameras": [],
+}
+const BUILDINGS := [DEF, MUSEUM, CASINO]
+const SEED_BITS := 13          # a run's seed: the building number above these bits, the draft's luck below
 
 
-static func def_for(crew: int) -> Dictionary:
+static func building_of(sd: int) -> int:
+	return posmod(sd >> SEED_BITS, BUILDINGS.size())
+
+
+static func seed_for(building: int) -> int:
+	return (posmod(building, BUILDINGS.size()) << SEED_BITS) | (randi() & ((1 << SEED_BITS) - 1))
+
+
+## Extra loot where no list names it: jewels and gold on free floor, a safe in a room.
+static func _spots(rows: Array, k: int) -> Array:
+	var free: Array = []
+	for y in range(1, rows.size() - 1):
+		for x in range(2, String(rows[y]).length() - 2):
+			if rows[y][x] == "." and rows[y][x - 1] in ".J" and rows[y][x + 1] in ".J":
+				free.append([x, y])
+	free.sort_custom(func(a, b): return Level.h3(k + 1, "more%d" % (a[0] * 100 + a[1]), 7) < Level.h3(k + 1, "more%d" % (b[0] * 100 + b[1]), 7))
+	var out: Array = []
+	for c in free.filter(func(c): return c[1] < 5).slice(0, 1):
+		out.append([c[0], c[1], "$"])
+	for c in free:
+		if out.size() < 7 and not out.any(func(o): return absi(o[0] - c[0]) + absi(o[1] - c[1]) < 3):
+			out.append([c[0], c[1], "G" if out.size() % 2 == 0 else "J"])
+	return out
+
+
+static func def_for(crew: int, sd := 0) -> Dictionary:
 	var n := clampi(crew, 1, 4)
+	var b := building_of(sd)
 	if n == 1:
-		return DEF
-	var d: Dictionary = DEF.duplicate(true)
+		return BUILDINGS[b]
+	var d: Dictionary = BUILDINGS[b].duplicate(true)
 	for k in n - 1:
-		for m in MORE[k]:
+		for m in MORE[k] if b == 0 else _spots(d["map"], k):
 			var row: String = d["map"][m[1]]
 			assert(row[m[0]] == ".", "loot for a crew goes on free floor")
 			d["map"][m[1]] = row.substr(0, m[0]) + m[2] + row.substr(m[0] + 1)
-	d["target"] = GOALS[n - 1]
-	d["goal"] = "Carry %s to the van in one loop" % RushUi.money(GOALS[n - 1])
+	d["target"] = d["goals"][n - 1]
+	d["goal"] = "Carry %s out in one loop" % RushUi.money(d["target"])
 	return d
 
 
@@ -319,7 +421,7 @@ static func _hands(lv: Level, a: Actor) -> void:
 		if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and a.walking and lv._near(a, dr["cell"], 1.5) \
 				and lv._inside_of(dr["cell"], a.cell(), lv.plates.filter(func(p): return p["ch"] in dr["chs"])):
 			lv.latched[dr["chs"][0]] = true
-			lv.events.append("%s pushed the vault open from the inside" % a.tag)
+			lv.events.append("%s pushed a door open from the inside" % a.tag)
 			lv.sounds.append(["unlock", a.position])
 	if a.power == "bruiser" and a.walking:
 		for dr in lv.doors:
@@ -372,6 +474,20 @@ static func at_van(lv: Level, a: Actor) -> bool:
 	return near_van(lv, a.position)
 
 
+## The way out to run to: the nearest one that is open (the van, or a back door held open).
+static func nearest_exit(lv: Level, p: Vector2) -> Vector2:
+	var best := Level.center(lv.exit_cells[1])
+	var bd := INF
+	for c in lv.exit_cells:
+		var at := Level.center(c)
+		var shut: bool = lv.doors.any(func(dr): return not dr["open"] and not dr["chs"][0] in lv.def["weak"] \
+			and Level.center(dr["cell"]).distance_to(at) < 4.5 * Level.TILE)
+		if not shut and p.distance_to(at) < bd:
+			bd = p.distance_to(at)
+			best = at
+	return best
+
+
 static func near_van(lv: Level, p: Vector2) -> bool:
 	for c in lv.exit_cells:
 		if p.distance_to(Level.center(c)) < 1.6 * Level.TILE:
@@ -391,7 +507,8 @@ static func _bank(lv: Level, a: Actor) -> void:
 		_credit(lv, a, loot)
 
 
-## When each echo stands on a plate: [[its tag, from tick, to tick], ...], a second or longer.
+## When each echo stands on a plate: [[its tag, from tick, to tick, the plate's channel], ...], a
+## second or longer.
 static func holds(lv: Level, recordings: Array) -> Array:
 	var out: Array = []
 	for r in recordings:
@@ -403,7 +520,7 @@ static func holds(lv: Level, recordings: Array) -> Array:
 				from = i
 			elif not on and from >= 0:
 				if i - from >= 60:
-					out.append([String(r["player"]) + str(r["loop"]), from, i])
+					out.append([String(r["player"]) + str(r["loop"]), from, i, lv.plates.filter(func(p): return p["cell"] == Level.cell_of(path[from]))[0]["ch"]])
 				from = -1
 	return out
 

@@ -18,6 +18,73 @@ func _initialize() -> void:
 	_main.call_deferred()
 
 
+## Walks `a` to a cell (waits at shut doors), then stands there.
+func _to(lv: Level, a: Actor, c: Vector2i, use := false) -> int:
+	var here := Level.cell_of(a.position)
+	var n: Vector2i = Bot._next(lv, here, c)
+	var at := Level.center(n)
+	var far: bool = a.position.distance_to(at) > 6.0
+	return Actor.encode(1 if far else 0, 0, Actor.yaw_to_q((at - a.position).angle()), use and lv.tick % 10 == 0, false, false, true) | (Actor.USE_HELD if use else 0)
+
+
+## The new buildings can be planned the way they are meant: echoes on the plates, you behind them.
+func _chain(game) -> void:
+	# casino: echo 1 on the first plate, echo 2 on the second, you empty a safe in the vault
+	game.run_cmd("level", Rush.JOB | ((2 << Rush.SEED_BITS | 1) << 8))
+	var P := {}
+	for p in game.level.plates:
+		P[int(p["ch"])] = p["cell"]
+	for n in 2:
+		game.rush_pick = "sneak"
+		game.start_turn()
+		while game.state_name() == "PLAYING":
+			game.sim_tick([_to(game.level, game.lives[0], P[n + 1])])
+	game.rush_pick = "cracker"
+	game.start_turn()
+	var lv: Level = game.level
+	var out_at := -1
+	for g in lv.guards:
+		g["sleep_t"] = 99999      # (this is about the doors)
+	while game.state_name() == "PLAYING":
+		var me: Actor = game.lives[0]
+		var f: int
+		if me.held == null and not lv.doors.filter(func(d): return d["chs"][0] < 90).all(func(d): return d["open"]):
+			f = _to(lv, me, Vector2i(17, 3))      # (go up to the door while the echoes get there)
+		elif me.held == null:
+			f = _to(lv, me, Vector2i(25, 1), me.position.distance_to(Level.center(Vector2i(25, 1))) < 40.0)
+		else:
+			f = _to(lv, me, Vector2i(1, 8))
+		game.sim_tick([f])
+		if lv.haul >= 1000 and out_at < 0:
+			out_at = lv.tick
+	ok(out_at > 0, "casino: two echoes on the plates let you carry out a safe of the vault (by %d s)" % (out_at / 60))
+	# museum: one echo on the plate, you leave by the back door
+	game.run_cmd("level", Rush.JOB | ((1 << Rush.SEED_BITS | 1) << 8))
+	game.rush_pick = "sneak"
+	game.start_turn()
+	while game.state_name() == "PLAYING":
+		game.sim_tick([_to(game.level, game.lives[0], game.level.plates[0]["cell"])])
+	game.rush_pick = "cracker"
+	game.start_turn()
+	lv = game.level
+	out_at = -1
+	while game.state_name() == "PLAYING":
+		var me: Actor = game.lives[0]
+		f_to(game, lv, me)
+		if lv.haul >= 1000 and out_at < 0:
+			out_at = lv.tick
+			ok(me.position.x > Level.center(Vector2i(26, 0)).x, "museum: the loot went out by the back door")
+	ok(out_at > 0, "museum: an echo on the plate opens the back door (out by %d s)" % (out_at / 60))
+
+
+func f_to(game, lv: Level, me: Actor) -> void:
+	var safe := Vector2i(23, 1)
+	if me.held == null:
+		game.sim_tick([_to(lv, me, safe, me.position.distance_to(Level.center(safe)) < 40.0)])
+	else:
+		game.sim_tick([_to(lv, me, Vector2i(28, 3))])
+
+
 func _run(game, sd: int, loops: int) -> Dictionary:
 	var out := {"hash": [], "earned": [], "down": 0}
 	game.set_players(1)
@@ -127,5 +194,6 @@ func _main() -> void:
 	ok((game.recordings[0]["took"] as Array).size() == 1, "the bar left on the floor is free next loop")
 	game.run_cmd("undo", 0)
 	ok(game.recordings.is_empty() and game.loop_no == 1 and game.rush_ui.redo_left == 0, "one loop can be played again")
+	_chain(game)
 	print("rush_test: %d failures" % fails)
 	quit(1 if fails else 0)

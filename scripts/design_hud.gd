@@ -370,7 +370,7 @@ func _tip_push() -> float:
 	var lc = game.get("loop_choice") if game != null else null
 	var push: float = lc.tip_push() if lc != null else 0.0
 	if game != null and game.level != null and game.level.rush and game.state_name() == "PLAYING":
-		push += RushUi.TOP_H      # (the Rush's money bar and pockets sit where the first tip would)
+		push += RushUi.TOP_H + (40.0 if Ui.compact else 0.0)      # (the Rush's money bar and pockets sit where the first tip would)
 	return push
 
 

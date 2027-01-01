@@ -67,4 +67,15 @@ Learned, and built in:
   the vault opens from the inside.
 - `tests/rush_bot.gd` plays greedily and should win in loop 4 or 5: retune the goal with it.
 
-Not done: phones, online, pay, more buildings, sound of its own, the big finish from above.
+Online (protocol 18): every seat drafts its own card ("pick"), the host starts when all have one
+(a dropped player's seat doesn't hold anyone up). More loot and a higher goal per extra player
+(`Rush.MORE`, `Rush.GOALS`). Tests: net4.ps1 -Rush [-Late | -Drop], rush_lobby_net.ps1. Phones: the
+cards, redo and result take taps, Throw always shows (shove, bomb).
+
+Three buildings, each with its own question (W / S on the first card screen; a win leads to the next):
+Jewel Box (one plate, one vault), Night Museum (a back door near the far rooms, held open from a
+plate by the van), Lucky Casino (a plate that opens the room with the plate that opens the vault).
+The building sits in the high bits of the run's seed (`Rush.SEED_BITS`). After a win the whole loop
+runs once more on the plan, everybody at once, the money adding up (`RushUi._draw_finale`).
+
+Not done: pay, dealt buildings, sound of its own.
