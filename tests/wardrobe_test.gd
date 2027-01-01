@@ -139,7 +139,7 @@ func _perks() -> void:
 	var seats := [_seat(Gear.P_FINGERS, Gear.T_WRENCH), _seat(Gear.P_SOFT | Gear.P_MULE), _seat(0), _seat(15, Gear.T_MIC)]
 	var g := Gear.new(Gear.encode(seats, 2, true, 3))
 	t._ok("perks ride in the loadout code (4 bits per seat) without disturbing the rest", g.perks == [1, 6, 0, 15, 0, 0]
-		and g.tools == [1, 0, 0, 2] and g.echo_id() == "delay_line" and g.cell and g.heat == 3)
+		and g.tools == [1, 0, 0, 2, 0, 0] and g.echo_id() == "delay_line" and g.cell and g.heat == 3)
 	# Packmule
 	_with(0, [_seat()])
 	var plain := _gold_speed()
