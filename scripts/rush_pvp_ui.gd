@@ -153,14 +153,37 @@ static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
 		return false
 	var k := float(me.ice) / RushPvp.ICE
 	ui.draw_rect(Rect2(0, 0, W, H), Color(0.45, 0.8, 1.0, 0.16 + 0.14 * k))
-	for i in 5:      # frost closing in from the edges
-		ui.draw_rect(Rect2(i * 9, i * 9, W - i * 18, H - i * 18), Color(0.85, 0.97, 1.0, (0.3 - i * 0.055) * k), false, 10.0)
+	_frost(ui, W, H, k)
 	if me.grab_t > 0:
 		return false
-	Ui.display_c(ui, Vector2(W / 2, H * 0.34), "Frozen!", 58, Color(0.92, 0.98, 1.0))
-	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260, 8), Color(0, 0, 0, 0.4), 4)
-	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260 * k, 8), ICY, 4)
+	var fy := 0.34 if not Touch.on else 0.4
+	Ui.display_c(ui, Vector2(W / 2, H * fy), "Frozen!", 58, Color(0.92, 0.98, 1.0))
+	Ui.rrect(ui, Rect2(W / 2 - 130, H * fy + 42, 260, 8), Color(0, 0, 0, 0.4), 4)
+	Ui.rrect(ui, Rect2(W / 2 - 130, H * fy + 42, 260 * k, 8), ICY, 4)
 	return true
+
+
+## Frost round the edge of the screen: white at the rim, gone towards the middle, with a few
+## crystals growing in from the corners.
+static func _frost(ui: RushUi, W: float, H: float, k: float) -> void:
+	var rim := Color(0.88, 0.98, 1.0, 0.75 * k)
+	var none := Color(0.7, 0.93, 1.0, 0.0)
+	var d := minf(W, H) * 0.24 * (0.6 + 0.4 * k)
+	var out := [Vector2.ZERO, Vector2(W, 0), Vector2(W, H), Vector2(0, H)]
+	var ins := [Vector2(d, d), Vector2(W - d, d), Vector2(W - d, H - d), Vector2(d, H - d)]
+	for i in 4:
+		var j := (i + 1) % 4
+		ui.draw_polygon(PackedVector2Array([out[i], out[j], ins[j], ins[i]]), PackedColorArray([rim, rim, none, none]))
+	for i in 4:
+		for n in 5:
+			var a: float = ((ins[i] as Vector2) - out[i]).angle() + (n - 2) * 0.34
+			var l: float = d * (1.5 - 0.22 * absf(n - 2)) * k
+			var v := Vector2.from_angle(a)
+			var c := Color(0.94, 1.0, 1.0, 0.55 * k)
+			ui.draw_line(out[i], out[i] + v * l, c, 2.0, true)
+			for q in [0.45, 0.65, 0.82]:
+				for s in [-1.0, 1.0]:
+					ui.draw_line(out[i] + v * l * q, out[i] + v * l * q + v.rotated(s * 0.95) * l * 0.16, c, 1.5, true)
 
 
 ## Where a guard's big words go (of the height): on a phone below the compass.

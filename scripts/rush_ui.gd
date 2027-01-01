@@ -642,13 +642,16 @@ func _draw_play(W: float, H: float) -> void:
 	if me.grab_t > 0:      # the last moment to do something
 		var gk := float(me.grab_t) / Rush.GRAB
 		draw_rect(Rect2(0, 0, W, H), Color(0.5, 0.05, 0.05, 0.3))
-		Ui.display_c(self, Vector2(W / 2, H * 0.34), "Grabbed!", 58, Gfx.TEXT)
-		Ui.rrect(self, Rect2(W / 2 - 130, H * 0.34 + 42, 260, 8), Color(0, 0, 0, 0.5), 4)
-		Ui.rrect(self, Rect2(W / 2 - 130, H * 0.34 + 42, 260 * gk, 8), Gfx.DANGER.lightened(0.15), 4)
+		var gy := H * 0.34 if not Touch.on else H * 0.4
+		var gw := 260.0 if not Touch.on else 150.0
+		var gd := 42.0 if not Touch.on else 30.0
+		Ui.display_c(self, Vector2(W / 2, gy), "Grabbed!", 58 if not Touch.on else 42, Gfx.TEXT)
+		Ui.rrect(self, Rect2(W / 2 - gw / 2, gy + gd, gw, 8), Color(0, 0, 0, 0.5), 4)
+		Ui.rrect(self, Rect2(W / 2 - gw / 2, gy + gd, gw * gk, 8), Gfx.DANGER.lightened(0.15), 4)
 		if Rush.can_rewind(me):
 			_prompt(W, H, back_key() if not Touch.on else "REWIND", "Slip away!", gk)
 		else:
-			Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.34 + 72), "Your rewind isn't ready" + (". A friend can shove him" if crew() else ""), 18, Gfx.TEXT)
+			Gfx.text_c(self, Gfx.font(), Vector2(W / 2, gy + gd + 30), "Your rewind isn't ready" + (". A friend can shove him" if crew() else ""), 18, Gfx.TEXT)
 		return
 	# what the nearest loot is worth
 	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
@@ -723,7 +726,8 @@ func back_key() -> String:
 
 func _prompt(W: float, H: float, key: String, txt: String, k := 0.0) -> void:
 	var w := Ui.key_hint_w(key, txt, 16)
-	var r := Rect2(W / 2 - w / 2 - 12, H / 2 + 56, w + 24, 38 if k > 0.0 else 32)
+	var r := Rect2(W / 2 - w / 2 - 12, H / 2 + (56 if not Touch.on else 18), w + 24,      # (a phone: above the rewind button)
+		 38 if k > 0.0 else 32)
 	Ui.rrect(self, r, Color(Ui.INK_1, 0.88), 14, Color(Gfx.GOOD, 0.8), 1.5)
 	if k > 0.0:
 		Ui.rrect(self, Rect2(r.position + Vector2(12, r.size.y - 8), Vector2((r.size.x - 24) * clampf(k, 0.0, 1.0), 3)), Gfx.GOOD, 2)
@@ -787,7 +791,7 @@ func _draw_back(W: float, H: float, me: Actor) -> void:
 	Ui.arrow_head(self, c + Vector2.from_angle(-PI * 0.35) * rad * 0.42, -PI * 0.85, 8.0, col)
 	var txt := "Not in the cell" if me.jailed else "Rewind" if ready else ("%d s" % ceili(me.back_cd / 60.0) if me.back_cd > 0 else "Rewind")
 	if Touch.on:
-		Gfx.text_c(self, Gfx.bold(), c + Vector2(0, rad + 10), txt, 12, col)
+		Gfx.pill(self, c + Vector2(0, rad - 2), txt, 12, Color(Ui.INK_1, 0.9), col, 8)
 	else:
 		Gfx.pill(self, c + Vector2(0, rad + 6), "%s  %s" % [back_key(), txt], 12, Color(Ui.INK_1, 0.9), col, 8)
 	var since := Gfx.now() - _back_at
@@ -801,14 +805,16 @@ func _draw_back(W: float, H: float, me: Actor) -> void:
 ## In the cell.
 func _draw_cell(W: float, H: float, me: Actor) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.07, 0.14, 0.4))
-	Ui.display_c(self, Vector2(W / 2, H * 0.36), "Caught!", 54, Gfx.TEXT)
+	var cy := H * 0.36 if not Touch.on else H * 0.4
+	var cd := 42.0 if not Touch.on else 32.0
+	Ui.display_c(self, Vector2(W / 2, cy), "Caught!", 54 if not Touch.on else 42, Gfx.TEXT)
 	var key := "USE" if Touch.on else GameSettings.inst().hint("p1_use")
 	if lone() or pvp():
 		var left: int = Rush.LIVES - me.caught if not pvp() else RushPvp.goal(game.lives) - RushPvp.catches(game.lives)
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.36 + 42), ("%s, and the round is over" % ("Caught once more" if left == 1 else "Caught %d more times" % left)) if lone() else "One more catch and the guards win. A friend at the cell is faster" if left == 1 else "%d more catches and the guards win. A friend at the cell is faster" % left, 18, Gfx.TEXT)
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, cy + cd), ("%s, and the round is over" % ("Caught once more" if left == 1 else "Caught %d more times" % left)) if lone() else "Guards need %d more" % left if Touch.on else ("One more catch and the guards win" if left == 1 else "%d more catches and the guards win" % left) + (". A friend at the cell is faster" if crew() and not Touch.on else ""), 18 if not Touch.on else 14, Gfx.TEXT)
 		_prompt(W, H, key, "Pick the lock (hold)", float(me.jail_t) / Rush.CELL_SELF)
 	else:
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.36 + 42), "A friend can let you out: they hold %s at the cell" % key, 18, Gfx.TEXT)
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, cy + cd), "A friend can let you out: they hold %s at the cell" % key, 18 if not Touch.on else 14, Gfx.TEXT)
 		if me.jail_t > 0:
 			_prompt(W, H, "…", "Opening", float(me.jail_t) / Rush.CELL_HELP)
 
@@ -862,9 +868,9 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	var lv: Level = game.level
 	var low := H < 560.0      # a phone on its side: everything tighter, one line of numbers
 	var hy := H * 0.13 if not low else 44.0
-	var ty := H * 0.33 if not low else 118.0      # where the table starts
-	var step := 50.0 if not low else 36.0
-	var rh := 42.0 if not low else 31.0
+	var ty := H * 0.33 if not low else (118.0 if not pvp() else 94.0)      # where the table starts
+	var step := 50.0 if not low else (36.0 if not pvp() else minf(36.0, (H - 58.0 - ty) / game.players.size()))
+	var rh := 42.0 if not low else step - 5.0
 	var half := minf(470.0, W / 2 - 24.0)
 	var tw := half - (50.0 if not low else 12.0)
 	if pvp():
@@ -901,11 +907,11 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, ((130 if not low else 108) if pvp() else 180) if crew() else 100, 18 if not low else 16, Gfx.TEXT)
 		draw_string(Gfx.font(), Vector2(r.position.x + (((150 if not low else 128) if pvp() else 210) if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if not low else 15, q[2])
 		var s := money(q[3]) if not pvp() else money(q[4])
-		if pvp():      # this round, then the match so far
+		if pvp() and not low:      # this round, then the match so far
 			var plus := "+" + money(q[3])
 			draw_string(Gfx.font(), Vector2(r.end.x - 110 - Gfx.text_w(Gfx.font(), plus, 15), y + 27), plus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT_DIM.lightened(0.35))
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
-	if not paid.is_empty():      # what it's worth back home
+	if not paid.is_empty() and not (pvp() and low):      # what it's worth back home
 		var bits := ["%s for the hideout fund" % money(paid["fund"]), "%s for you" % money(paid["cut"]), "%d rep" % paid["rep"]]
 		if not guard():
 			bits.append("Your best haul here!" if paid["new_best"] else "Best here: %s" % money(paid["best"]))
