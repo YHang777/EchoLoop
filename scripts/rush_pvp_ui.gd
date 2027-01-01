@@ -90,7 +90,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		ui.draw_line(c + d * 6.0, c + d * 13.0, cc, 2.0, true)
 	if me.wind > 0:
-		ui.draw_arc(c, 10.0 + me.wind * 2.0, 0, TAU, 32, ICY, 3.0, true)
+		ui.draw_arc(c, 10.0 + mini(me.wind, RushPvp.AIM) * 2.0, 0, TAU, 32, ICY, 3.0, true)
 	# the clues: where they are, or which way
 	var shown := 0
 	for i in range(lv.rush_clues.size() - 1, -1, -1):
@@ -99,12 +99,13 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		var at: Vector2 = pts[0]
 		var col: Color = Gfx.GOLD if pts.size() == 1 else ICY
 		var k := 1.0 - float(lv.tick - int(cl["t"])) / RushPvp.CLUE
-		var txt := "%s %s" % ["Loot taken" if pts.size() == 1 else "Rewind", _ago(lv, int(cl["t"]))]
+		var txt := "%s %s" % ["Loot taken" if pts.size() == 1 else "Rewound from here", _ago(lv, int(cl["t"]))]
 		var sp: Vector3 = v.to_screen(Heist3D.p3(at, 1.3))
 		var p := Vector2(sp.x, sp.y)
 		if sp.z <= 0.0 or p.x < 110 or p.x > W - 110 or p.y < 150 or p.y > H - 140:
 			var rel := wrapf((at - me.position).angle() - v.yaw, -PI, PI)
 			p = Vector2(W / 2 + clampf(rel / (PI * 0.6), -1.0, 1.0) * (W / 2 - 120), H * 0.42 + shown * 30)
+			txt = txt.replace(" from here", "")
 			txt = ("‹  %s" if rel < 0.0 else "%s  ›") % txt
 		Gfx.pill(ui, p, txt, 13, Color(Ui.INK_1, 0.35 + 0.5 * k), Color(col, 0.4 + 0.6 * k), 9)
 		shown += 1
@@ -123,7 +124,7 @@ static func _freeze_button(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	ui._back_btn = Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2)
 	var col: Color = ICY if ready else Gfx.TEXT_DIM
 	ui.draw_circle(c, rad, Color(Ui.INK_1, 0.86))
-	ui.draw_arc(c, rad - 3.0, -PI / 2, -PI / 2 + TAU * (1.0 - float(me.ice_cd) / RushPvp.ICE_CD), 48, col, 4.0, true)
+	ui.draw_arc(c, rad - 3.0, -PI / 2, -PI / 2 + TAU * (1.0 - minf(1.0, float(me.ice_cd) / RushPvp.ICE_CD)), 48, col, 4.0, true)
 	for i in 3:      # a snowflake
 		var d := Vector2.from_angle(i * PI / 3.0 + PI / 2) * rad * 0.48
 		ui.draw_line(c - d, c + d, col, 2.5, true)
@@ -179,7 +180,7 @@ static func rows(ui: RushUi) -> Array:
 	var m: Dictionary = game.rush_match
 	var out: Array = []
 	for a in game.lives:
-		var what: String = ("%d caught" % a.nabbed) if a.cop else Rush.POWERS.get(a.power, {"name": "Thief"})["name"]
+		var what: String = (("%d caught" % a.nabbed) + (", %d helped" % a.assists if a.assists > 0 else "")) if a.cop else Rush.POWERS.get(a.power, {"name": "Thief"})["name"]
 		out.append([ui.seat_label(a.player), what, Gfx.PLAYER[a.player], int(m.get("last", {}).get(a.player, 0)), int(m["total"].get(a.player, 0))])
 	out.sort_custom(func(x, y): return x[4] > y[4])
 	return out
@@ -213,7 +214,7 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 			var w := _mesh(fx, "ice", n)
 			n += 1
 			w.position = Heist3D.p3(a.position + a.facing * 16.0, 0.85)
-			w.scale = Vector3.ONE * 0.12 * (1.0 + (RushPvp.AIM - a.wind) / 6.0)
+			w.scale = Vector3.ONE * 0.12 * (1.0 + maxi(0, RushPvp.AIM - a.wind) / 6.0)
 		if a.cop or a.ice <= 0 or a == me:
 			continue
 		var m := _mesh(fx, "ice", n)
@@ -230,7 +231,7 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 				var m := _mesh(fx, "clue", n)
 				n += 1
 				m.position = Heist3D.p3(pts[i], 0.08 + 0.05 * sin(Gfx.now() * 3.0 + i))
-				m.scale = Vector3.ONE * (0.3 if pts.size() == 1 else 0.13 + 0.01 * i) * (0.4 + 0.6 * k)
+				m.scale = Vector3.ONE * (0.3 if pts.size() == 1 else 0.3 if i == 0 else 0.19 - 0.011 * mini(i, 10)) * (0.4 + 0.6 * k)
 				(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if pts.size() == 1 else ICY, 0.25 + 0.6 * k)
 	_hide(fx, "clue", n)
 

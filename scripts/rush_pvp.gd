@@ -17,6 +17,7 @@ const KEEP_OFF := 6.0 * 32.0   # px guard players stay away from the van
 const KEYS := 90               # ticks a door stays open for a guard player (they have keys)
 const CLUE := 480              # ticks a clue lasts
 const CATCH := 800             # $ for putting a thief in the cell
+const ASSIST := 400            # $ for freezing a thief a mate then catches
 const GOAL := 0.6              # of what thieves need against computer guards
 const CELL_OFF := 2.6 * 32.0   # px guard players stay away from a cell with somebody in it: no camping
 const SAVED := 0.15            # share of the loot still in the building, split by the guards
@@ -104,10 +105,13 @@ static func speed(a: Actor) -> float:
 
 ## The throw key: the freeze shot goes off a moment later, where you look then.
 static func act(a: Actor) -> String:
-	if a.ice_cd > 0 or a.ice > 0 or a.wind > 0:
+	if a.ice_cd > 0 or a.wind > 0 or a.ice > HOLD:
 		return ""
-	a.ice_cd = ICE_CD
-	a.wind = AIM
+	var me: int = a.level._actors.find(a)
+	if a.ice > 0 and a.level._actors.any(func(t): return t.grab_t > 0 and t.grab_cop == me):
+		return ""      # (hands full)
+	a.ice_cd = ICE_CD + a.ice
+	a.wind = AIM + a.ice      # (pressed a moment after a thief slipped away: it goes off once you can move)
 	a.level.sounds.append(["windup", a.position])
 	return "aim"
 
@@ -135,6 +139,7 @@ static func _shoot(lv: Level, a: Actor, actors: Array) -> void:
 		return
 	hit.ice = ICE
 	hit.ice_cd = ICE + THAW
+	hit.iced_by = actors.find(a)
 	hit.vel = Vector2.ZERO
 	hit.walking = false
 	hit.drill_t = 0
@@ -220,7 +225,7 @@ static func score(lv: Level, lives: Array) -> Dictionary:
 	var cops: Array = lives.filter(func(a): return a.cop)
 	var out := {}
 	for a in lives:
-		out[a.player] = a.nabbed * CATCH + int(left * SAVED / cops.size() / 10.0) * 10 if a.cop else int(lv.rush_by.get(a.tag, 0))
+		out[a.player] = a.nabbed * CATCH + a.assists * ASSIST + int(left * SAVED / cops.size() / 10.0) * 10 if a.cop else int(lv.rush_by.get(a.tag, 0))
 	return out
 
 
@@ -244,7 +249,7 @@ static func final(m: Dictionary) -> bool:
 
 static func hash_into(lv: Level, parts: Array) -> void:
 	for a in lv._actors:
-		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + int(a.cop) * 17)
+		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + a.assists * 2003 + a.iced_by * 31 + int(a.cop) * 17)
 	parts.append(lv.rush_clues.size())
 
 

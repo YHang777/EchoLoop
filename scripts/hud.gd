@@ -579,7 +579,9 @@ func _draw_fast(t: float) -> void:
 			_tab_shut_at = now
 			_modal_t0("tablet", false)     # (the next open plays its entrance again)
 		_tab_was = tab_on
-		if tab_on:
+		if game.level != null and game.level.rush:
+			pass      # (its own map: scripts/rush_ui.gd; this one would show a guard where everybody is)
+		elif tab_on:
 			_draw_tablet(t)
 		elif now - _tab_shut_at < SHUT and not Ui.calm_motion and not Ui.lite:
 			_draw_tablet(t, 1.0 - Ui.ease_out((now - _tab_shut_at) / SHUT))
@@ -2213,10 +2215,10 @@ func control_keys() -> Array:
 	if game.level != null and game.level.rush:
 		if game.rush_ui.guard():
 			return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_throw"), "Freeze a thief"],
-				[gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"]]
+				[gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"], [gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"]]
 		return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_throw"), "Throw / shove"],
 			[game.rush_ui.back_key(), "Rewind"], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"],
-			[gs.hint("p1_camera"), "Camera"]]
+			[gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"]]
 	return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"],
 		[gs.hint("p1_throw"), "Throw / shove"], [gs.hint("p1_ping"), "Ping (hold: wheel)"],
 		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_note"), "Echo note"], [gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "End loop"]]

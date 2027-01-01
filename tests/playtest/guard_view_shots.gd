@@ -15,6 +15,13 @@ func _stand(a: Actor, p: Vector2, yaw: float) -> void:
 	a.facing = Vector2.from_angle(yaw)
 
 
+func _snap_map(nm: String) -> void:
+	for i in 6:
+		await process_frame
+		game.tablet_up = true
+	await _snap(nm)
+
+
 func _main() -> void:
 	await _wait(5)
 	game.prog.persist = false
@@ -64,4 +71,15 @@ func _main() -> void:
 	await _snap("g_hold")
 	await _sim(34)
 	await _snap("g_got")
+	lv.rush_clues.append({"pts": PackedVector2Array([me.position + Vector2(200, 0)]), "t": lv.tick})
+	var tr := PackedVector2Array()
+	for i in 10:
+		tr.append(me.position + f * (70.0 + i * 14.0) + f.orthogonal() * (i * 6.0 - 40.0))
+	lv.rush_clues.append({"pts": tr, "t": lv.tick})
+	await _sim(8)
+	await _snap("g_clue")
+	game.tablet_up = true
+	await _snap_map("g_map")
+	game.net.local_idx = Gfx.SEATS.find(th[0].player)
+	await _snap_map("g_map_thief")
 	quit()

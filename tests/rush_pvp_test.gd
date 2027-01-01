@@ -133,9 +133,32 @@ func _grab() -> void:
 		ok(t.grab_t > 0 and c.ice > 0, "a guard player grabs by touch")
 		if how == "rewind":
 			_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.CRACK)
+		var held := c.ice
+		_tick(_face(c, t.position, Actor.THROW))
+		ok((c.wind > 0) == (how == "rewind") and (c.ice_cd > 0) == (how == "rewind"), "%s: a freeze pressed with %s" % [how, "the hands full does nothing" if how == "nothing" else "a thief just gone is remembered"])
+		if how == "rewind":
+			for i in held + RushPvp.AIM:
+				_tick(_face(c, t.position))
+			ok(c.wind == 0 and game.level.rush_shots.size() == 1 and c.ice_cd <= RushPvp.ICE_CD, "and goes off once the guard can move")
 		for i in Rush.GRAB + 2:
 			_tick()
 		ok(t.jailed == (how == "nothing") and c.nabbed == (1 if how == "nothing" else 0), "%s: %s" % [how, "the cell" if t.jailed else "free"])
+
+	_start(4)
+	var cops: Array = game.lives.filter(func(a): return a.cop)
+	var th: Actor = _thief()
+	for i in 60:
+		_tick()
+	th.position = Level.center(Vector2i(14, 6))
+	th.ice = 60
+	th.ice_cd = 240
+	th.iced_by = game.lives.find(cops[0])
+	cops[0].position = Level.center(Vector2i(20, 6))
+	cops[1].position = th.position + Vector2(18, 0)
+	for i in Rush.GRAB + 4:
+		_tick()
+	var s := RushPvp.score(game.level, game.lives)
+	ok(th.jailed and cops[1].nabbed == 1 and cops[0].assists == 1 and cops[0].nabbed == 0 and int(s[cops[1].player]) - int(s[cops[0].player]) == RushPvp.CATCH - RushPvp.ASSIST, "a freeze that helps a mate's catch counts")
 
 
 func _shove() -> void:

@@ -430,6 +430,9 @@ static func _grabs(lv: Level, actors: Array) -> void:
 			a.ice = 0
 			if by != null:
 				by.nabbed += 1
+				if a.ice_cd > 0 and a.iced_by >= 0 and actors[a.iced_by] != by:
+					actors[a.iced_by].assists += 1
+					lv.events.append("%s helped with a freeze" % actors[a.iced_by].tag)
 			# (the others lose sight of you too: no second grab right after the first)
 			for o in lv.guards:
 				if by == null and is_same(o, g) or int(o["hunt"]) == actors.find(a):

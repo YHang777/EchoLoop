@@ -315,7 +315,10 @@ func _draw() -> void:
 			if drafting():
 				_draw_draft(W, H)
 		"PLAYING":
-			_draw_play(W, H)
+			if game.tablet_up:
+				_draw_map(W, H)
+			else:
+				_draw_play(W, H)
 		"WON", "OUT_OF_TURNS":
 			if finale_on():
 				_draw_finale(W, H)
@@ -398,6 +401,43 @@ func _button(c: Vector2, txt: String, col := Gfx.TEXT) -> Rect2:
 	return r
 
 
+## Tab held, in the building: the plan, you, your side, and (a guard) the clues. Never where the
+## other side is.
+func _draw_map(W: float, H: float) -> void:
+	var me: Actor = game.local_view().actor
+	var lv: Level = game.level
+	if me == null:
+		return
+	draw_rect(Rect2(0, 0, W, H), Color(0.03, 0.04, 0.07, 0.82))
+	Ui.display_c(self, Vector2(W / 2, 40), lv.def["name"], 30, Gfx.TEXT)
+	var s := minf((H - 150.0) / lv.h, (W - 120.0) / lv.w)
+	var sz := Vector2(lv.w, lv.h) * s
+	var o := Vector2(W / 2 - sz.x / 2, 74.0 + (H - 150.0 - sz.y) / 2.0)
+	_draw_plan(Rect2(o, sz), false)
+	var at := func(p: Vector2) -> Vector2: return o + p / Level.TILE * s
+	if me.cop:
+		for cl in lv.rush_clues:
+			var k := 1.0 - float(lv.tick - int(cl["t"])) / RushPvp.CLUE
+			var pts := PackedVector2Array()
+			for p in cl["pts"]:
+				pts.append(at.call(p))
+			var col := Color(Gfx.GOLD if pts.size() == 1 else RushPvpUi.ICY, 0.35 + 0.65 * k)
+			if pts.size() > 1:
+				draw_polyline(pts, col, 2.5, true)
+			draw_arc(pts[0], 9.0 + 3.0 * sin(Gfx.now() * 4.0), 0, TAU, 24, col, 2.5, true)
+	for a in game.lives:
+		if a.cop != me.cop:
+			continue
+		var c: Vector2 = at.call(a.position)
+		var d: Vector2 = Vector2.from_angle(game.local_view().yaw) if a == me else a.facing.normalized()
+		draw_colored_polygon(PackedVector2Array([c + d * 17.0, c + d.orthogonal() * 7.0, c - d.orthogonal() * 7.0]), a.color)
+		draw_circle(c, 8.0, a.color)
+		draw_arc(c, 9.0, 0, TAU, 24, Color.WHITE if a == me else Color(0, 0, 0, 0.6), 2.0, true)
+		Gfx.text_c(self, Gfx.bold(), c - Vector2(0, 20), seat_label(a.player), 12, Gfx.TEXT)
+	var note := "Your side and the clues. The thieves are not on it" if me.cop else ("You, your crew and the loot that is left" if crew() else "You and the loot that is left")
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 46), note + ". You walk slowly while it is up.", 14, Gfx.TEXT_DIM.lightened(0.3))
+
+
 ## The building from above: what is where and worth what, and where each echo walks. So a loop
 ## can be planned (an echo on the vault's plate, a Bruiser through the cracked doors first).
 func _draw_plan(box: Rect2, key := true) -> void:
@@ -450,7 +490,9 @@ func _draw_plan(box: Rect2, key := true) -> void:
 				for id in d[1]:
 					out[id] = true
 	for it in lv.items:
-		var p: Vector2 = at.call(it["pos"] if not ended else it["start"])
+		if not ended and not guard() and (it["gone"] or it["carrier"] != null):
+			continue
+		var p: Vector2 = at.call(it["pos"] if not ended and not guard() else it["start"])      # (a guard's plan: as it was)
 		var mine: bool = not out.has(it["id"]) if ended else not game.recordings.any(func(rec): return it["id"] in rec.get("took", []))
 		if _replay >= 0 and not mine:
 			continue
@@ -880,7 +922,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 				draw_rect(Rect2(W / 2 - half + 18, fy + (32.0 if not low else 28.0), tw - 36, 1), Color(1, 1, 1, 0.08))
 	_draw_plan(Rect2(W / 2 + (0.0 if not low else 8.0), ty, half - (0.0 if not low else 8.0), 250 if not low else H - ty - 78.0), false)
 	if not low:
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went" if not pvp() else "A catch is worth $%d. Guards also share 15%% of what the thieves left." % RushPvp.CATCH, 14, Gfx.TEXT_DIM.lightened(0.3))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went" if not pvp() else "A catch: $%d. Freezing a thief a mate catches: $%d. Guards share 15%% of what is left." % [RushPvp.CATCH, RushPvp.ASSIST], 14, Gfx.TEXT_DIM.lightened(0.3))
 	if Touch.on:
 		_again = _button(Vector2(W / 2 - (0.0 if won or redo_left <= 0 else 110.0), H - 34), again_text(), Gfx.GOLD)
 		_menu = Rect2()      # (the corner's Menu, scripts/touch_back.gd)

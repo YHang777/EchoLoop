@@ -2010,8 +2010,8 @@ func sim_tick(inputs: Array) -> void:
 			continue
 		if lives[i].grab_t > 0:      # held by a guard: look, and rewind
 			f = (f & (1023 | Actor.CRACK)) | Actor.NEUTRAL
-		if lives[i].ice > 0:      # frozen, or a guard holding somebody: look round
-			f = (f & 1023) | Actor.NEUTRAL
+		if lives[i].ice > 0:      # frozen, or a guard holding somebody: look round (and press the freeze ahead)
+			f = (f & (1023 | (Actor.THROW if lives[i].cop else 0))) | Actor.NEUTRAL
 		if lives[i].jailed:      # in the cell: look around, hold E, call for help
 			f = (f & (1023 | Actor.USE_HELD | Actor.PING | Actor.EMOTE | (Actor.DIGIT_MASK if f & (Actor.PING | Actor.EMOTE) else 0))) | Actor.NEUTRAL
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
