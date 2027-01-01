@@ -68,6 +68,9 @@ func rebind(lv: Level) -> void:
 	level = lv
 
 
+var read := {}                 # code clues (screen / sticky note cells) this player has stood at and read
+
+
 func is_seen(c: Vector2i) -> bool:
 	return c.x >= 0 and c.y >= 0 and c.x < w and c.y < h and seen[c.y * w + c.x] == 1
 

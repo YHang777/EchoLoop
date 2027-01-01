@@ -41,7 +41,7 @@ func _init() -> void:
 func _new_pin() -> void:
 	var k := float(pin) / float(PINS - 1)
 	width = lerpf(0.24, 0.11, k) * width_mult
-	speed = lerpf(0.75, 1.55, k)
+	speed = lerpf(0.75, 1.55, k) * speed_mult
 	zone = _zones[pin] if pin < _zones.size() else 0.5
 
 
@@ -77,6 +77,16 @@ func tune(wmult: float, bspeed: float, has_mic: bool) -> void:
 	width_mult = wmult
 	blind_speed = bspeed
 	mic = has_mic
+	_new_pin()
+
+
+var speed_mult := 1.0
+
+
+## The first training heist's safe: wider sweet spots and a slower pick.
+func gentle() -> void:
+	width_mult *= 1.4
+	speed_mult = 0.7
 	_new_pin()
 
 

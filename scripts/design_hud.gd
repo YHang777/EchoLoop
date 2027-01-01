@@ -177,7 +177,7 @@ func _collect(now: float) -> void:
 			_bubbles.append([_q2(sp), st, roundf(fill * 48.0) / 48.0, _qa(s), roundf(rot * 200.0) / 200.0])
 		# stamina pill
 		var me: Actor = v.actor
-		if me != null and me.stamina < Actor.STAMINA_MAX:
+		if me != null and me.stamina < Actor.STAMINA_MAX and not game.get("keypad_open") == true:
 			var c: Vector2 = v.rect.get_center()
 			var r := Rect2(c.x - 50.0, c.y + 44.0, 100.0, 8.0)
 			var fw := roundf(maxf(r.size.x * me.stamina_k(), 8.0))
@@ -187,6 +187,8 @@ func _collect(now: float) -> void:
 			_pill = [r, fw, col]
 	# tutorial beat (training heist 1) and first-sight tips: tip cards under the top bar
 	# (not over the pause menu or settings: the tips wait underneath)
+	if game.get("keypad_open") == true:
+		return      # (the cards and arrows lay over its screen)
 	if game.get("pause_open") == true or game.get("settings_open") == true:
 		_prompt_memo.clear()      # (keys may be rebound in there)
 		return
@@ -205,7 +207,23 @@ func _collect(now: float) -> void:
 			_tip_line("TIP", String(beat["text"]), _beat_at, INF, now, bid)
 		var cell: Vector2i = beat.get("cell", Vector2i(-1, -1))
 		if cell.x >= 0 and playing and v != null and not _closed.has(bid):
-			_here_at = _here_pos(v, cell, now, not _tips.is_empty())
+			_here_word = "Stand here" if beat.get("stand", false) else "Here"
+			if v.actor != null:      # (behind a wall: the doorway on the way there)
+				var key3 := [v.actor.cell(), cell, game.fog._door_sig() if game.fog != null else ""]
+				if _way_key != key3:
+					_way_key = key3
+					_way_cell = VaultEntry.way(game.level, game.fog, key3[0], cell)
+				if _way_cell != cell:
+					_here_word = "This way"
+					cell = _way_cell
+			_here_at = _here_pos(v, cell, now, not _tips.is_empty(), Vector2.INF, 0.35 if _here_word == "Stand here" else 1.3)
+			if v.actor != null:
+				# you're there and the button hint is up: the arrow would only cover it
+				if String(beat["id"]) != "beam" and Level.center(cell).distance_to(v.actor.position) < 1.8 * Level.TILE \
+						and not game.level.interact_info(v.actor).is_empty():
+					_here_at = []
+				elif not _here_at[1] and _here_word != "Stand here":
+					_here_at[0].y = minf(_here_at[0].y, v.rect.get_center().y + 14.0)     # (never down over the hint either)
 	else:
 		_beat_id = ""
 		if playing and v != null and v.get("cam") != null:
@@ -214,6 +232,7 @@ func _collect(now: float) -> void:
 		if _sight_kind != "" and now - _sight_at < SIGHT_S and not _closed.has("sight:%s@%s" % [_sight_kind, _sight_at]):
 			_tip_line("TIP", tip_text(_sight_kind), _sight_at, _sight_at + SIGHT_S, now, "sight:%s@%s" % [_sight_kind, _sight_at])
 			if playing and v != null and now - _sight_at < SIGHT_S - 0.4:
+				_here_word = "Here"
 				_here_at = _here_pos(v, _sight_cell, now, not _tips.is_empty(), sight_spot())
 	# (the loop note is in the feed, the rewind and the GO banner's echo chips: no second card)
 
@@ -764,12 +783,13 @@ func sight_spot() -> Vector2:
 	var lv: Level = game.level if game != null else null
 	if _sight_guard >= 0 and lv != null and _sight_guard < lv.guards.size():
 		return lv.guards[_sight_guard]["pos"]
-	return Level.center(_sight_cell)
+	var me = game.local_view().actor if lv != null and game.has_method("local_view") and game.local_view() != null else null
+	return VaultEntry.face(lv, _sight_cell, me.position) if me != null else Level.center(_sight_cell)
 
 
-func _here_pos(v, cell: Vector2i, now: float, under_tip := false, at := Vector2.INF) -> Array:
+func _here_pos(v, cell: Vector2i, now: float, under_tip := false, at := Vector2.INF, lift := 1.3) -> Array:
 	# (over a walking guard, the night cat: just over its head, ~0.5 m tall; a spot: 1.3 m)
-	var w3 := Heist3D.p3(Level.center(cell) if at == Vector2.INF else at, 1.3 if at == Vector2.INF or _sight_guard < 0 else 0.8)
+	var w3 := Heist3D.p3(VaultEntry.face(game.level, cell, v.actor.position) if at == Vector2.INF and v.get("actor") != null else (Level.center(cell) if at == Vector2.INF else at), lift if at == Vector2.INF or _sight_guard < 0 else 0.8)
 	var s: Vector3 = v.to_screen(w3)
 	var vr: Rect2 = v.rect
 	var inner := vr.grow(-70.0)
@@ -827,16 +847,23 @@ static func _here_rect(p: Vector2, off: bool, dir: Vector2) -> Rect2:
 
 
 ## The tutorial's "Here" marker: a mint chevron bouncing over the cell the tip talks about.
+var _here_word := "Here"
+var _way_key: Array = []
+var _way_cell := Vector2i(-1, -1)
+
+
 func _here(p: Vector2, off: bool, dir: Vector2) -> void:
+	var hw := Gfx.text_w(Gfx.bold(), _here_word, 12) / 2.0 + 11.0
 	var col := Color(0.42, 1.0, 0.82)        # Art.INTERACT (mint): co-op devices and plates
 	if off:
 		Ui.arrow_head(self, p + dir * 4.0, dir.angle(), 9.0, col)
-		Ui.rrect(self, Rect2(p - dir * 28.0 - Vector2(24, 11), Vector2(48, 22)), Color(Ui.INK_1, 0.85), 11.0, Color(col, 0.6), 1.0)
-		Gfx.text_c(self, Gfx.bold(), p - dir * 28.0, "Here", 12, col)
+		var lc := p - dir * (28.0 + (hw - 24.0) * absf(dir.x))
+		Ui.rrect(self, Rect2(lc - Vector2(hw, 11), Vector2(hw * 2.0, 22)), Color(Ui.INK_1, 0.85), 11.0, Color(col, 0.6), 1.0)
+		Gfx.text_c(self, Gfx.bold(), lc, _here_word, 12, col)
 		return
 	var q := p
 	draw_colored_polygon(PackedVector2Array([q + Vector2(-11, -12), q + Vector2(11, -12), q]), Color(0, 0, 0, 0.35))
 	draw_colored_polygon(PackedVector2Array([q + Vector2(-10, -14), q + Vector2(10, -14), q + Vector2(0, -2)]), col)
-	var lr := Rect2(q + Vector2(-24, -40), Vector2(48, 22))
+	var lr := Rect2(q + Vector2(-hw, -40), Vector2(hw * 2.0, 22))
 	Ui.rrect(self, lr, Color(Ui.INK_1, 0.85), 11.0, Color(col, 0.6), 1.0)
-	Gfx.text_c(self, Gfx.bold(), lr.get_center(), "Here", 12, col)
+	Gfx.text_c(self, Gfx.bold(), lr.get_center(), _here_word, 12, col)

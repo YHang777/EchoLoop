@@ -1238,10 +1238,11 @@ func interact(a: Actor) -> String:
 			if sg != 0:
 				if int(shuttle_last.get(sg, -1)) == bi:
 					sounds.append(["rattle", center(b["cell"])])   # the other switch is next
+					events.append("%s pressed the same button twice: the other one is next" % a.tag)
 					return ""
 				shuttle_last[sg] = bi
 			b["timer"] = b["hold"]
-			events.append("%s pressed the %s" % [a.tag, "shuttle switch" if sg != 0 else "button"])
+			events.append("%s pressed the %s" % [a.tag, "button, the other one is next" if sg != 0 else "button"])
 			sounds.append(["button", a.position])
 			return "button"
 	for l in levers:
@@ -1249,7 +1250,8 @@ func interact(a: Actor) -> String:
 			if l["spring"]:
 				return "hold"       # a spring lever only stays down while E is held
 			l["on"] = not l["on"]
-			events.append("%s flipped the lever %s" % [a.tag, "ON" if l["on"] else "OFF"])
+			var works := VaultEntry.controls(self, l["ch"])
+			events.append("%s flipped the lever %s%s" % [a.tag, "ON" if l["on"] else "OFF", ": it works " + works if works != "" else ""])
 			sounds.append(["lever", a.position])
 			return "lever"
 	for dk in dualkeys:

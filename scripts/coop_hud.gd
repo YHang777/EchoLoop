@@ -135,20 +135,20 @@ static func draw_combo_toast(hud, t: float) -> void:
 	var out := clampf((since - (TOAST_S - 0.4)) / 0.4, 0.0, 1.0)
 	var a := Ui.ease_out(x) * (1.0 - out)
 	var s := 1.0 if Ui.calm_motion else lerpf(0.6, 1.0, Ui.ease_out_back(x, 2.6))
-	var c := Vector2(Hud.W / 2.0, 300.0 - 14.0 * out)     # (under the tip bar and the compass, over the crosshair)
+	var c := Vector2(Hud.W / 2.0, (226.0 if not Ui.compact else 300.0) - 14.0 * out)     # (under the tip bar, clear of the crosshair: it covered the safe)
 	var did := Ui.scale_at(ci, c, s)
 	var nw := maxf(Gfx.text_w(Gfx.display(), name, 24), Gfx.text_w(Gfx.font(), line, 13)) + 64.0
-	var r := Rect2(c.x - nw / 2.0, c.y - 30, nw, 62)
+	var r := Rect2(c.x - nw / 2.0, c.y - 30, nw, 74)
 	Ui.glow(ci, r, 14, Color(Art.INTERACT if Art.new_look() else Gfx.GOOD, 0.22 * a), 16.0)
 	Ui.rrect(ci, r, Color(Ui.INK_1, 0.86 * a), 16, Color(Gfx.GOLD, 0.6 * a), 1.5)
 	Ui.eyebrow(ci, Vector2(c.x - Ui.eyebrow_w("ECHO COMBO", 11) / 2.0, r.position.y + 15), "ECHO COMBO", Color(Gfx.GOLD, a), 11)
 	Ui.display_c(ci, Vector2(c.x, r.position.y + 37), name, 24, Color(Art.INTERACT if Art.new_look() else Gfx.GOOD, a))
-	Gfx.text_c(ci, Gfx.font(), Vector2(c.x, r.position.y + 55), line, 13, Color(Gfx.TEXT, a))
+	Gfx.text_c(ci, Gfx.font(), Vector2(c.x, r.position.y + 58), line, 13, Color(Gfx.TEXT, a))
 	if n > 1:
 		Ui.badge(ci, Vector2(r.end.x - 10, r.position.y + 2), "×%d" % n, Gfx.GOLD, 11, 7.0, a)
 	Ui.unscale(ci, did)
 	if since < 0.1 and hud.fx.once(["combo_burst", hud.fx.at("combo")]):
-		hud.fx.burst_ring(Rect2(c.x - nw / 2.0, c.y - 30, nw, 62), 12, Gfx.GOLD, 150.0)   # (from the edge out: never over the words)
+		hud.fx.burst_ring(r, 12, Gfx.GOLD, 150.0)   # (from the edge out: never over the words)
 
 
 ## The cuffed panel's line while you wait on the co-op clock ("" when it doesn't apply).

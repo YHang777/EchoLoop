@@ -1632,17 +1632,31 @@ func _build_geometry() -> void:
 	_build_furniture(furniture)
 
 	if not chasm_cells.is_empty():
-		var pit_mat := _mat(Color(0.12, 0.12, 0.15), 0.9)
+		# the walls step down from lit concrete to black, with light bands on the way: flat dark
+		# walls read as more floor. A low chain of posts marks the drop.
+		var bands: Array = [[0.45, _mat(Color(0.34, 0.33, 0.34), 0.9)], [1.2, _mat(Color(0.2, 0.2, 0.24), 0.9)], [7.4, _mat(Color(0.07, 0.08, 0.13), 0.9)]]
+		var post := _mat(Color(0.95, 0.72, 0.12), 0.6)
+		var rope := _mat(Color(0.14, 0.14, 0.16), 0.8)
 		var ledge_mat := _glow(Color(1.0, 0.6, 0.2), 1.2)
 		var abyss := _glow(Color(0.25, 0.45, 1.0), 1.4)
 		for c in chasm_cells:
 			_add(_box(Vector3(2, 0.1, 2)), abyss, self, c3(c, -9.0))
 			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				if level.tile_at(c + d) != Level.CHASM:
-					var size := Vector3(0.1, 9, 2) if d.x != 0 else Vector3(2, 9, 0.1)
 					var wpos := c3(c, -4.5) + Vector3(d.x, 0, d.y) * 0.98
-					_add(_box(size), pit_mat, self, wpos)
-					for k in 1:
+					var top := 0.0
+					for bn in bands:
+						var bs := Vector3(0.1, bn[0], 2) if d.x != 0 else Vector3(2, bn[0], 0.1)
+						_add(_box(bs), bn[1], self, Vector3(wpos.x, top - bn[0] / 2.0, wpos.z))
+						top -= bn[0]
+					if level.tile_at(c + d) == Level.FLOOR:
+						var out := Vector3(d.x, 0, d.y)
+						var side := Vector3(-d.y, 0, d.x)
+						for e in [-0.5, 0.5]:
+							_add(Cute.cyl(0.035, 0.42), post, self, c3(c + d, 0.21) - out * 0.9 + side * e)
+						var rs := Vector3(0.03, 0.03, 2) if d.x != 0 else Vector3(2, 0.03, 0.03)
+						_add(_box(rs), rope, self, c3(c + d, 0.38) - out * 0.9)
+					for k in 2:
 						var ls := Vector3(0.04, 0.05, 1.8) if d.x != 0 else Vector3(1.8, 0.05, 0.04)
 						_add(_box(ls), ledge_mat, self, Vector3(wpos.x, -0.8 - k * 2.0, wpos.z) - Vector3(d.x, 0, d.y) * 0.07)
 			if c.x % 3 == 0 and level.tile_at(c + Vector2i(0, -1)) != Level.CHASM:
@@ -2264,7 +2278,7 @@ func _build_decor() -> void:
 			for di in 4:
 				var d: Vector2i = dirs[di]
 				var n := Vector2i(x, y) + d
-				if level.tile_at(n) != Level.FLOOR or _special.has(n) or _window_faces.has(Vector3i(x, y, di)):
+				if level.tile_at(n) != Level.FLOOR or _special.has(n) or level.dev.belts.has(n) or _window_faces.has(Vector3i(x, y, di)):
 					continue
 				var h := _hash(x, y, di)
 				var kind: String = _wall_dec.get(Vector3i(x, y, di), "")
@@ -2813,16 +2827,21 @@ func _make_door(c: Vector2i, col: Color, is_lock: bool, dd := {}) -> Dictionary:
 	var slab := Node3D.new()
 	slab.set_meta("no_merge", true)     # (it opens: scripts/static_merge.gd leaves it alone)
 	root.add_child(slab)
-	if is_lock:
+	var vault := c == VaultEntry.cell(level)
+	if vault:      # (the one round door in the building: a key door that wasn't the vault looked like it)
 		PropParts.attach(slab, PropParts.get_part("vault_slab"))
 		PropParts.attach(root, PropParts.get_part("door_frame"))
 		var wheel := Node3D.new()
 		wheel.position = Vector3(0, 1.2, -0.3)
 		slab.add_child(wheel)
 		PropParts.attach(wheel, PropParts.get_part("vault_wheel"))
-		var hole := _add(Cute.cyl(0.03, 0.02), _glow(Gfx.GOLD, 3.0), slab, Vector3(-0.55, 1.2, -0.265))
-		hole.rotation.x = PI / 2
-		return {"cell": c, "slab": slab, "lock": true, "open": 0.0, "wheel": wheel}
+		if is_lock:       # (a lit keyhole only where a key fits)
+			var hole := _add(Cute.cyl(0.03, 0.02), _glow(Gfx.GOLD, 3.0), slab, Vector3(-0.55, 1.2, -0.265))
+			hole.rotation.x = PI / 2
+		var vd := {"cell": c, "slab": slab, "lock": is_lock, "heavy": true, "open": 0.0, "wheel": wheel}
+		if vault:
+			_vault_sign(root, slab, vd, [] if is_lock else dd.get("chs", []))
+		return vd
 	if level.secrets.has(c):
 		return _make_secret_door(c, root, slab)
 	var chs: Array = dd.get("chs", [])
@@ -2844,7 +2863,56 @@ func _make_door(c: Vector2i, col: Color, is_lock: bool, dd := {}) -> Dictionary:
 	PropParts.attach(root, PropParts.get_part("door_frame"))
 	for z in [-0.172, 0.172]:
 		_add(_box(Vector3(1.7, 0.05, 0.01)), _glow(col, 2.0), slab, Vector3(0, 0.38, z))
-	return {"cell": c, "slab": slab, "lock": false, "open": 0.0}
+	if is_lock:       # a big brass padlock over the push bar, its keyhole lit
+		for side in [-1.0, 1.0]:
+			var pl := Node3D.new()
+			pl.position = Vector3(0, 1.06, 0.24 * side)
+			pl.rotation.y = 0.0 if side > 0.0 else PI
+			slab.add_child(pl)
+			var brass := Cute.pbr(Gfx.GOLD, 0.35, 0.7)
+			_add(_box(Vector3(0.34, 0.28, 0.1)), brass, pl)
+			_add(Cute.torus(0.08, 0.125), Cute.pbr(Color(0.75, 0.77, 0.8), 0.3, 0.8), pl, Vector3(0, 0.15, 0)).rotation.x = PI / 2
+			_add(Cute.cyl(0.035, 0.02), _glow(Gfx.GOLD, 3.0), pl, Vector3(0, 0.03, 0.055)).rotation.x = PI / 2
+			_add(_box(Vector3(0.025, 0.09, 0.02)), _glow(Gfx.GOLD, 3.0), pl, Vector3(0, -0.03, 0.055))
+	return {"cell": c, "slab": slab, "lock": is_lock, "open": 0.0}
+
+
+## The vault's own face: a lit "VAULT" board over the door on both sides, a lamp per thing that
+## must be done (dim red, then green), the mark of the channel its switches carry, and a gold ring
+## that reads in the dark. No light nodes: glowing materials only (the web build draws it too).
+func _vault_sign(root: Node3D, slab: Node3D, vd: Dictionary, chs: Array) -> void:
+	var need := int(VaultEntry.status(level).get("need", 1))
+	var lamps: Array = []
+	for k in need:
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = Color(0.12, 0.12, 0.13)
+		lm.emission_enabled = true
+		lm.emission = Gfx.DANGER
+		lm.emission_energy_multiplier = 0.9
+		lamps.append(lm)
+	for side in [-1.0, 1.0]:
+		var n := Node3D.new()
+		n.rotation.y = 0.0 if side > 0.0 else PI
+		root.add_child(n)
+		_add(_box(Vector3(1.86, 0.36, 0.1)), Cute.pbr(Color(0.07, 0.07, 0.085), 0.4, 0.5), n, Vector3(0, 2.08, 0.34))
+		for y in [1.915, 2.245]:
+			_add(_box(Vector3(1.86, 0.022, 0.02)), _glow(Gfx.GOLD, 1.6), n, Vector3(0, y, 0.395))
+		var l := _label("VAULT", 64, Gfx.GOLD.lightened(0.25), n, Vector3(0, 2.08, 0.396), false)
+		l.font = Gfx.display()
+		l.pixel_size = 0.0042
+		for k in lamps.size():
+			_add(Cute.sphere(0.045), lamps[k], n, Vector3(0.5 + (k % 3) * 0.14, 2.08 if need <= 3 else 2.14 - 0.12 * (k / 3), 0.4))
+		for k in mini(chs.size(), 3):
+			_icon(chs[k], n, Vector3(-0.56 - k * 0.24, 2.08, 0.398), Vector3(PI / 2, 0, 0), 0.2)
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.87
+		tm.outer_radius = 0.9
+		tm.rings = 48
+		tm.ring_segments = 6
+		var ring := _add(tm, _glow(Gfx.GOLD, 1.1), slab, Vector3(0, 1.2, 0.235 * side))
+		ring.rotation.x = PI / 2
+	vd["lamps"] = lamps
+	vd["lit"] = -1
 
 
 func _make_item(kind: String) -> Node3D:
@@ -2875,7 +2943,7 @@ func _make_item(kind: String) -> Node3D:
 			var coin := _add(Cute.cyl(0.18, 0.05), Cute.toon(Color(1.0, 0.8, 0.2), Color.WHITE, 0.0, 0.95), spin, Vector3.ZERO)
 			coin.rotation.x = PI / 2
 			for side in [1.0, -1.0]:
-				var l := _label("$", 64, Color(0.75, 0.5, 0.05), spin, Vector3(0, 0, -0.03 * side), false)
+				var l := _label("$", 64, Color(0.75, 0.5, 0.05), spin, Vector3(0, 0, 0.03 * side), false)      # (facing out: inside out it read mirrored)
 				l.pixel_size = 0.003
 				if web_lite:
 					l.visibility_range_end = WEB_LABEL_RANGE * 0.6
@@ -2884,7 +2952,7 @@ func _make_item(kind: String) -> Node3D:
 		_:
 			PropParts.attach(spin, PropParts.get_part("loot_bag"))
 			for side in [1.0, -1.0]:
-				var l := _label("$", 90, Color(0.4, 0.25, 0.05), spin, Vector3(0, 0.0, -0.325 * side), false)
+				var l := _label("$", 90, Color(0.4, 0.25, 0.05), spin, Vector3(0, 0.0, 0.325 * side), false)
 				l.pixel_size = 0.005
 				if web_lite:
 					l.visibility_range_end = WEB_LABEL_RANGE * 0.6
@@ -3164,7 +3232,7 @@ func _door_life(d: Dictionary, was: float, delta: float) -> void:
 	var moving := absf(now - was) > 0.0001
 	if not moving and d.get("sq_rest", true):
 		return                                   # idle door: nothing to write
-	if not d["lock"]:
+	if not d.get("heavy", false):
 		var t: float = d.get("sq_t", 9.0)
 		t = 0.0 if moving else t + delta
 		d["sq_t"] = t
@@ -3470,7 +3538,16 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		else:
 			open = level._door_at[d["cell"]]["open"]
 		var was: float = d["open"]
-		d["open"] = move_toward(d["open"], 1.0 if open else 0.0, delta * (5.0 if not d["lock"] else 1.8))
+		d["open"] = move_toward(d["open"], 1.0 if open else 0.0, delta * (5.0 if not d.get("heavy", false) else 1.8))
+		if d.has("lamps"):       # the vault's sign: one lamp per thing done
+			var vs := VaultEntry.status(level)
+			var lit: int = int(vs["on"]) if not vs.is_empty() else (d["lamps"] as Array).size()
+			if lit != int(d["lit"]):
+				d["lit"] = lit
+				for k in (d["lamps"] as Array).size():
+					var lm: StandardMaterial3D = d["lamps"][k]
+					lm.emission = Gfx.GOOD if k < lit else Gfx.DANGER
+					lm.emission_energy_multiplier = 2.6 if k < lit else 0.9
 		var e: float = d["open"] * d["open"] * (3.0 - 2.0 * d["open"])
 		d["slab"].position.y = e * (WALL_H - 0.15)
 		if d.has("wheel"):
@@ -3700,7 +3777,9 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		# no world speech over menus, nor from a guard right at the camera (it would draw through the top bar)
 		var close: bool = Vector2(n["root"].global_position.x - view_pos.x, n["root"].global_position.z - view_pos.z).length() < 2.2 \
 			if n.has("root") else false
-		SpeechBubble.show(n["bubble"], line if playing and not hide_all_actors and not close else "", level.alarm and not out)
+		# ...nor through a wall: only a guard someone on the crew can see is read
+		var unseen: bool = level.fog != null and not level.fog.is_visible(Level.cell_of(g["pos"]))
+		SpeechBubble.show(n["bubble"], line if playing and not hide_all_actors and not close and not unseen else "", level.alarm and not out)
 		SpeechBubble.clear_of_sign(n["bubble"], n["sign"], view_pos)
 
 	_prof("h3d_guards")
@@ -5031,7 +5110,9 @@ func _build_coop() -> void:
 				_fit_label(l, NOTE_TEXT)     # the digits stay on the paper
 			l.text = txt
 			l.visible = close
-			scrib.visible = not close)
+			scrib.visible = not close
+			if close and lv.fog != null:
+				lv.fog.read[cell] = true)
 		_hint(self, c3(cell, 1.7), Color(0.6, 0.85, 1.0), func():
 			return "CODE DIGITS %s (read up close)" % ", ".join(info["digits"].map(func(x): return str(int(x) + 1))))
 

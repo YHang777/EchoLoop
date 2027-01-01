@@ -443,18 +443,18 @@ func _build_relays(steel: Material, dark: Material, trim: Material) -> void:
 		var caps: Array = []
 		for n in h._face_nodes(rl["cell"]):
 			h._add(PropLib.bevel_box(Vector3(0.4, 0.5, 0.08)), steel, n, Vector3(0, 1.0, 0.04))
-			var ring_m := _lamp(Gfx.GOLD, 0.2)
+			var ring_m := _lamp(Gfx.GOLD, 1.0)
 			var ring := h._add(Cute.torus(0.1, 0.135), ring_m, n, Vector3(0, 0.98, 0.09))
 			ring.rotation.x = PI / 2
 			rings.append(ring_m)
-			var cap := h._add(Cute.cyl(0.095, 0.06), Cute.toon(Color(0.9, 0.3, 0.25), Color.WHITE, 0.0, 0.8), n, Vector3(0, 0.98, 0.1))
+			var cap := h._add(Cute.cyl(0.095, 0.06), h._glow(Color(0.95, 0.28, 0.22), 1.1), n, Vector3(0, 0.98, 0.1))
 			cap.rotation.x = PI / 2
 			caps.append(cap)
 			# the step number as pips above the button (no digits: count the dots)
 			var o: int = rl["order"]
 			for i in o:
 				h._add(Cute.sphere(0.022), trim, n, Vector3((i - (o - 1) / 2.0) * 0.06, 1.18, 0.085))
-			h._icon(rl["ch"], n, Vector3(0, 0.78, 0.05), Vector3(PI / 2, 0, 0), 0.12)
+			h._icon(rl["ch"], n, Vector3(0, 0.62, 0.02), Vector3(PI / 2, 0, 0), 0.2)
 		var r: Dictionary = rl
 		h._coop.append(func(delta):
 			var cn: Dictionary = dev.chains[r["ch"]]
@@ -464,7 +464,7 @@ func _build_relays(steel: Material, dark: Material, trim: Material) -> void:
 			var left := 1.0 - float(since) / maxf(float(dev._gap_of(r["ch"], int(cn["stage"]) + 1)), 1.0)
 			for m in rings:
 				m.emission = Gfx.GOOD if lit else Gfx.GOLD
-				m.emission_energy_multiplier = 3.0 if lit else ((1.0 + 2.5 * maxf(left, 0.0)) if armed else 0.2)
+				m.emission_energy_multiplier = 3.0 if lit else ((1.0 + 2.5 * maxf(left, 0.0)) if armed else 1.0)      # (findable in an unlit room)
 			for cap in caps:
 				cap.position.z = lerpf(cap.position.z, 0.085 if armed or lit else 0.1, minf(1.0, delta * 20.0)))
 		h._hint(h, Heist3D.c3(rl["cell"], 1.75), h._ch_color(rl["ch"]), func(): return "SWITCH  [%s]" % _use_key())

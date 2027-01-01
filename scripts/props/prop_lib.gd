@@ -648,10 +648,11 @@ static func _atm(m: PropMesh, d: PropMesh) -> void:
 	m.col = Color(0.15, 0.3, 0.55)
 	m.box("gloss", Vector3(0.7, 0.24, 0.1), Vector3(0, 1.72, 0.05), 0.02)
 	m.col = Color.WHITE
-	m.panel("glow:dfeaff:1.6", 0.6, 0.14, Vector3(0, 1.72, 0.1005))
+	m.panel("matte", 0.6, 0.14, Vector3(0, 1.72, 0.1005))
 	m.col = Color(0.28, 0.29, 0.32)
 	m.box("paint", Vector3(0.62, 0.36, 0.2), Vector3(0, 1.08, 0.1), 0.03, Vector3(-0.25, 0, 0))
-	_screen(m, 0.32, 0.22, Vector3(0, 1.32, 0.12), Color(0.35, 0.65, 1.0), 1.5, 0.02)
+	m.col = Color(0.05, 0.06, 0.08)      # switched off for the night: lit, it looked like something to use
+	m.box("gloss", Vector3(0.32, 0.22, 0.03), Vector3(0, 1.32, 0.12), 0.01)
 	m.col = Color(0.22, 0.22, 0.25)
 	m.box("paint", Vector3(0.62, 0.05, 0.36), Vector3(0, 0.92, 0.18), 0.015)
 	d.col = Color(0.8, 0.8, 0.82)
@@ -662,7 +663,7 @@ static func _atm(m: PropMesh, d: PropMesh) -> void:
 	d.box("paint", Vector3(0.1, 0.012, 0.03), Vector3(0.2, 1.1, 0.24))       # card slot
 	d.box("paint", Vector3(0.26, 0.015, 0.03), Vector3(0, 0.82, 0.1))       # cash slot
 	d.col = Color(0.3, 1.0, 0.5)
-	d.box("glow:4dff80:3.0", Vector3(0.012, 0.012, 0.006), Vector3(0.27, 1.1, 0.24))
+	d.box("paint", Vector3(0.012, 0.012, 0.006), Vector3(0.27, 1.1, 0.24))
 
 
 static func _extinguisher(m: PropMesh, d: PropMesh) -> void:

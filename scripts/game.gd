@@ -1706,6 +1706,8 @@ func _read_input(v: PlayerView) -> int:
 	if prompt == "crack the safe":
 		lockpick = Lockpick.new()      # the safe needs the lock-picking puzzle, not a plain E
 		prog.tune_lockpick(lockpick, v.player)   # progression hook: crack tools
+		if level_index == 0:
+			lockpick.gentle()      # somebody's first safe
 		use = false
 	elif prompt == "use the keypad":
 		keypad_open = true             # digits are typed on the overlay and sent as input bits
@@ -1910,7 +1912,7 @@ func sim_tick(inputs: Array) -> void:
 			else:
 				_play("cuffs")           # (Sfx adds the egg's "eep!")
 		last_event = "[%s] %s" % [fmt_time(tick), e]
-		_push_feed(e)
+		_push_feed(e.replace("echo Echo ", "Echo ").replace("got cuffed by a camera!", "got caught on camera!").replace("got cuffed by a laser!", "tripped a laser!"))
 		if hud != null:
 			hud.caption_event(e)     # Settings > Comfort > Sound captions (display only)
 	# one voice per sound per tick (the nearest): a crew of echoes hitting the same plates and
@@ -3640,7 +3642,10 @@ func _auto_tp(v: PlayerView, delta: float) -> float:
 	var a := v.actor
 	var emote := v.emote_left > 0.0
 	v.emote_left = maxf(0.0, v.emote_left - delta)
-	var held := not a.cuffed and a.climb == 0 and (a.drill_t > 0 or (v == local_view() and lockpick != null)
+	# (at a mirror the view stays your own: from behind, your back hid the mirror and its beam)
+	var at_mirror: bool = a.use_held and level.dev != null and level.dev.mirrors.any(
+		func(m): return a.position.distance_to(Level.center(m["cell"])) < 1.7 * Level.TILE)
+	var held := not at_mirror and not a.cuffed and a.climb == 0 and (a.drill_t > 0 or (v == local_view() and lockpick != null)
 		or (a.use_held and a.held == null and not a.walking and level.crate_of(a) == null))
 	if emote or held:
 		v.auto_run += delta
@@ -4095,9 +4100,16 @@ func objective(v: PlayerView) -> Dictionary:
 		if it["kind"] != "loot" or it["gone"]:
 			continue
 		if it["carrier"] == null:
+			var job := _vault_job(v)
+			if not job.is_empty():
+				return job
 			if fog != null and not fog.is_seen(Level.cell_of(it["pos"])):
+				# (its door is known and open: go in, don't go looking)
+				var vc := VaultEntry.cell(level)
+				if vc != VaultEntry.NONE and VaultEntry.known(fog, vc) and VaultEntry.is_open(level) and not level.secrets.has(vc):
+					return {"pos": Heist3D.p3(Level.center(vc), 1.4), "p2": Level.center(vc), "label": "Vault: go in", "col": Gfx.GOLD}
 				return {"label": "Find the vault", "col": Gfx.GOLD, "search": true}
-			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "Loot", "col": Gfx.GOLD}
+			return {"pos": Heist3D.p3(it["pos"], 1.0), "p2": it["pos"], "label": "Crack the safe" if it["locked"] else "Loot", "col": Gfx.GOLD}
 		var from: Vector2 = v.actor.position if v.actor != null else it["carrier"].position
 		var c := Vector2.INF
 		for e in level.exit_cells:
@@ -4110,6 +4122,49 @@ func objective(v: PlayerView) -> Dictionary:
 		var mine: bool = it["carrier"] == v.actor
 		return {"pos": Heist3D.p3(c, 1.4), "p2": c, "label": "Exit" if mine else "Exit with the loot", "col": Gfx.GOOD}
 	return {}
+
+
+## The vault door has been seen and is shut: the job is to open it. "chip" says how and how far
+## along it is; the marker stands on the nearest thing still to use that someone has seen.
+## {} while a training tip already points the way.
+func _vault_job(v: PlayerView) -> Dictionary:
+	if state != State.PLAYING or not Onboarding.tutorial_beat(self).is_empty():
+		return {}
+	if v.actor == null:
+		return {}
+	var go := VaultEntry.timed(level, fog, v.actor.cell())
+	if not go.is_empty():      # a door on a timer stands open: how long it still does
+		var gp := Level.center(go["cell"])
+		var gs := "The door is open for %d s: go!" % int(go["s"])
+		return {"label": "Door", "chip": gs, "col": Gfx.GOOD, "pos": Heist3D.p3(gp, 1.4), "p2": gp}
+	var door := VaultEntry.gate(level, fog, v.actor.cell())
+	if door == VaultEntry.NONE:
+		return {}
+	var st := VaultEntry.status(level, door)
+	if st.is_empty():
+		return {}
+	var chip := ("Open the vault:  " if door == VaultEntry.cell(level) else "Open the door:  ") + String(st["rule"]) + ("  ·  %d of %d" % [st["on"], st["need"]] if int(st["need"]) > 1 else "")
+	if int(st["left_s"]) > 0:
+		chip += "  ·  %d s left" % st["left_s"]
+	if st["digits"] != "":
+		chip += "  ·  " + String(st["digits"])
+	var out := {"label": chip, "chip": chip, "col": Gfx.GOLD, "search": true}
+	var from: Vector2 = v.actor.position if v.actor != null else Level.center(st["cell"])
+	var best := Vector2i(-1, -1)
+	for c in st["next"]["left"]:
+		if VaultEntry.known(fog, c) and (best.x < 0 or Level.center(c).distance_to(from) < Level.center(best).distance_to(from)):
+			best = c
+	if best.x >= 0:
+		out["label"] = String(st["next"]["name"])
+		var at2 := VaultEntry.face(level, best, from)
+		out["pos"] = Heist3D.p3(at2, 1.95)      # (over it: on a wall switch it hid the switch)
+		out["p2"] = at2
+	else:      # not found yet: at least which way to look
+		var wind := VaultEntry.bearing(fog, from, st["next"]["left"])
+		if wind != "":
+			out["label"] = chip + "  ·  look " + wind
+			out["chip"] = out["label"]
+	return out
 
 
 func _draw_overlay() -> void:

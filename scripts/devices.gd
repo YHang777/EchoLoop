@@ -491,6 +491,7 @@ func update(actors: Array) -> void:
 			cn["timer"] -= 1
 		elif cn["stage"] > 0 and not cn["done"] and t - int(cn["last"]) > _gap_of(ch, int(cn["stage"]) + 1):
 			cn["stage"] = 0
+			lv.events.append("Too slow: start again at switch 1, or let an echo press one of them")
 			lv.sounds.append(["relay_fail", _relay_pos(ch, 1)])
 	# cryptex rings: each springs back to its rest notch `back` s after its last turn; the
 	# lock rolls open when every ring of a group shows its notch at the same moment
@@ -830,7 +831,7 @@ func _press_relay(a, rl: Dictionary) -> void:
 			else:
 				cn["done"] = true
 				lv.latched[ch] = true
-			lv.events.append("The relay closed: %s pressed the last switch in time" % a.tag)
+			lv.events.append("%s pressed the last switch in time: it's open!" % a.tag)
 			lv.sounds.append(["relay_ok", pos])
 		else:
 			lv.sounds.append(["relay", pos])
@@ -838,6 +839,8 @@ func _press_relay(a, rl: Dictionary) -> void:
 	# out of order (or too late): the chain drops; a "1" starts a new one
 	cn["stage"] = 1 if o == 1 else 0
 	cn["last"] = t
+	if o != 1:
+		lv.events.append("%s pressed switch %d too early: switch 1 comes first" % [a.tag, o])
 	lv.sounds.append(["relay" if o == 1 else "relay_fail", pos])
 
 
@@ -871,7 +874,7 @@ func info(a) -> Dictionary:
 	for m in mirrors:
 		if _near(a, m["cell"]) and not m["fixed"]:
 			if m["spring"]:
-				return {"verb": "turn the mirror (hold)", "icon": "mirror", "pos": Level.center(m["cell"]), "cell": m["cell"], "hold": true}
+				return {"verb": "turn the mirror", "icon": "mirror", "pos": Level.center(m["cell"]), "cell": m["cell"], "hold": true}
 			return {"verb": "turn the mirror", "icon": "mirror", "pos": Level.center(m["cell"]), "cell": m["cell"]}
 	for tp in tapes:
 		if _near(a, tp["cell"]):

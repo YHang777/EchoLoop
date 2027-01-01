@@ -111,6 +111,8 @@ static func attach(l: Label3D) -> MeshInstance3D:
 	l.outline_size = 6                # (on the dark fill: a lighter outline is enough)
 	l.render_priority = 1
 	l.outline_render_priority = 0
+	l.ignore_occlusion_culling = true      # (the words and their bubble together: behind a wall only the words were culled)
+	m.ignore_occlusion_culling = true
 	l.add_child(m)
 	l.set_meta("speech_bg", m)
 	return m

@@ -557,7 +557,7 @@ func _animate_mat() -> void:
 	var col: Color = Gfx.GOLD.lerp(Gfx.GOOD, k)
 	var counting := cd_left >= 0.0
 	var pulse := 0.5 + 0.5 * sin(_t * (9.0 if counting else 2.6))
-	var e := 0.25 + 0.35 * pulse + (0.6 if on_mat else 0.0) + (0.5 if counting else 0.0)
+	var e := 0.5 + 0.2 * pulse + (0.6 if on_mat else 0.0) + (0.5 if counting else 0.0)
 	if counting:
 		e += 1.2 * maxf(0.0, 1.0 - (_t - _beat_t) / 0.35)       # a flash on each beat
 	_disc_m.emission = col

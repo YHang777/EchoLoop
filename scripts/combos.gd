@@ -22,7 +22,7 @@ const KINDS := {
 	"handoff": {"name": "Echo hand-off", "line": "%s took it from the hands of echo %s"},
 	"carry": {"name": "Heavy lifting", "line": "%s and echo %s lifted the crate"},
 	"rescue": {"name": "Echo rescue", "line": "%s was freed by echo %s"},
-	"plate": {"name": "Held for you", "line": "%s went through the door echo %s held"},
+	"plate": {"name": "Held for you", "line": "%s walked through the door held by echo %s"},
 	"slip": {"name": "Slipped past", "line": "%s slipped past while echo %s kept the guard busy"},
 	"cat": {"name": "Cat-sitter", "line": "%s strolled past the cat while echo %s kept it chasing the dot"},
 }

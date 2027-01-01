@@ -199,15 +199,54 @@ static func tutorial_beat(g) -> Dictionary:
 	for a in g.ghosts:
 		if a.cell() == T_MIRROR or a.position.distance_to(Level.center(T_MIRROR)) < 1.5 * Level.TILE:
 			mirror_held = true
+	# an echo on its way to a job counts: nobody is sent to redo it
+	var last_on := func(at: Vector2i, reach: float) -> bool:
+		return g.recordings.any(func(r):
+			var path: PackedVector2Array = r["path"]
+			return not path.is_empty() and path[-1].distance_to(Level.center(at)) < reach * Level.TILE)
+	var coming: bool = not plate_held and last_on.call(T_PLATE, 0.6)
+	plate_held = plate_held or coming
+	mirror_held = mirror_held or last_on.call(Vector2i(2, 10), 1.5)
 	if not plate_held:
 		if me.cell() == T_PLATE:
 			return {"id": "hold", "text": "Stay on the plate until the loop ends, or press Enter to rewind now.", "cell": T_PLATE, "loop": g.loop_no}
-		return {"id": "plate", "text": "Stand on the glowing plate. It holds the vault door open, but only while someone is on it.", "cell": T_PLATE, "loop": g.loop_no}
+		return {"id": "plate", "text": ("Stand on the glowing plate. It holds the vault door open, but only while someone is on it."
+			if g.fog == null or g.fog.is_seen(T_PLATE) else "First job: a floor plate that holds the vault door open. Follow the arrow."), "cell": T_PLATE, "stand": true, "loop": g.loop_no}
+	if not lv._door_at.get(T_AIRLOCK, {}).get("open", false):
+		# the beam stops at the first body: turning the mirror while standing in it does nothing
+		for b in lv.dev.beams:
+			if b["stop"] != "body":
+				continue
+			if b["cells"][-1] == me.cell():
+				return {"id": "beam", "text": "You're standing in the light beam, so the airlock stays shut. Use the mirror from this side.", "cell": T_MIRROR, "stand": true, "loop": g.loop_no}
+			if mirror_held and g.ghosts.any(func(a): return a.cell() == b["cells"][-1] and a.frame_i >= a.frames.size()):
+				return {"id": "beam_echo", "text": "Your echo stands in the light beam. End this loop, undo that echo's loop on the plan screen, then hold the mirror from this side.", "cell": T_MIRROR, "stand": true, "loop": g.loop_no}
 	if not mirror_held and not lv._door_at.get(T_AIRLOCK, {}).get("open", false):
 		if me.position.distance_to(Level.center(T_MIRROR)) < 1.5 * Level.TILE:
-			return {"id": "hold", "text": "Keep holding E by the mirror until the loop ends. Your next echo will take over.", "cell": T_MIRROR, "loop": g.loop_no}
-		return {"id": "mirror", "text": "Your echo holds the vault door. The airlock needs the mirror turned: hold E next to it.", "cell": T_MIRROR, "loop": g.loop_no}
-	return {"id": "walk", "text": "Your echoes are holding the doors. Walk through, crack the safe and get the bag out.", "cell": T_VAULT_DOOR, "loop": g.loop_no}
+			return {"id": "hold", "text": "Hold E until the mirror turns, and keep holding. Then press Enter to rewind: your next echo holds it for you.", "cell": T_MIRROR, "stand": true, "loop": g.loop_no}
+		return {"id": "mirror", "text": ("Your echo is on its way to the plate. Your job now: the airlock door. " if coming else "Your echo holds the vault door. Now the airlock: ") + "Stand here and hold E to turn the mirror.", "cell": T_MIRROR, "stand": true, "loop": g.loop_no}
+	# the last loop: each step has its own line, and the arrow goes with it
+	for it in lv.items:
+		if it["kind"] != "loot" or it["gone"]:
+			continue
+		if it["carrier"] == null and not it["locked"]:
+			return {"id": "grab", "text": "The safe is open. Press E to grab the money bag. Taking it calls the police.", "cell": Level.cell_of(it["pos"]), "loop": g.loop_no}
+		if it["carrier"] != null:
+			var out: Vector2i = lv.exit_cells[0]
+			for c in lv.exit_cells:
+				if Level.center(c).distance_to(me.position) < Level.center(out).distance_to(me.position):
+					out = c
+			return {"id": "exit", "text": "Carry the bag out through the green exit, before the police get here.", "cell": out, "loop": g.loop_no}
+		for row in [[T_AIRLOCK, Vector2i(2, 10), 1.5, "turns the mirror", "airlock"], [T_VAULT_DOOR, T_PLATE, 0.6, "reaches the plate", "vault"]]:
+			if lv._door_at.get(row[0], {}).get("open", true):
+				continue
+			var eta := VaultEntry.echo_eta(lv, g.recordings, row[1], row[2])
+			if eta > 0:
+				return {"id": "wait_" + row[4], "text": "Wait by the %s door: your echo %s in %d s." % [row[4], row[3], eta], "cell": row[0], "loop": g.loop_no}
+		var inside := me.position.distance_to(Level.center(Level.cell_of(it["pos"]))) < 3.0 * Level.TILE
+		return {"id": "walk", "text": "Your echoes are holding the doors. Walk through and crack the safe: press E at it.",
+			"cell": Level.cell_of(it["pos"]) if inside else T_VAULT_DOOR, "loop": g.loop_no}
+	return {}
 
 
 # ---------------------------------------------------------------- fail feedback
@@ -225,6 +264,7 @@ const ADVICE := {
 	"cat": "The Night Cat only sees what moves. Freeze while it looks your way, or lead it off with a laser pointer. Your echoes can't freeze for you: time their walk.",
 	"cat_whisker": "It bumped right into you. Even frozen, keep off its beat and its walk home after the dot.",
 	"police": "The police got here first. Lift the loot later in the loop, or plan a shorter way out.",
+	"police_device": "A wrong code or a tripped device called the police. Find both halves of the code before you type it.",
 	"police_theft": "Taking the loot calls the police. Get everything else ready first, then grab it and run.",
 	"timer": "The loop ran out. Use your echoes for the setup and save the last loop for the job itself.",
 	"loops": "Out of loops. Fewer, busier loops: every echo should hold or press something.",
@@ -259,7 +299,7 @@ static func fail_info(catch: Dictionary, state := "FAILED") -> Dictionary:
 			title = "Caught by %s" % String(catch.get("by", "the guard"))
 		"police":
 			title = "The police arrived"
-			key = "police_theft" if String(catch.get("alarm", "")) == "theft" else "police"
+			key = {"theft": "police_theft", "device": "police_device"}.get(String(catch.get("alarm", "")), "police")
 			if bool(catch.get("whisker", false)):
 				key = "cat_whisker"      # the Night Cat walked into a frozen crewmate and called them
 	var advice: String = ADVICE.get(key, ADVICE["guard"])

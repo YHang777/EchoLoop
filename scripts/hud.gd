@@ -1201,8 +1201,7 @@ func _draw_vote(t: float) -> void:
 	var voters: Array = game.voters()
 	var me: int = game.players.find(Gfx.SEATS[game.net.local_idx])
 	var mine: bool = me >= 0 and me < game.done.size() and game.done[me]
-	var my_actor: Actor = game.local_view().actor
-	var voter: bool = my_actor != null and voters.has(my_actor)
+	var voter: bool = voters.has(me)      # (voters() lists seats, not actors)
 	var n_done: int = game.votes_done()
 	var passed: bool = game.vote_passed()
 	var txt := "Ending loop…" if passed else ("%d of %d done" % [n_done, voters.size()] if n_done > 0 or not voter else "")
@@ -1239,7 +1238,8 @@ func _draw_vote(t: float) -> void:
 
 func _vote_shown() -> bool:
 	var voters: Array = game.voters()
-	return not (voters.is_empty() or game.lives.size() < 2 and game.votes_done() == 0)
+	# (a phone has its own Done button: the strip comes up once somebody has pressed it)
+	return not (voters.is_empty() or (game.lives.size() < 2 or Ui.compact) and game.votes_done() == 0)
 
 
 ## First-loop controls hint opacity (fades out after ~12 s).
@@ -1332,6 +1332,8 @@ func _draw_feed(t: float) -> void:
 	var y := 106.0 if ModesHud._active(game) and game.state_name() != "BRIEFING" else 76.0     # under the top bar (and a mode chip)
 	if Ui.compact:
 		y = maxf(y, 146.0)      # a phone: under the kit tiles and the corner buttons
+	elif game.get("guide") != null and game.guide.active:
+		y = maxf(y, 126.0)      # (under the guide's Skip button and step dots)
 	var f := Gfx.font()
 	var live: Array = []          # the 3 newest (newest on top), gone after 4 s (5 s for alarms)
 	for e in game.feed:
@@ -1605,7 +1607,9 @@ func _draw_compass(v: PlayerView) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(cx - 4, y - 12), Vector2(cx + 4, y - 12), Vector2(cx, y - 7)]), Color(1, 1, 1, 0.9 * ka))
 	var obj: Dictionary = game.objective(v)
 	if obj.has("p2") and v.actor != null:
-		var to: Vector2 = Vector2(obj["p2"]) - v.actor.position
+		var goal_c := Level.cell_of(obj["p2"])
+		var wc: Vector2i = VaultEntry.route_memo(game.level, game.fog, v.actor.cell(), goal_c)[0]
+		var to: Vector2 = (Vector2(obj["p2"]) if wc == goal_c else Level.center(wc)) - v.actor.position      # (as the marker)
 		var rel := wrapf(to.angle() - v.yaw, -PI, PI)
 		var x := cx + clampf(rel / span, -1.0, 1.0) * half
 		var col: Color = Color(obj["col"], obj["col"].a * maxf(ka, 0.6))
@@ -1627,11 +1631,15 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	var info: Dictionary = game.level.interact_info(a)
 	if info.is_empty():
 		_prompt_kind = ""
+		_draw_vault_card(v, c)
 		return
+	if info.get("icon", "") == "drop" and fx.since("pickup") < 0.7:
+		return            # (the "+$400" chip takes off from right here)
 	if info.has("cell") and game.fog != null and game.fog.hidden(info["cell"]):
 		return            # a hidden latch / passage you haven't found: no prompt gives it away
-	var to: Vector2 = Vector2(info["pos"]) - a.position
-	if to.length() > 14.0 and absf(wrapf(to.angle() - v.yaw, -PI, PI)) > deg_to_rad(40.0):
+	var on: Vector2 = VaultEntry.face(game.level, info["cell"], a.position) if info.has("cell") else Vector2(info["pos"])
+	var to: Vector2 = on - a.position
+	if to.length() > 14.0 and absf(wrapf(to.angle() - v.yaw, -PI, PI)) > deg_to_rad(55.0):
 		return
 	var kind := String(info.get("icon", "hand"))
 	if kind != _prompt_kind:      # a new prompt: count it (the verb is spelled out the first 3 times)
@@ -1640,14 +1648,14 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	var guided: bool = game.get("guided_labels") == true or int(_prompt_seen.get(kind, 0)) <= 3
 	var hold: bool = info.get("hold", false)
 	# under what it's about (its screen point), kept near the crosshair
-	var sp: Vector3 = v.to_screen(Heist3D.p3(info["pos"], 0.4)) if v.cam != null else Vector3(c.x, c.y, -1)
+	var sp: Vector3 = v.to_screen(Heist3D.p3(on, 0.4)) if v.cam != null else Vector3(c.x, c.y, -1)
 	var anchor := c + Vector2(0, 30)
 	if sp.z > 0.0:
 		anchor = c + (Vector2(sp.x, sp.y) + Vector2(0, 24) - c).limit_length(140.0)
 		anchor.y = maxf(anchor.y, c.y + 24.0)
 	# a device that needs more hands at once and isn't moving: "1 / 2" and a crew glyph
 	var need: Vector2i = game.level.coop_need(a, game.ghosts + game.lives)
-	if need != Vector2i.ZERO:
+	if need != Vector2i.ZERO and kind != "relay":      # (switches in order aren't a matter of hands: the goal line counts them)
 		var txt := "%d / %d" % [need.x, need.y]
 		var nw := Gfx.text_w(Gfx.bold(), txt, 13) + 40
 		var nr := Rect2(anchor.x - nw / 2.0, anchor.y + 40, nw, 24)
@@ -1679,6 +1687,75 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	else:
 		_icon(kind, Vector2(pr.end.x - 18, pr.get_center().y), Gfx.TEXT)
 	_draw_hold_progress(a, pr)
+	if kind == "mirror":      # is the beam getting through?
+		var note: Array = VaultEntry.beam_note(game.level, a)
+		if not note.is_empty():
+			Gfx.pill(ci, Vector2(pr.get_center().x, pr.end.y + 22.0), note[0], 13, Color(Ui.INK_1, 0.86),
+				Gfx.GOOD if note[1] else Gfx.GOLD, 10)
+
+
+## At the shut vault door with nothing to press: a card that says it is the vault, that the door
+## itself can't be used, and what opens it. (Players pushed at it and looked for a prompt.)
+func _draw_vault_card(v: PlayerView, c: Vector2) -> void:
+	var st: Dictionary = VaultEntry.door_ahead(game.level, game.fog, v.actor, v.yaw)
+	if st.is_empty():
+		_draw_sensor_card(v, c)
+		return
+	var head := "Vault locked" if st["vault"] else "Door locked"
+	if int(st["need"]) > 1:
+		head += "  ·  %d of %d" % [st["on"], st["need"]]
+	var line := String(st["rule"])
+	if int(st["left_s"]) > 0:
+		line = "%s: %d s left" % [st["next"]["name"], st["left_s"]]
+	var tip := ""
+	var nk := String(st["next"]["kind"])
+	if nk == "plate":
+		var etas: Array = (st["next"]["left"] as Array).map(func(pc): return VaultEntry.echo_eta(game.level, game.recordings, pc)).filter(func(s): return s > 0)
+		if not etas.is_empty():
+			line = "Wait here: your echo gets to the plate in %d s" % etas.min()
+		elif game.lives.size() == 1:
+			tip = "Alone? Stand on it, press %s to end the loop, and your echo holds it next time." % GameSettings.inst().hint("p1_done")
+	elif (int(st["need"]) > 1 and nk in ["wheel", "dualkey", "cryptex", "relay"]) and game.lives.size() == 1:
+		tip = "Alone? Your echoes from earlier loops count too."
+	var w := maxf(maxf(Gfx.text_w(Gfx.bold(), head, 15) + 24.0, Gfx.text_w(Gfx.font(), line, 14)), Gfx.text_w(Gfx.font(), tip, 12)) + 36.0
+	var r := Rect2(c.x - w / 2.0, c.y + 30.0, w, 54.0 if tip == "" else 73.0)
+	Ui.shadow(ci, r, 14, 10.0, 0.35, Vector2(0, 3))
+	Ui.rrect(ci, r, Color(Ui.INK_1, 0.86), 14, Color(Gfx.GOLD, 0.45), 1.25)
+	var hx := c.x - (Gfx.text_w(Gfx.bold(), head, 15) + 20.0) / 2.0
+	var lp := Vector2(hx + 5.0, r.position.y + 19.0)          # a little padlock
+	ci.draw_arc(lp + Vector2(0, -3), 3.6, PI, TAU, 10, Gfx.GOLD, 1.6)
+	Gfx.rrect(ci, Rect2(lp + Vector2(-5.5, -3), Vector2(11, 8.5)), Gfx.GOLD, 2)
+	ci.draw_string(Gfx.bold(), Vector2(hx + 20.0, r.position.y + 24.0), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.GOLD)
+	Gfx.text_c(ci, Gfx.font(), Vector2(c.x, r.position.y + 39.0), line, 14, Gfx.TEXT)
+	if tip != "":
+		Gfx.text_c(ci, Gfx.font(), Vector2(c.x, r.position.y + 58.0), tip, 12, Gfx.TEXT_DIM.lightened(0.25))
+
+
+## Looking at a light sensor or a mirror that doesn't turn: they look like switches, so a small
+## line says what they are.
+func _draw_sensor_card(v: PlayerView, c: Vector2) -> void:
+	if game.level.dev == null:
+		return
+	var here: Vector2i = v.actor.cell()
+	for p in game.level.plates:      # standing on a plate: what it is doing
+		if p["cell"] == here:
+			var what := VaultEntry.controls(game.level, p["ch"])
+			if what != "":
+				Gfx.pill(ci, c + Vector2(0, 76), "This plate works %s while someone stands on it" % what, 13, Color(Ui.INK_1, 0.86), Gfx.TEXT, 10)
+			return
+	# at the edge of a drop, facing it
+	var ahead := Level.cell_of(v.actor.position + Vector2.from_angle(v.yaw) * Level.TILE * 1.1)
+	if game.level.tile_at(ahead) == Level.CHASM:
+		Gfx.pill(ci, c + Vector2(0, 76), "A deep gap: too wide to jump, but you can throw things across", 13, Color(Ui.INK_1, 0.86), Gfx.TEXT, 10)
+		return
+	for row in [[game.level.dev.receivers, "Light sensor: aim the beam here with a mirror"], [game.level.dev.mirrors, "This mirror is fixed: it only passes the beam on"]]:
+		for d in row[0]:
+			if d.has("fixed") and not d["fixed"]:
+				continue
+			var to: Vector2 = Level.center(d["cell"]) - v.actor.position
+			if to.length() < 1.9 * Level.TILE and absf(wrapf(to.angle() - v.yaw, -PI, PI)) < deg_to_rad(30.0):
+				Gfx.pill(ci, c + Vector2(0, 76), row[1], 13, Color(Ui.INK_1, 0.86), Gfx.TEXT, 10)
+				return
 
 
 ## A device that takes a steady hold (tape hack, card lift): a filling bar under the prompt.
@@ -1968,7 +2045,7 @@ func _draw_keypad(t: float) -> void:
 	# tries left: filled (GOOD) for each try remaining, hollow red for each one used
 	var strikes := int(kp.get("strikes", 0))
 	var ms := int(kp.get("max_strikes", 2))
-	Ui.eyebrow(ci, Vector2(r.position.x + 22, r.position.y + 90), "TRIES LEFT", Gfx.TEXT_DIM.lightened(0.1))
+	Ui.eyebrow(ci, Vector2(r.position.x + 22, r.position.y + 90), "TRIES LEFT" if ms - strikes > 1 else "LAST TRY, THEN POLICE", Gfx.TEXT_DIM.lightened(0.1) if ms - strikes > 1 else Gfx.DANGER.lightened(0.25))
 	for i in ms:
 		var dc := Vector2(r.end.x - 28 - (ms - 1 - i) * 18, r.position.y + 86)
 		if i < ms - strikes:
@@ -2102,7 +2179,7 @@ func control_keys() -> Array:
 	var gs := GameSettings.inst()
 	return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"],
 		[gs.hint("p1_throw"), "Throw / shove"], [gs.hint("p1_ping"), "Ping (hold: wheel)"],
-		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_note"), "Echo note"], [gs.hint("p1_tablet"), "Tablet"], [gs.hint("p1_camera"), "Camera"]]
+		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_note"), "Echo note"], [gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"], [gs.hint("p1_done"), "End loop"]]
 
 
 ## The first-loop controls bar above the timeline (empty once it has faded out).
@@ -2175,14 +2252,19 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 		_draw_compass(v)     # (the police ETA lives in the top bar; a phone in cuffs: the Cuffed card sits there)
 	# someone is watching you: a thin ring fills around the crosshair
 	var watch := 0.0
+	var watcher: Dictionary = {}
 	for d in game.level.guards + game.level.cams:
-		if d.get("watching") == a:
-			watch = maxf(watch, d.get("sus", 0.0))
+		if d.get("watching") == a and float(d.get("sus", 0.0)) > watch:
+			watch = d["sus"]
+			watcher = d
 	if watch > 0.0:
 		var col := Gfx.GOLD.lerp(Gfx.DANGER.lightened(0.15), watch)
 		ci.draw_arc(c, 26, 0, TAU, 48, Color(0, 0, 0, 0.35), 4.0)
 		ci.draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * watch, 48, col, 3.0)
-		Gfx.pill(ci, c + Vector2(0, -46), "Detected" if watch > 0.8 else "Being watched", 12, Color(Ui.INK_1, 0.7), col, 8)
+		Gfx.pill(ci, c + Vector2(0, -46), "Detected" if watch > 0.8 else ("A camera sees you" if watcher in game.level.cams else "A guard sees you"), 12, Color(Ui.INK_1, 0.7), col, 8)
+		# an arrow on the ring: which way the eyes are (up = ahead of you)
+		var wa := wrapf((Vector2(watcher["pos"]) - a.position).angle() - v.yaw, -PI, PI) - PI / 2.0
+		Ui.arrow_head(ci, c + Vector2.from_angle(wa) * 37.0, wa, 7.0, col)
 	# frozen in a Night Cat's gaze, unseen: a calm pip says it's working (keep still)
 	if a != null and unseen_by_cat(a):
 		# (a phone: under the crosshair, clear of the twist chip and the tip cards at the top)
@@ -2280,30 +2362,44 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 	var obj: Dictionary = game.objective(v)
 	if obj.is_empty():
 		return
-	if not obj.has("pos"):
-		# nobody has seen the loot yet: a goal on a plate, no direction (scouting matters)
+	if not obj.has("pos") or obj.has("chip"):
+		# nobody has seen the loot yet: a goal on a plate, no direction (scouting matters); or the
+		# vault is shut: what opens it, and how far along the crew is (VaultEntry)
 		if game.get("tablet_up") == true:
 			return
 		var y := v.rect.position.y + _top_stack_y() + 32.0
-		var s := String(obj["label"])
+		var s := String(obj.get("chip", obj["label"]))
 		var pw := Gfx.text_w(Gfx.bold(), s, 12) + 34.0
 		var pr := Rect2(v.rect.get_center().x - pw / 2.0, y - 12, pw, 24)
 		Ui.rrect(ci, pr, Color(Ui.INK_1, 0.72), 12, Color(obj["col"], 0.3), 1)
 		var pulse := 0.6 + 0.4 * sin(t * 2.4)
 		ci.draw_circle(pr.position + Vector2(13, 12), 3.0, Color(obj["col"], pulse))
 		ci.draw_string(Gfx.bold(), pr.position + Vector2(22, 16.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(obj["col"], 0.95))
-		return
+		if not obj.has("pos"):
+			return
+	# behind a wall: at the doorway on the way there, with the distance on foot
+	var walk := -1
+	if v.actor != null and obj.has("p2"):
+		var rt: Array = VaultEntry.route_memo(game.level, game.fog, v.actor.cell(), Level.cell_of(obj["p2"]))
+		if rt[0] != Level.cell_of(obj["p2"]):
+			obj = obj.duplicate()
+			obj["pos"] = Heist3D.p3(Level.center(rt[0]), 1.4)
+			walk = rt[1] * 2
 	var s: Vector3 = v.to_screen(obj["pos"])
 	# kept inside a 16:9 box centred on the view (ultrawide: not out at the far edges)
 	var vr: Rect2 = v.rect
 	var safe_w := minf(vr.size.x, vr.size.y * 16.0 / 9.0)
 	var r := Rect2(vr.get_center().x - safe_w / 2.0, vr.position.y, safe_w, vr.size.y).grow(-40)
-	r.position.y += 50
-	r.size.y -= 140
+	var top := 50.0 if not obj.has("chip") else _top_stack_y() + 34.0      # (under the goal's own line)
+	r.position.y += top
+	r.size.y -= top + 90.0
 	var p := Vector2(s.x, s.y)
 	var off := false
 	if s.z < 0.0:
-		p = v.rect.get_center() + (v.rect.get_center() - p).normalized() * 2000.0
+		# behind you: at the side edge that is the shorter way to turn (never "up")
+		var at3: Vector3 = obj["pos"]
+		var turn := wrapf((Vector2(at3.x, at3.z) / Heist3D.S - v.actor.position).angle() - v.yaw, -PI, PI) if v.actor != null else 1.0
+		p = r.get_center() + Vector2(2000.0 if turn >= 0.0 else -2000.0, 0)
 		off = true
 	if not r.has_point(p):
 		off = true
@@ -2312,7 +2408,7 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 		var k := minf(absf(r.size.x / 2.0 / maxf(absf(d.x), 0.001)), absf(r.size.y / 2.0 / maxf(absf(d.y), 0.001)))
 		p = cc + d * minf(k, 1.0)
 	var col: Color = obj["col"]
-	var dist: float = v.cam.global_position.distance_to(obj["pos"])
+	var dist: float = v.cam.global_position.distance_to(obj["pos"]) if walk < 0 else float(walk)
 	var pts := PackedVector2Array([p + Vector2(0, -8), p + Vector2(7, 0), p + Vector2(0, 8), p + Vector2(-7, 0), p + Vector2(0, -8)])
 	ci.draw_polyline(pts, Color(0, 0, 0, 0.5), 3.5)
 	ci.draw_polyline(pts, col, 1.5)
@@ -2323,6 +2419,7 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 	var lw := Gfx.text_w(Gfx.bold(), label, 12)
 	var dw := Gfx.text_w(Gfx.bold(), "000 m", 12)
 	var pr := Rect2(p.x - (lw + 10 + dw) / 2.0 - 8, p.y + 11, lw + 10 + dw + 16, 20)
+	pr.position.x = clampf(pr.position.x, vr.position.x + 8.0, maxf(vr.position.x + 8.0, vr.end.x - pr.size.x - 8.0))     # (whole at the side edges)
 	Ui.rrect(ci, pr, Color(Ui.INK_1, 0.7), 10)
 	ci.draw_string(Gfx.bold(), pr.position + Vector2(8, 14.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 	ci.draw_string(Gfx.bold(), pr.position + Vector2(8 + lw + 10, 14.5), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
@@ -2470,7 +2567,8 @@ func _draw_lockpick(t: float, lp: Lockpick) -> void:
 		Ui.rule(ci, Vector2(o.x + 46, o.y + 190), r.size.x - 92, Color(1, 1, 1, 0.07))
 		Ui.hint_row(ci, o.x, o.y + 222, r.size.x, [[gs.hint("p1_use"), "Press in the sweet spot" if gs.using_pad else "Press (or click) in the sweet spot"],
 			["ESC", "Give up"]], 12, 22.0)
-		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 240), "A miss drops a pin", Ui.tmin(), Gfx.TEXT_DIM)
+		Gfx.text_c(ci, Gfx.font(), Vector2(mid, o.y + 240), "A miss drops a pin" if sp != null or game.level.terminals.is_empty()
+			else "A miss drops a pin. Someone at the Security desk would show the spot", Ui.tmin(), Gfx.TEXT_DIM)
 
 
 ## Out of sync (net.gd): a plate with a warning glyph under the objective, sentence on two
@@ -2866,7 +2964,7 @@ func _draw_briefing(t: float) -> void:
 	y += 30
 	var goal := Rect2(x - 10, y, r.size.x - 36, 30)
 	Ui.rrect(ci, goal, Color(Gfx.GOOD, 0.09 * e), 8, Color(Gfx.GOOD, 0.25 * e), 1)
-	Ui.check(ci, goal.position + Vector2(16, 15), 4.0, Color(Gfx.GOOD, e))
+	ci.draw_arc(goal.position + Vector2(16, 15), 4.5, 0, TAU, 16, Color(Gfx.GOOD, e), 1.6, true)      # (still to do: a tick read as done)
 	ci.draw_string(Gfx.bold(), goal.position + Vector2(30, 20), _goal_text(String(lv["goal"])), HORIZONTAL_ALIGNMENT_LEFT, goal.size.x - 40, 13,
 		Color(Gfx.GOOD.lightened(0.15), e))
 	y += 40

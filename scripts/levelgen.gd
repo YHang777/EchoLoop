@@ -150,7 +150,7 @@ const DEV_GEN := "res://scripts/devices_gen.gd"
 static func registry() -> Dictionary:
 	var r := {
 		"plate_door": {"role": "gate", "min_tier": 0, "weight": 1.0, "hands": "var", "needs": ["gate_wall", "post_room"],
-			"place": "place_plate_door", "solve": "solve_posts", "intel": "The doors on the spine are wired to the floor somewhere close by."},
+			"place": "place_plate_door", "solve": "solve_posts", "intel": "The inner doors open from floor plates somewhere close by."},
 		"laser_plate": {"role": "gate", "min_tier": 1, "weight": 1.2, "hands": "var", "needs": ["gate_wall", "post_room"],
 			"place": "place_laser_plate", "solve": "solve_posts", "intel": "One corridor is strung with beams. Something nearby keeps them quiet."},
 		"deadman_door": {"role": "gate", "min_tier": 2, "weight": 1.6, "hands": 1, "needs": ["gate_wall", "post_room"],
@@ -167,7 +167,7 @@ static func registry() -> Dictionary:
 		# co-op unlock devices (scripts/devices.gd, docs/DEVICES.md); the solver works them
 		# through Devices.plan_for
 		"relay_door": {"role": "gate", "min_tier": 0, "weight": 1.4, "hands": "var", "needs": ["gate_wall", "wall_spot"],
-			"place": "place_relay_door", "solve": "solve_relay", "intel": "A door on the spine answers to switches pressed in turn, far apart, quickly."},
+			"place": "place_relay_door", "solve": "solve_relay", "intel": "An inner door opens from wall switches, pressed in order, far apart, quickly."},
 		# shuttle switches (design pass 2): two switches far from the gate, each holds it open a few
 		# seconds and they only work in turn, so one body (an echo) paces between them all loop
 		"shuttle_door": {"role": "gate", "min_tier": 0, "weight": 1.3, "hands": 1, "needs": ["gate_wall", "wall_spot"],

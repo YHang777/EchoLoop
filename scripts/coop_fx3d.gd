@@ -297,8 +297,10 @@ func _update_arc(delta: float) -> void:
 		var k := start.distance_to(p) / maxf(total, 1.0)
 		# the flying item's own height curve (heist3d: 0.8 + 1.4 sin(k pi)), a gentle bob
 		d.position = Heist3D.p3(p, 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4)
-		d.visible = idx > 0
-		d.scale = Vector3.ONE * (1.0 + 0.25 * sin(_t * 6.0 - i * 0.7))
+		# (small specks that start past arm's length: up close they were big white discs in the view)
+		var far: float = heist.view_pos.distance_to(d.position)
+		d.visible = idx > 0 and far > 1.1
+		d.scale = Vector3.ONE * clampf(far / 4.0, 0.25, 1.0) * (1.0 + 0.25 * sin(_t * 6.0 - i * 0.7))
 	var land: Vector2 = tp["land"]
 	_arc_ring.position = Heist3D.p3(land, 0.03 if catcher == null else 1.0)
 	_arc_ring.rotation.y = _t * 1.5

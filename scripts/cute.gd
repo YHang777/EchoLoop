@@ -697,8 +697,7 @@ static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
 	sign.font_size = 72
 	sign.pixel_size = 0.004
 	sign.modulate = Color(0.35, 0.22, 0.05)
-	sign.position = Vector3(0, 0, 0.21)
-	sign.rotation.y = PI
+	sign.position = Vector3(0, 0, 0.215)     # (its face outward, +z)
 	bag.add_child(sign)
 	bag.visible = false
 	if ghost:
@@ -1845,7 +1844,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 					p = p.lerp(Vector3(0.6 * sx, 0.74 + 0.07 * pump, 0.02 - 0.04 * pump), eenv)
 		var chx := _rx(c, "cheer")
 		if chx < 1.0:
-			p = p.lerp(Vector3(0.5 * sx, 1.45, -0.05), _bump(chx - 0.12, 0.8))
+			p = p.lerp(Vector3(0.62 * sx, 1.08, -0.05), _bump(chx - 0.12, 0.8))     # (beside the hat: higher, they left the body)
 		var ohx := _rx(c, "ohno")
 		if ohx < 2.6:                                                # mitts to the cheeks
 			p = p.lerp(Vector3(0.3 * sx, 0.86, -0.36), _bump(ohx - 0.05, 2.5))

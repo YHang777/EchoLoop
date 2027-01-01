@@ -380,7 +380,9 @@ func _process(_delta: float) -> void:
 				if gone and not bool(was[1]):
 					_pops.append([it["pos"], "+" + Progression.money(val), now, false])
 			elif carried and not bool(was[0]) and not bool(was[2]):
-				_pops.append([it["pos"], "+" + Progression.money(val), now, true])
+				# your own pickup already flies a chip to the haul (HudFx): only a crewmate's floats here
+				var mine: bool = not Ui.calm_motion and game.local_view() != null and it["carrier"] == game.local_view().actor
+				_pops.append([it["pos"], "+" + Progression.money(val), now, true, mine])
 				game._play_ui("loot_tick")      # the "+$" glint (sound only)
 				was[2] = true       # once per item per loop
 			_seen[i] = [carried, gone, was[2]]
@@ -402,6 +404,8 @@ func _draw_ui() -> void:
 		return
 	var now := Gfx.now()
 	for p in _pops:
+		if p.size() > 4 and p[4]:
+			continue
 		var age := now - float(p[2])
 		var k := age / POP_S
 		var sp: Vector3 = v.to_screen(Heist3D.p3(p[0], 1.5))

@@ -454,6 +454,23 @@ Render only. No sim, collider or protocol change.
   crew), in the plain and the museum frames (`WallArt.master`). Everything is cut at the canvas's edge.
 - Tests: `tests/tp_camera_test.gd`. Review shots: `tests/playtest/r15_shots.gd`.
 
+## Round 16: the way into the vault
+
+- One door in the building is round: the vault's (`VaultEntry.cell`). Gold ring, lit "VAULT" board on both
+  sides, a lamp per thing to do (red, then green), the channel marks its switches carry. Glowing
+  materials only, no light nodes, so the web build draws it too.
+- The door itself takes no key press, and says so: a "Vault locked" card with what opens it.
+- The goal chip turns from "Find the vault" to "Open the vault: ..." once the door has been seen. A marker
+  only ever stands on a switch someone on the crew has seen, and sits over it, never on it.
+- Guards' speech bubbles show only for guards the crew can see.
+- Key doors are ordinary doors with a big brass padlock. Every shut door says what opens it up close.
+- Anything set in a wall (switch, keypad, sensor) has its marker and prompt on the wall's face, not in the
+  middle of the wall cell. A goal behind a wall is marked at the doorway on the way there.
+- Props never look like something to use: cash machines are switched off. Switches glow in unlit rooms.
+- A drop has lit upper walls, light bands and a low chain of posts: flat dark walls read as floor.
+
+Blind playtests (subagents with screenshots and keys only) found all of these; retest with a fresh one.
+
 ## 10. Camera and post
 
 - FOV 62 play / 40-50 for close-ups and menus. Third person over the shoulder at the crew's
