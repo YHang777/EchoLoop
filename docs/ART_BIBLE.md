@@ -26,7 +26,7 @@ Three words for every decision: **chunky, lit, readable.**
 
 | Who / what | Shape | Why |
 |---|---|---|
-| Crew | **Circles / eggs.** Round bodies, round mitts, round eyes. | Friendly, ours. Never changes (see `character-art-direction`: no humanising). |
+| Crew | **Loaves.** Wide round raccoons, round paws, tiny round eyes. | Friendly, stupid, ours (section 7). |
 | Guards | **Rounded squares.** Stacked soft cubes, flat tops, square shoulders, a visor slab. | Authority, stability, "the system". Reads as *not crew* at any distance, even in silhouette. |
 | Security tech (cameras, lasers, sensors) | **Wedges and triangles.** Pointed hoods, sharp cones, thin beams. | Danger; the only sharp things in the world. |
 | Loot | **Faceted / glowing.** Gems, bars, bags with a warm halo. | Desire; the brightest warm thing in any room. |
@@ -154,21 +154,31 @@ for every district; the warm "sodium night" alternative was rejected and removed
   water = flat deep colour + scrolling soft caustic bands + rim foam; neon = emissive tube
   + matching small light, never more than one neon colour per room.
 
-## 7. Crew spec (refinement, never a redesign)
+## 7. Crew spec: the loaf raccoon
 
-- Proportions unchanged: egg body 0.84 m wide, ~1.29 m to the pompom; world and camera are
-  scaled to them (`Heist3D.WALL_H` 2.3, `PROP_K` 0.72).
-- Body: satin vinyl, crisp painted stripes in the crew colour (stitch relief removed: it
-  shimmered at a distance). Roughness 0.4.
-- Eyes: glossy whites, **iris tinted with the crew colour**, deep pupil, a big key glint and
-  a small bounce glint. Blinks, look-around, moods as before.
-- Kit: graphite heist gloves with a crew-colour cuff (third and first person: FP hands now
-  read on bright floors and look like gear, not cotton balls), graphite sneakers with a
-  cream sole and a crew-colour toe cap, mask band, knit beanie with pompom, earpiece.
-- First person: the crew have no arms, so nothing hangs in view while you walk. Round mittens come up
-  only to do something (one to use, throw or aim; both to carry, grip or pick a lock). Your belly shows
-  only when you look down. (The user found idle hands weird, and hands on sleeves weirder.)
-- Wardrobe items keep working; they inherit the new materials.
+(Since 2027-01-02, chosen by the user. Everything below that still says "egg" is about the same
+figure: the joints, moves and emotes are unchanged, only the body is new: `scripts/loaf.gd`.)
+
+- **The joke is that nobody is home.** A very wide, flat-topped loaf; tiny eyes far apart, one
+  looking at you and the other at something else; a mouth that is a short straight line. No smile
+  at rest, no heavy lids (they read as sad), no blush. Scared: both arms straight up, two buck
+  teeth, "aaa". Happy: eyes wide open, never squinting.
+- About 1.0 m wide, 0.82 m to the top of the head; forward is -z. Ringed tail that wags with the steps.
+- **One painted skin** (`Loaf.PAINT`): fur, mask, jumper and outfits are drawn by a shader on one mesh,
+  so clothes never clip and a figure costs few draws. Fur is matte; black fur must not shine.
+- **Arms** are one bendy tube each (`Loaf.NOODLE`), from the shoulder to the paw that
+  `Cute.animate_thief` places; `Loaf.outside()` keeps the paw out of the belly.
+- **Colour**: every player picks their own, free (wardrobe, first page); it is theirs everywhere, in the
+  names and markers too (`Cosmetics.apply_colours`). "Surprise Me" is the seat's colour.
+- **Outfits** may have any colours (the user: they needn't tell players apart). Plain clothes (stripes,
+  dots, pinstripe, solid, camo) are in the chosen colour. A new outfit: an item in `Cosmetics.ITEMS`,
+  a number in `Loaf.WEAR`, its paint in `cloth()`, its sleeves in `Loaf.sleeve()`, loose parts in
+  `_costume()`. Banana and shark cover the head, so they take the place of the hat.
+- First person: the arms hang out of sight while you walk. A paw on its sleeve reaches in from the
+  corner to do something (one to use, throw or aim; both to carry, grip or pick a lock). Your belly
+  shows only when you look down.
+- Guard players are the same raccoons in a navy uniform and cap.
+- Pictures: `tests/playtest/loaf_shots.gd` (moods, every item), `wardrobe_pages.gd`, `hand_shots.gd`.
 - Emotes (Phase 2): wave, thumbs-up mitt, "shh" (mitt to mask), victory hop, slumped
   "busted"; each 0.6-1.2 s, squash-and-stretch first, then secondary motion on the pompom and
   mask tails.

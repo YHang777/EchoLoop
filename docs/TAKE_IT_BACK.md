@@ -1,7 +1,7 @@
 # Take It Back: the new base of the game
 
 Decided with the user on 2027-01-01. The loop goes: no more echoes, no replayed rounds, no time
-limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
+limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loaf raccoons now (ART_BIBLE section 7).
 
 ## Decided by the user
 

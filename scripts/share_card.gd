@@ -232,12 +232,12 @@ func _draw_crew(b: Rect2) -> void:
 		for e in (2 if n <= 2 else 1):      # (a big crew: one echo each, so they never crowd the tiles)
 			var ep := pos + Vector2(-ry * (0.55 + e * 0.5) * (1.0 if n <= 2 else 0.8), -ry * (0.08 + e * 0.06))
 			draw_set_transform(ep, tilt - 0.08 * (e + 1), Vector2.ONE * (0.92 - e * 0.06))
-			MenuPeek.egg(self, ry, col.lerp(Gfx.GHOST_TINT, 0.55), 0.16 - e * 0.06, Vector2.ZERO, 0.0, -1.0, false)
+			MenuPeek.loaf(self, ry, col.lerp(Gfx.GHOST_TINT, 0.55), 0.16 - e * 0.06, Vector2.ZERO, 0.0, -1.0, false)
 		draw_set_transform(Vector2.ZERO)
 		Gfx.ellipse(self, Vector2(pos.x, floor_y + 4), Vector2(ry * 0.8, ry * 0.16), Color(0, 0, 0, 0.35), 24)
 		draw_set_transform(pos, tilt)
 		var look := Vector2(0.4 if i < crew.size() / 2.0 else -0.4, 0.2)
-		MenuPeek.egg(self, ry, col, 1.0, look, 0.0, 0.5 if i == 0 else -1.0, true, 1.0 if i == 0 else -1.0)
+		MenuPeek.loaf(self, ry, col, 1.0, look, 0.0, 0.5 if i == 0 else -1.0, true, 1.0 if i == 0 else -1.0)
 		draw_set_transform(Vector2.ZERO)
 		# the name tag: a chip with the seat letter, the name in the seat's colour
 		var nfs := 17 if n <= 2 else 15

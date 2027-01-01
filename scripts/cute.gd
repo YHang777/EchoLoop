@@ -587,188 +587,7 @@ static func _thief_palette(col: Color, ghost: bool, tint := Gfx.GHOST_TINT) -> D
 ## `look` (optional): a wardrobe look from Cosmetics.outfit_look() (hat, mask, body pattern,
 ## mittens, back accessory, echo-trail tint). {} = the classic crew look. Visual only.
 static func thief(col: Color, ghost: bool, look := {}) -> Dictionary:
-	var root := Node3D.new()
-	var model := _joint(root, Vector3.ZERO)
-	model.scale = Vector3.ONE * THIEF_SCALE
-	var pivot := _joint(model, Vector3.ZERO)       # squash & stretch around the feet
-	var tint: Color = look.get("trail", Gfx.GHOST_TINT) if ghost else Gfx.GHOST_TINT
-	var m := _thief_palette(col, ghost, tint)
-	var seed := fmod(col.h * 7.0, 1.0)
-	var lift := 0.4 if ghost else 0.05
-	var base := col.lerp(tint, 0.45).lightened(0.15) if ghost else col
-	# a wardrobe colour, washed into the echo tint on ghosts
-	var wc := func(c: Color) -> Color: return c.lerp(tint, 0.45).lightened(0.15) if ghost else c
-	if ghost:
-		var shell := holo(col, seed) if tint == Gfx.GHOST_TINT else holo_raw(tint.lerp(col, 0.2), seed)
-		_mi(csphere(0.52), shell, pivot, Vector3(0, 0.66, 0), Vector3(1.05, 1.25, 1.05))
-		var tail := _mi(cyl(0.3, 0.35, 0.02), shell, pivot, Vector3(0, 0.12, 0))
-		tail.name = "tail"
-	var body_mat: Material = m["body"]
-	match look.get("body", "stripes"):
-		"pinstripe":
-			body_mat = satin(base, 0.72, wc.call(CREAM), 13.0, 0.0, lift, 0.22, 0.32, 64.0, 0.8)
-		"solid":
-			body_mat = satin(base, 0.32, CREAM, 0.0, 0.0, lift, 0.35, 0.65)
-		"dots":
-			body_mat = satin_pattern(base, 1, wc.call(CREAM), Color.WHITE, 5.2, 13.0, 0.5, lift)
-		"camo":
-			body_mat = satin_pattern(base, 2, base.darkened(0.42), base.lerp(Color(0.95, 0.92, 0.8), 0.35), 4.6, 14.0, 0.62, lift)
-	var body := _mi(csphere(0.42), body_mat, pivot, Vector3(0, 0.56, 0), Vector3(1.0, 1.12, 0.95))
-	var tails := _mask(pivot, look, m, wc, lift)
-	# glossy eyes with one crisp highlight (the pupils move: look-around, moods)
-	var eyes: Array = []
-	var pupils: Array = []
-	for x in [-0.14, 0.14]:
-		var eye := _joint(pivot, Vector3(x, 0.75, -0.335))
-		_mi(csphere(0.105), m["white"], eye, Vector3.ZERO, Vector3(1, 1.1, 0.62))
-		var pupil := _joint(eye, Vector3(0, -0.005, -0.052))
-		if m.has("iris"):
-			# toy look: a tinted iris round a deep pupil, a big key glint and a small bounce glint
-			_mi(csphere(0.066), m["iris"], pupil, Vector3.ZERO, Vector3(1, 1.15, 0.5))
-			_mi(csphere(0.045), m["ink"], pupil, Vector3(0, 0, -0.008), Vector3(1, 1.15, 0.5))
-			_mi(csphere(0.022), m["glint"], pupil, Vector3(0.024, 0.034, -0.03))
-			_mi(csphere(0.009), m["glint"], pupil, Vector3(-0.022, -0.026, -0.03))
-		else:
-			_mi(csphere(0.062), m["ink"], pupil, Vector3.ZERO, Vector3(1, 1.15, 0.55))
-			_mi(csphere(0.019), m["glint"], pupil, Vector3(0.022, 0.032, -0.03))
-		eyes.append(eye)
-		pupils.append(pupil)
-	# a small sly smile; an "o" only when startled
-	var smirk := _mi(smirk_mesh(), m["ink"], pivot, Vector3(0.012, 0.588, -0.402), Vector3.ONE, Vector3(0, 0, 0.14))
-	var mouth := _mi(torus(0.022, 0.04), m["ink"], pivot, Vector3(0, 0.56, -0.39), Vector3(1, 0.8, 1), Vector3(PI / 2, 0, 0))
-	mouth.visible = false
-	# the open grin (a win, a grab, a happy emote): a D on its back with a tongue in it
-	var grin := _mi(grin_mesh(0.082, 0.085, 0.0), m["ink"], pivot, Vector3(0, 0.6, -0.399))
-	if not ghost:      # (an echo is see-through: a solid tongue would float in it)
-		_mi(grin_mesh(0.05, 0.036, 0.003), pbr(Color(0.93, 0.42, 0.42), 0.6), grin, Vector3(0, -0.046, 0))
-	grin.visible = false
-	# the hat (default: ribbed knit beanie, worn a little back, small pompom)
-	var hat := _joint(pivot, Vector3(0, 0.93, 0.02))
-	hat.rotation.x = 0.1
-	var hat_kind: String = look.get("hat", "beanie")
-	var pom := _hat(hat, hat_kind, look, m, wc, base, lift)
-	# earpiece with a status light (under headphones it would only clip)
-	if hat_kind != "phones":
-		_mi(csphere(0.055), m["shoe"], pivot, Vector3(0.405, 0.77, 0.02), Vector3(0.55, 1, 0.9))
-		_mi(csphere(0.014), m["led"], pivot, Vector3(0.434, 0.79, 0.0))
-	# floating mittens with a thumb
-	var mitt_mat: Material = m["mitt"]
-	var cuff_mat: Material = null
-	var jet_cuff: Material = null
-	# the starter item resolves to the default glove (toy look: graphite + crew-colour cuff)
-	var plain_mitt: bool = look.get("mitt_col", Color(0, 0, 0, 0)).a <= 0.0 \
-		or (m.has("glove_cuff") and Color(look["mitt_col"]).is_equal_approx(Art.GRAPHITE))
-	match look.get("mitt", "mitt"):
-		"mitt":
-			if not plain_mitt:
-				mitt_mat = satin(wc.call(look["mitt_col"]), 0.78, Color.WHITE, 0.0, 0.0, lift + 0.03, 0.22, 0.3, 0.0, 0.9)
-		"jet":
-			# premium: glossy jet-black lacquer with a slight sheen and a polished gold cuff
-			mitt_mat = satin(wc.call(look.get("mitt_col", Color(0.035, 0.035, 0.045))), 0.1, Color.WHITE, 0.0, 0.0, lift + 0.02, 0.12, 0.9)
-			var gc: Color = look.get("mitt_col2", Color(0.95, 0.74, 0.34))
-			jet_cuff = satin(wc.call(gc), 0.3, Color.WHITE, 0.0, 0.0, lift, 0.2, 0.6) if ghost else pbr(gc.lightened(0.08), 0.28, 0.7)
-		"knit":
-			var kc: Color = wc.call(look.get("mitt_col", Color(0.86, 0.3, 0.32)))
-			mitt_mat = satin(kc, 0.8, kc.darkened(0.16), 0.0, 22.0, lift + 0.03, 0.2, 0.3, 120.0, 0.9)
-			cuff_mat = satin(wc.call(look.get("mitt_col2", CREAM)), 0.8, CREAM.darkened(0.1), 0.0, 40.0, lift + 0.03, 0.2, 0.3, 120.0, 0.9)
-	var hands: Array = []
-	for sx in [-1.0, 1.0]:
-		var h := _joint(pivot, Vector3(0.45 * sx, 0.47, 0))
-		_mi(mitt_mesh(sx), mitt_mat, h, Vector3.ZERO)          # palm + thumb: one draw
-		if cuff_mat:
-			_mi(cyl(0.062, 0.05, 0.07), cuff_mat, h, Vector3(0, -0.085, 0.0))
-		elif jet_cuff:
-			_mi(torus(0.052, 0.088), jet_cuff, h, Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))
-		elif m.has("glove_cuff") and look.get("mitt", "mitt") == "mitt" and plain_mitt:
-			_mi(torus(0.052, 0.088), m["glove_cuff"], h, Vector3(0, -0.07, 0.01), Vector3(1, 1.3, 1))   # crew-colour glove cuff
-		hands.append(h)
-	# two-tone sneakers
-	var feet: Array = []
-	for x in [-0.16, 0.16]:
-		var f := _joint(model, Vector3(x, 0.06, -0.03))
-		_mi(csphere(0.11), m["shoe"], f, Vector3(0, 0.012, 0), Vector3(1, 0.62, 1.4))
-		_mi(csphere(0.112), m["sole"], f, Vector3(0, -0.028, 0), Vector3(1.04, 0.3, 1.43))
-		if m.has("toe"):
-			_mi(csphere(0.07), m["toe"], f, Vector3(0, 0.01, -0.095), Vector3(1.25, 0.6, 0.9))   # crew-colour toe cap
-		feet.append(f)
-	# small back accessory (hidden while the loot sack is on)
-	var back := _back(pivot, look, wc, lift)
-	# loot sack on the back (shown while carrying loot)
-	var bag := _joint(pivot, Vector3(0, 0.62, 0.42))
-	_mi(csphere(0.26), m["bag"], bag, Vector3.ZERO, Vector3(1, 0.9, 0.8))
-	_mi(cyl(0.07, 0.1, 0.1), m["bag"], bag, Vector3(0, 0.25, 0))
-	var sign := Label3D.new()
-	sign.text = "$"
-	sign.font = Gfx.bold()
-	sign.font_size = 72
-	sign.pixel_size = 0.004
-	sign.modulate = Color(0.35, 0.22, 0.05)
-	sign.position = Vector3(0, 0, 0.215)     # (its face outward, +z)
-	bag.add_child(sign)
-	bag.visible = false
-	if ghost:
-		for f in feet:
-			f.visible = false
-	return {"root": root, "model": model, "pivot": pivot, "body": body, "eyes": eyes, "pupils": pupils,
-		"mouth": mouth, "smirk": smirk, "grin": grin, "hands": hands, "feet": feet, "bag": bag, "pom": pom, "hat": hat,
-		"tails": tails, "back": back, "phase": 0.0, "amp": 0.0, "alert_k": 0.0, "ghost": ghost, "tint": tint}
-
-
-## The mask over the eyes (wardrobe). Returns the two knot-tail joints (animated; empty
-## joints when the mask has no tails).
-static func _mask(pivot: Node3D, look: Dictionary, m: Dictionary, wc: Callable, lift: float) -> Array:
-	var kind: String = look.get("mask", "band")
-	var tails: Array = []
-	var band_mat: Material = m["band"]
-	var tail_scale := 1.0
-	match kind:
-		"domino":
-			var dc: Color = wc.call(look.get("mask_col", Color(0.1, 0.09, 0.12)))
-			band_mat = satin(dc, 0.18, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.8)
-			var rib := satin(wc.call(look.get("mask_col2", Color(0.62, 0.2, 0.42))), 0.5, Color.WHITE, 0.0, 0.0, lift)
-			# a thin ribbon round the head, two glossy patches hugging the eyes, a little bridge
-			_mi(cyl(0.392, 0.035, 0.405), rib, pivot, Vector3(0, 0.79, 0), Vector3(1.0, 1, 0.955))
-			for sx in [-1.0, 1.0]:
-				_mi(csphere(0.12), band_mat, pivot, Vector3(0.152 * sx, 0.758, -0.322), Vector3(1.42, 1.08, 0.34),
-					Vector3(0, -0.42 * sx, 0.22 * sx))
-			_mi(csphere(0.05), band_mat, pivot, Vector3(0, 0.78, -0.37), Vector3(1.2, 0.62, 0.5))
-			band_mat = rib
-			tail_scale = 0.8
-		"bandana":
-			var bc: Color = wc.call(look.get("mask_col", Color(0.8, 0.16, 0.2)))
-			band_mat = satin_pattern(bc, 1, wc.call(look.get("mask_col2", CREAM)), Color.WHITE, 30.0, 52.0, 0.8, lift)
-			_mi(cyl(0.374, 0.15, 0.42), band_mat, pivot, Vector3(0, 0.745, 0), Vector3(1.0, 1, 0.955))
-			_mi(csphere(0.055), band_mat, pivot, Vector3(0, 0.75, 0.395), Vector3(1.3, 1, 0.75))
-			tail_scale = 1.45
-		"visor":
-			var vc: Color = wc.call(look.get("mask_col", Color(0.88, 0.9, 0.95)))
-			var glow: Color = look.get("mask_col2", Color(0.35, 0.95, 1.0))
-			band_mat = satin(vc, 0.14, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.9)
-			_mi(cyl(0.378, 0.13, 0.42), band_mat, pivot, Vector3(0, 0.745, 0), Vector3(1.0, 1, 0.955))
-			# glowing brow light across the front, a dark trim, tiny side pods with an LED
-			var trim := satin(Color(0.16, 0.17, 0.22), 0.3, Color.WHITE, 0.0, 0.0, lift)
-			_mi(cyl(0.384, 0.016, 0.39), eye_mat(glow, 2.4), pivot, Vector3(0, 0.818, 0), Vector3(1.0, 1, 0.955))
-			_mi(cyl(0.424, 0.012, 0.426), trim, pivot, Vector3(0, 0.682, 0), Vector3(1.0, 1, 0.955))
-			for sx in [-1.0, 1.0]:
-				_mi(csphere(0.06), trim, pivot, Vector3(0.405 * sx, 0.75, 0.0), Vector3(0.55, 1, 1))
-				_mi(csphere(0.016), eye_mat(glow, 3.0), pivot, Vector3(0.438 * sx, 0.765, -0.02))
-			for sx in [-1.0, 1.0]:
-				tails.append(_joint(pivot, Vector3(0.04 * sx, 0.75, 0.385)))     # no tails: empty joints
-			return tails
-		_:
-			pass
-	if kind == "band" or kind not in ["domino", "bandana"]:
-		# robber mask band (follows the egg's oval section), knotted at the back with two tails
-		_mi(cyl(0.378, 0.13, 0.42), band_mat, pivot, Vector3(0, 0.745, 0), Vector3(1.0, 1, 0.955))
-		_mi(csphere(0.04), band_mat, pivot, Vector3(0, 0.75, 0.39), Vector3(1.3, 1, 0.7))
-	var ty := 0.79 if kind == "domino" else 0.75
-	for sx in [-1.0, 1.0]:
-		var tl := _joint(pivot, Vector3(0.04 * sx, ty, 0.385))
-		_mi(capsule(0.022 * (0.7 if kind == "domino" else 1.0), 0.13 * tail_scale), band_mat, tl,
-			Vector3(0, -0.05 * tail_scale, 0), Vector3(1.7 * (1.25 if kind == "bandana" else 1.0), 1, 0.45))
-		tl.rotation = Vector3(-0.5, 0, 0.85 * sx)
-		tails.append(tl)
-	return tails
+	return Loaf.build(col, ghost, look)
 
 
 ## The hat (wardrobe), built under the hat joint. Returns the "pom" node: the pompom /
@@ -843,8 +662,26 @@ static func _hat(hat: Node3D, kind: String, look: Dictionary, m: Dictionary, wc:
 			# the band arches over the beanie; chunky cups over the ears
 			_mi(torus(0.34, 0.4), dark, hat, Vector3(0, -0.04, 0.0), Vector3(1.0, 1.0, 0.8), Vector3(PI / 2, 0, 0))
 			for sx in [-1.0, 1.0]:
-				_mi(cyl(0.105, 0.07), dark, hat, Vector3(0.365 * sx, -0.07, 0), Vector3.ONE, Vector3(0, 0, PI / 2))
-				_mi(csphere(0.1), shell, hat, Vector3(0.405 * sx, -0.07, 0), Vector3(0.45, 1, 1))
+				_mi(cyl(0.15, 0.09), dark, hat, Vector3(0.37 * sx, -0.05, 0), Vector3.ONE, Vector3(0, 0, PI / 2))
+				_mi(csphere(0.14), shell, hat, Vector3(0.42 * sx, -0.05, 0), Vector3(0.45, 1, 1))
+		"cone":
+			var plastic := satin(wc.call(hc), 0.45, Color.WHITE, 0.0, 0.0, lift)
+			_mi(box(Vector3(0.56, 0.04, 0.56)), plastic, hat, Vector3(0, 0.02, 0))
+			_mi(cyl(0.05, 0.5, 0.21), plastic, hat, Vector3(0, 0.28, 0))
+			_mi(cyl(0.109, 0.11, 0.144), satin(wc.call(hc2), 0.4, Color.WHITE, 0.0, 0.0, lift), hat, Vector3(0, 0.3, 0))
+		"pot":
+			var steel := satin(wc.call(hc), 0.22, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.9)
+			_mi(cyl(0.31, 0.26, 0.34), steel, hat, Vector3(0, 0.1, 0))
+			_mi(torus(0.315, 0.37), steel, hat, Vector3(0, -0.02, 0), Vector3(1, 0.8, 1))
+			_mi(csphere(0.31), steel, hat, Vector3(0, 0.23, 0), Vector3(1, 0.14, 1))
+			_mi(capsule(0.045, 0.46), satin(wc.call(hc2), 0.4, Color.WHITE, 0.0, 0.0, lift), hat, Vector3(0.52, 0.1, 0.06), Vector3(1, 1, 0.7), Vector3(0, 0.12, PI / 2))
+		"bow":
+			var silk := satin(wc.call(hc), 0.45, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.6)
+			var knot := satin(wc.call(hc2), 0.45, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.6)
+			for sx in [-1.0, 1.0]:
+				_mi(csphere(0.2), silk, hat, Vector3(0.24 * sx, 0.13, -0.05), Vector3(1.15, 0.85, 0.5), Vector3(0, 0, 0.35 * sx))
+				_mi(csphere(0.12), knot, hat, Vector3(0.25 * sx, 0.13, -0.1), Vector3(1.05, 0.72, 0.5), Vector3(0, 0, 0.35 * sx))
+			_mi(csphere(0.085), knot, hat, Vector3(0, 0.1, -0.09), Vector3(0.9, 1.1, 0.8))
 		"party", "antenna", "propeller", "chef", "top", "crown", "flower", "halo":
 			_trophy_hat(hat, pom, kind, hc, hc2, wc, lift)
 		_:
@@ -1270,7 +1107,7 @@ static func fp_mitt_mesh(side: float) -> Mesh:
 
 
 ## First-person floating mitten: the crew's third-person mitten, posed for the eye
-## (fp_mitt_mesh), no arm: the crew have none. Game shows them only while they do something. `side` -1 left / +1 right; the thumb points inward,
+## (fp_mitt_mesh) (the sleeve: Loaf.fp_arm). Game shows them only while they do something. `side` -1 left / +1 right; the thumb points inward,
 ## as on the figure. Built at model scale: the caller scales it down to FP_MITT_SCALE.
 ## Children: "squash" (scaled for squash & stretch) holding the mitten, and "pick", a
 ## small lock pick (hidden) for the lock-picking pose. A little extra self-light keeps
@@ -1279,38 +1116,16 @@ static func fp_mitt(col: Color, side: float, look := {}) -> Node3D:
 	var root := Node3D.new()
 	var sq := _joint(root, Vector3.ZERO)
 	sq.name = "squash"
-	var toy := Art.new_look()
-	var mitt := on_top(satin(Color(0.97, 0.96, 0.94), 0.78, Color.WHITE, 0.0, 0.0, 0.09, 0.3, 0.3, 0.0, 0.9))
-	if toy:
-		# graphite heist glove, a crew-colour cuff (same as the figure's): reads on any floor
-		# (matte: a hard highlight on a dark ball was the brightest thing in the lower screen)
-		mitt = on_top(satin(Art.GRAPHITE.lightened(0.13), 0.68, Color.WHITE, 0.0, 0.0, 0.08, 0.5, 0.35))
-	# the wardrobe (Cosmetics.look_of): the same mitts the figure wears, so what you bought shows
-	# where you see it most. A little more self-light than the figure's, for dark rooms.
+	# the paw the figure has (Cosmetics.look_of), a little lighter and self-lit for dark rooms; the
+	# sleeve is Loaf.fp_arm, its cuff sits at the wrist
 	var kind: String = look.get("mitt", "mitt")
-	var mc: Color = look.get("mitt_col", Color(0, 0, 0, 0))
-	var cuff: Material = on_top(satin(col, 0.45, Color.WHITE, 0.0, 0.0, 0.1, 0.3, 0.5)) if toy else null
-	var knit_cuff := false
+	var mc: Color = look.get("mitt_col", Loaf.DARK)
+	var mitt := satin(mc.lightened(0.06), 0.78, Color.WHITE, 0.0, 0.0, 0.09, 0.45, 0.2, 0.0, 0.5)
 	match kind:
-		"jet":
-			mitt = on_top(satin(look.get("mitt_col", Color(0.035, 0.035, 0.045)), 0.1, Color.WHITE, 0.0, 0.0, 0.05, 0.14, 0.9))
-			cuff = on_top(satin(look.get("mitt_col2", Color(0.95, 0.74, 0.34)), 0.28, Color.WHITE, 0.0, 0.0, 0.12, 0.3, 0.8))
-		"knit":
-			var kc: Color = look.get("mitt_col", Color(0.86, 0.3, 0.32))
-			mitt = on_top(satin(kc, 0.8, kc.darkened(0.16), 0.0, 22.0, 0.1, 0.2, 0.3, 120.0, 0.9))
-			cuff = on_top(satin(look.get("mitt_col2", CREAM), 0.8, CREAM.darkened(0.1), 0.0, 40.0, 0.1, 0.2, 0.3, 120.0, 0.9))
-			knit_cuff = true
-		_:
-			if mc.a > 0.0 and not (toy and mc.is_equal_approx(Art.GRAPHITE)):
-				mitt = on_top(satin(mc, 0.78, Color.WHITE, 0.0, 0.0, 0.1, 0.22, 0.3, 0.0, 0.9))
-				cuff = null        # (as on the figure: a coloured mitt has no crew cuff)
-	_mi(fp_mitt_mesh(side), mitt, sq, Vector3.ZERO)
-	# the cuff: a soft round band over the wrist
-	var wrist := FP_REACH * -0.084
-	var along := Basis(Vector3.RIGHT, FP_REACH, Vector3.RIGHT.cross(FP_REACH)).get_euler()
-	var band := cuff if cuff != null else mitt
-	for c in [0.0, -0.03] if knit_cuff else [0.0]:
-		_mi(csphere(0.084), band, sq, wrist + FP_REACH * c, Vector3(1.04, 0.34, 0.96), along)
+		"jet": mitt = satin(mc, 0.1, Color.WHITE, 0.0, 0.0, 0.05, 0.14, 0.9)
+		"knit": mitt = satin(mc, 0.8, look.get("mitt_col2", CREAM), 14.0, 0.0, 0.1, 0.2, 0.3, 120.0, 0.9)
+		"boxing": mitt = satin(mc, 0.25, Color.WHITE, 0.0, 0.0, 0.07, 0.2, 0.7)
+	_mi(fp_mitt_mesh(side), on_top(mitt), sq, Vector3.ZERO, Vector3.ONE * (1.25 if kind == "boxing" else 1.0))
 	var pick := _joint(sq, Vector3(-0.045 * side, 0.03, -0.09))
 	pick.name = "pick"
 	pick.rotation = Vector3(-PI / 2 + 0.7, 0.0, 0.5 * side)
@@ -1339,6 +1154,12 @@ static func fp_belly(col: Color, look := {}) -> Node3D:
 			body = satin_pattern(col, 1, CREAM, Color.WHITE, 5.2, 13.0, 0.5, 0.05)
 		"camo":
 			body = satin_pattern(col, 2, col.darkened(0.42), col.lerp(Color(0.95, 0.92, 0.8), 0.35), 4.6, 14.0, 0.62, 0.05)
+		"prison":
+			body = satin(Color(0.92, 0.92, 0.92), 0.8, Color(0.09, 0.09, 0.09), 6.5, 0.0, 0.05, 0.22, 0.2)
+		"stripes", "dungarees", "box", "officer":
+			pass
+		_:
+			body = satin(look.get("body_col", col), 0.8, CREAM, 0.0, 0.0, 0.05, 0.25, 0.2)
 	_mi(csphere(0.42), on_top(body), sq, Vector3.ZERO, Vector3(1.0, 1.12, 0.95))
 	return root
 
@@ -1361,7 +1182,7 @@ const EMOTES := {"wave": 1.3, "thumbs": 1.0, "shh": 1.3, "victory": 1.1,
 ## The emote wheel, clockwise from the top: [kind, label]. The index is the kind sent in the
 ## input frame (0-7), so this order is part of the recording format: append, never reorder.
 const WHEEL := [["party", "Party"], ["twirl", "Twirl"], ["flex", "Flex"], ["slide", "Smug slide"],
-	["faint", "Faint"], ["roll", "Egg roll"], ["sideeye", "Side-eye"], ["bonk", "Bonk"]]
+	["faint", "Faint"], ["roll", "Loaf roll"], ["sideeye", "Side-eye"], ["bonk", "Bonk"]]
 const WHEEL_BODY := ["faint", "roll", "slide"]   # these move the whole figure (model transform)
 
 
@@ -1850,9 +1671,10 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 	var toss_x := _rx(c, "toss")
 	for i in 2:
 		var sx := -1.0 if i == 0 else 1.0
-		var p := Vector3(0.45 * sx, 0.47 + 0.015 * sin(t * 2.2 + seed + i) * (1.0 - amp) - 0.03 * land,
-			sin(ph) * 0.14 * amp * sx)
-		p.y += 0.25 * ak + 0.32 * cheer + (0.28 * fenv if fid == 2 else 0.0)
+		# arms hanging, flapping along on the run; up in the air when spotted or happy
+		var p := Vector3(0.57 * sx, 0.14 + 0.01 * sin(t * 2.2 + seed + i) * (1.0 - amp) - 0.02 * land + 0.16 * s * amp,
+			sin(ph) * 0.2 * amp * sx)
+		p.y += (0.95 + 0.05 * sin(t * 24.0 + i * PI)) * ak + 0.9 * cheer * (1.0 - ak) + (0.7 * fenv if fid == 2 else 0.0)
 		p.x += 0.04 * sx * ak
 		if cuffed:
 			p = Vector3(0.2 * sx, 0.5, 0.36)
@@ -1945,6 +1767,8 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 				hands[i].rotation.z += (0.5 * sin(ex * 16.0) - 0.3) * eenv
 			elif em == "thumbs":
 				hands[i].rotation = hands[i].rotation.lerp(Vector3(-0.1, 0.25, -0.45), eenv)   # thumb straight up
+		Loaf.pose_arm(c, i, p)
+	Loaf.wag(c, t, seed, ph, amp, ak)
 	# eyes: blink, squint when focused, squash then pop wide when startled, happy arcs on
 	# loot, dizzy when cuffed; the pupils lead into a turn
 	var bt := fposmod(t + seed * 1.37, 3.4)
@@ -1970,7 +1794,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		open *= 0.8
 	open *= 1.0 - 0.45 * _bump(spot_x, 0.07)                       # squash first...
 	var big := 1.0 + 0.3 * ak + 0.25 * _bump(spot_x - 0.05, 0.8)  # ...then pop wide
-	open = lerpf(open, 0.32, smoothstep(0.0, 0.3, happy))
+	open = lerpf(open, 1.15, smoothstep(0.0, 0.3, happy))      # (happy: wide open, still nobody home)
 	var turn := 0.0
 	var root: Node3D = c.get("root")
 	if delta > 0.0 and root != null:
@@ -2073,11 +1897,11 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		drop.visible = need_drop and seen and (drop_x > 0.12 or tear)
 		if tear and drop.visible and drop_x >= 1.3:
 			var tk := clampf(tear_x / 1.6, 0.0, 1.0)
-			drop.position = Vector3(0.12, 0.83 - 0.3 * tk * tk, -0.38 + 0.06 * tk)
+			drop.position = Vector3(0.235, 0.56 - 0.3 * tk * tk, -0.34)
 			drop.scale = Vector3(0.7, 1.1, 0.7) * smoothstep(0.0, 0.1, tk) * (1.0 - smoothstep(0.8, 1.0, tk))
 		elif drop.visible:
 			var dk := clampf((drop_x - 0.12) / 1.1, 0.0, 1.0)
-			drop.position = Vector3(0.3 + 0.04 * dk, 0.86 - 0.24 * dk * dk, -0.27)
+			drop.position = Vector3(0.36 + 0.06 * dk, 0.72 - 0.24 * dk * dk, -0.24)
 			drop.scale = Vector3(0.8, 1.25, 0.8) * (1.0 - smoothstep(0.75, 1.0, dk))
 		var tw: Node3D = fxp["twinkle"]
 		tw.visible = loot_x < 0.8 and seen
@@ -2095,7 +1919,7 @@ static func animate_thief(c: Dictionary, delta: float, t: float, walking: bool, 
 		stars.visible = (cuffed or bonk_stars) and seen
 		if stars.visible:
 			stars.rotation.y = t * 3.5
-			stars.position.y = 1.2 + 0.03 * sin(t * 5.0)
+			stars.position.y = 1.0 + 0.03 * sin(t * 5.0)
 	# beanie, pompom and mask tails follow the bounce
 	c["hat"].rotation = Vector3(0.1 + 0.04 * land + 0.12 * _bump(spot_x, 0.4), 0.0, -sin(ph) * 0.05 * amp)
 	c["pom"].position.y = 0.26 - 0.03 * land + 0.015 * s * amp

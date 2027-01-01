@@ -3359,7 +3359,7 @@ func _make_camera(c: Dictionary) -> Dictionary:
 
 func _make_character(a: Actor) -> Dictionary:
 	var c := Cute.thief(a.color if not a.cop else Color(0.16, 0.24, 0.46).lerp(a.color, 0.12), a.is_ghost, \
-		Cosmetics.look_of(a.player) if not a.cop else {"body": "solid", "hat": "officer", "hat_col2": a.color})   # progression hook: wardrobe (visual only)
+		Cosmetics.look_of(a.player) if not a.cop else {"body": "officer", "hat": "officer", "hat_col2": a.color})   # progression hook: wardrobe (visual only)
 	c["root"].set_meta("no_merge", true)
 	add_child(c["root"])
 	c["actor"] = a
@@ -3515,7 +3515,7 @@ func render_pos(a: Actor) -> Vector2:
 var huddle := {}                   # Actor -> its place in the row (sim px)
 var huddle_dir := Vector2.ZERO     # where the row faces, and the camera stands
 var _huddle_k := 0.0
-const HUDDLE_GAP := 1.05           # m between two eggs
+const HUDDLE_GAP := 1.2            # m between two raccoons
 const HUDDLE_FROM := 0.1           # s into the scene...
 const HUDDLE_TO := 0.85            # ...and when the last egg arrives
 

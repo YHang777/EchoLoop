@@ -24,8 +24,8 @@ const GAP_SPAN := 3.9       # m of crew across the gap
 const GAP_MID := Vector2(-0.2, 0.6)    # the middle of A, B and the echo: m right of `at` + SHIFT, m up
 const ACTS := ["wave", "twirl", "party", "flex", "sideeye", "thumbs", "victory"]
 ## Where each figure stands: [seat, right (m), towards the camera (m), turn (rad)]
-const PLACES := [["A", -0.46, 0.5, 0.2], ["B", 0.9, 0.6, -0.1], ["C", 1.86, -0.15, -0.3], ["D", 0.24, -0.95, 0.05]]
-const ECHO_AT := [-1.42, -0.2, 0.32]
+const PLACES := [["A", -0.5, 0.5, 0.2], ["B", 0.78, 0.6, -0.1], ["C", 1.95, -0.35, -0.3], ["D", 0.16, -1.25, 0.05]]
+const ECHO_AT := [-1.66, -0.3, 0.32]
 
 var gap := Rect2()          # a phone: the empty place in the job grid, in 0..1 of the screen
 var aspect := 2.0

@@ -245,13 +245,13 @@ func _new_tabs() -> void:
 	h.open(6)
 	for i in outfits.size():
 		prog.outfit = Cosmetics.sanitize(outfits[i], prog.wardrobe)
-		h.lounge.wslot = i % 2
+		h.lounge.wslot = 1 + i % 2
 		h.sel[6] = Cosmetics.SLOTS.size() + (5 if i == 0 else 2)
 		for v in [["front", PI], ["34", PI - 0.62]]:
 			h.lounge.preview_yaw = v[1]
 			await _snap("15_wardrobe_%d_%s" % [i, v[0]], 30)
 	# the echo trail category (a ghost joins the preview)
-	h.lounge.wslot = 5
+	h.lounge.wslot = Cosmetics.SLOTS.find("trail")
 	h.sel[6] = Cosmetics.SLOTS.size() + 2
 	h.lounge.preview_yaw = PI - 0.5
 	await _snap("15_wardrobe_trail", 30)

@@ -43,7 +43,7 @@ static func draw(ci: CanvasItem, game, w: float, h: float) -> void:
 	if net.watching and st in ["PLAYING", "BRIEFING"]:
 		y = _draw_watching(ci, game, w, y) + 10.0
 	elif net._await_resume and st == "PLAYING":
-		y = _draw_status(ci, w, y, "Catching up with the crew…", "Your egg moves again in a moment", Gfx.GOLD, true) + 10.0
+		y = _draw_status(ci, w, y, "Catching up with the crew…", "You can move again in a moment", Gfx.GOLD, true) + 10.0
 	var hb: String = net.hold_banner()
 	if hb != "" and st != "TITLE":
 		_draw_status(ci, w, y, hb, "", Gfx.GOLD, false)

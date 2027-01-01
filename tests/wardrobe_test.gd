@@ -68,6 +68,28 @@ func _cosmetics_visual_only() -> void:
 			c["root"].free()
 	t._ok("every wardrobe item builds (figure + ghost) and keeps the animated parts", all_ok,
 		"(%d items, %d for sale)" % [Cosmetics.ITEMS.size(), Cosmetics.for_sale().size()])
+	# the colour: free, chosen, and yours everywhere; "Surprise Me" is the seat's own again
+	var seat_b: Color = Palette.set_for(Palette.mode)["PLAYER"]["B"]
+	Cosmetics.seat_outfits = {"B": {"color": "color_pink"}, "C": {"color": "nonsense"}}
+	Cosmetics.apply_colours()
+	var pink: Color = Gfx.PLAYER["B"]
+	Palette.apply(Palette.mode)
+	var kept: bool = Gfx.PLAYER["B"] == pink
+	var c_ok: bool = Gfx.PLAYER["C"] == Palette.set_for(Palette.mode)["PLAYER"]["C"]
+	Cosmetics.seat_outfits = {}
+	Cosmetics.apply_colours()
+	t._ok("players choose their colour (free), a palette switch keeps it, the seat's comes back", pink == Cosmetics.item("color_pink")["col"]
+		and kept and c_ok and Gfx.PLAYER["B"] == seat_b and Cosmetics.items_in("color").all(func(it): return int(it["price"]) == 0))
+	# a paw never ends up inside the belly, whatever the pose
+	var arm := Cute.thief(Color.RED, false)
+	var deep := 0
+	for p in [Vector3(0.2, 0.5, 0.36), Vector3(0.06, 0.66, -0.47), Vector3(0.1, 0.3, 0.0), Vector3(0.24, 1.35, -0.1), Vector3(0.0, 0.44, 0.0)]:
+		Loaf.pose_arm(arm, 1, p)
+		var q: Vector3 = arm["hands"][1].position
+		if q.y < 0.8 and q.distance_to(Loaf.outside(q)) > 0.02:
+			deep += 1
+	arm["root"].free()
+	t._ok("paws stay out of the belly in every pose", deep == 0, "(%d inside)" % deep)
 	# buying: Personal Cut only, never the Crew Fund
 	prog.reset_state()
 	prog.personal = 300
@@ -270,7 +292,7 @@ func _save_migration() -> void:
 		and a.owned.has("tension_wrench"))
 	# new keys, round trip through a real file
 	a.wardrobe = {"beret": true, "trail_amber": true}
-	a.outfit = {"hat": "beret", "mask": "band", "body": "stripes", "mitt": "mitt_classic", "back": "back_none", "trail": "trail_amber"}
+	a.outfit = {"color": "color_pink", "hat": "beret", "mask": "band", "body": "stripes", "mitt": "mitt_classic", "back": "back_none", "trail": "trail_amber"}
 	a.perks = {"quick_fingers": true, "soft_step": true}
 	a.intel = {"2": ["camera_feed", "guard_schedule"]}
 	a.save_to(old)

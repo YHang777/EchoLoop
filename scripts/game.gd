@@ -3984,6 +3984,9 @@ func _update_fp_arms(v: PlayerView) -> void:
 			m.name = "L" if side < 0 else "R"
 			m.scale = Vector3.ONE * FP_MITT_SCALE
 			v.arms.add_child(m)
+			var arm := Loaf.fp_arm(col, Cosmetics.look_of(v.player)) if not v.actor.cop else Loaf.fp_arm(Color(0.16, 0.24, 0.46), {"body": "officer"})
+			arm.name = "armL" if side < 0 else "armR"
+			v.arms.add_child(arm)
 		var belly := Cute.fp_belly(col, Cosmetics.look_of(v.player))
 		belly.name = "belly"
 		belly.scale = Vector3(1.5, 0.75, 1.0) * FP_BELLY_SCALE   # a broad, low curve
@@ -4058,8 +4061,8 @@ func _update_fp_arms(v: PlayerView) -> void:
 	if thr_t >= 0.0 and thr_t < 1.0:
 		wind_k = smoothstep(0.0, 0.25, thr_t) * (1.0 - smoothstep(0.25, 0.4, thr_t))
 		toss_k = smoothstep(0.25, 0.42, thr_t) * (1.0 - smoothstep(0.55, 1.0, thr_t))
-	# The crew are round and have no arms: mitts that hang in the air while you walk only look
-	# odd. So they come up when they do something, and are gone again a moment after.
+	# The arms hang at your sides, out of sight, while you walk. They come up when they do
+	# something, and are gone again a moment after.
 	var aiming: bool = a0.cop and a0.wind > 0
 	if picking or kind != "" or not gad.is_empty() or gripping or aiming or use_t >= 0.0 and use_t < 1.0 or thr_t >= 0.0 and thr_t < 1.0 \
 			or grab_k + spot_k + shove_k > 0.0 or ek > 0.0 or a0.cop and a0.ice > 0:
@@ -4152,6 +4155,7 @@ func _update_fp_arms(v: PlayerView) -> void:
 		var sqn: Node3D = m.get_node("squash")
 		sqn.scale = sqn.scale.lerp(sq, minf(1.0, dt * 30.0))
 		m.get_node("squash/pick").visible = picking and right
+		Loaf.pose_fp_arm(v.arms.get_node("armL" if side < 0 else "armR"), m, side)
 	# belly: just the top of the curve along the bottom edge (~6% of the screen height at
 	# any field of view, ~8% looking down), centred under the camera so it turns with you
 	var belly: Node3D = v.arms.get_node("belly")

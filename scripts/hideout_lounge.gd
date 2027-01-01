@@ -541,17 +541,17 @@ func draw_wardrobe(es: Array) -> void:
 	for i in 6:
 		Gfx.ellipse(ui, gc, Vector2(160, 150) * (1.0 - i * 0.13), Color(Gfx.GOLD, 0.016))
 	ui.draw_texture_rect(_vp.get_texture(), vr, false)
-	Ui.eyebrow(ui, pv.position + Vector2(18, 26), "THE LOUNGE", Gfx.TEXT_DIM)
 	if not Ui.compact:      # (a phone: no room beside the player chip)
+		Ui.eyebrow(ui, pv.position + Vector2(18, 26), "THE LOUNGE", Gfx.TEXT_DIM)
 		ui.draw_string(Gfx.font(), pv.position + Vector2(18 + Ui.eyebrow_w("THE LOUNGE") + 12, 26), "Your echoes wear it too",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.75))
-	var pl := "%s (you)" % Ui.fit(Gfx.bold(), Net.label(prog.game, me), 12, 150.0) if prog.game.net.active else "Your look"
+	var tried := _try_on()
+	var trying := Cosmetics.sanitize(tried) != Cosmetics.sanitize(prog.outfit)
+	var pl := "Trying on" if trying and Ui.compact else "%s (you)" % Ui.fit(Gfx.bold(), Net.label(prog.game, me), 12, 150.0) if prog.game.net.active else "Your look"
 	var plw := Gfx.text_w(Gfx.bold(), pl, 12)
 	ui.draw_string(Gfx.bold(), Vector2(pv.end.x - 18 - plw, pv.position.y + 26), pl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, pcol)
 	Ui.crew_chip(ui, Vector2(pv.end.x - 18 - plw - 16, pv.position.y + 22), me, 18.0)
-	var tried := _try_on()
-	var trying := Cosmetics.sanitize(tried) != Cosmetics.sanitize(prog.outfit)
-	if trying:
+	if trying and not Ui.compact:
 		var pulse := 0.6 + 0.4 * sin(Gfx.now() * 4.0)
 		Gfx.pill(ui, Vector2(pv.get_center().x, pv.position.y + 54), "TRYING ON", 11, Color(Gfx.GOLD, 0.14 * pulse),
 			Color(Gfx.GOLD, pulse), 8)
@@ -565,7 +565,7 @@ func draw_wardrobe(es: Array) -> void:
 	if not Ui.compact:
 		Ui.eyebrow(ui, Vector2(pv.position.x + 18, by + 20), "OUTFIT", Gfx.TEXT_DIM, 11)
 	var step := (pv.size.x - 32) / Cosmetics.SLOTS.size()
-	var short := {"hat": "HAT", "mask": "MASK", "body": "PATTERN", "mitt": "MITTENS", "back": "BACK", "trail": "TRAIL"}
+	var short := {"hat": "HAT", "mask": "FACE", "color": "COLOUR", "body": "OUTFIT", "mitt": "PAWS", "back": "BACK", "trail": "TRAIL"}
 	var clean := Cosmetics.sanitize(tried)
 	for i in Cosmetics.SLOTS.size():
 		var s: String = Cosmetics.SLOTS[i]
@@ -586,7 +586,7 @@ func draw_wardrobe(es: Array) -> void:
 	for i in ncat:
 		var s: String = Cosmetics.SLOTS[i]
 		var label: String = Cosmetics.SLOT_NAMES[s]
-		var w := Gfx.text_w(Gfx.bold(), label, 11) + 26
+		var w := Gfx.text_w(Gfx.bold(), label, 11) + (16 if Ui.compact else 26)
 		var r := Rect2(x, TOP + 10, w, 30)
 		ui._hits.append([r.grow_individual(4, 7, 4, 7) if Ui.compact else r, i])     # (a phone: 44 px to tap)
 		var cur := i == wslot
@@ -595,7 +595,7 @@ func draw_wardrobe(es: Array) -> void:
 		if on:     # focus sits outside the fill, so "current" and "focused" never look alike
 			Gfx.rrect(ui, r.grow(3), Color(0, 0, 0, 0), 18, Gfx.GOLD.lightened(0.25), 2.0)
 		Gfx.text_c(ui, Gfx.bold(), r.get_center() + Vector2(0, 4), label, 11, Color(0.05, 0.05, 0.06) if cur else Gfx.TEXT_DIM.lightened(0.1))
-		x += w + 8
+		x += w + (5 if Ui.compact else 8)
 	# owned count for the category
 	var slot: String = Cosmetics.SLOTS[wslot]
 	var items := Cosmetics.items_in(slot)
@@ -611,11 +611,14 @@ func draw_wardrobe(es: Array) -> void:
 	var gap := 10.0 if dense else 14.0     # ~24 px at 1080p
 	var cw := (rw - gap * (cols - 1)) / cols
 	var ch := 70.0 if dense else 92.0
+	var tight := dense and items.size() > 4 * cols      # a fifth row (the hats): shorter cards
+	if tight:
+		ch = 56.0
 	var gy := TOP + 52
-	var sw_c := Vector2(24, 27) if dense else Vector2(30, 34)     # the swatch
-	var sw_r := 13.0 if dense else 17.0
+	var sw_c := Vector2(24, 21) if tight else Vector2(24, 27) if dense else Vector2(30, 34)     # the swatch
+	var sw_r := 11.0 if tight else 13.0 if dense else 17.0
 	var tx := 44.0 if dense else 56.0
-	var sy := ch - (11.0 if dense else 12.0)                    # the status line's baseline
+	var sy := ch - (7.0 if tight else 11.0 if dense else 12.0)                    # the status line's baseline
 	for j in items.size():
 		var it: Dictionary = items[j]
 		var id: String = it["id"]
@@ -638,7 +641,7 @@ func draw_wardrobe(es: Array) -> void:
 		if two and not name.contains(" ") and Gfx.text_w(Gfx.bold(), name, 12) <= nw:
 			two = false          # one long word ("Headphones"): a size down on one line, never split mid-word
 		var fs := 13 if Gfx.text_w(Gfx.bold(), name, 13) <= nw or two else 12
-		var ny := (24.0 if two else 31.0) if dense else (32.0 if two else 39.0)
+		var ny := (16.0 if two else 25.0) if tight else (24.0 if two else 31.0) if dense else (32.0 if two else 39.0)
 		ui.draw_multiline_string(Gfx.bold(), r.position + Vector2(tx, ny), name, HORIZONTAL_ALIGNMENT_LEFT, nw,
 			fs if not two else 12, 2, Gfx.TEXT if owned or not trophy else Gfx.TEXT_DIM.lightened(0.15))
 		var st := ""
@@ -720,6 +723,19 @@ func _swatch(c: Vector2, r: float, it: Dictionary, pcol: Color) -> void:
 	var kind: String = it["kind"]
 	ui.draw_circle(c + Vector2(0, 1.5), r + 1.5, Color(0, 0, 0, 0.35))
 	match it["slot"]:
+		"color":
+			if kind == "any":      # a slice of everything
+				var cols := [Color(0.93, 0.27, 0.27), Color(0.96, 0.8, 0.22), Color(0.2, 0.66, 0.38), Color(0.25, 0.5, 0.95), Color(0.58, 0.38, 0.93), Color(0.98, 0.5, 0.74)]
+				for i in 6:
+					var pts := PackedVector2Array([c])
+					for k in 7:
+						pts.append(c + Vector2.from_angle((i + k / 6.0) * TAU / 6.0) * r)
+					ui.draw_colored_polygon(pts, cols[i])
+			else:
+				ui.draw_circle(c, r, col)
+		"body" when it.get("own", false):
+			ui.draw_circle(c, r, col)
+			ui.draw_arc(c, r * 0.52, 0, TAU, 24, col2, maxf(2.5, r * 0.34))
 		"body":
 			ui.draw_circle(c, r, pcol)
 			var cream := Color(0.96, 0.94, 0.88)
@@ -813,7 +829,7 @@ func _ensure_preview() -> void:
 	ring.ring_segments = 8
 	Cute._mi(ring, Heist3D.glow_mat(Gfx.GOLD.darkened(0.25), 0.6), _stage, Vector3(0, -0.012, 0))     # softer than the gold focus accent
 	var cam := Camera3D.new()
-	cam.fov = 26.0
+	cam.fov = 24.0
 	cam.position = Vector3(0, 1.38, 4.45)
 	_stage.add_child(cam)
 	cam.look_at(Vector3(0, 0.56, 0))

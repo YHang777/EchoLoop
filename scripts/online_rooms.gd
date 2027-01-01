@@ -1405,7 +1405,7 @@ func _draw_name_pill(r: Rect2, a: float) -> void:
 
 
 func _draw_name(r: Rect2, y: float, a: float) -> void:
-	var help := "Your crew sees this over your egg, in the lobby and in the results."
+	var help := "Your crew sees this over your head, in the lobby and in the results."
 	y = _draw_text(r, y, help, Gfx.TEXT_DIM, a) + Ui.S3
 	var box := Rect2(r.position.x + PAD, y, r.size.x - PAD * 2.0, 64)
 	_hits.append([box, HIT_NAME])

@@ -257,7 +257,7 @@ func _draw_peek() -> void:
 	var c: Vector2 = p[0]
 	var look := (_size() * Vector2(0.35, 0.5) - c).rotated(-rot).normalized()
 	_c.draw_set_transform(c, rot, Vector2.ONE)
-	egg(_c, _spot["ry"], Gfx.PLAYER.get(_seat, Gfx.TEXT), a, look, _blink(_t), _wave(_t), not Ui.lite,
+	loaf(_c, _spot["ry"], Gfx.PLAYER.get(_seat, Gfx.TEXT), a, look, _blink(_t), _wave(_t), not Ui.lite,
 		float(_spot.get("side", 1.0)), absf(rot) > 2.0)
 	_c.draw_set_transform(Vector2.ZERO)
 
@@ -278,152 +278,129 @@ func _wave(t: float) -> float:
 	return (t - 1.05) / 1.15
 
 
-## Half the egg's width at height y (an egg: a little fuller below the middle).
+## The loaf's outline at angle t (0 right, clockwise): wide and flat-topped, fuller below.
+static func _rim(t: float, rx: float, ry: float) -> Vector2:
+	var c := cos(t)
+	var s := sin(t)
+	return Vector2(signf(c) * pow(absf(c), 0.8) * rx * (0.94 + 0.1 * s), signf(s) * pow(absf(s), 0.85) * ry * (0.8 if s < 0.0 else 1.0))
+
+
+## Half its width at height y.
 static func _hw(y: float, rx: float, ry: float) -> float:
-	var v := clampf(y / ry, -1.0, 1.0)
-	return rx * sqrt(maxf(0.0, 1.0 - v * v)) * (1.0 + 0.08 * v)
+	var v := clampf(y / (ry * (0.8 if y < 0.0 else 1.0)), -1.0, 1.0)
+	var s := signf(v) * pow(absf(v), 1.0 / 0.85)
+	return rx * pow(maxf(0.0, 1.0 - s * s), 0.4) * (0.94 + 0.1 * s)
 
 
-## A horizontal band of the egg between y0 and y1 (y0 < y1), as a polygon.
-static func _band(y0: float, y1: float, rx: float, ry: float, grow := 1.0) -> PackedVector2Array:
+## A horizontal band of the body between y0 and y1 (y0 < y1), as a polygon.
+static func _band(y0: float, y1: float, rx: float, ry: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	var n := 7
-	for i in n + 1:
-		var y := lerpf(y0, y1, float(i) / n)
-		pts.append(Vector2(-_hw(y, rx, ry) * grow, y))
-	for i in n + 1:
-		var y := lerpf(y1, y0, float(i) / n)
-		pts.append(Vector2(_hw(y, rx, ry) * grow, y))
+	for i in 6:
+		var y := lerpf(y0, y1, i / 5.0)
+		pts.append(Vector2(-_hw(y, rx, ry), y))
+	for i in 6:
+		var y := lerpf(y1, y0, i / 5.0)
+		pts.append(Vector2(_hw(y, rx, ry), y))
 	return pts
 
 
-## One of the crew, drawn flat in the cute toy style (no ink lines): a striped egg in the seat's
-## colour with the mask band, big glossy eyes, blush, a knit beanie with a pompom, and a
-## floating mitten. Local space: centre at 0, `ry` half its height, head up (-y).
-## `side`: which side the mitten waves on (-1 left); `hang`: drawn upside down (the smile flips
-## so it still smiles on screen).
-static func egg(ci: CanvasItem, ry: float, col: Color, a: float, look: Vector2, blink: float, wave: float, shade := true,
+## One of the crew, drawn flat: the loaf raccoon (scripts/loaf.gd) in a striped jumper of the
+## seat's colour and a beanie, eyes far apart and looking two ways, and a paw on a long arm.
+## Local space: centre at 0, `ry` half its height, head up (-y). `side`: which side the paw waves
+## on (-1 left); `hang`: drawn upside down (the smile flips so it still smiles on screen).
+static func loaf(ci: CanvasItem, ry: float, col: Color, a: float, look: Vector2, blink: float, wave: float, shade := true,
 		side := 1.0, hang := false) -> void:
-	var rx := ry * 0.82
+	var rx := ry * 0.98
+	var fur := Color(Loaf.FUR, a)
+	var cream := Color(Loaf.CREAM, a)
+	var dark := Color(Loaf.DARK, a)
+	for sx in [-1.0, 1.0]:      # the ears, behind the head
+		var e := Vector2(sx * rx * 0.62, -ry * 0.76)
+		var ear := PackedVector2Array([e + Vector2(-rx * 0.2, ry * 0.2), e + Vector2(-rx * 0.14, -ry * 0.1), e + Vector2(sx * rx * 0.05, -ry * 0.24),
+			e + Vector2(rx * 0.14, -ry * 0.1), e + Vector2(rx * 0.2, ry * 0.2)])
+		ci.draw_colored_polygon(ear, fur)
+		_oval(ci, e + Vector2(sx * rx * 0.01, -ry * 0.02), Vector2(rx * 0.085, ry * 0.12), dark)
 	var body := PackedVector2Array()
-	for i in 32:
-		var t := TAU * i / 32.0
-		body.append(Vector2(rx * cos(t) * (1.0 + 0.08 * sin(t)), ry * sin(t)))
-	var ink := Color(0.1, 0.11, 0.15, a)
-	ci.draw_colored_polygon(body, Color(col, a))
-	# the knitted stripes, like the 3D crew: cream and the seat colour in turn below the mask
-	var stripe := Color(Cute.CREAM, a)      # the crew's painted cream stripes (Cute._thief_palette)
-	var y := -ry * 0.04
-	var k := 0
-	while y < ry:
-		var y1 := minf(y + ry * 0.15, ry)
-		if k % 2 == 0:
-			ci.draw_colored_polygon(_band(y, y1, rx, ry), stripe)
-		y = y1
-		k += 1
+	for i in 40:
+		body.append(_rim(TAU * i / 40.0, rx, ry))
+	ci.draw_colored_polygon(body, fur)
+	# the jumper: cream and the seat's colour in turn
+	var y := ry * 0.16
+	ci.draw_colored_polygon(_band(y, ry * 0.995, rx, ry), Color(col, a))
+	for k in 3:
+		ci.draw_colored_polygon(_band(y + ry * (0.1 + 0.27 * k), y + ry * (0.235 + 0.27 * k), rx, ry), cream)
+	# the face: cream brows, the mask, a cream muzzle
+	for sx in [-1.0, 1.0]:
+		_oval(ci, Vector2(sx * rx * 0.43, -ry * 0.22), Vector2(rx * 0.5, ry * 0.31), cream)
+	for sx in [-1.0, 1.0]:
+		_oval(ci, Vector2(sx * rx * 0.44, -ry * 0.2), Vector2(rx * 0.46, ry * 0.235), dark)
+	_oval(ci, Vector2(0, -ry * 0.58), Vector2(rx * 0.07, ry * 0.19), Color(Loaf.FUR.darkened(0.35), a))
+	_oval(ci, Vector2(0, ry * 0.05), Vector2(rx * 0.3, ry * 0.15), cream)
 	if shade:
-		# soft form: a shaded crescent on the far side, a deeper belly and a glossy sheen
-		var cres := PackedVector2Array()
-		for i in 13:
-			var t := lerpf(-PI / 2.0, PI / 2.0, i / 12.0)
-			cres.append(Vector2(rx * cos(t) * (1.0 + 0.08 * sin(t)), ry * sin(t)))
-		for i in 13:
-			var t := lerpf(PI / 2.0, -PI / 2.0, i / 12.0)
-			cres.append(Vector2(rx * 0.62 * cos(t) + rx * 0.18 * cos(t), ry * sin(t)))
-		ci.draw_colored_polygon(cres, Color(0.05, 0.04, 0.12, 0.16 * a))
 		ci.draw_colored_polygon(_band(ry * 0.8, ry * 0.995, rx, ry), Color(0.05, 0.04, 0.12, 0.14 * a))
-		_oval(ci, Vector2(-rx * 0.6, ry * 0.2), Vector2(rx * 0.1, ry * 0.2), Color(1, 1, 1, 0.22 * a))
-		_oval(ci, Vector2(-rx * 0.62, ry * 0.46), Vector2(rx * 0.05, ry * 0.05), Color(1, 1, 1, 0.22 * a))
+		_oval(ci, Vector2(-rx * 0.72, ry * 0.42), Vector2(rx * 0.06, ry * 0.16), Color(1, 1, 1, 0.22 * a))
+		var lit := PackedVector2Array()
+		for i in 12:
+			lit.append(_rim(lerpf(PI * 0.62, PI * 1.38, i / 11.0), rx * 0.98, ry * 0.98))
+		ci.draw_polyline(lit, Color(1, 1, 1, 0.3 * a), 1.5, true)
 	var edge := body.duplicate()
 	edge.append(body[0])
-	ci.draw_polyline(edge, Color(col.darkened(0.3), a), 1.6, true)      # a soft anti-aliased rim
-	if shade:
-		# a thin cool rim light on the lit side, so the egg reads on the dark menu
-		var rim := PackedVector2Array()
-		for i in 12:
-			var t := lerpf(PI * 0.62, PI * 1.38, i / 11.0)
-			rim.append(Vector2(rx * 0.97 * cos(t) * (1.0 + 0.08 * sin(t)), ry * 0.97 * sin(t)))
-		ci.draw_polyline(rim, Color(1, 1, 1, 0.35 * a), 1.5, true)
-	# the mask band across the eyes, with a soft sheen along its top
-	ci.draw_colored_polygon(_band(-ry * 0.48, -ry * 0.1, rx, ry, 1.01), ink)
-	ci.draw_colored_polygon(_band(-ry * 0.47, -ry * 0.43, rx * 0.8, ry), Color(1, 1, 1, 0.08 * a))
-	# eyes: big, glossy, looking at the menu; a blink squeezes them shut
+	ci.draw_polyline(edge, Color(0.16, 0.14, 0.19, 0.55 * a), 1.4, true)
+	# the eyes: one looks where it should, the other has its own plans
 	var open := 1.0 - blink
 	for sx in [-1.0, 1.0]:
-		var ec := Vector2(sx * rx * 0.36, -ry * 0.29)
-		var er := Vector2(rx * 0.26, ry * 0.22 * maxf(open, 0.12))
-		_oval(ci, ec, er, Color(1, 1, 1, a))
+		var ec := Vector2(sx * rx * 0.47, -ry * 0.24)
+		var r := ry * (0.15 if sx < 0.0 else 0.165)
+		_oval(ci, ec, Vector2(r, r * maxf(open, 0.1)), Color(1, 1, 1, a))
 		if open > 0.35:
-			var pc := ec + look * rx * 0.07
-			var iris := col.darkened(0.35).lerp(Cute.INK, 0.25)
-			_oval(ci, pc, Vector2(rx * 0.16, ry * 0.15 * open), Color(iris, a))
-			_oval(ci, pc + Vector2(0, ry * 0.04 * open), Vector2(rx * 0.11, ry * 0.08 * open), Color(iris.lightened(0.3), a))
-			_oval(ci, pc, Vector2(rx * 0.085, ry * 0.085 * open), Color(Cute.INK, a))
-			ci.draw_circle(pc + Vector2(-rx * 0.06, -ry * 0.06), rx * 0.06, Color(1, 1, 1, 0.97 * a))
-			ci.draw_circle(pc + Vector2(rx * 0.05, ry * 0.05), rx * 0.028, Color(1, 1, 1, 0.85 * a))
-		else:
-			ci.draw_arc(ec + Vector2(0, -er.y), er.x * 0.9, PI * 0.15, PI * 0.85, 10, Color(1, 1, 1, a), 2.2, true)     # a happy shut-eye curve
-	# blush, a little mouth (open with a tongue while it waves)
-	for sx in [-1.0, 1.0]:
-		_oval(ci, Vector2(sx * rx * 0.56, ry * 0.0), Vector2(rx * 0.15, ry * 0.065), Color(1.0, 0.52, 0.6, 0.6 * a))
-		ci.draw_circle(Vector2(sx * rx * 0.52, -ry * 0.015), rx * 0.03, Color(1, 1, 1, 0.45 * a))
-	var dir := -1.0 if hang else 1.0          # hanging: the mouth flips so it still smiles on screen
-	var m0 := Vector2(0, ry * (0.09 if hang else 0.0))
-	var mw := rx * 0.12
-	var mh := ry * (0.085 if wave >= 0.0 else 0.05)
-	var mouth := PackedVector2Array()
-	for i in 11:
-		var t := PI * i / 10.0
-		mouth.append(m0 + Vector2(cos(t) * mw, sin(t) * mh * dir))
-	ci.draw_colored_polygon(mouth, Color(0.32, 0.08, 0.12, a))
+			var pc := ec + look * r * 0.35 + (Vector2.ZERO if sx < 0.0 else Vector2(-r * 0.15, -r * 0.3))
+			_oval(ci, pc, Vector2(r * 0.46, r * 0.46 * open), Color(Cute.INK, a))
+			ci.draw_circle(pc + Vector2(-r * 0.15, -r * 0.17), r * 0.14, Color(1, 1, 1, a))
+	_oval(ci, Vector2(0, -ry * 0.08), Vector2(rx * 0.1, ry * 0.07), Color(Cute.INK, a))
+	# the mouth: a straight line; open with two buck teeth while it waves
+	var m0 := Vector2(0, ry * 0.07)
 	if wave >= 0.0:
-		_oval(ci, m0 + Vector2(0, mh * 0.62 * dir), Vector2(mw * 0.55, mh * 0.32), Color(1.0, 0.5, 0.58, a))
-	# the knit beanie (the body colour, deeper): curved ribs, a cream ribbed cuff, a fluffy pompom
-	var hat := col.darkened(0.22)
-	ci.draw_colored_polygon(_band(-ry * 1.0, -ry * 0.6, rx, ry, 1.05), Color(hat, a))
-	var w0 := _hw(-ry * 0.62, rx, ry)
-	for i in 7:
-		var u := lerpf(-0.82, 0.82, i / 6.0)
-		var rib := PackedVector2Array()
-		for j2 in 5:
-			var yy := lerpf(-ry * 0.62, -ry * 0.95, j2 / 4.0)
-			rib.append(Vector2(u * w0 * 1.05 * _hw(yy, rx, ry) / w0, yy))
-		ci.draw_polyline(rib, Color(hat.darkened(0.2), 0.7 * a), 1.3, true)
-	if shade:
-		_oval(ci, Vector2(-rx * 0.38, -ry * 0.84), Vector2(rx * 0.16, ry * 0.07), Color(1, 1, 1, 0.18 * a))
-	var brim := _band(-ry * 0.66, -ry * 0.5, rx, ry, 1.08)
-	ci.draw_colored_polygon(brim, Color(Cute.CREAM.darkened(0.04), a))
-	for i in 9:
-		var x := lerpf(-rx * 0.78, rx * 0.78, i / 8.0)
-		ci.draw_line(Vector2(x, -ry * 0.645), Vector2(x, -ry * 0.515), Color(Cute.CREAM.darkened(0.18), a), 1.2, true)
-	var pp := Vector2(0, -ry * 1.06)
-	var pr := ry * 0.16
-	for i in 8:
-		var t := TAU * i / 8.0
-		ci.draw_circle(pp + Vector2(cos(t), sin(t)) * pr * 0.72, pr * 0.42, Color(Cute.CREAM.darkened(0.08), a))
-	ci.draw_circle(pp, pr * 0.85, Color(Cute.CREAM, a))
-	ci.draw_circle(pp + Vector2(-pr * 0.3, -pr * 0.3), pr * 0.32, Color(1, 1, 1, 0.35 * a))
-	# the mitten: up beside the head, waving
+		var dir := -1.0 if hang else 1.0
+		var mouth := PackedVector2Array()
+		for i in 11:
+			var t := PI * i / 10.0
+			mouth.append(m0 + Vector2(cos(t) * rx * 0.14, sin(t) * ry * 0.12 * dir))
+		ci.draw_colored_polygon(mouth, Color(0.25, 0.06, 0.1, a))
+		for sx in [-1.0, 1.0]:
+			ci.draw_rect(Rect2(m0 + Vector2(sx * rx * 0.033 - rx * 0.029, 0.0 if dir > 0.0 else -ry * 0.05), Vector2(rx * 0.058, ry * 0.05)), Color(1, 1, 0.97, a))
+	else:
+		ci.draw_line(m0 - Vector2(rx * 0.06, 0), m0 + Vector2(rx * 0.06, 0), Color(Cute.INK, a), maxf(1.4, ry * 0.03), true)
+	# the beanie, too small for the head
+	var hat := col.darkened(0.2)
+	var hc := Vector2(0, -ry * 0.8)
+	var dome := PackedVector2Array()
+	for i in 15:
+		var t := PI + PI * i / 14.0
+		dome.append(hc + Vector2(cos(t) * rx * 0.4, sin(t) * ry * 0.3))
+	ci.draw_colored_polygon(dome, Color(hat, a))
+	for i in 4:
+		var u := lerpf(-0.6, 0.6, i / 3.0)
+		ci.draw_line(hc + Vector2(u * rx * 0.4, -ry * 0.02), hc + Vector2(u * rx * 0.28, -ry * 0.25 * sqrt(1.0 - u * u)), Color(hat.darkened(0.2), 0.7 * a), 1.3, true)
+	Gfx.rrect(ci, Rect2(hc + Vector2(-rx * 0.43, -ry * 0.07), Vector2(rx * 0.86, ry * 0.14)), Color(Loaf.CREAM.darkened(0.04), a), ry * 0.07)
+	ci.draw_circle(hc + Vector2(0, -ry * 0.34), ry * 0.09, cream)
+	# a long arm and a paw, waving
 	if wave >= 0.0:
 		var up := clampf(minf(wave / 0.15, (1.0 - wave) / 0.15), 0.0, 1.0)
-		var sw := sin(wave * TAU * 3.0) * 0.45 * side
-		var pivot := Vector2(rx * 1.32 * side, ry * 0.12)     # (far enough out that the wave clears the eyes)
-		var m := pivot + Vector2(0, -ry * 0.72 * up).rotated(sw * up)
-		var mc := Art.GRAPHITE.lightened(0.2)      # the graphite heist gloves, a cuff in the body colour
-		var rot := sw * up
-		var cuff := m + Vector2(0, ry * 0.2).rotated(rot)
-		_oval(ci, cuff, Vector2(rx * 0.19, ry * 0.08), Color(col, a))
-		_oval(ci, cuff + Vector2(0, -ry * 0.015).rotated(rot), Vector2(rx * 0.15, ry * 0.035), Color(col.lightened(0.25), a))
-		# the mitten: a rounded paw, a thumb out to the side, a soft sheen and a stitched seam
-		_oval(ci, m + Vector2(rx * 0.21 * side, ry * 0.05).rotated(rot), Vector2(rx * 0.09, ry * 0.085), Color(mc.darkened(0.1), a))
-		_oval(ci, m, Vector2(rx * 0.24, ry * 0.22), Color(mc, a))
-		_oval(ci, m + Vector2(0, ry * 0.07).rotated(rot), Vector2(rx * 0.2, ry * 0.12), Color(mc.darkened(0.14), 0.6 * a))
-		_oval(ci, m + Vector2(-rx * 0.07, -ry * 0.09).rotated(rot), Vector2(rx * 0.09, ry * 0.06), Color(1, 1, 1, 0.22 * a))
-		for f in [-1.0, 1.0]:
-			var f0 := m + Vector2(f * rx * 0.06, -ry * 0.2).rotated(rot)
-			var f1 := m + Vector2(f * rx * 0.06, -ry * 0.07).rotated(rot)
-			ci.draw_line(f0, f1, Color(mc.darkened(0.3), 0.8 * a), 1.2, true)     # finger seams
-		ci.draw_arc(m, ry * 0.215, 0.0, TAU, 22, Color(1, 1, 1, 0.28 * a), 1.3, true)     # a rim: it reads on the dark
+		var sh := Vector2(rx * 0.9 * side, ry * 0.35)
+		var paw := sh + Vector2(rx * 0.42 * side, ry * 0.2 - ry * 0.85 * up) + Vector2(sin(wave * TAU * 3.0) * rx * 0.14 * up, 0)
+		var elbow := sh + Vector2(rx * 0.42 * side, ry * 0.06)
+		var arm := PackedVector2Array()
+		for i in 11:
+			var t := i / 10.0
+			arm.append(sh.lerp(elbow, t).lerp(elbow.lerp(paw, t), t))
+		var w := ry * 0.19
+		ci.draw_polyline(arm, Color(col, a), w, true)
+		for k in [2, 5]:
+			ci.draw_line(arm[k], arm[k + 1], cream, w, true)
+		ci.draw_line(arm[8], arm[9], cream, w * 1.15, true)
+		_oval(ci, paw + Vector2(-rx * 0.13 * side, ry * 0.02), Vector2(rx * 0.055, ry * 0.07), Color(Loaf.DARK.lightened(0.1), a))
+		_oval(ci, paw, Vector2(rx * 0.14, ry * 0.15), Color(Loaf.DARK.lightened(0.1), a))
+		ci.draw_arc(paw, ry * 0.145, 0.0, TAU, 20, Color(1, 1, 1, 0.28 * a), 1.3, true)     # a rim: it reads on the dark
 
 
 static func _oval(ci: CanvasItem, c: Vector2, r: Vector2, col: Color) -> void:

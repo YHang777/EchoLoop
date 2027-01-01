@@ -1103,6 +1103,7 @@ func refresh_outfits() -> void:
 			d[Gfx.SEATS[s]] = game.net.seat_style[s]
 	d[my_seat()] = outfit
 	Cosmetics.seat_outfits = d
+	Cosmetics.apply_colours()
 
 
 ## Our outfit + perks for the other PCs (the lobby / seats info; never a sim command).

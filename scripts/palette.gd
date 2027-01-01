@@ -91,5 +91,7 @@ static func apply(m: int) -> void:
 	# (by path, not class name, and only once it is loaded: Settings applies the palette at engine
 	# start, which must not compile the whole game's scripts, scripts/web_loader.gd; until ArtKit
 	# is loaded it has no halo material to recolour)
+	if ResourceLoader.has_cached("res://scripts/cosmetics.gd"):
+		load("res://scripts/cosmetics.gd").apply_colours()      # (a colour a player chose stays theirs)
 	if ResourceLoader.has_cached("res://scripts/art_kit.gd"):
 		load("res://scripts/art_kit.gd").recolour()
