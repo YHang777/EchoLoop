@@ -1,0 +1,37 @@
+# Take It Back: the new base of the game
+
+Decided with the user on 2027-01-01. The loop goes: no more echoes, no replayed rounds, no time
+limit. Thieves get a rewind instead. Maps, items, gadgets and the egg crew stay.
+
+## Decided by the user
+
+| Question | Answer |
+|---|---|
+| What rewinds | Only you. Everyone else carries on |
+| How far, how often | 4 s back, then 15 s until the next one |
+| Loot you carry when you rewind | Drops where you were |
+| Who guards | Chosen before the start: PvE (computer guards) or PvP (guards picked at random among the players) |
+| How a match ends | Thieves reach a loot goal in the van. Guards win when every thief is in jail at once |
+| Time limit | None. The guards get tougher with each theft and sighting |
+| Caught | You drop your loot and go to jail; a teammate can free you |
+| Guard player's power | Freeze: an aimed shot, 1.5 s, the thief can't move or rewind; then about 20 s wait |
+| PvP size | Up to 6: 4 thieves, 2 guards |
+| Sides | Swap every round; best total score wins |
+| Heist and Rush | Heist: big, slow, exploring, keys and a vault. Rush: small, fast, powers, lots of loot |
+| Powers | Rush only, pick one |
+| Name | Take It Back |
+| Old modes | Both lose the loops; maps and items may stay |
+| Build order | 1. Rush against computer guards. 2. Guard players. 3. Heists |
+
+## My assumptions (the user hasn't decided these; ask when they can try it)
+
+- Alone there is nobody to free you: you pick the cell's lock yourself (hold Use), and the third
+  time you are caught the round is lost.
+- "Tougher" is an alarm level from 1 to 5: faster guards that see further, and one more guard at
+  levels 3 and 5.
+- The live site keeps the loop game until the user has tried the new Rush and likes it.
+
+## Still to ask
+
+Rounds in a PvP match, what a guard scores for, how a freeze looks on the thief's screen, what
+happens when a player leaves, hats and money in the new modes, whether the intro story changes.
