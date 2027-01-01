@@ -31,7 +31,7 @@ static func draw_card(ui: RushUi, W: float, t: float) -> void:
 	Ui.display_c(ui, Vector2(W / 2, r.position.y + 36), "You guard this round", 30, Gfx.TEXT)
 	var key := "The snowflake button" if Touch.on else GameSettings.inst().hint("p1_throw")
 	var bw := (cw - 68.0) / 3.0
-	var tips := [["Catch", "Run into a thief to grab them. They go to the cell, until a friend opens it."],
+	var tips := [["Catch", "Run into a thief to grab them. They go to the cell, until they get out. Enough catches win the round."],
 		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 s. Ready again after 20 s." % key],
 		["Clues", "You see where loot was just taken, and the trail of a rewind. Thieves get 8 s to hide."]]
 	for i in 3:
@@ -55,9 +55,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var game = ui.game
 	var lv: Level = game.level
 	var v = game.local_view()
-	var inside: int = game.lives.filter(func(a): return a.jailed).size()
-	var thieves: int = game.lives.filter(func(a): return not a.cop).size()
-	var row := "Guard  ·  %d caught  ·  %d of %d in the cell" % [me.nabbed, inside, thieves] if thieves > 1 else "Guard  ·  %d of %d catches" % [me.nabbed, Rush.LIVES]
+	var row := "Guard  ·  %d of %d catches" % [RushPvp.catches(game.lives), RushPvp.goal(game.lives)]
 	Gfx.pill(ui, Vector2(ui.top_mid(W), 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
 	_freeze_button(ui, W, H, me)
 	if lv.tick < RushPvp.HEAD_START and me.ice > 0:

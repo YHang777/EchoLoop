@@ -443,18 +443,24 @@ static func _cell(lv: Level, actors: Array) -> void:
 	var inside: Array = actors.filter(func(a): return a.jailed)
 	if inside.is_empty():
 		return
-	var alone := actors.filter(func(a): return not a.cop).size() == 1
-	var help: bool = not alone and actors.any(func(a): return not a.cop and not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
+	var alone := actors.any(func(a): return a.cop) or actors.size() == 1      # (against guard players too)
+	var help: bool = actors.size() > 1 and actors.any(func(a): return not a.cop and not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
 	for a in inside:
 		a.jail_t = a.jail_t + 1 if help or (alone and a.use_held) else maxi(0, a.jail_t - 2)
+		if help and a.jail_t > 0 and alone:
+			a.jail_t += CELL_SELF / CELL_HELP      # (a friend is quicker than your own lockpick)
 		if a.jail_t >= (CELL_SELF if alone else CELL_HELP):
-			_free(lv, a, "picked the lock of the cell" if alone else "is free again")
+			_free(lv, a, "picked the lock of the cell" if alone and not help else "is free again")
 
 
-## Guards win: everyone is in the cell at once. Alone: the third time.
+## Guards win: everyone is in the cell at once. Alone: the third time. Guard players need their
+## number of catches (RushPvp.goal).
 static func lost(lives: Array, gone: Array) -> bool:
 	var thieves: Array = lives.filter(func(a): return not a.cop)
-	if thieves.size() == 1 and thieves[0].caught >= LIVES:
+	if thieves.size() < lives.size():
+		if RushPvp.catches(lives) >= RushPvp.goal(lives):
+			return true
+	elif thieves.size() == 1 and thieves[0].caught >= LIVES:
 		return true
 	if lives.size() == 1:
 		return false
@@ -464,7 +470,7 @@ static func lost(lives: Array, gone: Array) -> bool:
 			here.append(lives[i])
 	if here.is_empty():
 		return thieves.size() < lives.size()      # (the last thief left: the guards win)
-	return thieves.size() > 1 and here.all(func(a): return a.jailed)
+	return thieves.size() == lives.size() and here.all(func(a): return a.jailed)
 
 
 ## 1 (quiet) to 5: each step makes every guard faster and sharper, and at 3 and 5 one wakes up.

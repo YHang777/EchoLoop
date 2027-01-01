@@ -13,10 +13,12 @@ const REACH := 10.0 * 32.0     # px the shot flies
 const WIDTH := 20.0            # px from its line that still hit
 const HOLD := Rush.GRAB + 20   # ticks a guard player stands still after grabbing
 const FLOORED := 150           # ticks a guard player lies on the floor after a shove
-const KEEP_OFF := 4.0 * 32.0   # px guard players stay away from the van
+const KEEP_OFF := 6.0 * 32.0   # px guard players stay away from the van
 const KEYS := 90               # ticks a door stays open for a guard player (they have keys)
 const CLUE := 480              # ticks a clue lasts
 const CATCH := 800             # $ for putting a thief in the cell
+const GOAL := 0.6              # of what thieves need against computer guards
+const CELL_OFF := 2.6 * 32.0   # px guard players stay away from a cell with somebody in it: no camping
 const SAVED := 0.25            # share of the loot still in the building, split by the guards
 
 
@@ -66,10 +68,26 @@ static func guards(order: Array, n: int) -> Array:
 	return order.slice(n * k, (n + 1) * k)
 
 
-## The building for a round with guard players: one or two computer guards help them.
+## How often thieves were caught this round, and how many catches win it for the guards.
+static func catches(lives: Array) -> int:
+	return lives.reduce(func(n, a): return n + (0 if a.cop else a.caught), 0)
+
+
+static func goal(lives: Array) -> int:
+	return goal_for(lives.filter(func(a): return not a.cop).size())
+
+
+static func goal_for(thieves: int) -> int:
+	return 2 + 2 * thieves
+
+
+## The building for a round with guard players: one or two computer guards help them, and the
+## thieves need less.
 static func thin_out(d: Dictionary, cops: int) -> Dictionary:
 	d = d.duplicate(true)
 	d["guards"] = (d["guards"] as Array).filter(func(g): return int(g.get("wake", 0)) == 0).slice(0, 2 if cops < 2 else 1)
+	d["target"] = ceili(int(d["target"]) * GOAL / 500.0) * 500
+	d["goal"] = "Carry %s out" % RushUi.money(d["target"])
 	return d
 
 
@@ -81,7 +99,7 @@ static func hidden(me: Actor, a: Actor, always := false) -> bool:
 
 
 static func speed(a: Actor) -> float:
-	return 1.05 + 0.03 * (Rush.level_of(a.level) - 1)
+	return 0.98 + 0.03 * (Rush.level_of(a.level) - 1)
 
 
 ## The throw key: the freeze shot goes off a moment later, where you look then.
@@ -163,6 +181,10 @@ static func step(lv: Level, actors: Array) -> void:
 			if c.position.distance_to(at) < KEEP_OFF and c.position.distance_to(at) < c.prev_position.distance_to(at):
 				c.position = c.prev_position
 				c.vel = Vector2.ZERO
+		var jc := Rush.cell_at(lv)
+		if c.position.distance_to(jc) < CELL_OFF and c.position.distance_to(jc) < c.prev_position.distance_to(jc) and actors.any(func(t): return t.jailed):
+			c.position = c.prev_position
+			c.vel = Vector2.ZERO
 		for dr in lv.doors:      # they have the keys (not to the cracked doors)
 			if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and c.walking and lv._near(c, dr["cell"], 1.5):
 				lv.rush_open[dr["chs"][0]] = maxi(int(lv.rush_open.get(dr["chs"][0], 0)), lv.tick + KEYS)

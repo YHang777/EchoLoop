@@ -90,7 +90,7 @@ func _rotation() -> void:
 		ok(game.lives.size() == 2 and game.lives.filter(func(a): return a.cop).size() == 1, "round %d: one guard, one thief" % (r + 1))
 		ok(_cop().player != first, "the sides swapped")
 		first = _cop().player
-	ok(int(game.level.def["target"]) == 5000 and game.level.guards.size() == 2, "goal for one thief, two computer guards help")
+	ok(int(game.level.def["target"]) == 3000 and game.level.guards.size() == 2, "goal for one thief, two computer guards help")
 
 
 func _freeze() -> void:
@@ -206,13 +206,26 @@ func _end() -> void:
 	ok(game.state_name() == "PLAYING", "one of two in the cell: on it goes")
 	Rush.jail(game.level, thieves[1])
 	_tick()
-	ok(game.state_name() == "OUT_OF_TURNS", "both in the cell: the guards win")
+	ok(game.state_name() == "PLAYING" and RushPvp.goal(game.lives) == 6, "both in the cell: not over, the guards need six catches")
+	for i in Rush.CELL_SELF:
+		_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.USE_HELD)
+	ok(not thieves[0].jailed and thieves[1].jailed, "a thief picks the lock from the inside")
+	var jc := Rush.cell_at(game.level)
+	var c0 := _cop()
+	c0.position = jc + Vector2(0, 110)
+	c0.prev_position = c0.position
+	for i in 90:
+		_tick(_face(c0, jc) | Actor.encode(1, 0, Actor.yaw_to_q((jc - c0.position).angle()), false, false, false))
+	ok(c0.position.distance_to(jc) > RushPvp.CELL_OFF - 8.0, "no guard camps at a cell with somebody in it")
+	thieves[0].caught = 5
+	_tick()
+	ok(game.state_name() == "OUT_OF_TURNS", "the sixth catch: the guards win")
 	_start(2)
 	var c := _cop()
 	c.nabbed = 2
 	game.level.rush_by[_thief().tag] = 1200
 	Rush.jail(game.level, _thief())
-	_thief().caught = 3
+	_thief().caught = 4
 	_tick()
 	var m: Dictionary = game.rush_match
 	ok(game.state_name() == "OUT_OF_TURNS" and int(m["total"][c.player]) > 1600 and int(m["total"][_thief().player]) == 1200, "the match's totals: %s" % str(m["total"]))

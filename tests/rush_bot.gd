@@ -63,7 +63,15 @@ static func bot(game, lv: Level, a: Actor, back := true) -> int:
 			return Actor.encode(0, 0, Actor.yaw_to_q(t.angle()), false, true, false)
 	var goal := Vector2.INF
 	var use := false
-	for o in lv._actors:      # a friend in the cell comes first
+	for o in lv._actors:      # a guard player in sight: a shove, or back to the van, where none may come
+		if not o.cop or o.down > 0 or a.safe > 0:
+			continue
+		var away: float = a.position.distance_to(o.position)
+		if away < 46.0 and a.shove_cd == 0 and a.held == null and o.safe == 0 and lv._reach(a.position, o.position):
+			return Actor.encode(0, 0, Actor.yaw_to_q((o.position - a.position).angle()), false, true, false)
+		if away < (6.0 if Rush.loaded(a) else 2.5) * Level.TILE and lv._clear_line(a.position, o.position) and not Rush.at_van(lv, a):
+			goal = Rush.nearest_exit(lv, a.position)
+	for o in lv._actors if goal == Vector2.INF else []:      # a friend in the cell comes first
 		if o.jailed and not a.held and a.pocket.size() < Rush.pocket_max(a):
 			goal = Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1] + 1))
 			use = a.position.distance_to(Rush.cell_at(lv)) < 50.0
