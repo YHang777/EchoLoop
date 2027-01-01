@@ -42,6 +42,12 @@ var deadmen: Array = []       # dead-man's plates: {cell, ch, grace, armed, last
 var crawl := {}               # crawl-space cells: slow, hidden from guards and cameras
 var codes := {}               # code name -> Array of digits
 var latch_chs := {}           # channels that stay on once they have been on
+var rush := false             # the Rush's rules (rush.gd), from the heist's data
+var rush_claims := {}         # loot id -> tag of the echo that carries it this loop
+var rush_frames := 0          # frames recorded so far (the living body's), for its knocks
+var rush_by := {}             # tag -> $ that body carried out this loop
+var rush_alarm := -1          # tick the alarm went off, -1: quiet
+var rush_bombs: Array = []    # {"pos", "t": ticks to the bang, "by"}
 var latched := {}             # channel -> true (this loop)
 var mounted := {}             # wall-mounted prop cell -> Array of open sides (Vector2i)
 var secrets := {}             # cell -> tell kind ("seam", "scratch", "draft"...): drawn as scenery until found
@@ -156,6 +162,7 @@ var dev: Devices              # mirrors, palm scanners, keycards, tape loops, br
 
 func load_level(d: Dictionary) -> void:
 	def = d
+	rush = bool(d.get("rush", false))
 	var eff := _apply_variants(d)
 	var rows: Array = eff["map"]
 	h = rows.size()
@@ -659,6 +666,8 @@ func reset() -> void:
 	_place_residual()
 	if gear:
 		gear.reset(self)        # progression hook
+	if rush:
+		Rush.reset(self)
 	_update_world([])
 	GuardSmarts.note_start(self)   # (doors shut now count as evidence once left open)
 	for g in guards:
@@ -857,6 +866,8 @@ func blocks_actor(r: Rect2) -> bool:
 
 
 func loot_escaped() -> bool:
+	if rush:
+		return haul >= int(def["target"])
 	for it in items:
 		if it["kind"] == "loot" and not it["gone"] and it["carrier"] != null:
 			if it["carrier"].cell() in exit_cells:
@@ -866,6 +877,8 @@ func loot_escaped() -> bool:
 
 ## Movement speed multiplier: heavy things slow you down.
 func speed_mult(a: Actor) -> float:
+	if rush:
+		return Rush.speed(a)
 	var k := 0.6 if crawl.has(a.cell()) else 1.0
 	if crate_of(a) != null:
 		return k * CRATE_SPEED
@@ -887,6 +900,8 @@ func crate_of(a: Actor) -> Variant:
 
 ## Can this actor sprint? (not while carrying a crate, the money bag or a gold bar)
 func can_sprint(a: Actor) -> bool:
+	if rush:
+		return true
 	if a.held != null and String(a.held["kind"]) in HEAVY:
 		return false
 	return crate_of(a) == null
@@ -929,6 +944,11 @@ func police_seconds() -> float:
 
 
 func _took(a: Actor, it: Dictionary) -> void:
+	if rush:
+		if Rush.value(it["kind"]) > 0:
+			it["by"] = a.tag
+			Rush.alarm(self, a.position)
+		return
 	if ITEMS.get(it["kind"], {}).get("valuable", false) and police_ticks < 0:
 		police_ticks = int(police_seconds() * 60)
 		theft_alarm = true
@@ -1152,6 +1172,8 @@ func _alarm_from(cause: String, pos: Vector2, tag: String) -> void:
 ## Thermal Drill (progression): holding E at a locked safe for 12 s opens it with no
 ## lock-pick. Loud: every second it is a noise guards hear. Let go and it starts over.
 func _update_drills(actors: Array) -> void:
+	if rush:
+		return      # (the Rush counts its own holds at a safe in drill_t)
 	for a in actors:
 		if not gear.has_x(a.player, Gear.X_DRILL) or a.cuffed or not a.use_held or a.held != null:
 			a.drill_t = 0
@@ -1173,7 +1195,7 @@ func _update_drills(actors: Array) -> void:
 
 func locked_safe_near(a: Actor) -> Variant:
 	for it in items:
-		if it["locked"] and not it["gone"] and a.position.distance_to(it["pos"]) < 44.0 and _reach(a.position, it["pos"]):
+		if it["locked"] and not it["gone"] and not (rush and not Rush.free_for(self, a, it)) and a.position.distance_to(it["pos"]) < 44.0 and _reach(a.position, it["pos"]):
 			return it
 	return null
 
@@ -1406,7 +1428,7 @@ func _item_near(a: Actor) -> Variant:
 	var best = null
 	var best_d := 44.0
 	for it in items:
-		if it["gone"] or it["carrier"] != null or it["kind"] == "coin" or it["locked"] or int(it.get("guard", -1)) >= 0:
+		if it["gone"] or it["carrier"] != null or it["kind"] == "coin" or (rush and (it["kind"] == "gem" or not Rush.free_for(self, a, it))) or it["locked"] or int(it.get("guard", -1)) >= 0:
 			continue
 		var dd: float = a.position.distance_to(it["pos"])
 		if dd < best_d and _reach(a.position, it["pos"]):
@@ -1417,6 +1439,8 @@ func _item_near(a: Actor) -> Variant:
 
 ## Empty-handed, un-cuffed crewmate (live or ghost) right in front of you.
 func _give_target(a: Actor) -> Actor:
+	if rush:
+		return null      # (echoes have their own loot to carry)
 	var best: Actor = null
 	var best_d := 40.0
 	for o in _actors:
@@ -1566,6 +1590,8 @@ func interact_info(a: Actor) -> Dictionary:
 			return {"verb": "give the %s to %s" % [item_name(held["kind"]), r.tag], "icon": "give", "pos": r.position, "touch": "Pass"}
 		return {"verb": "drop the " + item_name(held["kind"]), "icon": "drop", "pos": a.position + a.facing * 20.0, "touch": "Drop"}
 	var sf = locked_safe_near(a)
+	if sf != null and rush:
+		return {"verb": "crack the safe open", "icon": "safe", "pos": sf["pos"], "hold": true}
 	if sf != null:
 		return {"verb": "crack the safe", "icon": "safe", "pos": sf["pos"]}
 	var it = _item_near(a)
@@ -1654,6 +1680,8 @@ func throw(a: Actor) -> String:
 	if a.cuffed or a.climb > 0:     # (hauled up into a vent: hands on the ledge)
 		return ""
 	var it = a.held
+	if it == null and rush:
+		return Rush.act(self, a)
 	if it == null:
 		return shove(a)
 	it["carrier"] = null
@@ -1702,6 +1730,9 @@ func shove(a: Actor) -> String:
 ## Getting caught cuffs you (see cuff()); the heist only fails when the police
 ## arrive. Returns {} or {"actor": null, "by": "police"}.
 func step(actors: Array) -> Dictionary:
+	if rush:
+		Rush.step(self, actors)
+		return {}
 	_actors = actors
 	_update_world(actors)
 	_update_rescues(actors)
@@ -1993,6 +2024,8 @@ func hash_into(hv: int) -> int:
 		parts.append(int(variant[k]) + 17)
 	parts.append(noises.size())
 	dev.hash_parts(parts)
+	if rush:
+		Rush.hash_into(self, parts)
 	GuardTypes.hash_parts(self, parts)
 	GuardSmarts.hash_parts(self, parts)
 	if not twist.is_empty():
@@ -2031,6 +2064,9 @@ func guard_pose(g: Dictionary, clock: int) -> Array:
 ## his route) -> patrol, whose clock resumes where it paused. Talk pauses him too. Driven
 ## only by sim state and ticks.
 func _update_guard(g: Dictionary, actors: Array) -> void:
+	if rush:
+		Rush.guard(self, g, actors)
+		return
 	g["prev"] = g["pos"]
 	if g["radio_t"] > 0:
 		g["radio_t"] -= 1
@@ -2382,7 +2418,7 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 	if carrier != null:
 		it["pos"] = carrier.position + Vector2(0, -14)
 		# bonus valuables are banked as soon as someone carries them out
-		if it["kind"] in ["gold", "gem"] and carrier.cell() in exit_cells:
+		if not rush and it["kind"] in ["gold", "gem"] and carrier.cell() in exit_cells:
 			it["gone"] = true
 			it["carrier"] = null
 			carrier.held = null
@@ -2403,7 +2439,7 @@ func _update_item(it: Dictionary, actors: Array) -> void:
 	# catch: anyone with free hands (except the thrower) grabs it out of the air. Not someone in
 	# cuffs or hauled up into a vent: a cuffed body in the exit used to catch the loot and win
 	for a in actors:
-		if a != it["thrower"] and a.held == null and not a.cuffed and a.climb == 0 \
+		if not rush and a != it["thrower"] and a.held == null and not a.cuffed and a.climb == 0 \
 				and a.position.distance_to(it["pos"]) < 16.0:
 			it["carrier"] = a
 			it["fly"] = 0.0

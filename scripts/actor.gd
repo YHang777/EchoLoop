@@ -92,6 +92,18 @@ var climb_to := Vector2.ZERO
 var climb_len := 0                  # ticks of this climb when it isn't a vent leg-up (grapple line)
 var aim := 0                        # aim distance step (AIM_N), from the input's aim nudges
 
+# --- the Rush (rush.gd): the power this body was drafted with, and being knocked down
+var power := ""
+var down := 0                       # ticks left on the floor (its recording waits meanwhile)
+var safe := 0                       # ticks nobody can knock it down again
+var pocket: Array = []              # jewels carried besides `held` (item dictionaries)
+var took: Array = []                # loot ids it picked up: its echo's alone in later loops
+var banked: Array = []              # [frame, loot ids]: what it delivered when; its echo delivers the same
+var loads: Array = []               # [frame, speed]: how fast it went, so its echo keeps pace without the loot
+var spilled := false                # it had loot when it was knocked down (the card says so)
+var knocks: Array = []              # recorded frames played when it was knocked down (an echo falls there again)
+var bombed := false                 # its one bomb is gone
+
 # --- visual only (never affects the simulation)
 var alert := false
 var trail: Array = []
@@ -268,7 +280,7 @@ func apply_move(f: int) -> void:
 
 ## Stamina: drains while sprinting, refills otherwise (walking or standing).
 func _breathe(running: bool) -> void:
-	if running:
+	if running and power != "sprinter":
 		stamina = maxi(0, stamina - STAMINA_DRAIN)
 		if stamina == 0:
 			winded = true

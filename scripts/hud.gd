@@ -242,7 +242,8 @@ func _process_body(delta: float) -> void:
 	if not is_equal_approx(_slow.modulate.a, ma):
 		_slow.modulate.a = ma
 	fx.observe(game, delta)
-	var hot: bool = st == "PLAYING" and (fx.slow_hot() or _heart_hot())
+	var me0: Actor = game.lives[0] if st == "PLAYING" and not game.lives.is_empty() else null
+	var hot: bool = st == "PLAYING" and (fx.slow_hot() or _heart_hot() or (me0 != null and me0.down > Rush.DOWN - 12))      # (flattened: the carried loot's chip goes at once)
 	if hot and Ui.lite:      # built-in GPU in the browser: the top bar's pops and heartbeat at 30 Hz, not every frame
 		_lite_odd = not _lite_odd
 		hot = _lite_odd
@@ -1583,6 +1584,8 @@ func _draw_compass(v: PlayerView) -> void:
 	var half := COMPASS_HALF
 	var span := PI * 0.75          # what the strip shows either side of straight ahead
 	var cr := Rect2(cx - half - 8, y - 11, half * 2 + 16, 22)
+	if game.design_hud != null and game.design_hud.under_tip(cr):
+		return
 	Ui.rrect(ci, cr, Color(Ui.INK_1, 0.55 * ka), 11)
 	Ui.hfade(ci, Rect2(cr.get_center().x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.3 * ka))
 	Ui.hfade(ci, Rect2(cr.position.x, cr.position.y, cr.size.x / 2.0, cr.size.y), Color(0, 0, 0, 0.3 * ka), true)
@@ -1617,6 +1620,7 @@ func _draw_compass(v: PlayerView) -> void:
 		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -5), p + Vector2(5, 0), p + Vector2(0, 5), p + Vector2(-5, 0)]), col)
 
 
+const UNDER_STAMINA := 60.0     # the stamina bar's strip (design_hud.gd, 44-52 px under the crosshair) stays free
 var _prompt_kind := ""
 var _prompt_seen := {}          # icon kind -> times shown this session (verbs spelled out at first)
 
@@ -1626,7 +1630,7 @@ var _prompt_seen := {}          # icon kind -> times shown this session (verbs s
 func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	var a: Actor = v.actor
 	if game.state_name() != "PLAYING" or a == null or game.get("tablet_up") == true or game.get("keypad_open") == true \
-			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true) or game.lockpick != null:
+			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true) or game.lockpick != null or a.down > 0:
 		return
 	var info: Dictionary = game.level.interact_info(a)
 	if info.is_empty():
@@ -1652,7 +1656,7 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	var anchor := c + Vector2(0, 30)
 	if sp.z > 0.0:
 		anchor = c + (Vector2(sp.x, sp.y) + Vector2(0, 24) - c).limit_length(140.0)
-		anchor.y = maxf(anchor.y, c.y + 24.0)
+	anchor.y = maxf(anchor.y, c.y + UNDER_STAMINA)
 	# a device that needs more hands at once and isn't moving: "1 / 2" and a crew glyph
 	var need: Vector2i = game.level.coop_need(a, game.ghosts + game.lives)
 	if need != Vector2i.ZERO and kind != "relay":      # (switches in order aren't a matter of hands: the goal line counts them)
@@ -1705,6 +1709,9 @@ func _draw_vault_card(v: PlayerView, c: Vector2) -> void:
 	if int(st["need"]) > 1:
 		head += "  ·  %d of %d" % [st["on"], st["need"]]
 	var line := String(st["rule"])
+	if game.level.rush and String(st["next"]["kind"]) == "switch":
+		head = "Cracked door"
+		line = "Only a Bruiser or a bomb breaks it"
 	if String(st["next"]["kind"]) == "key" and not (st["next"]["left"] as Array).any(func(kc): return VaultEntry.known(game.fog, kc)):
 		var wind := VaultEntry.bearing(game.level, game.fog, v.actor.position, st["next"]["left"])
 		if wind != "" and not st["next"].get("guard", false):
@@ -1769,9 +1776,11 @@ func _draw_sensor_card(v: PlayerView, c: Vector2) -> void:
 
 ## A device that takes a steady hold (tape hack, card lift): a filling bar under the prompt.
 func _draw_hold_progress(a: Actor, pr: Rect2) -> void:
-	if game.level.dev == null:
+	if game.level.dev == null and not game.level.rush:
 		return
-	var k: float = game.level.dev.hold_progress(a)
+	var k: float = game.level.dev.hold_progress(a) if game.level.dev != null else -1.0
+	if game.level.rush and a.drill_t > 0:
+		k = float(a.drill_t) / Rush.CRACK
 	if k < 0.0:
 		return
 	var bar := Rect2(pr.position.x + 14, pr.end.y + 5, pr.size.x - 28, 3)     # one 3-unit hold bar (as the gadget meters)
@@ -2209,7 +2218,7 @@ func _controls_bar(r: Rect2) -> Rect2:
 func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	var r: Rect2 = v.rect
 	var kind: String = a.held["kind"]
-	var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0)
+	var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0) if not game.level.rush else Rush.speed(a)
 	var value: int = int(Level.ITEMS.get(kind, {}).get("value", 0))
 	var col: Color = Gfx.GOLD
 	var label := Ui.cap(Level.item_name(kind))
@@ -2277,7 +2286,7 @@ func _draw_view_overlay_fast(v: PlayerView, t: float) -> void:
 	# frozen in a Night Cat's gaze, unseen: a calm pip says it's working (keep still)
 	if a != null and unseen_by_cat(a):
 		# (a phone: under the crosshair, clear of the twist chip and the tip cards at the top)
-		_unseen_pip(c + Vector2(0, 64.0 if Ui.compact else (-46.0 if watch <= 0.0 else -72.0)))
+		_unseen_pip(c + Vector2(0, 24.0 if Ui.compact else (-46.0 if watch <= 0.0 else -72.0)))
 	# crosshair: a small dot
 	ci.draw_circle(c, 2.6, Color(0, 0, 0, 0.45))
 	ci.draw_circle(c, 2.0, Color(1, 1, 1, 0.9))
@@ -2380,6 +2389,8 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 		var s := String(obj.get("chip", obj["label"]))
 		var pw := Gfx.text_w(Gfx.bold(), s, 12) + 34.0
 		var pr := Rect2(v.rect.get_center().x - pw / 2.0, y - 12, pw, 24)
+		if game.design_hud != null and game.design_hud.under_tip(pr):
+			return
 		Ui.rrect(ci, pr, Color(Ui.INK_1, 0.72), 12, Color(obj["col"], 0.3), 1)
 		var pulse := 0.6 + 0.4 * sin(t * 2.4)
 		ci.draw_circle(pr.position + Vector2(13, 12), 3.0, Color(obj["col"], pulse))

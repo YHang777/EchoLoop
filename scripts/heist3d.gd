@@ -3784,7 +3784,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		elif st == Level.G_SUSPICIOUS:
 			line = "Hm? What was that?"
 		elif st == Level.G_INVESTIGATE:
-			line = "Hello...?"
+			line = "Hello...?" if not level.rush else ""      # (three at once, all shouting: the "!" says it)
 		elif st == Level.G_LOOK:
 			line = "Anybody there?"
 		elif st == Level.G_RETURN:
@@ -4855,7 +4855,7 @@ func rebuild_paths(recordings: Array) -> void:
 		mmi.material_override = _glow(col, 0.9)
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_paths_root.add_child(mmi)
-		for m in rec["marks"]:
+		for m in rec["marks"] if not level.rush else []:      # (the Rush: too many, they bury the view)
 			var root := Node3D.new()
 			root.position = p3(m["pos"])
 			_paths_root.add_child(root)
@@ -4865,7 +4865,7 @@ func rebuild_paths(recordings: Array) -> void:
 				_add(Cute.torus(0.42, 0.5), _glow(col, 3.5), root, Vector3(0, 0.02, 0))
 				_add(Cute.torus(0.2, 0.25), _glow(col, 2.0), root, Vector3(0, 0.02, 0))
 			var secs := int(m["tick"]) / 60
-			_label("%s  %s  %d:%02d" % [name, m["text"], secs / 60, secs % 60], 26, col, root, Vector3(0, 1.6, 0))
+			_label("%s  %s  %d:%02d" % [name, Ui.cap(m["text"]), secs / 60, secs % 60], 26, col, root, Vector3(0, 1.6, 0))
 
 
 # ---------------------------------------------------------------- co-op props (design doc B) and tells (F)

@@ -282,7 +282,23 @@ static func ellipse(ci: CanvasItem, c: Vector2, r: Vector2, col: Color, n := 20)
 
 ## Rounded rectangle (filled, optional border). Style boxes are cached: building a
 ## new StyleBoxFlat per call was a measurable part of the HUD's frame time.
+## Layout audit (tests/hud_overlap_test.gd): when it is an array, every plate drawn reports
+## [function, its box]. Null in the game.
+static var audit = null
+
+
+static func audit_plate(ci: CanvasItem, r: Rect2, col: Color) -> void:
+	if col.a < 0.3 or r.size.x < 12.0 or r.size.y < 7.0:
+		return
+	for f in get_stack():
+		if not String(f["source"]).get_file() in ["gfx.gd", "ui.gd"]:
+			audit.append([ci.get_instance_id(), String(f["source"]).get_file() + ":" + String(f["function"]), r])
+			return
+
+
 static func rrect(ci: CanvasItem, r: Rect2, col: Color, radius := 4.0, border := Color(0, 0, 0, 0), bw := 0.0) -> void:
+	if audit != null:
+		audit_plate(ci, r, col)
 	var key := [col, int(radius), border, int(bw)]
 	var sb: StyleBoxFlat = _boxes.get(key)
 	if sb == null:

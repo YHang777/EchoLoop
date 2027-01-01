@@ -1,0 +1,478 @@
+class_name RushUi
+extends Control
+## The Rush's own screens (rush.gd): the power draft before each loop, the money goal and the
+## "flattened" card in play, the result. Draws and takes input only; the rules are in Rush.
+
+const TOP_H := 92.0             # room its bar and pockets take under the compass (the tip cards go below)
+
+var game
+var sel := 0
+var _entry := Rect2()           # the title's "New: the Rush" (a click starts it too)
+var _again := Rect2()           # the result's "Rob it again"
+var redo_left := 1              # one loop per run may be played again
+var _holds: Array = []
+var _holds_key := ""
+var _cards: Array = []          # [power, Rect2]
+var _shown := -1                # loop the draft was opened for
+var _opened := 0.0
+var _haul := 0
+var _haul_at := -10.0
+var _fx: Node3D = null
+var _bombs: Array = []
+var _booms: Array = []
+
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+
+
+func on() -> bool:
+	return game != null and game.level != null and game.level.rush
+
+
+func drafting() -> bool:
+	return on() and game.state_name() == "BRIEFING" and not game.pause_open and not game.settings_open
+
+
+func offer() -> Array:
+	var taken: Array = game.recordings.map(func(r): return String(r.get("power", "")))
+	return Rush.offer(game.level_seed, game.loop_no, taken)
+
+
+func pick(i: int) -> void:
+	var o := offer()
+	game.rush_pick = o[clampi(i, 0, o.size() - 1)]
+	game._play_ui("button")
+	game.net.request("start")
+
+
+func _process(_d: float) -> void:
+	visible = game != null and (on() or (game.state_name() == "TITLE" and not Touch.on)) and not game.pause_open and not game.settings_open
+	if visible:
+		queue_redraw()
+	if on():
+		_world()
+
+
+func _input(event: InputEvent) -> void:
+	if game == null or game.test_mode:
+		return
+	if game.state_name() == "TITLE" and not game.net.active and event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode == KEY_R and game.intro == null and not game.settings_open and (game.prog == null or game.prog.hideout == null or not game.prog.hideout.visible):
+		start()
+		get_viewport().set_input_as_handled()
+		return
+	if visible and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var at: Vector2 = game.hud.get_global_transform_with_canvas().affine_inverse() * event.position
+		if _entry.has_point(at) or _again.has_point(at):
+			start()
+			get_viewport().set_input_as_handled()
+			return
+	if on() and visible and event is InputEventKey and event.pressed and event.physical_keycode == KEY_BACKSPACE \
+			and game.state_name() in ["BRIEFING", "OUT_OF_TURNS"]:
+		if not event.echo:
+			redo()
+		get_viewport().set_input_as_handled()
+		return
+	if on() and visible and game.state_name() in ["WON", "OUT_OF_TURNS"] and event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode in [KEY_R, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		start()
+		get_viewport().set_input_as_handled()
+		return
+	if not drafting() or Gfx.now() - _opened < 0.25:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.physical_keycode
+		if k in [KEY_1, KEY_2, KEY_3]:
+			pick(k - KEY_1)
+		elif k in [KEY_A, KEY_LEFT]:
+			sel = posmod(sel - 1, 3)
+		elif k in [KEY_D, KEY_RIGHT]:
+			sel = posmod(sel + 1, 3)
+		elif k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			pick(sel)
+		else:
+			return
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var p: Vector2 = game.hud.get_global_transform_with_canvas().affine_inverse() * event.position
+		for i in _cards.size():
+			if (_cards[i][1] as Rect2).has_point(p):
+				pick(i)
+		get_viewport().set_input_as_handled()
+
+
+## One bad loop per run may be thrown away (an echo's mistake used to stay for good).
+func redo() -> void:
+	if redo_left <= 0 or game.recordings.is_empty():
+		return
+	redo_left -= 1
+	var last: Dictionary = game.recordings.pop_back()
+	game.loop_no = int(last["loop"])
+	game._play_ui("button")
+	game._show_briefing()
+
+
+func holds() -> Array:
+	var key := "%d %d %d" % [game.level.get_instance_id(), game.recordings.size(), game.loop_no]
+	if key != _holds_key:
+		_holds_key = key
+		_holds = Rush.holds(game.level, game.recordings)
+	return _holds
+
+
+func start() -> void:
+	redo_left = 1
+	game.set_players(1)
+	game.modes.use_standard()
+	game.run_cmd("level", Rush.JOB | ((randi() & 0xffff) << 8))
+
+
+static func money(n: int) -> String:
+	var s := str(n)
+	return "$" + (s if n < 1000 else s.substr(0, s.length() - 3) + "," + s.substr(s.length() - 3))
+
+
+func _draw() -> void:
+	_entry = Rect2()
+	_again = Rect2()
+	# the HUD's own canvas: laid out in its units, whatever the window
+	var xf: Transform2D = game.hud.get_transform()
+	draw_set_transform_matrix(xf)
+	var W: float = game.hud.W
+	var H: float = game.hud.H
+	if game.state_name() != "TITLE" and not on():
+		return      # (`visible` follows a frame late)
+	match game.state_name():
+		"TITLE":
+			if game.intro == null and (game.prog == null or game.prog.hideout == null or not game.prog.hideout.visible) and not game.settings_open and not game.net.active \
+					and not (game.hideout_world != null and game.hideout_world.active) and game.confirm.is_empty() and not (game.prog != null and game.prog.payout_ui != null and game.prog.payout_ui.visible):
+				_entry = Gfx.pill(self, Vector2(W * 0.66, H - 30), "New: the Rush. Press R to rob a place five times at once", 15, Color(Ui.INK_1, 0.9), Gfx.GOLD, 16)
+		"BRIEFING":
+			if drafting():
+				_draw_draft(W, H)
+		"PLAYING":
+			_draw_play(W, H)
+		"WON", "OUT_OF_TURNS":
+			_draw_end(W, H, game.state_name() == "WON")
+
+
+func _draw_draft(W: float, H: float) -> void:
+	if _shown != game.loop_no * 100000 + game.recordings.size() + game.level_seed % 1000:
+		_shown = game.loop_no * 100000 + game.recordings.size() + game.level_seed % 1000
+		_opened = Gfx.now()
+		sel = 0
+	var t := Gfx.now() - _opened
+	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
+	var goal: int = game.level.def["target"]
+	Ui.display_c(self, Vector2(W / 2, 40), "Loop %d of %d: who are you this time?" % [game.loop_no, game.max_loops()], 34, Gfx.TEXT)
+	var last := 0
+	for r in game.recordings:
+		last += int(r.get("earned", 0))
+	var line := "Carry out %s in one loop. Every loop, all your earlier selves rob the place with you." % money(goal)
+	if game.loop_no > 1:
+		line = "Your echoes bring in about %s on their own. You need %s in one loop." % [money(last), money(goal)]
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), line, 16, Gfx.TEXT_DIM.lightened(0.3))
+	# the crew so far
+	var n: int = game.recordings.size()
+	for i in n:
+		var r: Dictionary = game.recordings[i]
+		var P: Dictionary = Rush.POWERS.get(String(r.get("power", "")), {"name": "?", "col": Gfx.TEXT})
+		Gfx.pill(self, Vector2(W / 2 + (i - (n - 1) / 2.0) * 190, 104), "Echo %d  %s  %s" % [r["loop"], P["name"], money(int(r.get("earned", 0)))], 14, Color(P["col"], 0.18), P["col"], 12)
+	_draw_plan(Rect2(W / 2 - 440, 366, 880, H - 366 - 40))
+	var o := offer()
+	var cw := minf(290.0, (W - 120.0) / 3.0)
+	var ch := 196.0
+	_cards.clear()
+	for i in o.size():
+		var P: Dictionary = Rush.POWERS[o[i]]
+		var k := Ui.ease_out_back(clampf((t - i * 0.07) / 0.3, 0.0, 1.0))
+		var r := Rect2(W / 2 + (i - 1) * (cw + 24) - cw / 2, 140.0 + (1.0 - k) * 60 - (6 if i == sel else 0), cw, ch)
+		_cards.append([o[i], r])
+		if k <= 0.01:
+			continue
+		Ui.shadow(self, r, 18)
+		Ui.rrect(self, r, Color(Ui.INK_1).lerp(P["col"], 0.16), 18, Color(P["col"], 1.0 if i == sel else 0.35), 3.0 if i == sel else 1.5)
+		var c := Vector2(r.get_center().x, r.position.y + 58.0)
+		draw_circle(c, 42, Color(P["col"], 0.22))
+		_glyph(o[i], c, P["col"])
+		Ui.display_c(self, Vector2(c.x, r.position.y + 120.0), P["name"], 26, Gfx.TEXT)
+		var y := r.position.y + 146.0
+		for s in _wrap(P["line"], 15, cw - 36):
+			Gfx.text_c(self, Gfx.font(), Vector2(c.x, y), s, 15, Gfx.TEXT_DIM.lightened(0.35))
+			y += 21
+		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1), 16, P["col"], Ui.INK_1, 14)
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), "Press 1, 2 or 3, or click a card. Your echo keeps the power for good." + ("   Backspace: play loop %d again (once per run)." % (game.loop_no - 1) if redo_left > 0 and not game.recordings.is_empty() else ""), 15, Gfx.TEXT_DIM.lightened(0.2))
+
+
+## The building from above: what is where and worth what, and where each echo walks. So a loop
+## can be planned (an echo on the vault's plate, a Bruiser through the cracked doors first).
+func _draw_plan(box: Rect2, key := true) -> void:
+	var lv: Level = game.level
+	var s := minf(box.size.y / lv.h, (560.0 if key else box.size.x) / lv.w)
+	var o := Vector2(box.position.x, box.position.y + (box.size.y - s * lv.h) / 2.0)
+	var at := func(p: Vector2) -> Vector2: return o + p / Level.TILE * s
+	Ui.rrect(self, Rect2(o, Vector2(lv.w, lv.h) * s).grow(6), Color(0.05, 0.07, 0.1, 1.0), 8, Color(1, 1, 1, 0.1), 1)
+	for y in lv.h:
+		for x in lv.w:
+			var c := Vector2i(x, y)
+			if lv.tile_at(c) == Level.FLOOR:
+				draw_rect(Rect2(o + Vector2(c) * s, Vector2(s, s)).grow(0.3), Color(0.2, 0.24, 0.3) if not c in lv.exit_cells else Color(Gfx.GOOD, 0.75))
+	for dr in lv.doors:
+		var weak: bool = dr["chs"][0] in lv.def["weak"]
+		draw_rect(Rect2(o + Vector2(dr["cell"]) * s, Vector2(s, s)).grow(-0.5), Color(0.95, 0.5, 0.25) if weak else Color(0.45, 0.65, 1.0))
+	for p in lv.plates:
+		draw_circle(at.call(Level.center(p["cell"])), s * 0.5, Color(0.45, 0.65, 1.0))
+		draw_arc(at.call(Level.center(p["cell"])), s * 0.75, 0, TAU, 20, Color(0.45, 0.65, 1.0), 1.5, true)
+	for g in lv.guards:      # the guards' rounds
+		var gp: Array = g["pts"]
+		for i in gp.size() - 1:
+			draw_dashed_line(at.call(gp[i]), at.call(gp[i + 1]), Color(1.0, 0.35, 0.35, 0.8), 1.5, 5.0)
+		draw_circle(at.call(gp[0]), 4.0, Color(1.0, 0.35, 0.35))
+	for rec in game.recordings:
+		var P: Dictionary = Rush.POWERS.get(String(rec.get("power", "")), {"col": Gfx.TEXT})
+		var pts := PackedVector2Array()
+		for i in range(0, rec["path"].size(), 12):
+			pts.append(at.call(rec["path"][i]))
+		if pts.size() > 1:
+			draw_polyline(pts, Color(P["col"], 0.75), 1.75, true)
+	for it in lv.items:
+		var p: Vector2 = at.call(it["pos"])
+		var mine: bool = not game.recordings.any(func(rec): return it["id"] in rec.get("took", []))
+		var a := 1.0 if mine else 0.25
+		match String(it["kind"]):
+			"gem": draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4), p + Vector2(4, 0), p + Vector2(0, 4), p + Vector2(-4, 0)]), Color(0.55, 0.92, 1.0, a))
+			"gold": draw_rect(Rect2(p - Vector2(5, 3), Vector2(10, 6)), Color(Gfx.GOLD, a))
+			"loot": Ui.rrect(self, Rect2(p - Vector2(6, 6), Vector2(12, 12)), Color(1.0, 0.45, 0.75, a), 3)
+	if not key:
+		return
+	# the key
+	var x := o.x + lv.w * s + 28.0
+	var y := box.position.y + 12.0
+	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(1.0, 0.45, 0.75), "Safe  $1,000, hold E to open"],
+			[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [Color(0.45, 0.65, 1.0), "Vault door and its floor plate"], [Gfx.GOOD, "Your van, where you start"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"]]:
+		Ui.rrect(self, Rect2(x, y - 6, 12, 12), row[0], 3)
+		draw_string(Gfx.font(), Vector2(x + 22, y + 5), row[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
+		y += 21.0
+	var hint := "The vault opens while someone stands on its plate. An echo can do that for you."
+	if not game.recordings.is_empty():
+		hint = "Faded loot: an echo takes it. Lines: where they walk."
+		for h in holds():
+			hint += " Echo %d holds the vault open from %s to %s." % [h[0], game.fmt_time(h[1]), game.fmt_time(h[2])]
+	for l in _wrap(hint, 13, box.end.x - x):
+		draw_string(Gfx.font(), Vector2(x, y + 10), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM.lightened(0.3))
+		y += 18.0
+
+
+func _wrap(s: String, fs: int, w: float) -> Array:
+	var out: Array = [""]
+	for word in s.split(" "):
+		var t: String = (out[-1] + " " + word).strip_edges()
+		if Gfx.text_w(Gfx.font(), t, fs) > w and out[-1] != "":
+			out.append(word)
+		else:
+			out[-1] = t
+	return out
+
+
+func _glyph(p: String, c: Vector2, col: Color) -> void:
+	match p:
+		"bruiser":
+			Gfx.rrect(self, Rect2(c + Vector2(-22, -14), Vector2(44, 28)), col, 9)
+			for i in 4:
+				draw_circle(c + Vector2(-16 + i * 11, -14), 7, col.lightened(0.2))
+		"sprinter":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(6, -28), c + Vector2(-18, 6), c + Vector2(-2, 6), c + Vector2(-8, 28), c + Vector2(18, -6), c + Vector2(2, -6)]), col)
+		"cracker":
+			draw_arc(c, 24, 0, TAU, 40, col, 6)
+			for i in 8:
+				var d := Vector2.from_angle(i * TAU / 8)
+				draw_line(c + d * 14, c + d * 20, col, 3)
+			draw_circle(c, 7, col)
+		"sneak":
+			draw_arc(c + Vector2(0, 14), 32, PI * 1.2, PI * 1.8, 20, col, 5)
+			draw_arc(c + Vector2(0, -14), 32, PI * 0.2, PI * 0.8, 20, col, 5)
+			draw_line(c + Vector2(-24, 24), c + Vector2(24, -24), col, 5)
+		"magnet":
+			draw_arc(c + Vector2(0, 2), 18, 0, PI, 24, col, 11)
+			for x in [-18, 18]:
+				draw_line(c + Vector2(x, 2), c + Vector2(x, -14), col, 11)
+				draw_line(c + Vector2(x, -14), c + Vector2(x, -24), Color.WHITE, 11)
+		"bomber":
+			draw_circle(c + Vector2(-3, 6), 20, col)
+			draw_line(c + Vector2(9, -8), c + Vector2(20, -20), col, 5)
+			Ui.sparkle(self, c + Vector2(23, -23), 9, Color(1, 0.95, 0.6))
+
+
+func _draw_play(W: float, H: float) -> void:
+	var lv: Level = game.level
+	var goal: int = lv.def["target"]
+	if lv.haul != _haul:
+		if lv.haul > _haul:
+			_haul_at = Gfx.now()
+		_haul = lv.haul
+	var b := Ui.bump(Gfx.now() - _haul_at)
+	var top: float = game.hud._top_stack_y() + 24.0
+	var r := Rect2(W / 2 - 150, top, 300, 32)
+	Ui.rrect(self, r, Color(Ui.INK_1, 0.86), 20, Color(Gfx.GOLD, 0.4 + 0.6 * b), 1.5)
+	var k := clampf(float(lv.haul) / goal, 0.0, 1.0)
+	if k > 0.03:
+		Ui.rrect(self, Rect2(r.position + Vector2(4, 4), Vector2((r.size.x - 8) * k, 24)), Color(Gfx.GOLD, 0.4 + 0.4 * b), 12)
+	Gfx.text_c(self, Gfx.bold(), r.get_center(), "%s / %s" % [money(lv.haul), money(goal)], int(18 + 4 * b), Gfx.TEXT)
+	var me: Actor = game.lives[0] if not game.lives.is_empty() else null
+	if me == null:
+		return
+	# one row under it: the power, then the pockets (they used to hang over the hands and the prompt)
+	var P: Dictionary = Rush.POWERS.get(me.power, {})
+	var mx := Rush.pocket_max(me)
+	var full := me.pocket.size() >= mx
+	var name := ("Pockets full: run to the van!" if full else String(P.get("name", "")) + (": bomb used" if me.bombed else ""))
+	var fg: Color = Gfx.GOLD if full else P.get("col", Gfx.TEXT)
+	var nw := Gfx.text_w(Gfx.bold(), name, 13)
+	var rw := nw + 18.0 + mx * 20.0 + 24.0
+	var rr := Rect2(W / 2 - rw / 2, top + 38.0, rw, 24)
+	Ui.rrect(self, rr, Color(Ui.INK_1, 0.8), 12, Color(fg, 0.5), 1.25)
+	draw_string(Gfx.bold(), Vector2(rr.position.x + 12, rr.position.y + 16.5), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, fg)
+	for i in mx:
+		var c := Vector2(rr.position.x + 12 + nw + 18 + i * 20 + 8, rr.get_center().y)
+		var pts := PackedVector2Array([c + Vector2(-7, -2), c + Vector2(-4, -7), c + Vector2(4, -7), c + Vector2(7, -2), c + Vector2(0, 7)])
+		if i < me.pocket.size():
+			draw_colored_polygon(pts, Color(0.5, 0.9, 1.0))
+		pts.append(pts[0])
+		draw_polyline(pts, Color(1, 1, 1, 0.5), 1.25, true)
+	if me.down > 0:
+		draw_rect(Rect2(0, 0, W, H), Color(0.3, 0.02, 0.05, 0.35))
+		Ui.display_c(self, Vector2(W / 2, H * 0.42), "Flattened!", 54, Gfx.TEXT)
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H * 0.42 + 42), ("Up again in %d s. Your loot is on the floor" if me.spilled else "Up again in %d s") % ceili(me.down / 60.0), 18, Gfx.TEXT)
+	# who is who: each echo's power over its head, guards on the floor
+	var v = game.local_view()
+	# what the nearest loot is worth, or which echo comes back for it
+	var vault := ""
+	for h in holds():
+		if lv.tick >= h[1] and lv.tick < h[2]:
+			vault = "Echo %d holds the vault open: %d s" % [h[0], ceili((h[2] - lv.tick) / 60.0)]
+			break
+		elif lv.tick < h[1]:
+			vault = "Echo %d opens the vault in %d s" % [h[0], ceili((h[1] - lv.tick) / 60.0)]
+			break
+	if vault != "" and not lv.latched.get(1, false):
+		Gfx.pill(self, Vector2(W / 2, top + 78.0), vault, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
+	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
+		and me.position.distance_to(it["pos"]) < 300.0 and lv._reach(me.position, it["pos"]))
+	near.sort_custom(func(p, q): return me.position.distance_squared_to(p["pos"]) < me.position.distance_squared_to(q["pos"]))
+	var used: Array = [Rect2(W / 2 - 160, 0, 320, top + 92.0), Rect2(W / 2 - 150, H / 2 - 40, 300, 150)]
+	if DesignHud.tips_end > 0.0:
+		used.append(Rect2(W / 2 - 350, 0, 700, DesignHud.tips_end + 4.0))
+	for it in near.slice(0, 5):
+		var ip: Vector3 = v.to_screen(Heist3D.p3(it["pos"], 1.1))
+		if ip.z <= 0.0:
+			continue
+		var who := String(lv.rush_claims.get(it["id"], ""))
+		var txt := "Echo %s takes this" % who.substr(1) if who != "" else money(Rush.value(it["kind"]))
+		var tw := Gfx.text_w(Gfx.bold(), txt, 12) + 16.0
+		var tr := Rect2(ip.x - tw / 2, ip.y - 10, tw, 20)
+		if used.any(func(q): return (q as Rect2).intersects(tr)):
+			continue
+		used.append(tr)
+		var tc: Color = Gfx.GHOST_TINT if who != "" else Gfx.GOLD
+		Gfx.pill(self, Vector2(ip.x, ip.y), txt, 12, Color(Ui.INK_1, 0.7), tc, 8)
+	# a guard within reach of a shove
+	if me.down == 0 and me.held == null and me.shove_cd == 0 and not (me.power == "bomber" and not me.bombed) and me.power != "bruiser":
+		for g in lv.guards:
+			var gs: Vector2 = g["pos"] - me.position
+			if int(g["sleep_t"]) == 0 and gs.length() < Rush.SHOVE and gs.normalized().dot(me.facing) > 0.2:
+				var sk := Ui.key_hint_w(GameSettings.inst().hint("p1_throw"), "Shove him!", 16)
+				Ui.rrect(self, Rect2(W / 2 - sk / 2 - 12, H / 2 - 62, sk + 24, 32), Color(Ui.INK_1, 0.88), 14, Color(Gfx.GOLD, 0.8), 1.5)
+				Ui.key_hint(self, Vector2(W / 2 - sk / 2, H / 2 - 40), GameSettings.inst().hint("p1_throw"), "Shove him!", 16)
+				break
+	# a guard after you whom you can't see: which way he comes from
+	if me.down == 0:
+		for g in lv.guards:
+			var gt: Vector2 = g["pos"] - me.position
+			var rel := wrapf(gt.angle() - v.yaw, -PI, PI)
+			if g.get("watching") == me and gt.length() < 260.0 and absf(rel) > deg_to_rad(48.0):
+				var side := 1.0 if rel > 0.0 else -1.0
+				var behind := absf(rel) > deg_to_rad(130.0)
+				var pc := Vector2(W / 2 + side * minf(W * 0.34, 400.0), H * 0.5)
+				var pulse := 0.75 + 0.25 * sin(Gfx.now() * 12.0) * (0.0 if Gfx.calm_fx else 1.0)
+				Ui.arrow_head(self, pc + Vector2(side * 74.0, 0), 0.0 if side > 0.0 else PI, 14.0, Color(Gfx.DANGER.lightened(0.15), pulse))
+				Gfx.pill(self, pc, "Guard behind you!" if behind else "Guard!", 15, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.2), 10)
+				break
+	for g in game.ghosts:
+		var sp: Vector3 = v.to_screen(Heist3D.p3(g.position, 2.25))
+		if sp.z > 0.9 and sp.z < 16.0 and POWER_OK(g) and lv._clear_line(me.position, g.position) and not used.any(func(q): return (q as Rect2).has_point(Vector2(sp.x, sp.y))):
+			var Q: Dictionary = Rush.POWERS[g.power]
+			Gfx.pill(self, Vector2(sp.x, sp.y), Q["name"] if g.down == 0 else "Ouch!", 12, Color(Q["col"], 0.3), Q["col"], 8)
+
+
+static func POWER_OK(a: Actor) -> bool:
+	return Rush.POWERS.has(a.power)
+
+
+func _draw_end(W: float, H: float, won: bool) -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
+	var lv: Level = game.level
+	Ui.display_c(self, Vector2(W / 2, H * 0.13), "Cleaned out!" if won else "Out of loops", 56, Gfx.GOLD if won else Gfx.TEXT)
+	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["LOOP", "%d / %d" % [game.loop_no, game.max_loops()]]]
+	for i in stats.size():
+		var sx := W / 2 + (i - 1) * 160.0
+		Ui.eyebrow(self, Vector2(sx - Ui.eyebrow_w(stats[i][0], 11) / 2.0, H * 0.13 + 54), stats[i][0], Gfx.TEXT_DIM.lightened(0.2), 11)
+		Ui.display_c(self, Vector2(sx, H * 0.13 + 74), stats[i][1], 26, Gfx.TEXT)
+	var rows: Array = game.ghosts + game.lives
+	for i in rows.size():
+		var a: Actor = rows[i]
+		var P: Dictionary = Rush.POWERS.get(a.power, {"name": "?", "col": Gfx.TEXT})
+		var y := H * 0.33 + i * 50
+		var r := Rect2(W / 2 - 470, y, 420, 42)
+		Ui.rrect(self, r, Color(P["col"], 0.14), 12, Color(P["col"], 0.5), 1.25)
+		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), "You" if not a.is_ghost else "Echo %s" % a.tag.substr(1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.TEXT)
+		draw_string(Gfx.font(), Vector2(r.position.x + 120, y + 27), P["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, P["col"])
+		var s := money(int(lv.rush_by.get(a.tag, 0)))
+		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
+	_draw_plan(Rect2(W / 2 + 0, H * 0.33, 470, 250), false)
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, H * 0.33 + 262), "Where everyone went", 14, Gfx.TEXT_DIM.lightened(0.3))
+	var kw1 := Ui.key_hint_w("ENTER", "Rob it again", 15)
+	var kw2 := Ui.key_hint_w("ESC", "Menu", 15)
+	var kx := W / 2 - (kw1 + 32.0 + kw2) / 2.0
+	Ui.key_hint(self, Vector2(kx, H - 54), "ENTER", "Rob it again", 15)
+	_again = Rect2(kx - 8, H - 74, kw1 + 16, 32)
+	Ui.key_hint(self, Vector2(kx + kw1 + 32.0, H - 54), "ESC", "Menu", 15)
+	if not won and redo_left > 0:
+		var kw3 := Ui.key_hint_w("BACKSPACE", "Play the last loop again", 15)
+		Ui.key_hint(self, Vector2(W / 2 - kw3 / 2, H - 88), "BACKSPACE", "Play the last loop again", 15)
+
+
+## Bombs and bangs in the 3D world: plain glowing balls for now.
+func _world() -> void:
+	if _fx == null or not is_instance_valid(_fx):
+		_fx = Node3D.new()
+		game.heist.add_child(_fx)
+		_bombs.clear()
+	var bs: Array = game.level.rush_bombs
+	while _bombs.size() < bs.size():
+		var m := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		m.mesh = sm
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.material_override = mat
+		_fx.add_child(m)
+		_bombs.append(m)
+	for i in _bombs.size():
+		var m: MeshInstance3D = _bombs[i]
+		m.visible = i < bs.size()
+		if not m.visible:
+			continue
+		var t := int(bs[i]["t"])
+		m.position = Heist3D.p3(bs[i]["pos"], 0.25)
+		if t > 0:
+			m.scale = Vector3.ONE * 0.45
+			m.material_override.albedo_color = Color(1, 0.35, 0.2) if (t / 6) % 2 == 0 else Color(0.12, 0.12, 0.14)
+		else:
+			var k := -t / 30.0
+			m.scale = Vector3.ONE * (1.0 + 9.0 * k)
+			m.material_override.albedo_color = Color(1, 0.75, 0.3, 0.7 * (1.0 - k))

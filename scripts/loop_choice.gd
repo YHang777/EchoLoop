@@ -246,6 +246,10 @@ func _rec_path(tag: String) -> PackedVector2Array:
 
 ## game._show_briefing (end): the briefing after a loop opens the choice; any other one closes it.
 func on_briefing() -> void:
+	if game.level != null and game.level.rush:
+		_pending = false
+		close()      # (the Rush has its own screen between loops)
+		return
 	_actors.clear()     # (_show_briefing has just rebuilt the bodies)
 	if _pending and enabled() and not last.is_empty():
 		_pending = false

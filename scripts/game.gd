@@ -93,6 +93,8 @@ var design_hud: DesignHud      # the tip cards (their × close rects: touch_cont
 var title_scene: TitleScene     # the crew behind the title (scripts/title_scene.gd)
 var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit
 const TITLE_ITEMS := 8
+var rush_ui: RushUi = null
+var rush_pick := ""            # the Rush: the power drafted for the coming loop
 const HideoutBoard := preload("res://scripts/hideout_ui.gd")
 var join_ip := "127.0.0.1"
 var typing_ip := false
@@ -352,6 +354,12 @@ func _ready() -> void:
 		dh.game = self
 		layer.add_child(dh)
 		design_hud = dh
+	rush_ui = RushUi.new()        # the Rush's cards, goal and result (rush_ui.gd)
+	rush_ui.game = self
+	var rl := CanvasLayer.new()
+	rl.layer = 8        # (over the loadout panel)
+	add_child(rl)
+	rl.add_child(rush_ui)
 	prog = Progression.new()      # progression hook
 	prog.game = self
 	prog.persist = persist_save
@@ -880,6 +888,8 @@ func _crew_now() -> int:
 func def_for(job: int, sd: int, crew: int) -> Dictionary:
 	if job == 0 and guide != null and guide.active:
 		return Tutorial.DEF             # the guide's practice map (tutorial.gd)
+	if job == Rush.JOB:
+		return Rush.DEF
 	if LevelGen.is_dealt(job) and job >= levels.size():     # (tests append custom maps after the four)
 		return LevelGen.generate(LevelGen.tier_of(job), sd, crew)
 	return levels[clampi(job, 0, levels.size() - 1)]
@@ -899,6 +909,8 @@ func job_choices() -> Array:
 
 ## Short label of a job: "HEIST 2" (hand-made) or "PRO JOB" (dealt).
 static func job_label(job: int) -> String:
+	if job == Rush.JOB:
+		return "THE RUSH"
 	if LevelGen.is_dealt(job):
 		return "%s JOB" % LevelGen.tier_info(LevelGen.tier_of(job))["name"]
 	return "HEIST %d" % (job + 1)
@@ -1170,7 +1182,7 @@ func load_level(i: int, crew := 0) -> void:
 		Sfx.hush(true, true)       # a phone: streamed music stays faded until the briefing is up (sfx.gd)
 	if prog and level:
 		prog.settle(self)          # progression hook: close the previous attempt (bust / walked away)
-	level_index = clampi(i, 0, maxi(levels.size(), LevelGen.JOB0 + LevelGen.TIER_COUNT) - 1)
+	level_index = i if i == Rush.JOB else clampi(i, 0, maxi(levels.size(), LevelGen.JOB0 + LevelGen.TIER_COUNT) - 1)
 	crew_lock = crew if crew > 0 else players.size()
 	ghosts.clear()
 	lives.clear()
@@ -1180,6 +1192,8 @@ func load_level(i: int, crew := 0) -> void:
 	level = Level.new()
 	level.crew_size = crew_lock
 	level.gear = prog.begin_attempt(self)   # progression hook: this attempt's loadout + Heat
+	if level_index == Rush.JOB:
+		prog.attempt["open"] = false        # (the prototype settles nothing: no payout, rep or Heat)
 	level.gear.mode_bits = Modes.sim_bits_of(modes.code)   # game modes: modifiers + spree boons (synced "mode")
 	modes.on_attempt()
 	minimap_vp.add_child(level)
@@ -1235,6 +1249,12 @@ func _prepare_loop() -> void:
 	for rec in recordings:
 		var g := _spawn(rec["player"], ghost_tag(rec), true)
 		g.frames = rec["frames"]
+		g.power = String(rec.get("power", ""))
+		g.knocks = (rec.get("knocks", []) as Array).duplicate()
+		g.loads = rec.get("loads", [])
+		g.banked = (rec.get("banked", []) as Array).duplicate()
+		for id in rec.get("took", []):
+			level.rush_claims[id] = g.tag
 		ghosts.append(g)
 	for v in views:
 		v.actor = null
@@ -1242,6 +1262,7 @@ func _prepare_loop() -> void:
 		var p: String = players[i]
 		var a := _spawn(p, p, false)
 		a.facing = Vector2.RIGHT
+		a.power = rush_pick if level.rush else ""
 		lives.append(a)
 		done.append(false)
 		gone.append(false)
@@ -1861,7 +1882,10 @@ func sim_tick(inputs: Array) -> void:
 	var police0 := level.police_ticks
 	level._actors = ghosts + lives
 	for g in ghosts:
-		if g.cuffed:
+		if g.down > 0:
+			g.prev_position = g.position      # the Rush: on the floor; its recording waits, so it
+			g.walking = false                 # goes on from the very same spot
+		elif g.cuffed:
 			_apply(g, Actor.NEUTRAL)      # frozen; its recording waits for a rescue
 		elif level.gear and level.gear.holding(g):
 			_apply(g, level.gear.hold_frame(g))   # progression hook: Echo Anchor (its recording waits)
@@ -1886,9 +1910,17 @@ func sim_tick(inputs: Array) -> void:
 			f &= ~Actor.PING                     # No Talking: pings don't go out (nor into the recording)
 			if ((f & Actor.DIGIT_MASK) >> 24) in [11, 12]:
 				f &= ~Actor.DIGIT_MASK
+		if lives[i].down > 0:      # (not recorded either: an echo nobody knocks down loses no time)
+			lives[i].prev_position = lives[i].position
+			lives[i].walking = false
+			cur[i]["path"].append(lives[i].position)
+			continue
 		if lives[i].cuffed:   # record what really happened: you stood there in cuffs (pings still go out)
 			f = (f & (1023 | Actor.PING | (Actor.DIGIT_MASK if f & Actor.PING else 0))) | Actor.NEUTRAL
 		cur[i]["frames"].append(f)
+		level.rush_frames = cur[i]["frames"].size()
+		if level.rush:
+			Rush.note_load(level, lives[i])
 		_apply(lives[i], f)
 		cur[i]["path"].append(lives[i].position)
 	var seen := level.step(ghosts + lives)
@@ -2168,6 +2200,13 @@ func _end_loop() -> void:
 		_rewind_paths.append(cur[i]["path"])
 		recordings.append({"player": players[i], "loop": loop_no, "frames": cur[i]["frames"],
 			"path": cur[i]["path"], "marks": cur[i]["marks"]})
+		if level.rush:
+			recordings.back()["power"] = lives[i].power
+			recordings.back()["knocks"] = lives[i].knocks
+			recordings.back()["took"] = lives[i].took
+			recordings.back()["loads"] = lives[i].loads
+			recordings.back()["banked"] = lives[i].banked
+			recordings.back()["earned"] = int(level.rush_by.get(lives[i].tag, 0))
 		saved.append("Echo %s" % ghost_tag(recordings.back()))
 		if not Onboarding.is_idle(cur[i]["frames"], cur[i]["path"]):
 			idle = false
@@ -2288,6 +2327,8 @@ func _win() -> void:
 	_play("win")
 	last_stars = int(Results.on_win(self)["stars"])    # the heist's 3 star goals (results.gd), saved
 	message = "HEIST COMPLETE in loop %d (%d stars)" % [loop_no, last_stars]
+	if level.rush:
+		return                        # (the prototype pays nothing yet: rush_ui.gd shows the result)
 	if guide != null and guide.active:
 		guide.on_win()                # the guide: remembered as done, never paid
 		return
@@ -2873,7 +2914,7 @@ func _pause_pick(id: String) -> void:
 
 func _leave_to_title() -> void:
 	_reset_ui()
-	hud.title_sel = level_index
+	hud.title_sel = level_index if level_index != Rush.JOB else 0
 	if net.active:
 		net.leave()
 		set_players(1)
@@ -3645,7 +3686,7 @@ func _auto_tp(v: PlayerView, delta: float) -> float:
 	# (at a mirror the view stays your own: from behind, your back hid the mirror and its beam)
 	var at_mirror: bool = a.use_held and level.dev != null and level.dev.mirrors.any(
 		func(m): return a.position.distance_to(Level.center(m["cell"])) < 1.7 * Level.TILE)
-	var held := not at_mirror and not a.cuffed and a.climb == 0 and (a.drill_t > 0 or (v == local_view() and lockpick != null)
+	var held := not at_mirror and not level.rush and not a.cuffed and a.climb == 0 and (a.drill_t > 0 or (v == local_view() and lockpick != null)
 		or (a.use_held and a.held == null and not a.walking and level.crate_of(a) == null))
 	if emote or held:
 		v.auto_run += delta
@@ -4096,6 +4137,11 @@ func interact_prompt(v: PlayerView) -> String:
 ## appear once someone (live or ghost) has seen the loot; until then: "Find the vault",
 ## no direction. With the loot it points at the nearest exit the crew knows about.
 func objective(v: PlayerView) -> Dictionary:
+	if level.rush:
+		if v.actor == null or not Rush.loaded(v.actor):
+			return {}
+		var van := Level.center(level.exit_cells[1])
+		return {"pos": Heist3D.p3(van, 1.4), "p2": van, "label": "Van", "col": Gfx.GOOD}
 	for it in level.items:
 		if it["kind"] != "loot" or it["gone"]:
 			continue
@@ -4158,7 +4204,7 @@ func _vault_job(v: PlayerView) -> Dictionary:
 	var targets: Array = st["next"]["left"]
 	var what := String(st["next"]["name"])
 	if not help.is_empty():      # what the echoes do on their own
-		chip = ("Vault:  " if door == VaultEntry.cell(level) else "Door:  ") + String(help["short"])
+		chip = ("Vault:  " if door == VaultEntry.cell(level) else "Door:  ") + Ui.cap(String(help["short"]))
 		targets = help["free"]
 		what = String(help.get("name", what))
 		if help["wait"]:
@@ -4217,7 +4263,7 @@ func _draw_overlay() -> void:
 				var soon: bool = state == State.PLAYING and m["tick"] >= tick and m["tick"] - tick < 120
 				var r := 4.0 + (2.0 * absf(sin(t * 8.0)) if soon else 0.0)
 				overlay.draw_circle(m["pos"], r, c)
-				var label := "%s %s %s" % [name, m["text"], fmt_time(m["tick"])]
+				var label := "%s %s %s" % [name, Ui.cap(m["text"]), fmt_time(m["tick"])]
 				var w := Gfx.text_w(font, label, 11) + 10
 				var lr := Rect2(m["pos"] + Vector2(8, -18), Vector2(w, 16))
 				if labels.any(func(q): return (q as Rect2).intersects(lr)):

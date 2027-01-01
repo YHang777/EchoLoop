@@ -124,8 +124,11 @@ static func _clear_of(p: Vector2, blocks: Array) -> Vector2:
 ## Fast layer: the echo-combo toast (HudFx moment "combo", its text "Echo boost: A vaulted...").
 static func draw_combo_toast(hud, t: float) -> void:
 	var since: float = hud.fx.since("combo")
-	if since > TOAST_S or hud.game.state_name() != "PLAYING":
+	if since > TOAST_S or hud.game.state_name() != "PLAYING" or hud.game.level.rush:      # (the Rush: one every few seconds)
 		return
+	var me: Actor = hud.game.local_view().actor
+	if me != null and me.cuffed:
+		return      # (the Cuffed card is there; the feed has the combo too)
 	var ci: CanvasItem = hud.ci
 	var text := String(hud.fx.value("combo", ""))
 	var name := text.get_slice(":", 0)
@@ -135,7 +138,7 @@ static func draw_combo_toast(hud, t: float) -> void:
 	var out := clampf((since - (TOAST_S - 0.4)) / 0.4, 0.0, 1.0)
 	var a := Ui.ease_out(x) * (1.0 - out)
 	var s := 1.0 if Ui.calm_motion else lerpf(0.6, 1.0, Ui.ease_out_back(x, 2.6))
-	var c := Vector2(Hud.W / 2.0, (226.0 if not Ui.compact else 300.0) - 14.0 * out)     # (under the tip bar, clear of the crosshair: it covered the safe)
+	var c := Vector2(Hud.W / 2.0, (maxf(226.0, DesignHud.tips_end + 38.0) if not Ui.compact else 300.0) - 14.0 * out)     # (under the tip bar, clear of the crosshair: it covered the safe)
 	var did := Ui.scale_at(ci, c, s)
 	var nw := maxf(Gfx.text_w(Gfx.display(), name, 24), Gfx.text_w(Gfx.font(), line, 13)) + 64.0
 	var r := Rect2(c.x - nw / 2.0, c.y - 30, nw, 74)

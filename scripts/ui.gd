@@ -274,6 +274,8 @@ static func glow(ci: CanvasItem, r: Rect2, radius: float, col: Color, size := 16
 
 
 static func rrect(ci: CanvasItem, r: Rect2, col: Color, radius := R_MD, border := Color(0, 0, 0, 0), bw := 0.0) -> void:
+	if Gfx.audit != null:
+		Gfx.audit_plate(ci, r, col)
 	ci.draw_style_box(box(col, radius, border, bw), r)
 
 
@@ -357,6 +359,8 @@ static func _rr_points(sz: Vector2, radius: float) -> PackedVector2Array:
 
 ## A rounded rect filled with a vertical gradient (top -> bottom colour).
 static func grad_rrect(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, radius := R_MD) -> void:
+	if Gfx.audit != null:
+		Gfx.audit_plate(ci, r, top)
 	var pts := _rr_points(r.size, radius)
 	var out := PackedVector2Array()
 	out.resize(pts.size())
@@ -377,6 +381,8 @@ static func panel(ci: CanvasItem, r: Rect2, tone := 1, alpha := 1.0, accent := C
 		lifted := true) -> void:
 	if alpha <= 0.004:
 		return
+	if Gfx.audit != null:
+		Gfx.audit_plate(ci, r, Color(0, 0, 0, alpha))
 	var base := INK_1 if tone <= 1 else INK_2
 	if lifted:
 		shadow(ci, r, radius, 40.0, 0.34 * alpha, Vector2(0, 5))

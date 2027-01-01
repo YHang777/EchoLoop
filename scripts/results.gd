@@ -161,7 +161,7 @@ static func recap(g, cuff := {}) -> String:
 		var police: String = g.fmt_time(int(c.get("tick", g.tick)))
 		match String(c.get("alarm", "")):
 			"theft":
-				s = "Loot alarm at %s, the police got there at %s" % [when, police]
+				s = "Loot alarm at %s, police at %s" % [when, police]
 			"guard":
 				var by := "a guard"
 				if String(cuff.get("cause", "guard")) == "guard" and cuff.has("by"):

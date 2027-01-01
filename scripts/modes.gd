@@ -27,11 +27,11 @@ const WEEKLY := 2
 const SPREE := 3
 const MODE_COUNT := 4
 const MODE_INFO := [
-	{"name": "CONTRACT", "tag": "pick a difficulty", "blurb": "Choose the difficulty, stack modifiers for a bigger payout.",
+	{"name": "CONTRACT", "tag": "Pick a difficulty", "blurb": "Choose the difficulty, stack modifiers for a bigger payout.",
 		"col": Color(0.96, 0.74, 0.32)},
-	{"name": "DAILY JOB", "tag": "new every day", "blurb": "One job for everyone today, with a modifier of the day. Beat your best score.",
+	{"name": "DAILY JOB", "tag": "New every day", "blurb": "One job for everyone today, with a modifier of the day. Beat your best score.",
 		"col": Color(0.45, 0.78, 1.0)},
-	{"name": "WEEKLY HEIST", "tag": "a big one each week", "blurb": "A Mastermind job with two modifiers, the same for every crew all week.",
+	{"name": "WEEKLY HEIST", "tag": "A big one each week", "blurb": "A Mastermind job with two modifiers, the same for every crew all week.",
 		"col": Color(0.78, 0.55, 1.0)},
 	{"name": "CRIME SPREE", "tag": "4 jobs, one run", "blurb": "Chain four sealed jobs, rising in difficulty, to the Big Score. A bust ends the spree.",
 		"col": Color(0.95, 0.42, 0.42)},

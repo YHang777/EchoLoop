@@ -344,7 +344,7 @@ func _recap_and_pop_tests() -> void:
 	game.level.last_catch = {"cause": "laser", "by": "a laser", "tick": 75 * 60, "tag": "A1"}
 	_ok("recap: an echo's laser", Results.recap(game) == "Echo A1: tripped a laser at 1:15", Results.recap(game))
 	game.level.last_catch = {"cause": "police", "by": "police", "tick": 66 * 60, "tag": "A", "alarm": "theft", "alarm_tick": 42 * 60}
-	_ok("recap: the police after the loot alarm", Results.recap(game) == "Loot alarm at 0:42, the police got there at 1:06", Results.recap(game))
+	_ok("recap: the police after the loot alarm", Results.recap(game) == "Loot alarm at 0:42, police at 1:06", Results.recap(game))
 	game.level.last_catch = {"cause": "police", "by": "police", "tick": 66 * 60, "tag": "A", "alarm": "guard", "alarm_tick": 42 * 60}
 	_ok("recap: the police after a guard", Results.recap(game, {"by": "the Snoozer"}) == "Spotted by the Snoozer at 0:42, police at 1:06", Results.recap(game, {"by": "the Snoozer"}))
 	_ok("recap: a camera's cuff doesn't lend its name to the guard alarm",

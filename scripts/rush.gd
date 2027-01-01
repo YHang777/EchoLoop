@@ -1,0 +1,486 @@
+class_name Rush
+extends RefCounted
+## The Rush (docs/FUN_PASS.md): rob one small building again and again, one more of you every
+## loop. Every loop earns: the goal is the money carried out within ONE loop, and echoes carry
+## theirs out again. A power is drafted before each loop and stays with that body's echo.
+## Getting caught knocks you down (and spills your loot) instead of ending anything.
+## Echoes are reliable: the loot one carried out is its alone in later loops, guards chase it but
+## can't catch it (a decoy), and it falls only where you fell. Loot that never reached the van
+## is free again. Thrown loot counts once it lands at the van, and knocks out a guard it hits. So every loop adds to the last.
+## Pure simulation rules, called by Level when the heist's data says "rush": ticks and sim state
+## only, so echoes replay exactly. Looks: rush_ui.gd (cards, goal, bombs).
+
+const JOB := 32                # the "level" command's job id (beside 0-3 hand-made, 4-7 dealt)
+const DOWN := 90              # ticks on the floor
+const SAFE := 180               # ticks nobody can knock you down again
+const STUN := 240              # ticks a guard sees stars
+const POCKET := 3              # jewels you carry at once, next to whatever is in your hands
+const CRACK := 150             # ticks of holding E at a safe
+const FUSE := 50
+const SHOVE := 60.0            # px: the throw key with empty hands reaches this far
+const BLAST := 2.7 * 32.0
+const VALUES := {"gem": 150, "gold": 400, "loot": 1000, "coin": 10}
+const WEIGHTS := {"gem": 1.0, "gold": 0.8, "loot": 0.8}
+const POWERS := {
+	"bruiser": {"name": "Bruiser", "line": "Run into guards to flatten them. Cracked doors give way.", "col": Color(0.95, 0.42, 0.32)},
+	"sprinter": {"name": "Sprinter", "line": "Half as fast again, never tired, loot weighs nothing.", "col": Color(0.35, 0.85, 1.0)},
+	"cracker": {"name": "Safecracker", "line": "Safes open at a touch. Others need 3 seconds.", "col": Color(0.98, 0.8, 0.36)},
+	"sneak": {"name": "Sneak", "line": "Guards don't see you while you carry nothing.", "col": Color(0.66, 0.6, 1.0)},
+	"magnet": {"name": "Magnet", "line": "Jewels fly to you, and you can hold eight.", "col": Color(1.0, 0.5, 0.8)},
+	"bomber": {"name": "Bomber", "line": "One bomb: press F, then run. Opens doors and safes.", "col": Color(1.0, 0.6, 0.2)},
+}
+
+const DEF := {
+	"name": "Jewel Box",
+	"rush": true, "target": 5000, "goal": "Carry $5,000 to the van in one loop",
+	"hint": "Grab it, run it to the van, do it again with one more of you.",
+	"loop_seconds": 45, "max_loops": 5, "par": 5, "par_solo": 5, "theme": "bank",
+	"map": [
+		"##############################",
+		"#J..J..#J..$...J.#G..G..G#.$.#",
+		"#......#.........#.......#...#",
+		"#......a....J....b.......v.$.#",
+		"#J....J#J.......J#......p#...#",
+		"###.######.#######.###########",
+		"#............................#",
+		"X............................#",
+		"X....#####......#####....J...#",
+		"X....#G.G#......#J.J#........#",
+		"X1...h...d..J...e...f........#",
+		"#....##.##......##.##..J.....#",
+		"#............................#",
+		"#..J......J.........J.....J..#",
+		"##############################"],
+	"legend": {
+		"a": {"type": "door", "ch": 91}, "b": {"type": "door", "ch": 92},
+		"h": {"type": "door", "ch": 93}, "d": {"type": "door", "ch": 94},
+		"e": {"type": "door", "ch": 95}, "f": {"type": "door", "ch": 96},
+		"v": {"type": "door", "ch": 1}, "p": {"type": "plate", "ch": 1}},
+	"weak": [91, 92, 93, 94, 95, 96],
+	"guards": [
+		{"path": [[3, 6], [26, 6]], "speed": 1.8, "range": 5.5, "fov": 90, "offset": 14},
+		{"path": [[24, 12], [7, 12]], "speed": 1.8, "range": 5.5, "fov": 90},
+		{"path": [[18, 4], [18, 2], [22, 2], [22, 4]], "speed": 1.4, "range": 5.0, "fov": 90}],
+	"cameras": [],
+}
+
+
+static func value(kind: String) -> int:
+	return int(VALUES.get(kind, 0))
+
+
+## The three cards on offer before loop `n`: never one you already drafted while others are left.
+static func offer(seed: int, n: int, taken: Array) -> Array:
+	var left: Array = POWERS.keys().filter(func(k): return not k in taken)
+	if left.size() < 3:
+		left = POWERS.keys()
+	left.sort_custom(func(a, b): return Level.h3(seed + n * 7919, "draft" + a + str(n), n) < Level.h3(seed + n * 7919, "draft" + b + str(n), n))
+	return left.slice(0, 3)
+
+
+static func reset(lv: Level) -> void:
+	lv.rush_alarm = -1
+	lv.rush_bombs.clear()
+	lv.rush_by.clear()
+	lv.rush_claims.clear()
+	for i in lv.items.size():
+		lv.items[i]["cool"] = 0
+		lv.items[i]["id"] = i
+		lv.items[i]["by"] = ""
+	for g in lv.guards:
+		g["pos"] = g["pts"][0]
+		g["sleep_t"] = 0
+		g["hunt"] = -1
+		g["lost"] = 0
+		g["rest"] = 0
+		g["path_t"] = 0
+		g["cells"] = []
+
+
+# ---------------------------------------------------------------- bodies
+
+## May `a` take this? An echo only what it took back then, the living only what no echo will.
+static func free_for(lv: Level, a: Actor, it: Dictionary) -> bool:
+	return String(lv.rush_claims.get(it["id"], "" if not a.is_ghost else "-")) == (a.tag if a.is_ghost else "")
+
+
+static func speed(a: Actor) -> float:
+	if a.power == "sprinter":
+		return 1.5
+	if a.is_ghost:
+		var k := 1.0
+		for l in a.loads:
+			if int(l[0]) > a.frame_i:
+				break
+			k = l[1]
+		return k
+	return 1.0 if a.held == null else float(WEIGHTS.get(a.held["kind"], 1.0))
+
+
+## The living, before each recorded frame: how fast it goes. Its echo does the same whatever it
+## carries, or it would drift off its route.
+static func note_load(lv: Level, a: Actor) -> void:
+	var k := speed(a)
+	if a.loads.is_empty() or float(a.loads[-1][1]) != k:
+		a.loads.append([lv.rush_frames - 1, k])
+
+
+static func pocket_max(a: Actor) -> int:
+	return 8 if a.power == "magnet" else POCKET
+
+
+static func loaded(a: Actor) -> bool:
+	return a.held != null or not a.pocket.is_empty()
+
+
+static func alarm(lv: Level, at: Vector2) -> void:
+	if lv.rush_alarm >= 0:
+		return
+	lv.rush_alarm = lv.tick
+	lv.events.append("ALARM! Grab what you can and run")
+	lv.sounds.append(["siren", at])
+
+
+static func knock(lv: Level, a: Actor, by: String) -> void:
+	a.down = DOWN
+	a.spilled = loaded(a)
+	if not a.is_ghost:
+		a.knocks.append(lv.rush_frames)
+	a.drill_t = 0
+	a.vel = Vector2.ZERO
+	a.walking = false
+	lv._drop(a)
+	var n := 0
+	for it in a.pocket:       # the jewels scatter around the body, on floor only
+		var p := a.position + DMath.from_angle(n * 2.1) * 26.0
+		it["pos"] = a.position if lv.blocks_item(Level.cell_of(p)) or lv.tile_at(Level.cell_of(p)) != Level.FLOOR else p
+		it["gone"] = false
+		it["carrier"] = null
+		it["cool"] = DOWN + 20
+		n += 1
+	a.pocket.clear()
+	lv.events.append("%s got flattened by %s!" % [a.tag, by])
+	lv.sounds.append(["shove", a.position])
+	alarm(lv, a.position)
+
+
+static func stun(lv: Level, g: Dictionary, who: String) -> void:
+	if int(g["sleep_t"]) > 0:
+		return
+	g["sleep_t"] = STUN
+	g["hunt"] = -1
+	lv.events.append("%s flattened a guard" % who)
+	lv.sounds.append(["shove", g["pos"]])
+
+
+## The throw key with empty hands. Bomber: the bomb. Everyone: shove the guard in front (short).
+static func act(lv: Level, a: Actor) -> String:
+	if a.power == "bomber" and not a.bombed:
+		a.bombed = true
+		lv.rush_bombs.append({"pos": a.position + a.facing * 18.0, "t": FUSE, "by": a.tag})
+		if lv.blocks_item(Level.cell_of(lv.rush_bombs[-1]["pos"])):
+			lv.rush_bombs[-1]["pos"] = a.position
+		lv.events.append("%s lit a bomb" % a.tag)
+		lv.sounds.append(["throw", a.position])
+		return "bomb"
+	if a.shove_cd > 0:
+		return ""
+	a.shove_cd = 45
+	for g in lv.guards:
+		var to: Vector2 = g["pos"] - a.position
+		if to.length() < SHOVE and to.normalized().dot(a.facing) > 0.2 and lv._reach(a.position, g["pos"]):
+			stun(lv, g, a.tag)
+			return "shove"
+	return ""
+
+
+# ---------------------------------------------------------------- the tick
+
+static func step(lv: Level, actors: Array) -> void:
+	lv._actors = actors
+	for a in actors:
+		if a.down > 0:
+			a.down -= 1
+			if a.down == 0:
+				a.safe = SAFE
+		elif a.safe > 0:
+			a.safe -= 1
+	for it in lv.items:
+		it["cool"] = maxi(0, int(it["cool"]) - 1)
+	lv._update_world(actors)
+	for a in actors:
+		if a.is_ghost and a.down == 0 and not a.knocks.is_empty() and a.frame_i >= int(a.knocks[0]):
+			a.knocks.pop_front()
+			knock(lv, a, "a guard")
+	for b in lv.rush_bombs:
+		b["t"] -= 1
+		if b["t"] == 0:
+			_boom(lv, b)
+	lv.rush_bombs = lv.rush_bombs.filter(func(b): return b["t"] > -30)
+	for it in lv.items:
+		_flying(lv, it)
+	for a in actors:
+		if a.down == 0:
+			_hands(lv, a)
+			if not a.is_ghost:
+				_bank(lv, a)
+		if a.is_ghost:      # an echo's deliveries are recorded: its income never changes
+			while not a.banked.is_empty() and a.frame_i >= int(a.banked[0][0]):
+				var ids: Array = a.banked.pop_front()[1]
+				if a.held != null and a.held["id"] in ids:
+					a.held = null
+				a.pocket = a.pocket.filter(func(it): return not it["id"] in ids)
+				_credit(lv, a, lv.items.filter(func(it): return it["id"] in ids))
+	for g in lv.guards:
+		if g["state"] == Level.G_PATROL and int(g["sleep_t"]) == 0:
+			g["clock"] += 1
+	lv.tick += 1
+
+
+static func _hands(lv: Level, a: Actor) -> void:
+	# jewels: by touch, straight into the pocket
+	var reach := 3.5 * Level.TILE if a.power == "magnet" else 22.0
+	for it in lv.items:
+		if it["kind"] != "gem" or it["gone"] or it["carrier"] != null:
+			continue
+		if int(it.get("cool", 0)) > 0 and a.power != "magnet":
+			continue
+		var d: float = a.position.distance_to(it["pos"])
+		if d > reach or a.pocket.size() >= pocket_max(a) or not free_for(lv, a, it) or not lv._reach(a.position, it["pos"]):
+			continue
+		if d > 22.0:
+			it["pos"] = (it["pos"] as Vector2).move_toward(a.position, 6.0)
+			continue
+		it["gone"] = true
+		it["by"] = a.tag
+		a.pocket.append(it)
+		lv.sounds.append(["coin", a.position])
+		alarm(lv, a.position)
+	# a safe: hold E (a Safecracker only has to stand there)
+	var safe = lv.locked_safe_near(a) if a.held == null else null
+	if safe == null or not (a.use_held or a.power == "cracker"):
+		a.drill_t = 0
+	else:
+		a.drill_t += 1
+		if a.drill_t >= (1 if a.power == "cracker" else CRACK):
+			a.drill_t = 0
+			safe["locked"] = false
+			lv.events.append("%s opened a safe" % a.tag)
+			lv.sounds.append(["unlock", a.position])
+			alarm(lv, a.position)
+	# the vault from the inside: push, and it stays open (nobody is ever locked in)
+	for dr in lv.doors:
+		if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and a.walking and lv._near(a, dr["cell"], 1.5) \
+				and lv._inside_of(dr["cell"], a.cell(), lv.plates.filter(func(p): return p["ch"] in dr["chs"])):
+			lv.latched[dr["chs"][0]] = true
+			lv.events.append("%s pushed the vault open from the inside" % a.tag)
+			lv.sounds.append(["unlock", a.position])
+	if a.power == "bruiser" and a.walking:
+		for dr in lv.doors:
+			if not dr["open"] and dr["chs"][0] in lv.def["weak"] and a.position.distance_to(Level.center(dr["cell"])) < 1.05 * Level.TILE:
+				_burst(lv, dr, a.tag)
+
+
+static func _burst(lv: Level, dr: Dictionary, who: String) -> void:
+	lv.latched[dr["chs"][0]] = true
+	lv.events.append("%s smashed a door open" % who)
+	lv.sounds.append(["drop", Level.center(dr["cell"])])
+
+
+## Thrown or dropped loot: in the van it counts for whoever threw it, and it flattens a guard.
+static func _flying(lv: Level, it: Dictionary) -> void:
+	if it["gone"] or it["carrier"] != null or it["locked"] or String(it.get("by", "")) == "" or value(it["kind"]) <= 0:
+		return
+	if float(it.get("fly", 0.0)) > 0.0:
+		for g in lv.guards:
+			if int(g["sleep_t"]) == 0 and (g["pos"] as Vector2).distance_to(it["pos"]) < 26.0:
+				stun(lv, g, String(it["by"]))
+				it["fly"] = 0.0
+	if not near_van(lv, it["pos"]):
+		return
+	for a in lv._actors:
+		if a.tag == it["by"] and not a.is_ghost:
+			_credit(lv, a, [it])
+			return
+
+
+static func _credit(lv: Level, a: Actor, loot: Array) -> void:
+	var sum := 0
+	for it in loot:
+		sum += value(it["kind"])
+		it["gone"] = true
+		it["carrier"] = null
+		it["fly"] = 0.0
+		if not it["id"] in a.took:
+			a.took.append(it["id"])
+	if not a.is_ghost:
+		a.banked.append([lv.rush_frames, loot.map(func(it): return it["id"])])
+	lv.haul += sum
+	lv.rush_by[a.tag] = int(lv.rush_by.get(a.tag, 0)) + sum
+	lv.events.append("%s put %s in the van" % [a.tag, RushUi.money(sum)])
+	lv.sounds.append(["coin", a.position])
+
+
+## At the van: it takes your loot, and no guard touches you.
+static func at_van(lv: Level, a: Actor) -> bool:
+	return near_van(lv, a.position)
+
+
+static func near_van(lv: Level, p: Vector2) -> bool:
+	for c in lv.exit_cells:
+		if p.distance_to(Level.center(c)) < 1.6 * Level.TILE:
+			return true
+	return false
+
+
+static func _bank(lv: Level, a: Actor) -> void:
+	if not at_van(lv, a) or not loaded(a):
+		return
+	var loot: Array = a.pocket.duplicate()
+	if a.held != null and value(a.held["kind"]) > 0:
+		loot.append(a.held)
+		a.held = null
+	a.pocket.clear()
+	if not loot.is_empty():
+		_credit(lv, a, loot)
+
+
+## When each echo stands on a plate: [[loop, from tick, to tick], ...], a second or longer.
+static func holds(lv: Level, recordings: Array) -> Array:
+	var out: Array = []
+	for r in recordings:
+		var path: PackedVector2Array = r["path"]
+		var from := -1
+		for i in path.size() + 1:
+			var on: bool = i < path.size() and lv.plates.any(func(p): return p["cell"] == Level.cell_of(path[i]))
+			if on and from < 0:
+				from = i
+			elif not on and from >= 0:
+				if i - from >= 60:
+					out.append([int(r["loop"]), from, i])
+				from = -1
+	return out
+
+
+static func _boom(lv: Level, b: Dictionary) -> void:
+	var at: Vector2 = b["pos"]
+	lv.events.append("BOOM!")
+	lv.sounds.append(["land_heavy", at])
+	lv.sounds.append(["clunk", at])
+	alarm(lv, at)
+	for dr in lv.doors:
+		if not lv.latched.has(dr["chs"][0]) and at.distance_to(Level.center(dr["cell"])) < BLAST:
+			lv.latched[dr["chs"][0]] = true
+	for it in lv.items:
+		if it["locked"] and not lv.rush_claims.has(it["id"]) and at.distance_to(it["pos"]) < BLAST:
+			it["locked"] = false
+	for g in lv.guards:
+		if at.distance_to(g["pos"]) < BLAST + 16.0:
+			stun(lv, g, b["by"])
+
+
+# ---------------------------------------------------------------- guards
+
+## Patrol -> hunt whoever he sees (or, after the alarm, whoever is near) -> back to his round.
+static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
+	g["prev"] = g["pos"]
+	g["watching"] = null
+	if int(g["sleep_t"]) > 0:
+		g["sleep_t"] = int(g["sleep_t"]) - 1
+		return
+	if int(g["rest"]) > 0:
+		g["rest"] = int(g["rest"]) - 1
+		return
+	var seen := -1
+	var best := INF
+	for i in actors.size():
+		var a: Actor = actors[i]
+		if a.down > 0 or a.safe > 0 or at_van(lv, a) or (a.power == "sneak" and not loaded(a)):
+			continue
+		var to: Vector2 = a.position - g["pos"]
+		var d := to.length()
+		var rng: float = g["range"] * (1.4 if lv.rush_alarm >= 0 else 1.0)
+		if d > rng or d >= best:
+			continue
+		if lv.rush_alarm < 0 and d > 48.0 and absf(wrapf(DMath.angle(to) - DMath.angle(g["dir"]), -PI, PI)) > float(g["fov"]) * 0.5:
+			continue
+		if not lv._clear_line(g["pos"], a.position):
+			continue
+		best = d
+		seen = i
+	if seen >= 0:
+		if int(g["hunt"]) < 0:
+			lv.sounds.append(["huh", g["pos"]])
+		g["hunt"] = seen
+		g["lost"] = 150
+		g["alert_t"] = 30
+		g["watching"] = actors[seen]
+		g["target"] = actors[seen].position
+	elif int(g["hunt"]) >= 0:
+		g["lost"] = int(g["lost"]) - 1
+		if int(g["lost"]) <= 0:
+			g["hunt"] = -1
+			g["alert_t"] = 0
+	var hunting := int(g["hunt"]) >= 0
+	if hunting:
+		if g["state"] == Level.G_PATROL:
+			g["home"] = g["pos"]
+		g["state"] = Level.G_INVESTIGATE
+		_run(lv, g, g["target"], 1.25 + minf(0.35, maxf(0.0, lv.tick - lv.rush_alarm) / 60.0 * 0.01 if lv.rush_alarm >= 0 else 0.0))
+		for a in actors:
+			if a.down == 0 and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
+				if a.power == "bruiser":
+					stun(lv, g, a.tag)
+				elif a.is_ghost:
+					g["rest"] = 70         # he grabs thin air and looks silly for a moment
+					g["hunt"] = -1
+				elif a.safe == 0 and not at_van(lv, a) and not (a.power == "sneak" and not loaded(a)):
+					knock(lv, a, "a guard")
+					g["rest"] = 70
+					g["hunt"] = -1
+				return
+	elif g["state"] != Level.G_PATROL:
+		if _run(lv, g, g["home"], 1.0):
+			g["state"] = Level.G_PATROL
+	else:
+		var pose := lv.guard_pose(g, g["clock"])
+		g["pos"] = pose[0]
+		g["dir"] = pose[1]
+		for a in actors:      # a Bruiser walks straight through him
+			if a.power == "bruiser" and a.down == 0 and a.position.distance_to(g["pos"]) < 20.0:
+				stun(lv, g, a.tag)
+
+
+## One tick toward `to` at `k` x walking pace: straight when the way is clear, else along cells.
+static func _run(lv: Level, g: Dictionary, to: Vector2, k: float) -> bool:
+	var left := Actor.WALK * k
+	var aim := to
+	if not lv._clear_line(g["pos"], to):
+		g["path_t"] = int(g["path_t"]) - 1
+		if int(g["path_t"]) <= 0 or (g["cells"] as Array).is_empty():
+			g["cells"] = lv._guard_route(Level.cell_of(g["pos"]), Level.cell_of(to), 60)
+			g["path_t"] = 20
+		while not (g["cells"] as Array).is_empty() and (g["pos"] as Vector2).distance_to(g["cells"][0]) < 3.0:
+			g["cells"].pop_front()
+		if (g["cells"] as Array).is_empty():
+			return (g["pos"] as Vector2).distance_to(to) < 6.0
+		aim = g["cells"][0]
+	else:
+		g["cells"] = []
+	var d: Vector2 = aim - g["pos"]
+	if d.length() <= left:
+		g["pos"] = aim
+	else:
+		g["dir"] = d.normalized()
+		g["pos"] = g["pos"] + g["dir"] * left
+	return (g["pos"] as Vector2).distance_to(to) < 6.0
+
+
+static func hash_into(lv: Level, parts: Array) -> void:
+	parts.append(lv.rush_alarm)
+	for b in lv.rush_bombs:
+		parts.append(int(b["t"]) + 100)
+	for a in lv._actors:
+		parts.append(a.down * 7 + a.safe * 3 + a.pocket.size())
+	for g in lv.guards:
+		parts.append(int(g["pos"].x * 4.0) + int(g["sleep_t"]) + int(g["hunt"]))

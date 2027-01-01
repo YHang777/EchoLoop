@@ -177,7 +177,7 @@ func _collect(now: float) -> void:
 			_bubbles.append([_q2(sp), st, roundf(fill * 48.0) / 48.0, _qa(s), roundf(rot * 200.0) / 200.0])
 		# stamina pill
 		var me: Actor = v.actor
-		if me != null and me.stamina < Actor.STAMINA_MAX and not game.get("keypad_open") == true:
+		if me != null and me.down == 0 and me.stamina < Actor.STAMINA_MAX and not game.get("keypad_open") == true:
 			var c: Vector2 = v.rect.get_center()
 			var r := Rect2(c.x - 50.0, c.y + 44.0, 100.0, 8.0)
 			var fw := roundf(maxf(r.size.x * me.stamina_k(), 8.0))
@@ -359,10 +359,19 @@ func _draw_body() -> void:
 		_here(_here_at[0], _here_at[1], _here_at[2])
 
 
+## A phone docks its tip over the compass strip and the goal line: those wait while it's up
+## (half a line peeking out from under the card reads as a mistake).
+func under_tip(r: Rect2) -> bool:
+	return Ui.compact and not _tips.is_empty() and _tip_rects.any(func(q): return (q as Rect2).intersects(r))
+
+
 ## Pixels to push the tip cards down by: under the "Rewind replay / Start" panel while it's up.
 func _tip_push() -> float:
 	var lc = game.get("loop_choice") if game != null else null
-	return lc.tip_push() if lc != null else 0.0
+	var push: float = lc.tip_push() if lc != null else 0.0
+	if game != null and game.level != null and game.level.rush and game.state_name() == "PLAYING":
+		push += RushUi.TOP_H      # (the Rush's money bar and pockets sit where the first tip would)
+	return push
 
 
 ## The tip cards (their own layer: recorded once per tip and during its fades).

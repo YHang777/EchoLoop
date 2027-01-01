@@ -986,7 +986,7 @@ static func _back_feet(n: Dictionary, back: Array, ph: float, ga: Array, amp: fl
 ## Non-verbal where it fits: these are not people.
 static func bark(g: Dictionary, level: Level, t: float) -> String:
 	if int(g.get("sleep_t", 0)) > 0:
-		return ["z", "zZ", "zZz", "zZzZ"][int(t * 2.0) % 4]
+		return ["Z", "Zz", "Zzz", "Zzzz"][int(t * 2.0) % 4]
 	if int(g.get("stuck_t", 0)) > 0:
 		return "Mmf! Stuck!"
 	var kind := GuardTypes.type_of(g)
@@ -994,7 +994,7 @@ static func bark(g: Dictionary, level: Level, t: float) -> String:
 	match kind:
 		"sleepy":
 			if GuardTypes.napping(level, g):
-				return ["z", "zZ", "zZz", "zZzZ"][int(t * 2.0) % 4]
+				return ["Z", "Zz", "Zzz", "Zzzz"][int(t * 2.0) % 4]
 			if int(g.get("wake_t", 0)) > 0:
 				return "Wha-? I'm up! I'm up!"
 		"hound":
