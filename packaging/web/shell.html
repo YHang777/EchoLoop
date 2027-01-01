@@ -284,7 +284,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 }());
 (function () {
 	const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
-	const pl = window.echoPrelink = { off: 'not started', total: 0, done: 0, hit: 0, warm: 0, cold: 0, miss: 0, max: 3, ms: 0, stubs: 0, stubDrawn: 0,
+	const pl = window.echoPrelink = { off: 'not started', total: 0, done: 0, hit: 0, warm: 0, cold: 0, miss: 0, max: 3, ms: 0, stubs: 0, stubDrawn: 0, again: 0,
 		left: () => 0, want: () => 0, has: () => -1, stats: () => 'prelink ' + pl.off };
 	if (!P) return;
 	const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i += 2) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + '.' + s.length; };
@@ -397,7 +397,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			}
 			else if (!gl.getProgramParameter(x.p, 0x91B1)) return true;     // COMPLETION_STATUS_KHR: never waits
 			x.it.st = x.it.st === 1 ? 2 : x.it.st;
-			pl.done++;
+			if (x.it.re) { x.it.re = 0; pl.again++; } else pl.done++;
 			gl.deleteShader(x.v); gl.deleteShader(x.f); gl.deleteProgram(x.p);     // (the cache keeps the result)
 			return false;
 		});
@@ -416,6 +416,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			if (it.tf) gl.transformFeedbackVaryings(p, it.tf[0], it.tf[1]);
 			real.lp.call(gl, p);
 			it.st = 1;
+			it.n = ++seq;
 			const sync = serial ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
 			if (serial) gl.flush();
 			fly.push({ p, v, f, it, sync });
@@ -423,7 +424,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		pl.ms += performance.now() - ts;
 		if (!fly.length && !q.length) {
 			pl.off = 'finished';
-			pl.secs = (performance.now() - t0) / 1000;
+			if (!pl.secs) pl.secs = (performance.now() - t0) / 1000;
 			stop('finished');
 		}
 	};
@@ -435,8 +436,37 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		for (const it of byKey.values()) if ((it.st === 0 || it.st === 1) && gi(it.g) <= k) n++;
 		return n;
 	};
+	// Chrome's program cache holds only so many programs (about 200 of these on the PC: with 277
+	// linked ahead, 35 of the hideout's had been pushed out by the heist's, and the game compiled
+	// them again, 6 s in one frame). So once the list is finished, a scene about to be drawn whose
+	// group was linked too long ago has it linked once more on the worker threads, while the
+	// curtain waits for it. That pushes out the later groups in turn: they follow behind it, while
+	// the scene is already on screen. Once a group: the engine keeps the programs it has linked.
+	const CACHE_MAX = 150;     // links since then: older ones may be gone
+	let seq = 0;
+	const redone = new Set();
+	const again = (k) => {
+		if (pl.off !== 'finished' || serial || k < 0 || redone.has(k) || !game0) return 0;
+		const all = Array.from(byKey.values());
+		const of = (n) => all.filter((it) => gi(it.g) === n);
+		const a = of(k);
+		if (!a.some((it) => seq - (it.n || 0) > CACHE_MAX)) return 0;
+		if (!gl) gl = makeGl(Array.from(game0.__ext || []));
+		if (!gl || !gl.getExtension('KHR_parallel_shader_compile')) { gl = null; return 0; }
+		q = a;
+		redone.add(k);
+		for (let n = k + 1; n < order.length; n++) {
+			const b = of(n);
+			if (!redone.has(n) && b.some((it) => seq + q.length - (it.n || 0) > CACHE_MAX)) { q = q.concat(b); redone.add(n); }
+		}
+		for (const it of q) { it.st = 0; it.re = 1; }
+		pl.off = '';
+		if (!timer) timer = setInterval(pump, 8);
+		return a.length;
+	};
 	pl.want = (g) => {     // that group (and the ones before it) first
 		const k = gi(g);
+		if (pl.off === 'finished') return again(k);
 		if (k < 0 || pl.off !== '') return 0;
 		wantK = k;
 		const a = q.filter((it) => gi(it.g) <= k), b = q.filter((it) => gi(it.g) > k);
@@ -446,7 +476,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	pl.has = (vs, fs) => { const it = byKey.get(hash(vs) + ' ' + hash(fs)); return it ? it.st : -1; };     // (tools/web/glprog.mjs)
 	pl.stats = () => `prelink ${pl.serial ? 'serial ' : ''}${pl.off || 'running'}: ${pl.done}/${pl.total} programs linked ahead` + (pl.secs ? ` in ${pl.secs.toFixed(1)} s` : '') +
 		` (page thread ${pl.ms.toFixed(0)} ms); the game's links: ${pl.hit} ready, ${pl.warm} still linking, ${pl.cold} not reached yet, ${pl.miss} not in the list;` +
-		` ${pl.stubs / 2} never-drawn programs stubbed` + (pl.stubDrawn ? `, ${pl.stubDrawn} STUB BINDS` : '');
+		` ${pl.stubs / 2} never-drawn programs stubbed` + (pl.again ? `, ${pl.again} linked again for their scene` : '') + (pl.stubDrawn ? `, ${pl.stubDrawn} STUB BINDS` : '');
 	// url: the list for the pack the page loads (<pack>.shaders.txt)
 	pl.start = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).then((m) => {
 		if (!m || m.v !== 2 || !m.p) { pl.off = 'no list'; return; }

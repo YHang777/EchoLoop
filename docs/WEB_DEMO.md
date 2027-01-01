@@ -717,6 +717,14 @@ web (no shadowed lights there).
    matches nothing (another engine build, other GPU limits: 12 misses, no hit) stops itself.
    `?noprelink` turns it off. The console says `[prelink] ...` (ready / still linking / not
    reached / not in the list / stubbed).
+   **Longer lists than the cache** (2027-01-02, the raccoon's materials: 277 on the desktop): Chrome
+   kept only about 200 of these programs, so the heist's pushed out the hideout's and the game compiled
+   35 of them again, 6.2-6.6 s in one frame. The page counts its links; a scene whose group is more
+   than `CACHE_MAX` links old is linked once more before it is drawn (`want` -> `again`), and the
+   later groups it pushes out follow behind it, each group once. First visit to the hideout, dev
+   laptop: longest frame 6.7 -> 2.1 s, no link over 100 ms left behind its curtain except the 17
+   linked before the page's turn (1.7 s, one frame); the heist after it waits 15 ms. Cost: while
+   the heist's group follows, the hideout runs at 118 fps, 1% low 37 (142 / 66 without). One run.
 3. **The warm-ups wait for it** (`scripts/shader_warm.gd`): the title map, the hideout room and a
    heist's build hold every mesh behind the loading screen / curtain until the page has linked
    their group (`echoPrelink.left`, at most 20 s), then hand meshes back several new materials a
