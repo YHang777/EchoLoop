@@ -179,7 +179,7 @@ func hud_blocks(vr: Rect2) -> Array:
 	if now - float(g.get("fx_turn_start") if g.get("fx_turn_start") != null else -99.0) < 1.25:
 		out.append(Rect2(W / 2.0 - 210.0, H / 2.0 - 90.0, 420.0, 100.0))   # the GO banner
 	if g.level != null and g.level.rush and _holding(g):      # a guard player's "Hold on…" / "Got one!"
-		out.append(Rect2(W / 2.0 - 150.0, H * 0.27 - 34.0, 300.0, 84.0))
+		out.append(Rect2(W / 2.0 - 150.0, H * RushPvpUi.big_y() - 34.0, 300.0, 84.0))
 	if g.hud != null and g.hud.has_method("touch_zones"):
 		for z in g.hud.touch_zones().values():
 			out.append(z)

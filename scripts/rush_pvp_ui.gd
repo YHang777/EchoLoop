@@ -70,20 +70,21 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		var held: Array = game.lives.filter(func(a): return a.grab_t > 0 and a.grab_cop == mine)
 		if not held.is_empty():
 			_held = held[0]
-			Ui.display_c(ui, Vector2(W / 2, H * 0.27), "Hold on…", 48, Gfx.TEXT)
-			Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.27 + 38, 260, 8), Color(0, 0, 0, 0.5), 4)
-			Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.27 + 38, 260 * (1.0 - float(held[0].grab_t) / Rush.GRAB), 8), Gfx.GOLD, 4)
+			var bw := 260.0 if not Touch.on else 150.0
+			Ui.display_c(ui, Vector2(W / 2, H * big_y()), "Hold on…", 48, Gfx.TEXT)
+			Ui.rrect(ui, Rect2(W / 2 - bw / 2, H * big_y() + 38, bw, 8), Color(0, 0, 0, 0.5), 4)
+			Ui.rrect(ui, Rect2(W / 2 - bw / 2, H * big_y() + 38, bw * (1.0 - float(held[0].grab_t) / Rush.GRAB), 8), Gfx.GOLD, 4)
 		elif is_instance_valid(_held) and _held.jailed:
-			Ui.display_c(ui, Vector2(W / 2, H * 0.27), "Got one!", 48, Gfx.GOLD)
+			Ui.display_c(ui, Vector2(W / 2, H * big_y()), "Got one!", 48, Gfx.GOLD)
 		else:
-			Ui.display_c(ui, Vector2(W / 2, H * 0.27), "Slipped away!", 48, Gfx.TEXT_DIM.lightened(0.3))
+			Ui.display_c(ui, Vector2(W / 2, H * big_y()), "Slipped away!", 48, Gfx.TEXT_DIM.lightened(0.3))
 		return
 	for s in lv.rush_shots:
 		if not s["hit"] and me.position.distance_to(s["from"]) < 60.0:
 			Gfx.pill(ui, Vector2(W / 2, H / 2 + 44), "Missed", 15, Color(Ui.INK_1, 0.8), ICY, 9)
 	var near_van: bool = lv.exit_cells.any(func(e): return me.position.distance_to(Level.center(e)) < RushPvp.KEEP_OFF + 8.0)
 	if near_van or (me.position.distance_to(Rush.cell_at(lv)) < RushPvp.CELL_OFF + 8.0 and game.lives.any(func(a): return a.jailed)):
-		Gfx.pill(ui, Vector2(W / 2, H * 0.3), "Guards can't go nearer to the %s" % ("van" if near_van else "cell"), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
+		Gfx.pill(ui, Vector2(W / 2, H * (big_y() + 0.03)), "Guards can't go nearer to the %s" % ("van" if near_van else "cell"), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
 	# a thin cross: the shot goes where you look
 	var c := Vector2(W / 2, H / 2)
 	var cc := Color(ICY if me.ice_cd == 0 else Gfx.TEXT_DIM, 0.8)
@@ -121,6 +122,11 @@ static func _freeze_button(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	if Touch.on:
 		c = Vector2(W - 290.0, H - 60.0)
 		rad += 7.0
+		ui.game.touch_ui._buttons()
+		var fa: Dictionary = ui.game.touch_ui.freeze_at
+		if not fa.is_empty():
+			c = fa["c"]
+			rad = fa["r"]
 	ui._back_btn = Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2)
 	var col: Color = ICY if ready else Gfx.TEXT_DIM
 	ui.draw_circle(c, rad, Color(Ui.INK_1, 0.86))
@@ -133,7 +139,7 @@ static func _freeze_button(ui: RushUi, W: float, H: float, me: Actor) -> void:
 				ui.draw_line(c + d * s * 0.55, c + d * s * 0.55 + (d * s).rotated(q * 1.6) * 0.35, col, 2.0, true)
 	var txt := "Freeze" if ready else "%d s" % ceili(me.ice_cd / 60.0)
 	if Touch.on:
-		Gfx.text_c(ui, Gfx.bold(), c + Vector2(0, rad + 10), txt, 12, col)
+		Gfx.pill(ui, c + Vector2(0, rad - 4), txt, 12, Color(Ui.INK_1, 0.9), col, 8)
 	else:
 		Gfx.pill(ui, c + Vector2(0, rad + 6), "%s  %s" % [GameSettings.inst().hint("p1_throw"), txt], 12, Color(Ui.INK_1, 0.9), col, 8)
 
@@ -155,6 +161,11 @@ static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
 	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260, 8), Color(0, 0, 0, 0.4), 4)
 	Ui.rrect(ui, Rect2(W / 2 - 130, H * 0.34 + 42, 260 * k, 8), ICY, 4)
 	return true
+
+
+## Where a guard's big words go (of the height): on a phone below the compass.
+static func big_y() -> float:
+	return 0.27 if not Touch.on else 0.38
 
 
 static var _held = null      # the thief this screen's guard last had hold of (looks only)

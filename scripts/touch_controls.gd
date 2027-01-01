@@ -100,6 +100,9 @@ func _sr() -> Rect2:
 	return TouchLayout.safe_rect(Vector2(_W(), _H()), Touch.insets())
 
 
+var freeze_at := {}        # where a guard player's freeze button goes: {"c", "r"}
+
+
 ## [id, centre, radius, label] for every button on screen now (TouchLayout plans where).
 func _buttons() -> Array:
 	var W := _W()
@@ -120,9 +123,16 @@ func _buttons() -> Array:
 		return out
 	if game.keypad_open:
 		return out        # (the keypad's own keys, CLR and ESC included)
+	freeze_at = {}
+	var rush: bool = game.level != null and game.level.rush
 	for id in lay:
 		var b: Dictionary = lay[id]
-		out.append([id, b["c"], b["r"], b["label"]])
+		if id == "p1_throw" and rush and not editing and game.rush_ui.guard():
+			freeze_at = b      # (a guard player: the snowflake sits here, scripts/rush_pvp_ui.gd)
+			continue
+		if id == "p1_use" and rush and not editing and game.rush_ui.guard():
+			continue      # (guards carry and open nothing)
+		out.append([id, b["c"], b["r"], b["label"] if not rush else {"p1_tablet": "MAP", "p1_done": "QUIT"}.get(id, b["label"])])
 	var gear = game.level.gear
 	var me = game.local_view().actor
 	if Ui.compact and game.prog != null:
@@ -155,8 +165,6 @@ func _shown_ids() -> Array:
 		ids.erase("p1_throw")
 	if game.level != null and game.level.rush:
 		ids.erase("p1_note")      # (no echoes to leave a note for)
-		if v != null and v.actor != null and v.actor.cop:
-			ids.erase("p1_throw")      # (the snowflake is that button)
 	return ids
 
 
