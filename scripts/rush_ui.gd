@@ -275,6 +275,7 @@ func holds() -> Array:
 
 ## The first lesson, in a real building (the first-launch question and the title's Guide row): one hint at a
 ## time, where the hints always are. It is over when you have done it all, or when you leave.
+const LOCKED := Color(0.93, 0.5, 0.28)      # (a locked door on the plan: not the gold of gold bars)
 var lesson := -1
 var _lesson_at := 0.0
 
@@ -541,7 +542,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 			continue
 		draw_rect(Rect2(o + Vector2(dr["cell"]) * s, Vector2(s, s)).grow(-0.5), dc)
 	for lk in lv.locks:
-		draw_rect(Rect2(o + Vector2(lk["cell"]) * s, Vector2(s, s)).grow(-0.5), Color(0.95, 0.8, 0.35) if not lk["open"] else Color(0.2, 0.24, 0.3))
+		draw_rect(Rect2(o + Vector2(lk["cell"]) * s, Vector2(s, s)).grow(-0.5), LOCKED if not lk["open"] else Color(0.2, 0.24, 0.3))
 	for p in lv.plates:
 		draw_circle(at.call(Level.center(p["cell"])), s * 0.5, _ch(p["ch"]))
 		draw_arc(at.call(Level.center(p["cell"])), s * 0.75, 0, TAU, 20, _ch(p["ch"]), 1.5, true)
@@ -607,9 +608,9 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	# the key
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
-	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], ([_ch(1), "Vault door: %s drill opens it" % ("the thieves'" if guard() else "your")] if not RushStatue.on(lv) else [_ch(1), "Gate of the great hall: crank it up" if not guard() else "Gate: thieves crank it up"]), [Color(0.5, 0.62, 0.56), "Bin: thieves can hide in it" if guard() else "Bin: you can hide in it"]] if heist() \
+	var ways: Array = [[LOCKED, "Locked door: any key opens one"], ([_ch(1), "Vault door: %s drill opens it" % ("the thieves'" if guard() else "your")] if not RushStatue.on(lv) else [_ch(1), "Gate of the great hall: crank it up" if not guard() else "Gate: thieves crank it up"]), [Color(0.5, 0.62, 0.56), "Bin: thieves can hide in it" if guard() else "Bin: you can hide in it"]] if heist() \
 		else [[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"]]
-	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"]] + ways + [ [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
+	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time" if not heist() or RushStatue.on(lv) else "Gold bar  $400, vault bag  $2,000"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"]] + ways + [ [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
 		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
 			for i in 4:
 				draw_line(Vector2(x + 1.5 + i * 3.0, y - 6), Vector2(x + 1.5 + i * 3.0, y + 6), Color(0.8, 0.85, 0.95), 1.5)

@@ -4317,6 +4317,10 @@ func objective(v: PlayerView) -> Dictionary:
 					best = it
 			if best != null:
 				return {"pos": Heist3D.p3(best["pos"], 0.9), "p2": best["pos"], "label": "Loot", "col": Gfx.GOLD}
+		if v.actor != null and not v.actor.cop and not v.actor.jailed and not Rush.loaded(v.actor) and RushHeist.on(level) and not RushHeist.vault_open(level) \
+				and not RushHeist.at_drill(level, v.actor):      # (empty hands in a heist: where the big loot is)
+			var dr := RushHeist.drill_at(level)
+			return {"pos": Heist3D.p3(dr, 1.4), "p2": dr, "label": "Great hall" if RushStatue.on(level) else "Vault", "col": Gfx.GOLD}
 		if v.actor == null or not Rush.loaded(v.actor) or v.actor.ice > 0:
 			return {}
 		if v.actor.held != null and v.actor.held["kind"] == "key":      # (a key: the nearest locked room)

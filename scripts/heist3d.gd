@@ -3877,7 +3877,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 						n["model_y"] = body.position.y
 						n["model_rx"] = body.rotation.x
 					body.rotation.x = float(n["model_rx"]) + 1.45 * lk
-					body.position.y = float(n["model_y"]) + 0.42 * lk
+					body.position.y = float(n["model_y"]) + 0.27 * lk
 			# "huh?" double take, startled jump on alert, an alert forward lean (render-only)
 			Cute.guard_react(n, adt, 1.0 if level.alarm else maxf(sus, 0.6 if curious else 0.0), level.alarm, out)
 			if not web_lite:
