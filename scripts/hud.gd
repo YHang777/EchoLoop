@@ -333,6 +333,8 @@ func _draw() -> void:
 			draw_texture_rect(v.vp.get_texture(), v.rect, false)
 	if game.split_active():
 		draw_rect(Rect2(W / 2.0 - 1.5, 0, 3, H), Color(0.02, 0.02, 0.04))
+	if game.rush_ui != null:
+		game.rush_ui.draw_slit(self, W, H)
 
 
 func _draw_slow(t: float) -> void:

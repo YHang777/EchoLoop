@@ -42,6 +42,8 @@ var _mode := Rect2()            # before the first round: who guards
 var _fx: Node3D = null
 var _bombs: Array = []
 var _booms: Array = []
+var _slit := false            # the dark round the gap under a bin's lid is up
+static var _bin_told := 0.0    # s the hint about bins has been up
 var _brought := {}              # who has brought how much: more than that, and it flies into the van
 var _podium: SubViewport = null      # the raccoons beside the result (rush_podium.gd)
 var _podium_used := false
@@ -123,6 +125,9 @@ func pick(i: int) -> void:
 
 
 func _process(_d: float) -> void:
+	if _in_slit() != _slit:
+		_slit = not _slit
+		game.hud.queue_redraw()
 	if _podium != null:      # (it only costs something while the page shows it)
 		var show := _podium_used and is_visible_in_tree()
 		_podium.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show else SubViewport.UPDATE_DISABLED
@@ -487,6 +492,8 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	for p in lv.plates:
 		draw_circle(at.call(Level.center(p["cell"])), s * 0.5, _ch(p["ch"]))
 		draw_arc(at.call(Level.center(p["cell"])), s * 0.75, 0, TAU, 20, _ch(p["ch"]), 1.5, true)
+	for bn in lv.def.get("bins", []):      # (where you can hide)
+		draw_circle(at.call(Level.center(Vector2i(bn[0], bn[1]))), s * 0.3, Color(0.5, 0.62, 0.56))
 	var jc: Vector2 = at.call(Rush.cell_at(lv))
 	draw_rect(Rect2(jc - Vector2(s, s) * 0.6, Vector2(s, s) * 1.2), Color(0.1, 0.12, 0.16))
 	for i in 4:
@@ -542,7 +549,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	# the key
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
-	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: %s drill opens it" % ("the thieves'" if guard() else "your")]] if heist() \
+	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: %s drill opens it" % ("the thieves'" if guard() else "your")], [Color(0.5, 0.62, 0.56), "Bin: thieves can hide in it" if guard() else "Bin: you can hide in it"]] if heist() \
 		else [[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"]]
 	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"]] + ways + [ [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
 		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
@@ -551,7 +558,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 		else:
 			Ui.rrect(self, Rect2(x, y - 6, 12, 12), row[0], 3)
 		draw_string(Gfx.font(), Vector2(x + 22, y + 5), row[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
-		y += 21.0
+		y += 21.0 if not heist() else 18.5
 	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves them over." % GameSettings.inst().hint("p1_throw").capitalize()
 	hint += " %s takes you back 4 seconds, without your loot." % ("REWIND" if Touch.on else back_key())
 	if guard():
@@ -704,6 +711,9 @@ func _draw_play(W: float, H: float) -> void:
 		note = "Loot is in the van! %s takes you back to where you were 4 seconds ago" % ("REWIND" if Touch.on else back_key())
 	elif note == "" and me.held == null and lv.guards.any(func(g): return int(g["sleep_t"]) > 0 and int(g["sleep_t"]) < 3600 and Rush._ahead(lv, me, g["pos"])):
 		note = "Out cold. Shoving does nothing until they wake up"
+	elif note == "" and heist() and me.bin < 0 and me.held == null and _bin_told < 6.0 and (lv.def.get("bins", []) as Array).any(func(c): return Level.center(Vector2i(c[0], c[1])).distance_to(me.position) < 3.5 * Level.TILE and lv._reach(me.position, Level.center(Vector2i(c[0], c[1])))):
+		_bin_told += get_process_delta_time()
+		note = "You can hide in that bin. Guards walk past"
 	elif note == "" and me.sprinting and me.walking and _ring_told < 5.0:      # (what the ring on the floor is)
 		_ring_told += get_process_delta_time()
 		note = "The ring is your noise: guards inside it hear you run"
@@ -714,14 +724,9 @@ func _draw_play(W: float, H: float) -> void:
 	_draw_give(W, H)
 	if pvp() and not me.jailed and RushPvpUi.draw_thief(self, W, H, me):
 		return
-	if me.bin >= 0:      # out through the gap under the lid
-		if not game.third_person:
-			draw_rect(Rect2(0, 0, W, H * 0.3), Color(0.02, 0.025, 0.03, 0.97))
-			draw_rect(Rect2(0, H * 0.62, W, H * 0.38), Color(0.02, 0.025, 0.03, 0.97))
-			draw_rect(Rect2(0, H * 0.3, W, 5), Color(0.35, 0.4, 0.4))
-			draw_rect(Rect2(0, H * 0.62 - 5, W, 5), Color(0.35, 0.4, 0.4))
-		Gfx.pill(self, Vector2(W / 2, H * 0.7), "They saw you climb in!" if me.bin_seen else "Nobody sees you in here. Your tail sticks out a bit" if pvp() else "The guards don't see you in here", 15, Color(Ui.INK_1, 0.9), Gfx.DANGER.lightened(0.25) if me.bin_seen else Gfx.GOOD, 11)
-		_prompt(W, H * 1.36, "USE" if Touch.on else GameSettings.inst().hint("p1_use"), "Climb out")
+	if me.bin >= 0:      # out through the gap under the lid (draw_slit)
+		Gfx.pill(self, Vector2(W / 2, H * 0.66), "They saw you climb in!" if me.bin_seen else "Nobody sees you in here. Your tail sticks out a bit" if pvp() else "The guards don't see you in here", 15, Color(Ui.INK_1, 0.9), Gfx.DANGER.lightened(0.25) if me.bin_seen else Gfx.GOOD, 11)
+		_prompt(W, H * (1.24 if not Touch.on else 1.36), "USE" if Touch.on else GameSettings.inst().hint("p1_use"), "Climb out")
 		return
 	if me.jailed:
 		_draw_cell(W, H, me)
@@ -748,7 +753,7 @@ func _draw_play(W: float, H: float) -> void:
 	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.worth(it) > 0 \
 		and me.position.distance_to(it["pos"]) < 300.0 and lv._reach(me.position, it["pos"]))
 	near.sort_custom(func(p, q): return me.position.distance_squared_to(p["pos"]) < me.position.distance_squared_to(q["pos"]))
-	var used: Array = [Rect2(W / 2 - 160, 0, 320, top + 126.0), Rect2(W / 2 - 60, H - 110, 120, 110), Rect2(W - 270, 0, 270, 96), Rect2(W / 2 - 150, H / 2 - 40, 300, 150)]
+	var used: Array = [Rect2(W / 2 - 160, 0, 320, top + 126.0), Rect2(W / 2 - 60, H - 110, 120, 110), Rect2(W - 270, 0, 270, 96), _alarm_rect(W).grow_individual(6, 10, 6, 36), Rect2(W / 2 - 150, H / 2 - 40, 300, 150)]
 	if game.hud.marker_rect.has_area():
 		used.append(game.hud.marker_rect)
 	if DesignHud.tips_end > 0.0:
@@ -809,6 +814,7 @@ func _draw_play(W: float, H: float) -> void:
 			var wp: Vector3 = v.to_screen(Heist3D.p3(g["pos"], 1.5))
 			if wp.z > 0.0:
 				Gfx.pill(self, Vector2(wp.x, wp.y), "Waking up!", 13, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.25), 9)
+	_draw_dropped(W, H, me, v)
 	# a friend in the cell: who, and how to get them out
 	for a in game.lives:
 		if a.jailed and a != me:
@@ -882,6 +888,11 @@ func _draw_alarm(W: float) -> void:
 		count = ("%d of %d caught" if not heist() or _thieves() == 1 else "%d of %d in the cell") % [n, need]
 		if Gfx.now() - _lvl_at >= 2.5:
 			Gfx.pill(self, Vector2(r.get_center().x, 78), count, 13, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.25) if n * 2 >= need else Gfx.TEXT_DIM.lightened(0.3), 9)
+	elif not pvp() and not crew():      # (alone: how often you may still be caught)
+		var me: Actor = game.lives[0]
+		count = "Caught %d of %d" % [me.caught, Rush.tries(game.level)]
+		if Gfx.now() - _lvl_at >= 2.5:
+			Gfx.pill(self, Vector2(r.get_center().x, 78), count, 13, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.25) if me.caught >= Rush.tries(game.level) - 1 else Gfx.TEXT_DIM.lightened(0.3), 9)
 	if Gfx.now() - _lvl_at < 2.5:
 		var woke: bool = game.level.guards.any(func(g): return int(g["wake"]) == lvl)
 		Gfx.pill(self, Vector2(r.get_center().x, 78), ("A guard woke up!" if woke else "You get faster" if guard() else "Guards get faster") + ("   " + count if count != "" else ""), 13, Color(Ui.INK_1, 0.85), col, 9)
@@ -1189,6 +1200,44 @@ func _world() -> void:
 			var k := -t / 30.0
 			m.scale = Vector3.ONE * (1.0 + 9.0 * k)
 			m.material_override.albedo_color = Color(1, 0.75, 0.3, 0.7 * (1.0 - k))
+
+
+## In a bin, first person: you look out through the gap under the lid. Hud._draw paints it right over
+## the 3D picture, so the drill, the clock and the news stay readable on top.
+func _in_slit() -> bool:
+	return on() and game.state_name() == "PLAYING" and not game.third_person and game.local_view() != null \
+		and game.local_view().actor != null and game.local_view().actor.bin >= 0
+
+
+func draw_slit(ci: CanvasItem, W: float, H: float) -> void:
+	if not _in_slit():
+		return
+	for r in [Rect2(0, 0, W, H * 0.3), Rect2(0, H * 0.62, W, H * 0.38)]:
+		ci.draw_rect(r, Color(0.02, 0.025, 0.03, 0.97))
+	for y in [H * 0.3, H * 0.62 - 5]:
+		ci.draw_rect(Rect2(0, y, W, 5), Color(0.35, 0.4, 0.4))
+
+
+## Big loot somebody dropped on the way: where it lies (a bag worth a third of the goal was simply gone).
+func _draw_dropped(W: float, H: float, me: Actor, v) -> void:
+	var best = null
+	for it in game.level.items:
+		if it["gone"] or it["carrier"] != null or Rush.worth(it) < 400 or (it["pos"] as Vector2).distance_to(it["start"]) < 24.0 \
+				or me.position.distance_to(it["pos"]) < 2.5 * Level.TILE or Rush.near_van(game.level, it["pos"]):
+			continue
+		if best == null or Rush.worth(it) > Rush.worth(best):
+			best = it
+	if best == null or me.held != null:
+		return
+	var txt := "Dropped %s  ·  %d m" % [money(Rush.worth(best)), roundi(me.position.distance_to(best["pos"]) / 16.0)]
+	var wp: Vector3 = v.to_screen(Heist3D.p3(best["pos"], 0.9))
+	var half := Gfx.text_w(Gfx.bold(), txt, 13) / 2.0 + 24.0
+	var at := Vector2(wp.x, clampf(wp.y, 170.0, H * 0.55))
+	if wp.z <= 0.0 or wp.x < half or wp.x > W - half:
+		var right: bool = wrapf(((best["pos"] as Vector2) - me.position).angle() - v.yaw, -PI, PI) > 0.0
+		txt = txt + "  ›" if right else "‹  " + txt
+		at = Vector2(W - half - 8.0 if right else half + 8.0, H * 0.5)
+	Gfx.pill(self, at, txt, 13, Color(Ui.INK_1, 0.82), Gfx.GOLD, 9)
 
 
 ## What somebody just brought flies out of their paws onto the van's shelf.

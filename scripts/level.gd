@@ -1454,6 +1454,8 @@ func _item_near(a: Actor) -> Variant:
 		if it["gone"] or it["carrier"] != null or it["kind"] == "coin" or (rush and (it["kind"] == "gem" or not Rush.free_for(self, a, it))) or it["locked"] or int(it.get("guard", -1)) >= 0:
 			continue
 		var dd: float = a.position.distance_to(it["pos"])
+		if rush and dd < 44.0 and dd > 6.0:      # (among several: the one you look at, not the one nearest your feet)
+			dd *= 1.0 - 0.55 * maxf(0.0, ((it["pos"] as Vector2) - a.position).normalized().dot(a.facing))
 		if dd < best_d and _reach(a.position, it["pos"]):
 			best_d = dd
 			best = it

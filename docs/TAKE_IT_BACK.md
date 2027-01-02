@@ -50,11 +50,10 @@ start 15 s after the thieves; one or two thieves face one computer guard fewer; 
 
 ## My assumptions (the user hasn't decided these; ask when they can try it)
 
-- In every mode you pick the cell's lock yourself (hold Use, 7 s); a friend at the cell makes it four
-  times as quick. Against computer guards you crawl out where you started, by the van; against guard
-  players, out of whichever vent is furthest from every guard. Alone, the third
-  time you are caught the round is lost; a crew loses when everybody is in the cell at once. (From a
-  newcomer's playtest: 90 s in the cell with nothing to do, and caught again right outside it.)
+- In every mode you pick the cell's lock yourself by holding Use: 10 s in a round with others
+  (decided 2027-01-02), shorter when playing alone. A friend at the cell makes it four times as
+  quick. A guard player who stays and looks at the cell makes it four times as slow, so guards
+  choose: hunt the others, or keep the one they have.
 - For the first 10 s the guards see only half as far.
 - Everybody is paid for a round: $25 for a minute of it, $25 for winning, and 2% of what they made
   themselves, as a thief or as a guard.
@@ -102,3 +101,10 @@ start 15 s after the thieves; one or two thieves face one computer guard fewer; 
 
 How a freeze looks on the thief's screen, what
 happens when a player leaves, hats and money in the new modes, whether the intro story changes.
+
+## Decided on 2 January 2027
+
+- The game is called Take It Back everywhere, and the repository moves to YHang777/TakeItBack.
+  The save folder keeps its old name ("Echo Loop") so nobody loses anything.
+- Second heist: the museum at night, with a huge statue that two raccoons carry together. Alone you
+  drag it slowly.

@@ -100,6 +100,23 @@ func _go() -> void:
 		game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1 | RushPvp.BIT) << 8))
 		ok(game.level.def["target"] in goals, "%d with guard players: %d" % [n, game.level.def["target"]])
 
+	# two things within reach: the one you look at
+	game.set_players(1)
+	game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1) << 8))
+	game.rush_pick = "thief"
+	game.start_turn()
+	game.freeze_ticks = 0
+	var who: Actor = game.lives[0]
+	var lvl: Level = game.level
+	lvl._actors = game.lives
+	var two: Array = lvl.items.filter(func(it): return Rush.worth(it) >= 400 and not it["locked"]).slice(0, 2)
+	two[0]["pos"] = who.position + Vector2(20, 0)
+	two[1]["pos"] = who.position + Vector2(0, 28)
+	who.facing = Vector2.DOWN
+	ok(lvl._item_near(who) == two[1], "E takes the one you look at, though the other is nearer")
+	who.facing = Vector2.RIGHT
+	ok(lvl._item_near(who) == two[0], "...and the other one when you turn")
+
 	# the noise
 	lv = _start(1, 2)
 	a = game.lives[0]
