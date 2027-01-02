@@ -8,7 +8,7 @@ extends RefCounted
 ## Simulation rules (deterministic); the looks are at the bottom.
 
 const SET_UP := 60             # ticks of holding Use to set the drill up, or to get it going again
-const DRILL := 1800            # ticks of drilling (30 s)
+const DRILL := [1200, 1500, 1800]      # ticks of drilling, for one, two, three or more thieves
 const NOISE := 660             # ticks between two times a guard comes to look
 const NEAR := 1.9 * 32.0
 const KEYS := 3
@@ -19,7 +19,7 @@ const JAMS := 1                # times the drill gets stuck on the way
 
 const BANK := {
 	"name": "First National",
-	"about": "The vault holds the big money: bags of $2,000. You carry the drill. It takes 30 s, and guards hear it. Keys from the open rooms open the locked ones.",
+	"about": "The vault holds the big money: bags of $2,000. You carry the drill. It takes up to 30 s, and guards hear it. Keys from the open rooms open the locked ones.",
 	"opens": {1: "the vault"}, "goals": [6000, 10000, 13000, 15000],
 	"rush": true, "heist": true, "target": 6000, "goal": "Carry $6,000 to the van",
 	"hint": "Look around first. Nobody is counting the minutes.",
@@ -206,6 +206,14 @@ static func at_drill(lv: Level, a: Actor) -> bool:
 	return not a.jailed and a.down == 0 and a.ice == 0 and a.grab_t == 0 and a.position.distance_to(drill_at(lv)) < NEAR
 
 
+static func _thieves(lv: Level) -> int:
+	return lv._actors.filter(func(a): return not a.cop).size()
+
+
+static func drill_time(lv: Level) -> int:
+	return DRILL[clampi(_thieves(lv), 1, 3) - 1]
+
+
 static func step(lv: Level, actors: Array) -> void:
 	if not on(lv) or vault_open(lv):
 		return
@@ -215,7 +223,7 @@ static func step(lv: Level, actors: Array) -> void:
 		q["t"] += 1
 		if int(q["t"]) % 40 == 0:
 			lv.sounds.append(["rattle", at])
-		if int(q["t"]) >= DRILL:
+		if int(q["t"]) >= drill_time(lv):
 			q["on"] = false
 			lv.latched[1] = true
 			lv.events.append("The vault is open!")
@@ -224,7 +232,7 @@ static func step(lv: Level, actors: Array) -> void:
 			return
 		if int(q["t"]) % NOISE == 0:
 			_call_guard(lv, at)
-		if int(q["t"]) >= DRILL * (int(q["jams"]) + 1) / (JAMS + 1) and int(q["jams"]) < JAMS:
+		if int(q["t"]) >= drill_time(lv) * (int(q["jams"]) + 1) / (JAMS + 1) and int(q["jams"]) < JAMS and _thieves(lv) > 1:      # (alone it just runs)
 			q["jams"] += 1
 			q["jam"] = true
 			q["on"] = false
@@ -292,7 +300,7 @@ static func note(lv: Level) -> String:
 	if not on(lv) or vault_open(lv):
 		return ""
 	var q: Dictionary = lv.rush_drill
-	var k := int(100.0 * int(q["t"]) / DRILL)
+	var k := int(100.0 * int(q["t"]) / drill_time(lv))
 	if q["on"]:
 		return "Drilling the vault: %d%%" % k
 	if q["jam"]:
@@ -343,7 +351,7 @@ static func world(ui, fx: Node3D) -> void:
 	n.get_node("bit").rotation.x = Gfx.now() * 30.0 if q["on"] else 0.0
 	var lamp: MeshInstance3D = n.get_node("lamp")
 	(lamp.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.45) if q["on"] else Color(1.0, 0.25, 0.15) if int(Gfx.now() * 2.0) % 2 == 0 else Color(0.35, 0.08, 0.06)
-	(n.get_node("bar") as Node3D).scale.z = maxf(0.02, float(q["t"]) / DRILL)
+	(n.get_node("bar") as Node3D).scale.z = maxf(0.02, float(q["t"]) / drill_time(lv))
 
 
 static func _bins(ui, lv: Level, fx: Node3D) -> void:

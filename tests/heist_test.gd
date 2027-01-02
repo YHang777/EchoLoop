@@ -74,11 +74,10 @@ func _go() -> void:
 	ok(not lv.rush_drill["on"], "nothing happens by itself")
 	_tick(Actor.NEUTRAL | Actor.USE_HELD, RushHeist.SET_UP + 1)
 	ok(lv.rush_drill["on"], "holding Use sets the drill up")
-	_tick(Actor.NEUTRAL, RushHeist.DRILL / 2 + 2)
-	ok(lv.rush_drill["jam"] and not RushHeist.vault_open(lv), "it gets stuck on the way")
-	_tick(Actor.NEUTRAL | Actor.USE_HELD, RushHeist.SET_UP + 1)
-	_tick(Actor.NEUTRAL, RushHeist.DRILL / 2 + 2)
-	ok(RushHeist.vault_open(lv), "two goes and the vault is open")
+	_tick(Actor.NEUTRAL, RushHeist.DRILL[0] / 2 + 2)
+	ok(lv.rush_drill["on"] and not RushHeist.vault_open(lv), "alone it runs on without getting stuck")
+	_tick(Actor.NEUTRAL, RushHeist.DRILL[0] / 2)
+	ok(RushHeist.vault_open(lv), "and after 20 s the vault is open")
 	_tick(Actor.NEUTRAL, 1500)
 	var inside := _flood(lv, Level.cell_of(lv.spawns["A"]))
 	ok(inside.has(Vector2i(39, 13)), "and it stays open")
@@ -116,6 +115,17 @@ func _go() -> void:
 	ok(not lv.rush_drill["on"], "and switches it off")
 	_tick(Actor.NEUTRAL, 1200)
 	ok(lv.guards[0]["state"] == Level.G_PATROL, "then goes back to his round")
+
+	# a crew's drill takes longer and gets stuck once
+	lv = _start(2, 1)
+	a = game.lives[0]
+	for g in lv.guards:
+		g["sleep_t"] = 1 << 20
+	_tick()
+	lv.rush_drill["on"] = true
+	for i in RushHeist.DRILL[1] / 2 + 2:
+		RushHeist.step(lv, lv._actors)
+	ok(RushHeist.drill_time(lv) == 1500 and lv.rush_drill["jam"] and not lv.rush_drill["on"], "two thieves: 25 s, stuck once on the way (%d, %s)" % [RushHeist.drill_time(lv), lv.rush_drill])
 
 	# the bins
 	for b in lv.def["bins"]:
@@ -177,6 +187,14 @@ func _go() -> void:
 		there = there or Rush._run(lv, g, Level.center(Vector2i(24, 9)), 1.0)
 		closest = minf(closest, (g["pos"] as Vector2).distance_to(Level.center(Vector2i(20, 9))))
 	ok(there and closest > 11.0, "a computer guard walks round a bin (closest %.1f)" % closest)
+
+	# after a look at the drill, or out of a locked room, a guard finds his way back
+	for way in [[Vector2i(31, 14), Vector2(28.43, 18.5)], [Vector2i(24, 10), Vector2(21.02, 8.5)]]:
+		g = {"pos": Level.center(way[0]), "dir": Vector2.RIGHT, "path_t": 0, "cells": []}
+		there = false
+		for i in 900:
+			there = there or Rush._run(lv, g, (way[1] as Vector2) * 32.0, 1.0)
+		ok(there, "a guard walks home from %s" % way[0])
 
 	# the end
 	lv = _start(3)

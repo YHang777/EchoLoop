@@ -36,8 +36,8 @@ limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loa
 
 First National, the fourth building beside the Rush's three. The Rush's rules (rewind, cell, alarm, guard
 players), twice the size, no powers and no plates. Three keys lie in other rooms every time; any key
-opens any of three locked rooms. The vault takes a drill: hold Use to set it up, 30 s of drilling, it
-sticks once on the way, and the noise brings a guard who switches it off.
+opens any of three locked rooms. The vault takes a drill: hold Use to set it up, 20 to 30 s of drilling by crew size, it
+sticks once on the way (not when you are alone), and the noise brings a guard who switches it off.
 
 The vault holds five money bags of $2,000, open at once; everywhere else there is less to take. A
 bag takes six jewels. Thirteen rubbish bins stand around: a thief with free hands climbs in and no

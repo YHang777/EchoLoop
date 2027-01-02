@@ -937,6 +937,8 @@ static func _run(lv: Level, g: Dictionary, to: Vector2, k: float) -> bool:
 		if int(g["path_t"]) <= 0 or (g["cells"] as Array).is_empty():
 			g["cells"] = lv._guard_route(Level.cell_of(g["pos"]), Level.cell_of(to), 60)
 			g["path_t"] = 20
+			if (g["cells"] as Array).size() > 1:      # (not back to the middle of the tile he is on: every new plan pulled him back there, for ever)
+				g["cells"].pop_front()
 		while not (g["cells"] as Array).is_empty() and (g["pos"] as Vector2).distance_to(g["cells"][0]) < 3.0:
 			g["cells"].pop_front()
 		if (g["cells"] as Array).is_empty():
