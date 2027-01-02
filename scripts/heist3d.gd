@@ -398,6 +398,8 @@ var coop_fx: CoopFx3D          # ledges, rescue rings, throw arcs, echo combos (
 var _ceiling_root: Node3D
 var _t := 0.0
 var self_layers := {}     # live Actor -> render layer (hidden from their own first-person camera)
+var _van_loot: Array = []      # what is in the getaway vans: [node, share of the goal at which it shows]
+var _van_k := -1.0
 var _hints: Array = []    # [Label3D, Callable returning the text]
 var view_pos := Vector3(0, 100, 0)   # local camera, so labels hide when you're right next to them
 ## Every active player camera: {"cam": Vector3, "focus": Vector3 (third person: the orbit point,
@@ -1776,10 +1778,19 @@ func _build_van(mid: Vector3, side: float) -> void:
 	_add(_box(Vector3(0.04, 1.2, 2.45)), warm, van, Vector3(0.05, 1.2, 0))
 	_add(_box(Vector3(0.42, 0.04, 2.44)), steel, van, Vector3(0.25, 0.63, 0))
 	_add(_box(Vector3(0.24, 0.04, 2.44)), steel, van, Vector3(0.17, 1.28, 0))
-	for b in [[-0.85, 0.2], [-0.42, 0.24], [0.9, 0.22]]:
+	for b in [[-0.85, 0.2, 0.25], [-0.42, 0.24, 0.5], [0.95, 0.2, 0.75]]:
 		var sack := _add(Cute.sphere(b[1]), Cute.pbr(Color(0.62, 0.46, 0.3), 0.9), van, Vector3(0.26, 0.64 + b[1] * 0.9, b[0]))
 		sack.scale = Vector3(0.85, 1.0, 1.0)
-		_add(Cute.cyl(b[1] * 0.28, 0.1), Cute.pbr(Color(0.5, 0.36, 0.22), 0.9), van, Vector3(0.26, 0.66 + b[1] * 1.9, b[0]))
+		var knot := _add(Cute.cyl(b[1] * 0.28, 0.1), Cute.pbr(Color(0.5, 0.36, 0.22), 0.9), van, Vector3(0.26, 0.66 + b[1] * 1.9, b[0]))
+		_van_loot.append([sack, b[2]])
+		_van_loot.append([knot, b[2]])
+	# gold bars stacked up in the middle as the crew brings them in
+	var bar := _glow(Color(1.0, 0.76, 0.22), 0.35)
+	for i in 12:
+		var row: int = [0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2][i]
+		var col: int = i - [0, 5, 9][row]
+		var g := _add(_box(Vector3(0.3, 0.085, 0.17)), bar, van, Vector3(0.27, 0.695 + row * 0.09, -0.16 + col * 0.19 + row * 0.095))
+		_van_loot.append([g, (i + 0.5) / 12.0])
 	for i in 3:
 		_add(_box(Vector3(0.2, 0.17, 0.3)), Cute.pbr(Color(0.35, 0.42, 0.55), 0.6), van, Vector3(0.18, 1.39, -0.8 + i * 0.52))
 	# the two doors, folded right back against the wall
@@ -3900,6 +3911,12 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		SpeechBubble.show(n["bubble"], line if playing and not hide_all_actors and not close and not unseen else "", level.alarm and not out)
 		SpeechBubble.clear_of_sign(n["bubble"], n["sign"], view_pos)
 
+	if not _van_loot.is_empty():      # the vans fill up
+		var vk := float(level.haul) / maxf(1.0, float(level.def.get("target", 5000)))
+		if vk != _van_k:
+			_van_k = vk
+			for q in _van_loot:
+				(q[0] as Node3D).visible = vk >= q[1]
 	_prof("h3d_guards")
 	for i in _cams.size():
 		var c: Dictionary = level.cams[i]

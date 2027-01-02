@@ -38,7 +38,7 @@ static func draw_card(ui: RushUi, W: float, t: float) -> void:
 	var bw := (cw - 68.0) / 3.0
 	var tips := [["Catch", "Run into a thief to grab them: they go to the cell. They can shove you over when you are close."],
 		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 s. Ready again after 20 s." % key],
-		["Clues", "You see where loot was just taken, and the trail of a rewind. Thieves get 8 s to hide."]]
+		["Clues", "Loot just taken, the trail of a rewind, and paw prints of thieves who sprint. Thieves get 8 s to hide."]]
 	for i in 3:
 		var x := r.position.x + 24 + i * (bw + 10.0)
 		var b := Rect2(x, r.position.y + 66, bw, 110)
@@ -57,6 +57,7 @@ static func _ago(lv: Level, t: int) -> String:
 
 
 static var _nabs := 0
+static var _line_told := 0
 static var _loot_told := 0      # frames the note about loot has been up
 static var _nab_at := -10.0
 static var _nab_who := "A"
@@ -70,9 +71,10 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	Gfx.pill(ui, Vector2(ui.top_mid(W), 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
 	_freeze_button(ui, W, H, me)
 	if lv.tick < RushPvp.HEAD_START and me.ice > 0:
-		Ui.rrect(ui, Rect2(W / 2 - 150, H * 0.58 - 24, 300, 116), Color(Ui.INK_1, 0.78), 18)      # (readable over anything bright)
-		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, H * 0.58), "The thieves get a head start", 20, Gfx.TEXT)
-		Ui.display_c(ui, Vector2(W / 2, H * 0.58 + 52), str(ceili(me.ice / 60.0)), 64, COP.lightened(0.3))
+		var y := H * 0.25
+		Ui.rrect(ui, Rect2(W / 2 - 150, y - 24, 300, 104), Color(Ui.INK_1, 0.78), 18)      # (readable over anything bright; above your own figure)
+		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, y), "The thieves get a head start", 20, Gfx.TEXT)
+		Ui.display_c(ui, Vector2(W / 2, y + 48), str(ceili(me.ice / 60.0)), 64, COP.lightened(0.3))
 		return
 	if me.nabbed != _nabs:      # (your own catch: big, and long enough to read)
 		if me.nabbed > _nabs:
@@ -113,7 +115,8 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		Gfx.pill(ui, say, "A thief stayed at the van too long: go and get them!", 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
 	elif me.van_t > RushPvp.CAMP - 180:
 		Gfx.pill(ui, say, "Don't wait at the van: in %d s you can't catch here" % ceili((RushPvp.CAMP - me.van_t) / 60.0), 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
-	elif near_van:
+	elif near_van and _line_told < 240:
+		_line_told += 1      # (once or twice: then the line on the floor says it)
 		Gfx.pill(ui, say, "Guards can't cross the line round the van", 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
 	elif _loot_told < 360 and lv.items.any(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
 			and me.position.distance_to(it["pos"]) < 80.0 and lv._reach(me.position, it["pos"])):
@@ -133,6 +136,11 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 			if tp.z > 0.0 and not safes.any(func(q): return absf(q.x - tp.x) < 70.0 and absf(q.y - tp.y) < 24.0):
 				safes.append(tp)
 				Gfx.pill(ui, Vector2(tp.x, tp.y), "Safe %d s" % ceili(t.safe / 60.0), 12, Color(Ui.INK_1, 0.8), Gfx.TEXT_DIM.lightened(0.3), 8)
+	# nothing to go on for a while: a noise somewhere, and which way that is
+	if not lv.rush_hint.is_empty() and lv.tick - int(lv.rush_hint["t"]) < 300:
+		var hr := wrapf(((lv.rush_hint["c"] as Vector2) - me.position).angle() - v.yaw, -PI, PI)
+		var ht := "You hear something" + Rush.where(lv, lv.rush_hint["cell"])
+		Gfx.pill(ui, Vector2(W / 2 + clampf(hr / (PI * 0.6), -1.0, 1.0) * (W / 2 - 170), H * 0.36), ("‹  " + ht if hr < -0.4 else ht + "  ›" if hr > 0.4 else ht), 14, Color(Ui.INK_1, 0.85), Gfx.GOLD, 10)
 	# the clues: where they are, or which way
 	var shown := 0
 	var put: Array = []
@@ -337,7 +345,7 @@ static func rows(ui: RushUi) -> Array:
 				why.append("Caught %d×" % a.caught)
 		var before := int(m["total"].get(a.player, 0)) - int(m.get("last", {}).get(a.player, 0))
 		if before != 0:
-			why.append("Earlier rounds %s" % RushUi.money(before))
+			why.append("%s %s" % ["Earlier rounds" if RushPvp.rounds(m["order"].size()) != 2 else "As a thief" if a.cop else "As a guard", RushUi.money(before)])
 		out.append([ui.seat_label(a.player), what, Gfx.PLAYER[a.player], int(m.get("last", {}).get(a.player, 0)), int(m["total"].get(a.player, 0)), "  ·  ".join(PackedStringArray(why))])
 	out.sort_custom(func(x, y): return x[4] > y[4])
 	return out
@@ -395,6 +403,7 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 				m.scale = Vector3.ONE * (0.3 if pts.size() == 1 else 0.3 if i == 0 else 0.19 - 0.011 * mini(i, 10)) * (0.4 + 0.6 * k)
 				(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.GOLD if pts.size() == 1 else ICY, 0.25 + 0.6 * k)
 	_hide(fx, "clue", n)
+	_prints(fx, lv, me)
 	n = 0
 	if me != null and not game.rush_match.is_empty():
 		var open: bool = game.lives.any(func(a): return not a.cop and not a.jailed and RushPvp.overstayed(a))
@@ -410,6 +419,59 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 			m.scale = Vector3(0.11, 0.012, 0.62)
 			(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.DANGER if open else COP.lightened(0.5) if me.cop else Gfx.GOOD, 0.9)
 	_hide(fx, "line", n)
+
+
+## Paw prints on the floor, for guards: one draw, a pad and three toes each, fading.
+static func _prints(fx: Node3D, lv: Level, me: Actor) -> void:
+	var mi: MultiMeshInstance3D = fx.get_node_or_null("prints")
+	if me == null or not me.cop or lv.rush_prints.is_empty():
+		if mi != null:
+			mi.visible = false
+		return
+	if mi == null:
+		mi = MultiMeshInstance3D.new()
+		mi.name = "prints"
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _paw()
+		mm.instance_count = 320
+		mi.multimesh = mm
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-10, -1, -10), Vector3(200, 4, 200))
+		fx.add_child(mi)
+	mi.visible = true
+	var n := 0
+	for i in lv.rush_prints.size():
+		var q: Dictionary = lv.rush_prints[i]
+		var age: int = lv.tick - int(q["t"])
+		if age < RushPvp.PRINT_LATE or n >= 320:
+			continue
+		var d: Vector2 = (q["d"] as Vector2).normalized()
+		var side := 5.0 if (int(q["t"]) / RushPvp.PRINT_EVERY) % 2 == 0 else -5.0
+		var at := Heist3D.p3((q["p"] as Vector2) + d.orthogonal() * side, 0.03)
+		mi.multimesh.set_instance_transform(n, Transform3D(Basis(Vector3.UP, -d.angle()).scaled(Vector3(1.5, 1.0, 1.5)), at))
+		mi.multimesh.set_instance_color(n, Color(1.0, 0.72, 0.2, 0.95 * (1.0 - float(age) / RushPvp.PRINT)))
+		n += 1
+	mi.multimesh.visible_instance_count = n
+
+
+static func _paw() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for o in [[Vector2(-0.03, 0.0), Vector2(0.11, 0.1)], [Vector2(0.12, -0.1), Vector2(0.055, 0.04)], [Vector2(0.16, 0.0), Vector2(0.06, 0.042)], [Vector2(0.12, 0.1), Vector2(0.055, 0.04)]]:
+		for i in 14:
+			for a in [-1.0, i * TAU / 14.0, (i + 1) * TAU / 14.0]:
+				var p: Vector2 = o[0] + (Vector2.from_angle(a) * (o[1] as Vector2) if a >= 0.0 else Vector2.ZERO)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(p.x, 0.0, p.y))
+	return st.commit()
 
 
 static func _mesh(fx: Node3D, kind: String, i: int) -> MeshInstance3D:

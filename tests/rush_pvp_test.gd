@@ -326,7 +326,13 @@ func _end() -> void:
 	for i in Rush.CELL_SELF:
 		_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.USE_HELD)
 	ok(not thieves[0].jailed and thieves[1].jailed, "a thief picks the lock from the inside")
-	ok(RushPvp.van_dist(game.level, thieves[0].position) < RushPvp.KEEP_OFF, "and crawls out where no guard can wait for them")
+	var cops: Array = game.lives.filter(func(a): return a.cop)
+	var near := INF
+	for c in cops:
+		near = minf(near, thieves[0].position.distance_to(c.position))
+	var spots := RushPvp.vents(game.level, Level.cell_of(game.level.spawns[thieves[0].player]))
+	ok(spots.size() >= 5 and near > 6.0 * Level.TILE and Level.cell_of(thieves[0].position) in spots, "and crawls out of a vent far from the guards (%d px)" % near)
+	ok(spots.all(func(c): return not game.level.blocks_box(Level.center(c))), "no vent is inside something")
 	thieves[0].caught = 10 - thieves[1].caught
 	_tick()
 	ok(game.state_name() == "OUT_OF_TURNS", "the tenth catch: the guards win")

@@ -19,6 +19,10 @@ const LINGER := 600            # ticks a thief may stay around the van before it
 const CAMP := 480              # ticks a guard may wait around the van before they can't catch anyone there
 const CAMP_R := 6.0 * 32.0     # px from the van that count as waiting there
 const KEYS := 90               # ticks a door stays open for a guard player (they have keys)
+const PRINT := 480             # ticks a paw print lasts
+const PRINT_EVERY := 9         # ticks between two of them
+const PRINT_LATE := 60         # ticks before a guard sees one: where you were, not where you are
+const QUIET := 600             # ticks without a clue before a guard hears a noise somewhere
 const CLUE := 480              # ticks a clue lasts
 const CATCH := 400             # $ for putting a thief in the cell: one gold bar
 const ASSIST := 200            # $ for freezing a thief a mate then catches
@@ -213,8 +217,87 @@ static func clue(lv: Level, a: Actor, pts: PackedVector2Array) -> void:
 		lv.rush_clues.append({"pts": pts, "t": lv.tick})
 
 
+## Thieves who sprint leave paw prints (a Sneak doesn't); and when a guard has had nothing to go on for
+## a while, a noise says in which part of the building somebody is. (A newcomer stood in a doorway for
+## half a round: there was nothing to hunt.)
+static func _tracks(lv: Level, actors: Array) -> void:
+	lv.rush_prints = lv.rush_prints.filter(func(q): return lv.tick - int(q["t"]) < PRINT)
+	if not actors.any(func(a): return a.cop):
+		return
+	for i in actors.size():
+		var a: Actor = actors[i]
+		if not a.cop and not a.jailed and a.sprinting and a.power != "sneak" and (lv.tick + i * 2) % PRINT_EVERY == 0:
+			lv.rush_prints.append({"p": a.position, "d": a.position - a.prev_position, "t": lv.tick})
+	var last := HEAD_START
+	for q in [lv.rush_clues, lv.rush_prints]:
+		if not q.is_empty():
+			last = maxi(last, int(q.back()["t"]))
+	if not lv.rush_hint.is_empty():
+		last = maxi(last, int(lv.rush_hint["t"]))
+	if lv.tick - last < QUIET:
+		return
+	for a in actors:
+		if not a.cop and not a.jailed and a.power != "sneak" and not Rush.near_van(lv, a.position):
+			var c: Vector2i = Level.cell_of(a.position)
+			var at := Vector2((clampi(c.x * 3 / lv.w, 0, 2) + 0.5) * lv.w / 3.0, (clampi(c.y * 3 / lv.h, 0, 2) + 0.5) * lv.h / 3.0)
+			lv.rush_hint = {"c": at * Level.TILE, "cell": c, "t": lv.tick}
+			return
+
+
+## Where a thief crawls out of the cell's vent: of a few places that can be walked to without opening
+## a door, the one furthest from any guard.
+static var _vents_for = null
+static var _vents: Array = []
+
+
+static func vents(lv: Level, from: Vector2i) -> Array:
+	if _vents_for == lv.def and not _vents.is_empty():
+		return _vents
+	_vents_for = lv.def
+	var seen := {from: true}
+	var todo: Array = [from]
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_front()
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if not seen.has(n) and lv.tile_at(n) == Level.FLOOR and not lv._door_at.has(n):
+				seen[n] = true
+				todo.append(n)
+	_vents = [from]
+	for sx in 3:
+		for sy in 2:
+			var mid := Vector2i((sx * 2 + 1) * lv.w / 6, (sy * 2 + 1) * lv.h / 4)
+			var best := from
+			for c in seen:
+				if (c - mid).length_squared() < (best - mid).length_squared() and not lv.blocks_box(Level.center(c)):
+					best = c
+			if not best in _vents:
+				_vents.append(best)
+	return _vents
+
+
+static func vent(lv: Level, a: Actor) -> Vector2:
+	var home: Vector2 = lv.spawns.get(a.player, Rush.cell_at(lv))
+	var best := home
+	var far := -1.0
+	for c in vents(lv, Level.cell_of(home)):
+		var p := Level.center(c)
+		var near := INF
+		for o in lv._actors:
+			if o.cop:
+				near = minf(near, p.distance_squared_to(o.position))
+		for g in lv.guards:
+			if int(g["sleep_t"]) == 0:
+				near = minf(near, p.distance_squared_to(g["pos"]))
+		if near > far:
+			far = near
+			best = p
+	return best
+
+
 static func step(lv: Level, actors: Array) -> void:
 	lv.rush_clues = lv.rush_clues.filter(func(c): return lv.tick - int(c["t"]) < CLUE)
+	_tracks(lv, actors)
 	lv.rush_shots = lv.rush_shots.filter(func(s): return lv.tick - int(s["t"]) < 30)
 	for a in actors:
 		a.ice = maxi(0, a.ice - 1)
@@ -304,7 +387,7 @@ static func final(m: Dictionary) -> bool:
 static func hash_into(lv: Level, parts: Array) -> void:
 	for a in lv._actors:
 		parts.append(a.ice * 3 + a.ice_cd * 7 + a.wind * 11 + a.nabbed * 1009 + a.assists * 2003 + a.van_t * 13 + a.iced_by * 31 + int(a.shot.x * 512.0) * 37 + int(a.cop) * 17)
-	parts.append(lv.rush_clues.size())
+	parts.append(lv.rush_clues.size() + lv.rush_prints.size() * 101 + int(lv.rush_hint.get("t", 0)) * 7)
 
 
 ## A match as it comes from another PC (a snapshot): null when it isn't one.

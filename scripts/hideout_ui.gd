@@ -104,7 +104,8 @@ func _crew_seats() -> Array:
 	var out: Array = []
 	var ps: Array = g.net.occupied() if g.net.active else g.players
 	for p in ps:
-		out.append(Gfx.SEATS.find(p))
+		if Gfx.SEATS.find(p) < 4:      # (the Rush takes six, a heist four: no kit for the others)
+			out.append(Gfx.SEATS.find(p))
 	if out.is_empty():
 		out = [0]
 	return out
@@ -1708,7 +1709,7 @@ func _next_ribbon(r: Rect2, on: bool, col: Color) -> void:
 	if not on and not Ui.lite:
 		var br := 0.5 if Ui.calm_motion else 0.5 + 0.5 * sin(Gfx.now() * 2.4)
 		draw_style_box(Ui.box(Color(0, 0, 0, 0), Ui.R_LG + 3, Color(col, 0.18 + 0.3 * br), 1.5), lr.grow(3.0))
-	Ui.badge(self, Vector2(lr.get_center().x, lr.position.y), "NEXT UP", col, 10)
+	Ui.badge(self, Vector2(lr.get_center().x, lr.position.y + 7.0), "NEXT UP", col, 10)
 
 
 ## "RISK" and its pips, right-aligned to `right` on the eyebrow baseline (beside TAKE).

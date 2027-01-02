@@ -184,7 +184,7 @@ static func seed_for(building: int) -> int:
 
 
 ## Extra loot where no list names it: jewels and gold on free floor, a safe in a room.
-static func _spots(rows: Array, k: int) -> Array:
+static func _spots(rows: Array, k: int, jail := Vector2i(-9, -9)) -> Array:
 	var free: Array = []
 	for y in range(1, rows.size() - 1):
 		for x in range(2, String(rows[y]).length() - 2):
@@ -195,6 +195,8 @@ static func _spots(rows: Array, k: int) -> Array:
 	for c in free.filter(func(c): return c[1] < 5).slice(0, 1):
 		out.append([c[0], c[1], "$"])
 	for c in free:
+		if maxi(absi(c[0] - jail.x), absi(c[1] - jail.y)) < 2:      # (never in the cell)
+			continue
 		if out.size() < 7 and not out.any(func(o): return absi(o[0] - c[0]) + absi(o[1] - c[1]) < 3):
 			out.append([c[0], c[1], "G" if out.size() % 2 == 0 else "J"])
 	return out
@@ -207,7 +209,7 @@ static func def_for(crew: int, sd := 0) -> Dictionary:
 		return BUILDINGS[b]
 	var d: Dictionary = BUILDINGS[b].duplicate(true)
 	for k in n - 1:
-		for m in MORE[k] if b == 0 else _spots(d["map"], k):
+		for m in MORE[k] if b == 0 else _spots(d["map"], k, Vector2i(d["jail"][0], d["jail"][1])):
 			var row: String = d["map"][m[1]]
 			assert(row[m[0]] == ".", "loot for a crew goes on free floor")
 			d["map"][m[1]] = row.substr(0, m[0]) + m[2] + row.substr(m[0] + 1)
@@ -253,6 +255,8 @@ static func reset(lv: Level) -> void:
 	lv.rush_open.clear()
 	lv.rush_bombs.clear()
 	lv.rush_clues.clear()
+	lv.rush_prints.clear()
+	lv.rush_hint = {}
 	lv.rush_shots.clear()
 	lv.rush_by.clear()
 	lv.rush_claims.clear()
@@ -404,12 +408,13 @@ static func cell_at(lv: Level) -> Vector2:
 	return Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1]))
 
 
-## Out of the cell, through the vent: back where you came in, by the van. (Let out next to the cell,
+## Out of the cell, through the vent: back where you came in, by the van (guard players waited there:
+## against them, wherever they are not). (Let out next to the cell,
 ## people were caught again within seconds, over and over.)
 static func _free(lv: Level, a: Actor, how: String) -> void:
 	a.jailed = false
 	a.safe = SAFE if not lv._actors.any(func(o): return o.cop) else SAFE + 120      # (guard players think ahead)
-	a.position = lv.spawns.get(a.player, cell_at(lv))
+	a.position = lv.spawns.get(a.player, cell_at(lv)) if not lv._actors.any(func(o): return o.cop) else RushPvp.vent(lv, a)
 	a.prev_position = a.position
 	a.hist.clear()
 	a.looks.clear()
@@ -453,7 +458,8 @@ static func _cell(lv: Level, actors: Array) -> void:
 		return
 	var help: bool = actors.any(func(a): return not a.cop and not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
 	for a in inside:
-		a.jail_t = a.jail_t + 1 if help or a.use_held else maxi(0, a.jail_t - 2)
+		if help or a.use_held:      # (let go: the lock stays as far as it is)
+			a.jail_t += 1
 		if help:
 			a.jail_t += CELL_HELP
 		if a.jail_t >= CELL_SELF:

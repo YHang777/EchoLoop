@@ -385,6 +385,8 @@ func _draw_slow2(t: float) -> void:
 		"WON":
 			_draw_won(t)
 			ModesHud.draw_won(ci, game, t, Results.card_rect(self, t))
+		"OUT_OF_TURNS" when game.level != null and game.level.rush:
+			pass      # (its own result page: rush_ui.gd)
 		"OUT_OF_TURNS":
 			_draw_card(t, "OUT OF LOOPS", Gfx.DANGER, "The heist took too many loops.\nUndo a loop and try a tighter plan.",
 				[["BACKSPACE", "Undo last loop"], ["R", "Restart heist"], ["ESC", "Menu"]])

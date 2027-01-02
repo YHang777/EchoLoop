@@ -30,7 +30,8 @@ limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loa
 ## My assumptions (the user hasn't decided these; ask when they can try it)
 
 - In every mode you pick the cell's lock yourself (hold Use, 7 s); a friend at the cell makes it four
-  times as quick. You crawl out through the vent where you started, by the van. Alone, the third
+  times as quick. Against computer guards you crawl out where you started, by the van; against guard
+  players, out of whichever vent is furthest from every guard. Alone, the third
   time you are caught the round is lost; a crew loses when everybody is in the cell at once. (From a
   newcomer's playtest: 90 s in the cell with nothing to do, and caught again right outside it.)
 - For the first 10 s the guards see only half as far.
@@ -52,6 +53,11 @@ limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loa
   ended rounds in 15-40 s. Guards may stand at
   the cell: nobody comes out there. Thieves need 40% of the usual goal, 32% against two
   guards (bots then win 5, 7 and 4 of 8 rounds with two, four and six players): watch this with real players.
+- Something to hunt: a thief who sprints leaves paw prints only guards see, from 1 s after the step and for
+  8 s (walking leaves none, and neither does a Sneak). After 10 s without any clue a guard hears in which part of the building
+  somebody is. Still never the exact place. (From a newcomer's playtest: with nobody in sight there was
+  nothing to do, and standing by the van won the round.)
+- The van fills up with sacks and gold bars as loot comes in. H on the result page opens the wardrobe.
 - "Clues only" holds for everything on a guard's screen: no name tags, sprint rings or footstep dust
   of thieves who are out of sight.
 - Tab (held) is a map of the building: your own side, the loot that is left (a guard sees where it

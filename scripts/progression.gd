@@ -1043,7 +1043,7 @@ func cosmetic_reason(id: String) -> String:
 	if it.get("earn", false):
 		return game.modes.earn_text(id) if game != null else "Earned in the game modes"
 	if int(it["price"]) > personal:
-		return "Not enough Personal Cut"
+		return "Not enough in your cut yet"
 	return ""
 
 
@@ -1866,7 +1866,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pass
 		"TITLE", "BRIEFING", "WON", "FAILED", "OUT_OF_TURNS":
 			if k == KEY_H:
-				open_hideout(0 if st != "BRIEFING" else -1)
+				open_hideout(HideoutUi.T_WARDROBE if game.level != null and game.level.rush and st != "TITLE" else 0 if st != "BRIEFING" else -1)
 				get_viewport().set_input_as_handled()
 			elif k == KEY_T and st == "BRIEFING" and gear_hud.can_edit():
 				gear_hud.begin_edit()

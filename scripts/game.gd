@@ -3012,7 +3012,7 @@ func _pause_pick(id: String) -> void:
 					guide.skip())
 		"hideout":
 			pause_open = false
-			prog.open_hideout(-1 if state == State.BRIEFING else 0)
+			prog.open_hideout(prog.hideout.T_WARDROBE if level != null and level.rush else -1 if state == State.BRIEFING else 0)
 		"restart":
 			ask_confirm("Restart this loop?", ("The whole crew goes back to the briefing." if net.active
 				else "Back to the briefing.") + " This loop's moves are thrown away.", "restart",
@@ -3660,6 +3660,10 @@ func _tp_xform(v: PlayerView, delta: float) -> Transform3D:
 	var head := Heist3D.p3(p, lerpf(TP_PIVOT, TP_DUCT_PIVOT, k))
 	var room := _cam_cast(head + t.basis.x * _cam_cast(head, t.basis.x, TP_SHOULDER), t.basis.z, TP_DIST)
 	var tight := (1.0 - smoothstep(PlayerView.TP_TIGHT.x, PlayerView.TP_TIGHT.y, room)) * (1.0 - k)
+	if level.rush and v.actor != null and v.actor.cop and v.actor.ice > 0:      # holding a thief: over his own head, not behind it
+		var held: int = lives.find(v.actor)
+		if lives.any(func(a): return a.grab_t > 0 and a.grab_cop == held):
+			tight = 1.0
 	v.tight = lerpf(v.tight, tight, 1.0 - exp(-7.0 * delta)) if delta > 0.0 else tight
 	head.y += _cam_cast(head, Vector3.UP, PlayerView.TP_TIGHT_LIFT * v.tight)
 	var side := _cam_cast(head, t.basis.x, lerpf(lerpf(TP_SHOULDER, PlayerView.TP_TIGHT_SHOULDER, v.tight), TP_DUCT_SHOULDER, k))

@@ -183,6 +183,9 @@ func _collect(now: float) -> void:
 		if me != null and me.down == 0 and me.stamina < Actor.STAMINA_MAX and not game.get("keypad_open") == true:
 			var c: Vector2 = v.rect.get_center()
 			var r := Rect2(c.x - 50.0, c.y + 44.0, 100.0, 8.0)
+			if game.level != null and game.level.rush and not Touch.on and game.rush_ui._back_btn.has_area():
+				var bb: Rect2 = game.rush_ui._back_btn      # (beside the round button: under the crosshair it lay on what you aimed at)
+				r.position = Vector2(bb.end.x + 16.0, bb.get_center().y - 4.0)
 			var fw := roundf(maxf(r.size.x * me.stamina_k(), 8.0))
 			var col: Color = Gfx.DANGER.lightened(0.1) if me.winded else Color(0.95, 0.95, 0.9, 0.92)
 			if me.winded and not Gfx.calm_fx:

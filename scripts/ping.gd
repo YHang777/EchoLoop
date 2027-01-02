@@ -30,7 +30,7 @@ const PIN_Y := 1.45            # m: the pin floats over the floor (over a guard'
 const GUARD_PIN_Y := 2.15
 const TAG_Y := 1.45            # m: crewmates' name tags, just over the hat
 const TAG_NEAR := Vector2(2.2, 4.5)   # m: a tag fades out this close (gone .. solid)
-const TAG_WALL := 0.3          # a crewmate behind a wall: the tag at this alpha
+const TAG_WALL := 0.55         # a crewmate behind a wall: the tag at this alpha
 const WHO_FRESH := 1.5         # s: the pinger's name shows under a fresh pin this long
 
 enum { CTX_HERE, CTX_GUARD, CTX_LOOT, CTX_DOOR }

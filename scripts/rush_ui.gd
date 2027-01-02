@@ -112,7 +112,8 @@ func pick(i: int) -> void:
 
 
 func _process(_d: float) -> void:
-	visible = game != null and on() and not game.pause_open and not game.settings_open
+	visible = game != null and on() and not game.pause_open and not game.settings_open \
+		and not (game.prog != null and game.prog.ui_blocking())      # (the hideout opened underneath the result page)
 	if visible:
 		queue_redraw()
 	if on():
@@ -649,7 +650,8 @@ func _draw_play(W: float, H: float) -> void:
 	if me.safe > 0:
 		note = "No guard can catch you for %d s: run!" % ceili(me.safe / 60.0)
 	elif Gfx.now() - _mine_at < 4.0 and Rush.near_van(lv, me.position) and me.pocket.is_empty() and Rush.can_rewind(me) \
-			and me.hist[0].distance_to(me.position) > 96.0:
+			and me.hist[0].distance_to(me.position) > 96.0 and not lv.guards.any(func(g): return int(g["sleep_t"]) == 0 \
+			and (g["pos"] as Vector2).distance_to(me.hist[0]) < 6.0 * Level.TILE):      # (never an invitation into a guard's arms)
 		note = "In the van! Press %s to jump back inside" % ("REWIND" if Touch.on else back_key())
 	elif note == "" and me.sprinting and me.walking and _ring_told < 5.0:      # (what the ring on the floor is)
 		_ring_told += get_process_delta_time()
@@ -824,7 +826,7 @@ func _draw_back(W: float, H: float, me: Actor) -> void:
 	# a clock hand arrow running backwards
 	draw_arc(c, rad * 0.42, -PI * 0.35, PI * 1.2, 24, col, 3.0, true)
 	Ui.arrow_head(self, c + Vector2.from_angle(-PI * 0.35) * rad * 0.42, -PI * 0.85, 8.0, col)
-	var txt := "Not in the cell" if me.jailed else "Not while frozen" if me.ice > 0 else ("Rewind: you drop your loot" if Rush.loaded(me) and not Touch.on else "Rewind") if ready else ("%d s" % ceili(me.back_cd / 60.0) if me.back_cd > 0 else "Rewind")
+	var txt := "No rewind in the cell" if me.jailed else "Not while frozen" if me.ice > 0 else ("Rewind: you drop your loot" if Rush.loaded(me) and not Touch.on else "Rewind") if ready else ("%d s" % ceili(me.back_cd / 60.0) if me.back_cd > 0 else "Rewind")
 	if Touch.on:
 		Gfx.pill(self, c + Vector2(0, rad - 2), txt, 12, Color(Ui.INK_1, 0.9), col, 8)
 	else:
@@ -850,7 +852,7 @@ func _draw_cell(W: float, H: float, me: Actor) -> void:
 	if k > 0.0:
 		Ui.display_c(self, Vector2(W / 2, cy), "Caught!", 54 if not Touch.on else 42, Color(Gfx.TEXT, k))
 	var key := "USE" if Touch.on else GameSettings.inst().hint("p1_use")
-	var txt := "Pick the lock and crawl out at the van"
+	var txt := "Pick the lock and crawl out at the van" if not pvp() else "Pick the lock and crawl out far from the guards"
 	if lone():
 		var left: int = Rush.LIVES - me.caught
 		txt = "%s, and the round is over" % ("Caught once more" if left == 1 else "Caught %d more times" % left)
@@ -980,7 +982,8 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		var y := ty + i * step
 		var r := Rect2(W / 2 - half, y, tw, rh)
 		y -= (42.0 - rh) / 2.0 if low or not pvp() else 1.0
-		Ui.rrect(self, r, Color(q[2], 0.14), 12, Color(q[2], 0.5), 1.25)
+		var own: bool = crew() and String(q[0]) == "You"      # (your own row: two players can have nearly the same colour)
+		Ui.rrect(self, r, Color(q[2], 0.26 if own else 0.14), 12, Color(Gfx.TEXT, 0.9) if own else Color(q[2], 0.5), 2.0 if own else 1.25)
 		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, ((130 if not low else 108) if pvp() else 180) if crew() else 100, 18 if not low else 16, Gfx.TEXT)
 		draw_string(Gfx.font(), Vector2(r.position.x + (((150 if not low else 128) if pvp() else 210) if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if not low else 15, q[2])
 		if pvp() and not low:
@@ -991,7 +994,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 			draw_string(Gfx.font(), Vector2(r.end.x - 110 - Gfx.text_w(Gfx.font(), plus, 15), y + 27), plus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT_DIM.lightened(0.35))
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)
 	if not paid.is_empty() and not (pvp() and low):      # what it's worth back home
-		var bits := ["%s for the hideout fund" % money(paid["fund"]), "Your cut: %s" % money(paid["cut"]), "%d rep" % paid["rep"]]
+		var bits := ["%s for the hideout fund" % money(paid["fund"]), "Your cut: %s to spend on your look" % money(paid["cut"]), "%d rep" % paid["rep"]]
 		if not guard():
 			bits.append("Your best haul here!" if paid["new_best"] else "Best here: %s" % money(paid["best"]))
 		Gfx.text_c(self, Gfx.font(), Vector2(W / 2, hy + (106.0 if not low else 54.0)), "   ·   ".join(PackedStringArray(bits)), 15 if not low else 13, Gfx.GOLD if won else Gfx.TEXT_DIM.lightened(0.3))
@@ -1019,10 +1022,13 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		return
 	var kw1 := Ui.key_hint_w("ENTER", again_text(), 15)
 	var kw2 := Ui.key_hint_w("ESC", "Menu", 15)
-	var kx := W / 2 - (kw1 + 32.0 + kw2) / 2.0
+	var kw4 := 0.0 if game.prog == null or game.net.active else 32.0 + Ui.key_hint_w("H", "Spend your cut", 15)
+	var kx := W / 2 - (kw1 + 32.0 + kw2 + kw4) / 2.0
 	Ui.key_hint(self, Vector2(kx, H - 54), "ENTER", again_text(), 15)
 	_again = Rect2(kx - 8, H - 74, kw1 + 16, 32)
 	Ui.key_hint(self, Vector2(kx + kw1 + 32.0, H - 54), "ESC", "Menu", 15)
+	if game.prog != null and not game.net.active:
+		Ui.key_hint(self, Vector2(kx + kw1 + kw2 + 64.0, H - 54), "H", "Spend your cut", 15)
 	if not won and redo_left > 0:
 		var kw3 := Ui.key_hint_w("BACKSPACE", "Play the last loop again", 15)
 		Ui.key_hint(self, Vector2(W / 2 - kw3 / 2, H - 88), "BACKSPACE", "Play the last loop again", 15)

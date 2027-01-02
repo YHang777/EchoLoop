@@ -637,7 +637,7 @@ static func _costume(p: Node3D, kind: String, _mat: Material, wc: Callable, lift
 			for v in [[Vector3(0, 0.25, -0.42), Vector3(1.0, 0.32, 0.02)], [Vector3(0, 0.25, 0.42), Vector3(1.0, 0.32, 0.02)],
 					[Vector3(-0.5, 0.25, 0.0), Vector3(0.02, 0.32, 0.86)], [Vector3(0.5, 0.25, 0.0), Vector3(0.02, 0.32, 0.86)]]:
 				Cute._mi(Cute.box(v[1]), card, p, v[0])
-			Cute._mi(Cute.box(Vector3(0.96, 0.015, 0.15)), card, p, Vector3(0, 0.385, -0.49), Vector3.ONE, Vector3(-0.35, 0, 0))
+			Cute._mi(Cute.box(Vector3(0.96, 0.015, 0.15)), card, p, Vector3(0, 0.44, -0.485), Vector3.ONE, Vector3(0.5, 0, 0))      # (up and out: hanging down it covered "NOT A")
 			Cute._mi(Cute.box(Vector3(0.09, 0.32, 0.004)), sat.call(Color(0.86, 0.74, 0.5), 0.4), p, Vector3(0.34, 0.25, -0.432))
 			var l := Label3D.new()
 			l.text = "NOT A\nTHIEF"

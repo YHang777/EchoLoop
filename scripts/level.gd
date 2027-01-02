@@ -49,6 +49,8 @@ var rush_heat := 0            # points for what was stolen and seen: the alarm l
 var rush_open := {}           # door channel -> the tick it shuts again
 var rush_alarm := -1          # tick the alarm went off, -1: quiet
 var rush_clues: Array = []    # {"pts": where, "t": tick}: what guard players get to see
+var rush_prints: Array = []  # {"p": where, "d": which way, "t": tick}: paw prints of thieves who sprint
+var rush_hint := {}          # {"c": middle of a part of the building, "t": tick}: a noise, for guards with nothing else to go on
 var rush_shots: Array = []    # {"from", "to", "t", "hit"}: freeze shots just fired
 var rush_bombs: Array = []    # {"pos", "t": ticks to the bang, "by"}
 var latched := {}             # channel -> true (this loop)
@@ -789,12 +791,17 @@ func sweep_clear(p: Vector2, d: Vector2) -> bool:
 ## blocked. Exact and conservative: each column of cells along `perp` that any candidate
 ## box could touch has a blocking cell in the rows they all cover, so every candidate
 ## touches one. False = don't know (check the candidates one by one).
+## Corner forgiveness: more in the Rush, where you run through doors with a camera over the shoulder.
+func nudge_px() -> int:
+	return Actor.NUDGE if not rush else 14
+
+
 func nudge_hopeless(p: Vector2, step: Vector2, perp: Vector2) -> bool:
 	if _bk.is_empty() or (perp.x != 0.0 and perp.y != 0.0):
 		return false
 	var lo := (p + step) - Vector2(Actor.HALF, Actor.HALF)     # the candidates' extent along the move
 	var hi := lo + Vector2(Actor.HALF * 2, Actor.HALF * 2)
-	var reach := Actor.NUDGE + Actor.HALF + 0.1
+	var reach := nudge_px() + Actor.HALF + 0.1
 	var along_x := perp.x == 0.0
 	var m0 := floori((lo.x if along_x else lo.y) / TILE)
 	var m1 := floori(((hi.x if along_x else hi.y) - 0.01) / TILE)

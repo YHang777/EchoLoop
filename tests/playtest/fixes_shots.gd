@@ -124,6 +124,8 @@ func _main() -> void:
 		game.start_turn()
 		game.freeze_ticks = 0
 		game.third_person = true
+		await _wait(20)
+		await _snap("x_wait")
 		var lv: Level = game.level
 		for g in lv.guards:
 			g["sleep_t"] = 1 << 20
@@ -158,6 +160,67 @@ func _main() -> void:
 			for i in 4:
 				await process_frame
 			await _snap("x_edge%d" % k)
+	if only in ["", "hunt"]:      # a guard's tracks to follow, a noise, holding a thief, and the van filling up
+		game.set_players(2)
+		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))
+		await _wait(40)
+		game.rush_pick = ""
+		game.start_turn()
+		game.freeze_ticks = 0
+		game.third_person = true
+		var lv: Level = game.level
+		for g in lv.guards:
+			g["sleep_t"] = 1 << 20
+		var cop: Actor = game.lives.filter(func(a): return a.cop)[0]
+		var thief: Actor = game.lives.filter(func(a): return not a.cop)[0]
+		for i in 700:
+			game.sim_tick(game.lives.map(func(a): return Actor.NEUTRAL if a.cop else Bot.bot(game, lv, a)))
+			if i > 300 and lv.rush_prints.size() > 30:
+				break
+		print("prints %d, tick %d" % [lv.rush_prints.size(), lv.tick])
+		var q: Dictionary = lv.rush_prints[0]
+		var aim := 0.0
+		for i in lv.rush_prints.size() - 9:      # a straight piece of the run
+			var far: Vector2 = lv.rush_prints[i + 8]["p"] - lv.rush_prints[i]["p"]
+			if far.length() > 170.0 and lv.tick - int(lv.rush_prints[i + 8]["t"]) > RushPvp.PRINT_LATE:
+				q = lv.rush_prints[i]
+				aim = far.angle()
+		cop.position = q["p"]
+		cop.prev_position = cop.position
+		cop.ice = 0
+		for v in game.views:
+			v.yaw = aim
+			v.pitch = -0.2
+		lv.rush_hint = {"c": Vector2(lv.w, lv.h) * 27.0, "cell": Vector2i(lv.w - 3, lv.h - 3), "t": lv.tick}
+		for v in game.views:
+			v.pitch = -0.35
+		await _wait(12)
+		await _snap("x_hunt")
+		thief.position = cop.position + Vector2(20, 0)
+		thief.prev_position = thief.position
+		thief.grab_t = Rush.GRAB
+		thief.grab_cop = game.lives.find(cop)
+		cop.ice = 200
+		for v in game.views:
+			v.yaw = 0.0
+			v.pitch = -0.1
+		for i in 25:
+			thief.grab_t = Rush.GRAB
+			await process_frame
+		await _snap("x_hold")
+		thief.grab_t = 0
+		lv.haul = int(lv.def["target"] * 0.7)
+		cop.ice = 0
+		cop.position = lv.spawns["A"] + Vector2(70, 0)
+		cop.prev_position = cop.position
+		for v in game.views:
+			v.yaw = PI
+		await _wait(30)
+		await _snap("x_vanload")
+		game.level.haul = 500
+		for a in game.lives:
+			game.done.fill(true)
+		await _wait(30)
 	if only in ["", "end"]:
 		game.set_players(6)
 		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))
@@ -174,6 +237,9 @@ func _main() -> void:
 			if "door" in str(e):
 				print(e)
 		await _snap("x_end")
+		game.prog.open_hideout(6)
+		await _wait(90)
+		await _snap("x_hide")
 	quit()
 
 

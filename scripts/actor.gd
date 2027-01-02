@@ -407,7 +407,7 @@ func _nudge(step: Vector2) -> bool:
 	var perp := Vector2(absf(step.y), absf(step.x))
 	if level.nudge_hopeless(position, step, perp):
 		return false      # (flat against a wall: no candidate below could be free)
-	for o in range(1, NUDGE + 1):
+	for o in range(1, level.nudge_px() + 1):
 		for sg in [-1.0, 1.0]:
 			if not level.blocks_box(position + perp * (o * sg) + step):
 				var np: Vector2 = position + perp * sg

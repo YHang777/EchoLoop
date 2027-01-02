@@ -107,7 +107,7 @@ func activate(e: Dictionary) -> void:
 				return
 			prog.buy_cosmetic(id)
 			ui.prog.game._play_ui("purchase")
-			ui.toast("Bought %s  (%s Personal Cut)" % [it["name"], Progression.money(-int(it["price"]))])
+			ui.toast("Bought %s  (%s of your cut)" % [it["name"], Progression.money(-int(it["price"]))])
 
 
 ## WARDROBE keyboard: a category row above a grid of looks. Returns true if used.
@@ -554,9 +554,8 @@ func draw_wardrobe(es: Array) -> void:
 	ui.draw_string(Gfx.bold(), Vector2(pv.end.x - 18 - plw, pv.position.y + 26), pl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, pcol)
 	Ui.crew_chip(ui, Vector2(pv.end.x - 18 - plw - 16, pv.position.y + 22), me, 18.0)
 	if trying and not Ui.compact:
-		var pulse := 0.6 + 0.4 * sin(Gfx.now() * 4.0)
-		Gfx.pill(ui, Vector2(pv.get_center().x, pv.position.y + 54), "TRYING ON", 11, Color(Gfx.GOLD, 0.14 * pulse),
-			Color(Gfx.GOLD, pulse), 8)
+		var pulse := 0.9 + 0.1 * sin(Gfx.now() * 4.0)
+		Gfx.pill(ui, Vector2(pv.get_center().x, pv.position.y + 54), "TRYING ON", 12, Color(Gfx.GOLD, 0.22), Color(Gfx.GOLD.lightened(0.25), pulse), 8)
 	# the outfit: one swatch per slot along the bottom of the preview
 	var by := pv.end.y - 90
 	var sw_y := 46.0          # the swatch row under the OUTFIT line (a phone: no eyebrow, one short row)
@@ -596,7 +595,7 @@ func draw_wardrobe(es: Array) -> void:
 		Gfx.rrect(ui, r, Color(Gfx.GOLD, 0.9) if cur else Color(1, 1, 1, 0.05), 15, Color(1, 1, 1, 0.08), 1.0)
 		if on:     # focus sits outside the fill, so "current" and "focused" never look alike
 			Gfx.rrect(ui, r.grow(3), Color(0, 0, 0, 0), 18, Gfx.GOLD.lightened(0.25), 2.0)
-		Gfx.text_c(ui, Gfx.bold(), r.get_center() + Vector2(0, 4), label, 11, Color(0.05, 0.05, 0.06) if cur else Gfx.TEXT_DIM.lightened(0.1))
+		Gfx.text_c(ui, Gfx.bold(), r.get_center() + Vector2(0, 1), label, 11, Color(0.05, 0.05, 0.06) if cur else Gfx.TEXT_DIM.lightened(0.1))
 		x += w + (5 if Ui.compact else 8)
 	# owned count for the category
 	var slot: String = Cosmetics.SLOTS[wslot]
@@ -623,7 +622,7 @@ func draw_wardrobe(es: Array) -> void:
 	var sw_c := Vector2(24, 21) if tight else Vector2(24, 27) if dense else Vector2(30, 34)     # the swatch
 	var sw_r := 11.0 if tight else 13.0 if dense else 17.0
 	var tx := 44.0 if dense else 56.0
-	var sy := ch - (7.0 if tight else 11.0 if dense else 12.0)                    # the status line's baseline
+	var sy := ch - (9.0 if tight else 11.0 if dense else 12.0)                    # the status line's baseline
 	for j in items.size():
 		var it: Dictionary = items[j]
 		var id: String = it["id"]
@@ -713,7 +712,7 @@ func draw_wardrobe(es: Array) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, acol)
 		if act == "Locked":
 			Ui.lock(ui, Vector2(dr.end.x - 30 - aw, dr.position.y + 25), 8.0, acol)
-		var note := "Paid from your Personal Cut" if not prog.owns_cosmetic(e["id"]) else ""
+		var note := "Paid from your cut: every round of the Rush adds to it" if not prog.owns_cosmetic(e["id"]) else ""
 		if it.get("trophy", "") != "":
 			note = "From the trophy shelf" if prog.owns_cosmetic(e["id"]) else \
 				"Unlock: " + Trophies.how(it["trophy"])
@@ -789,7 +788,7 @@ func _swatch(c: Vector2, r: float, it: Dictionary, pcol: Color) -> void:
 			elif it["slot"] == "hat":
 				ui.draw_arc(c, r - maxf(1.5, r * 0.13), 0, TAU, 28, Color(0.96, 0.94, 0.88), maxf(2.0, r * 0.26))
 	ui.draw_circle(c + Vector2(-r * 0.35, -r * 0.4), r * 0.18, Color(1, 1, 1, 0.3))
-	ui.draw_arc(c, r + 0.5, 0, TAU, 28, Color(1, 1, 1, 0.16), 1.0)
+	ui.draw_arc(c, r + 0.5, 0, TAU, 28, Color(1, 1, 1, 0.16 if col.get_luminance() > 0.25 or col.a <= 0.0 else 0.5), 1.0 if col.get_luminance() > 0.25 or col.a <= 0.0 else 1.5)
 
 
 # ---------------------------------------------------------------- 3D preview
