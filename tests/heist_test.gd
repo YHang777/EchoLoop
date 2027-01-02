@@ -117,6 +117,55 @@ func _go() -> void:
 	_tick(Actor.NEUTRAL, 1200)
 	ok(lv.guards[0]["state"] == Level.G_PATROL, "then goes back to his round")
 
+	# the bins
+	for b in lv.def["bins"]:
+		var c := Vector2i(b[0], b[1])
+		if lv.tile_at(c) != Level.FLOOR or lv.items.any(func(it): return Level.cell_of(it["start"]) == c):
+			ok(false, "bin %s stands on free floor" % c)
+	lv = _start(1, 1)
+	a = game.lives[0]
+	for i in lv.guards.size():
+		lv.guards[i]["sleep_t"] = 1 << 20 if i != 0 else 0
+	lv.tick = 2000
+	_put(a, Vector2i(20, 9))
+	_tick(Actor.encode(0, 0, 0, true, false, false))
+	ok(a.bin >= 0, "Use at a bin: in you go")
+	_tick(Actor.encode(1, 0, 0, false, false, false), 30)
+	ok(a.bin >= 0 and a.position == RushHeist.bin_at(lv, a.bin), "you stay in there")
+	_tick(Actor.NEUTRAL, 1500)
+	ok(a.caught == 0 and a.bin >= 0, "a guard walks past it again and again")
+	_tick(Actor.encode(0, 0, 0, true, false, false))
+	ok(a.bin < 0, "and out again")
+	lv = _start(1, 1)
+	a = game.lives[0]
+	for i in lv.guards.size():
+		lv.guards[i]["sleep_t"] = 1 << 20 if i != 0 else 0
+	lv.tick = 2000
+	_put(a, Vector2i(20, 9))
+	lv.guards[0]["hunt"] = 0
+	lv.guards[0]["lost"] = 150
+	lv.guards[0]["pos"] = Level.center(Vector2i(25, 9))
+	_tick(Actor.encode(0, 0, 0, true, false, false))
+	_tick(Actor.NEUTRAL, 300)
+	ok(a.caught == 1 or a.grab_t > 0, "a guard who saw you climb in pulls you out")
+	game.set_players(2)
+	game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1 | RushPvp.BIT) << 8))
+	game.rush_pick = "thief"
+	game.start_turn()
+	game.freeze_ticks = 0
+	lv = game.level
+	var cop: Actor = game.lives.filter(func(o): return o.cop)[0]
+	var thief: Actor = game.lives.filter(func(o): return not o.cop)[0]
+	cop.ice = 0
+	lv.tick = 2000
+	_put(thief, Vector2i(20, 9))
+	RushHeist.use_bin(lv, thief)
+	_put(cop, Vector2i(20, 9))
+	_tick(Actor.NEUTRAL, 20)
+	ok(thief.grab_t == 0 and thief.bin >= 0, "a guard player next to it catches nobody by walking past")
+	RushHeist.use_bin(lv, cop)
+	ok(thief.grab_t > 0 and thief.bin < 0, "but finds you by looking inside")
+
 	# the end
 	lv = _start(3)
 	Rush.jail(lv, game.lives[0])

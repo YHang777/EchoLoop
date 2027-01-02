@@ -1278,6 +1278,10 @@ func _near(a: Actor, c: Vector2i, tiles: float) -> bool:
 ## holds (wheel spoke, spring lever, brace) > give > drop > pick up > snatch.
 ## Returns a short verb for the ghost timeline ("" if nothing happened).
 func interact(a: Actor) -> String:
+	if rush:
+		var b := RushHeist.use_bin(self, a)
+		if b != "":
+			return b
 	if a.cop or a.cuffed or a.tablet or a.climb > 0:
 		return ""
 	var held = a.held
@@ -1536,6 +1540,8 @@ func _call_police(pos: Vector2, why: String) -> void:
 ## Mirrors interact(): {"verb", "icon", "pos", "cell"} or {}. "icon" is one of
 ## hand, key, gear, lock, keypad, climb, give, free, safe.
 func interact_info(a: Actor) -> Dictionary:
+	if rush and a.bin >= 0:
+		return {"verb": "climb out of the bin", "icon": "hand", "pos": a.position, "touch": "Out"}
 	if a.cop or a.cuffed or a.climb > 0:
 		return {}
 	var held = a.held
@@ -1602,6 +1608,9 @@ func interact_info(a: Actor) -> Dictionary:
 		if r != null:
 			return {"verb": "give the %s to %s" % [item_name(held["kind"]), r.tag], "icon": "give", "pos": r.position, "touch": "Pass"}
 		return {"verb": "drop the " + item_name(held["kind"]), "icon": "drop", "pos": a.position + a.facing * 20.0, "touch": "Drop"}
+	var bn := RushHeist.bin_near(self, a) if rush and not a.cop and held == null and _item_near(a) == null else -1
+	if bn >= 0 and not _actors.any(func(o): return o.bin == bn):
+		return {"verb": "hide in the bin", "icon": "hand", "pos": RushHeist.bin_at(self, bn), "touch": "Hide"}
 	var sf = locked_safe_near(a)
 	if sf != null and rush:
 		return {"verb": "crack the safe open", "icon": "safe", "pos": sf["pos"], "hold": true}

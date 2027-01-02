@@ -260,6 +260,55 @@ func _main() -> void:
 		await _wait(10)
 		await _snap("x_bank_plan")
 		game.tablet_up = false
+	if only in ["", "bins"]:      # hiding in a heist's bins, the vault's bags, and a guard at a bin
+		game.set_players(2)
+		game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1) << 8))
+		await _wait(50)
+		game.rush_pick = "thief"
+		game.start_turn()
+		game.freeze_ticks = 0
+		var lv: Level = game.level
+		for g in lv.guards:
+			g["sleep_t"] = 1 << 20
+		await _stand2(Vector2i(8, 5), 0.75, Vector2i(5, 12))
+		await _snap("x_bin_empty")
+		var mate: Actor = game.lives[1]
+		mate.position = Level.center(Vector2i(9, 6))
+		RushHeist.use_bin(lv, mate)
+		await _stand2(Vector2i(8, 5), 0.75, Vector2i(9, 6))
+		await _snap("x_bin_mate")
+		game.lives[0].position = Level.center(Vector2i(20, 9))
+		game.local_view().yaw = -0.3
+		game.sim_tick([Actor.encode(0, 0, 0, true, false, false), Actor.NEUTRAL])
+		await _wait(40)
+		await _snap("x_bin_inside")
+		RushHeist.use_bin(lv, game.lives[0])
+		lv.latched[1] = true
+		await _stand2(Vector2i(34, 13), 0.0, Vector2i(9, 6))
+		await _wait(30)
+		await _snap("x_bin_vault")
+		game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1 | RushPvp.BIT) << 8))
+		await _wait(50)
+		game.rush_pick = "thief"
+		game.start_turn()
+		game.freeze_ticks = 0
+		lv = game.level
+		lv.tick = 2000
+		for a in game.lives:
+			a.ice = 0
+		var cop: Actor = game.lives.filter(func(a): return a.cop)[0]
+		var thief: Actor = game.lives.filter(func(a): return not a.cop)[0]
+		for v in game.views:
+			v.actor = cop
+		thief.position = Level.center(Vector2i(9, 6))
+		RushHeist.use_bin(lv, thief)
+		for i in 40:
+			await process_frame
+			cop.position = Level.center(Vector2i(8, 5))
+			cop.prev_position = cop.position
+			game.local_view().yaw = 0.75
+			game.sim_tick(game.lives.map(func(a): return Actor.encode(0, 0, Actor.yaw_to_q(0.75), false, false, false)))
+		await _snap("x_bin_cop")
 	if only in ["", "end"]:
 		game.set_players(6)
 		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))
@@ -291,3 +340,16 @@ func _stand(c: Vector2i, yaw: float) -> void:
 		v.yaw = yaw
 		v.pitch = -0.05
 		game.sim_tick([Actor.encode(0, 0, Actor.yaw_to_q(v.yaw), false, false, false)])
+
+
+func _stand2(c: Vector2i, yaw: float, mate: Vector2i) -> void:
+	var v = game.local_view()
+	for i in 40:
+		await process_frame
+		game.lives[0].position = Level.center(c)
+		game.lives[0].prev_position = game.lives[0].position
+		game.lives[1].position = Level.center(mate)
+		game.lives[1].prev_position = game.lives[1].position
+		v.yaw = yaw
+		v.pitch = -0.2
+		game.sim_tick([Actor.encode(0, 0, Actor.yaw_to_q(v.yaw), false, false, false), Actor.NEUTRAL])

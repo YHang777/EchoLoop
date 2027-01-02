@@ -4564,7 +4564,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		node.rotation.y = lerp_angle(node.rotation.y, face, delta * (6.0 if c.has("yaw_over") else 16.0))
 		var fade := _crew_fade(a, node.position) if playing else 1.0
 		_apply_fade(c, fade)
-		var vis := not hide_all_actors and fade > 0.01
+		var vis: bool = not hide_all_actors and fade > 0.01 and a.bin < 0      # (in a bin: only the tail shows, RushHeist)
 		if node.visible != vis:        # (a visibility change walks ~30 child meshes: only on change)
 			node.visible = vis
 		_hold_ring(a, node)

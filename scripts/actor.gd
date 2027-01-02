@@ -110,6 +110,8 @@ var rewinds := 0                    # (for the result page)
 var floored := 0                    # guards it flattened
 var jailed := false                 # in the cell: waits for a friend, or picks the lock alone
 var jail_t := 0                     # ticks the cell's lock was worked on
+var bin := -1                       # hides in this bin of a heist (rush_heist.gd; -1: none)
+var bin_seen := false               # ...and a computer guard saw it climb in
 var caught := 0                     # times it was caught this round
 # guard players (rush_pvp.gd)
 var cop := false                    # this body guards

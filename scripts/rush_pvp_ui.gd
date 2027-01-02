@@ -73,6 +73,8 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		var dg := RushHeist.note(lv)
 		if dg.begins_with("Drilling"):
 			row += "  ·  You hear a drill at the vault"
+		if RushHeist.bin_near(lv, me) >= 0:
+			ui._prompt(W, H, "USE" if Touch.on else GameSettings.inst().hint("p1_use"), "Look into the bin")
 		var dp := RushHeist.prompt(lv, me)
 		if not dp.is_empty():
 			ui._prompt(W, H, "USE" if Touch.on else GameSettings.inst().hint("p1_use"), dp[0], 0.001)

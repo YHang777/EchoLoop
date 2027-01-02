@@ -75,6 +75,10 @@ static func bot(game, lv: Level, a: Actor, back := true) -> int:
 		if o.jailed and not a.held and a.pocket.size() < Rush.pocket_max(a):
 			goal = Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1] + 1))
 			use = a.position.distance_to(Rush.cell_at(lv)) < 50.0
+	if a.bin >= 0:      # (out again once nobody is near)
+		var near: bool = lv.guards.any(func(g): return int(g["sleep_t"]) == 0 and (g["pos"] as Vector2).distance_to(a.position) < 7.0 * Level.TILE) \
+			or lv._actors.any(func(o): return o.cop and o.position.distance_to(a.position) < 7.0 * Level.TILE)
+		return Actor.NEUTRAL | (Actor.INTERACT if not near and lv.tick % 6 == 0 else 0)
 	if RushHeist.on(lv) and a.safe == 0:      # (a guard coming this way: round the corner, before anything else)
 		for g in lv.guards:
 			var gd: Vector2 = a.position - g["pos"]
@@ -82,6 +86,13 @@ static func bot(game, lv: Level, a: Actor, back := true) -> int:
 					and (int(g["hunt"]) >= 0 or (g["dir"] as Vector2).dot(gd) > 0.0):
 				goal = _away(lv, a, g["pos"])
 				use = false
+				if a.held == null and RushHeist.bin_near(lv, a) >= 0:
+					return Actor.NEUTRAL | (Actor.INTERACT if lv.tick % 6 == 0 else 0)
+				if a.held == null:
+					for i in (lv.def["bins"] as Array).size():
+						var b := RushHeist.bin_at(lv, i)
+						if b.distance_to(a.position) < 6.0 * Level.TILE and b.distance_to(a.position) < b.distance_to(g["pos"]):
+							goal = b
 	if goal == Vector2.INF and RushHeist.on(lv):
 		var h := _heist(lv, a)
 		if h[0] != Vector2.INF:

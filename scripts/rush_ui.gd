@@ -695,6 +695,15 @@ func _draw_play(W: float, H: float) -> void:
 	_draw_give(W, H)
 	if pvp() and not me.jailed and RushPvpUi.draw_thief(self, W, H, me):
 		return
+	if me.bin >= 0:      # out through the gap under the lid
+		if not game.third_person:
+			draw_rect(Rect2(0, 0, W, H * 0.3), Color(0.02, 0.025, 0.03, 0.97))
+			draw_rect(Rect2(0, H * 0.62, W, H * 0.38), Color(0.02, 0.025, 0.03, 0.97))
+			draw_rect(Rect2(0, H * 0.3, W, 5), Color(0.35, 0.4, 0.4))
+			draw_rect(Rect2(0, H * 0.62 - 5, W, 5), Color(0.35, 0.4, 0.4))
+		Gfx.pill(self, Vector2(W / 2, H * 0.7), "They saw you climb in!" if me.bin_seen else "Nobody sees you in here. Your tail sticks out a bit" if pvp() else "The guards don't see you in here", 15, Color(Ui.INK_1, 0.9), Gfx.DANGER.lightened(0.25) if me.bin_seen else Gfx.GOOD, 11)
+		_prompt(W, H * 1.36, "USE" if Touch.on else GameSettings.inst().hint("p1_use"), "Climb out")
+		return
 	if me.jailed:
 		_draw_cell(W, H, me)
 		return

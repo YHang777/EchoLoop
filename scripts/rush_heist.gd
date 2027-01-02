@@ -12,6 +12,7 @@ const DRILL := 1800            # ticks of drilling (30 s)
 const NOISE := 660             # ticks between two times a guard comes to look
 const NEAR := 1.9 * 32.0
 const KEYS := 3
+const BIN_NEAR := 1.5 * 32.0
 const BAG := 2000              # $ in each of the vault's money bags
 const JAMS := 1                # times the drill gets stuck on the way
 
@@ -21,9 +22,10 @@ const BANK := {
 	"opens": {1: "the vault"}, "goals": [6000, 10000, 13000, 15000],
 	"rush": true, "heist": true, "target": 6000, "goal": "Carry $6,000 to the van",
 	"hint": "Look around first. Nobody is counting the minutes.",
-	"loop_seconds": 7200, "max_loops": 1, "par": 1, "par_solo": 1, "theme": "bank", "jail": [14, 13], "hold": 480, "heat": 20, "tries": 5, "cell": 210, "head_start": 900, "pocket": 6, "stun": 480,
-	"pvp_goals": [3500, 5000, 6000, 7000],
+	"loop_seconds": 7200, "max_loops": 1, "par": 1, "par_solo": 1, "theme": "bank", "jail": [14, 13], "hold": 480, "heat": 20, "tries": 5, "cell": 120, "head_start": 900, "pocket": 6, "stun": 480,
+	"pvp_goals": [3000, 4000, 5500, 7000],
 	"vault": [32, 13], "vault_room": [33, 11, 10, 5], "drill": [32, 13],
+	"bins": [[1, 8], [1, 18], [9, 6], [19, 1], [21, 6], [20, 9], [31, 10], [31, 16], [20, 17], [9, 20], [19, 20], [42, 20], [42, 9]],
 	"hides": [[2, 2], [18, 2], [28, 5], [18, 12], [2, 22], [18, 22], [41, 22]],
 	"map": [
 		"############################################",
@@ -86,6 +88,64 @@ static func reset(lv: Level) -> void:
 				it["worth"] = BAG
 				it["locked"] = false      # (the door was the work)
 	lv.rush_drill = {"t": 0, "on": false, "set": 0, "jams": 0, "jam": false} if on(lv) else {}
+
+
+# --- the bins: a raccoon fits into every one of them
+
+static func bin_at(lv: Level, i: int) -> Vector2:
+	return Level.center(Vector2i(lv.def["bins"][i][0], lv.def["bins"][i][1]))
+
+
+static func bin_near(lv: Level, a: Actor) -> int:
+	var best := -1
+	var d := BIN_NEAR
+	for i in (lv.def.get("bins", []) as Array).size():
+		var k := a.position.distance_to(bin_at(lv, i))
+		if k < d and lv._reach(a.position, bin_at(lv, i)):
+			d = k
+			best = i
+	return best
+
+
+## Use at a bin: a thief with free hands climbs in (and out again), a guard looks inside.
+static func use_bin(lv: Level, a: Actor) -> String:
+	if a.bin >= 0:
+		a.bin = -1
+		lv.sounds.append(["clunk", a.position])
+		return "bin"
+	var i := bin_near(lv, a)
+	if i < 0 or a.held != null or a.jailed or a.down > 0 or a.grab_t > 0 or a.ice > 0:
+		return ""
+	var inside: Array = lv._actors.filter(func(o): return o.bin == i)
+	if a.cop:
+		lv.sounds.append(["rattle", bin_at(lv, i)])
+		if inside.is_empty():
+			lv.events.append("%s looked into an empty bin" % a.tag)
+			return "bin"
+		var t: Actor = inside[0]
+		t.bin = -1
+		if t.safe > 0 or RushPvp.overstayed(a):
+			return "bin"
+		t.grab_t = Rush.GRAB
+		t.grab_by = -1
+		t.grab_cop = lv._actors.find(a)
+		a.ice = RushPvp.HOLD
+		lv.events.append("%s found %s in a bin!" % [a.tag, t.tag])
+		lv.sounds.append(["crew_eep", t.position])
+		return "bin"
+	if not inside.is_empty() or lv._item_near(a) != null:
+		return ""
+	a.bin = i
+	a.position = bin_at(lv, i)
+	a.prev_position = a.position
+	a.vel = Vector2.ZERO
+	a.walking = false
+	a.sprinting = false
+	a.drill_t = 0
+	var me: int = lv._actors.find(a)      # (a guard on your heels saw where you went)
+	a.bin_seen = lv.guards.any(func(g): return int(g["hunt"]) == me and int(g["sleep_t"]) == 0 and lv._clear_line(g["pos"], a.position))
+	lv.sounds.append(["clunk", a.position])
+	return "bin"
 
 
 static func in_vault(lv: Level, c: Vector2i) -> bool:
@@ -179,6 +239,8 @@ static func _call_guard(lv: Level, at: Vector2) -> void:
 
 
 static func hash_into(lv: Level, parts: Array) -> void:
+	for a in lv._actors:
+		parts.append(a.bin * 3 + int(a.bin_seen))
 	if not lv.rush_drill.is_empty():
 		parts.append(int(lv.rush_drill["t"]) * 3 + int(lv.rush_drill["set"]) * 5 + int(lv.rush_drill["on"]) * 7 + int(lv.rush_drill["jams"]) * 11)
 
@@ -227,6 +289,7 @@ static func world(ui, fx: Node3D) -> void:
 	var lv: Level = ui.game.level
 	if not on(lv):
 		return
+	_bins(ui, lv, fx)
 	var n: Node3D = fx.get_node_or_null("drill")
 	if n == null:
 		n = _model()
@@ -241,6 +304,59 @@ static func world(ui, fx: Node3D) -> void:
 	var lamp: MeshInstance3D = n.get_node("lamp")
 	(lamp.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.45) if q["on"] else Color(1.0, 0.25, 0.15) if int(Gfx.now() * 2.0) % 2 == 0 else Color(0.35, 0.08, 0.06)
 	(n.get_node("bar") as Node3D).scale.z = maxf(0.02, float(q["t"]) / DRILL)
+
+
+static func _bins(ui, lv: Level, fx: Node3D) -> void:
+	var me: Actor = ui.game.local_view().actor
+	var all: Node3D = fx.get_node_or_null("bins")
+	if all == null:
+		all = Node3D.new()
+		all.name = "bins"
+		fx.add_child(all)
+		for i in (lv.def.get("bins", []) as Array).size():
+			all.add_child(_bin(i))
+			(all.get_child(i) as Node3D).position = Heist3D.p3(bin_at(lv, i), 0.0)
+			(all.get_child(i) as Node3D).rotation.y = i * 1.9
+	for i in all.get_child_count():
+		var full: bool = lv._actors.any(func(a): return a.bin == i)
+		var b: Node3D = all.get_child(i)
+		if bool(b.get_meta("full", false)) != full:
+			b.set_meta("full", full)
+			b.set_meta("at", Gfx.now())
+		var k := clampf(1.0 - (Gfx.now() - float(b.get_meta("at", -9.0))) / 0.5, 0.0, 1.0)      # (the lid flaps when somebody climbs in or out)
+		var lid: Node3D = b.get_node("lid")
+		lid.rotation.x = sin(k * PI) * 0.9 + (0.12 if full else 0.0)
+		b.visible = ui.game.third_person or me == null or me.bin != i      # (from inside you look out under the lid)
+		b.scale = Vector3(1.0 + 0.08 * sin(k * 12.0) * k, 1.0 - 0.1 * sin(k * 12.0) * k, 1.0 + 0.08 * sin(k * 12.0) * k)
+		var tail: Node3D = b.get_node("tail")
+		tail.visible = full
+		if full:      # (the tail never quite fits: a guard with good eyes finds you)
+			tail.rotation.z = -0.9 + sin(Gfx.now() * 2.3 + i) * 0.12
+
+
+static func _bin(i: int) -> Node3D:
+	var n := Node3D.new()
+	var tin := Cute.pbr(Color(0.44, 0.5, 0.5), 0.45, 0.55)
+	var dark := Cute.pbr(Color(0.24, 0.28, 0.29), 0.5, 0.5)
+	Cute._mi(Cute.cyl(0.44, 0.92, 0.36), tin, n, Vector3(0, 0.46, 0))
+	for y in [0.14, 0.5, 0.84]:
+		Cute._mi(Cute.cyl(0.455 - (0.84 - y) * 0.09, 0.035), dark, n, Vector3(0, y, 0))
+	for s in [-1.0, 1.0]:
+		Cute._mi(Cute.box(Vector3(0.05, 0.05, 0.2)), dark, n, Vector3(0.46 * s, 0.68, 0))
+	var lid := Node3D.new()
+	lid.name = "lid"
+	lid.position = Vector3(0, 0.93, 0.44)
+	n.add_child(lid)
+	Cute._mi(Cute.cyl(0.4, 0.07, 0.48), tin, lid, Vector3(0, 0.03, -0.44))
+	Cute._mi(Cute.cyl(0.2, 0.05, 0.36), tin, lid, Vector3(0, 0.08, -0.44))
+	Cute._mi(Cute.box(Vector3(0.2, 0.05, 0.05)), dark, lid, Vector3(0, 0.14, -0.44))
+	var tail := Node3D.new()
+	tail.name = "tail"
+	tail.position = Vector3(0.36, 0.9, 0)
+	n.add_child(tail)
+	for k in 6:      # (rings, thinner to the end)
+		Cute._mi(Cute.csphere(0.1 - absf(k - 2.0) * 0.012), Cute.pbr(Color(0.66, 0.63, 0.62) if k % 2 == 0 else Color(0.16, 0.14, 0.15), 0.9, 0.0), tail, Vector3(0.02 * k * k * 0.2, 0.09 * k, 0), Vector3(1, 0.8, 1))
+	return n
 
 
 ## On a tripod, pointing at the vault door (+x).

@@ -113,6 +113,8 @@ static func thin_out(d: Dictionary, cops: int, thieves := 2) -> Dictionary:
 static func hidden(me: Actor, a: Actor, always := false) -> bool:
 	if me == null or a == null or me.cop == a.cop:
 		return false
+	if a.bin >= 0:
+		return true
 	return always or not me.level._clear_line(me.position, a.position)
 
 
@@ -173,7 +175,7 @@ static func _shoot(lv: Level, a: Actor, actors: Array) -> void:
 	var best := REACH
 	var spared := false
 	for t in actors:
-		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or Rush.at_van(lv, t):
+		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.bin >= 0 or Rush.at_van(lv, t):
 			continue
 		var to: Vector2 = t.position - a.position
 		var ahead := to.dot(a.shot)
@@ -334,7 +336,7 @@ static func step(lv: Level, actors: Array) -> void:
 				lv.latched[dr["chs"][0]] = true
 				lv.sounds.append(["unlock", c.position])
 		for t in actors:
-			if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.position.distance_to(c.position) > 22.0 or not lv._reach(c.position, t.position):
+			if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.bin >= 0 or t.position.distance_to(c.position) > 22.0 or not lv._reach(c.position, t.position):
 				continue
 			if t.power == "bruiser" and Rush.charging(t) and c.safe == 0 and t.safe == 0:      # (nobody can touch you: you touch nobody)
 				t.shove_cd = Rush.CHARGE_CD

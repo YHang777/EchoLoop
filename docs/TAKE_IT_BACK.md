@@ -39,9 +39,14 @@ players), twice the size, no powers and no plates. Three keys lie in other rooms
 opens any of three locked rooms. The vault takes a drill: hold Use to set it up, 30 s of drilling, it
 sticks once on the way, and the noise brings a guard who switches it off.
 
-My assumptions here: alone you may be caught five times; the cell's lock takes 3.5 s; guard players
-start 20 s after the thieves; one or two thieves face one computer guard fewer; the loot goal is
-$6,000 to $14,000 by crew size, less against guard players.
+The vault holds five money bags of $2,000, open at once; everywhere else there is less to take. A
+bag takes six jewels. Thirteen rubbish bins stand around: a thief with free hands climbs in and no
+computer guard sees them (unless he was on their heels), but the tail sticks out, and a guard player
+can look inside.
+
+My assumptions here: alone you may be caught five times; the cell's lock takes 2 s; guard players
+start 15 s after the thieves; one or two thieves face one computer guard fewer; guards stay down for
+8 s; the loot goal is $6,000 to $15,000 by crew size, $3,000 to $7,000 against guard players.
 
 ## My assumptions (the user hasn't decided these; ask when they can try it)
 

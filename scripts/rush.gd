@@ -387,6 +387,7 @@ static func rewind(lv: Level, a: Actor) -> String:
 	a.back_yaw = a.looks[0]
 	a.rewinds += 1
 	a.grab_t = 0
+	a.bin = -1
 	a.safe = maxi(a.safe, BACK_SAFE)
 	a.hist.clear()
 	a.looks.clear()
@@ -399,6 +400,7 @@ static func rewind(lv: Level, a: Actor) -> String:
 static func jail(lv: Level, a: Actor) -> void:
 	_spill(lv, a)
 	a.caught += 1
+	a.bin = -1
 	a.jailed = true
 	a.jail_t = 0
 	a.van_t = 0
@@ -834,7 +836,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 	var best := INF
 	for i in actors.size():
 		var a: Actor = actors[i]
-		if a.cop or a.down > 0 or a.jailed or a.grab_t > 0 or a.safe > 0 or at_van(lv, a) or (a.power == "sneak" and not loaded(a)):
+		if a.cop or a.down > 0 or a.jailed or a.grab_t > 0 or a.safe > 0 or (a.bin >= 0 and not a.bin_seen) or at_van(lv, a) or (a.power == "sneak" and not loaded(a)):
 			continue
 		var to: Vector2 = a.position - g["pos"]
 		var d := to.length()
@@ -870,13 +872,14 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 		_run(lv, g, g["target"], 1.16 + 0.07 * (lvl - 1))
 		for i in actors.size():
 			var a: Actor = actors[i]
-			if not a.cop and a.down == 0 and not a.jailed and a.grab_t == 0 and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
+			if not a.cop and a.down == 0 and not a.jailed and a.grab_t == 0 and (a.bin < 0 or a.bin_seen) and a.position.distance_to(g["pos"]) < 20.0 and lv._reach(g["pos"], a.position):
 				if a.power == "bruiser" and charging(a):
 					_charge(lv, a, g)
 				elif a.is_ghost:
 					g["rest"] = 70         # he grabs thin air and looks silly for a moment
 					g["hunt"] = -1
 				elif a.safe == 0 and not at_van(lv, a) and not (a.power == "sneak" and not loaded(a)):
+					a.bin = -1
 					a.grab_t = GRAB
 					a.grab_by = lv.guards.find(g)
 					a.grab_cop = -1

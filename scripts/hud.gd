@@ -1656,7 +1656,7 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	if game.state_name() != "PLAYING" or a == null or game.get("tablet_up") == true or game.get("keypad_open") == true \
 			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true) or game.lockpick != null or a.down > 0 or a.grab_t > 0:
 		return
-	var info: Dictionary = game.level.interact_info(a)
+	var info: Dictionary = game.level.interact_info(a) if a.bin < 0 else {}      # (RushUi says it, under the lid)
 	if info.is_empty():
 		_prompt_kind = ""
 		_draw_vault_card(v, c)
