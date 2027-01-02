@@ -36,8 +36,8 @@
 ## 🎮 Play the free demo
 
 **[yhang777.github.io/TakeItBack](https://yhang777.github.io/TakeItBack/)**: no download or account needed. Click
-**Click to start**, and pick **The Rush**. It has four buildings, and the fourth, First
-National, is the full bank heist. The demo also has the four training heists of the original
+**Click to start**, and pick **The Rush**. It has five buildings; the last two are
+full heists: the bank First National, and a museum at night. The demo also has the four training heists of the original
 loop mode and a run of Casing jobs.
 
 - Works in desktop Chrome, Edge and Firefox (WebGL 2), with keyboard and mouse or a gamepad.
@@ -49,12 +49,12 @@ loop mode and a run of Casing jobs.
 ## 🎬 Trailer
 
 <p align="center">
-  <img src="docs/media/Teaser.gif" alt="Take It Back teaser: a guard pup sniffing the trail, the chase to the exit and the crew on the ready mat in the hideout lobby" width="560">
+  <img src="docs/media/Teaser.gif" alt="Take It Back teaser: a guard grabs a raccoon, another gets shoved over, and two raccoons carry a golden statue out of a dark museum" width="560">
 </p>
 
 <p align="center">
-  <b><a href="docs/media/Trailer.mp4">▶ Watch the full trailer (1:27, 720p)</a></b><br>
-  <sub>All in-engine gameplay, with music composed for the game. The trailer is from when the game was called Echo Loop and shows its loop heists; a new one is still to come.</sub>
+  <b><a href="docs/media/Trailer.mp4">▶ Watch the trailer</a></b><br>
+  <sub>All in-engine, with music composed for the game.</sub>
 </p>
 
 ## 🔁 How it plays
@@ -72,7 +72,10 @@ You are a round raccoon in a striped jumper, and the building is full of other p
 
 **The Rush** is the quick version, in three buildings: pick a power (Safecracker, Bomber, Sneak,
 Bruiser and more) and fill the van. **First National** is the first full heist: keys to find,
-locked rooms, and a vault with bags of $2,000 that takes a drill, which the guards hear.
+locked rooms, and a vault with bags of $2,000 that takes a drill, which the guards hear. In
+**The Golden Raccoon** you crank open a museum's great hall and steal a statue that is half the
+goal: two raccoons carry it, one alone can only drag it. Once the big loot is free the lights go
+out and the guards run to the fuse box, so you have 18 seconds to get away.
 
 **Guards can be players too.** Everybody guards once per match. A guard freezes thieves with a
 cold shot, follows paw prints and noises, and looks into bins. Or leave the guarding to the computer.
@@ -362,6 +365,7 @@ See [docs/QA.md](docs/QA.md) for the full list.
 
 - [x] The Rush: no loops, a rewind of your own, guards that can be players, rooms for six
 - [x] First National, the first full heist without loops: keys, a drill, bins to hide in
+- [x] The Golden Raccoon, a museum heist with a statue that two carry
 - [x] A new name: Take It Back (it was Echo Loop)
 - [x] The raccoon crew, with free colours and a bigger wardrobe
 - [x] Time-loop core: everyone plays at once, rewind, echoes that replay every input
@@ -381,7 +385,7 @@ See [docs/QA.md](docs/QA.md) for the full list.
 **In progress**
 
 - [ ] More heists without loops, each in a building that plays differently
-- [ ] A trailer and a story that fit the new heists
+- [ ] A story that fits the new heists
 
 **Planned**
 

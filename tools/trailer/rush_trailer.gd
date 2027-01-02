@@ -1,6 +1,7 @@
 extends "res://tests/playtest/github_shots.gd"
 ## The Take It Back trailer: short scenes of the real game, staged and played by bots, with big captions.
-## Recorded by Godot's movie writer and cut by rush_trailer.py (which also lays the game's music under it).
+## Recorded by Godot's movie writer in two halves (part=1, part=2) and cut by rush_trailer.py (which also lays
+## the game's music under it).
 
 var _top: CanvasLayer
 var _pic: TextureRect
@@ -27,7 +28,18 @@ func _main() -> void:
 	_ink.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ink.draw.connect(_paint)
 	_top.add_child(_ink)
-	var bank := Rush.base(3)
+	var part := "2" if "part=2" in OS.get_cmdline_user_args() else "1"
+	if part == "1":
+		await _first(Rush.base(3))
+	else:
+		await _second(Rush.base(3))
+	var f := FileAccess.open("res://build/trailer/cuts_%s.json" % part, FileAccess.WRITE)
+	f.store_string(JSON.stringify(_cuts))
+	f.close()
+	quit()
+
+
+func _first(bank: int) -> void:
 	# ---- title: the crew in the bank
 	await _load(3, bank | 1)
 	game.third_person = true
@@ -67,7 +79,7 @@ func _main() -> void:
 	_hold = {}
 	me.grab_t = Rush.GRAB
 	me.grab_by = 0
-	await _take("grab", 45, false, func(i): _guard(0, me.position / 32.0 + Vector2(0.9, 0), Vector2.LEFT))
+	await _take("grab", 30, false, func(i): _guard(0, me.position / 32.0 + Vector2(0.9, 0), Vector2.LEFT))
 	_cap = "Take it back."
 	await _take("back", 130, false, func(i): _guard(0, Vector2(9.9, 6.5), Vector2.LEFT), false, Actor.CRACK)
 	# ---- a shove
@@ -83,15 +95,18 @@ func _main() -> void:
 		_guard(0, Vector2(7.2, 6.5), Vector2.LEFT))
 	g0["sleep_t"] = 0
 	await _take("shove2", 110, false, func(i): _look(0.0, -0.1), false, 1 << 30)
+
+
+func _second(bank: int) -> void:
 	# ---- the bank: drill, vault, bin
 	await _load(3, bank | 1)
 	var lv: Level = game.level
 	lv.rush_drill["on"] = true
 	lv.rush_drill["t"] = 1100
-	_hold = {0: [Vector2(30.5, 15.9), 0.0], 1: [Vector2(31.3, 12.0), PI / 2 + 0.3], 2: [Vector2(30.4, 13.2), PI / 2]}
-	await _roll(50, true, func(i): _look(-PI / 2 + 0.35, -0.12))
+	_hold = {0: [Vector2(30.3, 15.3), 0.0], 1: [Vector2(31.2, 11.8), PI / 2 + 0.3], 2: [Vector2(30.3, 12.9), PI / 2]}
+	await _roll(50, true, func(i): _look(-0.95, -0.12))
 	_cap = "Plan a heist together."
-	await _take("drill", 150, true, func(i): _look(-PI / 2 + 0.35 - i * 0.001, -0.12))
+	await _take("drill", 150, true, func(i): _look(-0.95 - i * 0.0012, -0.12))
 	game.third_person = true
 	lv.rush_drill["on"] = false
 	lv.latched[1] = true
@@ -156,6 +171,8 @@ func _main() -> void:
 	# ---- the result page
 	await _load(3, bank | 1)
 	game.level.haul = int(game.level.def["target"]) + 900
+	game.level.tick = 60 * 312
+	game.level.rush_by = {"A": 5600, "B": 4700, "C": 3600}
 	game.state = game.State.WON
 	_pic.visible = false
 	_cap = ""
@@ -171,10 +188,6 @@ func _main() -> void:
 	await _roll(60, true, func(i): _look(-0.27, -0.06))
 	_card = 2
 	await _take("end", 290, true, func(i): _look(-0.27 + i * 0.0003, -0.06))
-	var f := FileAccess.open("res://build/trailer/cuts.json", FileAccess.WRITE)
-	f.store_string(JSON.stringify(_cuts))
-	f.close()
-	quit()
 
 
 func _load(n: int, sd: int) -> void:
@@ -191,8 +204,20 @@ func _load(n: int, sd: int) -> void:
 	game.fx_turn_start = -10.0
 	for g in game.level.guards:
 		g["sleep_t"] = 1 << 20
+		g["pos"] = _corner()
+		g["prev"] = g["pos"]
 	for a in game.lives:
 		a.ice = 0
+
+
+## Where the guards who are not in the scene sleep: the loot furthest from the van.
+func _corner() -> Vector2:
+	var best := Vector2.ZERO
+	var from: Vector2 = game.lives[0].position
+	for it in game.level.items:
+		if best == Vector2.ZERO or (it["pos"] as Vector2).distance_to(from) > best.distance_to(from):
+			best = it["pos"]
+	return best
 
 
 func _look(yaw: float, pitch: float) -> void:
@@ -257,15 +282,15 @@ func _paint() -> void:
 	var k := Ui.ease_out(clampf(_cap_f / 16.0, 0.0, 1.0))
 	if _card > 0:
 		Ui.scrim(_ink, Rect2(Vector2.ZERO, s), 0.35 if _card == 1 else 0.5)
-		Ui.display_c(_ink, Vector2(s.x / 2, s.y * (0.27 if _card == 1 else 0.42)), "TAKE IT BACK", int(s.y * 0.17), Color(Gfx.TEXT, k))
-		Ui.display_c(_ink, Vector2(s.x / 2, s.y * (0.35 if _card == 1 else 0.53)), "Raccoons, loot, and 4 seconds to take back" if _card == 1 else "Play free in your browser", int(s.y * 0.05), Color(Gfx.GOLD, k))
+		Ui.display_c(_ink, Vector2(s.x / 2, s.y * (0.25 if _card == 1 else 0.22)), "TAKE IT BACK", int(s.y * 0.17), Color(Gfx.TEXT, k))
+		Ui.display_c(_ink, Vector2(s.x / 2, s.y * (0.35 if _card == 1 else 0.32)), "Raccoons, loot, and 4 seconds to take back" if _card == 1 else "Play free in your browser", int(s.y * 0.05), Color(Gfx.GOLD, k))
 		if _card == 2:
-			Ui.display_c(_ink, Vector2(s.x / 2, s.y * 0.61), "yhang777.github.io/TakeItBack", int(s.y * 0.04), Color(Gfx.TEXT, k))
-			Ui.display_c(_ink, Vector2(s.x / 2, s.y * 0.68), "Alone, with friends, or against them", int(s.y * 0.034), Color(Gfx.TEXT_DIM.lightened(0.3), k))
+			Ui.display_c(_ink, Vector2(s.x / 2, s.y * 0.40), "yhang777.github.io/TakeItBack", int(s.y * 0.04), Color(Gfx.TEXT, k))
+			Ui.display_c(_ink, Vector2(s.x / 2, s.y * 0.92), "Alone, with friends, or against them", int(s.y * 0.034), Color(Gfx.TEXT_DIM.lightened(0.3), k))
 	elif _cap != "":
 		var px := int(s.y * 0.075)
 		var w := Gfx.text_w(Gfx.heading(), _cap, px)
-		var p := Vector2(s.x * 0.04 - (1.0 - k) * 30.0, s.y * 0.76)
+		var p := Vector2(s.x * 0.04 - (1.0 - k) * 30.0, s.y * 0.69)
 		Ui.rrect(_ink, Rect2(p.x - 14, p.y - px * 1.0, w + 32, px * 1.4), Color(Ui.INK_1, 0.82 * k), 12)
 		_ink.draw_rect(Rect2(p.x - 14, p.y + px * 0.4 - 4, w + 32, 4), Color(Gfx.GOLD, k))
 		_ink.draw_string(Gfx.heading(), p, _cap, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(Gfx.TEXT, k))

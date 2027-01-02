@@ -1,3 +1,5 @@
+> The trailer in `docs/media` is the Take It Back one: `rush_trailer.gd` and `rush_trailer.py`. This page describes the older film of the time-loop heists.
+
 # Echo Loop: trailer storyboard (v3)
 
 **87.5 s · 1920x1080 at 60 fps · 112.5 BPM · plus a 15 s vertical cut (1080x1920)**

@@ -3926,7 +3926,7 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		elif fmod(_t + i * 3.0, 7.0) < 2.2:
 			line = GUARD_LINES[int((_t + i * 3.0) / 7.0) % GUARD_LINES.size()]
 		# no world speech over menus, nor from a guard right at the camera (it would draw through the top bar)
-		var close: bool = Vector2(n["root"].global_position.x - view_pos.x, n["root"].global_position.z - view_pos.z).length() < 2.2 \
+		var close: bool = Vector2(n["root"].global_position.x - view_pos.x, n["root"].global_position.z - view_pos.z).length() < (2.2 if not (out and level.rush) else 4.0) \
 			if n.has("root") else false
 		# ...nor through a wall: only a guard someone on the crew can see is read
 		var unseen: bool = level.fog != null and not level.fog.is_visible(Level.cell_of(g["pos"]))
