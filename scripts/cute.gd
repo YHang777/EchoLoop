@@ -641,6 +641,10 @@ static func _hat(hat: Node3D, kind: String, look: Dictionary, m: Dictionary, wc:
 			_mi(cyl(0.33, 0.1, 0.36), satin(hc2, 0.5, Color.WHITE, 0.0, 0.0, lift), hat, Vector3(0, 0.0, 0))
 			_mi(csphere(0.42), navy, hat, Vector3(0, 0.13, 0.01), Vector3(1, 0.36, 1))
 			_mi(csphere(0.27), peak, hat, Vector3(0, -0.02, -0.3), Vector3(1.1, 0.12, 0.8))
+			for k in 16:      # the police check round the band: you mostly see it from behind
+				var ka := TAU * (k + 0.5) / 16.0
+				_mi(box(Vector3(0.066, 0.045, 0.012)), navy if k % 2 == 0 else satin(Color(0.97, 0.97, 0.95), 0.5), hat, Vector3(sin(ka) * 0.343, 0.024, cos(ka) * 0.343), Vector3.ONE, Vector3(0, ka, 0))
+				_mi(box(Vector3(0.066, 0.045, 0.012)), navy if k % 2 == 1 else satin(Color(0.97, 0.97, 0.95), 0.5), hat, Vector3(sin(ka) * 0.335, -0.021, cos(ka) * 0.335), Vector3.ONE, Vector3(0, ka, 0))
 			_mi(csphere(0.07), satin(Color(1.0, 0.78, 0.3), 0.25), hat, Vector3(0, 0.1, -0.385), Vector3(1, 1.15, 0.4))
 			pom.visible = false
 		"cat":
@@ -660,10 +664,10 @@ static func _hat(hat: Node3D, kind: String, look: Dictionary, m: Dictionary, wc:
 			_mi(csphere(0.33), m["hat"], hat, Vector3(0, 0.05, 0), Vector3(1, 0.62, 1))
 			_mi(cyl(0.345, 0.09), m["cuff"], hat, Vector3.ZERO)
 			# the band arches over the beanie; chunky cups over the ears
-			_mi(torus(0.34, 0.4), dark, hat, Vector3(0, -0.04, 0.0), Vector3(1.0, 1.0, 0.8), Vector3(PI / 2, 0, 0))
+			_mi(torus(0.34, 0.4), dark, hat, Vector3(0, -0.12, 0.0), Vector3(1.5, 1.0, 1.15), Vector3(PI / 2, 0, 0))
 			for sx in [-1.0, 1.0]:
-				_mi(cyl(0.15, 0.09), dark, hat, Vector3(0.37 * sx, -0.05, 0), Vector3.ONE, Vector3(0, 0, PI / 2))
-				_mi(csphere(0.14), shell, hat, Vector3(0.42 * sx, -0.05, 0), Vector3(0.45, 1, 1))
+				_mi(cyl(0.15, 0.09), dark, hat, Vector3(0.55 * sx, -0.14, 0), Vector3.ONE, Vector3(0, 0, PI / 2 + 0.16 * sx))
+				_mi(csphere(0.14), shell, hat, Vector3(0.6 * sx, -0.14, 0), Vector3(0.45, 1, 1))
 		"cone":
 			var plastic := satin(wc.call(hc), 0.45, Color.WHITE, 0.0, 0.0, lift)
 			_mi(box(Vector3(0.56, 0.04, 0.56)), plastic, hat, Vector3(0, 0.02, 0))

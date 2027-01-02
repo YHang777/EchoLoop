@@ -38,7 +38,8 @@ func _shots() -> void:
 		["beam", Vector3(8.0, 1.5, 9.0), Vector3(8.0, 2.7, 4.8)],
 		["sofa", Vector3(2.7, 1.5, 6.6), Vector3(2.7, 0.6, 10.2)],
 		["tank", Vector3(3.9, 1.15, 9.4), Vector3(4.45, 0.75, 10.62)],
-		["mug", Vector3(3.2, 0.95, 7.85), Vector3(3.05, 0.55, 8.55)]]
+		["mug", Vector3(3.2, 0.95, 7.85), Vector3(3.05, 0.55, 8.55)],
+		["board", Vector3(14.3, 1.7, 5.2), Vector3(16.0, 1.75, 5.1)]]
 	if solo:
 		views = [["overview", Vector3(8.0, 3.05, 10.6), Vector3(8.0, 0.7, 2.6)],
 			["clock", Vector3(9.0, 2.0, 9.6), Vector3(9.25, 2.61, 11.0)],

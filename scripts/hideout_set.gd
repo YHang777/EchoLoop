@@ -647,8 +647,8 @@ func _poster(m: PropMesh, d: PropMesh, p: Vector3, yaw: float, sz: Vector2, c: C
 		0:
 			WallArt.gig(d, sz, c)
 			var b := Basis(Vector3.UP, yaw)
-			_label("The Echoes", p + b * Vector3(0, -sz.y * 0.34, 0.042), yaw, 64, WallArt.CREAM, _font_b, 0.0019)
-			_label("One night, six loops", p + b * Vector3(0, -sz.y * 0.42, 0.042), yaw, 32, c.lightened(0.45), _font_b, 0.0019)
+			_label("The Loaves", p + b * Vector3(0, -sz.y * 0.34, 0.042), yaw, 64, WallArt.CREAM, _font_b, 0.0019)
+			_label("One night, no refunds", p + b * Vector3(0, -sz.y * 0.42, 0.042), yaw, 32, c.lightened(0.45), _font_b, 0.0019)
 		1:
 			WallArt.echoes(d, sz)
 		2:
@@ -1561,8 +1561,9 @@ func _crew_photos(m: PropMesh, prog, game) -> void:
 		m.box("matte", Vector3(0.004, 0.36, 0.3), Vector3(x0, 1.75, z), 0.0, Vector3(sin(i * 1.7) * 0.06, 0, 0))
 		m.col = Gfx.PLAYER[s]
 		m.box("matte", Vector3(0.005, 0.26, 0.26), Vector3(x0 - 0.001, 1.79, z))
-		m.col = Color(0.98, 0.96, 0.9)
-		m.sphere("matte", 0.07, Vector3(x0 - 0.004, 1.76, z), 10, 6, Color(-1, 0, 0), Vector3(0.1, 1.2, 1.0))
+		m.push_at(Vector3(x0 - 0.001, 1.77, z), Vector3(0, -PI / 2.0, 0))      # their own face, mugshot style
+		WallArt.crew(m, Vector2.ZERO, 0.085, Gfx.PLAYER[s], 1)
+		m.pop()
 		var nm: String = game.net.seat_name[Gfx.SEATS.find(s)] if game.net.active else "YOU"
 		_dyn_label(nm.to_upper().left(10), Vector3(x0 - 0.006, 1.6, z), -PI / 2.0, 22, Color(0.15, 0.12, 0.1), _font_b, 0.002)
 	var nperk: int = prog.perks.size()

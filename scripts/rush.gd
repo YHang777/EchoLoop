@@ -529,7 +529,7 @@ static func act(lv: Level, a: Actor) -> String:
 			return "shove"
 	for c in lv._actors:
 		var to: Vector2 = c.position - a.position
-		if c.cop and c.down == 0 and c.safe == 0 and to.length() < SHOVE and to.normalized().dot(a.facing) > 0.5 and lv._reach(a.position, c.position):
+		if c.cop and c.down == 0 and c.safe == 0 and a.safe == 0 and to.length() < SHOVE and to.normalized().dot(a.facing) > 0.5 and lv._reach(a.position, c.position):
 			a.shove_cd = SHOVE_CD
 			a.floored += 1
 			RushPvp.floor_cop(lv, c, a.tag)

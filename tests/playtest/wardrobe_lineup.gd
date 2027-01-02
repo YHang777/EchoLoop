@@ -3,12 +3,12 @@ extends SceneTree
 ## Run:  godot --path . --script res://tests/playtest/wardrobe_lineup.gd   (writes tests/playtest/shots/w_*.png)
 
 const OUTFITS := [
-	{},
-	{"hat": "cat_beanie", "mask": "domino", "body": "dots", "mitt": "mitt_lemon", "back": "jetpack", "trail": "trail_rose"},
-	{"hat": "headphones", "mask": "visor", "body": "solid", "mitt": "mitt_jet", "back": "duffel", "trail": "trail_lime"},
-	{"hat": "bucket_hat", "mask": "bandana", "body": "camo", "mitt": "mitt_knit", "trail": "trail_amber"},
-	{"hat": "beret", "mask": "band", "body": "pinstripe", "mitt": "mitt_classic", "trail": "trail_violet"},
-	{"hat": "cap", "mask": "domino", "body": "stripes", "back": "duffel"},
+	{"hat": "beanie", "mask": "shades", "back": "cape"},
+	{"hat": "headphones", "mask": "band", "back": "jetpack"},
+	{"hat": "headphones", "mask": "visor", "body": "solid", "mitt": "mitt_jet", "back": "duffel"},
+	{"hat": "cat_beanie", "mask": "domino", "body": "dots", "mitt": "mitt_lemon"},
+	{"hat": "beret", "mask": "shades", "body": "pinstripe", "mitt": "mitt_classic", "back": "duffel"},
+	{"hat": "cap", "mask": "visor", "body": "stripes", "back": "cape"},
 ]
 
 

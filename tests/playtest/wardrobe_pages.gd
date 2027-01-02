@@ -20,5 +20,5 @@ func _shots() -> void:
 	for i in Cosmetics.SLOTS.size():
 		h.lounge.wslot = i
 		h.sel[6] = Cosmetics.SLOTS.size() + int(pick[Cosmetics.SLOTS[i]])
-		h.lounge.preview_yaw = PI - 0.3
+		h.lounge.preview_yaw = NAN
 		await _snap("w_" + Cosmetics.SLOTS[i], 20)

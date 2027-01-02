@@ -1643,6 +1643,7 @@ func _draw_compass(v: PlayerView) -> void:
 
 const UNDER_STAMINA := 60.0     # the stamina bar's strip (design_hud.gd, 44-52 px under the crosshair) stays free
 var _prompt_kind := ""
+var _prompt_at := 0.0         # when this prompt came up
 var _prompt_seen := {}          # icon kind -> times shown this session (verbs spelled out at first)
 
 
@@ -1669,7 +1670,10 @@ func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	var kind := String(info.get("icon", "hand"))
 	if kind != _prompt_kind:      # a new prompt: count it (the verb is spelled out the first 3 times)
 		_prompt_kind = kind
+		_prompt_at = Gfx.now()
 		_prompt_seen[kind] = int(_prompt_seen.get(kind, 0)) + 1
+	if kind == "drop" and a.held != null and game.level.rush and Gfx.now() - _prompt_at > 3.5:
+		return            # (said once: it sat on your hands and the gold; the card at the bottom left stays)
 	var guided: bool = kind != "drop" or game.get("guided_labels") == true or int(_prompt_seen.get(kind, 0)) <= 3     # (a bare icon told newcomers nothing)
 	var hold: bool = info.get("hold", false)
 	# under what it's about (its screen point), kept near the crosshair
@@ -1731,6 +1735,8 @@ func _draw_vault_card(v: PlayerView, c: Vector2) -> void:
 		head += "  ·  %d of %d" % [st["on"], st["need"]]
 	var line := String(st["rule"])
 	if game.level.rush and String(st["next"]["kind"]) == "switch":
+		if v.actor.cop or v.actor.power == "bruiser" and v.actor.shove_cd == 0 and Rush.charging(v.actor):
+			return      # (no business of a guard's, and a Bruiser on his way through needs no card)
 		head = "Cracked door"
 		line = "Only a Bruiser or a bomb breaks it"
 	if String(st["next"]["kind"]) == "key" and not (st["next"]["left"] as Array).any(func(kc): return VaultEntry.known(game.fog, kc)):
@@ -3254,6 +3260,8 @@ func _retry_keys() -> Array:
 
 
 func _draw_won(t: float) -> void:
+	if game.level.rush:
+		return     # (its own cheer and result page: rush_ui.gd)
 	if t < game.fx_card_at:
 		_draw_tally(t)
 		return     # the crew's scene: the card waits until it's over (or skipped)

@@ -10,7 +10,8 @@ var sel := 0
 var _again := Rect2()           # the result's "Rob it again"
 var _prev := Rect2()            # before loop 1: the building before / after this one
 var _next := Rect2()
-const FINALE := 7.0            # s: the winning loop once more, on the plan
+const FINALE := 8.2            # s: the win, then the winning round once more, on the plan
+const CHEER := 1.5             # s of it: the room you won in, with the good news over it
 var finale_at := -100.0         # when it began (it runs until FINALE later, or a key)
 var _replay := -1               # the tick the plan shows, -1: the whole loop
 var _bodies_memo: Array = []
@@ -576,6 +577,10 @@ func _glyph(p: String, c: Vector2, col: Color) -> void:
 			Ui.sparkle(self, c + Vector2(23, -23), 9, Color(1, 0.95, 0.6))
 
 
+var _mine := 0
+var _mine_at := -10.0      # when you last put something in the van yourself
+
+
 func _draw_play(W: float, H: float) -> void:
 	var lv: Level = game.level
 	var goal: int = lv.def["target"]
@@ -583,6 +588,10 @@ func _draw_play(W: float, H: float) -> void:
 		if lv.haul > _haul:
 			_haul_at = Gfx.now()
 		_haul = lv.haul
+	var mine := int(lv.rush_by.get(game.local_view().actor.tag, 0)) if game.local_view().actor != null else 0
+	if mine != _mine:
+		_mine_at = Gfx.now() if mine > _mine else -10.0
+		_mine = mine
 	var b := Ui.bump(Gfx.now() - _haul_at)
 	var top := 14.0
 	var bw := 300.0 if not Touch.on else 200.0
@@ -633,9 +642,9 @@ func _draw_play(W: float, H: float) -> void:
 			note = "%s is open: %d s" % [nm.left(1).to_upper() + nm.substr(1), ceili(left / 60.0)]
 	if me.safe > 0:
 		note = "No guard can catch you for %d s: run!" % ceili(me.safe / 60.0)
-	elif Gfx.now() - _haul_at < 4.0 and int(lv.rush_by.get(me.tag, 0)) > 0 and me.pocket.is_empty() and Rush.can_rewind(me) \
+	elif Gfx.now() - _mine_at < 4.0 and me.pocket.is_empty() and Rush.can_rewind(me) \
 			and me.hist[0].distance_to(me.position) > 96.0:
-		note = "In the van! %s takes you 4 seconds back" % ("REWIND" if Touch.on else back_key())
+		note = "In the van! Press %s to jump back inside" % ("REWIND" if Touch.on else back_key())
 	if note != "" and not me.jailed:
 		Gfx.pill(self, Vector2(W / 2, top + 112.0), note, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
 	_draw_alarm(W)
@@ -688,13 +697,13 @@ func _draw_play(W: float, H: float) -> void:
 			var gs: Vector2 = g["pos"] - me.position
 			if int(g["sleep_t"]) == 0 and gs.length() < Rush.SHOVE and gs.normalized().dot(me.facing) > 0.5 \
 					and lv._reach(me.position, g["pos"]) and v.to_screen(Heist3D.p3(g["pos"], 1.0)).z > 0.0:
-				var sk := Ui.key_hint_w(GameSettings.inst().hint("p1_throw"), "Shove him!", 16)
+				var sk := Ui.key_hint_w(GameSettings.inst().hint("p1_throw"), "Shove the guard!", 16)
 				Ui.rrect(self, Rect2(W / 2 - sk / 2 - 12, H / 2 - 62, sk + 24, 32), Color(Ui.INK_1, 0.88), 14, Color(Gfx.GOLD, 0.8), 1.5)
-				Ui.key_hint(self, Vector2(W / 2 - sk / 2, H / 2 - 40), GameSettings.inst().hint("p1_throw"), "Shove him!", 16)
+				Ui.key_hint(self, Vector2(W / 2 - sk / 2, H / 2 - 46), GameSettings.inst().hint("p1_throw"), "Shove the guard!", 16)
 				break
 		for o in game.lives:      # (a guard player too)
 			var os: Vector2 = o.position - me.position
-			if o.cop and o.down == 0 and o.safe == 0 and os.length() < Rush.SHOVE and os.normalized().dot(me.facing) > 0.5 and lv._reach(me.position, o.position):
+			if o.cop and o.down == 0 and o.safe == 0 and me.safe == 0 and os.length() < Rush.SHOVE and os.normalized().dot(me.facing) > 0.5 and lv._reach(me.position, o.position):
 				_prompt(W, H, GameSettings.inst().hint("p1_throw"), "Shove the guard!")
 				break
 	# a guard after you whom you can't see: which way he comes from
@@ -770,6 +779,10 @@ func _draw_alarm(W: float) -> void:
 		Ui.rrect(self, Rect2(r.position.x + 16 + i * 25, 38, 20, 10), col if i < lvl else Color(1, 1, 1, 0.1), 4)
 	Ui.eyebrow(self, Vector2(r.position.x + 162, 28), "TIME", Gfx.TEXT_DIM.lightened(0.2), 11)
 	Ui.display(self, Vector2(r.position.x + 162, 51), game.fmt_time(game.tick), 22, Gfx.TEXT)
+	if pvp() and not guard() and Gfx.now() - _lvl_at >= 2.5:      # how close the guards are to winning
+		var n := RushPvp.catches(game.lives)
+		var need := RushPvp.goal(game.lives)
+		Gfx.pill(self, Vector2(r.get_center().x, 78), "Caught  %d of %d" % [n, need], 13, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.25) if n * 2 >= need else Gfx.TEXT_DIM.lightened(0.3), 9)
 	if Gfx.now() - _lvl_at < 2.5:
 		var woke: bool = game.level.guards.any(func(g): return int(g["wake"]) == lvl)
 		Gfx.pill(self, Vector2(r.get_center().x, 78), "A guard woke up!" if woke else "You get faster" if guard() else "The guards get faster", 13, Color(Ui.INK_1, 0.85), col, 9)
@@ -858,7 +871,15 @@ func finale_on() -> bool:
 ## The whole robbery once more in a few seconds: every one of you at once, the money adding up.
 func _draw_finale(W: float, H: float) -> void:
 	var lv: Level = game.level
-	var k := clampf((Gfx.now() - finale_at - 0.5) / (FINALE - 2.0), 0.0, 1.0)
+	var age := Gfx.now() - finale_at
+	if age < CHEER:      # (it used to cut from running to a black page with a plan on it)
+		draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, lerpf(0.45 * smoothstep(0.0, 0.25, age), 1.0, smoothstep(CHEER - 0.4, CHEER, age))))
+		var a := 1.0 - smoothstep(CHEER - 0.35, CHEER - 0.05, age)
+		var pop := 0.0 if Gfx.calm_fx else 16.0 * (1.0 - smoothstep(0.0, 0.3, age))
+		Ui.display_c(self, Vector2(W / 2, H * 0.44), "You made it!" if not pvp() else "Thieves win!", int((64 if not Touch.on else 46) + pop), Color(Gfx.GOLD, a))
+		Gfx.text_c(self, Gfx.bold(), Vector2(W / 2, H * 0.44 + 44), "%s in the van" % money(lv.haul), 20 if not Touch.on else 16, Color(Gfx.TEXT, a))
+		return
+	var k := clampf((age - CHEER - 0.3) / (FINALE - CHEER - 1.6), 0.0, 1.0)
 	_replay = int(k * lv.tick)
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var sum := 0
@@ -935,7 +956,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		if pvp() and not low:
 			draw_string(Gfx.font(), Vector2(r.position.x + 18, r.position.y + rh - 9.0), q[5], HORIZONTAL_ALIGNMENT_LEFT, tw - 36, 13, Gfx.TEXT_DIM.lightened(0.35))
 		var s := money(q[3]) if not pvp() else money(q[4])
-		if pvp() and not low:      # this round, then the match so far
+		if pvp() and not low and q[3] != q[4]:      # this round, then the match so far
 			var plus := "+" + money(q[3])
 			draw_string(Gfx.font(), Vector2(r.end.x - 110 - Gfx.text_w(Gfx.font(), plus, 15), y + 27), plus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT_DIM.lightened(0.35))
 		draw_string(Gfx.bold(), Vector2(r.end.x - 18 - Gfx.text_w(Gfx.bold(), s, 18), y + 27), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Gfx.GOLD)

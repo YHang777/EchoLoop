@@ -46,7 +46,7 @@ limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loa
   with six), not when the cell is full once: that
   ended rounds in 15-40 s. Anyone in the cell can pick its lock (7 s), a friend outside is faster, and
   guards can't stand near a cell with somebody in it. Thieves need 40% of the usual goal, 32% against two
-  guards (bots then win 2 of 5 rounds with two, four or six players): watch this with real players.
+  guards (bots then win 2 or 3 of 5 rounds with two, four or six players): watch this with real players.
 - "Clues only" holds for everything on a guard's screen: no name tags, sprint rings or footstep dust
   of thieves who are out of sight.
 - Tab (held) is a map of the building: your own side, the loot that is left (a guard sees where it
@@ -58,6 +58,11 @@ limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loa
   can't cross is drawn on the floor. (From a newcomer's playtest: a round stood still for 4 minutes.)
 - A thief is warned of a guard player behind them or about to shoot, if nothing stands between them.
 - After a rewind no guard can grab you for 1.5 s; a thawed thief can't be frozen again for 3 s.
+  While a thief is safe they can't shove or charge a guard player either, and a freeze shot wasted on
+  one costs the guard 3 s, not 20. (From a newcomer's playtest: guards were flattened by thieves they
+  couldn't touch.)
+- Three silly things in the wardrobe are free from the start: the traffic cone, the cardboard box
+  and the disguise. (From the same playtest: a new player could only change colour.)
 - Rooms hold six (the Rush only, two guard); a heist still takes four.
 - The live site keeps the loop game until the user has tried the new Rush and likes it.
 

@@ -1383,7 +1383,7 @@ func _build_shop() -> void:
 	_label(notice, "AURUM BANK", 48, PAPER, Vector3(0, 0.004, -0.12), flat, 0.0006)
 	_label(notice, "FORECLOSED", 64, Color(0.75, 0.08, 0.08), Vector3(0, 0.004, -0.02), Vector3(-PI / 2, 0.0, 0.16), 0.00052)
 	_label(notice, "NOTICE OF SEIZURE  ·  14 QUAY LANE\nSECOND RUN PRINT CO.\nEFFECTIVE IMMEDIATELY", 28, Color(0.15, 0.15, 0.17),
-		Vector3(0, 0.004, 0.07), flat, 0.00045, Gfx.bold())
+		Vector3(0, 0.004, 0.07), flat, 0.00036, Gfx.bold())
 	for i in 4:
 		_bx(notice, Vector3(0.15 - (i % 2) * 0.04, 0.004, 0.006), Vector3(-0.01, 0.0005, 0.11 + i * 0.012), _mat(Color(0.6, 0.6, 0.62), 0.8))
 	# skylight shards

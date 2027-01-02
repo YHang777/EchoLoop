@@ -2945,6 +2945,8 @@ func _make_door(c: Vector2i, col: Color, is_lock: bool, dd := {}) -> Dictionary:
 	if level.secrets.has(c):
 		return _make_secret_door(c, root, slab)
 	var chs: Array = dd.get("chs", [])
+	if level.rush and not chs.is_empty() and chs[0] in level.def["weak"]:
+		return _make_cracked_door(c, root, slab)
 	for side in [-1.0, 1.0]:
 		# frame lamps (one per channel the door needs) and the channel's engraved icon
 		for k in chs.size():
@@ -3506,7 +3508,10 @@ func _crew_fade(a: Actor, pos: Vector3) -> float:
 			# squeezed in against it, so it never fills the screen
 			if e["focus"] != e["cam"]:
 				var ds: float = (e["cam"] as Vector3).distance_to(body)
-				f = minf(f, lerpf(SELF_MIN, 1.0, smoothstep(SELF_FADE.x, SELF_FADE.y, ds)))
+				# (a wall right behind you: the camera is over your head, and all that is left in
+				# the picture is half a hat in the corner: that goes altogether)
+				var gone := smoothstep(0.45, 0.85, float(e.get("tight", 0.0)))
+				f = minf(f, lerpf(SELF_MIN, 1.0, smoothstep(SELF_FADE.x, SELF_FADE.y, ds)) * (1.0 - gone))
 			continue
 		var cam: Vector3 = e["cam"]
 		var dc := cam.distance_to(body)
@@ -4551,7 +4556,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		var adt: float = c.get("anim_dt", 0.0) + delta
 		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2) and _anim_due(node.position, id % 7):
 			Cute.animate_thief(c, minf(adt, 0.25), _t, (a.walking and playing) or scamper, a.alert or a.cuffed, loot,
-				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor)
+				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor or (level.rush and (a.drill_t > 0 or (a.jailed and a.jail_t > 0 and a.use_held))))
 			adt = 0.0
 		c["anim_dt"] = adt
 		if level.rush:      # shoved over: flat on the back until they get up again
@@ -5598,6 +5603,39 @@ func _make_wall_button(b: Dictionary) -> void:
 
 ## A door that looks like a stretch of wall: the same wall material, plus subtle tells
 ## (a seam that doesn't line up, light leaking under it, scuffs and a draft).
+## A door that gives way (the Rush): an old orange one, split down the middle, with boards nailed
+## over it. No lamp, no sign: nothing in the building opens it.
+func _make_cracked_door(c: Vector2i, root: Node3D, slab: Node3D) -> Dictionary:
+	PropParts.attach(slab, PropParts.get_part("door", Color(0.95, 0.5, 0.25)))
+	PropParts.attach(root, PropParts.get_part("door_frame"))
+	var dark := Cute.pbr(Color(0.05, 0.035, 0.03), 0.9, 0.0)
+	var wood := Cute.pbr(Color(0.62, 0.4, 0.2), 0.8, 0.0)
+	var nail := Cute.pbr(Color(0.75, 0.76, 0.8), 0.35, 0.8)
+	for side in [-1.0, 1.0]:
+		var face := Node3D.new()
+		face.position = Vector3(0, 0, 0.19 * side)
+		face.rotation.y = 0.0 if side > 0.0 else PI
+		slab.add_child(face)
+		# the crack: a dark zigzag with branches
+		var pts := [Vector2(0.06, 2.2), Vector2(-0.16, 1.9), Vector2(0.1, 1.62), Vector2(-0.1, 1.3), Vector2(0.16, 1.0), Vector2(-0.06, 0.7), Vector2(0.12, 0.3)]
+		var lines: Array = []
+		for i in pts.size() - 1:
+			lines.append([pts[i], pts[i + 1], 0.05 - 0.004 * i])
+		lines.append_array([[pts[1], Vector2(-0.52, 1.98), 0.03], [pts[2], Vector2(0.5, 1.78), 0.03], [pts[3], Vector2(-0.5, 1.12), 0.03], [pts[4], Vector2(0.56, 0.84), 0.03], [pts[5], Vector2(-0.42, 0.46), 0.025]])
+		for l in lines:
+			var d: Vector2 = l[1] - l[0]
+			_add(_box(Vector3(l[2], d.length() + 0.03, 0.012)), dark, face, Vector3((l[0].x + l[1].x) / 2.0, (l[0].y + l[1].y) / 2.0, 0.0)).rotation.z = d.angle() - PI / 2.0
+		for b in [[1.62, 0.2], [0.82, -0.13]]:      # two boards, askew
+			var board := Node3D.new()
+			board.position = Vector3(0, b[0], 0.03)
+			board.rotation.z = b[1]
+			face.add_child(board)
+			_add(_box(Vector3(1.62, 0.2, 0.045)), wood, board)
+			for x in [-0.7, 0.7]:
+				_add(Cute.sphere(0.022), nail, board, Vector3(x, 0.03, 0.025))
+	return {"cell": c, "slab": slab, "lock": false, "open": 0.0}
+
+
 func _make_secret_door(c: Vector2i, root: Node3D, slab: Node3D) -> Dictionary:
 	_add(PropLib.bevel_box(Vector3(2.0, WALL_H, 2.0)), _wall_mat, slab, Vector3(0, WALL_H / 2.0, 0))
 	var seam := Cute.pbr(Color(0.03, 0.03, 0.03), 0.9)

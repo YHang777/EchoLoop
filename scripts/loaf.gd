@@ -297,8 +297,9 @@ static func tube(name: String, pts: Array, rad: Callable, part := 0.9, n := 24, 
 	return _meshes[name]
 
 
+## (To his left: the camera looks over his right shoulder, and the tail used to fill the middle of the picture.)
 static func tail_mesh() -> Mesh:
-	return tube("tail", [Vector3.ZERO, Vector3(0.1, 0.0, 0.24), Vector3(0.29, 0.19, 0.32), Vector3(0.38, 0.5, 0.26), Vector3(0.29, 0.72, 0.19)],
+	return tube("tail", [Vector3.ZERO, Vector3(-0.1, 0.0, 0.24), Vector3(-0.29, 0.19, 0.32), Vector3(-0.38, 0.5, 0.26), Vector3(-0.29, 0.72, 0.19)],
 		func(t): return 0.147 * sqrt(maxf(0.0, 1.0 - pow(maxf(0.0, (t - 0.72) / 0.28), 2.0))) * smoothstep(-0.25, 0.45, t), 0.9, 32, 18)
 
 
@@ -339,7 +340,7 @@ static func cape_mesh() -> Mesh:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var p := func(u: float, v: float) -> Vector3:
 			var a := u * 1.75
-			var y := 0.52 - 0.43 * v
+			var y := 0.6 - 0.5 * v
 			var dy := (y - 0.44) / 0.38
 			var w := (1.0 + 0.14 * smoothstep(0.5, -0.5, dy)) * sqrt(maxf(0.0, 1.0 - dy * dy * 0.75))
 			var k := 1.05 + 0.3 * v * v + 0.1 * v * sin(a * 9.0)
@@ -483,7 +484,7 @@ static func build(col: Color, ghost: bool, look := {}) -> Dictionary:
 		var seed := fmod(col.h * 7.0, 1.0)
 		Cute._mi(Cute.csphere(0.5), Cute.holo(col, seed) if tint == Gfx.GHOST_TINT else Cute.holo_raw(tint.lerp(col, 0.2), seed),
 			pivot, Vector3(0, 0.45, 0), Vector3(1.12, 0.92, 0.86))
-	var tail := Cute._joint(pivot, Vector3(0.05, 0.2, 0.24))
+	var tail := Cute._joint(pivot, Vector3(-0.05, 0.2, 0.24))
 	Cute._mi(tail_mesh(), mat, tail, Vector3.ZERO)
 	# ---- the face: one eye looks at you, the other at something else
 	var eyes: Array = []
@@ -492,6 +493,7 @@ static func build(col: Color, ghost: bool, look := {}) -> Dictionary:
 		var x := 0.235 * (-1.0 if k == 0 else 1.0)
 		var eye := Cute._joint(pivot, on(x, 0.63, -0.02))
 		eye.rotation.y = -x * 0.75
+		eye.visible = look.get("mask", "") != "visor"
 		var r := 0.068 if k == 0 else 0.074
 		Cute._mi(Cute.csphere(r), m["white"], eye, Vector3.ZERO, Vector3(1, 1.05, 0.8))
 		var pupil := Cute._joint(eye, Vector3(0, -0.005, -0.052))
@@ -662,6 +664,8 @@ static func _mask(p: Node3D, look: Dictionary, wc: Callable, lift: float) -> Arr
 			for x in [-0.215, 0.215]:
 				Cute._mi(ArtKit.squircle(0.115, 4.0), mat, p, on(x, 0.635, 0.05), Vector3(1.12, 0.74, 0.18), Vector3(0, -x * 1.3, 0))
 				Cute._mi(Cute.csphere(0.022), Cute.satin(c.lightened(0.55), 0.2, Color.WHITE, 0.0, 0.0, lift), p, on(x + 0.05, 0.668, 0.068), Vector3(1.5, 0.5, 0.3), Vector3(0, -x * 1.3, 0.5))
+			for sx in [-1.0, 1.0]:      # the arms, back to the ears
+				Cute._mi(tube("temple%d" % int(sx), [on(0.33 * sx, 0.655, 0.045), on(0.41 * sx, 0.67, 0.03), on(0.43 * sx, 0.68, 0.012, true)], thin, 0.0, 10, 8), mat, p, Vector3.ZERO)
 			Cute._mi(tube("bridge", [on(-0.11, 0.66, 0.06), on(0, 0.67, 0.056), on(0.11, 0.66, 0.06)], thin, 0.0, 8, 8), mat, p, Vector3.ZERO)
 		"disguise":      # glasses, a big nose, a moustache
 			for x in [-0.235, 0.235]:
@@ -671,6 +675,10 @@ static func _mask(p: Node3D, look: Dictionary, wc: Callable, lift: float) -> Arr
 			for sx in [-1.0, 1.0]:
 				Cute._mi(tube("tache%d" % int(sx), [on(0.005 * sx, 0.525, 0.03), on(0.08 * sx, 0.515, 0.035), on(0.15 * sx, 0.54, 0.025)],
 					func(t): return 0.028 * sin(PI * clampf(t * 0.8 + 0.2, 0, 1)) + 0.003, 0.0, 12, 10), mat, p, Vector3.ZERO)
+		"visor":      # (the band is painted: two lights where the eyes were)
+			var glow := Cute.satin(c2, 0.3, Color.WHITE, 0.0, 0.0, maxf(lift, 0.9))
+			for x in [-0.235, 0.235]:
+				Cute._mi(Cute.csphere(0.034), glow, p, on(x, 0.635, 0.006), Vector3(1.25, 0.8, 0.35), Vector3(0, -x * 1.3, 0))
 		"patch":
 			Cute._mi(Cute.csphere(0.1), mat, p, on(0.235, 0.63, -0.005), Vector3(1.0, 1.02, 0.95))
 			Cute._mi(tube("strap", [on(0.23, 0.7, 0.008), on(0.0, 0.75, 0.008), on(-0.2, 0.79, 0.006)], thin, 0.0, 12, 6), mat, p, Vector3.ZERO)
@@ -695,7 +703,7 @@ static func _back(p: Node3D, look: Dictionary, wc: Callable, lift: float) -> Nod
 		"cape":
 			Cute._mi(cape_mesh(), Cute.satin(c, 0.55, Color.WHITE, 0.0, 0.0, lift, 0.35, 0.5, 0.0, 0.3), p, Vector3.ZERO)
 			for sx in [-1.0, 1.0]:
-				Cute._mi(Cute.csphere(0.034), Cute.satin(c2, 0.3, Color.WHITE, 0.0, 0.0, lift), p, on(0.33 * sx, 0.5, 0.01), Vector3(1, 1, 0.6))
+				Cute._mi(Cute.csphere(0.034), Cute.satin(c2, 0.3, Color.WHITE, 0.0, 0.0, lift), p, on(0.36 * sx, 0.57, 0.01), Vector3(1, 1, 0.6))
 			return null
 		"duck":
 			var ring := Cute.satin(c, 0.3, Color.WHITE, 0.0, 0.0, lift, 0.3, 0.7)
@@ -716,7 +724,7 @@ static func _back(p: Node3D, look: Dictionary, wc: Callable, lift: float) -> Nod
 			return null
 	var back := Cute._back(p, look, wc, lift)
 	if back != null:
-		back.position = Vector3(-0.04, 0.5, 0.33)
+		back.position = Vector3(0.06, 0.5, 0.33)
 	return back
 
 

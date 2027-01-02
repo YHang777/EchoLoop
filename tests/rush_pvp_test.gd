@@ -123,6 +123,20 @@ func _freeze() -> void:
 				_tick()
 			_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.CRACK)
 			ok(t.ice == 0 and t.rewinds == 1, "thawed: the rewind works again")
+	# a shot at a thief who just rewound: no freeze, and the guard isn't made to wait 20 s for it
+	var lv := _start(2)
+	var c := _cop()
+	var t := _thief()
+	for i in 60:
+		_tick()
+	c.position = Level.center(Vector2i(10, 6))
+	t.position = Level.center(Vector2i(16, 6))
+	t.safe = 90
+	_tick(_face(c, t.position, Actor.THROW))
+	for i in RushPvp.AIM + 1:
+		_tick(_face(c, Vector2(9999, c.position.y)))
+	ok(t.safe > 0 and t.ice == 0 and c.hits == 0, "a safe thief isn't frozen")
+	ok(lv.rush_shots.size() == 1 and lv.rush_shots[0]["spared"] and c.ice_cd > 0 and c.ice_cd <= RushPvp.SPARED, "and the next shot is ready soon (%d)" % c.ice_cd)
 
 
 func _grab() -> void:
@@ -250,6 +264,13 @@ func _shove() -> void:
 	for i in 130:
 		_tick()
 	ok(c.down == 0 and c.safe > 0, "up again, safe for a moment")
+	# nobody can touch a thief who just rewound, and that thief touches nobody
+	c.safe = 0
+	t.shove_cd = 0
+	t.safe = 60
+	c.position = t.position + Vector2(44, 0)
+	_tick(Actor.NEUTRAL, _face(t, c.position, Actor.THROW))
+	ok(c.down == 0, "a safe thief can't flatten a guard player")
 	# he takes nothing
 	c.position = Level.center(Vector2i(24, 13))
 	for it in lv.items:

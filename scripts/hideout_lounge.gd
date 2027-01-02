@@ -21,6 +21,7 @@ var ui                               # hideout_ui.gd (Control): draws, entries, 
 var wslot := 0                       # WARDROBE: category (Cosmetics.SLOTS index)
 var _intel_first := 0                # INTEL: the first row shown (desktop: a window of the list)
 var preview_yaw := NAN               # screenshots: fixed yaw instead of the slow turn
+var _yaw := PI
 var _vp: SubViewport
 var _stage: Node3D
 var _fig: Dictionary = {}
@@ -543,7 +544,7 @@ func draw_wardrobe(es: Array) -> void:
 	ui.draw_texture_rect(_vp.get_texture(), vr, false)
 	if not Ui.compact:      # (a phone: no room beside the player chip)
 		Ui.eyebrow(ui, pv.position + Vector2(18, 26), "THE LOUNGE", Gfx.TEXT_DIM)
-		ui.draw_string(Gfx.font(), pv.position + Vector2(18 + Ui.eyebrow_w("THE LOUNGE") + 12, 26), "Your echoes wear it too",
+		ui.draw_string(Gfx.font(), pv.position + Vector2(18 + Ui.eyebrow_w("THE LOUNGE") + 12, 26), "Your crew sees it too",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT_DIM, 0.75))
 	var tried := _try_on()
 	var trying := Cosmetics.sanitize(tried) != Cosmetics.sanitize(prog.outfit)
@@ -613,7 +614,8 @@ func draw_wardrobe(es: Array) -> void:
 	var ch := 70.0 if dense else 92.0
 	var tight := dense and items.size() > 4 * cols      # a fifth row (the hats): shorter cards
 	if tight:
-		ch = 56.0
+		ch = 53.0
+		gap = 8.0
 	var gy := TOP + 52
 	var sw_c := Vector2(24, 21) if tight else Vector2(24, 27) if dense else Vector2(30, 34)     # the swatch
 	var sw_r := 11.0 if tight else 13.0 if dense else 17.0
@@ -700,7 +702,7 @@ func draw_wardrobe(es: Array) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, acol)
 		if act == "Locked":
 			Ui.lock(ui, Vector2(dr.end.x - 30 - aw, dr.position.y + 25), 8.0, acol)
-		var note := "Paid from your Personal Cut"
+		var note := "Paid from your Personal Cut" if not prog.owns_cosmetic(e["id"]) else ""
 		if it.get("trophy", "") != "":
 			note = "From the trophy shelf" if prog.owns_cosmetic(e["id"]) else \
 				"Unlock: " + Trophies.how(it["trophy"])
@@ -869,7 +871,12 @@ func _process(delta: float) -> void:
 	var e: Dictionary = es[clampi(ui.sel[ui.T_WARDROBE], 0, es.size() - 1)]
 	var trail: bool = Cosmetics.SLOTS[wslot] == "trail" or (e["kind"] == "look" and Cosmetics.item(e["id"])["slot"] == "trail")
 	_rebuild(_try_on(), Gfx.PLAYER[ui.prog.my_seat()], trail)
-	var yaw := PI + _t * 0.55 if is_nan(preview_yaw) else preview_yaw
+	# it turns to show what you are picking: the face, or the back; swaying a little
+	var want := PI + 0.5 * sin(_t * 0.6)
+	if Cosmetics.SLOTS[wslot] in ["back", "trail"]:
+		want = TAU + 0.35 + 0.55 * sin(_t * 0.6)
+	_yaw = lerp_angle(_yaw, want, 1.0 - exp(-7.0 * delta))
+	var yaw := _yaw if is_nan(preview_yaw) else preview_yaw
 	for d in [_fig, _ghost]:
 		if d.is_empty():
 			continue

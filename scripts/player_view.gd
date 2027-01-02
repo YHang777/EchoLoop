@@ -22,6 +22,8 @@ var yaw := 0.0
 var pitch := -0.08
 var bob := 0.0          # walk cycle phase (radians; one footstep per PI), driven by distance walked
 var bob_amp := 0.0      # 0 standing .. 1 walking (eases over 0.15 s)
+var arms_cop := false    # the arms are a guard player's (sides swap between rounds)
+var lie := 0.0          # 1 = flat on the floor (a guard player who was shoved), smoothed
 var tight := 0.0        # third person: 1 = a wall at your back, the camera is up and out to the side (smoothed)
 var tp_dist := 2.2      # third-person camera distance (smoothed)
 var duct := 0.0         # 0 .. 1: eases the third-person camera into its low crawl-duct framing

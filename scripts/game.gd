@@ -3384,7 +3384,7 @@ func _process_body(delta: float) -> void:
 		if v.active and v.actor and playing:
 			var cam: Vector3 = v.cam.global_position
 			var focus: Vector3 = Heist3D.p3(heist.render_pos(v.actor), TP_PIVOT) if third_person or v.auto_k > 0.0 else cam
-			heist.eyes.append({"cam": cam, "focus": focus, "me": v.actor})
+			heist.eyes.append({"cam": cam, "focus": focus, "me": v.actor, "tight": v.tight})
 	heist.set_overhead(not playing and state != State.FAILED and state != State.WON and not crew_title)
 	if heist.web_lite:
 		for v in views:     # browser: first person sees to the fog's end only (Heist3D.WEB_FAR)
@@ -3625,6 +3625,13 @@ func _fps_xform(v: PlayerView) -> Transform3D:
 	var t := Transform3D()
 	t.basis = Basis.from_euler(Vector3(v.pitch, Heist3D.yaw_of(Vector2.from_angle(v.yaw)), 0))
 	t.origin = Heist3D.p3(p, Heist3D.EYE + y) + t.basis.x * x
+	var down := 1.0 if v.actor.down > 0 else 0.0
+	v.lie = move_toward(v.lie, down, get_process_delta_time() * (4.5 if down > 0.0 else 2.2))
+	if v.lie > 0.0:      # flat on your back: the ceiling, from the floor
+		var k := v.lie * v.lie * (3.0 - 2.0 * v.lie)
+		t.origin.y = lerpf(t.origin.y, 0.28, k)
+		if not Gfx.calm_fx:
+			t.basis = t.basis * Basis.from_euler(Vector3(0.75 * k, 0, 0.3 * k))
 	return t
 
 
@@ -3981,6 +3988,12 @@ func _update_fp_arms(v: PlayerView) -> void:
 	if not show:
 		return
 	var col: Color = Gfx.PLAYER[v.player]
+	if v.arms_built and v.arms_cop != v.actor.cop:      # (the sides swapped: other sleeves)
+		for n in v.arms.get_children():
+			v.arms.remove_child(n)
+			n.queue_free()
+		v.arms_built = false
+	v.arms_cop = v.actor.cop
 	if not v.arms_built:
 		for side: float in [-1.0, 1.0]:
 			var m := Cute.fp_mitt(col, side, Cosmetics.look_of(v.player))   # the wardrobe's mitts in first person too

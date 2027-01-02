@@ -142,6 +142,9 @@ static func speed(a: Actor) -> float:
 	return 0.98 + 0.03 * (Rush.level_of(a.level) - 1)
 
 
+const SPARED := 180        # a shot at a thief who can't be frozen: ready again soon
+
+
 ## The throw key: the freeze shot goes off a moment later, where you look then.
 static func act(a: Actor) -> String:
 	if a.ice_cd > 0 or a.wind > 0 or a.ice > HOLD or overstayed(a):
@@ -158,21 +161,27 @@ static func act(a: Actor) -> String:
 static func _shoot(lv: Level, a: Actor, actors: Array) -> void:
 	var hit: Actor = null
 	var best := REACH
+	var spared := false
 	for t in actors:
-		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.safe > 0 or t.ice_cd > 0 or Rush.at_van(lv, t):
-			continue      # (ice_cd on a thief: just thawed, the cold doesn't take)
+		if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or Rush.at_van(lv, t):
+			continue
 		var to: Vector2 = t.position - a.position
 		var ahead := to.dot(a.shot)
 		if ahead > 0.0 and ahead < best and absf(to.cross(a.shot)) < WIDTH and lv._clear_line(a.position, t.position):
+			if t.safe > 0 or t.ice_cd > 0:      # (ice_cd on a thief: just thawed, the cold doesn't take)
+				spared = true
+				continue
 			best = ahead
 			hit = t
+	if hit == null and spared:
+		a.ice_cd = mini(a.ice_cd, SPARED)
 	var end := a.position + a.shot * best
 	if hit == null:
 		var d := 16.0
 		while d < REACH and lv._clear_line(a.position, a.position + a.shot * d):
 			d += 16.0
 		end = a.position + a.shot * minf(d, REACH)
-	lv.rush_shots.append({"from": a.position, "to": end, "t": lv.tick, "hit": hit != null})
+	lv.rush_shots.append({"from": a.position, "to": end, "t": lv.tick, "hit": hit != null, "spared": spared})
 	lv.sounds.append(["dart", a.position])
 	if hit == null:
 		return
@@ -242,7 +251,7 @@ static func step(lv: Level, actors: Array) -> void:
 		for t in actors:
 			if t.cop or t.jailed or t.down > 0 or t.grab_t > 0 or t.position.distance_to(c.position) > 22.0 or not lv._reach(c.position, t.position):
 				continue
-			if t.power == "bruiser" and Rush.charging(t) and c.safe == 0:
+			if t.power == "bruiser" and Rush.charging(t) and c.safe == 0 and t.safe == 0:      # (nobody can touch you: you touch nobody)
 				t.shove_cd = Rush.CHARGE_CD
 				t.floored += 1
 				floor_cop(lv, c, t.tag)

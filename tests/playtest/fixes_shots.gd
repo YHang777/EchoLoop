@@ -38,6 +38,79 @@ func _main() -> void:
 				if h.in_prop(x.origin) and not h.in_prop(Heist3D.p3(game.lives[0].position, game.TP_PIVOT)):
 					bad += 1
 		print("camera inside a prop: %d of %d views, %d cells" % [bad, n, h.cam_boxes.size()])
+	if only in ["", "door"]:      # a cracked door, and a guard player: from behind, on the floor, arms after the sides swap
+		game.set_players(2)
+		game.run_cmd("level", Rush.JOB | (((1 << Rush.SEED_BITS) | 1) << 8))
+		await _wait(40)
+		game.rush_pick = "sneak"
+		game.start_turn()
+		game.freeze_ticks = 0
+		var lv: Level = game.level
+		for g in lv.guards:
+			g["sleep_t"] = 1 << 20
+		var dr: Dictionary = lv.doors.filter(func(d): return d["chs"][0] in lv.def["weak"])[0]
+		var at: Vector2 = Level.center(dr["cell"])
+		for dir in [Vector2.DOWN, Vector2.UP, Vector2.LEFT, Vector2.RIGHT]:
+			if lv.tile_at(dr["cell"] + Vector2i(dir) * 2) == Level.FLOOR and lv.tile_at(dr["cell"] + Vector2i(dir) * 3) == Level.FLOOR:
+				await _stand(dr["cell"] + Vector2i(dir) * 2, (-dir).angle())
+				break
+		game.third_person = true
+		await _snap("x_door_tp")
+		game.third_person = false
+		await _snap("x_door")
+		var me: Actor = game.local_view().actor
+		me.cop = true
+		await _snap("x_arms_cop")
+		me.down = 100000
+		await _snap("x_floor")
+		me.down = 0
+		game.third_person = true
+		await _snap("x_cop_tp")
+	if only in ["", "start"]:      # the camera where a round starts, and with a wall close behind you
+		game.set_players(1)
+		game.run_cmd("level", Rush.JOB | (((2 << Rush.SEED_BITS) | 1) << 8))
+		await _wait(40)
+		game.rush_pick = "sneak"
+		game.start_turn()
+		game.freeze_ticks = 0
+		game.third_person = true
+		for i in 30:
+			await process_frame
+		await _snap("x_start0")
+		print("tight at the start: %.2f" % game.local_view().tight)
+		var lv: Level = game.level
+		var n := 0
+		for y in lv.h:
+			for x in lv.w:
+				var c := Vector2i(x, y)
+				if n < 4 and lv.tile_at(c) == Level.FLOOR and lv.tile_at(c + Vector2i.UP) == Level.WALL and lv.tile_at(c + Vector2i.DOWN * 3) == Level.FLOOR and (x * 7 + y * 3) % 11 == 0:
+					n += 1
+					await _stand(c, PI / 2.0 + [0.0, 0.6, -0.6, 0.0][n - 1])
+					await _snap("x_start%d" % n)
+	if only in ["", "cap"]:      # a round with guard players: the guard from behind, and his catch
+		game.set_players(2)
+		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))
+		await _wait(40)
+		game.rush_pick = ""
+		game.start_turn()
+		game.freeze_ticks = 0
+		game.third_person = true
+		var lv: Level = game.level
+		for g in lv.guards:
+			g["sleep_t"] = 1 << 20
+		var cop: Actor = game.lives.filter(func(a): return a.cop)[0]
+		var thief: Actor = game.lives.filter(func(a): return not a.cop)[0]
+		cop.position = Level.center(Vector2i(10, 6))
+		cop.prev_position = cop.position
+		for v in game.views:
+			v.yaw = 0.0
+		await _wait(30)
+		await _snap("x_cap")
+		lv.tick = 900
+		cop.nabbed += 1
+		thief.jailed = true
+		await _wait(20)
+		await _snap("x_nab")
 	if only in ["", "edge"]:      # a guard's line, he himself at either side of the picture
 		game.set_players(1)
 		game.run_cmd("level", Rush.JOB | (((2 << Rush.SEED_BITS) | 1) << 8))

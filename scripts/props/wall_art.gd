@@ -413,4 +413,9 @@ static func master(m: PropMesh, v: int, sz: Vector2) -> void:
 				bar(m, Vector2(-lim.x, y * h), Vector2(lim.x, y * h), h * 0.06, 3, INK)
 			bar(m, Vector2(-0.62 * lim.x, -h), Vector2(-0.62 * lim.x, -0.45 * h), h * 0.05, 2, INK)
 			bar(m, Vector2(0.45 * lim.x, 0.56 * h), Vector2(lim.x, 0.56 * h), h * 0.05, 2, INK)
-			disc(m, Vector2(0.05 * lim.x, -0.12 * h), Vector2(h * 0.17, h * 0.22), 2, CREAM.darkened(0.05), 20)
+			var mid := Vector2(0.05 * lim.x, -0.13 * h)      # (one of the squares has ears)
+			for s in [-1.0, 1.0]:
+				shape(m, PackedVector2Array([mid + Vector2(s * h * 0.06, h * 0.08), mid + Vector2(s * h * 0.17, h * 0.24), mid + Vector2(s * h * 0.19, h * 0.04)]), 2, INK)
+			disc(m, mid, Vector2(h * 0.2, h * 0.14), 3, INK, 20)
+			for s in [-1.0, 1.0]:
+				disc(m, mid + Vector2(s * h * 0.09, h * 0.02), Vector2.ONE * h * 0.045, 4, Color.WHITE, 12)

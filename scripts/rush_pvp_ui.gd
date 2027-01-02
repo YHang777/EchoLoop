@@ -51,6 +51,11 @@ static func _ago(lv: Level, t: int) -> String:
 	return "just now" if s < 1 else "%d s ago" % s
 
 
+static var _nabs := 0
+static var _nab_at := -10.0
+static var _nab_who := "A"
+
+
 static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var game = ui.game
 	var lv: Level = game.level
@@ -62,6 +67,17 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		Ui.rrect(ui, Rect2(W / 2 - 150, H * 0.58 - 24, 300, 116), Color(Ui.INK_1, 0.78), 18)      # (readable over anything bright)
 		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, H * 0.58), "The thieves get a head start", 20, Gfx.TEXT)
 		Ui.display_c(ui, Vector2(W / 2, H * 0.58 + 52), str(ceili(me.ice / 60.0)), 64, COP.lightened(0.3))
+		return
+	if me.nabbed != _nabs:      # (your own catch: big, and long enough to read)
+		if me.nabbed > _nabs:
+			_nab_at = Gfx.now()
+			for t in game.lives:
+				if t.jailed and t.jail_t == 0:
+					_nab_who = t.player
+		_nabs = me.nabbed
+	if Gfx.now() - _nab_at < 2.2 and me.nabbed > 0 and me.down == 0:
+		Ui.display_c(ui, Vector2(W / 2, H * big_y()), "You caught %s!" % ui.seat_label(_nab_who), 48 if not Touch.on else 34, Gfx.GOLD)
+		Gfx.pill(ui, Vector2(W / 2, H * big_y() + 44), "+%s" % RushUi.money(RushPvp.CATCH), 16, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
 		return
 	if me.down > 0:
 		Ui.display_c(ui, Vector2(W / 2, H * 0.36), "Flattened!", 48, Gfx.TEXT)
@@ -76,14 +92,12 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 			Ui.display_c(ui, Vector2(W / 2, H * big_y()), "Hold on…", 48, Gfx.TEXT)
 			Ui.rrect(ui, Rect2(W / 2 - bw / 2, H * big_y() + 38, bw, 8), Color(0, 0, 0, 0.5), 4)
 			Ui.rrect(ui, Rect2(W / 2 - bw / 2, H * big_y() + 38, bw * (1.0 - float(held[0].grab_t) / Rush.GRAB), 8), Gfx.GOLD, 4)
-		elif is_instance_valid(_held) and _held.jailed:
-			Ui.display_c(ui, Vector2(W / 2, H * big_y()), "Got one!", 48, Gfx.GOLD)
-		else:
+		elif not (is_instance_valid(_held) and _held.jailed):
 			Ui.display_c(ui, Vector2(W / 2, H * big_y()), "Slipped away!", 48, Gfx.TEXT_DIM.lightened(0.3))
 		return
 	for s in lv.rush_shots:
 		if not s["hit"] and me.position.distance_to(s["from"]) < 60.0:
-			Gfx.pill(ui, Vector2(W / 2, H / 2 + 44), "Missed", 15, Color(Ui.INK_1, 0.8), ICY, 9)
+			Gfx.pill(ui, Vector2(W / 2, H / 2 + 74), "Missed" if not s.get("spared", false) else "They can't be frozen yet", 15, Color(Ui.INK_1, 0.8), ICY, 9)
 	var near_van: bool = RushPvp.van_dist(lv, me.position) < RushPvp.KEEP_OFF + 8.0
 	var open: bool = game.lives.any(func(a): return not a.cop and not a.jailed and RushPvp.overstayed(a))
 	var say := Vector2(W / 2, H * (big_y() + 0.03))

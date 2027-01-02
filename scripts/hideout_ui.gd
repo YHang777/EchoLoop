@@ -755,7 +755,8 @@ func _draw_footer_keys(keys: Array) -> void:
 		return
 	_foot = Ui.footer(self, Rect2(0, 592, W, 52), keys)
 	if _toast != "":     # above the footer, on its own solid plate (never over the bottom row)
-		Ui.toast(self, Vector2(W / 2.0, BOTTOM - 26), _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
+		var at := Vector2(W / 2.0, BOTTOM - 26) if tab != T_WARDROBE else Vector2(244, BOTTOM - 104)      # (the wardrobe: by the figure, not over the words about it)
+		Ui.toast(self, at, _toast, Gfx.DANGER if _toast_bad else Gfx.GOOD, age)
 
 
 func _enter_label() -> String:
