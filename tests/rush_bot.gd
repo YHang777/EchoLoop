@@ -154,7 +154,15 @@ static func _heist(lv: Level, a: Actor) -> Array:
 		return [best, a.position.distance_to(best) < 20.0]
 	if a.held != null or not a.pocket.is_empty():
 		return [Vector2.INF, false]
-	if not RushHeist.vault_open(lv) and not lv.rush_drill["on"]:
+	if RushStatue.on(lv):
+		var free: Array = lv._actors.filter(func(o): return not o.cop and not o.jailed and o.held == null and o.pocket.is_empty())
+		if a in free.slice(0, 2) and not lv.rush_statue["gone"]:
+			if not RushStatue.open(lv):
+				return [RushHeist.drill_at(lv) + Vector2(Level.TILE, 0), RushHeist.at_drill(lv, a)]
+			if RushStatue.holds(lv, a):
+				return [Rush.nearest_exit(lv, a.position), true]
+			return [lv.rush_statue["pos"], RushStatue.near(lv, a)]
+	elif not RushHeist.vault_open(lv) and not lv.rush_drill["on"]:
 		var free: Array = lv._actors.filter(func(o): return not o.cop and not o.jailed and o.held == null and o.pocket.is_empty())
 		var risky: bool = lv.guards.any(func(g): return int(g["sleep_t"]) == 0 and (g["pos"] as Vector2).distance_to(RushHeist.drill_at(lv)) < 5.0 * Level.TILE)
 		if not free.is_empty() and free[0] == a and not risky:

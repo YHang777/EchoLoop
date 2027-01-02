@@ -738,6 +738,10 @@ func build(lv: Level) -> void:
 	for b in level.buttons: _special[b["cell"]] = true
 	for l in level.levers: _special[l["cell"]] = true
 	for d in level.doors: _special[d["cell"]] = true
+	if RushStatue.on(level):      # (room for the crank beside the gate, and for the plinth)
+		var gate := Vector2i(level.def["drill"][0], level.def["drill"][1])
+		for c in [gate + Vector2i(1, 1), gate + Vector2i(0, 1), Vector2i(level.def["statue"][0], level.def["statue"][1])]:
+			_special[c] = true
 	for l in level.locks: _special[l["cell"]] = true
 	for z in level.lasers: _special[z["cell"]] = true
 	for k in level.dualkeys: _special[k["cell"]] = true
@@ -4593,7 +4597,7 @@ func _update_characters(delta: float, actors: Array, playing: bool) -> void:
 		var adt: float = c.get("anim_dt", 0.0) + delta
 		if node.visible and _on_screen(node.position + Vector3(0, 0.6, 0), 1.2) and _anim_due(node.position, id % 7):
 			Cute.animate_thief(c, minf(adt, 0.25), _t, (a.walking and playing) or scamper, a.alert or a.cuffed, loot,
-				(a.held != null and not loot) or level.crate_of(a) != null, a.cuffed, a == focus_actor or (level.rush and (a.drill_t > 0 or (a.jailed and a.jail_t > 0 and a.use_held))))
+				(a.held != null and not loot) or level.crate_of(a) != null or RushStatue.holds(level, a), a.cuffed, a == focus_actor or (level.rush and (a.drill_t > 0 or (a.jailed and a.jail_t > 0 and a.use_held))))
 			adt = 0.0
 		c["anim_dt"] = adt
 		if level.rush:      # shoved over: flat on the back until they get up again

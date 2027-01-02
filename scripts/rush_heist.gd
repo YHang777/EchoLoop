@@ -91,6 +91,7 @@ static func reset(lv: Level) -> void:
 	for b in (lv.def.get("bins", []) if on(lv) else []):
 		lv.bin_cells[Vector2i(b[0], b[1])] = true
 	lv.rush_drill = {"t": 0, "on": false, "set": 0, "jams": 0, "jam": false} if on(lv) else {}
+	RushStatue.reset(lv)
 
 
 # --- the bins: a raccoon fits into every one of them
@@ -153,6 +154,8 @@ static func use_bin(lv: Level, a: Actor) -> String:
 		a.bin = -1
 		lv.sounds.append(["clunk", a.position])
 		return "bin"
+	if RushStatue.near(lv, a):
+		return "hold"      # (at the statue, Use is for the statue)
 	var i := bin_near(lv, a)
 	if i < 0 or a.held != null or a.jailed or a.down > 0 or a.grab_t > 0 or a.ice > 0:
 		return ""
@@ -189,6 +192,8 @@ static func use_bin(lv: Level, a: Actor) -> String:
 
 
 static func in_vault(lv: Level, c: Vector2i) -> bool:
+	if RushStatue.on(lv):
+		return false      # (no bags: the statue is the big one)
 	var r: Array = lv.def["vault_room"]
 	return Rect2i(r[0], r[1], r[2], r[3]).has_point(c)
 
@@ -215,6 +220,9 @@ static func drill_time(lv: Level) -> int:
 
 
 static func step(lv: Level, actors: Array) -> void:
+	if RushStatue.on(lv):
+		RushStatue.step(lv, actors)
+		return
 	if not on(lv) or vault_open(lv):
 		return
 	var q: Dictionary = lv.rush_drill
@@ -287,6 +295,7 @@ static func _call_guard(lv: Level, at: Vector2) -> void:
 
 
 static func hash_into(lv: Level, parts: Array) -> void:
+	RushStatue.hash_into(lv, parts)
 	for a in lv._actors:
 		parts.append(a.bin * 3 + int(a.bin_seen))
 	if not lv.rush_drill.is_empty():
@@ -297,6 +306,8 @@ static func hash_into(lv: Level, parts: Array) -> void:
 
 ## The line under the goal: what the vault needs. "" when there is nothing to say.
 static func note(lv: Level) -> String:
+	if RushStatue.on(lv):
+		return RushStatue.note(lv)
 	if not on(lv) or vault_open(lv):
 		return ""
 	var q: Dictionary = lv.rush_drill
@@ -313,6 +324,8 @@ static func door_card(lv: Level, me: Actor, vault: bool) -> Array:
 	if me.cop or not prompt(lv, me).is_empty():
 		return []
 	if vault:
+		if RushStatue.on(lv):
+			return ["The great hall", "Hands full: put that down to crank the gate up"] if me.held != null else []
 		return [] if lv.rush_drill["on"] else ["The vault", "You carry the drill: step up and hold " + GameSettings.inst().hint("p1_use")]
 	if me.held != null and me.held["kind"] == "key":
 		return []
@@ -321,6 +334,8 @@ static func door_card(lv: Level, me: Actor, vault: bool) -> Array:
 
 ## The prompt at the drill: [text, how far], or [].
 static func prompt(lv: Level, me: Actor) -> Array:
+	if RushStatue.on(lv):
+		return RushStatue.prompt(lv, me)
 	if not on(lv) or vault_open(lv) or not at_drill(lv, me):
 		return []
 	var q: Dictionary = lv.rush_drill
@@ -338,6 +353,9 @@ static func world(ui, fx: Node3D) -> void:
 	if not on(lv):
 		return
 	_bins(ui, lv, fx)
+	if RushStatue.on(lv):
+		RushStatue.world(ui, lv, fx)
+		return
 	var n: Node3D = fx.get_node_or_null("drill")
 	if n == null:
 		n = _model()

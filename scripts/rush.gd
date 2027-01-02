@@ -46,7 +46,7 @@ const POWERS := {
 	"sneak": {"name": "Sneak", "line": "Guards don't see you while you carry nothing.", "col": Color(0.66, 0.6, 1.0)},
 	"magnet": {"name": "Magnet", "line": "Jewels fly to you, and you can hold eight.", "col": Color(1.0, 0.5, 0.8)},
 	"bomber": {"name": "Bomber", "line": "Press F to drop a bomb. Opens doors and safes, every 20 s.", "col": Color(1.0, 0.6, 0.2)},
-	"thief": {"name": "Just a thief", "line": "No powers here: find keys, drill the vault, stay out of sight.", "col": Color(0.55, 0.85, 0.6)},
+	"thief": {"name": "Just a thief", "line": "No powers here: find keys, get at the big loot, stay out of sight.", "col": Color(0.55, 0.85, 0.6)},
 }
 
 const DEF := {
@@ -180,16 +180,23 @@ const CASINO := {
 		{"path": [[15, 7], [15, 12]], "speed": 1.8, "range": 5.5, "fov": 90, "wake": 5}],
 	"cameras": [],
 }
-const BUILDINGS := [DEF, MUSEUM, CASINO, RushHeist.BANK]
+const BUILDINGS := [DEF, MUSEUM, CASINO, RushHeist.BANK, RushStatue.GALLERY]
+const MORE_BUILDINGS := 1 << 19      # the building number's third bit (RushPvp's round is in between)
 const SEED_BITS := 13          # a run's seed: the building number above these bits, the draft's luck below
 
 
 static func building_of(sd: int) -> int:
-	return posmod((sd >> SEED_BITS) & 3, BUILDINGS.size())
+	return posmod((sd >> SEED_BITS) & 3 | (4 if sd & MORE_BUILDINGS else 0), BUILDINGS.size())
 
 
 static func seed_for(building: int) -> int:
-	return (posmod(building, BUILDINGS.size()) << SEED_BITS) | (randi() & ((1 << SEED_BITS) - 1))
+	return base(building) | (randi() & ((1 << SEED_BITS) - 1))
+
+
+## A seed's bits that say which building it is.
+static func base(building: int) -> int:
+	var b := posmod(building, BUILDINGS.size())
+	return ((b & 3) << SEED_BITS) | (MORE_BUILDINGS if b & 4 else 0)
 
 
 ## Extra loot where no list names it: jewels and gold on free floor, a safe in a room.
@@ -311,7 +318,7 @@ static func speed(a: Actor) -> float:
 				break
 			k = l[1]
 		return k
-	return 1.0 if a.held == null else float(WEIGHTS.get(a.held["kind"], 1.0))
+	return RushStatue.speed(a) if a.held == null else float(WEIGHTS.get(a.held["kind"], 1.0))
 
 
 ## The living, before each recorded frame: how fast it goes. Its echo does the same whatever it

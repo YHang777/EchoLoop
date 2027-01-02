@@ -55,6 +55,7 @@ var called_off := false      # the Rush: everybody gave up (no side won)
 var rush_hint := {}          # {"c": middle of a part of the building, "t": tick}: a noise, for guards with nothing else to go on
 var rush_shots: Array = []    # {"from", "to", "t", "hit"}: freeze shots just fired
 var rush_drill := {}         # a heist's vault drill (rush_heist.gd)
+var rush_statue := {}        # the museum's golden raccoon (rush_statue.gd)
 var rush_bombs: Array = []    # {"pos", "t": ticks to the bang, "by"}
 var latched := {}             # channel -> true (this loop)
 var mounted := {}             # wall-mounted prop cell -> Array of open sides (Vector2i)
@@ -916,7 +917,7 @@ func crate_of(a: Actor) -> Variant:
 ## Can this actor sprint? (not while carrying a crate, the money bag or a gold bar)
 func can_sprint(a: Actor) -> bool:
 	if rush:
-		return true
+		return not RushStatue.holds(self, a)
 	if a.held != null and String(a.held["kind"]) in HEAVY:
 		return false
 	return crate_of(a) == null
@@ -1624,7 +1625,7 @@ func interact_info(a: Actor) -> Dictionary:
 		return {"verb": "crack the safe open", "icon": "safe", "pos": sf["pos"], "hold": true}
 	if sf != null:
 		return {"verb": "crack the safe", "icon": "safe", "pos": sf["pos"]}
-	if rush and not RushHeist.prompt(self, a).is_empty():
+	if rush and (not RushHeist.prompt(self, a).is_empty() or RushStatue.near(self, a)):
 		return {}      # (one prompt at a time: RushUi draws the drill's)
 	var it = _item_near(a)
 	if it != null:

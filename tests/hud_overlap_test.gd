@@ -141,7 +141,7 @@ func _main() -> void:
 		for i in 4:
 			await process_frame
 		print("%s canvas %d x %d, compact %s" % [size_tag, Hud.W, Hud.H, Ui.compact])
-		for job in [[0, 1], [1, 1], [3, 1], [5, 7], [Rush.JOB, 1], [Rush.JOB, (1 << Rush.SEED_BITS) | 1]]:
+		for job in [[0, 1], [1, 1], [3, 1], [5, 7], [Rush.JOB, 1], [Rush.JOB, (1 << Rush.SEED_BITS) | 1], [Rush.JOB, Rush.base(3) | 1], [Rush.JOB, Rush.base(4) | 1]]:
 			await _tour(job[0], job[1])
 	for k in hits:
 		print("FAIL  ", k, "   ", hits[k])

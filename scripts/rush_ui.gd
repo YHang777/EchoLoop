@@ -494,6 +494,11 @@ func _draw_plan(box: Rect2, key := true) -> void:
 		draw_arc(at.call(Level.center(p["cell"])), s * 0.75, 0, TAU, 20, _ch(p["ch"]), 1.5, true)
 	for bn in lv.def.get("bins", []):      # (where you can hide)
 		draw_circle(at.call(Level.center(Vector2i(bn[0], bn[1]))), s * 0.3, Color(0.5, 0.62, 0.56))
+	if RushStatue.on(lv) and not lv.rush_statue["gone"]:
+		var sp: Vector2 = at.call(lv.rush_statue["pos"] if not guard() else lv.rush_statue["start"])
+		draw_circle(sp, s * 0.85, Color(Gfx.GOLD, 0.3))
+		draw_circle(sp, s * 0.55, Gfx.GOLD)
+		draw_arc(sp, s * 0.85, 0, TAU, 24, Gfx.GOLD, 1.5, true)
 	var jc: Vector2 = at.call(Rush.cell_at(lv))
 	draw_rect(Rect2(jc - Vector2(s, s) * 0.6, Vector2(s, s) * 1.2), Color(0.1, 0.12, 0.16))
 	for i in 4:
@@ -549,7 +554,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	# the key
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
-	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: %s drill opens it" % ("the thieves'" if guard() else "your")], [Color(0.5, 0.62, 0.56), "Bin: thieves can hide in it" if guard() else "Bin: you can hide in it"]] if heist() \
+	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], ([_ch(1), "Vault door: %s drill opens it" % ("the thieves'" if guard() else "your")] if not RushStatue.on(lv) else [_ch(1), "Gate of the great hall: crank it up" if not guard() else "Gate: thieves crank it up"]), [Color(0.5, 0.62, 0.56), "Bin: thieves can hide in it" if guard() else "Bin: you can hide in it"]] if heist() \
 		else [[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"]]
 	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"]] + ways + [ [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
 		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
@@ -562,7 +567,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves them over." % GameSettings.inst().hint("p1_throw").capitalize()
 	hint += " %s takes you back 4 seconds, without your loot." % ("REWIND" if Touch.on else back_key())
 	if guard():
-		hint = ("Locked doors stay shut for you too. Hold E at the drill to switch it off." if heist() else "Locked doors open for you, cracked ones don't.") + " You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
+		hint = ("Locked doors stay shut for you too. Hold E at the drill to switch it off." if heist() and not RushStatue.on(lv) else "Locked doors stay shut for you too. The golden statue is half of what they need: don't let it out." if heist() else "Locked doors open for you, cracked ones don't.") + " You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
 	for l in _wrap(hint, 13, box.end.x - x):
 		draw_string(Gfx.font(), Vector2(x, y + 10), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM.lightened(0.3))
 		y += 18.0
@@ -694,7 +699,9 @@ func _draw_play(W: float, H: float) -> void:
 			var nm := String(lv.def["opens"][p["ch"]])
 			note = "%s is open: %d s" % [nm.left(1).to_upper() + nm.substr(1), ceili(left / 60.0)]
 	if RushHeist.on(lv) and me.held != null:
-		if not RushHeist.vault_open(lv) and RushHeist.at_drill(lv, me) and not lv.rush_drill["on"]:
+		if RushStatue.on(lv) and RushStatue.open(lv) and not lv.rush_statue["gone"] and me.position.distance_to(lv.rush_statue["pos"]) < RushStatue.GRIP:
+			note = "Hands full: put that down to carry the statue"
+		elif not RushHeist.vault_open(lv) and RushHeist.at_drill(lv, me) and not lv.rush_drill["on"]:
 			note = "Hands full: put that down to use the drill"
 		elif Rush.worth(me.held) > 0 and _throw_told < 6.0:      # (the best trick, and nobody found it)
 			_throw_told += get_process_delta_time()
