@@ -75,10 +75,10 @@ func _shots() -> void:
 	game.start_turn()
 	game.freeze_ticks = 0
 	var sts := [{"step": 0}, {"step": 0}]
-	# the reference robber up to the safe (sneaks past the vault camera; a hand route got caught)
-	var rob: Array = (ref_plans(0, 2)["loops"][1][0] as Array).slice(0, 5)
-	while game.is_playing() and sts[0]["step"] < rob.size():
-		game.sim_tick(bot_inputs([rob, []], sts))
+	# A is put at the safe, with nobody on patrol: a walked route went stale whenever a guard changed
+	game.level.guards.clear()
+	var at_safe: Dictionary = game.level.items.filter(func(it): return it["locked"])[0]
+	_place(game.lives[0], at_safe["pos"] + Vector2(0, 30))
 	_look(-PI / 2, -0.35)
 	await _snap("3_safe")
 	# stand right at the safe, or the overlay closes itself (out of reach) during the snap
@@ -91,7 +91,8 @@ func _shots() -> void:
 	game.lockpick.needle = game.lockpick.zone - 0.02
 	await _snap("4_lockpick_blind")
 	var b_pos: Vector2 = game.lives[1].position
-	_place(game.lives[1], Level.center(game.level.terminals[0]))
+	_place(game.lives[1], Level.center(Devices.stand_cell(game.level, game.level.terminals[0])))
+	game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL])      # (the game notices who is at the desk)
 	game.lockpick.needle = game.lockpick.zone + 0.2
 	await _snap("4b_lockpick_spotter")
 	game.lockpick = null
@@ -115,14 +116,16 @@ func _shots() -> void:
 
 	# cracked: grab the gold bar instead of the money (heavy!) and run with police coming
 	game.sim_tick([Actor.NEUTRAL | Actor.CRACK, Actor.NEUTRAL])
-	var gold := [V(17, 5), V(16, 5), {"use": 1}, V(18, 5), V(18, 8)]
+	var gold := [V(17, 5), V(16, 5), {"use": 1}]
 	sts = [{"step": 0}, {"step": 0}]
-	while game.is_playing() and sts[0]["step"] < gold.size():
+	while game.is_playing() and sts[0]["step"] < gold.size() and game.level.police_ticks < 0:
 		game.sim_tick(bot_inputs([gold, []], sts))
-	for i in 60:
-		game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL])
-	_look(PI / 2, -0.05)
+	_place(game.lives[0], Level.center(Vector2i(14, 10)))
+	game.lives[0].facing = Vector2.RIGHT
+	game.level.police_ticks = 60 * 14      # (on the way, not here yet)
+	_look(0.0, -0.05)
 	await _snap("5_police_heavy")
+	game.level.police_ticks = 60 * 11
 	game.third_person = true
 	await _snap("5b_police_tp")
 	game.third_person = false

@@ -34,10 +34,19 @@ func _secs(s: float) -> void:
 
 func _shot(name: String) -> void:
 	await _wait(4)
+	var t0 := Time.get_ticks_msec()      # (the load curtain and its "GO" fade in wall-clock time)
+	while game.curtain != null and game.curtain.is_up() and Time.get_ticks_msec() - t0 < 4000:
+		await process_frame
+	if not _curtain_gone:
+		_curtain_gone = true
+		await create_timer(1.5).timeout
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	root.get_texture().get_image().save_png(OUT + name + ".png")
 	print("shot ", name)
+
+
+var _curtain_gone := false
 
 
 ## Pose every refined figure: walk (mid-hop) or idle; moods: A startled, B cuffed,

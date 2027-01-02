@@ -74,14 +74,9 @@ func _shots() -> void:
 	game.test_mode = true                      # the sim code path of the tests (no REWIND), visuals off for a moment
 	game.set_players(2)
 	game.load_level(0)
-	var hold_p := [V(2, 13)]
-	var hold_q := [V(2, 9), V(28, 9), V(28, 13), V(25, 13)]
-	var rob := [V(2, 9), V(18, 9), V(18, 5), V(17, 5), V(16, 4), V(18, 5), V(19, 5), {"crack": 1}, {"use": 1}, V(18, 5), V(18, 9),
-		V(28, 9), V(28, 13), V(19, 13)]
-	game.start_turn()
-	_play([hold_p, hold_q])
-	game.start_turn()
-	_play([rob, []])
+	for plans in ref_plans(0, 2)["loops"]:      # the tests' own winning routes
+		game.start_turn()
+		_play(plans)
 	game.test_mode = false
 	prog.payout_ui.show_receipt()
 	await _snap("1_payout_won", 90)

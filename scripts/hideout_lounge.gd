@@ -378,7 +378,7 @@ func _draw_schematic(r: Rect2, lv: Dictionary, mask: int, preview: int) -> void:
 	if all & Fog.I_GUARDS:
 		var ga := 1.0 if mask & Fog.I_GUARDS else pulse
 		for gd in lv.get("guards", []):
-			var pts: Array = gd["path"]
+			var pts: Array = gd["path"] if gd.has("path") else [gd["post"]]      # (a standing guard has a post)
 			for i in range(1, pts.size()):
 				_dash(c.call(pts[i - 1]), c.call(pts[i]), Color(1.0, 0.42, 0.36, 0.85 * ga), maxf(1.5, k * 0.12))
 			for p in pts:

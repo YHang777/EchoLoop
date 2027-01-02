@@ -2,13 +2,18 @@ extends SceneTree
 ## Builds the README media in docs/media/ (needs a GPU, not headless):
 ##   banner.jpg   the intro's "SECOND RUN" crew shot (captions off) with the title over it
 ##   *.jpg        gallery stills, cropped/resized to <= 1280 px wide from the review shots
-## (payout.jpg and hideout_armory.jpg come from the progression branch shots prog_1_payout_won /
-## prog_4_armory, resized to 1280 px the same way; this script does not make them.)
 ## Render the source shots first:
 ##   godot --path . --script res://tests/shots.gd
 ##   godot --path . --script res://tests/shots_coop.gd
 ##   godot --path . --script res://tests/playtest/intro_shots.gd
 ##   godot --path . --script res://tests/playtest/char_shots.gd
+##   godot --path . --script res://tests/progression_shots.gd
+##   godot --path . --script res://tests/lobby_ready_shots.gd
+##   godot --path . --script res://tests/playtest/trophy_shots.gd
+##   godot --path . --resolution 1280x720 --script res://tests/playtest/flow_shots.gd
+##   godot --path . --resolution 1280x720 --script res://tests/playtest/coop_fx_shots.gd
+##   godot --path . --resolution 1280x720 --script res://tests/playtest/twist_shots.gd -- only=05
+##   godot --path . --resolution 1560x720 --script res://tests/playtest/phone_shots.gd -- --touch --web-dpr=2
 ## Run: godot --path . --script res://tests/playtest/readme_media.gd [-- banner | gallery]
 
 const OUT := "res://docs/media/"
@@ -28,10 +33,20 @@ const GALLERY := [
 	["guard", "res://tests/playtest/shots/c_guard_head.png", Rect2i()],
 	["police_timer", "res://shots/5b_police_tp.png", Rect2i()],
 	["lobby_4p", "res://shots/1b_lobby_host.png", Rect2i(170, 180, 870, 536)],    # (the lobby panel only: never the invite panel, which shows the PC's LAN address)
+	["payout", "res://shots/prog_1_payout_won.png", Rect2i()],
+	["hideout_armory", "res://shots/prog_4_armory.png", Rect2i()],
+	["ready_mat", "res://shots/lobby_02_mat_ready.png", Rect2i()],
+	["trophy_shelf", "res://tests/playtest/shots/trophy_02_shelf_some.png", Rect2i()],
+	["hats", "res://tests/playtest/shots/trophy_05_hats_lineup.png", Rect2i()],
+	["results_stars", "res://tests/playtest/shots/flow_pc_12_results_stars.png", Rect2i()],
+	["loop_choice", "res://tests/playtest/shots/flow_pc_11_choice_countdown.png", Rect2i()],
+	["echoes_pings", "res://tests/playtest/shots/coop_pings_tags.png", Rect2i()],
+	["twist_guard_pup", "res://shots/twist_05b_guard_pup_close.png", Rect2i()],
+	["phone_touch_edit", "res://shots/ui_phone_31_touch_edit_1688x780.png", Rect2i()],
 ]
 
 
-class Art extends Node2D:
+class BannerArt extends Node2D:
 	var photo: Texture2D
 	var size := Vector2(1600, 500)
 
@@ -75,7 +90,7 @@ func _initialize() -> void:
 
 func _main() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
-	var args := OS.get_cmdline_user_args()
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--"))
 	if args.is_empty() or "banner" in args:
 		await _banner()
 	if args.is_empty() or "gallery" in args:
@@ -115,7 +130,7 @@ func _banner() -> void:
 	vp.size = BANNER
 	vp.transparent_bg = false
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var art := Art.new()
+	var art := BannerArt.new()
 	art.photo = ImageTexture.create_from_image(crop)
 	art.size = Vector2(BANNER)
 	vp.add_child(art)

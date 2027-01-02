@@ -98,7 +98,7 @@ starts by itself after 3 seconds.
 | 🏠 **A walkable hideout** | *The Print Shop*: walk up to the contracts board, the armory, the workshop, the Echo Lab, the trophy shelf and the fence. Your purchases appear in the room. |
 | 💼 **Progression** | Payout receipts, the Crew Fund, 64 gadgets and items, Heat, Crew Rank with unlocks to 30, Daily, Weekly and Crime Spree jobs, and local leaderboards. |
 | ♿ **Comfort settings** | Colour-blind modes (deuteranopia, protanopia, tritanopia), screen shake strength, sound captions with an arrow to where each sound came from, and tap-to-toggle for hold actions. Every crew colour also has a shape (● ▲ ■ ◆), so colour is never the only cue. |
-| 🥚 **A cute crew** | Egg-shaped burglars in striped jumpers and beanies, who peek in on the menus and wear the hats you earn. Loading screens rotate short tips. |
+| 🦝 **A cute crew** | Loaf-shaped raccoon burglars in striped jumpers and tiny beanies. Pick your colour, dress up in the wardrobe and wear the hats you earn. Loading screens rotate short tips. |
 | 🎵 **Music that follows the heist** | Original music that gets tenser as the guards close in, its own piano sounds for the newer features, and a 90-second in-engine story intro, *Second Run*. |
 
 ## 📸 Screenshots
