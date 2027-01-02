@@ -1,4 +1,4 @@
-// Echo Loop signalling server for Cloudflare Workers + Durable Objects (one object per room,
+// Take It Back signalling server for Cloudflare Workers + Durable Objects (one object per room,
 // WebSocket Hibernation: an idle room costs nothing while the crew plays over WebRTC).
 // Same JSON protocol and room logic as the local runner (protocol.mjs, server.mjs), including
 // the relay fallback (binary frames through the room's sockets) and its daily budget, kept by
@@ -37,7 +37,7 @@ export default {
 				const r = await env.DIR.get(env.DIR.idFromName('dir')).fetch(`https://dir/list?g=${l.g}`);
 				return new Response(await r.text(), { headers: head });
 			}
-			return new Response(`Echo Loop signalling, protocol ${PROTO}\n`, { headers: CORS });
+			return new Response(`Take It Back signalling, protocol ${PROTO}\n`, { headers: CORS });
 		}
 		const p = parsePath(url.pathname + url.search);
 		if (!p) return new Response('not found', { status: 404 });

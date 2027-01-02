@@ -63,6 +63,18 @@ static var _nab_at := -10.0
 static var _nab_who := "A"
 
 
+## Somebody is in the cell: how long its lock still holds (stay and watch, or go after the others?).
+static func _lock_row(ui: RushUi) -> String:
+	var lv: Level = ui.game.level
+	var most := -1
+	for t in ui.game.lives:
+		if t.jailed:
+			most = maxi(most, t.jail_t)
+	if most < 0:
+		return ""
+	return "  ·  " + ("You're watching: the lock holds" if Rush.watched(lv) else "Lock: %d s left" % ceili((Rush.cell_self(lv) - most) / 60.0))
+
+
 ## The thieves' head start: time to look at the building and think where they will go.
 static func _draw_wait(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var lv: Level = ui.game.level
@@ -104,6 +116,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var row := "Guard  ·  %d of %d catches" % [RushPvp.catches(game.lives), RushPvp.goal(game.lives)]
 	if ui.heist():
 		row = "Guard  ·  %d of %d thieves in the cell" % [game.lives.filter(func(a): return not a.cop and a.jailed).size(), game.lives.filter(func(a): return not a.cop).size()]
+		row += _lock_row(ui)
 		var dg := RushHeist.note(lv)
 		if dg.begins_with("Drilling"):
 			row += "  ·  You hear a drill at the vault"

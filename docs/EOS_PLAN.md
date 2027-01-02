@@ -69,7 +69,7 @@ Free; needs an Epic Games account. Menu names may differ a little. Check against
 
 1. Open <https://dev.epicgames.com/portal> and sign in with your Epic account.
 2. **Create an organisation**: enter its name (for example your studio name) and accept the **EOS Developer Agreement**. Read the licence section, see above.
-3. **Create a product**: Create product, then name it `Echo Loop`. The portal creates the sandboxes (Dev, Stage, Live) and a deployment for each.
+3. **Create a product**: Create product, then name it `Take It Back`. The portal creates the sandboxes (Dev, Stage, Live) and a deployment for each.
 4. Open the product, then **Product Settings**, then the **Clients** tab (some portal versions call it "Client Credentials").
 5. **Add a client policy**:
    - Name: `EchoLoop game client`.

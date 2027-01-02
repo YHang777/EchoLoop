@@ -240,7 +240,7 @@ direct link fails moves to the room server's relay (above) after 8 s.
    writes it in at build time. Until then the room rows say "Online rooms aren't set up in this
    build yet".
 5. Check it: `curl https://echoloop-signal.<your-subdomain>.workers.dev/` answers
-   `Echo Loop signalling, protocol 1`.
+   `Take It Back signalling, protocol 1`.
 
 Self-hosting instead: `node tools/signal/server.mjs --port=8787 --host=0.0.0.0` behind a TLS
 proxy (browsers on an https page need `wss://`).

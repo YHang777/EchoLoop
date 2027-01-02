@@ -320,7 +320,7 @@ static func _verdict(sig: Dictionary) -> Dictionary:
 		return {"id": "blocked", "title": "Friends can't reach you", "fix": fix}
 	var confirmed := stun_ip != "" and router_ext == stun_ip
 	if hairpin == "ok" or confirmed:
-		return {"id": "join", "title": "Friends can join", "fix": "Allow Echo Loop if the firewall asks."}
+		return {"id": "join", "title": "Friends can join", "fix": "Allow Take It Back if the firewall asks."}
 	return {"id": "probably", "title": "Probably works", "fix": "Not confirmed. Room codes always work."}
 
 
@@ -421,9 +421,9 @@ static func open_port(port: int, use_upnp := true, use_fallback := true) -> Dict
 		var u := UPNP.new()
 		if u.discover(1500, 2, "") == UPNP.UPNP_RESULT_SUCCESS and u.get_gateway() != null and u.get_gateway().is_valid_gateway():
 			m["ext"] = u.query_external_address()
-			var res := u.add_port_mapping(port, port, "Echo Loop", "UDP", 0)
+			var res := u.add_port_mapping(port, port, "Take It Back", "UDP", 0)
 			if res != UPNP.UPNP_RESULT_SUCCESS:
-				res = u.add_port_mapping(port, port, "Echo Loop", "UDP", 4 * 3600)    # routers that refuse a permanent lease
+				res = u.add_port_mapping(port, port, "Take It Back", "UDP", 4 * 3600)    # routers that refuse a permanent lease
 			if res == UPNP.UPNP_RESULT_SUCCESS:
 				m.merge({"ok": true, "method": "upnp", "upnp": u}, true)
 				m["log"].append("upnp: mapped")
@@ -524,7 +524,7 @@ static func hairpin(m: Dictionary, public_ip: String, game_port: int) -> String:
 	var probe := m.duplicate()
 	var ok := false
 	match String(m["method"]):
-		"upnp": ok = (m["upnp"] as UPNP).add_port_mapping(tp, tp, "Echo Loop check", "UDP", 120) == UPNP.UPNP_RESULT_SUCCESS
+		"upnp": ok = (m["upnp"] as UPNP).add_port_mapping(tp, tp, "Take It Back check", "UDP", 120) == UPNP.UPNP_RESULT_SUCCESS
 		"pcp":
 			probe["nonce"] = _random_bytes(12)
 			ok = pcp_map(m["gw"], m["client_ip"], probe["nonce"], tp, 120).get("ok", false)

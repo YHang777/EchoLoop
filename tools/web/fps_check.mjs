@@ -217,7 +217,7 @@ try {
 	if (!await waitState('TITLE', 30000) || !await waitFor(b, '!window.__echoCurtain', 30000)) console.log('the hideout did not go back to the title');
 	await sleep(8000);
 	await shot('03_title_back');
-	await key('KeyW'); await key('KeyW');         // Solo
+	await key('KeyW');                            // Loop heists (one up from Jobs & hideout)
 	await key('Enter');                            // Solo: training heist 1
 	await waitState('BRIEFING', 90000);
 	await measure('training_briefing', 10);

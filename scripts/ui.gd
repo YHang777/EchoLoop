@@ -1,6 +1,6 @@
 class_name Ui
 extends RefCounted
-## Echo Loop's UI design system: one place for colour tokens, the type scale, spacing,
+## Take It Back's UI design system: one place for colour tokens, the type scale, spacing,
 ## radii, motion and the drawing primitives every screen is built from (panels with depth,
 ## cards that lift and glow, focus rings, keycaps + gamepad glyphs, tabs, stamps, meters,
 ## the blueprint backdrop). Everything is immediate-mode (CanvasItem draw calls) like the

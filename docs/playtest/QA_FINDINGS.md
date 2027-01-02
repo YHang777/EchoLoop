@@ -79,9 +79,9 @@ Soak note: `qa_soak 30` still flags `resources` / `static_mb` growth (274 → 34
   - `_poll_deal` (`game.gd:489-503`) calls `_deal_then` without checking that the context is still the same.
 - **Fix:** swallow all non-cancel input while dealing. In `with_level_arg`, record `state`, `net.active` and the session. In `_poll_deal`, `predeal.store(tk)` instead of calling `then` if any of them changed.
 
-### M3. Gamepad B during the deal wait opens "Quit Echo Loop?" instead of cancelling
+### M3. Gamepad B during the deal wait opens "Quit Take It Back?" instead of cancelling
 - **Repro:** `qa_state_abuse` S3.
-- **Observed:** `dealing` stays set, and `confirm = QUIT ECHO LOOP?` opens. A player with only a gamepad (Steam Deck) cannot cancel a deal at all, even though the curtain says "Esc  Cancel".
+- **Observed:** `dealing` stays set, and `confirm = QUIT TAKE IT BACK?` opens. A player with only a gamepad (Steam Deck) cannot cancel a deal at all, even though the curtain says "Esc  Cancel".
 - **Root cause:** `game.gd:1380` tests `event is InputEventKey ... KEY_ESCAPE` only. B is turned into Esc later by `_pad_key`, in the TITLE branch, which calls `_ask_quit`.
 - **Fix:** use `_menu_key(event) == KEY_ESCAPE` for the cancel check. Show the pad glyph on the curtain.
 

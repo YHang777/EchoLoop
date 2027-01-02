@@ -1,4 +1,4 @@
-# Echo Loop: first-time player UX review
+# Take It Back: first-time player UX review
 
 A walkthrough of the real game (not `bot_driven`). It used a fresh profile and default settings at 1920x1080, from launch through the intro, the title, the four training heists (loops, echoes, busts, retries, wins, receipts), the hideout's nine tabs and Settings. It covers what a new player sees in roughly their first 2 hours, compressed. Key presses were sent as real input events. Movement inside loops used the reference bot plans through `input_override`, with the camera following the bot.
 

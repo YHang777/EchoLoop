@@ -1,6 +1,6 @@
 class_name Sfx
 extends Node
-## Echo Loop's audio director. Presentation only: it reads the game and the sim (level.sounds,
+## Take It Back's audio director. Presentation only: it reads the game and the sim (level.sounds,
 ## guards, echoes, the police countdown) and never writes to them, so world_hash and the
 ## netcode cannot hear it (tests/audio_test.gd checks).
 ##  - One-shot events (EVENTS) from the sim, the HUD and the menus, each 1-6 recorded variations

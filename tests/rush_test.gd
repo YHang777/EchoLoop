@@ -93,12 +93,15 @@ func _cell() -> void:
 	var b: Actor = game.lives[1]
 	_ticks(30)
 	Rush.jail(lv, a)
-	for i in Rush.CELL_SELF + 2:
+	for i in Rush.CELL_CREW - 10:
+		game.sim_tick([Actor.NEUTRAL | Actor.USE_HELD, Actor.NEUTRAL, Actor.NEUTRAL])
+	ok(a.jailed and Rush.CELL_CREW == 600, "with others the lock takes 10 s")
+	for i in 12:
 		game.sim_tick([Actor.NEUTRAL | Actor.USE_HELD, Actor.NEUTRAL, Actor.NEUTRAL])
 	ok(not a.jailed and RushPvp.van_dist(lv, a.position) < RushPvp.KEEP_OFF, "in a crew too: out at the van")
 	Rush.jail(lv, a)
 	b.position = Rush.cell_at(lv) + Vector2(0, 40)
-	for i in Rush.CELL_SELF / (1 + Rush.CELL_HELP) + 2:
+	for i in Rush.CELL_CREW / (1 + Rush.CELL_HELP) + 2:
 		game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL | Actor.USE_HELD, Actor.NEUTRAL])
 	ok(not a.jailed, "a friend at the cell makes it four times as quick")
 	Rush.jail(lv, a)

@@ -1,14 +1,14 @@
-# Microsoft Store listing: Echo Loop (English)
+# Microsoft Store listing: Take It Back (English)
 
 Copy each block into the matching field in Partner Center → Store listings → English.
 
 ---
 
 ## Product name
-Echo Loop
+Take It Back
 
 ## Short title (optional)
-Echo Loop
+Take It Back
 
 ## Short description
 A cute co-op time-loop heist. Every loop rewinds, and your past selves become ghosts that join the crew. Plan with your friends, your echoes and your own mistakes to crack the vault and get out before the police arrive.
@@ -17,7 +17,7 @@ A cute co-op time-loop heist. Every loop rewinds, and your past selves become gh
 
 Every heist needs more hands than you have. Luckily, you have time.
 
-Echo Loop is a co-op heist game for 1 to 4 players with a twist: each heist lasts less than a minute, then the whole building rewinds. Everything you did becomes an echo, a ghost of yourself that repeats your exact moves. Next loop, you play alongside your echoes. Your past self holds the pressure plate. Your partner's echo distracts the guard. You crack the safe.
+Take It Back is a co-op heist game for 1 to 4 players with a twist: each heist lasts less than a minute, then the whole building rewinds. Everything you did becomes an echo, a ghost of yourself that repeats your exact moves. Next loop, you play alongside your echoes. Your past self holds the pressure plate. Your partner's echo distracts the guard. You crack the safe.
 
 PLAN WITH YOUR PAST
 • Loop 1 is your scouting run. The building starts hidden, and everything your crew sees stays on your planning tablet across loops.
@@ -48,7 +48,7 @@ Aurum Bank never loses. Not a bet, not an auction, not once. When it takes their
 Features a short story intro on first launch, keyboard and gamepad support, and adjustable mouse sensitivity and field of view.
 
 ## What's new in this version
-First release of Echo Loop: four heists, online co-op for up to 4 players, solo play, the hideout and payouts, 10 gear items, intel, crew perks and 25 cosmetics.
+First release of Take It Back: four heists, online co-op for up to 4 players, solo play, the hideout and payouts, 10 gear items, intel, crew perks and 25 cosmetics.
 
 ## Product features (one per line, up to 20)
 Co-op time-loop heists for 1 to 4 players
@@ -97,4 +97,4 @@ Recommended: dedicated graphics card (GTX 1050 class or better), 8 GB RAM.
 © 2026 Yhang833
 
 ## Notes for certification (Submission options → Notes for certification)
-Echo Loop is a desktop game built with the Godot engine and runs as a full-trust Win32 application (runFullTrust). Solo play needs no account or network. To test co-op without a second PC, choose SOLO on the title screen: the player teams up with their own echoes. Online play is peer-to-peer; one player chooses HOST ONLINE and the others JOIN with the host's IP address (UDP port 24680). The game collects no personal data.
+Take It Back is a desktop game built with the Godot engine and runs as a full-trust Win32 application (runFullTrust). Solo play needs no account or network. To test co-op without a second PC, choose SOLO on the title screen: the player teams up with their own echoes. Online play is peer-to-peer; one player chooses HOST ONLINE and the others JOIN with the host's IP address (UDP port 24680). The game collects no personal data.

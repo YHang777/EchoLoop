@@ -5,7 +5,7 @@ how it was fixed. All testing was local only: 127.0.0.1 and our own processes.
 
 ## Threat model
 
-Echo Loop is a casual co-op game. It runs offline, or in online lockstep with 1 to 4 friends,
+Take It Back is a casual co-op game. It runs offline, or in online lockstep with 1 to 4 friends,
 with direct IP and the host as the hub. There are no servers, leaderboards or real-money items.
 We protect, in this order:
 

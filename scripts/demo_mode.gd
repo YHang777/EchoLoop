@@ -16,7 +16,7 @@ extends RefCounted
 ## the GitHub repo page ("Get updates / wishlist soon"), not a dead store link; when the Steam
 ## page is up, change both here AND window.STORE_URL / window.CTA_LABEL in
 ## packaging/web/shell.html (tests/demo_test.gd checks they match).
-const STORE_URL := "https://github.com/YHang777/EchoLoop"
+const STORE_URL := "https://github.com/YHang777/TakeItBack"
 const CTA_LABEL := "Get updates / wishlist soon"
 
 const TIERS := [0]              # difficulties the demo deals (0 = Casing)
@@ -66,8 +66,8 @@ static func title_hidden(i: int, in_browser := web()) -> bool:
 	return (i == 2 and active() and not in_browser) or (i == 3 and (active() or in_browser)) or (i == 7 and in_browser)
 
 
-## The title rows from top to bottom (a row keeps its number: the Rush came later, it is 8).
-const TITLE_ORDER := [0, 8, 1, 2, 3, 4, 5, 6, 7]
+## The title rows from top to bottom (a row keeps its number: the Rush came later, it is 8, and leads).
+const TITLE_ORDER := [8, 0, 1, 2, 3, 4, 5, 6, 7]
 
 
 ## Which line of the menu row i is on.

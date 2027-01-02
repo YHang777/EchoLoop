@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/media/banner.jpg" alt="Echo Loop: three raccoon burglars in a bank vault full of money bags" width="100%">
+  <img src="docs/media/banner.jpg" alt="Take It Back: three raccoon burglars in a bank vault full of money bags" width="100%">
 </p>
 
-<h1 align="center">Echo Loop</h1>
+<h1 align="center">Take It Back</h1>
 
 <p align="center">
   <b>Raccoons rob a bank. Online with friends, or solo.</b><br>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://yhang777.github.io/EchoLoop/"><img alt="Play the free demo in your browser" src="https://img.shields.io/badge/%E2%96%B6%20PLAY%20THE%20FREE%20DEMO-in%20your%20browser-F5BD52?style=for-the-badge"></a>
+  <a href="https://yhang777.github.io/TakeItBack/"><img alt="Play the free demo in your browser" src="https://img.shields.io/badge/%E2%96%B6%20PLAY%20THE%20FREE%20DEMO-in%20your%20browser-F5BD52?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://yhang777.github.io/EchoLoop/"><b>Play the demo</b></a> ·
+  <a href="https://yhang777.github.io/TakeItBack/"><b>Play the demo</b></a> ·
   <a href="#-trailer">Trailer</a> ·
   <a href="#-how-it-plays">How it plays</a> ·
   <a href="#-screenshots">Screenshots</a> ·
@@ -35,7 +35,7 @@
 
 ## 🎮 Play the free demo
 
-**[yhang777.github.io/EchoLoop](https://yhang777.github.io/EchoLoop/)**: no download or account needed. Click
+**[yhang777.github.io/TakeItBack](https://yhang777.github.io/TakeItBack/)**: no download or account needed. Click
 **Click to start**, and pick **The Rush**. It has four buildings, and the fourth, First
 National, is the full bank heist. The demo also has the four training heists of the original
 loop mode and a run of Casing jobs.
@@ -49,12 +49,12 @@ loop mode and a run of Casing jobs.
 ## 🎬 Trailer
 
 <p align="center">
-  <img src="docs/media/EchoLoop_Teaser.gif" alt="Echo Loop teaser: a guard pup sniffing the trail, the chase to the exit and the crew on the ready mat in the hideout lobby" width="560">
+  <img src="docs/media/Teaser.gif" alt="Take It Back teaser: a guard pup sniffing the trail, the chase to the exit and the crew on the ready mat in the hideout lobby" width="560">
 </p>
 
 <p align="center">
-  <b><a href="docs/media/EchoLoop_Trailer.mp4">▶ Watch the full trailer (1:27, 720p)</a></b><br>
-  <sub>All in-engine gameplay, with music composed for the game. The trailer shows the original loop heists; one for The Rush and the bank is still to come.</sub>
+  <b><a href="docs/media/Trailer.mp4">▶ Watch the full trailer (1:27, 720p)</a></b><br>
+  <sub>All in-engine gameplay, with music composed for the game. The trailer is from when the game was called Echo Loop and shows its loop heists; a new one is still to come.</sub>
 </p>
 
 ## 🔁 How it plays
@@ -299,8 +299,8 @@ switched to tap to toggle.
 ## 🚀 Run it from source
 
 ```
-git clone https://github.com/YHang777/EchoLoop.git
-godot --path EchoLoop
+git clone https://github.com/YHang777/TakeItBack.git
+godot --path TakeItBack
 ```
 
 Or open **Godot 4.8**, click **Import**, pick `project.godot` and press **F5**.
@@ -362,6 +362,7 @@ See [docs/QA.md](docs/QA.md) for the full list.
 
 - [x] The Rush: no loops, a rewind of your own, guards that can be players, rooms for six
 - [x] First National, the first full heist without loops: keys, a drill, bins to hide in
+- [x] A new name: Take It Back (it was Echo Loop)
 - [x] The raccoon crew, with free colours and a bigger wardrobe
 - [x] Time-loop core: everyone plays at once, rewind, echoes that replay every input
 - [x] Online co-op for 1–4: room codes (Epic Online Services), Direct IP, browser rooms, desktop ↔ browser cross-play
@@ -385,4 +386,3 @@ See [docs/QA.md](docs/QA.md) for the full list.
 **Planned**
 
 - [ ] Relay for browser rooms behind CGNAT
-- [ ] A new name to match

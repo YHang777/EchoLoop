@@ -1,4 +1,4 @@
-# Echo Loop: design review (first-2-hours risk pass)
+# Take It Back: design review (first-2-hours risk pass)
 
 Date: 2026-12-23. Build: main @ 462d87a. Reviewer stance: a senior designer and playtester asking
 "what would earn a refund or a negative Steam review in the first two hours?". No game code
@@ -400,7 +400,7 @@ Police arriving is still the bust. Scoring keeps a "clean" medal for no alarm.
 - **Time-loop:** short loops, satisfying cause and effect ("my past self throws me the key"),
   skipping or fast-forwarding solved parts, mistakes that become puzzles rather than resets,
   and a sense of mastery of a *fixed* space.
-- Echo Loop's procedural jobs sit in tension with that last point. Landmark (hand-made) deals
+- Take It Back's procedural jobs sit in tension with that last point. Landmark (hand-made) deals
   and daily seeds help, and a "replay this exact job" button on the result screen would help
   more.
 

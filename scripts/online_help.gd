@@ -64,7 +64,7 @@ static func invite(addr: String) -> String:
 
 
 ## Parses what a player typed or pasted: "ip", "ip:port", "[v6]:port", a hostname, or a
-## whole invite string ("Join my Echo Loop crew: 1.2.3.4"). Returns {ok, host, port, text, err}.
+## whole invite string ("Join my Take It Back crew: 1.2.3.4"). Returns {ok, host, port, text, err}.
 static func parse_address(raw: String, default_port := Net.PORT) -> Dictionary:
 	var s := raw.strip_edges()
 	var bad := func(msg: String) -> Dictionary: return {"ok": false, "host": "", "port": default_port, "text": s, "err": msg}
@@ -96,7 +96,7 @@ static func parse_address(raw: String, default_port := Net.PORT) -> Dictionary:
 		port_s = s.get_slice(":", 1)
 	if port_s != "":
 		if not port_s.is_valid_int() or int(port_s) < 1 or int(port_s) > 65535:
-			return bad.call("That port number isn't valid. It should be 1 to 65535 (Echo Loop uses %d)." % Net.PORT)
+			return bad.call("That port number isn't valid. It should be 1 to 65535 (Take It Back uses %d)." % Net.PORT)
 		port = int(port_s)
 	if host == "":
 		return bad.call("Type the host's address first, like 192.168.1.20.")
@@ -658,7 +658,7 @@ const TOPICS := [
 		"The host copies the address (C) and sends it, or reads it out.",
 		"Friends pick Join by IP, paste or type the address and press Enter. That's it."]},
 	{"title": "Over the internet", "art": "internet", "steps": [
-		"Direct IP is the advanced way. When you host, Echo Loop asks your router to open UDP port 24680 (UPnP, PCP or NAT-PMP).",
+		"Direct IP is the advanced way. When you host, Take It Back asks your router to open UDP port 24680 (UPnP, PCP or NAT-PMP).",
 		"If the lobby says Friends can join, press I to copy the Internet address and send it to friends you trust.",
 		"Your public address comes from your router or a public STUN server and is only shown on your screen. Press P to hide it."]},
 	{"title": "Port forwarding", "art": "forward", "steps": [
@@ -670,8 +670,8 @@ const TOPICS := [
 		"Everyone installs the same one (Tailscale, ZeroTier or Radmin VPN) and joins one network.",
 		"Then play as if on the same Wi-Fi: friends join the host's virtual LAN address."]},
 	{"title": "Troubleshooting", "art": "fix", "steps": [
-		"The first time you host, Windows may ask about the firewall: choose Allow for Echo Loop.",
-		"Everyone needs the same version of Echo Loop. The join screen says so if they differ.",
+		"The first time you host, Windows may ask about the firewall: choose Allow for Take It Back.",
+		"Everyone needs the same version of Take It Back. The join screen says so if they differ.",
 		"A heist takes up to 4 players, The Rush up to 6. Still stuck? Check the address and that the host is in their lobby."]},
 ]
 
@@ -780,7 +780,7 @@ func _draw_art(kind: String, r: Rect2, t: float, a: float) -> void:
 			shield.append(shield[0])
 			_c.draw_polyline(shield, Color(Gfx.GOOD, 0.9 * a), 2.0, true)
 			Ui.check(_c, s + Vector2(0, -2), 6, Color(Gfx.GOOD, a), 2.2)
-			_label(Vector2(r.get_center().x, r.end.y - 14), "Allow Echo Loop  ·  Same version", a)
+			_label(Vector2(r.get_center().x, r.end.y - 14), "Allow Take It Back  ·  Same version", a)
 
 
 func _label(c: Vector2, s: String, a: float) -> void:

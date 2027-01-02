@@ -1040,7 +1040,7 @@ func _draw() -> void:
 		Page.JOIN:
 			_draw_join(r, y, a)
 		Page.DIRECT:
-			y = _draw_text(r, y, "Same network (LAN) works straight away. Over the internet the host's UDP port %d must be open (Echo Loop asks the router automatically)." % Net.PORT, Gfx.TEXT_DIM, a)
+			y = _draw_text(r, y, "Same network (LAN) works straight away. Over the internet the host's UDP port %d must be open (Take It Back asks the router automatically)." % Net.PORT, Gfx.TEXT_DIM, a)
 			_draw_items(r, y + Ui.S4, a)
 		Page.BROWSER:
 			y = _draw_text(r, y, "Room codes over WebRTC, the same as in the free browser demo. Your friends open the demo page and join with your code.", Gfx.TEXT_DIM, a)

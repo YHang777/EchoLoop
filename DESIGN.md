@@ -1,4 +1,4 @@
-# Echo Loop: design and long-term plan
+# Take It Back: design and long-term plan
 
 ## Core hook
 Relay heist. Players take turns. Each turn, everyone's earlier runs replay as ghosts.
@@ -6,7 +6,7 @@ You plan *with* your partner's past self, protect them because they can't dodge,
 and fix their mistakes because you can't change them.
 
 ## The lifespan problem
-Puzzle games die when the handmade levels run out. Echo Loop needs four sources
+Puzzle games die when the handmade levels run out. Take It Back needs four sources
 of play that keep it going:
 
 1. **Handmade content**: a campaign (gets people in, gives 8–12 hours)

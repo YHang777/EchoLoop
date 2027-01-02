@@ -77,8 +77,8 @@ class BannerArt extends Node2D:
 		var base := 250.0
 		var ts := 108
 		for k in range(4, 0, -1):
-			draw_string(f, Vector2(tx - k * 8.0, base), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(cyan, 0.2 / k))
-		draw_string(f, Vector2(tx, base), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Gfx.TEXT)
+			draw_string(f, Vector2(tx - k * 8.0, base), "TAKE IT BACK", HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(cyan, 0.2 / k))
+		draw_string(f, Vector2(tx, base), "TAKE IT BACK", HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Gfx.TEXT)
 		draw_rect(Rect2(tx + 4, base + 26, 150, 3), Gfx.GOLD)
 		draw_string(Gfx.bold(), Vector2(tx + 2, base + 82), "Raccoons rob a bank.", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Gfx.TEXT)
 		draw_string(Gfx.font(), Vector2(tx + 2, base + 124), "Grabbed by a guard? Take the last 4 seconds back.", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT_DIM)

@@ -11,7 +11,7 @@ extends RefCounted
 ## taken out of the whole text (scrub()). Nothing is sent anywhere: the player pastes it.
 ## Presentation only: the simulation never reads any of it.
 
-const DEMO_URL := "https://yhang777.github.io/EchoLoop/"
+const DEMO_URL := "https://yhang777.github.io/TakeItBack/"
 const FEED_LINES := 8          # the heist's own feed lines ("B grabbed the money bag")
 
 static var _re: Array = []     # [RegEx, replacement], built once
@@ -21,7 +21,7 @@ static var _re: Array = []     # [RegEx, replacement], built once
 static func build(g) -> String:
 	BugLog.remember_secrets(g)
 	var out := PackedStringArray()
-	out.append("Echo Loop bug report")
+	out.append("Take It Back bug report")
 	out.append("Version: %s" % version_line())
 	out.append("Platform: %s" % platform_line())
 	out.append("Renderer: %s" % renderer_line())

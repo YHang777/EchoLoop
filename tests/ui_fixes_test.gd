@@ -166,7 +166,7 @@ func _pause_quit() -> void:
 	var ids: Array = game.pause_items().map(func(it): return String(it[0]))
 	_ok("pause: Exit game is on the heist's menu (desktop)", "quit" in ids and ids[-1] == "quit", str(ids))
 	game._pause_pick("quit")
-	_ok("pause: Exit game asks first", game.confirm.get("yes", "") == "quit" and String(game.confirm.get("title", "")) == "Quit Echo Loop?"
+	_ok("pause: Exit game asks first", game.confirm.get("yes", "") == "quit" and String(game.confirm.get("title", "")) == "Quit Take It Back?"
 		and String(game.confirm.get("body", "")).begins_with("Your crew"), str(game.confirm.get("body", "")))
 	_key(KEY_ESCAPE)
 	_ok("pause: Esc cancels the question (still in the heist)", game.confirm.is_empty() and game.state == game.State.PLAYING)

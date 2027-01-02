@@ -28,7 +28,7 @@ func _initialize() -> void:
 	a = _p(OnlineHelp.invite("203.0.113.7"))
 	_ok("invite string round trip", a["ok"] and a["host"] == "203.0.113.7" and a["port"] == P)
 	_ok("invite text: only the address", OnlineHelp.invite("1.2.3.4") == "1.2.3.4")
-	a = _p("Join my Echo Loop crew: 203.0.113.7:4000.")
+	a = _p("Join my Take It Back crew: 203.0.113.7:4000.")
 	_ok("invite with port and full stop", a["ok"] and a["host"] == "203.0.113.7" and a["port"] == 4000)
 	a = _p("::1")
 	_ok("ipv6", a["ok"] and a["host"] == "::1" and a["port"] == P)

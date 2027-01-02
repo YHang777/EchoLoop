@@ -8,8 +8,8 @@ extends Control
 ## Presentation only: never read by the simulation.
 
 const SIZE := Vector2i(1200, 630)
-const LINK := "https://yhang777.github.io/EchoLoop/"
-const LINK_SHORT := "yhang777.github.io/EchoLoop"
+const LINK := "https://yhang777.github.io/TakeItBack/"
+const LINK_SHORT := "yhang777.github.io/TakeItBack"
 
 var info := {}
 var drawn := PackedStringArray()     # every string drawn last time (tests)
@@ -184,10 +184,10 @@ func _draw_card() -> void:
 	var fy := H - 76
 	draw_rect(Rect2(0, fy, W, 76), Color(Ui.INK_0, 0.82))
 	Ui.rule(self, Vector2(0, fy), W, Color(Gfx.GOLD, 0.4))
-	_s(Gfx.display(), Vector2(x, fy + 50), "ECHO LOOP", 34, Color.WHITE)
-	var ww := Gfx.text_w(Gfx.display(), "ECHO LOOP", 34)
+	_s(Gfx.display(), Vector2(x, fy + 50), "TAKE IT BACK", 34, Color.WHITE)
+	var ww := Gfx.text_w(Gfx.display(), "TAKE IT BACK", 34)
 	Ui.rrect(self, Rect2(x + ww + 16, fy + 36, 28, 3), Gfx.GOLD, 1.5)
-	_s(Gfx.font(), Vector2(x + ww + 54, fy + 44), "A co-op heist where your past selves join the crew", 15, Gfx.TEXT_DIM.lightened(0.15))
+	_s(Gfx.font(), Vector2(x + ww + 54, fy + 44), "Raccoons, loot, and 4 seconds to take back", 15, Gfx.TEXT_DIM.lightened(0.15))
 	var lw := Gfx.text_w(Gfx.bold(), LINK_SHORT, 20)
 	var lx := W - 72 - lw
 	_s(Gfx.caps(), Vector2(lx, fy + 30), "PLAY THE FREE DEMO", 12, Color(Gfx.GOLD, 0.85))

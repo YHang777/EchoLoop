@@ -123,10 +123,10 @@ func _compose(size: Vector2i, mode: String) -> Image:
 			var f := Gfx.heading()
 			var tx := w * 0.5
 			var fs := int(h * 0.2)
-			var tw := f.get_string_size("ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var tw := f.get_string_size("TAKE IT BACK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			if tw > w * 0.44:
 				fs = int(fs * w * 0.44 / tw)
-			canvas.draw_string(f, Vector2(tx, h * 0.53), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.TEXT)
+			canvas.draw_string(f, Vector2(tx, h * 0.53), "TAKE IT BACK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Gfx.TEXT)
 			canvas.draw_rect(Rect2(tx + 2, h * 0.6, w * 0.08, maxf(2.0, h * 0.022)), Gfx.GOLD)
 			var sub := "co-op heists with your past self"
 			var ss2 := int(h * 0.075)

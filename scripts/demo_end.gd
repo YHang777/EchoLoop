@@ -148,7 +148,7 @@ func _draw_end() -> void:
 	var y := r.position.y + 54
 	Ui.eyebrow(_c, Vector2(x, y), "FREE DEMO COMPLETE", Color(Gfx.GOLD, 0.9 * a))
 	Ui.display(_c, Vector2(x, y + 46), "THAT'S THE DEMO", 40, Color(Gfx.TEXT, a))
-	_c.draw_string(Gfx.font(), Vector2(x, y + 76), "Thanks for playing. Echo Loop is in development: here is what the full game adds.",
+	_c.draw_string(Gfx.font(), Vector2(x, y + 76), "Thanks for playing. Take It Back is in development: here is what the full game adds.",
 		HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 88, 14, Color(Gfx.TEXT_DIM.lightened(0.15), a))
 	# left: this crew's own run (straight from the save: no made-up numbers)
 	var top := y + 104

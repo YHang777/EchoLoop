@@ -132,7 +132,7 @@ $VF = "[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=28,eq=bright
       "drawtext=fontfile='$Font':text='ECHO LOOP':fontsize=120:fontcolor=white:x=(w-tw)/2:y=250," +
       "drawtext=fontfile='$Font':text='A co-op time-loop heist':fontsize=46:fontcolor=0xD8DEE8:x=(w-tw)/2:y=395," +
       "drawtext=fontfile='$Font':text='Play free in your browser':fontsize=64:fontcolor=white:x=(w-tw)/2:y=1450," +
-      "drawtext=fontfile='$Font':text='yhang777.github.io/EchoLoop':fontsize=50:fontcolor=0xF5BD52:x=(w-tw)/2:y=1550," +
+      "drawtext=fontfile='$Font':text='yhang777.github.io/TakeItBack':fontsize=50:fontcolor=0xF5BD52:x=(w-tw)/2:y=1550," +
       "fade=t=in:st=0:d=0.25,fade=t=out:st=$($VD - 0.5):d=0.5,format=yuv420p[v]"
 Write-Host "Encoding the 15 s vertical cut..."
 & $Ffmpeg -y -v error -stats -ss $V0 -t $VD -i $Mp4_60 -filter_complex $VF -map "[v]" -map 0:a `

@@ -1,6 +1,6 @@
 # Playing online
 
-Echo Loop has two ways to play together. Both run the same deterministic lockstep
+Take It Back has two ways to play together. Both run the same deterministic lockstep
 (`scripts/net.gd`), with the same version check and the same anti-abuse rules
 ([SECURITY.md](SECURITY.md)).
 
@@ -81,7 +81,7 @@ What the messages mean:
 | No internet connection, or Epic didn't answer | Check the connection and try again. |
 | Room … not found | Typo in the code, or the host closed the room. Ask for a new code. |
 | Room … is full | 6 players are already in (4 during a heist). |
-| A different version of Echo Loop | Everyone needs the same game version. Update and retry. |
+| A different version of Take It Back | Everyone needs the same game version. Update and retry. |
 | Epic Online Services is unavailable right now | Epic outage. Try later, or use Direct IP. |
 
 ## Your player name
@@ -116,7 +116,7 @@ guide is in the game: press **F1** (gamepad **Y**) on the host or join screen.
 
 ## 2. Over the internet (advanced)
 
-When you host, Echo Loop asks **your own router** to open UDP port **24680** on a background
+When you host, Take It Back asks **your own router** to open UDP port **24680** on a background
 thread: UPnP first, then PCP and NAT-PMP (many routers that lack UPnP speak one of these).
 PCP / NAT-PMP leases last 2 hours and are renewed while you host; every mapping is removed when
 you stop hosting or quit. While the router answers, the card says:
@@ -143,7 +143,7 @@ The check: the router's answer above, your public address from one STUN request,
 NAT detection (the router's outside address is private, `100.64.0.0/10`, or not your public
 address) and a hairpin probe through a short-lived test port. Many routers don't hairpin, so a
 probe that doesn't come back only means "not confirmed". Windows Firewall isn't checked: allow
-Echo Loop when Windows asks.
+Take It Back when Windows asks.
 
 Press **P** (gamepad **LB**) to hide your public address while streaming; copying still works.
 
@@ -162,7 +162,7 @@ address (Tailscale: `100.x.y.z`).
 ## 5. Troubleshooting
 
 - **Firewall:** the first time you host, Windows may ask about the firewall. Choose **Allow**
-  for Echo Loop (private networks at least).
+  for Take It Back (private networks at least).
 - **Same version:** everyone needs the same version. A joiner with another version is told
   which versions differ.
 - **Crew is full:** a heist takes up to 4 players, The Rush up to 6.
@@ -171,7 +171,7 @@ address (Tailscale: `100.x.y.z`).
 
 ## Privacy
 
-- **STUN:** only when you host by IP, Echo Loop sends one STUN Binding Request (a 20-byte packet
+- **STUN:** only when you host by IP, Take It Back sends one STUN Binding Request (a 20-byte packet
   with no personal data) to a public STUN server (`stun.l.google.com:19302`, or
   `stun.cloudflare.com:3478` if that fails) to learn your public address. Like any internet
   packet it comes from your address; nothing else is sent. Room codes, Same Wi-Fi play and

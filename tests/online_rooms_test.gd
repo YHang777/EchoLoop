@@ -138,7 +138,7 @@ func _run() -> void:
 	_ok("typing fills the code box", ui.entry == "K7Q4M")
 	_key(KEY_BACKSPACE)
 	_ok("backspace deletes", ui.entry == "K7Q4")
-	ui.paste_text("Join my Echo Loop crew! Play online > Join with code > ab1-o2z")
+	ui.paste_text("Join my Take It Back crew! Play online > Join with code > ab1-o2z")
 	_ok("paste takes the code out of an invite", ui.entry == "AB102Z", ui.entry)
 	ui.paste_text("hello there friend")
 	_ok("pasting text without a code keeps the box and says so", ui.entry == "AB102Z" and ui.error != "")

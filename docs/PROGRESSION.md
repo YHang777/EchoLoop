@@ -1,4 +1,4 @@
-# Echo Loop: meta-progression ("after the heist")
+# Take It Back: meta-progression ("after the heist")
 
 Status: design proposal. Nothing here is implemented yet. Numbers are starting points for tuning.
 
@@ -11,7 +11,7 @@ levels, but the hideout UI should look like a well-run operation.
 
 ## 0. What the best games do, and what we take from them
 
-| Game | What keeps people playing | What Echo Loop borrows |
+| Game | What keeps people playing | What Take It Back borrows |
 |---|---|---|
 | **Payday 2 / 3** | Money buys gear, masks and safehouse rooms. Skill trees create player "builds". Heat and stealth bonuses pay for playing clean. Multi-day heists. | A stealth bonus in the payout, crew perks as builds, multi-job "Big Scores" where prep jobs set up the finale. |
 | **Monaco 1 / 2** | Each character is one clear rule-breaker (Locksmith, Hacker...). Every level ranks you, and there are coins to collect. | Each tool or perk breaks **one** rule. Bonus valuables are placed on risky routes. |
@@ -137,7 +137,7 @@ A cheaper first version is a menu screen with the same stations as tabs (see MVP
 | **Planning Table** | start | The contract board: 3 offered contracts + the daily + the weekly. Shows the map, par, modifiers, payout multiplier and Heat. You buy **intel** here. Starting a contract here takes both players to the Armory and then the briefing. |
 | **Armory** | start | Buy consumable gadgets and build each player's **loadout** (section 4). Shows the slot/weight budget. Both players' loadouts can be seen side by side. |
 | **Workshop** | start (tier 1) | Buy permanent **tools** and their upgrade tiers. Station tiers (I–III) unlock better tools. Tier upgrades cost $2k / $8k / $20k. |
-| **Echo Lab** | Crew Rank 5 (finish district 1) | Buy and slot **echo-tech** (ghost-manipulation items). It's the room that makes Echo Loop unlike any other heist game. Upgrading the lab adds a second echo slot. |
+| **Echo Lab** | Crew Rank 5 (finish district 1) | Buy and slot **echo-tech** (ghost-manipulation items). It's the room that makes Take It Back unlike any other heist game. Upgrading the lab adds a second echo slot. |
 | **Fence** | start | Payout screen after each heist. Sets the fence's cut. Sells impounded gear back. The **Cleaner** (Heat removal) works from here. Posts **Orders**: weekly requests ("Collector wants a diamond from a Museum job: +$1500"), the Lethal Company quota idea without a fail state. |
 | **Training Room** | start | A sandbox: practice the lock-pick and test any owned gadget or echo-tech against a dummy guard, camera and laser. Free. It cuts the "I bought it and don't understand it" frustration. |
 | **Garage** | Crew Rank 10 | Getaway vehicles. Each one changes the **exit** rules: e.g. "Bike: a second exit cell appears, but only one carrier fits", "Van: police timer +4 s, but EXIT moves farther away". |
@@ -167,7 +167,7 @@ included in `world_hash()`. Lock-pick items are free of this because `Lockpick` 
 **Ghosts and gadgets ("used once, used forever"):** a gadget use is an input bit, so the ghost replays it
 every following loop. The world rewinds, so the smoke charge is "unthrown" and the ghost throws it again.
 **A charge is spent once per recording, not once per replay.** So a gadget used in loop 1 becomes a fixed
-part of the plan. This is the item rule that only Echo Loop can have, and it should be taught in the
+part of the plan. This is the item rule that only Take It Back can have, and it should be taught in the
 first gadget tutorial.
 
 ### 3.1 Gadgets (consumable, used during the heist, restocked in the Armory)

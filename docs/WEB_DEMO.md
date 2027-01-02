@@ -8,7 +8,7 @@ published automatically: hosting it (itch.io, GitHub Pages) needs the owner's go
 ## The call to action: STORE_URL and CTA_LABEL
 
 Until a store page exists, every call-to-action button opens the GitHub repo page
-(`https://github.com/YHang777/EchoLoop`) and says **"Get updates / wishlist soon"** (no dead
+(`https://github.com/YHang777/TakeItBack`) and says **"Get updates / wishlist soon"** (no dead
 store link). When the Steam page is up, change both values in **both** places:
 
 | Where | What |

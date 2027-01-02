@@ -61,7 +61,7 @@ const MAX_DELAY := 10
 const MAX_DELAY_RELAY := 16       # a crew with a relayed player (scripts/ws_relay_peer.gd batches every 50 ms)
 const HASH_EVERY := 60
 const PING_EVERY := 0.5
-const PROTOCOL := 21             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s; 12: "count", the crew's 3 s countdown before a briefing's start; 13: reconnect + drop-in: rejoin keys, held seats, watch / resume RPCs, a lane can come back from GONE; 14: the host's goodbye RPC, seats for watchers; 15: the Night Cat guard (a heist twist) and the Laser Pointer gadget; 16: the cat stops to sniff a still body it bumps into, aim-distance nudges in the input (the pointer follows the camera pitch); 17: push bars on the inside of timed doors; 18: the Rush online: "pick", drafted powers and deliveries in the recordings; 19: the Rush: guards gloat after a knockdown, longer safe time; 20: the Rush without loops: rewind, cell, alarm levels, a guard grabs first, guard players and their matches; 21: the first heist without loops: keys, the drill)
+const PROTOCOL := 22             # bump when the RPC set or the simulation changes: other versions are refused (3: DMath sim; 4: lobby ready-up RPC, hideout emote tag; 5: "replay" between loops, loop_choice.gd; 6: crew marks RPC; 7: heist twists in the job seed, twists.gd; 8: pup-aware fairness solver, so the same seed can deal a different twist; 9: co-op pass: boost ledges dealt, rescue in cuffs, echo combos; 10: sharper guards: evidence, team search, guarding the cuffed, doors shut by hand; 11: rescue window 13 s -> 7 s; 12: "count", the crew's 3 s countdown before a briefing's start; 13: reconnect + drop-in: rejoin keys, held seats, watch / resume RPCs, a lane can come back from GONE; 14: the host's goodbye RPC, seats for watchers; 15: the Night Cat guard (a heist twist) and the Laser Pointer gadget; 16: the cat stops to sniff a still body it bumps into, aim-distance nudges in the input (the pointer follows the camera pitch); 17: push bars on the inside of timed doors; 18: the Rush online: "pick", drafted powers and deliveries in the recordings; 19: the Rush: guards gloat after a knockdown, longer safe time; 20: the Rush without loops: rewind, cell, alarm levels, a guard grabs first, guard players and their matches; 21: the first heist without loops: keys, the drill; 22: the cell takes 10 s, guards can watch it)
 const AUTH_MAGIC := "ECHOLOOP"
 const AUTH_TIMEOUT := 5.0        # s: a connection that doesn't complete the handshake is dropped
 const MAX_NAME := 16
@@ -540,14 +540,14 @@ func _on_auth(id: int, data: PackedByteArray) -> void:
 			sm.complete_auth(1)
 		else:
 			leave()
-			failed.emit("The host runs a different version of Echo Loop (%s, protocol %s; you have %s, protocol %d). Both copies must be the same version."
+			failed.emit("The host runs a different version of Take It Back (%s, protocol %s; you have %s, protocol %d). Both copies must be the same version."
 				% [clean_name(reply.get_slice("|", 1)), clean_name(reply.get_slice("|", 2)), version(), protocol])
 
 
 func _on_auth_failed(id: int) -> void:
 	if not is_host and id == 1 and not active:
 		leave()
-		failed.emit("The host didn't answer the handshake. Check that you both run the same version of Echo Loop, then join again.")
+		failed.emit("The host didn't answer the handshake. Check that you both run the same version of Take It Back, then join again.")
 
 
 ## Host: counts a client's messages; over the limit the peer is kicked. True = drop this one.

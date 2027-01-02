@@ -222,7 +222,7 @@ func _draw_card() -> void:
 	elif _text_on:
 		# the branded beat: the loop mark, the name, what's happening, and a tip
 		Ui.glyph(_card, "loop", Vector2(0, -66), 26.0, Color(Gfx.GOLD, 0.9))
-		Gfx.text_c(_card, Gfx.display(), Vector2(0, -28), "ECHO LOOP", 26, Color(Gfx.TEXT, 0.92))
+		Gfx.text_c(_card, Gfx.display(), Vector2(0, -28), "TAKE IT BACK", 26, Color(Gfx.TEXT, 0.92))
 		Ui.rule(_card, Vector2(-60, -8), 120, Color(Gfx.GOLD, 0.35))
 		Gfx.text_c(_card, Gfx.heading(), Vector2(0, 16), _cover_text, 18, Color(Gfx.GOLD, 0.85))
 		_draw_tip(Vector2(0, 76))

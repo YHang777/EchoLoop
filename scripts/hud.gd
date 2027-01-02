@@ -33,11 +33,11 @@ var _last_title_frame := -10      # (a slow PC's long frame is not "the title wa
 var _modal_at := {}            # modal name -> when it opened (pause, confirm: their entrance motion)
 var _blur: ColorRect           # the blurred backdrop behind modals (render only)
 var _compass := {}             # PlayerView -> {yaw, pos, at}: the compass shows while you move
-const TITLE_ITEMS := [["Solo", "Team up with your own echoes"], ["Jobs & hideout", "Daily job, weekly heist, crime spree"],
+const TITLE_ITEMS := [["Loop heists", "The first game: your past runs help you"], ["Jobs & hideout", "Daily job, weekly heist, crime spree"],
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
 	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"],
-	["The Rush", "New: grab it, run, rewind"]]      # (drawn second: DemoMode.TITLE_ORDER)
+	["The Rush", "Rob a place, alone or with friends"]]      # (drawn first: DemoMode.TITLE_ORDER)
 ## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
 static func title_sub(i: int) -> String:
 	return "Your hideout, Casing jobs and the trophy shelf" if i == 1 and DemoMode.active() else String(TITLE_ITEMS[i][1])
@@ -3525,10 +3525,10 @@ func _title_compact(t: float, since: float, a: float) -> void:
 	var L := 24.0
 	var df := Gfx.display()
 	var wy := 50.0
-	ci.draw_string(df, Vector2(L - 2, wy), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color(Color.WHITE, a))
+	ci.draw_string(df, Vector2(L - 2, wy), "TAKE IT BACK", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color(Color.WHITE, a))
 	Ui.rrect(ci, Rect2(L, wy + 10, 36, 3), Color(Gfx.GOLD, a), 1.5)
 	if DemoMode.active():
-		Ui.badge(ci, Vector2(L + Gfx.text_w(df, "ECHO LOOP", 44) + 50, wy - 16), "FREE DEMO", Gfx.GOLD, 11, 10.0, a)
+		Ui.badge(ci, Vector2(L + Gfx.text_w(df, "TAKE IT BACK", 44) + 50, wy - 16), "FREE DEMO", Gfx.GOLD, 11, 10.0, a)
 	# ---- menu: one row per thumb (at least 44 px), the selected row's line under it
 	var rows: Array = []
 	for i in DemoMode.TITLE_ORDER:
@@ -3587,7 +3587,7 @@ func _title_compact(t: float, since: float, a: float) -> void:
 	var ch := g0.size.y
 	var gx := g0.position.x
 	var gy := g0.position.y
-	Ui.eyebrow(ci, Vector2(gx, gy - 10), "CHOOSE THE JOB", Color(Gfx.TEXT_DIM, a))
+	Ui.eyebrow(ci, Vector2(gx, gy - 10), "LOOP HEISTS", Color(Gfx.TEXT_DIM, a))
 	var jh: Array = []
 	for i in n_jobs:
 		var r := Rect2(gx + (i % 2) * (cw + gap), gy + (i / 2) * (ch + gap), cw, ch)
@@ -3598,6 +3598,7 @@ func _title_compact(t: float, since: float, a: float) -> void:
 		_job_card(r, choices[i], jsel)
 		Ui.unscale(ci, did)
 	_mhits["jobs"] = jh
+	_dim_jobs(Rect2(gx, gy, cw * 2.0 + gap, ceili(n_jobs / 2.0) * (ch + gap) - gap).grow(3))
 	_mhits["title_keys"] = []
 	if game.title_msg != _title_msg:
 		_title_msg = game.title_msg
@@ -3627,10 +3628,10 @@ func _title_word(t: float, a: float, L: float) -> void:
 	var df := Gfx.display()
 	# the echoes: hollow outlines trailing behind, like the crew's past runs
 	Ui.light(ci, lp + Vector2(170 + drift * 6.0, -30), Vector2(300, 90), Color(Gfx.GHOST_TINT, 0.06 * a))
-	ci.draw_string(df, lp + Vector2(0, 4), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(0, 0, 0, 0.45 * a))
+	ci.draw_string(df, lp + Vector2(0, 4), "TAKE IT BACK", HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(0, 0, 0, 0.45 * a))
 	# the letters breathe: a soft wave rises through them on arrival and after each menu move
 	var wt := minf(Gfx.now() - _menu_kick_at, (t - _title_t0()) - 0.45)
-	var word := "ECHO LOOP"
+	var word := "TAKE IT BACK"
 	if wt < 0.0 or wt > 0.85 or Ui.calm_motion:
 		ci.draw_string(df, lp, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 86, Color(Color.WHITE, a))
 	else:
@@ -3645,11 +3646,11 @@ func _title_word(t: float, a: float, L: float) -> void:
 				Color(Color.WHITE.lerp(Color(1.0, 0.93, 0.78), 0.5 * lift), a))
 	Ui.glow(ci, Rect2(L, lp.y + 19, 44, 3), 1.5, Color(Gfx.GOLD, 0.5 * a), 8.0)
 	Ui.rrect(ci, Rect2(L, lp.y + 19, 44, 3), Color(Gfx.GOLD, a), 1.5)
-	ci.draw_string(Gfx.font(), Vector2(L + 56, lp.y + 25), "A co-op heist where your past selves join the crew",
+	ci.draw_string(Gfx.font(), Vector2(L + 56, lp.y + 25), "Raccoons, loot, and 4 seconds to take back",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(Gfx.TEXT_DIM.lightened(0.15), a))
 	if DemoMode.active():
 		# the browser demo: a quiet badge by the wordmark, the store link at the foot (demo_end.gd)
-		Ui.badge(ci, Vector2(lp.x + Gfx.text_w(df, "ECHO LOOP", 86) + 62, lp.y - 30), "FREE DEMO", Gfx.GOLD, 11, 12.0, a)
+		Ui.badge(ci, Vector2(lp.x + Gfx.text_w(df, "TAKE IT BACK", 86) + 62, lp.y - 30), "FREE DEMO", Gfx.GOLD, 11, 12.0, a)
 
 
 ## The title menu's row pitch (online_help.gd puts its F1 hint inside the selected row).
@@ -3703,13 +3704,13 @@ func _title_jobs(t: float, since: float, a: float, L: float, oy: float) -> void:
 	var gap := 12.0
 	var cw := minf(232.0, (W - L * 2.0 - gap * (n - 1)) / n)
 	var cy := 478.0
-	Ui.eyebrow(ci, Vector2(L, cy - 12), "CHOOSE THE JOB", Color(Gfx.TEXT_DIM, a))
-	Ui.keycap_c(ci, L + Ui.eyebrow_w("CHOOSE THE JOB") + 12, cy - 12 - 4, GameSettings.inst().menu_glyph("A / D"), 11, 0.85 * a)
+	Ui.eyebrow(ci, Vector2(L, cy - 12), "LOOP HEISTS", Color(Gfx.TEXT_DIM, a))
+	Ui.keycap_c(ci, L + Ui.eyebrow_w("LOOP HEISTS") + 12, cy - 12 - 4, GameSettings.inst().menu_glyph("A / D"), 11, 0.85 * a)
 	var jh: Array = []
 	if game.prog != null and (game.prog.clears as Dictionary).is_empty():
 		# a brand-new crew: where to begin, on the cards' own line (beside the A / D key)
-		var bx := L + Ui.eyebrow_w("CHOOSE THE JOB") + 12 + Ui.keycap_w(GameSettings.inst().menu_glyph("A / D"), 11) + 14
-		var bs := "NEW CREW? START WITH TRAINING"
+		var bx := L + Ui.eyebrow_w("LOOP HEISTS") + 12 + Ui.keycap_w(GameSettings.inst().menu_glyph("A / D"), 11) + 14
+		var bs := "START WITH TRAINING"
 		Ui.badge(ci, Vector2(bx + Ui.badge_w(bs, 10) / 2.0, cy - 16), bs, Gfx.GOOD, 10, 8.0, a)
 	for i in n:
 		var job: int = choices[i]
@@ -3723,6 +3724,14 @@ func _title_jobs(t: float, since: float, a: float, L: float, oy: float) -> void:
 		_job_card(r, job, sel)
 		Ui.unscale(ci, did, Vector2(0, oy))
 	_mhits["jobs"] = jh
+	_dim_jobs(Rect2(L - 8, cy - 8, W - L * 2.0 + 16, 118))
+
+
+## The Rush is chosen: these cards belong to the row under it.
+func _dim_jobs(r: Rect2) -> void:
+	var k := Ui.glide(["title_dim"], 1.0 if game.menu_sel == 8 else 0.0, 14.0)
+	if k > 0.01:
+		Ui.rrect(ci, r, Color(Ui.INK_1, 0.6 * k), 12)
 
 
 func _title_foot(a: float, L: float, oy: float) -> void:

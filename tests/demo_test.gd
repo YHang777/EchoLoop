@@ -96,7 +96,7 @@ func _run() -> void:
 	var shell := FileAccess.get_file_as_string("res://packaging/web/shell.html")
 	_ok("the HTML shell links the same store page", shell.contains('window.STORE_URL = "%s"' % DemoMode.STORE_URL))
 	_ok("until a store page exists: the repo page, labelled for updates (no dead store link)",
-		DemoMode.STORE_URL == "https://github.com/YHang777/EchoLoop" and shell.contains('window.CTA_LABEL = "%s"' % DemoMode.CTA_LABEL)
+		DemoMode.STORE_URL == "https://github.com/YHang777/TakeItBack" and shell.contains('window.CTA_LABEL = "%s"' % DemoMode.CTA_LABEL)
 		and not shell.contains("0000000"))
 	_ok("the HTML shell has the click-to-start splash and the WebGL 2 check", shell.contains('id="start"') and shell.contains("webgl2"))
 	var end = null

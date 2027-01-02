@@ -246,7 +246,7 @@ func _direct() -> void:
 		_pad(true)
 		await _snap("l4_join_ip_pad")
 		_pad(false)
-	game.lobby_msg = "That port number isn't valid. It should be 1 to 65535 (Echo Loop uses 24680)."
+	game.lobby_msg = "That port number isn't valid. It should be 1 to 65535 (Take It Back uses 24680)."
 	if _want("l5_join_ip_error"):
 		await _snap("l5_join_ip_error")
 	game.join_ip = ""

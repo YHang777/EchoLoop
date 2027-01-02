@@ -74,6 +74,6 @@ func _shots() -> void:
 	game.lobby_msg = ""
 	game.state = game.State.LOBBY
 	await _snap("join", 30)
-	game.lobby_msg = "That port number isn't valid. It should be 1 to 65535 (Echo Loop uses 24680)."
+	game.lobby_msg = "That port number isn't valid. It should be 1 to 65535 (Take It Back uses 24680)."
 	await _snap("join_error")
 	quit()

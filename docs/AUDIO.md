@@ -1,6 +1,6 @@
 # Audio
 
-Echo Loop's music is a small, warm chamber band played from recorded CC0 samples (upright
+Take It Back's music is a small, warm chamber band played from recorded CC0 samples (upright
 piano, pizzicato double bass, string sections, clarinet, bassoon, flute, oboe, French horn,
 tuba, harp, vibraphone, marimba, xylophone, glockenspiel, timpani and an orchestral and hand
 percussion kit; docs/ASSETS.md), and its effects are soft, rounded, slightly toy-like sounds

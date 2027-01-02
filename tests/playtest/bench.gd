@@ -442,7 +442,7 @@ func _main() -> void:
 			st.set_value("preset", int(a.substr(8)), false)
 			q = "preset " + a.substr(8)
 	await _wait(20)
-	say("== Echo Loop bench [%s]  %s" % [tag, Time.get_datetime_string_from_system()])
+	say("== Take It Back bench [%s]  %s" % [tag, Time.get_datetime_string_from_system()])
 	say("   window %s  vsync off  adapter %s (%s)  driver %s %s  %s" % [str(DisplayServer.window_get_size()),
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(),
 		RenderingServer.get_current_rendering_driver_name(), RenderingServer.get_current_rendering_method(),

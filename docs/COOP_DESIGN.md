@@ -1,4 +1,4 @@
-# Echo Loop: co-op interaction design (2–4 players)
+# Take It Back: co-op interaction design (2–4 players)
 
 Status: design proposal; Phase 1 and the Phase 2 items below are built. It builds on the real systems in
 `level.gd` (channels, plates/buttons/levers/doors/lasers, guards on a fixed timetable, cameras,
@@ -129,7 +129,7 @@ and signs, never in the controls.
 
 ## A. Design pillars
 
-| Pillar | What it means in Echo Loop | Test question for any new mechanic |
+| Pillar | What it means in Take It Back | Test question for any new mechanic |
 |---|---|---|
 | **1. Bodies are the currency** | Every lock costs "hands at the same moment". Live players and ghosts both pay. The heist is a budget of bodies over time. | Does it need ≥ 2 bodies at once, or ≥ 2 bodies in a tight timing relation? |
 | **2. Asymmetric information** | One player *knows*, another *acts* (Keep Talking, We Were Here). Information is shown only on the screen of the actor standing at the source. | Would this be trivial if one person could see everything? |
@@ -323,7 +323,7 @@ Free input bits after this: 30–31. All new sim state must go into `world_hash(
 **22. Carry and Cut (cuffed teammates)**: changes the current cuff rules
 - *Mechanics:* freeing becomes a 1.5 s `USE_HELD` (bolt cutters, interruptible) instead of a single E. Alternatively, E grabs a cuffed crewmate for a **fireman carry** (×0.5 speed, hands full), and E again sets them down. A cuffed **live** player sees the "cuff cam": the guard rota and camera cones become visible to them through walls, so they become the spotter while waiting.
 - *Crew:* 2.
-- *Ghosts:* a cuffed ghost's recording is paused (current behaviour). Carry it **back onto its plate**, free it, and it resumes from there, displaced. You can "repair" a broken ghost plan by moving the ghost. It is the most Echo Loop thing in the list.
+- *Ghosts:* a cuffed ghost's recording is paused (current behaviour). Carry it **back onto its plate**, free it, and it resumes from there, displaced. You can "repair" a broken ghost plan by moving the ghost. It is the most Take It Back thing in the list.
 - *Fun:* rescue drama; a cuffed player stays useful.
 - *Size:* M. `level.gd interact/_cuffed_near`, `actor.gd` (carried flag), `game.gd`, `hud.gd` (cuff cam).
 

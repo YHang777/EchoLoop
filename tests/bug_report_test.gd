@@ -111,7 +111,7 @@ func _ip6() -> String:
 func _content() -> void:
 	var r := BugReport.build(game)
 	var ver := str(ProjectSettings.get_setting("application/config/version"))
-	for want in ["Echo Loop bug report", "Version: " + ver, "Platform: ", "touch: ", "Renderer: ", "Screen: ", "Graphics: ",
+	for want in ["Take It Back bug report", "Version: " + ver, "Platform: ", "touch: ", "Renderer: ", "Screen: ", "Graphics: ",
 			"Quality preset", "Frame rate: ", "Where: PLAYING", String(game.level.def["name"]), "seed %d" % game.level_seed,
 			"Online: no (protocol %d)" % Net.PROTOCOL, "Log (last", "What happened?"]:
 		_ok("the report has \"%s\"" % want, r.contains(want), r.left(400) if not r.contains(want) else "")
@@ -138,7 +138,7 @@ func _privacy() -> void:
 	game.online_ui.room = ""
 	print("joined: Zuzu Quokka and Mossbeard in room K7QXD4 (K7Q-XD4)")
 	push_warning("relay from %s failed, retry %s" % [_ip4(), _ip6()])
-	print("loading C:\\Users\\Zuzu Q\\AppData\\Roaming\\Godot\\app_userdata\\Echo Loop\\save.cfg")
+	print("loading C:\\Users\\Zuzu Q\\AppData\\Roaming\\Godot\\app_userdata\\Take It Back\\save.cfg")
 	print("loading C:/Users/zuzu/AppData/Roaming/Godot/x.cfg and /home/zuzu/.local/share/x and /Users/zuzu/Library/x")
 	print("contact zuzu.quokka+echo@example.com about room k7qxd4")
 	game.push_feed_line("Mossbeard grabbed the money bag", 1)
@@ -204,7 +204,7 @@ func _desktop_input() -> void:
 	_ok("ENTER on the row opens the preview card", card != null and card.visible)
 	if card == null:
 		return
-	_ok("the card shows the report", card.text.begins_with("Echo Loop bug report"))
+	_ok("the card shows the report", card.text.begins_with("Take It Back bug report"))
 	Clip.last = ""
 	_key(KEY_ENTER)
 	await _frames(1)

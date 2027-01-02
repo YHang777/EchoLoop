@@ -22,7 +22,10 @@ const FUSE := 50
 const BACK := 240              # ticks a rewind takes you back (4 s)
 const BACK_SAFE := 90           # ticks after a rewind in which no guard can grab you (two of them could chain grabs)
 const BACK_CD := 900           # ticks until the next one (15 s)
-const CELL_SELF := 420         # ticks of holding E inside the cell to pick its lock (7 s)
+const CELL_SELF := 420         # ticks of holding E inside the cell to pick its lock, playing alone (7 s)
+const CELL_CREW := 600         # ...with others (10 s: long enough to be missed, and for a guard to choose)
+const WATCH := 3.5             # tiles: a guard player this close who looks at the cell slows the picking
+const WATCHED := 4             # ...to one tick in this many (never to nothing: nobody is locked out of the game)
 const CELL_HELP := 3           # a friend holding E outside adds this much to every tick
 const CALM := 600              # ticks at the start in which guards see only half as far
 const GRAB := 45               # ticks a guard holds you before it is the cell: rewind, or a friend shoves him
@@ -471,7 +474,14 @@ static func tries(lv: Level) -> int:
 
 
 static func cell_self(lv: Level) -> int:
-	return lv.def.get("cell", CELL_SELF)
+	return lv.def.get("cell", CELL_SELF) if lv._actors.size() < 2 else CELL_CREW
+
+
+## A guard player stands at the cell and looks at it: picking the lock unseen takes patience.
+static func watched(lv: Level) -> bool:
+	var at := cell_at(lv)
+	return lv._actors.any(func(c): return c.cop and c.down == 0 and c.position.distance_to(at) < WATCH * Level.TILE \
+		and (c.position.distance_to(at) < 20.0 or (at - c.position).normalized().dot(c.facing) > 0.5) and lv._reach(c.position, at))
 
 
 ## The cell's lock: you pick it yourself (hold E); a friend outside makes it much quicker.
@@ -480,8 +490,9 @@ static func _cell(lv: Level, actors: Array) -> void:
 	if inside.is_empty():
 		return
 	var help: bool = actors.any(func(a): return not a.cop and not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
+	var slow: bool = not help and lv.tick % WATCHED != 0 and watched(lv)
 	for a in inside:
-		if help or a.use_held:      # (let go: the lock stays as far as it is)
+		if help or (a.use_held and not slow):      # (let go: the lock stays as far as it is)
 			a.jail_t += 1
 		if help:
 			a.jail_t += CELL_HELP

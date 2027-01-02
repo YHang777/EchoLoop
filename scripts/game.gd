@@ -1,5 +1,5 @@
 extends Node2D
-## Echo Loop: co-op time-loop heist.
+## Take It Back: co-op time-loop heist.
 ##
 ## Online co-op for 1-4: each player on their own PC, all playing at the same time.
 ## When the loop ends, the level rewinds and every player's run becomes a ghost that
@@ -92,7 +92,7 @@ var _look_probe := ""          # ?stats: the last window.__echoMouse sent
 var _look_hint: Control        # web: "Click to look around" (made on first use)
 var design_hud: DesignHud      # the tip cards (their × close rects: touch_controls.gd, the web page's mouse look)
 var title_scene: TitleScene     # the crew behind the title (scripts/title_scene.gd)
-var menu_sel := 0              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit, 8 the Rush
+var menu_sel := 8              # title: 0 solo, 1 hideout, 2 host, 3 join, 4 settings, 5 story, 6 guide, 7 quit, 8 the Rush
 const TITLE_ITEMS := 9
 var rush_ui: RushUi = null
 var rush_pick := ""            # the Rush: the power for the coming loop (tests; else rush_picks)
@@ -2554,8 +2554,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		State.TITLE:
 			if k in [KEY_A, KEY_LEFT]:
 				hud.title_sel = posmod(hud.title_sel - 1, job_choices().size())
+				menu_sel = 0      # (the cards are the loop heists')
 			elif k in [KEY_D, KEY_RIGHT]:
 				hud.title_sel = posmod(hud.title_sel + 1, job_choices().size())
+				menu_sel = 0
 			elif k in [KEY_W, KEY_UP]:
 				menu_sel = DemoMode.title_step(menu_sel, -1, TITLE_ITEMS)    # (online / quit rows hidden in the web demo)
 			elif k in [KEY_S, KEY_DOWN]:
@@ -3034,7 +3036,7 @@ func _pause_pick(id: String) -> void:
 				qbody += " You'll leave the online crew."
 			if state == State.PLAYING or (state == State.BRIEFING and not recordings.is_empty()):
 				qbody += "\nThis heist's loops so far end here."
-			ask_confirm("Quit Echo Loop?", qbody, "quit", quit_game)
+			ask_confirm("Quit Take It Back?", qbody, "quit", quit_game)
 
 
 func _leave_to_title() -> void:
@@ -3051,7 +3053,7 @@ func _leave_to_title() -> void:
 
 ## Title: QUIT (or Esc / gamepad B) asks first, then closes the game.
 func _ask_quit() -> void:
-	ask_confirm("Quit Echo Loop?", "Your crew, cash and unlocks are saved.", "quit", quit_game)
+	ask_confirm("Quit Take It Back?", "Your crew, cash and unlocks are saved.", "quit", quit_game)
 
 
 func ask_confirm(title: String, body: String, yes: String, action: Callable) -> void:

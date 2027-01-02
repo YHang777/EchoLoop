@@ -6,15 +6,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Echo Loop">
-<title>Echo Loop — free demo</title>
-<meta name="description" content="Echo Loop: a co-op time-loop heist. Free browser demo: the training heists and Casing jobs, solo.">
-<!-- Echo Loop web demo shell (packaging/web/shell.html, docs/WEB_DEMO.md). No third-party scripts. -->
+<meta name="apple-mobile-web-app-title" content="Take It Back">
+<title>Take It Back — free demo</title>
+<meta name="description" content="Take It Back: raccoons rob a bank, online or solo. Grabbed by a guard? Take the last 4 seconds back. Free in the browser.">
+<!-- Take It Back web demo shell (packaging/web/shell.html, docs/WEB_DEMO.md). No third-party scripts. -->
 <script>
 // Where every call-to-action link goes and what it says (docs/WEB_DEMO.md): the GitHub repo
 // until a store page exists. Keep both equal to DemoMode.STORE_URL / CTA_LABEL in
 // scripts/demo_mode.gd (tests/demo_test.gd checks).
-window.STORE_URL = "https://github.com/YHang777/EchoLoop";
+window.STORE_URL = "https://github.com/YHang777/TakeItBack";
 window.CTA_LABEL = "Get updates / wishlist soon";
 </script>
 <style>
@@ -104,14 +104,14 @@ $GODOT_HEAD_INCLUDE
 	<canvas id="canvas" tabindex="0">Your browser does not support the canvas tag.</canvas>
 </div>
 <div id="bar">
-	<div class="brand"><img src="index.icon.png" alt="">ECHO LOOP <span>Free demo</span></div>
+	<div class="brand"><img src="index.icon.png" alt="">TAKE IT BACK <span>Free demo</span></div>
 	<div class="hint" id="hint">Click the game to look around with the mouse · Esc gives the pointer back · gamepads work too</div>
 	<button id="fs" type="button" title="Fullscreen (F11 works too)">⛶ Fullscreen</button>
 	<a class="store" id="store" href="#" target="_blank" rel="noopener">Get updates / wishlist soon</a>
 </div>
 <div id="status">
 	<img class="egg" src="index.icon.png" alt="">
-	<h1>ECHO LOOP<small>FREE DEMO</small></h1>
+	<h1>TAKE IT BACK<small>FREE DEMO</small></h1>
 	<div id="progress" class="indet"><div></div></div>
 	<div id="label">Loading…</div>
 	<button id="start" type="button">Click to start</button>
@@ -121,9 +121,9 @@ $GODOT_HEAD_INCLUDE
 <div id="rotate">
 	<div class="phone"></div>
 	<h2>Rotate to landscape</h2>
-	<p>Echo Loop plays sideways: turn your phone and the heist carries on.</p>
+	<p>Take It Back plays sideways: turn your phone and the heist carries on.</p>
 </div>
-<noscript><p style="text-align:center">Echo Loop needs JavaScript.</p></noscript>
+<noscript><p style="text-align:center">Take It Back needs JavaScript.</p></noscript>
 <script>
 // The engine script, with one change: no emulated back buffer. Godot asks Emscripten for
 // "explicit swap control", which on a page (no OffscreenCanvas) makes Emscripten draw every frame
@@ -255,7 +255,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 // is bound, Godot's Compatibility renderer compiles each of its variants (colour, depth, each
 // with instancing) with the default specialization, then the one the draw needs. Every draw of
 // a scene shader carries DISABLE_LIGHTMAP, or a lightmap define when a mesh is lightmapped
-// (Echo Loop has no lightmaps), so a scene program without one is never drawn: about half of
+// (Take It Back has no lightmaps), so a scene program without one is never drawn: about half of
 // all links. Those get a two-line stub instead (linked in ~1 ms). A stub that ever gets bound
 // for drawing is counted (echoPrelink.stubDrawn, logged once). ?nostub: off.
 //
@@ -516,7 +516,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 
 // Shader start-up cost: Godot 4.8's scene shader always carries the area-light code (LTC quad
 // clipping), and on Windows Chrome compiles it through Direct3D, where it is ~85% of every lit
-// shader's compile time (~1.1 s each, ~9 s of the first load). Echo Loop has no area lights
+// shader's compile time (~1.1 s each, ~9 s of the first load). Take It Back has no area lights
 // (tests/demo_test.gd keeps it that way), so the page switches that code off before the engine
 // compiles anything. Only shaders that contain it are touched.
 (function () {
@@ -1081,7 +1081,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	}
 
 	if (!hasWebGL2()) {
-		showNotice('Echo Loop needs <b>WebGL 2</b>, which this browser or graphics driver doesn\'t offer.<br>' +
+		showNotice('Take It Back needs <b>WebGL 2</b>, which this browser or graphics driver doesn\'t offer.<br>' +
 			'Try a current Chrome, Edge or Firefox with hardware acceleration on, or follow the game on ' + storeLink + '.', false);
 	} else {
 		window.echoEngineReady.then(boot, fail);

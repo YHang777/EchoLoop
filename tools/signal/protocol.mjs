@@ -1,4 +1,4 @@
-// Echo Loop WebRTC signalling: the room logic shared by the local Node server (server.mjs)
+// Take It Back WebRTC signalling: the room logic shared by the local Node server (server.mjs)
 // and the Cloudflare Worker (worker.js). docs/WEB_ONLINE.md has the protocol.
 //
 // The server finds rooms and relays the WebRTC handshake (SDP offer / answer and ICE
@@ -40,7 +40,7 @@ export const CLOSE = { bad_code: 4001, full: 4002, version: 4003, too_big: 4004,
 const TEXT = {
 	bad_code: 'No room with that code. Check the code, or ask the host for a new one.',
 	full: 'That room is full.',
-	version: 'That room runs a different version of Echo Loop. Both players need the same version.',
+	version: 'That room runs a different version of Take It Back. Both players need the same version.',
 	too_big: 'Message too large.',
 	rate: 'Too many messages.',
 	expired: 'The room expired. The host can open a new one.',

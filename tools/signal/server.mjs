@@ -1,4 +1,4 @@
-// Echo Loop signalling server, local / self-hosted runner (Node 18+, no packages: the
+// Take It Back signalling server, local / self-hosted runner (Node 18+, no packages: the
 // WebSocket handshake and framing are done by hand). Same JSON protocol as worker.js; the
 // room logic is shared (protocol.mjs). docs/WEB_ONLINE.md
 //   node tools/signal/server.mjs [--port=8787] [--host=127.0.0.1] [--ttl=SECONDS]
@@ -167,7 +167,7 @@ const http = createServer((req, res) => {
 		return;
 	}
 	res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
-	res.end(`Echo Loop signalling, protocol ${PROTO}\n`);
+	res.end(`Take It Back signalling, protocol ${PROTO}\n`);
 });
 
 http.on('upgrade', async (req, socket) => {
@@ -217,4 +217,4 @@ http.on('upgrade', async (req, socket) => {
 	}
 });
 
-http.listen(PORT, HOST, () => console.log(`Echo Loop signalling (protocol ${PROTO}) on ws://${HOST}:${PORT}  room ttl ${limits.roomTtlMs / 1000}s`));
+http.listen(PORT, HOST, () => console.log(`Take It Back signalling (protocol ${PROTO}) on ws://${HOST}:${PORT}  room ttl ${limits.roomTtlMs / 1000}s`));

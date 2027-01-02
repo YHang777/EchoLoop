@@ -218,7 +218,7 @@ func pick(id: String) -> void:
 			else:
 				go.call()
 		"quit":
-			ask("Quit Echo Loop?", "Your crew, cash and unlocks are saved.", "quit", func() -> void:
+			ask("Quit Take It Back?", "Your crew, cash and unlocks are saved.", "quit", func() -> void:
 				close()
 				g.quit_game())
 

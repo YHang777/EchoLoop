@@ -196,7 +196,7 @@ func act(what: String) -> void:
 				return
 			_sound("button", -8.0, 1.4)
 			var r = JavaScriptBridge.eval(SHARE_JS % [JSON.stringify(Marshalls.raw_to_base64(png)), JSON.stringify(file_name()),
-				JSON.stringify("We cracked %s in Echo Loop. Play the free demo: %s" % [info.get("title", "a heist"), Card.LINK])], true)
+				JSON.stringify("We cracked %s in Take It Back. Play the free demo: %s" % [info.get("title", "a heist"), Card.LINK])], true)
 			if String(r) == "wait":
 				_wait = "share"
 				_wait_at = Gfx.now()
@@ -222,7 +222,7 @@ const SHARE_JS := """(function (b64, name, text) {
 			for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
 			var f = new File([u], name, {type: 'image/png'});
 			if (!(navigator.canShare && navigator.canShare({files: [f]}))) return 'no';
-			navigator.share({files: [f], title: 'Echo Loop', text: text}).then(function () { window.__echoShare = 'ok'; },
+			navigator.share({files: [f], title: 'Take It Back', text: text}).then(function () { window.__echoShare = 'ok'; },
 				function (e) { window.__echoShare = (e && e.name === 'AbortError') ? 'cancel' : 'fail'; });
 			return 'wait';
 		} catch (e) { return 'no'; }

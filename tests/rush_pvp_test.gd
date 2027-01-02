@@ -323,7 +323,29 @@ func _end() -> void:
 	Rush.jail(game.level, thieves[1])
 	_tick()
 	ok(game.state_name() == "PLAYING" and RushPvp.goal(game.lives) == 10, "both in the cell: not over, the guards need ten catches")
-	for i in Rush.CELL_SELF:
+	# a guard who stays and looks at the cell: the lock goes four times slower
+	var eye: Actor = _cop()
+	var home: Vector2 = eye.position
+	var cell: Vector2 = Rush.cell_at(game.level)
+	var spot: Vector2 = cell
+	for d in [Vector2(56, 0), Vector2(-56, 0), Vector2(0, 56), Vector2(0, -56)]:
+		if game.level._reach(cell + d, cell):
+			spot = cell + d
+	eye.position = spot
+	eye.facing = (cell - spot).normalized()
+	ok(spot != cell and Rush.watched(game.level), "a guard at the cell watches it")
+	eye.facing = -eye.facing
+	ok(not Rush.watched(game.level), "...not with his back to it")
+	var t0: int = thieves[0].jail_t
+	for i in 120:
+		eye.position = spot
+		eye.facing = (cell - spot).normalized()
+		_tick(_face(eye, cell), Actor.NEUTRAL | Actor.USE_HELD)
+	var slow: int = thieves[0].jail_t - t0
+	eye.position = home
+	eye.prev_position = home
+	ok(slow >= 28 and slow < 60, "picking while watched: %d ticks' worth in 120" % slow)
+	for i in Rush.CELL_CREW - thieves[0].jail_t:
 		_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.USE_HELD)
 	ok(not thieves[0].jailed and thieves[1].jailed, "a thief picks the lock from the inside")
 	var cops: Array = game.lives.filter(func(a): return a.cop)

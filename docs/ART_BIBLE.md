@@ -1,4 +1,4 @@
-# Echo Loop: art bible
+# Take It Back: art bible
 
 Status: **Phase 2 rollout.** Approved: palette A, the Night Watchman guard. The new look is
 the default (crew, guards, loot glow, props, converted districts in `Art.DISTRICTS`); the

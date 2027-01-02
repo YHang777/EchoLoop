@@ -156,6 +156,6 @@ static func subtitle_lines() -> Array:
 	out.append([beat_s(11), beat_s(15) - 0.05, "...wait. I've done this before."])
 	out.append([beat_s(15.3), beat_s(20) - 0.05, "Then we cheat back. Every loop, one more of us."])
 	out.append([beat_s(20.2), beat_s(27.6), "ECHO LOOP"])
-	out.append([beat_s(145), beat_s(END_BEAT) - 0.3, "ECHO LOOP. Play free in your browser: yhang777.github.io/EchoLoop"])
+	out.append([beat_s(145), beat_s(END_BEAT) - 0.3, "ECHO LOOP. Play free in your browser: yhang777.github.io/TakeItBack"])
 	out.sort_custom(func(a, b): return a[0] < b[0])
 	return out

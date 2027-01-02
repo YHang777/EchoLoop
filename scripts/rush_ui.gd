@@ -958,7 +958,7 @@ func _draw_cell(W: float, H: float, me: Actor) -> void:
 	Gfx.pill(self, Vector2(W / 2, cy + cd), txt, 16 if not Touch.on else 13, Color(Ui.INK_1, 0.8), Gfx.TEXT, 10)
 	var helped: bool = not me.use_held and me.jail_t > _cell_was
 	_cell_was = me.jail_t
-	_prompt(W, H, key, "Pick the lock (hold)" if not helped else "A friend is helping: hold on!", maxf(0.001, float(me.jail_t) / Rush.cell_self(game.level)))
+	_prompt(W, H, key, "A friend is helping: hold on!" if helped else "Slowly: a guard is watching you" if Rush.watched(game.level) else "Pick the lock (hold)", maxf(0.001, float(me.jail_t) / Rush.cell_self(game.level)))
 
 
 var _in_cell := false

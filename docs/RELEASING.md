@@ -1,4 +1,4 @@
-# Releasing Echo Loop
+# Releasing Take It Back
 
 Two ways for players to get the game:
 
@@ -38,7 +38,7 @@ If PowerShell refuses to run scripts, start it with
 ### B. Reserve the name
 
 5. In Partner Center open **Apps and games** > **+ New product** > **MSIX or PWA app**.
-6. Type **Echo Loop** and click **Check availability** > **Reserve product name**.
+6. Type **Take It Back** and click **Check availability** > **Reserve product name**.
 
 ### C. Copy your identity into the build
 
@@ -71,14 +71,14 @@ If PowerShell refuses to run scripts, start it with
       (The repo must be public for the link to work. Or paste the text into a free page,
       e.g. GitHub Pages or a Google Doc shared as "anyone with the link".)
     - Game options: tick **Online multiplayer** / **Online co-op** (2-4 players).
-12. **Age ratings**: answer the IARC questionnaire honestly. For Echo Loop: cartoon
+12. **Age ratings**: answer the IARC questionnaire honestly. For Take It Back: cartoon
     characters, no blood, no gore, sneaking/stealing theme, guards that catch you,
     no gambling, no purchases, players can interact online (by direct IP, no chat).
     You'll most likely get a low rating (e.g. PEGI 7 / ESRB Everyone 10+).
 13. **Packages**: drag in **`build\EchoLoop.msix`**. Partner Center checks it; if it says
     the identity doesn't match, redo step 8 with the values from step 7.
     - Partner Center will note the **runFullTrust** capability: that's normal for desktop
-      games. If asked why, answer: *"Echo Loop is a desktop game built with the Godot
+      games. If asked why, answer: *"Take It Back is a desktop game built with the Godot
       engine; it runs as a standard Win32 full-trust process."*
 14. **Store listings** > English:
     - Description (short pitch + features) and a few keywords (co-op, heist, stealth, time loop).
@@ -113,7 +113,7 @@ The Store package itself is unsigned and can't be installed directly. For a loca
    ```powershell
    Import-Certificate -FilePath .\build\EchoLoop-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
    ```
-3. Double-click `build\EchoLoop-test.msix` > **Install**, then start Echo Loop from the Start menu.
+3. Double-click `build\EchoLoop-test.msix` > **Install**, then start Take It Back from the Start menu.
 4. When done: uninstall it from *Settings* > *Apps*, and remove the trust (admin PowerShell):
 
    ```powershell
@@ -147,9 +147,9 @@ The host listens on **UDP port 24680**.
 - **Store version**: the package declares a firewall rule for that port, so hosting
   normally works without a prompt.
 - **GitHub exe**: the first time a player **hosts**, Windows Firewall asks whether to allow
-  Echo Loop. They should click **Allow** (private networks is enough for LAN; for internet
+  Take It Back. They should click **Allow** (private networks is enough for LAN; for internet
   play the host also needs port 24680/UDP forwarded on their router). If they clicked
   *Cancel* by mistake: *Windows Security* > *Firewall & network protection* >
-  *Allow an app through firewall* > tick Echo Loop.
+  *Allow an app through firewall* > tick Take It Back.
 
 Joining a game never needs a firewall change.

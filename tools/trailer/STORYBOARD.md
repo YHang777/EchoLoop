@@ -45,11 +45,11 @@ Score: unchanged from v2, the user-approved version played a minor third lower: 
 | 1:09.3 | 130–136 | hideout | The walkable hideout as a waiting lobby: you in a crown at the trophy shelf (its card up), the crew in a propeller cap, top hat and halo running about and emoting, then everyone onto the ready mat: ticks, "4/4 ready", the 3-2-1 | *Win trophies and hats.* · *Hang out. Ready up.* |
 | 1:12.5 | 136–140 | **players** | 4 live robbers and their 4 echoes spin the vault wheel | *1–4 players, online or solo* |
 | 1:14.7 | 140–144 | players | A plain phone outline (no real device) showing Heist 1 as a phone plays it: compact HUD, move stick with a thumb on it, the touch buttons | *Play free in your browser.* |
-| 1:16.8 | 144–164 | **end** | End card over the blurred harbour | ECHO LOOP · *Your past runs are the crew.* · **Play free in your browser** · yhang777.github.io/EchoLoop · *1–4 players · online or solo · browser and Windows* |
+| 1:16.8 | 144–164 | **end** | End card over the blurred harbour | ECHO LOOP · *Your past runs are the crew.* · **Play free in your browser** · yhang777.github.io/TakeItBack · *1–4 players · online or solo · browser and Windows* |
 
 ## The 15 s vertical cut (1080x1920)
 
-Beats 108–136 of the film (14.93 s, its own music): RUN., the chase, ESCAPED, the win card, the Daily Job and the lobby. The 16:9 picture sits in the middle over a blurred copy of itself, with ECHO LOOP and "A co-op time-loop heist" above and "Play free in your browser" and yhang777.github.io/EchoLoop below.
+Beats 108–136 of the film (14.93 s, its own music): RUN., the chase, ESCAPED, the win card, the Daily Job and the lobby. The 16:9 picture sits in the middle over a blurred copy of itself, with ECHO LOOP and "A co-op time-loop heist" above and "Play free in your browser" and yhang777.github.io/TakeItBack below.
 
 ## Phone shot (two passes)
 

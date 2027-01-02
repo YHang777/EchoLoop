@@ -46,7 +46,7 @@ func ensure_ready(display_name: String) -> String:
 		status.emit("Connecting to Epic…")
 		var c := RoomCode.credentials()
 		var cr := HCredentials.new()
-		cr.product_name = "Echo Loop"
+		cr.product_name = "Take It Back"
 		cr.product_version = Net.version()
 		cr.product_id = c["product_id"]
 		cr.sandbox_id = c["sandbox_id"]
@@ -151,7 +151,7 @@ func _join_room(c: String, display_name: String) -> Dictionary:
 	var target: HLobby = found[0]
 	var proto = target.get_attribute_value("proto", -1)
 	if typeof(proto) == TYPE_INT and int(proto) != Net.PROTOCOL:
-		return {"err": "That room runs a different version of Echo Loop (%s). Both players need the same version." % str(target.get_attribute_value("ver", "?"))}
+		return {"err": "That room runs a different version of Take It Back (%s). Both players need the same version." % str(target.get_attribute_value("ver", "?"))}
 	if target.available_slots <= 0:
 		return {"err": "Room %s is full." % RoomCode.pretty(c)}
 	status.emit("Joining room %s…" % RoomCode.pretty(c))

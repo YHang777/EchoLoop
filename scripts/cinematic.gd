@@ -2493,9 +2493,9 @@ func _draw_title(ci: CanvasItem, lt: float) -> void:
 	var a := clampf(lt / 0.35, 0.0, 1.0)
 	for k in range(4, 0, -1):
 		var off := Vector2(-k * 26.0 * (1.0 - settle) - k * 4.0, 0)
-		Gfx.text_c(ci, f, c + off, "ECHO LOOP", size, Color(CYAN, a * 0.16 / k))
-	Gfx.text_c(ci, f, c, "ECHO LOOP", size, Color(Gfx.TEXT, a))
-	var lw := 0.5 * Gfx.text_w(f, "ECHO LOOP", size) * clampf((lt - 0.5) / 0.8, 0.0, 1.0)
+		Gfx.text_c(ci, f, c + off, "TAKE IT BACK", size, Color(CYAN, a * 0.16 / k))
+	Gfx.text_c(ci, f, c, "TAKE IT BACK", size, Color(Gfx.TEXT, a))
+	var lw := 0.5 * Gfx.text_w(f, "TAKE IT BACK", size) * clampf((lt - 0.5) / 0.8, 0.0, 1.0)
 	ci.draw_rect(Rect2(c.x - lw / 2.0, c.y + 70, lw, 2), AMBER)
 	var a2 := clampf((lt - 1.0) / 0.6, 0.0, 1.0)
 	var tag := "SECOND RUN"

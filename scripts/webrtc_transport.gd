@@ -39,7 +39,7 @@ const RelayPeer := preload("res://scripts/ws_relay_peer.gd")
 const ERRORS := {
 	"bad_code": "No room with that code. Check the code, or ask the host for a new one.",
 	"full": "That room is full. Ask the host to make room, or host your own.",
-	"version": "That room runs a different version of Echo Loop. Both players need the same version (reload the page).",
+	"version": "That room runs a different version of Take It Back. Both players need the same version (reload the page).",
 	"expired": "That room expired. The host can open a new one.",
 	"host_left": "The host closed the room. Ask them for a new code, or host your own.",
 	"busy": "Too many tries from this connection. Wait a minute and try again.",
