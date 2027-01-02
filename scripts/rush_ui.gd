@@ -1118,7 +1118,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 				draw_rect(Rect2(W / 2 - half + 18, fy + (32.0 if not low else 28.0), tw - 36, 1), Color(1, 1, 1, 0.08))
 	_draw_plan(Rect2(W / 2 + (0.0 if not low else 8.0), ty, half - (0.0 if not low else 8.0), 250 if not low else H - ty - 78.0), false)
 	if not low:
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 270), ("Where everyone went" if not crew() else "The bright line is your way") if not pvp() else "A catch: $%d. A freeze that helps a mate: $%d." % [RushPvp.CATCH, RushPvp.ASSIST], 14, Gfx.TEXT_DIM.lightened(0.3))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 270), ("Your way" if not crew() else "The bright line is your way") + "  ·  Dashed red: the guards' rounds" if not pvp() else "A catch: $%d. A freeze that helps a mate: $%d." % [RushPvp.CATCH, RushPvp.ASSIST], 14, Gfx.TEXT_DIM.lightened(0.3))
 		if pvp():
 			var robots: int = RushPvp.catches(game.lives) - game.lives.reduce(func(n, a): return n + a.nabbed, 0)
 			Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 290), "Guards share 15% of what is left." + (" The computer guards caught %d." % robots if robots > 0 else ""), 14, Gfx.TEXT_DIM.lightened(0.3))

@@ -331,3 +331,36 @@ static func _gem(m: PropMesh, d: PropMesh) -> void:
 	else:
 		m.lathe("glow:9fe6ff:2.2", [Vector2(0.0, -0.22), Vector2(0.09, -0.12), Vector2(0.17, 0.0), Vector2(0.17, 0.02), Vector2(0.135, 0.07),
 			Vector2(0.09, 0.1), Vector2(0.0, 0.1)], Vector3.ZERO, 12, 10.0)
+
+
+static var _jewel: ArrayMesh
+
+## The jewel on the floor: a brilliant cut whose facets each have their own blue, so it
+## flashes as it turns (one glowing colour for all of it burnt out to a white blob).
+static func jewel() -> ArrayMesh:
+	if _jewel != null:
+		return _jewel
+	var blues: Array = [Color(0.10, 0.50, 0.86), Color(0.36, 0.80, 0.98), Color(0.16, 0.62, 0.92), Color(0.62, 0.93, 1.0)]
+	var rings: Array = [Vector2(0.0, -0.21), Vector2(0.21, 0.0), Vector2(0.21, 0.03), Vector2(0.12, 0.12), Vector2(0.0, 0.12)]      # [radius, height]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in rings.size() - 1:
+		for i in 8:
+			var c: Color = [blues[(i * 3) % 4], blues[3], blues[(i * 3 + 1) % 4].lightened(0.12), Color(0.86, 0.98, 1.0)][r]
+			var p: Array = []
+			for q in [[r, i], [r + 1, i], [r + 1, i + 1], [r, i + 1]]:
+				var a: float = q[1] * TAU / 8.0
+				p.append(Vector3(cos(a) * rings[q[0]].x, rings[q[0]].y, sin(a) * rings[q[0]].x))
+			st.set_color(c)
+			for t in [[0, 1, 2], [0, 2, 3]]:
+				if (p[t[1]] - p[t[0]]).cross(p[t[2]] - p[t[0]]).length() > 0.00001:
+					for v in t:
+						st.add_vertex(p[v])
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(m)
+	_jewel = st.commit()
+	return _jewel

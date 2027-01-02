@@ -3049,7 +3049,7 @@ func _make_item(kind: String) -> Node3D:
 			PropParts.attach(spin, PropParts.get_part("gold_bar"))
 			_light(root, Vector3.ZERO, Gfx.GOLD, 0.9, 2.0)
 		"gem":
-			PropParts.attach(spin, PropParts.get_part("gem"))
+			PropParts.attach(spin, {"main": PropParts.jewel()})
 			_light(root, Vector3.ZERO, Color(0.5, 0.9, 1.0), 1.0, 2.5)
 		"card":
 			Devices3D.make_card(self, spin, root)
