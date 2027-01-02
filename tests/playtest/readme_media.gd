@@ -1,6 +1,6 @@
 extends SceneTree
 ## Builds the README media in docs/media/ (needs a GPU, not headless):
-##   banner.jpg   the intro's "SECOND RUN" crew shot (captions off) with the title over it
+##   banner.jpg   the crew in the vault (github_shots.gd) with the title over it
 ##   *.jpg        gallery stills, cropped/resized to <= 1280 px wide from the review shots
 ## Render the source shots first:
 ##   godot --path . --script res://tests/shots.gd
@@ -20,10 +20,17 @@ const OUT := "res://docs/media/"
 const BANNER := Vector2i(1600, 500)
 const MAX_W := 1280
 const QUALITY := 0.84
-const CREW_SHOT := "crew"
 
 ## [output name, source png, crop rect in the 1600x900 source (empty = whole frame)]
 const GALLERY := [
+	["heist_crew", "res://shots/rush_gh_crew.png", Rect2i()],
+	["heist_drill", "res://shots/rush_gh_drill.png", Rect2i()],
+	["heist_vault", "res://shots/rush_gh_vault.png", Rect2i()],
+	["heist_bin", "res://shots/rush_gh_bin.png", Rect2i()],
+	["heist_bin_inside", "res://shots/rush_gh_bin_inside.png", Rect2i()],
+	["heist_throw", "res://shots/rush_gh_throw.png", Rect2i()],
+	["guard_round", "res://shots/rush_gh_guard.png", Rect2i()],
+	["wardrobe", "res://shots/rush_x_hide.png", Rect2i()],
 	["crew_ghost_guard", "res://tests/playtest/shots/c_line_front.png", Rect2i()],
 	["third_person_legup", "res://shots/coop_8_vent_legup.png", Rect2i()],
 	["intro_echo", "res://tests/playtest/shots/intro_11_echo.png", Rect2i(0, 115, 1600, 670)],
@@ -73,9 +80,9 @@ class BannerArt extends Node2D:
 			draw_string(f, Vector2(tx - k * 8.0, base), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Color(cyan, 0.2 / k))
 		draw_string(f, Vector2(tx, base), "ECHO LOOP", HORIZONTAL_ALIGNMENT_LEFT, -1, ts, Gfx.TEXT)
 		draw_rect(Rect2(tx + 4, base + 26, 150, 3), Gfx.GOLD)
-		draw_string(Gfx.bold(), Vector2(tx + 2, base + 82), "A co-op time-loop heist.", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Gfx.TEXT)
-		draw_string(Gfx.font(), Vector2(tx + 2, base + 124), "Every loop rewinds. Your past runs join the crew.", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT_DIM)
-		var tag := "1-4 PLAYERS   ·   ONLINE OR SOLO   ·   GODOT 4"
+		draw_string(Gfx.bold(), Vector2(tx + 2, base + 82), "Raccoons rob a bank.", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Gfx.TEXT)
+		draw_string(Gfx.font(), Vector2(tx + 2, base + 124), "Grabbed by a guard? Take the last 4 seconds back.", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Gfx.TEXT_DIM)
+		var tag := "ONLINE OR SOLO   ·   GUARDS CAN BE PLAYERS TOO   ·   GODOT 4"
 		draw_string(Gfx.bold(), Vector2(tx + 2, base + 186), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Gfx.GOLD, 0.9))
 
 	func _grad(r: Rect2, a: Color, b: Color, horizontal: bool) -> void:
@@ -104,26 +111,8 @@ func _frames(n: int) -> void:
 
 
 func _banner() -> void:
-	var cin := Cinematic.new()
-	cin.playing = false
-	cin._caps.clear()                    # a clean frame: no comic captions
-	root.add_child(cin)
-	await _frames(8)
-	var idx := 0
-	for i in Cinematic.SHOTS.size():
-		if Cinematic.SHOTS[i]["id"] == CREW_SHOT:
-			idx = i
-	var time := cin.shot_mid(idx)
-	for i in 8:
-		cin.seek(time)
-		await process_frame
-	await RenderingServer.frame_post_draw
-	var frame := root.get_texture().get_image()
-	cin.queue_free()
-	# keep the 2.39:1 picture between the letterbox bars, trimmed a little top and bottom
-	var bar := int(round(frame.get_height() * (1.0 - (frame.get_width() / 2.39) / frame.get_height()) / 2.0))
-	var cx := int(frame.get_width() * 0.14)   # trim the left ghost so the title has room
-	var crop := frame.get_region(Rect2i(cx, bar + 30, frame.get_width() - cx, frame.get_height() - 2 * bar - 40))
+	var crop := Image.load_from_file(ProjectSettings.globalize_path("res://shots/rush_gh_banner.png"))      # (github_shots.gd)
+	crop = crop.get_region(Rect2i(0, 130, 1280, 470))
 	crop.convert(Image.FORMAT_RGBA8)
 
 	var vp := SubViewport.new()

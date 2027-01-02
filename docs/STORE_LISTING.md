@@ -77,7 +77,7 @@ multiplayer
 cute
 
 ## Screenshot captions (match to docs/media images)
-banner.jpg            : Every loop rewinds. Your past runs join the crew.
+banner.jpg            : Raccoons rob a bank. Grabbed by a guard? Take the last 4 seconds back.
 crew_ghost_guard.jpg  : Plan with your echoes, and dodge the guards together.
 tablet_fog.jpg        : Scout the building. Your tablet remembers every loop.
 vault_wheel.jpg       : Some locks need more hands than you have.

@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/media/banner.jpg" alt="Echo Loop: the crew and their echoes in front of a SECOND RUN sign" width="100%">
+  <img src="docs/media/banner.jpg" alt="Echo Loop: three raccoon burglars in a bank vault full of money bags" width="100%">
 </p>
 
 <h1 align="center">Echo Loop</h1>
 
 <p align="center">
-  <b>A co-op time-loop heist for 1–4 players.</b><br>
-  Every loop rewinds, and every run you made comes back as an echo that joins the crew.
+  <b>Raccoons rob a bank. Online with friends, or solo.</b><br>
+  Find the keys, drill the vault and carry the loot to the van. Grabbed by a guard? Take the last 4 seconds back.
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 
 <p align="center">
   <img alt="Godot 4.8" src="https://img.shields.io/badge/Godot-4.8-478CBF?logo=godotengine&logoColor=white">
-  <img alt="Players 1-4" src="https://img.shields.io/badge/players-1%E2%80%934%20online%20co--op-5FD6A0">
+  <img alt="Players 1-6" src="https://img.shields.io/badge/players-1%E2%80%936%20online%20or%20solo-5FD6A0">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%C2%B7%20browser%20%C2%B7%20phone-0078D6">
   <img alt="Status" src="https://img.shields.io/badge/status-in%20development-8B949E">
 </p>
@@ -36,8 +36,9 @@
 ## 🎮 Play the free demo
 
 **[yhang777.github.io/EchoLoop](https://yhang777.github.io/EchoLoop/)**: no download or account needed. Click
-**Click to start**, and play the four training heists plus a run of Casing jobs. New to it? A
-skippable six-step guide teaches the basics on a practice vault.
+**Click to start**, and pick **The Rush**. It has four buildings, and the fourth, First
+National, is the full bank heist. The demo also has the four training heists of the original
+loop mode and a run of Casing jobs.
 
 - Works in desktop Chrome, Edge and Firefox (WebGL 2), with keyboard and mouse or a gamepad.
 - **On a phone:** turn it sideways and play with on-screen controls ([more below](#-on-a-phone)).
@@ -53,10 +54,31 @@ skippable six-step guide teaches the basics on a practice vault.
 
 <p align="center">
   <b><a href="docs/media/EchoLoop_Trailer.mp4">▶ Watch the full trailer (1:27, 720p)</a></b><br>
-  <sub>All in-engine gameplay, with music composed for the game.</sub>
+  <sub>All in-engine gameplay, with music composed for the game. The trailer shows the original loop heists; one for The Rush and the bank is still to come.</sub>
 </p>
 
 ## 🔁 How it plays
+
+You are a round raccoon in a striped jumper, and the building is full of other people's money.
+
+- **Rewind yourself.** Press **R** and you are back where you were 4 seconds ago, out of a
+  guard's hands but without your loot. It takes 15 seconds to be ready again.
+- **No clock.** Look around first. The guards get tougher with everything you take and every
+  time they see you, so when to leave is up to you.
+- **Caught isn't the end.** You land in a cell. Pick the lock, or let a friend get you out faster.
+  When the whole crew sits in the cell, the guards win.
+- **Defend yourself.** Shove guards over, throw a money bag at them, or hide in a rubbish bin.
+  Your tail sticks out a bit.
+
+**The Rush** is the quick version, in three buildings: pick a power (Safecracker, Bomber, Sneak,
+Bruiser and more) and fill the van. **First National** is the first full heist: keys to find,
+locked rooms, and a vault with bags of $2,000 that takes a drill, which the guards hear.
+
+**Guards can be players too.** Everybody guards once per match. A guard freezes thieves with a
+cold shot, follows paw prints and noises, and looks into bins. Or leave the guarding to the computer.
+
+<details>
+<summary><b>The original mode: time-loop heists</b></summary>
 
 Every heist needs **more hands at the same moment than your crew has**: two people holding
 plates, two turning keys, one cracking the safe. So you cheat. Each loop lasts about a minute.
@@ -83,12 +105,16 @@ Between loops you choose: **Rewind replay** plays the loop you just finished bac
 (every route, door, alarm and cuff), or **Start** the next one. If nobody picks, the loop
 starts by itself after 3 seconds.
 
+</details>
+
 ## ✨ Features
 
 | | |
 |---|---|
+| ⏪ **A rewind of your own** | Four seconds back, whenever you need it. Every player has their own, so nobody waits for a loop to end. |
+| 🚓 **Guards: computer or players** | Play together against the computer, or split the group: thieves against guards, and everybody guards once. Guards see clues, never where you are. |
 | 👥 **1–4 players online (up to 6 in The Rush), or solo** | Deterministic lockstep netcode. Wait for the crew in a walkable lobby: step on the ready mat, watch the ✓ marks fill in, and a 3-2-1 countdown starts the heist. Friends join between loops. Solo plays the same heists with your own echoes. |
-| 👻 **Your past runs are the crew** | Up to 12 echoes replay every input: held buttons, hand-offs, pings and gadgets. Each echo wears a badge with its loop number, and a ring warns you a second before it grabs, presses or opens something. |
+| 👻 **Loop heists: your past runs are the crew** | Up to 12 echoes replay every input: held buttons, hand-offs, pings and gadgets. Each echo wears a badge with its loop number, and a ring warns you a second before it grabs, presses or opens something. |
 | 📣 **Co-op without voice chat** | Aimed pings that know what they're on (Guard!, Loot!, Door!, Here!), crewmates' name tags, and echo notes you leave for the next loop ("Wait here"). |
 | 🔐 **Co-op devices** | Dual keys, vault wheel, split keypad codes, leg-up vents, hand-offs, dead-man's plates, spring levers, mirror relays and more ([DEVICES.md](docs/DEVICES.md)). |
 | 🎲 **Fresh heists every time** | Pick a difficulty (Casing, Pro, Mastermind, Legend) and the fence deals a new heist that a solver has proven can be beaten. Four districts each have their own signature rule. |
@@ -98,10 +124,46 @@ starts by itself after 3 seconds.
 | 🏠 **A walkable hideout** | *The Print Shop*: walk up to the contracts board, the armory, the workshop, the Echo Lab, the trophy shelf and the fence. Your purchases appear in the room. |
 | 💼 **Progression** | Payout receipts, the Crew Fund, 64 gadgets and items, Heat, Crew Rank with unlocks to 30, Daily, Weekly and Crime Spree jobs, and local leaderboards. |
 | ♿ **Comfort settings** | Colour-blind modes (deuteranopia, protanopia, tritanopia), screen shake strength, sound captions with an arrow to where each sound came from, and tap-to-toggle for hold actions. Every crew colour also has a shape (● ▲ ■ ◆), so colour is never the only cue. |
-| 🦝 **A cute crew** | Loaf-shaped raccoon burglars in striped jumpers and tiny beanies. Pick your colour, dress up in the wardrobe and wear the hats you earn. Loading screens rotate short tips. |
+| 🦝 **A cute crew** | Loaf-shaped raccoon burglars in striped jumpers and tiny beanies. Pick any colour, dress up in the wardrobe and wear the hats you earn. Loading screens rotate short tips. |
 | 🎵 **Music that follows the heist** | Original music that gets tenser as the guards close in, its own piano sounds for the newer features, and a 90-second in-engine story intro, *Second Run*. |
 
 ## 📸 Screenshots
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/media/heist_crew.jpg" alt="Three raccoons in the lobby of First National"></td>
+    <td width="33%"><img src="docs/media/heist_drill.jpg" alt="The drill running at the vault door while two raccoons keep watch"></td>
+    <td width="33%"><img src="docs/media/heist_vault.jpg" alt="Inside the open vault, with money bags, gold bars and jewels"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>First National</b>: look around first</sub></td>
+    <td align="center"><sub><b>The drill</b> is loud: keep the guards off it</sub></td>
+    <td align="center"><sub><b>The vault</b>: one bag at a time</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/heist_bin.jpg" alt="A raccoon's tail sticking out of a rubbish bin, with a guard close by"></td>
+    <td><img src="docs/media/heist_bin_inside.jpg" alt="Looking out from under the lid of a bin at a guard"></td>
+    <td><img src="docs/media/heist_throw.jpg" alt="Holding a gold bar with a guard ahead and the hint to throw it"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Hide in a bin</b>: the tail never quite fits</sub></td>
+    <td align="center"><sub><b>From inside</b>: wait until he has gone</sub></td>
+    <td align="center"><sub><b>Throw your loot</b> and he is out cold</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/guard_round.jpg" alt="A guard player's raccoon in front of a thief frozen in ice"></td>
+    <td><img src="docs/media/wardrobe.jpg" alt="The wardrobe with colours and outfits for your raccoon"></td>
+    <td><img src="docs/media/hats.jpg" alt="Eight crew members wearing the eight trophy hats"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Your turn to guard</b>: freeze them, then catch them</sub></td>
+    <td align="center"><sub><b>Wardrobe</b>: any colour you like</sub></td>
+    <td align="center"><sub><b>Trophy hats</b>: 8 to unlock</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More screenshots: the loop heists and the hideout</b></summary>
 
 <table>
   <tr>
@@ -117,12 +179,12 @@ starts by itself after 3 seconds.
   <tr>
     <td><img src="docs/media/results_stars.jpg" alt="The results card with star goals, best time and New record"></td>
     <td><img src="docs/media/trophy_shelf.jpg" alt="The trophy shelf in the hideout with its trophy list"></td>
-    <td><img src="docs/media/hats.jpg" alt="Eight crew members wearing the eight trophy hats"></td>
+    <td></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Results</b>: 3 star goals and a new record</sub></td>
     <td align="center"><sub><b>Trophy shelf</b>: 14 trophies to earn</sub></td>
-    <td align="center"><sub><b>Trophy hats</b>: 8 to unlock</sub></td>
+    <td></td>
   </tr>
   <tr>
     <td><img src="docs/media/loop_choice.jpg" alt="Between loops: Rewind replay or Start, with a countdown"></td>
@@ -134,12 +196,6 @@ starts by itself after 3 seconds.
     <td align="center"><sub><b>Vault wheel</b>: hold together or it slips</sub></td>
     <td align="center"><sub><b>Leg-up</b>: one braces, the other climbs</sub></td>
   </tr>
-</table>
-
-<details>
-<summary><b>More screenshots</b></summary>
-
-<table>
   <tr>
     <td width="33%"><img src="docs/media/crew_ghost_guard.jpg" alt="Crew A and B, an echo and a guard"></td>
     <td width="33%"><img src="docs/media/tablet_fog.jpg" alt="The planning tablet with fog of war"></td>
@@ -210,13 +266,14 @@ to open"), and the menus and HUD have compact layouts for a small screen.
 |---|---|---|
 | Move · sprint · look | WASD · Shift · mouse | left stick · LT · right stick |
 | Use, grab, crack, free a crewmate (hold to brace or turn) | **E** | A |
-| Throw, or shove with empty hands | F | X |
+| Throw, or shove with empty hands (guards: freeze) | F | X |
+| The Rush and First National: rewind yourself 4 s | **R** | LB |
 | Ping what you aim at (hold for the wheel: go here / danger / wait) | Q | Y |
-| Echo note for the next loop (hold to pick one) | Z | LB |
+| Loop heists: echo note for the next loop (hold to pick one) | Z | LB |
 | Emote (hold for the wheel) | T | D-pad left |
 | Gadgets in your kit | 1 · 2 · 3 | D-pad up · down · right |
 | Planning tablet | hold **Tab** | hold View |
-| "I'm done": vote to end the loop | **G** | RB |
+| Vote to end the loop, or to give up the round | **G** | RB |
 | First / third person | V | right stick click |
 | Hideout · settings · pause | H · O · Esc | Start |
 
@@ -303,6 +360,9 @@ See [docs/QA.md](docs/QA.md) for the full list.
 
 **Done**
 
+- [x] The Rush: no loops, a rewind of your own, guards that can be players, rooms for six
+- [x] First National, the first full heist without loops: keys, a drill, bins to hide in
+- [x] The raccoon crew, with free colours and a bigger wardrobe
 - [x] Time-loop core: everyone plays at once, rewind, echoes that replay every input
 - [x] Online co-op for 1–4: room codes (Epic Online Services), Direct IP, browser rooms, desktop ↔ browser cross-play
 - [x] Co-op devices, hidden passages and in-world tells, lock-picking with a spotter
@@ -319,12 +379,10 @@ See [docs/QA.md](docs/QA.md) for the full list.
 
 **In progress**
 
-- [ ] Art redesign, "a toy heist diorama at night": a polished designer-toy crew, a new Night Watchman guard, and each district rebuilt with its own palette and lighting
+- [ ] More heists without loops, each in a building that plays differently
+- [ ] A trailer and a story that fit the new heists
 
 **Planned**
 
 - [ ] Relay for browser rooms behind CGNAT
-- [ ] Steam release (Steam lobbies through the same transport seam)
-- [ ] Linux and Steam Deck builds
-- [ ] Level editor and Workshop sharing
-- [ ] Heat modifiers and endless mode
+- [ ] A new name to match
