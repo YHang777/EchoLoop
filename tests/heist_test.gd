@@ -83,6 +83,24 @@ func _go() -> void:
 	var inside := _flood(lv, Level.cell_of(lv.spawns["A"]))
 	ok(inside.has(Vector2i(39, 13)), "and it stays open")
 
+	# what is behind it, and what fits into your bag
+	var bags: Array = lv.items.filter(func(it): return Rush.worth(it) == RushHeist.BAG)
+	ok(bags.size() == 5 and bags.all(func(it): return not it["locked"]), "the vault holds five open bags of $2,000")
+	ok(Rush.pocket_max(a) == 6, "a heist's bag holds six jewels")
+	bags = bags.filter(func(it): return Level.cell_of(it["pos"]) == Vector2i(35, 13))
+	_put(a, Vector2i(34, 13))
+	_tick()
+	_tick(Actor.encode(0, 0, 0, true, false, false))
+	ok(a.held == bags[0], "a bag is picked up at once")
+	_put(a, Vector2i(1, 12))
+	_tick(Actor.NEUTRAL, 30)
+	ok(lv.haul >= RushHeist.BAG, "and worth $2,000 in the van (%d)" % lv.haul)
+	var goals: Array = lv.def["pvp_goals"]
+	for n in [2, 3, 4, 6]:
+		game.set_players(n)
+		game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1 | RushPvp.BIT) << 8))
+		ok(game.level.def["target"] in goals, "%d with guard players: %d" % [n, game.level.def["target"]])
+
 	# the noise
 	lv = _start(1, 2)
 	a = game.lives[0]

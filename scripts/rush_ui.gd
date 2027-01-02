@@ -271,7 +271,7 @@ func can_switch() -> bool:
 
 func step(d: int) -> void:
 	game._play_ui("lever", -14.0, 1.6)
-	start(Rush.building_of(game.level_seed) + d)
+	start(posmod(Rush.building_of(game.level_seed) + d, Rush.BUILDINGS.size()))      # (-1 would mean "this one again")
 
 
 static func money(n: int) -> String:
@@ -396,7 +396,7 @@ func _draw_draft(W: float, H: float) -> void:
 			y += 21 if lines.size() < 3 else 15
 		Gfx.pill(self, Vector2(c.x, r.end.y - 2), str(i + 1) if not mine else "Yours", 16, P["col"], Ui.INK_1, 14)
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), ("Starting in %d…" % ceili(game.go_count_at - Gfx.now()) if game.go_count_at > Gfx.now() \
-		else "Waiting for the thieves to choose their powers." + ("   V: who guards." if can_switch() and not Touch.on else "") if guard() \
+		else ("Waiting for the thieves to choose their powers." if not heist() else "Waiting for the thieves.") + ("   V: who guards." if can_switch() and not Touch.on else "") if guard() \
 		else "Waiting for the others. You can still change your mind." if game.rush_picks.has(seat()) \
 		else ("Tap a card. REWIND takes you back 4 seconds." if Touch.on else ("Press 1, 2 or 3, or click a card." if o.size() > 1 else "Press ENTER to start.") + ("   W / S: another building." if can_switch() else ""))), 15, Gfx.TEXT_DIM.lightened(0.2))
 	if Touch.on:
@@ -530,7 +530,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	# the key
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
-	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: needs the drill"]] if heist() \
+	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: your drill opens it"]] if heist() \
 		else [[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"]]
 	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"]] + ways + [ [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
 		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
@@ -605,6 +605,7 @@ func _glyph(p: String, c: Vector2, col: Color) -> void:
 
 
 var _mine := 0
+static var _throw_told := 0.0
 static var _ring_told := 0.0      # s the noise ring has been explained this session
 var _mine_at := -10.0      # when you last put something in the van yourself
 
@@ -672,6 +673,12 @@ func _draw_play(W: float, H: float) -> void:
 		if left > 0:
 			var nm := String(lv.def["opens"][p["ch"]])
 			note = "%s is open: %d s" % [nm.left(1).to_upper() + nm.substr(1), ceili(left / 60.0)]
+	if RushHeist.on(lv) and me.held != null:
+		if not RushHeist.vault_open(lv) and RushHeist.at_drill(lv, me) and not lv.rush_drill["on"]:
+			note = "Hands full: put that down to use the drill"
+		elif Rush.worth(me.held) > 0 and _throw_told < 6.0:      # (the best trick, and nobody found it)
+			_throw_told += get_process_delta_time()
+			note = "Throw it at a guard to knock them out"
 	if me.safe > 0:
 		note = "No guard can catch you for %d s: run!" % ceili(me.safe / 60.0)
 	elif Gfx.now() - _mine_at < 4.0 and Rush.near_van(lv, me.position) and me.pocket.is_empty() and Rush.can_rewind(me) \
@@ -710,7 +717,7 @@ func _draw_play(W: float, H: float) -> void:
 	if not dp.is_empty() and me.grab_t == 0:
 		_prompt(W, H, "USE" if Touch.on else GameSettings.inst().hint("p1_use"), dp[0], maxf(0.001, dp[1]))
 	# what the nearest loot is worth
-	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
+	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.worth(it) > 0 \
 		and me.position.distance_to(it["pos"]) < 300.0 and lv._reach(me.position, it["pos"]))
 	near.sort_custom(func(p, q): return me.position.distance_squared_to(p["pos"]) < me.position.distance_squared_to(q["pos"]))
 	var used: Array = [Rect2(W / 2 - 160, 0, 320, top + 126.0), Rect2(W / 2 - 60, H - 110, 120, 110), Rect2(W - 270, 0, 270, 96), Rect2(W / 2 - 150, H / 2 - 40, 300, 150)]
@@ -726,7 +733,7 @@ func _draw_play(W: float, H: float) -> void:
 		var ip: Vector3 = v.to_screen(Heist3D.p3(it["pos"], 1.1))
 		if ip.z <= 0.0:
 			continue
-		var txt := money(Rush.value(it["kind"]))
+		var txt := money(Rush.worth(it))
 		var tw := Gfx.text_w(Gfx.bold(), txt, 12) + 16.0
 		var tr := Rect2(ip.x - tw / 2, ip.y - 10, tw, 20)
 		if used.any(func(q): return (q as Rect2).intersects(tr)):
@@ -753,7 +760,7 @@ func _draw_play(W: float, H: float) -> void:
 		for g in lv.guards:
 			var gt: Vector2 = g["pos"] - me.position
 			var rel := wrapf(gt.angle() - v.yaw, -PI, PI)
-			if Engine.get_process_frames() - RushPvpUi.warned > 2 and g.get("watching") == me and gt.length() < 260.0 and absf(rel) > deg_to_rad(48.0):
+			if Engine.get_process_frames() - RushPvpUi.warned > 2 and (g.get("watching") == me or int(g["hunt"]) == lv._actors.find(me) and int(g["hunt"]) >= 0) and int(g["sleep_t"]) == 0 and gt.length() < 320.0 and absf(rel) > deg_to_rad(48.0):
 				var side := 1.0 if rel > 0.0 else -1.0
 				var behind := absf(rel) > deg_to_rad(130.0)
 				var pc := Vector2(W / 2 + side * minf(W * 0.34, 400.0), H * 0.58)      # (under the van's arrow)
@@ -761,6 +768,12 @@ func _draw_play(W: float, H: float) -> void:
 				Ui.arrow_head(self, pc + Vector2(side * 74.0, 0), 0.0 if side > 0.0 else PI, 14.0, Color(Gfx.DANGER.lightened(0.15), pulse))
 				Gfx.pill(self, pc, "Guard behind you!" if behind else "Guard!", 15, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.2), 10)
 				break
+	for g in lv.guards:      # (out cold, but not for long)
+		var nap := int(g["sleep_t"])
+		if nap > 0 and nap < 150 and me.position.distance_to(g["pos"]) < 220.0 and lv._clear_line(me.position, g["pos"]):
+			var wp: Vector3 = v.to_screen(Heist3D.p3(g["pos"], 1.5))
+			if wp.z > 0.0:
+				Gfx.pill(self, Vector2(wp.x, wp.y), "Waking up!", 13, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.25), 9)
 	# a friend in the cell: who, and how to get them out
 	for a in game.lives:
 		if a.jailed and a != me:
@@ -954,7 +967,7 @@ func _draw_finale(W: float, H: float) -> void:
 		for d in b[2]:
 			if int(d[0]) <= _replay:
 				for id in d[1]:
-					sum += Rush.value(lv.items[id]["kind"])
+					sum += Rush.worth(lv.items[id])
 				fresh = maxf(fresh, 1.0 - (_replay - int(d[0])) / 60.0)
 	if k >= 1.0:
 		sum = lv.haul

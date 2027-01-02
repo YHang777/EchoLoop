@@ -98,10 +98,13 @@ static func goal_for(thieves: int, cops: int) -> int:
 
 ## The building for a round with guard players: one or two computer guards help them, and the
 ## thieves need less.
-static func thin_out(d: Dictionary, cops: int) -> Dictionary:
+static func thin_out(d: Dictionary, cops: int, thieves := 2) -> Dictionary:
 	d = d.duplicate(true)
 	d["guards"] = (d["guards"] as Array).filter(func(g): return int(g.get("wake", 0)) == 0).slice(0, 2 if cops < 2 else 1)
-	d["target"] = ceili(int(d["target"]) * (GOAL if cops < 2 else GOAL_2) * float(d.get("pvp_goal", 1.0)) / 500.0) * 500
+	if d.has("pvp_goals"):
+		d["target"] = d["pvp_goals"][clampi(thieves, 1, 4) - 1]
+		return d
+	d["target"] = ceili(int(d["target"]) * (GOAL if cops < 2 else GOAL_2) / 500.0) * 500
 	d["goal"] = "Carry %s out" % RushUi.money(d["target"])
 	return d
 
@@ -362,10 +365,10 @@ static func saved(lv: Level, lives: Array) -> int:
 	var left := 0
 	for it in lv.items:
 		if not it["gone"]:
-			left += Rush.value(it["kind"])
+			left += Rush.worth(it)
 	for a in lives:
 		for it in a.pocket:
-			left += Rush.value(it["kind"])
+			left += Rush.worth(it)
 	var cops: int = lives.filter(func(a): return a.cop).size()
 	return int(left * SAVED / maxi(1, cops) / 10.0) * 10
 

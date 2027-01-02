@@ -1285,7 +1285,7 @@ func load_level(i: int, crew := 0) -> void:
 		rush_match.erase("cops")
 	var cops: int = rush_match.get_or_add("cops", rush_cops().size()) if not rush_match.is_empty() else 0
 	var def := def_for(level_index, level_seed, maxi(1, crew_lock - cops))
-	level.load_level(RushPvp.thin_out(def, cops) if not rush_match.is_empty() else def)
+	level.load_level(RushPvp.thin_out(def, cops, players.size() - cops) if not rush_match.is_empty() else def)
 	fog.range_tiles = Fog.RANGE * (0.5 if level.gear.has_mod(Modes.M_LIGHTS) else 1.0)   # Lights Out: map only up close
 	fog.setup(level)
 	level.fog = fog
@@ -4306,6 +4306,13 @@ func objective(v: PlayerView) -> Dictionary:
 	if level.rush:
 		if v.actor == null or not Rush.loaded(v.actor) or v.actor.ice > 0:
 			return {}
+		if v.actor.held != null and v.actor.held["kind"] == "key":      # (a key: the nearest locked room)
+			var near := Vector2i(-1, -1)
+			for lk in level.locks:
+				if not lk["open"] and (near.x < 0 or Level.center(lk["cell"]).distance_to(v.actor.position) < Level.center(near).distance_to(v.actor.position)):
+					near = lk["cell"]
+			if near.x >= 0:
+				return {"pos": Heist3D.p3(Level.center(near), 1.4), "p2": Level.center(near), "label": "Locked room", "col": Gfx.GOLD}
 		var soon: Array = rush_ui.holds().filter(func(h): return tick > h[1] - 600 and tick < h[2] - 60).map(func(h): return h[3])
 		var van := Rush.nearest_exit(level, v.actor.position, soon)
 		return {"pos": Heist3D.p3(van, 1.4), "p2": van, "label": "Van" if van.x < level.w * 16.0 else "Back door", "col": Gfx.GOOD}

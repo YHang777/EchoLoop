@@ -1129,7 +1129,7 @@ func _carried_value() -> int:
 	var a: Actor = game.local_view().actor if game.local_view() != null else null
 	if a == null or a.held == null:
 		return 0
-	return int(Level.ITEMS.get(a.held["kind"], {}).get("value", 0))
+	return int(Level.ITEMS.get(a.held["kind"], {}).get("value", 0)) if not a.held.has("worth") else Rush.worth(a.held)
 
 
 ## A top-bar plate: a soft dark glass panel (tinted when `tint` is set).
@@ -2263,7 +2263,7 @@ func _draw_carry_chip(v: PlayerView, a: Actor, avoid: Rect2) -> void:
 	var r: Rect2 = v.rect
 	var kind: String = a.held["kind"]
 	var wt: float = Level.ITEMS.get(kind, {}).get("weight", 1.0) if not game.level.rush else Rush.speed(a)
-	var value: int = int(Level.ITEMS.get(kind, {}).get("value", 0))
+	var value: int = int(Level.ITEMS.get(kind, {}).get("value", 0)) if not a.held.has("worth") else Rush.worth(a.held)
 	var col: Color = Gfx.GOLD
 	var label := Ui.cap(Level.item_name(kind))
 	var vs := Progression.money(value) if value > 0 else ""

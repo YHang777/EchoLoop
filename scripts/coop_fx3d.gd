@@ -309,6 +309,7 @@ func _update_arc(delta: float) -> void:
 		d.scale = Vector3.ONE * clampf(far / 4.0, 0.25, 1.0) * (1.0 + 0.25 * sin(_t * 6.0 - i * 0.7))
 	var land: Vector2 = tp["land"]
 	_arc_ring.position = Heist3D.p3(land, 0.03 if catcher == null else 1.0)
+	_arc_ring.visible = heist.view_pos.distance_to(_arc_ring.position) > 1.8      # (a mate right in front: your eyes were inside the ring, green bands across the view)
 	_arc_ring.rotation.y = _t * 1.5
 	_arc_label.text = ("%s catches" % (catcher as Actor).tag) if catcher != null and not level.rush else ""
 	# under the catcher's feet: their name tag owns the space over their head

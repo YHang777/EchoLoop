@@ -85,6 +85,11 @@ const DEF := {
 }
 
 
+## What this very thing brings (a heist's vault holds fuller bags than any safe outside it).
+static func worth(it: Dictionary) -> int:
+	return int(it.get("worth", value(it["kind"])))
+
+
 static func value(kind: String) -> int:
 	return int(VALUES.get(kind, 0))
 
@@ -315,7 +320,7 @@ static func note_load(a: Actor) -> void:
 
 
 static func pocket_max(a: Actor) -> int:
-	return 8 if a.power == "magnet" else POCKET
+	return 8 if a.power == "magnet" else int(a.level.def.get("pocket", POCKET)) if a.level != null else POCKET
 
 
 static func loaded(a: Actor) -> bool:
@@ -326,7 +331,7 @@ static func alarm(lv: Level, at: Vector2) -> void:
 	if lv.rush_alarm >= 0:
 		return
 	lv.rush_alarm = lv.tick
-	lv.events.append("ALARM! Grab what you can and run")
+	lv.events.append("ALARM! Grab what you can and run" if not RushHeist.on(lv) else "The guards know that something is missing")
 	lv.sounds.append(["siren", at])
 
 
@@ -521,7 +526,7 @@ static func _heat(lv: Level, n: int) -> void:
 	lv.events.append("Alarm level %d" % now)
 	lv.sounds.append(["siren", cell_at(lv)])
 	for g in lv.guards:
-		if int(g["wake"]) > 0 and int(g["wake"]) <= now and int(g["sleep_t"]) > STUN:
+		if int(g["wake"]) > 0 and int(g["wake"]) <= now and int(g["sleep_t"]) > NAP / 2:
 			g["sleep_t"] = 0
 			lv.events.append("One of the guards woke up")
 
@@ -529,7 +534,7 @@ static func _heat(lv: Level, n: int) -> void:
 static func stun(lv: Level, g: Dictionary, who: String) -> void:
 	if int(g["sleep_t"]) > 0:
 		return
-	g["sleep_t"] = STUN
+	g["sleep_t"] = int(lv.def.get("stun", STUN))
 	g["hunt"] = -1
 	lv.events.append("%s flattened a guard" % who)
 	lv.sounds.append(["shove", g["pos"]])
@@ -604,7 +609,7 @@ static func step(lv: Level, actors: Array) -> void:
 	_cell(lv, actors)
 	RushHeist.step(lv, actors)
 	for it in lv.items:      # the first touch of every piece of loot counts towards the alarm
-		if not it["hot"] and (it["carrier"] != null or String(it["by"]) != "") and value(it["kind"]) > 0:
+		if not it["hot"] and (it["carrier"] != null or String(it["by"]) != "") and worth(it) > 0:
 			it["hot"] = true
 			for a in actors:
 				if a.tag == it["by"]:
@@ -699,7 +704,7 @@ static func _burst(lv: Level, dr: Dictionary, who: String) -> void:
 
 ## Thrown or dropped loot: in the van it counts for whoever threw it, and it flattens a guard.
 static func _flying(lv: Level, it: Dictionary) -> void:
-	if it["gone"] or it["carrier"] != null or it["locked"] or String(it.get("by", "")) == "" or value(it["kind"]) <= 0:
+	if it["gone"] or it["carrier"] != null or it["locked"] or String(it.get("by", "")) == "" or worth(it) <= 0:
 		return
 	if float(it.get("fly", 0.0)) > 0.0:
 		for g in lv.guards:
@@ -721,7 +726,7 @@ static func _flying(lv: Level, it: Dictionary) -> void:
 static func _credit(lv: Level, a: Actor, loot: Array) -> void:
 	var sum := 0
 	for it in loot:
-		sum += value(it["kind"])
+		sum += worth(it)
 		it["gone"] = true
 		it["carrier"] = null
 		it["fly"] = 0.0
@@ -766,7 +771,7 @@ static func _bank(lv: Level, a: Actor) -> void:
 	if not near_van(lv, a.position) or not loaded(a):
 		return
 	var loot: Array = a.pocket.duplicate()
-	if a.held != null and value(a.held["kind"]) > 0:
+	if a.held != null and worth(a.held) > 0:
 		loot.append(a.held)
 		a.held = null
 	a.pocket.clear()

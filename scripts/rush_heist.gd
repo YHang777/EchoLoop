@@ -12,16 +12,18 @@ const DRILL := 1800            # ticks of drilling (30 s)
 const NOISE := 660             # ticks between two times a guard comes to look
 const NEAR := 1.9 * 32.0
 const KEYS := 3
+const BAG := 2000              # $ in each of the vault's money bags
 const JAMS := 1                # times the drill gets stuck on the way
 
 const BANK := {
 	"name": "First National",
-	"about": "Keys lie around in the open rooms: each opens one locked room. The vault takes 30 s of drilling, and guards hear it.",
-	"opens": {1: "the vault"}, "goals": [6000, 9000, 12000, 14000],
+	"about": "The vault holds the big money: bags of $2,000. You carry the drill. It takes 30 s, and guards hear it. Keys from the open rooms open the locked ones.",
+	"opens": {1: "the vault"}, "goals": [6000, 10000, 13000, 15000],
 	"rush": true, "heist": true, "target": 6000, "goal": "Carry $6,000 to the van",
 	"hint": "Look around first. Nobody is counting the minutes.",
-	"loop_seconds": 7200, "max_loops": 1, "par": 1, "par_solo": 1, "theme": "bank", "jail": [14, 13], "hold": 480, "heat": 20, "tries": 5, "pvp_goal": 0.8, "cell": 210, "head_start": 1200,
-	"vault": [32, 13], "drill": [32, 13],
+	"loop_seconds": 7200, "max_loops": 1, "par": 1, "par_solo": 1, "theme": "bank", "jail": [14, 13], "hold": 480, "heat": 20, "tries": 5, "cell": 210, "head_start": 900, "pocket": 6, "stun": 480,
+	"pvp_goals": [3500, 5000, 6000, 7000],
+	"vault": [32, 13], "vault_room": [33, 11, 10, 5], "drill": [32, 13],
 	"hides": [[2, 2], [18, 2], [28, 5], [18, 12], [2, 22], [18, 22], [41, 22]],
 	"map": [
 		"############################################",
@@ -78,7 +80,17 @@ static func deal(d: Dictionary, sd: int, crew: int) -> void:
 
 
 static func reset(lv: Level) -> void:
+	if on(lv):
+		for it in lv.items:
+			if it["kind"] == "loot" and in_vault(lv, Level.cell_of(it["start"])):
+				it["worth"] = BAG
+				it["locked"] = false      # (the door was the work)
 	lv.rush_drill = {"t": 0, "on": false, "set": 0, "jams": 0, "jam": false} if on(lv) else {}
+
+
+static func in_vault(lv: Level, c: Vector2i) -> bool:
+	var r: Array = lv.def["vault_room"]
+	return Rect2i(r[0], r[1], r[2], r[3]).has_point(c)
 
 
 static func drill_at(lv: Level) -> Vector2:
@@ -191,7 +203,7 @@ static func door_card(lv: Level, me: Actor, vault: bool) -> Array:
 	if me.cop or not prompt(lv, me).is_empty():
 		return []
 	if vault:
-		return [] if lv.rush_drill["on"] else ["The vault", "Step up to it to set up the drill"]
+		return [] if lv.rush_drill["on"] else ["The vault", "You carry the drill: step up and hold " + GameSettings.inst().hint("p1_use")]
 	if me.held != null and me.held["kind"] == "key":
 		return []
 	return ["Locked room", "Any key opens it. They lie in the open rooms"]
@@ -207,7 +219,7 @@ static func prompt(lv: Level, me: Actor) -> Array:
 	if q["on"]:
 		return []
 	if me.held != null:
-		return ["Hands full: put that down to use the drill", -1.0]
+		return []      # (note() says it)
 	return ["Set up the drill (hold)" if int(q["t"]) == 0 else "Get the drill going (hold)", float(q["set"]) / SET_UP]
 
 
@@ -224,7 +236,7 @@ static func world(ui, fx: Node3D) -> void:
 	if not n.visible:
 		return
 	var shake := Vector3(0, sin(Gfx.now() * 47.0), cos(Gfx.now() * 39.0)) * 0.008 if q["on"] and not Gfx.calm_fx else Vector3.ZERO
-	n.position = Heist3D.p3(drill_at(lv) - Vector2(Level.TILE * 0.95, 0), 0.0) + shake
+	n.position = Heist3D.p3(drill_at(lv) - Vector2(Level.TILE * 0.62, 0), 0.0) + shake
 	n.get_node("bit").rotation.x = Gfx.now() * 30.0 if q["on"] else 0.0
 	var lamp: MeshInstance3D = n.get_node("lamp")
 	(lamp.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.45) if q["on"] else Color(1.0, 0.25, 0.15) if int(Gfx.now() * 2.0) % 2 == 0 else Color(0.35, 0.08, 0.06)

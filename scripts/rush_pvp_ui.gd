@@ -38,7 +38,7 @@ static func draw_card(ui: RushUi, W: float, t: float) -> void:
 	var bw := (cw - 68.0) / 3.0
 	var tips := [["Catch", "Run into a thief to grab them: they go to the cell. They can shove you over when you are close."],
 		["Freeze", "%s fires a cold shot where you look. It holds a thief for 1.5 s. Ready again after 20 s." % key],
-		["Clues", "Loot just taken, the trail of a rewind, and paw prints of thieves who sprint. Thieves get 8 s to hide."]]
+		["Clues", "Loot just taken, the trail of a rewind, and paw prints of thieves who sprint. Thieves get a head start."]]
 	for i in 3:
 		var x := r.position.x + 24 + i * (bw + 10.0)
 		var b := Rect2(x, r.position.y + 66, bw, 110)
@@ -126,7 +126,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	elif near_van and _line_told < 240:
 		_line_told += 1      # (once or twice: then the line on the floor says it)
 		Gfx.pill(ui, say, "Guards can't cross the line round the van", 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
-	elif _loot_told < 360 and lv.items.any(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
+	elif _loot_told < 150 and lv.items.any(func(it): return not it["gone"] and it["carrier"] == null and Rush.worth(it) > 0 \
 			and me.position.distance_to(it["pos"]) < 80.0 and lv._reach(me.position, it["pos"])):
 		_loot_told += 1      # (the first few times only)
 		Gfx.pill(ui, say, "You can't take loot: catch whoever comes for it", 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
