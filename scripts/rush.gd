@@ -538,11 +538,16 @@ static func stun(lv: Level, g: Dictionary, who: String) -> void:
 		return
 	g["sleep_t"] = int(lv.def.get("stun", STUN))
 	g["hunt"] = -1
+	g["alert_t"] = 0
 	lv.events.append("%s flattened a guard" % who)
 	lv.sounds.append(["shove", g["pos"]])
 
 
 ## The throw key with empty hands. Bomber: the bomb. Everyone: shove the guard in front (short).
+static func shove_wait(lv: Level) -> int:      # (alone against several guards: your arms are quicker)
+	return SHOVE_CD if lv._actors.filter(func(o): return not o.cop).size() != 1 else SHOVE_CD / 2
+
+
 static func can_shove(lv: Level, a: Actor) -> bool:
 	if a.cop or a.shove_cd > 0:
 		return false
@@ -571,13 +576,15 @@ static func act(lv: Level, a: Actor) -> String:
 		return "bomb"
 	if a.shove_cd > 0:
 		return ""
-	for g in lv.guards:
-		var to: Vector2 = g["pos"] - a.position
-		if to.length() < SHOVE and to.normalized().dot(a.facing) > 0.5 and int(g["sleep_t"]) == 0 and lv._reach(a.position, g["pos"]):
-			a.shove_cd = SHOVE_CD
+	var hit := false
+	for g in lv.guards:      # (two in front of you: both go down)
+		if int(g["sleep_t"]) == 0 and _ahead(lv, a, g["pos"]):
+			hit = true
 			a.floored += 1
 			stun(lv, g, a.tag)
-			return "shove"
+	if hit:
+		a.shove_cd = shove_wait(lv)
+		return "shove"
 	for c in lv._actors:
 		var to: Vector2 = c.position - a.position
 		if c.cop and c.down == 0 and c.safe == 0 and a.safe == 0 and to.length() < SHOVE and to.normalized().dot(a.facing) > 0.5 and lv._reach(a.position, c.position):
@@ -881,6 +888,8 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 			g["hunt"] = -1
 			g["alert_t"] = 0
 	var hunting := int(g["hunt"]) >= 0
+	if not hunting:      # (the "!" is only for a guard who is after somebody now: it used to stay on for the whole round)
+		g["alert_t"] = 0
 	if hunting:
 		if g["state"] == Level.G_PATROL:
 			g["home"] = g["pos"]

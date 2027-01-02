@@ -309,6 +309,37 @@ func _main() -> void:
 			game.local_view().yaw = 0.75
 			game.sim_tick(game.lives.map(func(a): return Actor.encode(0, 0, Actor.yaw_to_q(0.75), false, false, false)))
 		await _snap("x_bin_cop")
+	if only in ["", "floor"]:      # a knocked-out guard, the shove's ring, and the throw that says so
+		game.set_players(1)
+		game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1) << 8))
+		await _wait(50)
+		game.rush_pick = "thief"
+		game.start_turn()
+		game.freeze_ticks = 0
+		var lv: Level = game.level
+		for g in lv.guards:
+			g["sleep_t"] = 1 << 20
+		var me: Actor = game.lives[0]
+		var g0: Dictionary = lv.guards[0]
+		for n in 3:
+			for i in 50:
+				await process_frame
+				me.position = Level.center(Vector2i(6, 9))
+				me.prev_position = me.position
+				g0["pos"] = me.position + Vector2(50 if n < 2 else 90, -8)
+				g0["prev"] = g0["pos"]
+				g0["dir"] = Vector2.LEFT
+				g0["rest"] = 5
+				g0["sleep_t"] = 300 if n == 1 else 0
+				me.shove_cd = 70 if n == 1 else 0
+				me.grab_t = 0
+				if n == 2 and me.held == null:
+					me.held = lv.items.filter(func(it): return Rush.worth(it) == 400)[0]
+					me.held["carrier"] = me
+				game.local_view().yaw = 0.0
+				game.local_view().pitch = -0.15
+				game.sim_tick([Actor.encode(0, 0, 0, false, false, false)])
+			await _snap("x_floor_%d" % n)
 	if only in ["", "end"]:
 		game.set_players(6)
 		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))

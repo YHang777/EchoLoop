@@ -196,6 +196,35 @@ func _go() -> void:
 			there = there or Rush._run(lv, g, (way[1] as Vector2) * 32.0, 1.0)
 		ok(there, "a guard walks home from %s" % way[0])
 
+	# the "!" and the shove
+	lv = _start(1, 1)
+	a = game.lives[0]
+	for i in lv.guards.size():
+		lv.guards[i]["sleep_t"] = 0 if i < 2 else 1 << 20
+		lv.guards[i]["wake"] = 0
+	_tick()
+	_put(a, Vector2i(6, 9))
+	for i in 2:
+		lv.guards[i]["pos"] = a.position + Vector2(40, 10 - 20 * i)
+		lv.guards[i]["hunt"] = 0
+		lv.guards[i]["lost"] = 150
+		lv.guards[i]["alert_t"] = 30
+	a.facing = Vector2.RIGHT
+	Rush.act(lv, a)
+	ok(lv.guards[0]["sleep_t"] > 0 and lv.guards[1]["sleep_t"] > 0, "a shove flattens both guards in front of you")
+	ok(a.shove_cd == Rush.SHOVE_CD / 2, "alone you can shove again sooner")
+	ok(lv.guards[0]["alert_t"] == 0, "a flattened guard is no longer after you")
+	lv.guards[0]["sleep_t"] = 0
+	lv.guards[0]["alert_t"] = 30
+	lv.guards[0]["pos"] = Level.center(Vector2i(41, 18))
+	_tick()
+	ok(Level.watch_stage(lv.guards[0]) < 2, "a guard who isn't after anybody shows no \"!\"")
+	_put(a, Vector2i(31, 13))
+	var bar: Dictionary = lv.items.filter(func(it): return Rush.worth(it) == 400 and not it["gone"])[0]
+	bar["pos"] = a.position
+	_tick(Actor.encode(0, 0, 0, true, false, false) | Actor.USE_HELD)
+	ok(a.held == null and int(lv.rush_drill["set"]) > 0, "at the drill, Use works the drill and not the gold bar on the floor")
+
 	# the end
 	lv = _start(3)
 	Rush.jail(lv, game.lives[0])

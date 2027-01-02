@@ -1417,6 +1417,8 @@ func interact(a: Actor) -> String:
 		sounds.append(["drop", a.position])
 		return "drop"
 	var best = _item_near(a)
+	if rush and best != null and not RushHeist.prompt(self, a).is_empty():      # (at the drill: Use works the drill)
+		return "hold"
 	if rush and best != null and locked_safe_near(a) != null:      # (the prompt says "crack the safe": Use does that, not the bar beside it)
 		return "hold"
 	if best != null:
@@ -1620,6 +1622,8 @@ func interact_info(a: Actor) -> Dictionary:
 		return {"verb": "crack the safe open", "icon": "safe", "pos": sf["pos"], "hold": true}
 	if sf != null:
 		return {"verb": "crack the safe", "icon": "safe", "pos": sf["pos"]}
+	if rush and not RushHeist.prompt(self, a).is_empty():
+		return {}      # (one prompt at a time: RushUi draws the drill's)
 	var it = _item_near(a)
 	if it != null:
 		var wt: float = ITEMS.get(it["kind"], {}).get("weight", 1.0)

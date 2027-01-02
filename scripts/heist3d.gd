@@ -3858,6 +3858,18 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 					n["head"].rotation = Vector3(0.4, 0, 0.25)
 					for l in n["lids"]:
 						l.position.y = 0.035
+			if level.rush and not n.has("kind"):      # knocked out: flat on his back (the night's sleeper dozes on his feet)
+				var flat: bool = int(g["sleep_t"]) > 0 and int(g["sleep_t"]) < 1 << 16
+				n["lie"] = move_toward(float(n.get("lie", 0.0)), 1.0 if flat else 0.0, adt * (5.0 if flat else 3.0))
+				var lk := smoothstep(0.0, 1.0, float(n["lie"]))
+				if lk > 0.0 or n.get("was_flat", false):
+					n["was_flat"] = lk > 0.0
+					var body: Node3D = n["model"]
+					if not n.has("model_y"):
+						n["model_y"] = body.position.y
+						n["model_rx"] = body.rotation.x
+					body.rotation.x = float(n["model_rx"]) + 1.45 * lk
+					body.position.y = float(n["model_y"]) + 0.42 * lk
 			# "huh?" double take, startled jump on alert, an alert forward lean (render-only)
 			Cute.guard_react(n, adt, 1.0 if level.alarm else maxf(sus, 0.6 if curious else 0.0), level.alarm, out)
 			if not web_lite:
@@ -3878,6 +3890,8 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		var bark := GuardModels.bark(g, level, _t + i * 3.0)   # archetype barks (Zzz, sniff, radio...)
 		if out:
 			n["sign"].text = ""
+		if out and level.rush and int(g["sleep_t"]) < 1 << 16:
+			bark = "Ouch..."
 		if level.rush and actors.any(func(q): return q.grab_t > 0 and q.grab_by == i and q.grab_cop < 0):
 			line = "Gotcha!"
 		elif level.alarm and not out:

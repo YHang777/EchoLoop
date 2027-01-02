@@ -649,7 +649,7 @@ func _draw_play(W: float, H: float) -> void:
 	elif me.power == "thief" and not full:
 		name = RushHeist.note(lv)
 		if name == "":
-			name = "Just a thief"
+			name = "Just a thief" if not heist() else "Find loot, drill the vault" if not RushHeist.vault_open(lv) else "Carry the bags to the van" if lv.items.any(func(it): return not it["gone"] and Rush.worth(it) == RushHeist.BAG) else "Fill the van"
 	elif me.power == "bruiser" and not full and me.shove_cd > 0:
 		name = "Bruiser: catching breath, %d s" % ceili(me.shove_cd / 60.0)
 	var fg: Color = Gfx.GOLD if full else P.get("col", Gfx.TEXT)
@@ -759,6 +759,13 @@ func _draw_play(W: float, H: float) -> void:
 				Ui.rrect(self, Rect2(W / 2 - sk / 2 - 12, H / 2 - 62, sk + 24, 32), Color(Ui.INK_1, 0.88), 14, Color(Gfx.GOLD, 0.8), 1.5)
 				Ui.key_hint(self, Vector2(W / 2 - sk / 2, H / 2 - 46), GameSettings.inst().hint("p1_throw"), "Shove the guard!", 16)
 				break
+	elif me.down == 0 and me.held != null and Rush.worth(me.held) > 0:      # (loot flies further than your arms reach)
+		var tp: Array = lv.throw_path(me)["pts"]
+		for g in lv.guards:
+			if int(g["sleep_t"]) == 0 and lv._clear_line(me.position, g["pos"]) and tp.any(func(p): return (p as Vector2).distance_to(g["pos"]) < 20.0):
+				_prompt(W, H, GameSettings.inst().hint("p1_throw") if not Touch.on else "THROW", "Throw it at the guard!")
+				break
+	if me.down == 0 and (me.held == null or me.held["kind"] == "key") and me.shove_cd == 0 and not (me.power == "bomber" and not me.bombed):
 		for o in game.lives:      # (a guard player too)
 			var os: Vector2 = o.position - me.position
 			if o.cop and o.down == 0 and o.safe == 0 and me.safe == 0 and os.length() < Rush.SHOVE and os.normalized().dot(me.facing) > 0.5 and lv._reach(me.position, o.position):
@@ -887,6 +894,18 @@ func _draw_back(W: float, H: float, me: Actor) -> void:
 		Gfx.pill(self, c + Vector2(0, rad - 2), txt, 12, Color(Ui.INK_1, 0.9), col, 8)
 	else:
 		Gfx.pill(self, c + Vector2(0, rad + 6), "%s  %s" % [back_key(), txt], 12, Color(Ui.INK_1, 0.9), col, 8)
+	if not Touch.on and not me.cop and not me.jailed and me.bin < 0:      # your arms: a shove (or what you hold) ready, or catching breath
+		var loaded: bool = me.held != null and me.held["kind"] != "key"
+		var bomb: bool = me.held == null and me.power == "bomber" and not me.bombed
+		var wait: float = 0.0 if loaded or bomb else clampf(float(me.shove_cd) / maxf(Rush.shove_wait(game.level), me.shove_cd), 0.0, 1.0)
+		var fc: Color = Gfx.GOLD if wait <= 0.0 else Gfx.TEXT_DIM
+		var q := c - Vector2(Gfx.text_w(Gfx.bold(), "%s  %s" % [back_key(), txt], 12) / 2.0 + 64.0, -5.0)
+		draw_circle(q, 21.0, Color(Ui.INK_1, 0.86))
+		draw_arc(q, 18.5, -PI / 2, -PI / 2 + TAU * (1.0 - wait), 40, fc, 3.5, true)
+		for s in [-1.0, 1.0]:      # two paws pushing
+			draw_circle(q + Vector2(s * 6.0, 1.0), 4.5, fc)
+			draw_line(q + Vector2(s * 6.0, 1.0), q + Vector2(s * 6.0, 9.0), fc, 3.5, true)
+		Gfx.pill(self, c + Vector2(q.x - c.x, rad + 6), "%s  %s" % [GameSettings.inst().hint("p1_throw"), "Throw" if loaded else "Bomb" if bomb else "Shove" if wait <= 0.0 else "%d s" % ceili(me.shove_cd / 60.0)], 12, Color(Ui.INK_1, 0.9), fc, 8)
 	var since := Gfx.now() - _back_at
 	if since < 0.5 and not Gfx.calm_fx:      # the jump itself: a cool flash closing in
 		var q := 1.0 - since / 0.5
