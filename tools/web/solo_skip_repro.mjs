@@ -22,7 +22,7 @@ for (const d of delays) {
 		await bootToTitle(b, base, async () => {
 			await shot(b, `${out}/repro_${d}_ask.png`);
 			const skip = await where(b, (u, q) => mid(q, (u.ask || {}).Skip), 5000);
-			const solo = await where(b, (u, q) => mid(q, (u.title || {}).Solo), 5000);
+			const solo = await where(b, (u, q) => mid(q, (u.title || {})['Loop heists']), 5000);
 			// Skip, then Solo D ms after the finger lifts (taps where the game says they are)
 			await touch(b, 'touchStart', [[0, ...skip]]);
 			await sleep(80);

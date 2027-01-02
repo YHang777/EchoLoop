@@ -135,10 +135,10 @@ try {
 		await measure('title', 10);
 		const q = await UI();
 		const tc = (q.u.jobs || []).findIndex((j) => j[4] === 0 && !j[5]);
-		if (q.u.sel === tc) { const p = mid(q, q.u.title.Solo); await tap(p[0], p[1]); step('tap Solo'); }
+		if (q.u.sel === tc) { const p = mid(q, q.u.title['Loop heists']); await tap(p[0], p[1]); step('tap Solo'); }
 		else { const p = mid(q, q.u.jobs[tc]); await tap(p[0], p[1]); step('tap training card'); }
 		await sleep(3000);
-		if (lastState() === 'TITLE') { const q2 = await UI(); const p = mid(q2, q2.u.title.Solo); if (p) { await tap(p[0], p[1]); step('tap Solo (2)'); } }
+		if (lastState() === 'TITLE') { const q2 = await UI(); const p = mid(q2, q2.u.title['Loop heists']); if (p) { await tap(p[0], p[1]); step('tap Solo (2)'); } }
 		if (await waitState('BRIEFING', 120000)) { step('BRIEFING'); await shot('03_briefing'); await measure('briefing', 8); }
 		for (let i = 0; i < 10 && lastState() !== 'PLAYING'; i++) {
 			const p = await where((u, qq) => u.state === 'BRIEFING' && mid(qq, (u.card || {}).ENTER), 2000);

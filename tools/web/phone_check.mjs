@@ -401,7 +401,7 @@ try {
 	await mem();
 	// the title (its rows reported by the game), then the first-launch question ("Play the
 	// guide?", scripts/tutorial.gd) over it
-	if (!await where((u) => u.state === 'TITLE' && u.title && u.title.Solo && [0, 0], 60000)) throw new Error(`no title (state ${await uiState()})`);
+	if (!await where((u) => u.state === 'TITLE' && u.title && u.title['Loop heists'] && [0, 0], 60000)) throw new Error(`no title (state ${await uiState()})`);
 	const askAt = await where((u, q) => mid(q, (u.ask || {}).Skip), 20000);
 	await shot('02b_question');
 	if (guide) {
@@ -471,7 +471,7 @@ try {
 		if (tc < 0) throw new Error('no training card on the title');
 		const solo = attempt === 0 && q.u.sel === tc;
 		console.log(solo ? 'tap Solo (the training card is selected)' : `tap the training card (selected ${q.u.sel}, training ${tc})`);
-		if (solo) await tapUi('Solo', (u, qq) => mid(qq, (u.title || {}).Solo));
+		if (solo) await tapUi('Solo', (u, qq) => mid(qq, (u.title || {})['Loop heists']));
 		else await tapUi('the training card', (u, qq) => mid(qq, (u.jobs || [])[tc]));
 		const t0 = Date.now();
 		while (Date.now() - t0 < 20000 && (await uiState()) === 'TITLE') await sleep(500);
