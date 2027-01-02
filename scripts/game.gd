@@ -1351,7 +1351,7 @@ func _prepare_loop() -> void:
 		if level.rush:
 			if p in rush_cops():
 				a.cop = true
-				a.ice = RushPvp.HEAD_START
+				a.ice = RushPvp.head_start(level)
 				a.position = Rush.cell_at(level) + Vector2(level.TILE * (1 if lives.is_empty() or not lives.any(func(o): return o.cop) else -1), 2 * level.TILE)
 				a.prev_position = a.position
 		if level.rush and not a.cop:

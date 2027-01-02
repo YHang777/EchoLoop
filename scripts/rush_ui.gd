@@ -87,6 +87,14 @@ func seat() -> String:
 	return Gfx.SEATS[game.net.local_idx]
 
 
+func heist() -> bool:
+	return game.level != null and RushHeist.on(game.level)
+
+
+func _thieves() -> int:
+	return game.players.size() - game.rush_cops().size()
+
+
 func crew() -> bool:
 	return game.players.size() > 1 or game.recordings.any(func(r): return r["player"] != "A")
 
@@ -337,8 +345,8 @@ func _draw_draft(W: float, H: float) -> void:
 	var t := Gfx.now() - _opened
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var goal: int = game.level.def["target"]
-	Ui.display_c(self, Vector2(W / 2, 40 if not (crew() and can_switch()) else 51), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34 if not (crew() and can_switch()) else 27, Gfx.TEXT)
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74 if not (crew() and can_switch()) else 78), ("Get %s into the van. No time limit, but the guards get tougher with everything you take and every time they see you." if not pvp() else "Thieves get %s into the van. Guards must make %d catches." + (" Then the sides swap." if not RushPvp.final(game.rush_match) else " The last round!")) % (money(goal) if not pvp() else [money(goal), RushPvp.goal_for(game.players.size() - game.rush_cops().size(), game.rush_cops().size())]), 16, Gfx.TEXT_DIM.lightened(0.3))
+	Ui.display_c(self, Vector2(W / 2, 40 if not (crew() and can_switch()) else 51), ("Who are you this time?" if not heist() else "A heist. Take your time") if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34 if not (crew() and can_switch()) else 27, Gfx.TEXT)
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74 if not (crew() and can_switch()) else 78), ("Get %s into the van. No time limit, but the guards get tougher with everything you take and every time they see you." if not pvp() else ("Thieves get %s into the van. Guards must make %d catches." if not heist() else ("Thieves get %s into the van. Guards win once all %d thieves are in the cell together." if _thieves() > 1 else "The thief gets %s into the van. Guards win once they have caught them %d times.")) + (" Then the sides swap." if not RushPvp.final(game.rush_match) else " The last round!")) % (money(goal) if not pvp() else [money(goal), RushPvp.goal_for(game.players.size() - game.rush_cops().size(), game.rush_cops().size()) if not heist() else (_thieves() if _thieves() > 1 else Rush.tries(game.level))]), 16, Gfx.TEXT_DIM.lightened(0.3))
 	if can_switch():      # which building: part of the plan
 		var nm := "%s   %d / %d" % [game.level.def["name"], Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size()]
 		var nw := Gfx.text_w(Gfx.heading(), nm, 20)
@@ -370,7 +378,7 @@ func _draw_draft(W: float, H: float) -> void:
 	for i in o.size() if not guard() else 0:
 		var P: Dictionary = Rush.POWERS[o[i]]
 		var k := Ui.ease_out_back(clampf((t - i * 0.07) / 0.3, 0.0, 1.0))
-		var r := Rect2(W / 2 + (i - 1) * (cw + 24) - cw / 2, 140.0 + (1.0 - k) * 60 - (6 if i == sel else 0), cw, ch)
+		var r := Rect2(W / 2 + (i - (o.size() - 1) / 2.0) * (cw + 24) - cw / 2, 140.0 + (1.0 - k) * 60 - (6 if i == sel else 0), cw, ch)
 		_cards.append([o[i], r])
 		var mine: bool = game.rush_picks.get(seat(), "") == o[i]
 		if k <= 0.01:
@@ -390,7 +398,7 @@ func _draw_draft(W: float, H: float) -> void:
 	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, H - 20), ("Starting in %d…" % ceili(game.go_count_at - Gfx.now()) if game.go_count_at > Gfx.now() \
 		else "Waiting for the thieves to choose their powers." + ("   V: who guards." if can_switch() and not Touch.on else "") if guard() \
 		else "Waiting for the others. You can still change your mind." if game.rush_picks.has(seat()) \
-		else ("Tap a card. REWIND takes you back 4 seconds." if Touch.on else "Press 1, 2 or 3, or click a card." + ("   W / S: another building." if can_switch() else ""))), 15, Gfx.TEXT_DIM.lightened(0.2))
+		else ("Tap a card. REWIND takes you back 4 seconds." if Touch.on else ("Press 1, 2 or 3, or click a card." if o.size() > 1 else "Press ENTER to start.") + ("   W / S: another building." if can_switch() else ""))), 15, Gfx.TEXT_DIM.lightened(0.2))
 	if Touch.on:
 		_menu = _button(Vector2(60, 30), "Menu")
 
@@ -462,6 +470,8 @@ func _draw_plan(box: Rect2, key := true) -> void:
 			draw_rect(Rect2(o + Vector2(dr["cell"]) * s, Vector2(s, s)).grow(-1.5), Color(dc, 0.7), false, 1.5)
 			continue
 		draw_rect(Rect2(o + Vector2(dr["cell"]) * s, Vector2(s, s)).grow(-0.5), dc)
+	for lk in lv.locks:
+		draw_rect(Rect2(o + Vector2(lk["cell"]) * s, Vector2(s, s)).grow(-0.5), Color(0.95, 0.8, 0.35) if not lk["open"] else Color(0.2, 0.24, 0.3))
 	for p in lv.plates:
 		draw_circle(at.call(Level.center(p["cell"])), s * 0.5, _ch(p["ch"]))
 		draw_arc(at.call(Level.center(p["cell"])), s * 0.75, 0, TAU, 20, _ch(p["ch"]), 1.5, true)
@@ -520,8 +530,9 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	# the key
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
-	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"],
-			[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"], [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
+	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: needs the drill"]] if heist() \
+		else [[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"]]
+	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"]] + ways + [ [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
 		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
 			for i in 4:
 				draw_line(Vector2(x + 1.5 + i * 3.0, y - 6), Vector2(x + 1.5 + i * 3.0, y + 6), Color(0.8, 0.85, 0.95), 1.5)
@@ -532,7 +543,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves them over." % GameSettings.inst().hint("p1_throw").capitalize()
 	hint += " %s takes you back 4 seconds, without your loot." % ("REWIND" if Touch.on else back_key())
 	if guard():
-		hint = "Locked doors open for you, cracked ones don't. You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
+		hint = ("Locked doors stay shut for you too. Hold E at the drill to switch it off." if heist() else "Locked doors open for you, cracked ones don't.") + " You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
 	for l in _wrap(hint, 13, box.end.x - x):
 		draw_string(Gfx.font(), Vector2(x, y + 10), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT_DIM.lightened(0.3))
 		y += 18.0
@@ -556,6 +567,16 @@ func _wrap(s: String, fs: int, w: float) -> Array:
 
 func _glyph(p: String, c: Vector2, col: Color) -> void:
 	match p:
+		"thief":      # (a mask)
+			var m := PackedVector2Array()
+			for i in 33:
+				var a := i * TAU / 32.0
+				m.append(c + Vector2(cos(a) * 28.0, sin(a) * 13.0 + (4.0 if absf(cos(a)) < 0.35 and sin(a) < 0.0 else 0.0)))
+			draw_colored_polygon(m.slice(0, 32), col)
+			for sx in [-1.0, 1.0]:
+				draw_circle(c + Vector2(sx * 12.0, 0), 6.0, Ui.INK_1)
+				draw_circle(c + Vector2(sx * 12.0 + 1.5, -1.5), 2.2, Color.WHITE)
+				draw_line(c + Vector2(sx * 27.0, 0), c + Vector2(sx * 36.0, 7.0), col, 4.0)
 		"bruiser":
 			Gfx.rrect(self, Rect2(c + Vector2(-22, -14), Vector2(44, 28)), col, 9)
 			for i in 4:
@@ -624,6 +645,10 @@ func _draw_play(W: float, H: float) -> void:
 	var name := ("Pockets full: run to the van!" if full else String(P.get("name", "")) + (": next bomb in %d s" % ceili(me.bomb_cd / 60.0) if me.bombed else ""))
 	if me.power == "sneak" and not full:      # (does it work right now?)
 		name = "Sneak: seen while you carry" if Rush.loaded(me) else "Sneak: unseen" if not pvp() else "Sneak: computer guards can't see you"
+	elif me.power == "thief" and not full:
+		name = RushHeist.note(lv)
+		if name == "":
+			name = "Just a thief"
 	elif me.power == "bruiser" and not full and me.shove_cd > 0:
 		name = "Bruiser: catching breath, %d s" % ceili(me.shove_cd / 60.0)
 	var fg: Color = Gfx.GOLD if full else P.get("col", Gfx.TEXT)
@@ -681,6 +706,9 @@ func _draw_play(W: float, H: float) -> void:
 		else:
 			Gfx.text_c(self, Gfx.font(), Vector2(W / 2, gy + gd + 30), "Your rewind isn't ready" + (". A friend can shove them off" if crew() else ""), 18, Gfx.TEXT)
 		return
+	var dp := RushHeist.prompt(lv, me)      # (a heist: the vault's drill)
+	if not dp.is_empty() and me.grab_t == 0:
+		_prompt(W, H, "USE" if Touch.on else GameSettings.inst().hint("p1_use"), dp[0], maxf(0.001, dp[1]))
 	# what the nearest loot is worth
 	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
 		and me.position.distance_to(it["pos"]) < 300.0 and lv._reach(me.position, it["pos"]))
@@ -739,7 +767,7 @@ func _draw_play(W: float, H: float) -> void:
 			var cp: Vector3 = v.to_screen(Heist3D.p3(a.position, 2.75))
 			var near_cell: bool = me.position.distance_to(a.position) < 1.8 * Level.TILE
 			if near_cell:
-				_prompt(W, H, GameSettings.inst().hint("p1_use"), "Free %s (hold)" % seat_label(a.player), float(a.jail_t) / Rush.CELL_SELF)
+				_prompt(W, H, GameSettings.inst().hint("p1_use"), "Free %s (hold)" % seat_label(a.player), float(a.jail_t) / Rush.cell_self(game.level))
 			elif cp.z > 0.0:
 				Gfx.pill(self, Vector2(clampf(cp.x, 110.0, W - 110.0), maxf(cp.y, 152.0)), "%s: in the cell" % seat_label(a.player), 13, Color(Ui.INK_1, 0.8), Gfx.PLAYER[a.player], 9)
 			break
@@ -797,7 +825,13 @@ func _draw_alarm(W: float) -> void:
 	if pvp() and not guard():      # how close the guards are to winning
 		var n := RushPvp.catches(game.lives)
 		var need := RushPvp.goal(game.lives)
-		count = "%d of %d caught" % [n, need]
+		if heist():
+			n = game.lives.filter(func(a): return not a.cop and a.jailed).size()
+			need = game.lives.filter(func(a): return not a.cop).size()
+			if need == 1:
+				n = RushPvp.catches(game.lives)
+				need = Rush.tries(game.level)
+		count = ("%d of %d caught" if not heist() or _thieves() == 1 else "%d of %d in the cell") % [n, need]
 		if Gfx.now() - _lvl_at >= 2.5:
 			Gfx.pill(self, Vector2(r.get_center().x, 78), count, 13, Color(Ui.INK_1, 0.85), Gfx.DANGER.lightened(0.25) if n * 2 >= need else Gfx.TEXT_DIM.lightened(0.3), 9)
 	if Gfx.now() - _lvl_at < 2.5:
@@ -854,9 +888,9 @@ func _draw_cell(W: float, H: float, me: Actor) -> void:
 	var key := "USE" if Touch.on else GameSettings.inst().hint("p1_use")
 	var txt := "Pick the lock and crawl out at the van" if not pvp() else "Pick the lock and crawl out far from the guards"
 	if lone():
-		var left: int = Rush.LIVES - me.caught
+		var left: int = Rush.tries(game.level) - me.caught
 		txt = "%s, and the round is over" % ("Caught once more" if left == 1 else "Caught %d more times" % left)
-	elif pvp():
+	elif pvp() and not heist():
 		var left: int = RushPvp.goal(game.lives) - RushPvp.catches(game.lives)
 		txt = "One more catch and the guards win" if left == 1 else "%d more catches and the guards win" % left
 	elif game.lives.filter(func(a): return not a.jailed).size() <= 1:
@@ -864,7 +898,7 @@ func _draw_cell(W: float, H: float, me: Actor) -> void:
 	Gfx.pill(self, Vector2(W / 2, cy + cd), txt, 16 if not Touch.on else 13, Color(Ui.INK_1, 0.8), Gfx.TEXT, 10)
 	var helped: bool = not me.use_held and me.jail_t > _cell_was
 	_cell_was = me.jail_t
-	_prompt(W, H, key, "Pick the lock (hold)" if not helped else "A friend is helping: hold on!", maxf(0.001, float(me.jail_t) / Rush.CELL_SELF))
+	_prompt(W, H, key, "Pick the lock (hold)" if not helped else "A friend is helping: hold on!", maxf(0.001, float(me.jail_t) / Rush.cell_self(game.level)))
 
 
 var _in_cell := false
@@ -955,7 +989,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	Ui.display_c(self, Vector2(W / 2, hy), (side if not RushPvp.final(game.rush_match) else RushPvpUi.headline(self)) if pvp() else "Cleaned out!" if won else (("Locked up!" if not crew() else "Everybody locked up!") if Rush.lost(game.lives, game.gone) else "Called off"), 56 if not low else 32, Gfx.GOLD if won else Gfx.TEXT)
 	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]
 	if pvp():
-		stats.append(["CATCHES", "%d of %d" % [RushPvp.catches(game.lives), RushPvp.goal(game.lives)]])
+		stats.append(["CATCHES", str(RushPvp.catches(game.lives)) if heist() else "%d of %d" % [RushPvp.catches(game.lives), RushPvp.goal(game.lives)]])
 	if low:
 		Gfx.text_c(self, Gfx.bold(), Vector2(W / 2, hy + 30), "%s of %s   ·   %s" % [stats[0][1], stats[1][1], stats[2][1]] + ("   ·   Catches: " + stats[3][1] if pvp() else ""), 15, Gfx.TEXT)
 	for i in stats.size() if not low else 0:
@@ -1044,6 +1078,7 @@ func _world() -> void:
 		_mark = null
 	_cell_and_mark()
 	RushPvpUi.world(self, _fx)
+	RushHeist.world(self, _fx)
 	var bs: Array = game.level.rush_bombs
 	while _bombs.size() < bs.size():
 		var m := MeshInstance3D.new()

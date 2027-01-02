@@ -77,7 +77,7 @@ func _initialize() -> void:
 			key_file = a.get_slice("=", 1)
 		elif a.begins_with("--rejoin-key="):
 			rejoin_key = int(a.get_slice("=", 1))
-	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move", "twist_cat", "rejoin", "rush", "pvp"])   # flags are not positional
+	var args := Array(OS.get_cmdline_user_args()).filter(func(a): return not a.begins_with("--") and not a in ["gen", "twist", "twist_move", "twist_cat", "rejoin", "rush", "pvp", "heist"])   # flags are not positional
 	role = args[0] if args.size() > 0 else "host"
 	crew = int(args[1]) if args.size() > 1 else 2
 	lag = float(args[2]) if args.size() > 2 else 0.0
@@ -236,7 +236,7 @@ func _gen_main(wait: int) -> void:
 func _rush_main(wait: int) -> void:
 	var Bot = load("res://tests/rush_bot.gd")
 	want_level = Rush.JOB
-	gen_seed = 3 | (RushPvp.BIT if pvp_mode else 0)
+	gen_seed = 3 | (RushPvp.BIT if pvp_mode else 0) | ((3 << Rush.SEED_BITS) if "heist" in OS.get_cmdline_user_args() else 0)
 	game.set_players(crew - 1 if late else crew)
 	game.run_cmd("level", want_level | (gen_seed << 8))
 	game.net.record_hashes = true

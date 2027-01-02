@@ -697,7 +697,7 @@ func _draw_pause(t: float) -> void:
 	var a := _modal_panel("pause", r, Gfx.GOLD)
 	var eb := _level_title().to_upper()
 	if game.state_name() in ["PLAYING", "BRIEFING", "FAILED"]:
-		eb += "  ·  LOOP %d" % game.loop_no if not game.level.rush else "  ·  THE RUSH"
+		eb += "  ·  LOOP %d" % game.loop_no if not game.level.rush else "  ·  THE RUSH" if not RushHeist.on(game.level) else "  ·  HEIST"
 	Ui.eyebrow(ci, r.position + Vector2(28, 34), eb, Color(Gfx.GOLD, 0.85 * a))
 	Ui.display(ci, r.position + Vector2(27, 66), "Paused", 32, Color(Gfx.TEXT, a))
 	if online:
@@ -910,7 +910,7 @@ func _draw_top_bar(t: float) -> void:
 	if game.level.rush:      # (the Rush draws its own: money, alarm, time)
 		if not Ui.compact and game.state_name() != "BRIEFING":
 			Ui.vfade(ci, Rect2(0, 0, W, 84), Color(0, 0, 0, 0.45))
-			Ui.eyebrow_over(ci, Vector2(22, 26), game.job_label(game.level_index).to_upper(), Color(Gfx.GOLD, 0.95), 11)
+			Ui.eyebrow_over(ci, Vector2(22, 26), ("HEIST" if RushHeist.on(game.level) else String(game.job_label(game.level_index)).to_upper()), Color(Gfx.GOLD, 0.95), 11)
 			Ui.display(ci, Vector2(21, 50), _level_title(), 20, Color(Gfx.TEXT, 0.95), true)
 		return
 	# A light fade from the top edge, the job's name on the left, then two plates of labelled
@@ -1032,7 +1032,7 @@ func _draw_top_bar(t: float) -> void:
 			n_echo = 0
 			cw = pad + lw + pad * 2 + crew_w + pad
 	# the job title on the left: fitted to the room left of the centre plate (never under it)
-	var label: String = game.job_label(game.level_index).to_upper()
+	var label: String = "HEIST" if RushHeist.on(game.level) else game.job_label(game.level_index).to_upper()
 	var title := _level_title()
 	var room := rp.position.x - 16.0 - cw - 24.0 - 22.0
 	var tfs := 20
@@ -1736,12 +1736,18 @@ func _draw_vault_card(v: PlayerView, c: Vector2) -> void:
 	if int(st["need"]) > 1:
 		head += "  ·  %d of %d" % [st["on"], st["need"]]
 	var line := String(st["rule"])
-	if game.level.rush and String(st["next"]["kind"]) == "switch":
+	if RushHeist.on(game.level):
+		var dc := RushHeist.door_card(game.level, v.actor, st["vault"])
+		if dc.is_empty():
+			return
+		head = dc[0]
+		line = dc[1]
+	elif game.level.rush and String(st["next"]["kind"]) == "switch":
 		if v.actor.cop or Rush.charging(v.actor) and v.actor.power == "bruiser":
 			return      # (no business of a guard's, and a Bruiser on the way through needs no card)
 		head = "Cracked door"
 		line = {"bruiser": "Sprint through it", "bomber": "Drop a bomb next to it"}.get(v.actor.power, "Only a Bruiser or a bomb breaks it")
-	if String(st["next"]["kind"]) == "key" and not (st["next"]["left"] as Array).any(func(kc): return VaultEntry.known(game.fog, kc)):
+	if not game.level.rush and String(st["next"]["kind"]) == "key" and not (st["next"]["left"] as Array).any(func(kc): return VaultEntry.known(game.fog, kc)):
 		var wind := VaultEntry.bearing(game.level, game.fog, v.actor.position, st["next"]["left"])
 		if wind != "" and not st["next"].get("guard", false):
 			line += ": look " + wind

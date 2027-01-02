@@ -52,6 +52,7 @@ var rush_clues: Array = []    # {"pts": where, "t": tick}: what guard players ge
 var rush_prints: Array = []  # {"p": where, "d": which way, "t": tick}: paw prints of thieves who sprint
 var rush_hint := {}          # {"c": middle of a part of the building, "t": tick}: a noise, for guards with nothing else to go on
 var rush_shots: Array = []    # {"from", "to", "t", "hit"}: freeze shots just fired
+var rush_drill := {}         # a heist's vault drill (rush_heist.gd)
 var rush_bombs: Array = []    # {"pos", "t": ticks to the bang, "by"}
 var latched := {}             # channel -> true (this loop)
 var mounted := {}             # wall-mounted prop cell -> Array of open sides (Vector2i)

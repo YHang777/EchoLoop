@@ -221,6 +221,45 @@ func _main() -> void:
 		for a in game.lives:
 			game.done.fill(true)
 		await _wait(30)
+	if only in ["", "heist"]:      # the heist without loops: the choice, the lobby, a key, the vault and its drill, the plan
+		game.set_players(1)
+		game.run_cmd("level", Rush.JOB | (((3 << Rush.SEED_BITS) | 1) << 8))
+		await _wait(50)
+		await _snap("x_bank_pick")
+		game.rush_pick = "thief"
+		game.start_turn()
+		game.freeze_ticks = 0
+		var lv: Level = game.level
+		for g in lv.guards:
+			g["sleep_t"] = 1 << 20
+		await _stand(Vector2i(3, 12), 0.0)
+		await _snap("x_bank_start")
+		var k: Dictionary = lv.items.filter(func(it): return it["kind"] == "key")[0]
+		await _stand(Level.cell_of(k["pos"]) + Vector2i(-1 if lv.tile_at(Level.cell_of(k["pos"]) + Vector2i(-1, 0)) == Level.FLOOR else 1, 0), 0.0 if lv.tile_at(Level.cell_of(k["pos"]) + Vector2i(-1, 0)) == Level.FLOOR else PI)
+		await _snap("x_bank_key")
+		var lk: Vector2i = lv.locks[0]["cell"]
+		await _stand(lk + Vector2i(0, 2), -PI / 2.0)
+		await _snap("x_bank_lock")
+		await _stand(Vector2i(30, 13), 0.0)
+		await _snap("x_bank_vault")
+		lv.rush_drill["on"] = true
+		lv.rush_drill["t"] = 500
+		await _stand(Vector2i(30, 12), 0.35)
+		await _snap("x_bank_drill")
+		lv.rush_drill["on"] = false
+		lv.rush_drill["jam"] = true
+		await _stand(Vector2i(31, 12), 0.6)
+		await _snap("x_bank_stuck")
+		lv.latched[1] = true
+		await _stand(Vector2i(31, 13), 0.0)
+		await _wait(40)
+		await _snap("x_bank_open")
+		await _stand(Vector2i(35, 13), 0.0)
+		await _snap("x_bank_inside")
+		game.tablet_up = true
+		await _wait(10)
+		await _snap("x_bank_plan")
+		game.tablet_up = false
 	if only in ["", "end"]:
 		game.set_players(6)
 		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))

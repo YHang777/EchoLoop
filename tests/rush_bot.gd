@@ -75,6 +75,18 @@ static func bot(game, lv: Level, a: Actor, back := true) -> int:
 		if o.jailed and not a.held and a.pocket.size() < Rush.pocket_max(a):
 			goal = Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1] + 1))
 			use = a.position.distance_to(Rush.cell_at(lv)) < 50.0
+	if RushHeist.on(lv) and a.safe == 0:      # (a guard coming this way: round the corner, before anything else)
+		for g in lv.guards:
+			var gd: Vector2 = a.position - g["pos"]
+			if int(g["sleep_t"]) == 0 and gd.length() < 7.0 * Level.TILE and lv._clear_line(a.position, g["pos"]) \
+					and (int(g["hunt"]) >= 0 or (g["dir"] as Vector2).dot(gd) > 0.0):
+				goal = _away(lv, a, g["pos"])
+				use = false
+	if goal == Vector2.INF and RushHeist.on(lv):
+		var h := _heist(lv, a)
+		if h[0] != Vector2.INF:
+			goal = h[0]
+			use = h[1]
 	if goal == Vector2.INF and (a.held != null or a.pocket.size() >= Rush.pocket_max(a)):
 		goal = Rush.nearest_exit(lv, a.position)
 	elif goal == Vector2.INF:
@@ -102,8 +114,47 @@ static func bot(game, lv: Level, a: Actor, back := true) -> int:
 		goal = Rush.nearest_exit(lv, a.position)
 	var next := _next(lv, Level.cell_of(a.position), Level.cell_of(goal))      # (one cell at a time: doorways)
 	var to: Vector2 = goal if next == Level.cell_of(goal) else Level.center(next)
-	var f := Actor.encode(1 if a.position.distance_to(to) > 6.0 else 0, 0, Actor.yaw_to_q((to - a.position).angle()), use and lv.tick % 10 == 0, false, false, true)
+	var f := Actor.encode(1 if a.position.distance_to(to) > 6.0 else 0, 0, Actor.yaw_to_q((to - a.position).angle()), use and lv.tick % 6 == 0, false, false, true)
 	return f | (Actor.USE_HELD if use else 0)
+
+
+## The nearest cell the guard can't see, further from him than from me.
+static func _away(lv: Level, a: Actor, from: Vector2) -> Vector2:
+	var d := _flood(lv, Level.cell_of(a.position))
+	for c in d:      # (nearest first)
+		if d[c] > 2 and not lv._clear_line(from, Level.center(c)) and Level.center(c).distance_to(from) > d[c] * Level.TILE * 0.8:
+			return Level.center(c)
+	return Rush.nearest_exit(lv, a.position)
+
+
+## A heist: a key to the nearest locked room, the drill kept running by the first thief with free hands.
+static func _heist(lv: Level, a: Actor) -> Array:
+	var shut: Array = lv.locks.filter(func(l): return not l["open"])
+	if a.held != null and a.held["kind"] == "key" and not shut.is_empty():
+		var d := _flood(lv, Level.cell_of(a.position))
+		var best := Vector2.INF
+		var n := INF
+		for l in shut:
+			for dir in VaultEntry.DIRS:
+				var c: Vector2i = l["cell"] + dir
+				if d.has(c) and d[c] < n:
+					n = d[c]
+					best = Level.center(c)
+		return [best, a.position.distance_to(best) < 20.0]
+	if a.held != null or not a.pocket.is_empty():
+		return [Vector2.INF, false]
+	if not RushHeist.vault_open(lv) and not lv.rush_drill["on"]:
+		var free: Array = lv._actors.filter(func(o): return not o.cop and not o.jailed and o.held == null and o.pocket.is_empty())
+		var risky: bool = lv.guards.any(func(g): return int(g["sleep_t"]) == 0 and (g["pos"] as Vector2).distance_to(RushHeist.drill_at(lv)) < 5.0 * Level.TILE)
+		if not free.is_empty() and free[0] == a and not risky:
+			return [RushHeist.drill_at(lv) - Vector2(Level.TILE, 0), RushHeist.at_drill(lv, a)]
+	if not shut.is_empty():
+		var d := _flood(lv, Level.cell_of(a.position))
+		for it in lv.items:
+			if it["kind"] == "key" and not it["gone"] and it["carrier"] == null and d.has(Level.cell_of(it["pos"])) \
+					and not lv._actors.any(func(o): return o != a and o.held != null and o.held["kind"] == "key"):
+				return [it["pos"], a.position.distance_to(it["pos"]) < 30.0]
+	return [Vector2.INF, false]
 
 
 static func _flood(lv: Level, from: Vector2i) -> Dictionary:
@@ -113,7 +164,7 @@ static func _flood(lv: Level, from: Vector2i) -> Dictionary:
 	while i < q.size():
 		for d in VaultEntry.DIRS:
 			var n: Vector2i = q[i] + d
-			if not out.has(n) and lv.tile_at(n) == Level.FLOOR and not (lv._door_at.has(n) and not lv._door_at[n]["open"]):
+			if not out.has(n) and lv.tile_at(n) == Level.FLOOR and not (lv._door_at.has(n) and not lv._door_at[n]["open"]) and not (lv._lock_at.has(n) and not lv._lock_at[n]["open"]):
 				out[n] = out[q[i]] + 1
 				q.append(n)
 		i += 1
@@ -148,6 +199,12 @@ static func cop(lv: Level, a: Actor) -> int:
 		goal = lv.rush_clues[-1]["pts"][0]
 	if goal == Vector2.INF:
 		var pts := [Vector2i(5, 6), Vector2i(25, 6), Vector2i(25, 12), Vector2i(7, 12)]
-		goal = Level.center(pts[(lv.tick / 300) % 4])
+		if RushHeist.on(lv):
+			pts = [Vector2i(12, 9), Vector2i(30, 9), Vector2i(31, 17), Vector2i(12, 17)]
+			if lv.rush_drill["on"] and lv.tick % 1200 < 700:      # (he hears it)
+				pts = [Vector2i(31, 13)]
+		goal = Level.center(pts[(lv.tick / 300) % pts.size()])
+		if RushHeist.on(lv) and lv.rush_drill["on"] and RushHeist.at_drill(lv, a):
+			return Actor.NEUTRAL | Actor.USE_HELD
 	var at := goal if lv._clear_line(a.position, goal) else Level.center(_next(lv, Level.cell_of(a.position), Level.cell_of(goal)))
 	return f | Actor.encode(1 if a.position.distance_to(at) > 6.0 else 0, 0, Actor.yaw_to_q((at - a.position).angle()), false, false, false, true)

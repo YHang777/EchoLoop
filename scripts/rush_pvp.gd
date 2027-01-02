@@ -31,6 +31,10 @@ const GOAL_2 := 0.32           # ...against two guard players
 const SAVED := 0.15            # share of the loot still in the building, split by the guards
 
 
+static func head_start(lv: Level) -> int:
+	return lv.def.get("head_start", HEAD_START)
+
+
 static func on(sd: int) -> bool:
 	return sd & BIT != 0
 
@@ -97,7 +101,7 @@ static func goal_for(thieves: int, cops: int) -> int:
 static func thin_out(d: Dictionary, cops: int) -> Dictionary:
 	d = d.duplicate(true)
 	d["guards"] = (d["guards"] as Array).filter(func(g): return int(g.get("wake", 0)) == 0).slice(0, 2 if cops < 2 else 1)
-	d["target"] = ceili(int(d["target"]) * (GOAL if cops < 2 else GOAL_2) / 500.0) * 500
+	d["target"] = ceili(int(d["target"]) * (GOAL if cops < 2 else GOAL_2) * float(d.get("pvp_goal", 1.0)) / 500.0) * 500
 	d["goal"] = "Carry %s out" % RushUi.money(d["target"])
 	return d
 
@@ -129,7 +133,7 @@ static func chasing(lv: Level, c: Actor, actors: Array) -> bool:
 
 
 static func _linger(lv: Level, a: Actor, actors: Array) -> void:
-	if a.jailed or lv.tick < HEAD_START:
+	if a.jailed or lv.tick < head_start(lv):
 		a.van_t = 0
 		return
 	var most := CAMP if a.cop else LINGER
@@ -228,7 +232,7 @@ static func _tracks(lv: Level, actors: Array) -> void:
 		var a: Actor = actors[i]
 		if not a.cop and not a.jailed and a.sprinting and a.power != "sneak" and (lv.tick + i * 2) % PRINT_EVERY == 0:
 			lv.rush_prints.append({"p": a.position, "d": a.position - a.prev_position, "t": lv.tick})
-	var last := HEAD_START
+	var last := head_start(lv)
 	for q in [lv.rush_clues, lv.rush_prints]:
 		if not q.is_empty():
 			last = maxi(last, int(q.back()["t"]))
@@ -322,7 +326,7 @@ static func step(lv: Level, actors: Array) -> void:
 				c.position = c.prev_position
 				c.vel = Vector2.ZERO
 		for dr in lv.doors:      # they have the keys (not to the cracked doors)
-			if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and c.walking and lv._near(c, dr["cell"], 1.5):
+			if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and not lv.def.has("drill") and c.walking and lv._near(c, dr["cell"], 1.5):
 				lv.rush_open[dr["chs"][0]] = maxi(int(lv.rush_open.get(dr["chs"][0], 0)), lv.tick + KEYS)
 				lv.latched[dr["chs"][0]] = true
 				lv.sounds.append(["unlock", c.position])

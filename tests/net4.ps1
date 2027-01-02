@@ -9,6 +9,7 @@ param(
     [switch]$Drop,     # seat D disconnects at tick 600 of loop 1; A-C must stay in sync and finish
     [switch]$Late,     # seat D connects during loop 1, watches it (drop-in), is seated at the briefing and plays loop 2
     [switch]$Gen,      # play a dealt (generated) Pro job instead of heist 3 (combines with -Drop / -Late)
+    [switch]$Heist,    # with -Rush: the heist without loops
     [switch]$Pvp,      # with -Rush: players guard
     [int]$Crew = 4,    # with -Rush: up to 6 copies
     [switch]$Rush,     # play the Rush: every seat drafts its own power (combines with -Drop / -Late)
@@ -34,7 +35,7 @@ function Start-Copy([string]$name, [string[]]$extra) {
 
 $procs = @()
 $tail = if ($Drop) { @("drop") } elseif ($Late) { @("late") } else { @() }
-$flags = if ($Rush) { @("rush") + $(if ($Pvp) { @("pvp") } else { @() }) } elseif ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } elseif ($TwistKind -eq "cat") { "twist_cat" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
+$flags = if ($Rush) { @("rush") + $(if ($Pvp) { @("pvp") } else { @() }) + $(if ($Heist) { @("heist") } else { @() }) } elseif ($Twist) { @(if ($TwistKind -eq "move") { "twist_move" } elseif ($TwistKind -eq "cat") { "twist_cat" } else { "twist" }) } elseif ($Gen) { @("gen") } else { @() }
 $mark = Join-Path $logs "loop1.flag"
 Remove-Item $mark -ErrorAction SilentlyContinue
 $env:NET4_MARK = $mark

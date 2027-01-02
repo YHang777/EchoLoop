@@ -68,9 +68,17 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var lv: Level = game.level
 	var v = game.local_view()
 	var row := "Guard  ·  %d of %d catches" % [RushPvp.catches(game.lives), RushPvp.goal(game.lives)]
+	if ui.heist():
+		row = "Guard  ·  %d of %d thieves in the cell" % [game.lives.filter(func(a): return not a.cop and a.jailed).size(), game.lives.filter(func(a): return not a.cop).size()]
+		var dg := RushHeist.note(lv)
+		if dg.begins_with("Drilling"):
+			row += "  ·  You hear a drill at the vault"
+		var dp := RushHeist.prompt(lv, me)
+		if not dp.is_empty():
+			ui._prompt(W, H, "USE" if Touch.on else GameSettings.inst().hint("p1_use"), dp[0], 0.001)
 	Gfx.pill(ui, Vector2(ui.top_mid(W), 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
 	_freeze_button(ui, W, H, me)
-	if lv.tick < RushPvp.HEAD_START and me.ice > 0:
+	if lv.tick < RushPvp.head_start(lv) and me.ice > 0:
 		var y := H * 0.25
 		Ui.rrect(ui, Rect2(W / 2 - 150, y - 24, 300, 104), Color(Ui.INK_1, 0.78), 18)      # (readable over anything bright; above your own figure)
 		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, y), "The thieves get a head start", 20, Gfx.TEXT)
@@ -200,8 +208,8 @@ static func _freeze_button(ui: RushUi, W: float, H: float, me: Actor) -> void:
 ## On a thief's screen: the head start, and being frozen. True: nothing else is drawn over it.
 static func draw_thief(ui: RushUi, W: float, H: float, me: Actor) -> bool:
 	var lv: Level = ui.game.level
-	if lv.tick < RushPvp.HEAD_START:
-		Gfx.pill(ui, Vector2(W / 2, 156), "The guards start in %d s: go!" % ceili((RushPvp.HEAD_START - lv.tick) / 60.0), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.25), 11)
+	if lv.tick < RushPvp.head_start(lv):
+		Gfx.pill(ui, Vector2(W / 2, 156), "The guards start in %d s: go!" % ceili((RushPvp.head_start(lv) - lv.tick) / 60.0), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.25), 11)
 	if me.ice <= 0:
 		if not me.jailed and me.grab_t <= 0:
 			_warn(ui, W, H, me)

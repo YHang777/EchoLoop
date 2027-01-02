@@ -43,6 +43,7 @@ const POWERS := {
 	"sneak": {"name": "Sneak", "line": "Guards don't see you while you carry nothing.", "col": Color(0.66, 0.6, 1.0)},
 	"magnet": {"name": "Magnet", "line": "Jewels fly to you, and you can hold eight.", "col": Color(1.0, 0.5, 0.8)},
 	"bomber": {"name": "Bomber", "line": "Press F to drop a bomb. Opens doors and safes, every 20 s.", "col": Color(1.0, 0.6, 0.2)},
+	"thief": {"name": "Just a thief", "line": "No powers here: find keys, drill the vault, stay out of sight.", "col": Color(0.55, 0.85, 0.6)},
 }
 
 const DEF := {
@@ -171,7 +172,7 @@ const CASINO := {
 		{"path": [[15, 7], [15, 12]], "speed": 1.8, "range": 5.5, "fov": 90, "wake": 5}],
 	"cameras": [],
 }
-const BUILDINGS := [DEF, MUSEUM, CASINO]
+const BUILDINGS := [DEF, MUSEUM, CASINO, RushHeist.BANK]
 const SEED_BITS := 13          # a run's seed: the building number above these bits, the draft's luck below
 
 
@@ -205,7 +206,7 @@ static func _spots(rows: Array, k: int, jail := Vector2i(-9, -9)) -> Array:
 static func def_for(crew: int, sd := 0) -> Dictionary:
 	var n := clampi(crew, 1, 4)
 	var b := building_of(sd)
-	if n == 1:
+	if n == 1 and not BUILDINGS[b].get("heist", false):
 		return BUILDINGS[b]
 	var d: Dictionary = BUILDINGS[b].duplicate(true)
 	for k in n - 1:
@@ -213,6 +214,8 @@ static func def_for(crew: int, sd := 0) -> Dictionary:
 			var row: String = d["map"][m[1]]
 			assert(row[m[0]] == ".", "loot for a crew goes on free floor")
 			d["map"][m[1]] = row.substr(0, m[0]) + m[2] + row.substr(m[0] + 1)
+	if d.get("heist", false):
+		RushHeist.deal(d, sd, n)
 	d["target"] = d["goals"][n - 1]
 	d["goal"] = "Carry %s out" % RushUi.money(d["target"])
 	return d
@@ -220,6 +223,8 @@ static func def_for(crew: int, sd := 0) -> Dictionary:
 
 ## The cards on offer to seat `p` ("A".."D") before the next loop: its own draft.
 static func offer_for(seed: int, n: int, p: String, recordings: Array) -> Array:
+	if BUILDINGS[building_of(seed)].get("heist", false):
+		return ["thief"]
 	var taken: Array = recordings.filter(func(r): return r["player"] == p).map(func(r): return String(r.get("power", "")))
 	return offer(seed + Gfx.SEATS.find(p) * 104729, n, taken)
 
@@ -242,9 +247,9 @@ static func valid_rec(r: Dictionary) -> bool:
 
 ## The three cards on offer before loop `n`: never one you already drafted while others are left.
 static func offer(seed: int, n: int, taken: Array) -> Array:
-	var left: Array = POWERS.keys().filter(func(k): return not k in taken)
+	var left: Array = POWERS.keys().filter(func(k): return not k in taken and k != "thief")
 	if left.size() < 3:
-		left = POWERS.keys()
+		left = POWERS.keys().filter(func(k): return k != "thief")
 	left.sort_custom(func(a, b): return Level.h3(seed + n * 7919, "draft" + a + str(n), n) < Level.h3(seed + n * 7919, "draft" + b + str(n), n))
 	return left.slice(0, 3)
 
@@ -257,6 +262,7 @@ static func reset(lv: Level) -> void:
 	lv.rush_clues.clear()
 	lv.rush_prints.clear()
 	lv.rush_hint = {}
+	RushHeist.reset(lv)
 	lv.rush_shots.clear()
 	lv.rush_by.clear()
 	lv.rush_claims.clear()
@@ -274,6 +280,7 @@ static func reset(lv: Level) -> void:
 		g["lost"] = 0
 		g["rest"] = 0
 		g["path_t"] = 0
+		g["lure"] = 0
 		g["cells"] = []
 
 
@@ -451,6 +458,15 @@ static func _grabs(lv: Level, actors: Array) -> void:
 					o["alert_t"] = 0
 
 
+## What a building may set for itself (a heist lasts longer): tries alone, and the cell's lock in ticks.
+static func tries(lv: Level) -> int:
+	return lv.def.get("tries", LIVES)
+
+
+static func cell_self(lv: Level) -> int:
+	return lv.def.get("cell", CELL_SELF)
+
+
 ## The cell's lock: you pick it yourself (hold E); a friend outside makes it much quicker.
 static func _cell(lv: Level, actors: Array) -> void:
 	var inside: Array = actors.filter(func(a): return a.jailed)
@@ -462,7 +478,7 @@ static func _cell(lv: Level, actors: Array) -> void:
 			a.jail_t += 1
 		if help:
 			a.jail_t += CELL_HELP
-		if a.jail_t >= CELL_SELF:
+		if a.jail_t >= cell_self(lv):
 			_free(lv, a, "got out of the cell" if help else "picked the lock of the cell")
 
 
@@ -471,9 +487,14 @@ static func _cell(lv: Level, actors: Array) -> void:
 static func lost(lives: Array, gone: Array) -> bool:
 	var thieves: Array = lives.filter(func(a): return not a.cop)
 	if thieves.size() < lives.size():
+		if RushHeist.on(lives[0].level):      # (a heist: when everybody is in the cell at once)
+			var left: Array = range(lives.size()).filter(func(i): return not lives[i].cop and (i >= gone.size() or not gone[i]))
+			if left.size() == 1:      # (alone: the third time, as without guard players)
+				return lives[left[0]].caught >= tries(lives[0].level)
+			return left.all(func(i): return lives[i].jailed)
 		if RushPvp.catches(lives) >= RushPvp.goal(lives):
 			return true
-	elif thieves.size() == 1 and thieves[0].caught >= LIVES:
+	elif thieves.size() == 1 and thieves[0].caught >= tries(lives[0].level):
 		return true
 	if lives.size() == 1:
 		return false
@@ -488,7 +509,7 @@ static func lost(lives: Array, gone: Array) -> bool:
 
 ## 1 (quiet) to 5: each step makes every guard faster and sharper, and at 3 and 5 one wakes up.
 static func level_of(lv: Level) -> int:
-	return mini(5, 1 + lv.rush_heat / HEAT)
+	return mini(5, 1 + lv.rush_heat / int(lv.def.get("heat", HEAT)))
 
 
 static func _heat(lv: Level, n: int) -> void:
@@ -581,6 +602,7 @@ static func step(lv: Level, actors: Array) -> void:
 	RushPvp.step(lv, actors)
 	_grabs(lv, actors)
 	_cell(lv, actors)
+	RushHeist.step(lv, actors)
 	for it in lv.items:      # the first touch of every piece of loot counts towards the alarm
 		if not it["hot"] and (it["carrier"] != null or String(it["by"]) != "") and value(it["kind"]) > 0:
 			it["hot"] = true
@@ -650,7 +672,7 @@ static func _hands(lv: Level, a: Actor) -> void:
 			alarm(lv, a.position)
 	# a locked door from the inside: push (nobody is ever locked in)
 	for dr in lv.doors:
-		if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and a.walking and lv._near(a, dr["cell"], 1.5) \
+		if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and not lv.def.has("drill") and a.walking and lv._near(a, dr["cell"], 1.5) \
 				and lv._inside_of(dr["cell"], a.cell(), lv.plates.filter(func(p): return p["ch"] in dr["chs"])):
 			lv.rush_open[dr["chs"][0]] = lv.tick + int(lv.def.get("hold", DOOR))
 			lv.latched[dr["chs"][0]] = true
@@ -821,6 +843,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 		best = d
 		seen = i
 	if seen >= 0:
+		g["lure"] = 0
 		if int(g["hunt"]) < 0:
 			lv.sounds.append(["huh", g["pos"]])
 			_heat(lv, 1)
@@ -856,6 +879,9 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 					lv.events.append("%s got grabbed!" % a.tag)
 					lv.sounds.append(["crew_eep", a.position])
 				return
+	elif int(g.get("lure", 0)) > 0:      # (a noise he goes to look at)
+		g["lure"] = int(g["lure"]) - 1
+		_run(lv, g, g["target"], 1.0)
 	elif g["state"] != Level.G_PATROL:
 		if _run(lv, g, g["home"], 1.0):
 			g["state"] = Level.G_PATROL
@@ -909,6 +935,7 @@ static func hash_into(lv: Level, parts: Array) -> void:
 	for a in lv._actors:
 		parts.append(a.grab_t)
 	RushPvp.hash_into(lv, parts)
+	RushHeist.hash_into(lv, parts)
 	for b in lv.rush_bombs:
 		parts.append(int(b["t"]) + 100)
 	for a in lv._actors:

@@ -25,7 +25,23 @@ limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loa
 | What a guard player knows | Clues only: where loot was just taken, and a glowing trail where a thief rewound. Never the exact place |
 | Name | Take It Back |
 | Old modes | Both lose the loops; maps and items may stay |
+| Doors in heists | No more plates somebody has to stand on: that idea is gone, alone and in a crew |
+| How long a heist is | As long as its loot goal takes. No time limit |
+| Everybody caught in a heist | The heist ends and the guards win |
+| Who guards in heists | The mode decides: PvP, players can be guards; PvE, only the computer |
+| Live site | The new version replaces the loop game once the full check passes (said yes on 2027-01-02) |
 | Build order | 1. Rush against computer guards. 2. Guard players. 3. Heists |
+
+## The first heist without loops (scripts/rush_heist.gd)
+
+First National, the fourth building beside the Rush's three. The Rush's rules (rewind, cell, alarm, guard
+players), twice the size, no powers and no plates. Three keys lie in other rooms every time; any key
+opens any of three locked rooms. The vault takes a drill: hold Use to set it up, 30 s of drilling, it
+sticks once on the way, and the noise brings a guard who switches it off.
+
+My assumptions here: alone you may be caught five times; the cell's lock takes 3.5 s; guard players
+start 20 s after the thieves; one or two thieves face one computer guard fewer; the loot goal is
+$6,000 to $14,000 by crew size, less against guard players.
 
 ## My assumptions (the user hasn't decided these; ask when they can try it)
 
