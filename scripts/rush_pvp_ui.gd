@@ -63,6 +63,40 @@ static var _nab_at := -10.0
 static var _nab_who := "A"
 
 
+## The thieves' head start: time to look at the building and think where they will go.
+static func _draw_wait(ui: RushUi, W: float, H: float, me: Actor) -> void:
+	var lv: Level = ui.game.level
+	var low := H < 560.0
+	var top := 128.0 if not low else 104.0
+	var box := Rect2(W / 2 - 300, top, 600, H - top - (150.0 if not low else 112.0))
+	Ui.rrect(ui, box, Color(Ui.INK_1, 0.9), 18, Color(COP, 0.5), 1.25)
+	var s := str(ceili(me.ice / 60.0))
+	Ui.display_c(ui, Vector2(box.end.x - 48, top + (44.0 if not low else 36.0)), s, 48 if not low else 34, COP.lightened(0.3))
+	ui.draw_string(Gfx.bold(), Vector2(box.position.x + 24, top + 32), "The thieves get a head start", HORIZONTAL_ALIGNMENT_LEFT, -1, 20 if not low else 17, Gfx.TEXT)
+	ui.draw_string(Gfx.font(), Vector2(box.position.x + 24, top + 54), "Where will they go first?", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Gfx.TEXT_DIM.lightened(0.35))
+	var mh := box.size.y - 72.0 - 40.0
+	var mw := minf(552.0, mh * lv.w / lv.h)
+	ui._draw_plan(Rect2(W / 2 - mw / 2, top + 72, mw, mh), false)
+	var k := minf(mh / lv.h, mw / lv.w)      # (as _draw_plan places it)
+	var you := Vector2(W / 2 - mw / 2, top + 72 + (mh - k * lv.h) / 2.0) + me.position / Level.TILE * k
+	var f := me.facing.normalized()
+	ui.draw_circle(you, 11.0, Color(COP, 0.35))
+	ui.draw_colored_polygon(PackedVector2Array([you + f * 10.0, you - f * 6.0 + f.orthogonal() * 7.0, you - f * 6.0 - f.orthogonal() * 7.0]), Color.WHITE)
+	Gfx.pill(ui, you + Vector2(0, -20), "You", 12, Color(Ui.INK_1, 0.92), Color.WHITE, 7)
+	# what the colours are, in one line
+	var keys: Array = [[Gfx.GOOD, "Their van"], [Gfx.GOLD, "Gold"], [Color(0.88, 0.9, 0.95), "Safe"], [Color(0.55, 0.92, 1.0), "Jewel"], [Color(1.0, 0.35, 0.35), "Computer guards"]]
+	if ui.heist():
+		keys.insert(1, [ui._ch(1), "Vault"])
+	var w := -22.0
+	for q in keys:
+		w += 18.0 + Gfx.text_w(Gfx.font(), q[1], 13) + 22.0
+	var x := W / 2 - w / 2
+	for q in keys:
+		Ui.rrect(ui, Rect2(x, box.end.y - 25, 11, 11), q[0], 3)
+		ui.draw_string(Gfx.font(), Vector2(x + 18, box.end.y - 15), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Gfx.TEXT)
+		x += 18.0 + Gfx.text_w(Gfx.font(), q[1], 13) + 22.0
+
+
 static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	var game = ui.game
 	var lv: Level = game.level
@@ -81,10 +115,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 	Gfx.pill(ui, Vector2(ui.top_mid(W), 64), row, 13, Color(Ui.INK_1, 0.85), COP.lightened(0.2), 10)
 	_freeze_button(ui, W, H, me)
 	if lv.tick < RushPvp.head_start(lv) and me.ice > 0:
-		var y := H * 0.25
-		Ui.rrect(ui, Rect2(W / 2 - 150, y - 24, 300, 104), Color(Ui.INK_1, 0.78), 18)      # (readable over anything bright; above your own figure)
-		Gfx.text_c(ui, Gfx.font(), Vector2(W / 2, y), "The thieves get a head start", 20, Gfx.TEXT)
-		Ui.display_c(ui, Vector2(W / 2, y + 48), str(ceili(me.ice / 60.0)), 64, COP.lightened(0.3))
+		_draw_wait(ui, W, H, me)
 		return
 	if me.nabbed != _nabs:      # (your own catch: big, and long enough to read)
 		if me.nabbed > _nabs:
