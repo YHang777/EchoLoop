@@ -178,7 +178,7 @@ func _go() -> void:
 	_tick(Actor.NEUTRAL, 2)
 	ok(thief.position.distance_to(Level.center(Vector2i(20, 9))) > 10.0, "pulled out, you stand beside the bin")
 	lv.called_off = true
-	ok(RushPvp.saved(lv, game.lives) == 0, "everybody gave up: guards get nothing for the loot left")
+	ok(RushPvp.saved(lv, game.lives) > 0, "everybody agreed to stop: guards still get their share of the loot left")
 	lv.called_off = false
 	var g: Dictionary = {"pos": Level.center(Vector2i(17, 9)), "dir": Vector2.RIGHT, "path_t": 0, "cells": []}
 	var closest := INF
