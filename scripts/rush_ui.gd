@@ -617,6 +617,7 @@ func _glyph(p: String, c: Vector2, col: Color) -> void:
 
 var _mine := 0
 static var _throw_told := 0.0
+var _out_at := -10.0       # when you last got out of the cell
 static var _ring_told := 0.0      # s the noise ring has been explained this session
 var _mine_at := -10.0      # when you last put something in the van yourself
 
@@ -690,12 +691,18 @@ func _draw_play(W: float, H: float) -> void:
 		elif Rush.worth(me.held) > 0 and _throw_told < 6.0:      # (the best trick, and nobody found it)
 			_throw_told += get_process_delta_time()
 			note = "Throw it at a guard to knock them out"
-	if me.safe > 0:
+	if _in_cell and not me.jailed:
+		_out_at = Gfx.now()
+	if me.safe > 0 and Gfx.now() - _out_at < 6.0:      # (you are suddenly somewhere else: say where)
+		note = "You're out%s! No guard can catch you for %d s" % [", back at the van" if not pvp() else " through a vent", ceili(me.safe / 60.0)]
+	elif me.safe > 0:
 		note = "No guard can catch you for %d s: run!" % ceili(me.safe / 60.0)
 	elif Gfx.now() - _mine_at < 4.0 and Rush.near_van(lv, me.position) and me.pocket.is_empty() and Rush.can_rewind(me) \
 			and me.hist[0].distance_to(me.position) > 96.0 and not lv.guards.any(func(g): return int(g["sleep_t"]) == 0 \
 			and (g["pos"] as Vector2).distance_to(me.hist[0]) < 6.0 * Level.TILE):      # (never an invitation into a guard's arms)
-		note = "In the van! Press %s to jump back inside" % ("REWIND" if Touch.on else back_key())
+		note = "Loot is in the van! %s takes you back to where you were 4 seconds ago" % ("REWIND" if Touch.on else back_key())
+	elif note == "" and me.held == null and lv.guards.any(func(g): return int(g["sleep_t"]) > 0 and int(g["sleep_t"]) < 3600 and Rush._ahead(lv, me, g["pos"])):
+		note = "Out cold. Shoving does nothing until they wake up"
 	elif note == "" and me.sprinting and me.walking and _ring_told < 5.0:      # (what the ring on the floor is)
 		_ring_told += get_process_delta_time()
 		note = "The ring is your noise: guards inside it hear you run"
