@@ -35,6 +35,39 @@ func _esc() -> InputEventKey:
 
 # ---------------------------------------------------------------- the guide
 
+func _lesson_test() -> void:
+	var ui: RushUi = game.rush_ui
+	game.rush_pick = ui.offer()[0]
+	game.start_turn()
+	game.freeze_ticks = 0
+	for g in game.level.guards:
+		g["sleep_t"] = 1 << 20
+	var me: Actor = game.lives[0]
+	var mark: Dictionary = game.objective(game.local_view())
+	_ok("lesson: a marker shows the way to loot", mark.get("label", "") == "Loot", str(mark))
+	ui._lesson_step(me)
+	_ok("lesson: 1, find loot", ui.lesson == 0 and ui.lesson_text().begins_with("1 of 4"))
+	var gem: Dictionary = game.level.items.filter(func(it): return it["kind"] == "gem")[0]
+	me.position = gem["pos"]
+	for i in 3:
+		game.sim_tick([Actor.NEUTRAL])
+	ui._lesson_step(me)
+	_ok("lesson: 2, to the van", ui.lesson == 1 and ui.lesson_text().begins_with("2 of 4"))
+	me.position = Rush.nearest_exit(game.level, me.position)
+	for i in 250:
+		game.sim_tick([Actor.NEUTRAL])
+	ui._lesson_step(me)
+	_ok("lesson: 3, rewind", ui.lesson == 2 and "4 seconds" in ui.lesson_text(), ui.lesson_text())
+	game.sim_tick([Actor.NEUTRAL | Actor.CRACK])
+	ui._lesson_step(me)
+	_ok("lesson: 4, guards", ui.lesson == 3, "rewinds %d" % me.rewinds)
+	ui._lesson_at -= 10.0
+	ui._lesson_step(me)
+	ui._lesson_at -= 10.0
+	ui._lesson_step(me)
+	_ok("lesson: done and remembered", ui.lesson == -1 and game.prog.guide_state == 2)
+	game.prog.guide_state = 0
+
 func _guide_tests() -> void:
 	var gd: Tutorial = game.guide
 	var prog: Progression = game.prog
@@ -80,7 +113,10 @@ func _guide_tests() -> void:
 	e.keycode = KEY_ENTER
 	e.pressed = true
 	game._unhandled_input(e)
-	_ok("guide: the title's Guide row starts it", gd.active and gd.is_guide_level() and game.state_name() == "BRIEFING",
+	_ok("guide: the title's Guide row starts the lesson in The Rush", game.rush_ui.lesson == 0 and game.level.rush and game.state_name() == "BRIEFING")
+	_lesson_test()
+	gd.start()      # (the loop heists' practice map)
+	_ok("guide: the practice map loads", gd.active and gd.is_guide_level() and game.state_name() == "BRIEFING",
 		String(game.level.def.get("name", "")))
 	_ok("guide: its attempt is never settled or paid", prog.attempt.is_empty())
 	_ok("guide: the briefing has a step", String(gd.beat().get("id", "")) == "move")

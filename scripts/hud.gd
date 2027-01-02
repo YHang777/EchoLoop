@@ -36,7 +36,7 @@ var _compass := {}             # PlayerView -> {yaw, pos, at}: the compass shows
 const TITLE_ITEMS := [["Loop heists", "The first game: your past runs help you"], ["Jobs & hideout", "Daily job, weekly heist, crime spree"],
 	["Play online", "Online co-op (room codes, LAN)"], ["Direct IP", "Online co-op by IP address, or on one network (LAN)"],
 	["Settings", "Graphics, audio, controls and accessibility"], ["Story", "Replay the intro: how the crew began"],
-	["Guide", "A short practice heist that teaches the basics"], ["Quit", "Close the game"],
+	["Guide", "Learn the basics on your first job"], ["Quit", "Close the game"],
 	["The Rush", "Rob a place, alone or with friends"]]      # (drawn first: DemoMode.TITLE_ORDER)
 ## A title row's subtitle: the demo's Jobs & hideout row names nothing that's full-game only.
 static func title_sub(i: int) -> String:

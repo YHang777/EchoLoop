@@ -273,6 +273,59 @@ func holds() -> Array:
 	return _holds
 
 
+## The first lesson, in a real building (the first-launch question and the title's Guide row): one hint at a
+## time, where the hints always are. It is over when you have done it all, or when you leave.
+var lesson := -1
+var _lesson_at := 0.0
+
+func learn() -> void:
+	game.title_msg = ""
+	game._reset_ui()
+	if game.net.active:
+		game.net.leave()
+	start(0)
+	lesson = 0
+
+
+func _lesson_step(me: Actor) -> void:
+	if lesson < 0:
+		return
+	if pvp() or heist() or game.state_name() == "TITLE":
+		lesson = -1
+		return
+	if me == null or game.state_name() != "PLAYING":
+		return
+	var was := lesson
+	if lesson == 0 and (Rush.loaded(me) or game.level.haul > 0):
+		lesson = 1
+	if lesson == 1 and game.level.haul > 0:
+		lesson = 2
+	if lesson == 2 and me.rewinds > 0:
+		lesson = 3
+	if lesson >= 3 and Gfx.now() - _lesson_at > 9.0 and was == lesson:
+		lesson += 1
+	if lesson != was:
+		_lesson_at = Gfx.now()
+		game._play_ui("button", -9.0, 1.3)
+	if lesson > 4:
+		lesson = -1
+		game.guide._set_state(2)
+
+
+func lesson_text() -> String:
+	var gs := GameSettings.inst()
+	var use := "USE" if Touch.on else gs.hint("p1_use")
+	var back := "REWIND" if Touch.on else back_key()
+	var throw := "THROW" if Touch.on else gs.hint("p1_throw")
+	match lesson:
+		0: return "1 of 4:  Find loot. Walk over a jewel, or press %s at a gold bar" % use
+		1: return "2 of 4:  Bring it to your van. Follow the green marker"
+		2: return "3 of 4:  Press %s. You jump back to where you were 4 seconds ago" % back if Rush.can_rewind(game.local_view().actor) else "3 of 4:  Your rewind is loading. Walk around for a moment"
+		3: return "4 of 4:  Grabbed by a guard? Press %s at once. %s shoves one over" % [back, throw]
+		4: return "That's all you need. Fill the van!"
+	return ""
+
+
 func start(building := -1) -> void:
 	if not game.net.active:
 		game.set_players(1)
@@ -726,8 +779,16 @@ func _draw_play(W: float, H: float) -> void:
 	elif note == "" and me.sprinting and me.walking and _ring_told < 5.0:      # (what the ring on the floor is)
 		_ring_told += get_process_delta_time()
 		note = "The ring is your noise: guards inside it hear you run"
+	elif note == "" and me.shove_cd > 0 and me.held == null and lv.guards.any(func(g): return int(g["sleep_t"]) == 0 and Rush._ahead(lv, me, g["pos"])):
+		note = "You need %d s before you can shove again" % ceili(me.shove_cd / 60.0)
+	elif note == "" and me.held != null and lv.items.any(func(it): return it != me.held and not it["gone"] and it["carrier"] == null and it["kind"] in ["gold", "loot", "key"] and not it["locked"] and me.position.distance_to(it["pos"]) < 40.0):
+		note = "Hands full: %s puts down what you carry" % ("USE" if Touch.on else GameSettings.inst().hint("p1_use"))
+	_lesson_step(me)
+	var teach := lesson >= 0 and me.safe == 0
+	if teach:
+		note = lesson_text()
 	if note != "" and not me.jailed:
-		Gfx.pill(self, Vector2(W / 2, top + 112.0), note, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
+		Gfx.pill(self, Vector2(W / 2, top + 112.0), note, 13 if not teach or Ui.compact else 16, Color(Ui.INK_1, 0.8 if not teach else 0.92), Color(0.55, 0.75, 1.0) if not teach else Gfx.GOLD, 10)
 	_draw_alarm(W)
 	_draw_back(W, H, me)
 	_draw_give(W, H)

@@ -2591,7 +2591,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					5:
 						play_intro()
 					6:
-						guide.start()
+						rush_ui.learn()
 					7:
 						_ask_quit()
 					8:
@@ -4309,6 +4309,14 @@ func interact_prompt(v: PlayerView) -> String:
 ## no direction. With the loot it points at the nearest exit the crew knows about.
 func objective(v: PlayerView) -> Dictionary:
 	if level.rush:
+		if v.actor != null and rush_ui.lesson == 0 and not Rush.loaded(v.actor):      # (the first lesson: the way to some loot)
+			var best = null
+			for it in level.items:
+				if not it["gone"] and it["carrier"] == null and it["kind"] in ["gem", "gold"] and level._reach(v.actor.position, it["pos"]) \
+						and (best == null or v.actor.position.distance_to(it["pos"]) < v.actor.position.distance_to(best["pos"])):
+					best = it
+			if best != null:
+				return {"pos": Heist3D.p3(best["pos"], 0.9), "p2": best["pos"], "label": "Loot", "col": Gfx.GOLD}
 		if v.actor == null or not Rush.loaded(v.actor) or v.actor.ice > 0:
 			return {}
 		if v.actor.held != null and v.actor.held["kind"] == "key":      # (a key: the nearest locked room)

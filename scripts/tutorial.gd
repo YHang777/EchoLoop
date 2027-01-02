@@ -295,7 +295,7 @@ func _answer(play: bool, by: InputEvent = null) -> void:
 	_swallow_until = Gfx.now() + 3.0
 	game._play_ui("button" if play else "guide_skip", -9.0 if play else 0.0, 1.3 if play else 1.0)
 	if play:
-		start()
+		game.rush_ui.learn()
 	else:
 		_set_state(1)
 
@@ -506,13 +506,13 @@ func _draw_ask(c: Control) -> void:
 	Ui.panel(c, r, 1, a, Gfx.GOLD)
 	var x := r.position.x + 32
 	Ui.eyebrow(c, Vector2(x, r.position.y + 38), "NEW HERE?", Color(Gfx.GOLD, a))
-	Ui.display(c, Vector2(x - 1, r.position.y + 76), "Play the guide?", 30, Color(Gfx.TEXT, a))
+	Ui.display(c, Vector2(x - 1, r.position.y + 76), "Learn it on the job?", 30, Color(Gfx.TEXT, a))
 	c.draw_multiline_string(Gfx.font(), Vector2(x, r.position.y + 104),
-		"A short practice heist that shows you the basics one step at a time: moving, sneaking, keys and plates, and your echoes. About three minutes.",
+		"Rob your first place and learn as you go: grab loot, fill the van, and take your last 4 seconds back when a guard gets you.",
 		HORIZONTAL_ALIGNMENT_LEFT, w - 64, 14, 3, Color(Gfx.TEXT_DIM.lightened(0.18), a))
 	var bw := (w - 64 - 14) / 2.0
 	var by := r.end.y - 96
-	var labels := ["Play the guide", "Skip"]
+	var labels := ["Show me", "Skip"]
 	for i in 2:
 		var br := Rect2(x + i * (bw + 14), by, bw, 48)
 		var sel := i == _ask_sel
@@ -534,5 +534,5 @@ func _draw_ask(c: Control) -> void:
 			Color(Ui.ACCENT_INK if i == 0 else Gfx.TEXT, a))
 		_ask_hits.append([br, i])
 	# (inside the card: under it, the note ran over the title's job row and its training pill)
-	Gfx.text_c(c, Gfx.font(), Vector2(r.get_center().x, r.end.y - 20), "You can play it later from Guide on the title screen.", 12,
+	Gfx.text_c(c, Gfx.font(), Vector2(r.get_center().x, r.end.y - 20), "You can do it later from Guide on the title screen.", 12,
 		Color(Gfx.TEXT_DIM, 0.9 * a))
