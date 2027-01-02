@@ -42,6 +42,8 @@ var _mode := Rect2()            # before the first round: who guards
 var _fx: Node3D = null
 var _bombs: Array = []
 var _booms: Array = []
+var _podium: SubViewport = null      # the raccoons beside the result (rush_podium.gd)
+var _podium_used := false
 
 
 func _ready() -> void:
@@ -120,6 +122,15 @@ func pick(i: int) -> void:
 
 
 func _process(_d: float) -> void:
+	if _podium != null:      # (it only costs something while the page shows it)
+		var show := _podium_used and is_visible_in_tree()
+		_podium.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show else SubViewport.UPDATE_DISABLED
+		if show:
+			_podium.step(_d)
+		elif not on() or game.state_name() not in ["WON", "OUT_OF_TURNS"]:
+			_podium.queue_free()
+			_podium = null
+		_podium_used = false
 	visible = game != null and on() and not game.pause_open and not game.settings_open \
 		and not (game.prog != null and game.prog.ui_blocking())      # (the hideout opened underneath the result page)
 	if visible:
@@ -1010,6 +1021,24 @@ func _draw_finale(W: float, H: float) -> void:
 	_replay = -1
 
 
+## You and the others beside the headline, cheering or behind bars.
+func _draw_podium(r: Rect2, won: bool) -> void:
+	var key := "%d|%d|%s|%s" % [game.level_seed, game.loop_no, won, r.size]
+	if _podium == null:
+		_podium = preload("res://scripts/rush_podium.gd").new()
+		add_child(_podium)
+	if _podium.key != key:
+		var who_all: Array = [seat()] + game.players.filter(func(p): return p != seat())
+		var list: Array = []
+		for p in who_all:
+			var cop: bool = pvp() and p in game.rush_cops()
+			var good: bool = won != cop and not game.level.called_off
+			list.append([p, cop, good, not cop and not won and not game.level.called_off and Rush.lost(game.lives, game.gone)])
+		_podium.build(key, list, r.size)
+	_podium_used = true
+	draw_texture_rect(_podium.get_texture(), r, false)
+
+
 func _draw_end(W: float, H: float, won: bool) -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var lv: Level = game.level
@@ -1026,6 +1055,8 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	var off: bool = lv.called_off
 	var side := "Called off" if off else "Thieves win!" if won else "Guards win!"
 	var mine := "  ·  NOBODY WON" if off else "  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST"
+	if not low:
+		_draw_podium(Rect2(0, 8, W, ty - 16), won)
 	if pvp():
 		var eb := RushPvpUi.headline(self).to_upper() + mine if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!") + mine
 		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(eb, 14) / 2.0, hy - (42.0 if not low else 28.0)), eb, Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)

@@ -707,6 +707,7 @@ func build(lv: Level) -> void:
 	for c in get_children():
 		c.free()
 	_doors.clear(); _plates.clear(); _buttons.clear(); _levers.clear(); _lasers.clear()
+	_van_loot.clear(); _van_k = -1.0
 	_items.clear(); _guards.clear(); _cams.clear(); _chars.clear(); _wire_mats.clear(); _hints.clear(); _safes.clear()
 	_special.clear()
 	_conduits.clear(); _icon_mats.clear(); _door_lamps.clear(); _coop.clear(); _tells.clear(); _holds.clear()
