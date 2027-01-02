@@ -23,7 +23,7 @@ const GALLERY := {
 	"hint": "Look around first. Nobody is counting the minutes.",
 	"loop_seconds": 7200, "max_loops": 1, "par": 1, "par_solo": 1, "theme": "museum", "jail": [11, 12], "hold": 480, "heat": 20, "tries": 5, "cell": 120, "head_start": 900, "pocket": 6, "stun": 480,
 	"pvp_goals": [3000, 4000, 5500, 7000],
-	"statue": [18, 12], "drill": [29, 12], "vault_room": [15, 9, 14, 7],
+	"statue": [18, 12], "drill": [29, 12], "vault_room": [15, 9, 14, 7], "fuse": [41, 22],
 	"bins": [[1, 8], [1, 16], [13, 9], [13, 15], [30, 9], [32, 16], [42, 7], [42, 18], [9, 4], [21, 1], [31, 4], [9, 20], [21, 23], [42, 20]],
 	"hides": [[2, 2], [19, 1], [30, 2], [35, 10], [2, 22], [19, 20], [37, 20]],
 	"map": [
@@ -152,10 +152,11 @@ static func step(lv: Level, actors: Array) -> void:
 		lv.events.append("The statue is off its plinth!")
 		Rush.alarm(lv, q["pos"])
 		Rush._heat(lv, HEAT)
+		RushHeist.lights_out(lv)
 	q["run"] += 1
 	if by.size() == 1 and int(q["run"]) % 24 == 0:
 		lv.sounds.append(["rattle", q["pos"]])
-	if int(q["run"]) % int(NOISE[mini(2, by.size())]) == 0:
+	if lv.rush_dark == 0 and int(q["run"]) % int(NOISE[mini(2, by.size())]) == 0:
 		RushHeist._call_guard(lv, q["pos"])
 	if Rush.near_van(lv, q["pos"]):
 		_home(lv, actors, by)

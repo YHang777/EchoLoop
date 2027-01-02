@@ -47,6 +47,7 @@ var rush_claims := {}         # loot id -> tag of the echo that carries it this 
 var rush_by := {}             # tag -> $ that body carried out this loop
 var rush_heat := 0            # points for what was stolen and seen: the alarm level (Rush.level_of)
 var rush_open := {}           # door channel -> the tick it shuts again
+var rush_dark := 0            # ticks until the lights are back (RushHeist.lights_out)
 var rush_alarm := -1          # tick the alarm went off, -1: quiet
 var rush_clues: Array = []    # {"pts": where, "t": tick}: what guard players get to see
 var rush_prints: Array = []  # {"p": where, "d": which way, "t": tick}: paw prints of thieves who sprint

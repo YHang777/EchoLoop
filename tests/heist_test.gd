@@ -144,6 +144,25 @@ func _go() -> void:
 		RushHeist.step(lv, lv._actors)
 	ok(RushHeist.drill_time(lv) == 1500 and lv.rush_drill["jam"] and not lv.rush_drill["on"], "two thieves: 25 s, stuck once on the way (%d, %s)" % [RushHeist.drill_time(lv), lv.rush_drill])
 
+	# the lights go out when the vault opens: everyone to the fuse box
+	lv = _start(1, 1)
+	a = game.lives[0]
+	_put(a, Vector2i(2, 2))
+	a.safe = 1 << 20
+	_tick(Actor.NEUTRAL, 2)
+	lv.rush_drill["on"] = true
+	lv.rush_drill["t"] = RushHeist.drill_time(lv) - 1
+	_tick()
+	ok(RushHeist.vault_open(lv) and lv.rush_dark > 0, "the vault opens and the lights go out")
+	var fuse := Level.center(Vector2i(lv.def["fuse"][0], lv.def["fuse"][1]))
+	var up: Array = lv.guards.filter(func(g): return int(g["sleep_t"]) == 0)
+	_tick(Actor.NEUTRAL, 840)
+	ok(up.size() >= 3 and up.all(func(g): return (g["pos"] as Vector2).distance_to(fuse) < 5.0 * Level.TILE), "14 s later every guard is at the fuse box: %s tiles" % [up.map(func(g): return roundi((g["pos"] as Vector2).distance_to(fuse) / Level.TILE))])
+	_tick(Actor.NEUTRAL, 250)
+	ok(lv.rush_dark == 0, "then the lights are back")
+	_tick(Actor.NEUTRAL, 1500)
+	ok(up.all(func(g): return g["state"] == Level.G_PATROL), "and everyone is on his round again")
+
 	# the bins
 	for b in lv.def["bins"]:
 		var c := Vector2i(b[0], b[1])

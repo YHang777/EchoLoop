@@ -706,6 +706,8 @@ func _draw_play(W: float, H: float) -> void:
 		elif Rush.worth(me.held) > 0 and _throw_told < 6.0:      # (the best trick, and nobody found it)
 			_throw_told += get_process_delta_time()
 			note = "Throw it at a guard to knock them out"
+	if lv.rush_dark > 0:
+		note = "Lights out for %d s: guards see less than half as far" % ceili(lv.rush_dark / 60.0)
 	if _in_cell and not me.jailed:
 		_out_at = Gfx.now()
 	if me.safe > 0 and Gfx.now() - _out_at < 6.0:      # (you are suddenly somewhere else: say where)

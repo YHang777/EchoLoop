@@ -15,6 +15,8 @@ const KEYS := 3
 const BIN_R := 13.5            # px: this close to its middle you would stand in the bin
 const BIN_NEAR := 1.5 * 32.0
 const BAG := 2000              # $ in each of the vault's money bags
+const DARK := 1080             # ticks the lights stay out once the big loot is free (18 s)
+const DIM := 0.45              # how far guards see in the dark
 const JAMS := 1                # times the drill gets stuck on the way
 
 const BANK := {
@@ -25,7 +27,7 @@ const BANK := {
 	"hint": "Look around first. Nobody is counting the minutes.",
 	"loop_seconds": 7200, "max_loops": 1, "par": 1, "par_solo": 1, "theme": "bank", "jail": [14, 13], "hold": 480, "heat": 20, "tries": 5, "cell": 120, "head_start": 900, "pocket": 6, "stun": 480,
 	"pvp_goals": [3000, 4000, 5500, 7000],
-	"vault": [32, 13], "vault_room": [33, 11, 10, 5], "drill": [32, 13],
+	"vault": [32, 13], "vault_room": [33, 11, 10, 5], "fuse": [40, 23], "drill": [32, 13],
 	"bins": [[1, 8], [1, 18], [9, 6], [19, 1], [21, 6], [20, 9], [31, 10], [31, 16], [20, 17], [9, 20], [19, 20], [42, 20], [42, 9]],
 	"hides": [[2, 2], [18, 2], [28, 5], [18, 12], [2, 22], [18, 22], [41, 22]],
 	"map": [
@@ -219,7 +221,29 @@ static func drill_time(lv: Level) -> int:
 	return DRILL[clampi(_thieves(lv), 1, 3) - 1]
 
 
+## The moment the big loot is free: the lights go out, guards see less than half as far, and everyone who
+## isn't after somebody runs to the fuse box at the far end of the building. Now or never.
+static func lights_out(lv: Level) -> void:
+	lv.rush_dark = DARK
+	lv.events.append("The lights are out! Now run")
+	lv.sounds.append(["windup", drill_at(lv)])
+	var at := Level.center(Vector2i(lv.def["fuse"][0], lv.def["fuse"][1]))
+	for g in lv.guards:
+		if int(g["sleep_t"]) > 0 or int(g["hunt"]) >= 0:
+			continue
+		if g["state"] == Level.G_PATROL:
+			g["home"] = g["pos"]
+		g["lure"] = DARK
+		g["target"] = at
+		g["state"] = Level.G_INVESTIGATE
+
+
 static func step(lv: Level, actors: Array) -> void:
+	if on(lv) and lv.rush_dark > 0:
+		lv.rush_dark -= 1
+		if lv.rush_dark == 0:
+			lv.events.append("The lights are back on")
+			lv.sounds.append(["clunk", drill_at(lv)])
 	if RushStatue.on(lv):
 		RushStatue.step(lv, actors)
 		return
@@ -237,6 +261,7 @@ static func step(lv: Level, actors: Array) -> void:
 			lv.events.append("The vault is open!")
 			lv.sounds.append(["clunk", at])
 			Rush.alarm(lv, at)
+			lights_out(lv)
 			return
 		if int(q["t"]) % NOISE == 0:
 			_call_guard(lv, at)

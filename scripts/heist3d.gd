@@ -2240,7 +2240,7 @@ func _update_look(delta: float) -> void:
 		else:
 			k = 0.42
 	# the power-cut twist: a stutter, then the ceiling lamps go dark (the guards' torches stay)
-	var cut := Twists.power_on(level) if not level.twist.is_empty() else false
+	var cut: bool = Twists.power_on(level) if not level.twist.is_empty() else level.rush_dark > 0
 	_power_t = (0.0 if _power_t < 0.0 else _power_t + delta) if cut else -1.0
 	if cut:
 		_power_k = 1.0

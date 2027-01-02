@@ -271,6 +271,7 @@ static func offer(seed: int, n: int, taken: Array) -> Array:
 
 static func reset(lv: Level) -> void:
 	lv.rush_alarm = -1
+	lv.rush_dark = 0
 	lv.rush_heat = 0
 	lv.rush_open.clear()
 	lv.rush_bombs.clear()
@@ -881,7 +882,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 			continue
 		var to: Vector2 = a.position - g["pos"]
 		var d := to.length()
-		var rng: float = g["range"] * (1.0 + 0.1 * (lvl - 1)) * (0.5 if lv.tick < CALM else 1.0)
+		var rng: float = g["range"] * (1.0 + 0.1 * (lvl - 1)) * (0.5 if lv.tick < CALM else 1.0) * (RushHeist.DIM if lv.rush_dark > 0 else 1.0)
 		if d > rng or d >= best:
 			continue
 		if d > 48.0 and absf(wrapf(DMath.angle(to) - DMath.angle(g["dir"]), -PI, PI)) > float(g["fov"]) * 0.5:
@@ -984,6 +985,7 @@ static func _run(lv: Level, g: Dictionary, to: Vector2, k: float) -> bool:
 
 static func hash_into(lv: Level, parts: Array) -> void:
 	parts.append(lv.rush_alarm)
+	parts.append(lv.rush_dark)
 	parts.append(lv.rush_heat)
 	for a in lv._actors:
 		parts.append(a.grab_t)

@@ -31,6 +31,12 @@ func _main() -> void:
 	b.position = q["pos"] + Vector2(30, 14)
 	await _at(q["pos"] + Vector2(36, -6), PI, 20)
 	await _snap("st_near")
+	lv._actors = game.lives
+	RushHeist.lights_out(lv)
+	game.freeze_ticks = 0
+	await _at(Level.center(Vector2i(24, 12)), PI, 90)
+	await _snap("st_dark")
+	lv.rush_dark = 0
 	q["moved"] = true
 	q["pos"] = Level.center(Vector2i(8, 7))
 	q["by"] = [0, 1]
