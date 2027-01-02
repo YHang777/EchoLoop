@@ -3394,7 +3394,7 @@ func _make_camera(c: Dictionary) -> Dictionary:
 
 func _make_character(a: Actor) -> Dictionary:
 	var c := Cute.thief(a.color if not a.cop else Color(0.16, 0.24, 0.46).lerp(a.color, 0.12), a.is_ghost, \
-		Cosmetics.look_of(a.player) if not a.cop else {"body": "officer", "hat": "officer", "hat_col2": a.color})   # progression hook: wardrobe (visual only)
+		Cosmetics.look_of(a.player) if not a.cop else {"body": "officer", "hat": "officer", "hat_col2": a.color, "mask": Cosmetics.look_of(a.player).get("mask", "band")})   # progression hook: wardrobe (visual only)
 	c["root"].set_meta("no_merge", true)
 	add_child(c["root"])
 	c["actor"] = a
@@ -3510,7 +3510,7 @@ func _crew_fade(a: Actor, pos: Vector3) -> float:
 				var ds: float = (e["cam"] as Vector3).distance_to(body)
 				# (a wall right behind you: the camera is over your head, and all that is left in
 				# the picture is half a hat in the corner: that goes altogether)
-				var gone := smoothstep(0.45, 0.85, float(e.get("tight", 0.0)))
+				var gone := smoothstep(0.2, 0.6, float(e.get("tight", 0.0)))
 				f = minf(f, lerpf(SELF_MIN, 1.0, smoothstep(SELF_FADE.x, SELF_FADE.y, ds)) * (1.0 - gone))
 			continue
 		var cam: Vector3 = e["cam"]
@@ -3867,7 +3867,9 @@ func update(delta: float, actors: Array, pings: Array, playing: bool) -> void:
 		var bark := GuardModels.bark(g, level, _t + i * 3.0)   # archetype barks (Zzz, sniff, radio...)
 		if out:
 			n["sign"].text = ""
-		if level.alarm and not out:
+		if level.rush and actors.any(func(q): return q.grab_t > 0 and q.grab_by == i and q.grab_cop < 0):
+			line = "Gotcha!"
+		elif level.alarm and not out:
 			line = "HEY!!"
 		elif bark != "":
 			line = bark

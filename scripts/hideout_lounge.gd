@@ -22,6 +22,7 @@ var wslot := 0                       # WARDROBE: category (Cosmetics.SLOTS index
 var _intel_first := 0                # INTEL: the first row shown (desktop: a window of the list)
 var preview_yaw := NAN               # screenshots: fixed yaw instead of the slow turn
 var _yaw := PI
+var _icons: LookIcons
 var _vp: SubViewport
 var _stage: Node3D
 var _fig: Dictionary = {}
@@ -612,6 +613,8 @@ func draw_wardrobe(es: Array) -> void:
 	var gap := 10.0 if dense else 14.0     # ~24 px at 1080p
 	var cw := (rw - gap * (cols - 1)) / cols
 	var ch := 70.0 if dense else 92.0
+	if not Ui.compact and not items.is_empty():
+		_icons.want(items[0]["slot"], items, pcol)
 	var tight := dense and items.size() > 4 * cols      # a fifth row (the hats): shorter cards
 	if tight:
 		ch = 53.0
@@ -632,10 +635,18 @@ func draw_wardrobe(es: Array) -> void:
 		var worn: bool = prog.is_equipped(id)
 		var trophy: bool = it.get("trophy", "") != ""
 		r = ui.card(r, on, Gfx.GOLD, ["look", idx], false, false)     # (worn: the WEARING pill says it)
-		_swatch(r.position + sw_c, sw_r, it, pcol)
+		var big := minf(ch - 10.0, tx - 9.0)      # the thing itself, worn; a swatch until it is drawn (and on a phone)
+		var box := Rect2(r.position + Vector2(5.0, (ch - big) / 2.0), Vector2(big, big))
+		var pic: bool = not Ui.compact and not it["kind"] in ["none"] and _icons.draw(ui, box, it["slot"], id)
+		if not pic:
+			_swatch(r.position + sw_c, sw_r, it, pcol)
 		if trophy and not owned:     # a trophy hat not earned yet: a padlock over its swatch
-			ui.draw_circle(r.position + sw_c, sw_r + 1.0, Color(Ui.INK_1, 0.55))
-			Ui.lock(ui, r.position + sw_c + Vector2(0, 1), sw_r * 0.75, Color(1, 1, 1, 0.92))
+			if pic:
+				ui.draw_circle(box.end - Vector2(7, 9), 9.0, Color(Ui.INK_1, 0.9))
+				Ui.lock(ui, box.end - Vector2(7, 8), 5.5, Color(1, 1, 1, 0.92))
+			else:
+				ui.draw_circle(r.position + sw_c, sw_r + 1.0, Color(Ui.INK_1, 0.55))
+				Ui.lock(ui, r.position + sw_c + Vector2(0, 1), sw_r * 0.75, Color(1, 1, 1, 0.92))
 		var name: String = it["name"]
 		# name only (the tab already says what kind of look it is); a long one wraps, never below 12 px
 		var nw := cw - tx - (6.0 if dense else 10.0)
@@ -649,7 +660,7 @@ func draw_wardrobe(es: Array) -> void:
 		var st := ""
 		var col := Gfx.TEXT
 		if worn:
-			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0, sy - 4.0), "WEARING", 11, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
+			Gfx.pill(ui, r.position + Vector2(r.size.x / 2.0 if not pic else tx + (r.size.x - tx) / 2.0, sy - 4.0), "WEARING", 11, Color(Gfx.GOLD, 0.9), Color(0.06, 0.05, 0.03), 9)
 		elif owned:
 			st = "Owned"
 			col = Gfx.GOOD
@@ -786,6 +797,8 @@ func _swatch(c: Vector2, r: float, it: Dictionary, pcol: Color) -> void:
 func _ensure_preview() -> void:
 	if _vp != null:
 		return
+	_icons = LookIcons.new()
+	add_child(_icons)
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(VIEW.size * PREVIEW_SS)
 	_vp.own_world_3d = true

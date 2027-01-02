@@ -22,8 +22,9 @@ const FUSE := 50
 const BACK := 240              # ticks a rewind takes you back (4 s)
 const BACK_SAFE := 90           # ticks after a rewind in which no guard can grab you (two of them could chain grabs)
 const BACK_CD := 900           # ticks until the next one (15 s)
-const CELL_HELP := 120         # ticks of holding E at the cell to free everyone in it
-const CELL_SELF := 420         # alone: ticks of holding E inside to pick the lock
+const CELL_SELF := 420         # ticks of holding E inside the cell to pick its lock (7 s)
+const CELL_HELP := 3           # a friend holding E outside adds this much to every tick
+const CALM := 600              # ticks at the start in which guards see only half as far
 const GRAB := 45               # ticks a guard holds you before it is the cell: rewind, or a friend shoves him
 const SHOVE_CD := 240          # ticks between two shoves
 const CHARGE_CD := 360         # ticks between two guards a Bruiser runs over
@@ -37,7 +38,7 @@ const VALUES := {"gem": 150, "gold": 400, "loot": 1000, "coin": 10}
 const WEIGHTS := {"gem": 1.0, "gold": 0.8, "loot": 0.8}
 const POWERS := {
 	"bruiser": {"name": "Bruiser", "line": "Sprint into a guard to flatten them. Cracked doors give way.", "col": Color(0.95, 0.42, 0.32)},
-	"sprinter": {"name": "Sprinter", "line": "Half as fast again, never tired, loot weighs nothing.", "col": Color(0.35, 0.85, 1.0)},
+	"sprinter": {"name": "Sprinter", "line": "50% faster, never tired, loot weighs nothing.", "col": Color(0.35, 0.85, 1.0)},
 	"cracker": {"name": "Safecracker", "line": "Safes open at a touch. Others need 3 seconds.", "col": Color(0.98, 0.8, 0.36)},
 	"sneak": {"name": "Sneak", "line": "Guards don't see you while you carry nothing.", "col": Color(0.66, 0.6, 1.0)},
 	"magnet": {"name": "Magnet", "line": "Jewels fly to you, and you can hold eight.", "col": Color(1.0, 0.5, 0.8)},
@@ -59,10 +60,10 @@ const DEF := {
 		"#J....J#J.......J#......p#...#",
 		"###.######.#######.###########",
 		"#............................#",
-		"X............................#",
-		"X....#####......#####....J...#",
-		"X....#G.G#......#J.J#........#",
-		"X1...h...d..J...e...f........#",
+		"X..1.........................#",
+		"X..2.#####......#####....J...#",
+		"X..3.#G.G#......#J.J#........#",
+		"X..4.h...d..J...e...f........#",
 		"#....##.##......##.##..J.....#",
 		"#............................#",
 		"#..J......J.........J.....J..#",
@@ -111,10 +112,10 @@ const MUSEUM := {
 		"#J....J#..J...J..#J..G...J#..#",
 		"###.######.#####.####.########",
 		"#............................#",
-		"X............................#",
-		"X...####.##...J...###d###....#",
-		"X...#G...G#.......#$...G#..J.#",
-		"X1..#..q..#...J...#.....#....#",
+		"X..1.........................#",
+		"X..2####.##...J...###d###....#",
+		"X..3#G...G#.......#$...G#..J.#",
+		"X..4#..q..#...J...#.....#....#",
 		"#...#######.......#######....#",
 		"#.......J..........J.......J.#",
 		"#J...........J..............J#",
@@ -149,10 +150,10 @@ const CASINO := {
 		"#J....G#..G.....G..#....#$..$#",
 		"####.#######.#################",
 		"#............................#",
-		"X....J...........J...........#",
-		"X.....##e##.......##f##......#",
-		"X.....#G.G#...J...#J.J#...J..#",
-		"X1....#...#.......#.$.#......#",
+		"X..1.J...........J...........#",
+		"X..2..##e##.......##f##......#",
+		"X..3..#G.G#...J...#J.J#...J..#",
+		"X..4..#...#.......#.$.#......#",
 		"#.....#####.......#####......#",
 		"#..J.q.....J..........J....J.#",
 		"#............................#",
@@ -388,7 +389,8 @@ static func jail(lv: Level, a: Actor) -> void:
 	a.drill_t = 0
 	a.vel = Vector2.ZERO
 	a.walking = false
-	a.position = cell_at(lv)
+	var mates: int = maxi(1, lv._actors.size())      # (a corner each: two in the middle were one heap of fur)
+	a.position = cell_at(lv) + (DMath.from_angle(TAU * maxi(0, lv._actors.find(a)) / mates) * 11.0 if mates > 1 else Vector2.ZERO)
 	a.prev_position = a.position
 	a.grab_t = 0
 	a.hist.clear()
@@ -402,10 +404,12 @@ static func cell_at(lv: Level) -> Vector2:
 	return Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1]))
 
 
+## Out of the cell, through the vent: back where you came in, by the van. (Let out next to the cell,
+## people were caught again within seconds, over and over.)
 static func _free(lv: Level, a: Actor, how: String) -> void:
 	a.jailed = false
 	a.safe = SAFE if not lv._actors.any(func(o): return o.cop) else SAFE + 120      # (guard players think ahead)
-	a.position = Level.center(Vector2i(lv.def["jail"][0], lv.def["jail"][1] + 2))
+	a.position = lv.spawns.get(a.player, cell_at(lv))
 	a.prev_position = a.position
 	a.hist.clear()
 	a.looks.clear()
@@ -442,19 +446,18 @@ static func _grabs(lv: Level, actors: Array) -> void:
 					o["alert_t"] = 0
 
 
-## The cell's lock: a friend outside holds E, or (alone in the building) you do it yourself.
+## The cell's lock: you pick it yourself (hold E); a friend outside makes it much quicker.
 static func _cell(lv: Level, actors: Array) -> void:
 	var inside: Array = actors.filter(func(a): return a.jailed)
 	if inside.is_empty():
 		return
-	var alone := actors.any(func(a): return a.cop) or actors.size() == 1      # (against guard players too)
-	var help: bool = actors.size() > 1 and actors.any(func(a): return not a.cop and not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
+	var help: bool = actors.any(func(a): return not a.cop and not a.jailed and a.use_held and a.position.distance_to(cell_at(lv)) < 1.8 * Level.TILE)
 	for a in inside:
-		a.jail_t = a.jail_t + 1 if help or (alone and a.use_held) else maxi(0, a.jail_t - 2)
-		if help and a.jail_t > 0 and alone:
-			a.jail_t += CELL_SELF / CELL_HELP      # (a friend is quicker than your own lockpick)
-		if a.jail_t >= (CELL_SELF if alone else CELL_HELP):
-			_free(lv, a, "picked the lock of the cell" if alone and not help else "got out of the cell")
+		a.jail_t = a.jail_t + 1 if help or a.use_held else maxi(0, a.jail_t - 2)
+		if help:
+			a.jail_t += CELL_HELP
+		if a.jail_t >= CELL_SELF:
+			_free(lv, a, "got out of the cell" if help else "picked the lock of the cell")
 
 
 ## Guards win: everyone is in the cell at once. Alone: the third time. Guard players need their
@@ -645,7 +648,7 @@ static func _hands(lv: Level, a: Actor) -> void:
 				and lv._inside_of(dr["cell"], a.cell(), lv.plates.filter(func(p): return p["ch"] in dr["chs"])):
 			lv.rush_open[dr["chs"][0]] = lv.tick + int(lv.def.get("hold", DOOR))
 			lv.latched[dr["chs"][0]] = true
-			lv.events.append("%s pushed a door open%s" % [a.tag, where(lv, dr["cell"])])
+			lv.events.append("%s pushed open a door%s" % [a.tag, where(lv, dr["cell"])])
 			lv.sounds.append(["unlock", a.position])
 	if a.power == "bruiser" and a.walking:
 		for dr in lv.doors:
@@ -653,16 +656,16 @@ static func _hands(lv: Level, a: Actor) -> void:
 				_burst(lv, dr, a.tag)
 
 
-## " in the north-east": which part of the building (the compass on top of the screen shows the way).
+## " (north-east)": which part of the building (the compass on top of the screen shows the way).
 static func where(lv: Level, c: Vector2i) -> String:
 	var ns := "north" if c.y < lv.h / 3.0 else ("south" if c.y >= lv.h * 2.0 / 3.0 else "")
 	var ew := "west" if c.x < lv.w / 3.0 else ("east" if c.x >= lv.w * 2.0 / 3.0 else "")
-	return " in the " + (ns + "-" + ew if ns != "" and ew != "" else ns + ew if ns + ew != "" else "middle")
+	return " (%s)" % (ns + "-" + ew if ns != "" and ew != "" else ns + ew if ns + ew != "" else "middle")
 
 
 static func _burst(lv: Level, dr: Dictionary, who: String) -> void:
 	lv.latched[dr["chs"][0]] = true
-	lv.events.append("%s smashed a door open%s" % [who, where(lv, dr["cell"])])
+	lv.events.append("%s smashed a door%s" % [who, where(lv, dr["cell"])])
 	lv.sounds.append(["drop", Level.center(dr["cell"])])
 
 
@@ -802,7 +805,7 @@ static func guard(lv: Level, g: Dictionary, actors: Array) -> void:
 			continue
 		var to: Vector2 = a.position - g["pos"]
 		var d := to.length()
-		var rng: float = g["range"] * (1.0 + 0.1 * (lvl - 1))
+		var rng: float = g["range"] * (1.0 + 0.1 * (lvl - 1)) * (0.5 if lv.tick < CALM else 1.0)
 		if d > rng or d >= best:
 			continue
 		if d > 48.0 and absf(wrapf(DMath.angle(to) - DMath.angle(g["dir"]), -PI, PI)) > float(g["fov"]) * 0.5:

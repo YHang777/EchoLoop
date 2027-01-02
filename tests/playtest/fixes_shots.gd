@@ -93,6 +93,29 @@ func _main() -> void:
 			game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | (RushPvp.BIT if m == 1 else 0)) << 8))
 			await _wait(90)
 			await _snap("x_pick%d" % m)
+	if only in ["", "cell"]:      # a crew of four: the first look, then in the cell, and the result of a lost round
+		game.set_players(4)
+		game.run_cmd("level", Rush.JOB | (((0 << Rush.SEED_BITS) | 1) << 8))
+		await _wait(60)
+		for p in game.players:
+			game.rush_picks[p] = "sprinter"
+		game.start_turn()
+		game.freeze_ticks = 0
+		game.third_person = true
+		await _wait(40)
+		await _snap("x_first")
+		Rush.jail(game.level, game.local_view().actor)
+		Rush.jail(game.level, game.lives[2])
+		await _wait(25)
+		await _snap("x_cell0")
+		await _wait(130)
+		await _snap("x_cell1")
+		for a in game.lives:
+			if not a.jailed:
+				Rush.jail(game.level, a)
+		game.sim_tick(game.lives.map(func(_a): return Actor.NEUTRAL))
+		await _wait(60)
+		await _snap("x_lost")
 	if only in ["", "cap"]:      # a round with guard players: the guard from behind, and his catch
 		game.set_players(2)
 		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))

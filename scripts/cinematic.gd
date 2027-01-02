@@ -2504,11 +2504,11 @@ func _draw_title(ci: CanvasItem, lt: float) -> void:
 
 func _draw_skip(ci: CanvasItem) -> void:
 	# shown at 60 % for the first 3 s (so a first-time viewer sees the film can be skipped)
-	var a := clampf(maxf(maxf(_hint, _hold * 3.0), 0.6 if t < 3.0 else 0.0), 0.0, 1.0)
+	var a := clampf(maxf(maxf(_hint, _hold * 3.0), 0.85 if t < 7.0 else 0.0), 0.0, 1.0)
 	if a <= 0.0 or done:
 		return
 	# (a phone: the bottom bar may be off screen; in the visible corner, clear of the home bar)
-	var hs := _fs(12, 12.0)
+	var hs := _fs(15, 15.0)
 	var rr := 13.0 * hs / 12.0
 	var p := Vector2(minf(W - 46, _vis.end.x - rr - 20.0), minf(H - BAR / 2.0, _vis.end.y - rr - 12.0))
 	ci.draw_arc(p, rr, 0, TAU, 40, Color(1, 1, 1, 0.18 * a), 3.0, true)

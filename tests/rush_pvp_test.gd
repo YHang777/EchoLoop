@@ -326,13 +326,7 @@ func _end() -> void:
 	for i in Rush.CELL_SELF:
 		_tick(Actor.NEUTRAL, Actor.NEUTRAL | Actor.USE_HELD)
 	ok(not thieves[0].jailed and thieves[1].jailed, "a thief picks the lock from the inside")
-	var jc := Rush.cell_at(game.level)
-	var c0 := _cop()
-	c0.position = jc + Vector2(0, 110)
-	c0.prev_position = c0.position
-	for i in 90:
-		_tick(_face(c0, jc) | Actor.encode(1, 0, Actor.yaw_to_q((jc - c0.position).angle()), false, false, false))
-	ok(c0.position.distance_to(jc) > RushPvp.CELL_OFF - 8.0, "no guard camps at a cell with somebody in it")
+	ok(RushPvp.van_dist(game.level, thieves[0].position) < RushPvp.KEEP_OFF, "and crawls out where no guard can wait for them")
 	thieves[0].caught = 10 - thieves[1].caught
 	_tick()
 	ok(game.state_name() == "OUT_OF_TURNS", "the tenth catch: the guards win")

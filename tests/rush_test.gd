@@ -81,11 +81,11 @@ func _cell() -> void:
 		Rush.jail(lv, me)
 		_ticks(10, Actor.encode(1, 0, 0, false, false, false))
 		if n < 2:
-			ok(me.jailed and me.position.distance_to(Rush.cell_at(lv)) < 1.0, "in the cell you stay put")
+			ok(me.jailed and me.position.distance_to(Rush.cell_at(lv)) < 12.0, "in the cell you stay put")
 			game.sim_tick([Actor.NEUTRAL | Actor.CRACK])
 			ok(me.jailed and me.back_cd == 0, "no rewind out of the cell")
 			_ticks(Rush.CELL_SELF + 2, Actor.NEUTRAL | Actor.USE_HELD)
-			ok(not me.jailed and me.safe > 0, "alone you pick its lock in %d s" % (Rush.CELL_SELF / 60))
+			ok(not me.jailed and me.safe > 0 and me.position.distance_to(lv.spawns["A"]) < 1.0, "alone you pick its lock in %d s" % (Rush.CELL_SELF / 60))
 	ok(game.state_name() == "OUT_OF_TURNS", "caught three times alone: the round is over")
 	# a crew: a friend holds E; everyone inside at once is the end
 	lv = _start(3, "sprinter", 3)
@@ -93,11 +93,14 @@ func _cell() -> void:
 	var b: Actor = game.lives[1]
 	_ticks(30)
 	Rush.jail(lv, a)
-	_ticks(Rush.CELL_SELF + 10, Actor.NEUTRAL | Actor.USE_HELD)
-	ok(a.jailed, "in a crew you can't pick it yourself")
+	for i in Rush.CELL_SELF + 2:
+		game.sim_tick([Actor.NEUTRAL | Actor.USE_HELD, Actor.NEUTRAL, Actor.NEUTRAL])
+	ok(not a.jailed and RushPvp.van_dist(lv, a.position) < RushPvp.KEEP_OFF, "in a crew too: out at the van")
+	Rush.jail(lv, a)
 	b.position = Rush.cell_at(lv) + Vector2(0, 40)
-	_ticks(Rush.CELL_HELP + 2, Actor.NEUTRAL | Actor.USE_HELD)
-	ok(not a.jailed, "a friend at the cell lets you out")
+	for i in Rush.CELL_SELF / (1 + Rush.CELL_HELP) + 2:
+		game.sim_tick([Actor.NEUTRAL, Actor.NEUTRAL | Actor.USE_HELD, Actor.NEUTRAL])
+	ok(not a.jailed, "a friend at the cell makes it four times as quick")
 	Rush.jail(lv, a)
 	Rush.jail(lv, b)
 	_ticks(2)

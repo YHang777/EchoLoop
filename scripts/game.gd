@@ -3635,8 +3635,8 @@ func _fps_xform(v: PlayerView) -> Transform3D:
 	return t
 
 
-const TP_PIVOT := 0.85      # m: orbit point (the small crew figure's face)
-const TP_SHOULDER := 0.45   # m: over the right shoulder, so the crosshair isn't on your head
+const TP_PIVOT := 1.0       # m: orbit point (the small crew figure's face)
+const TP_SHOULDER := 0.62   # m: over the right shoulder, so the crosshair isn't on your head
 const TP_DIST := 2.2
 const TP_RADIUS := 0.2      # camera "sphere" kept this far from walls (props hug walls within ~0.3 m)
 # in a crawl duct (2 m wide, lid at DUCT_LID): low and wide over the shoulder, so you look
@@ -3765,6 +3765,9 @@ func _update_cameras(delta: float) -> void:
 			var fpx: Transform3D
 			if third_person:
 				fpx = _tp_xform(v, delta)
+				var near := smoothstep(0.3, 0.7, v.tight)      # (half a hat, or nobody at all, was worse)
+				if near > 0.0:
+					fpx = fpx.interpolate_with(_fps_xform(v), near)
 			elif ak > 0.0:     # first person, mid-action: blended out to the third-person camera
 				fpx = _fps_xform(v).interpolate_with(_tp_xform(v, delta), ak)
 			else:
@@ -3790,7 +3793,7 @@ func _update_cameras(delta: float) -> void:
 			mask |= L_ARMS[v.player]
 			if not third_person and v.auto_k <= 0.0:
 				mask &= ~L_SELF[v.player]
-			elif v.tp_dist < 0.4:
+			elif v.tp_dist < 0.4 or (third_person and v.tight > 0.6):
 				mask &= ~L_SELF[v.player]    # camera right against you: hide (it dithers out from ~1.75 m, Heist3D.SELF_FADE)
 		v.cam.cull_mask = mask
 	for v in views:
@@ -3982,7 +3985,7 @@ static func _fp_bump(x: float, d: float) -> float:
 
 
 func _update_fp_arms(v: PlayerView) -> void:
-	var show := state == State.PLAYING and v.actor != null and v.active and not third_person and not v.actor.cuffed \
+	var show := state == State.PLAYING and v.actor != null and v.active and (not third_person or v.tight > 0.69) and not v.actor.cuffed \
 		and v.auto_k < 0.12     # (blending out to third person: the body takes over from the mitts)
 	v.arms.visible = show
 	if not show:

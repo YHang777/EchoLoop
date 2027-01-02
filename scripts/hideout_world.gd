@@ -1322,7 +1322,7 @@ func _draw_view() -> void:
 			var kw := Ui.key_hint_w(gs.hint("p1_use"), cap, 14)
 			Ui.key_hint(c, Vector2(sz.x / 2.0 - kw / 2.0, r.position.y + 52), gs.hint("p1_use"), cap, 14)
 	# controls
-	var keys: Array = [[gs.move_hint(), "Move"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_tablet"), "Tabs"],
+	var keys: Array = [[gs.move_hint(), "Move"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_tablet"), "Wardrobe and more"],
 		[gs.hint("p1_emote"), "Emote"], [gs.hint("p1_camera"), "Camera"],
 		[gs.menu_glyph("ESC") if gs.using_pad else "H", "Leave"],
 		[gs.code_label("jb:%d" % JOY_BUTTON_START) if gs.using_pad else "ESC", "Menu"]]

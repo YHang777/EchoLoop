@@ -20,11 +20,10 @@ const CAMP := 480              # ticks a guard may wait around the van before th
 const CAMP_R := 6.0 * 32.0     # px from the van that count as waiting there
 const KEYS := 90               # ticks a door stays open for a guard player (they have keys)
 const CLUE := 480              # ticks a clue lasts
-const CATCH := 800             # $ for putting a thief in the cell
-const ASSIST := 400            # $ for freezing a thief a mate then catches
+const CATCH := 400             # $ for putting a thief in the cell: one gold bar
+const ASSIST := 200            # $ for freezing a thief a mate then catches
 const GOAL := 0.4              # of what thieves need against computer guards
 const GOAL_2 := 0.32           # ...against two guard players
-const CELL_OFF := 2.6 * 32.0   # px guard players stay away from a cell with somebody in it: no camping
 const SAVED := 0.15            # share of the loot still in the building, split by the guards
 
 
@@ -239,10 +238,6 @@ static func step(lv: Level, actors: Array) -> void:
 			if not open and not iced and c.position.distance_to(at) < KEEP_OFF and c.position.distance_to(at) < c.prev_position.distance_to(at):
 				c.position = c.prev_position
 				c.vel = Vector2.ZERO
-		var jc := Rush.cell_at(lv)
-		if c.position.distance_to(jc) < CELL_OFF and c.position.distance_to(jc) < c.prev_position.distance_to(jc) and actors.any(func(t): return t.jailed):
-			c.position = c.prev_position
-			c.vel = Vector2.ZERO
 		for dr in lv.doors:      # they have the keys (not to the cracked doors)
 			if not dr["open"] and not dr["chs"][0] in lv.def["weak"] and c.walking and lv._near(c, dr["cell"], 1.5):
 				lv.rush_open[dr["chs"][0]] = maxi(int(lv.rush_open.get(dr["chs"][0], 0)), lv.tick + KEYS)

@@ -1652,7 +1652,7 @@ var _prompt_seen := {}          # icon kind -> times shown this session (verbs s
 func _draw_prompt(v: PlayerView, c: Vector2) -> void:
 	var a: Actor = v.actor
 	if game.state_name() != "PLAYING" or a == null or game.get("tablet_up") == true or game.get("keypad_open") == true \
-			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true) or game.lockpick != null or a.down > 0:
+			or (game.get("ping_wheel") == true or game.get("emote_wheel") == true) or game.lockpick != null or a.down > 0 or a.grab_t > 0:
 		return
 	var info: Dictionary = game.level.interact_info(a)
 	if info.is_empty():
@@ -1735,10 +1735,10 @@ func _draw_vault_card(v: PlayerView, c: Vector2) -> void:
 		head += "  ·  %d of %d" % [st["on"], st["need"]]
 	var line := String(st["rule"])
 	if game.level.rush and String(st["next"]["kind"]) == "switch":
-		if v.actor.cop or v.actor.power == "bruiser" and v.actor.shove_cd == 0 and Rush.charging(v.actor):
-			return      # (no business of a guard's, and a Bruiser on his way through needs no card)
+		if v.actor.cop or Rush.charging(v.actor) and v.actor.power == "bruiser":
+			return      # (no business of a guard's, and a Bruiser on the way through needs no card)
 		head = "Cracked door"
-		line = "Only a Bruiser or a bomb breaks it"
+		line = {"bruiser": "Sprint through it", "bomber": "Drop a bomb next to it"}.get(v.actor.power, "Only a Bruiser or a bomb breaks it")
 	if String(st["next"]["kind"]) == "key" and not (st["next"]["left"] as Array).any(func(kc): return VaultEntry.known(game.fog, kc)):
 		var wind := VaultEntry.bearing(game.level, game.fog, v.actor.position, st["next"]["left"])
 		if wind != "" and not st["next"].get("guard", false):
@@ -2228,7 +2228,7 @@ func control_keys() -> Array:
 		if game.rush_ui.guard():
 			return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_throw"), "Freeze a thief"],
 				[gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"], [gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"]]
-		return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_throw"), "Throw / shove"],
+		return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"], [gs.hint("p1_throw"), "Throw / shove" if game.local_view().actor == null or game.local_view().actor.power != "bomber" else "Drop a bomb"],
 			[game.rush_ui.back_key(), "Rewind"], [gs.hint("p1_ping"), "Ping (hold: wheel)"], [gs.hint("p1_emote"), "Emote"],
 			[gs.hint("p1_tablet"), "Map (hold)"], [gs.hint("p1_camera"), "Camera"]]
 	return [[gs.move_hint(), "Move"], [gs.hint("p1_sprint"), "Sprint"], [gs.hint("p1_use"), "Use"],
@@ -2411,8 +2411,12 @@ func _unseen_pip(p: Vector2) -> void:
 	ci.draw_string(Gfx.bold(), Vector2(r.position.x + 30, r.position.y + 16.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UNSEEN_COL.lightened(0.25), 0.95))
 
 
+var marker_rect := Rect2()      # where the marker and its plate are (the Rush keeps its price tags off it)
+
+
 ## A marker floating over the objective (loot, then exit), clamped to the screen edge.
 func _draw_objective(v: PlayerView, t: float) -> void:
+	marker_rect = Rect2()
 	var obj: Dictionary = game.objective(v)
 	if obj.is_empty():
 		return
@@ -2483,6 +2487,7 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 	var dw := Gfx.text_w(Gfx.bold(), "000 m", 12)
 	var pr := Rect2(p.x - (lw + 10 + dw) / 2.0 - 8, p.y + 11, lw + 10 + dw + 16, 20)
 	pr.position.x = clampf(pr.position.x, vr.position.x + 8.0, maxf(vr.position.x + 8.0, vr.end.x - pr.size.x - 8.0))     # (whole at the side edges)
+	marker_rect = pr.merge(Rect2(p - Vector2(10, 10), Vector2(20, 20)))
 	Ui.rrect(ci, pr, Color(Ui.INK_1, 0.7), 10)
 	ci.draw_string(Gfx.bold(), pr.position + Vector2(8, 14.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 	ci.draw_string(Gfx.bold(), pr.position + Vector2(8 + lw + 10, 14.5), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)

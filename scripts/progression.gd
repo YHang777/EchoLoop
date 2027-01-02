@@ -1503,6 +1503,7 @@ func on_result(g, result: String) -> void:
 ## "best" (before this run), "new_best"}
 const RUSH_SHARE := 0.3
 const RUSH_MISS := 0.08
+const RUSH_FEE := 25           # $ for playing a round, and again for winning it
 
 
 func on_rush(g, won: bool, paid: Dictionary = {}) -> Dictionary:
@@ -1515,6 +1516,16 @@ func on_rush(g, won: bool, paid: Dictionary = {}) -> Dictionary:
 	var pay := roundi(haul * (RUSH_SHARE if won else RUSH_MISS))
 	var out := {"fund": roundi(pay * CREW_SHARE), "cut": roundi(pay * (1.0 - CREW_SHARE)) / crew,
 		"rep": haul / 50 + (30 if won else 0), "best": best, "new_best": haul > best}
+	# a fee for showing up, more for your side winning, and a bit of what you made yourself: enough
+	# for a silly hat after an evening, on either side of the law
+	var cop: bool = g.rush_ui.guard()
+	var mine := 0
+	if g.net != null and g.local_view() != null and g.local_view().actor != null:
+		var me: Actor = g.local_view().actor
+		mine = int(g.level.rush_by.get(me.tag, 0)) if not me.cop else me.nabbed * RushPvp.CATCH + me.assists * RushPvp.ASSIST
+	var stay := minf(1.0, g.level.tick / 3600.0)      # (a full minute of it)
+	out["cut"] += roundi((RUSH_FEE + (RUSH_FEE if won != cop else 0)) * stay + mine * 0.02)
+	out["rep"] += roundi(10 * stay) if not cop else roundi((40 if not won else 10) * stay)
 	rush_best[key] = maxi(best, haul)
 	_apply_result(maxi(int(out["fund"]) - int(paid.get("fund", 0)), 0), maxi(int(out["cut"]) - int(paid.get("cut", 0)), 0),
 		maxi(int(out["rep"]) - int(paid.get("rep", 0)), 0), 0, {})

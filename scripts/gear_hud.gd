@@ -124,7 +124,7 @@ func _draw_title_chip() -> void:
 	var gs := GameSettings.inst()
 	var key := gs.code_label("jb:%d" % JOY_BUTTON_X) if gs.using_pad else "H"
 	var kw := Ui.keycap_c(self, r.position.x + 16, r.position.y + 22, key, 12)
-	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 27), "Hideout", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
+	draw_string(Gfx.heading(), r.position + Vector2(kw + 26, 27), "Hideout and wardrobe", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Gfx.TEXT)
 	Ui.rule(self, r.position + Vector2(14, 38), r.size.x - 28, Color(1, 1, 1, 0.08))
 	# label -> value pairs, 8 px apart, 20 px between pairs
 	var x := r.position.x + 16

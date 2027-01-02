@@ -12,12 +12,17 @@ static func mode_text(ui: RushUi) -> String:
 
 
 static func draw_mode(ui: RushUi, c: Vector2) -> Rect2:
-	var txt := mode_text(ui) if Touch.on else "V   " + mode_text(ui)
-	var w := Gfx.text_w(Gfx.bold(), txt, 15) + 32.0
+	var txt := mode_text(ui) + "   ‹ ›"
+	var kw := 0.0 if Touch.on else 30.0
+	var w := Gfx.text_w(Gfx.bold(), txt, 15) + 32.0 + kw
 	var r := Rect2(c.x - w / 2, c.y - 17, w, 34)
 	var col: Color = COP if ui.pvp() else Gfx.GOLD
+	if not Ui.calm_motion:      # (a newcomer never noticed it could be changed)
+		Ui.rrect(ui, r.grow(3.0), Color(0, 0, 0, 0), 17, Color(col, 0.35 + 0.3 * sin(Gfx.now() * 2.4)), 1.5)
 	Ui.rrect(ui, r, Color(col, 0.16), 14, Color(col, 0.8), 1.5)
-	Gfx.text_c(ui, Gfx.bold(), r.get_center(), txt, 15, col.lightened(0.2))
+	if kw > 0.0:
+		Ui.keycap_c(ui, r.position.x + 10, c.y, "V", 12)
+	Gfx.text_c(ui, Gfx.bold(), r.get_center() + Vector2(kw / 2, 0), txt, 15, col.lightened(0.2))
 	return r
 
 
@@ -52,6 +57,7 @@ static func _ago(lv: Level, t: int) -> String:
 
 
 static var _nabs := 0
+static var _loot_told := 0      # frames the note about loot has been up
 static var _nab_at := -10.0
 static var _nab_who := "A"
 
@@ -97,7 +103,7 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		return
 	for s in lv.rush_shots:
 		if not s["hit"] and me.position.distance_to(s["from"]) < 60.0:
-			Gfx.pill(ui, Vector2(W / 2, H / 2 + 74), "Missed" if not s.get("spared", false) else "They can't be frozen yet", 15, Color(Ui.INK_1, 0.8), ICY, 9)
+			Gfx.pill(ui, Vector2(W / 2, H / 2 + 74), "They can't be frozen yet" if s.get("spared", false) else "Your mate has them" if _taken(ui, me) else "Missed", 15, Color(Ui.INK_1, 0.8), ICY, 9)
 	var near_van: bool = RushPvp.van_dist(lv, me.position) < RushPvp.KEEP_OFF + 8.0
 	var open: bool = game.lives.any(func(a): return not a.cop and not a.jailed and RushPvp.overstayed(a))
 	var say := Vector2(W / 2, H * (big_y() + 0.03))
@@ -105,10 +111,14 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		Gfx.pill(ui, say, "You waited at the van too long: go further in to catch again", 15, Color(Ui.INK_1, 0.88), Gfx.DANGER.lightened(0.25), 10)
 	elif open:
 		Gfx.pill(ui, say, "A thief stayed at the van too long: go and get them!", 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
-	elif me.van_t > RushPvp.CAMP - 240:
+	elif me.van_t > RushPvp.CAMP - 180:
 		Gfx.pill(ui, say, "Don't wait at the van: in %d s you can't catch here" % ceili((RushPvp.CAMP - me.van_t) / 60.0), 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
-	elif near_van or (me.position.distance_to(Rush.cell_at(lv)) < RushPvp.CELL_OFF + 8.0 and game.lives.any(func(a): return a.jailed)):
-		Gfx.pill(ui, say, "Guards can't cross the line round the %s" % ("van" if near_van else "cell"), 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
+	elif near_van:
+		Gfx.pill(ui, say, "Guards can't cross the line round the van", 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
+	elif _loot_told < 360 and lv.items.any(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \
+			and me.position.distance_to(it["pos"]) < 80.0 and lv._reach(me.position, it["pos"])):
+		_loot_told += 1      # (the first few times only)
+		Gfx.pill(ui, say, "You can't take loot: catch whoever comes for it", 15, Color(Ui.INK_1, 0.85), COP.lightened(0.3), 10)
 	# a thin cross: the shot goes where you look
 	var c := Vector2(W / 2, H / 2)
 	var cc := Color(ICY if me.ice_cd == 0 else Gfx.TEXT_DIM, 0.8)
@@ -219,12 +229,16 @@ static func _warn(ui: RushUi, W: float, H: float, me: Actor) -> void:
 			warned = Engine.get_process_frames()
 			Gfx.pill(ui, say, "Freeze shot%s: sidestep!" % (" from behind" if absf(fr) > 2.3 else "" if absf(fr) < 0.9 else " from the left" if fr < 0.0 else " from the right"), 20, Color(Ui.INK_1, 0.9), ICY, 12)
 			return
+	var ahead: bool = game.lives.any(func(q): return q.cop and not RushPvp.hidden(me, q) \
+		and absf(wrapf((q.position - me.position).angle() - game.local_view().yaw, -PI, PI)) <= 0.9)
 	for c in game.lives:
 		if not c.cop or c.down > 0 or RushPvp.hidden(me, c) or me.position.distance_to(c.position) > 7.0 * Level.TILE or Rush.at_van(lv, me) or me.safe > 0:
 			continue
 		var rel := wrapf((c.position - me.position).angle() - game.local_view().yaw, -PI, PI)
 		if absf(rel) > 0.9:
 			var txt := "Guard behind you" if absf(rel) > 2.3 else "‹  Guard on your left" if rel < 0.0 else "Guard on your right  ›"
+			if ahead:      # (the one you can see is not the one meant)
+				txt = txt.replace("Guard", "Another guard")
 			warned = Engine.get_process_frames()
 			Gfx.pill(ui, say, txt, 16, Color(Ui.INK_1, 0.88), Gfx.DANGER.lightened(0.25), 10)
 			return
@@ -234,7 +248,13 @@ static func _warn(ui: RushUi, W: float, H: float, me: Actor) -> void:
 		Gfx.pill(ui, say, "Move on: guards may come to the van in %d s" % ceili((RushPvp.LINGER - me.van_t) / 60.0), 15, Color(Ui.INK_1, 0.88), Gfx.GOLD, 10)
 
 
-## The line guard players can't cross: round the van, and round a cell with somebody in it.
+## Somebody is being held by another guard, near where you shot.
+static func _taken(ui: RushUi, me: Actor) -> bool:
+	return ui.game.lives.any(func(t): return not t.cop and t.grab_t > 0 \
+		and me.position.distance_to(t.position) < RushPvp.REACH)
+
+
+## The line guard players can't cross: round the van.
 static var _line_for = null
 static var _line: PackedVector2Array = []
 
@@ -315,6 +335,9 @@ static func rows(ui: RushUi) -> Array:
 			why.append("Loot carried out %s" % RushUi.money(int(game.level.rush_by.get(a.tag, 0))))
 			if a.caught > 0:
 				why.append("Caught %d×" % a.caught)
+		var before := int(m["total"].get(a.player, 0)) - int(m.get("last", {}).get(a.player, 0))
+		if before != 0:
+			why.append("Earlier rounds %s" % RushUi.money(before))
 		out.append([ui.seat_label(a.player), what, Gfx.PLAYER[a.player], int(m.get("last", {}).get(a.player, 0)), int(m["total"].get(a.player, 0)), "  ·  ".join(PackedStringArray(why))])
 	out.sort_custom(func(x, y): return x[4] > y[4])
 	return out
@@ -375,21 +398,16 @@ static func world(ui: RushUi, fx: Node3D) -> void:
 	n = 0
 	if me != null and not game.rush_match.is_empty():
 		var open: bool = game.lives.any(func(a): return not a.cop and not a.jailed and RushPvp.overstayed(a))
-		var pts := _lines(lv).duplicate()
-		if me.cop and game.lives.any(func(a): return a.jailed):
-			for i in 28:
-				pts.append(Rush.cell_at(lv) + Vector2.from_angle(TAU * i / 28.0) * RushPvp.CELL_OFF)
-		var cell_n := pts.size() - (28 if me.cop and game.lives.any(func(a): return a.jailed) else 0)
-		for p in pts:      # painted dashes along it (dots this far apart were not seen at all)
+		for p in _lines(lv):      # painted dashes along it (dots this far apart were not seen at all)
 			var m := _mesh(fx, "line", n)
-			var mid := Rush.cell_at(lv) if n >= cell_n else Level.center(lv.exit_cells[0])
-			for e in lv.exit_cells if n < cell_n else []:
+			var mid := Level.center(lv.exit_cells[0])
+			for e in lv.exit_cells:
 				if p.distance_to(Level.center(e)) < p.distance_to(mid):
 					mid = Level.center(e)
 			n += 1
 			m.position = Heist3D.p3(p, 0.035)
 			m.rotation.y = -(p - mid).angle()
-			m.scale = Vector3(0.11, 0.012, 0.62 if n <= cell_n else 0.34)
+			m.scale = Vector3(0.11, 0.012, 0.62)
 			(m.material_override as StandardMaterial3D).albedo_color = Color(Gfx.DANGER if open else COP.lightened(0.5) if me.cop else Gfx.GOOD, 0.9)
 	_hide(fx, "line", n)
 
