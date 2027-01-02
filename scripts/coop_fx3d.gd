@@ -254,7 +254,7 @@ func _build_arc() -> void:
 	_arc_mat.albedo_color = Color(1, 1, 1, 0.5)
 	for i in ARC_DOTS:
 		var d := MeshInstance3D.new()
-		d.mesh = Cute.sphere(0.045)
+		d.mesh = heist._box(Vector3(0.022, 0.022, 0.17))      # (round dots hung there like ceiling lamps)
 		d.material_override = _arc_mat
 		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_arc.add_child(d)
@@ -286,7 +286,7 @@ func _update_arc(delta: float) -> void:
 	var pts: Array = tp["pts"]
 	var total: float = tp["total"]
 	var catcher = tp["catch"]
-	var col: Color = (Art.INTERACT if Art.new_look() else Gfx.GOOD) if catcher != null else Color(1.0, 0.95, 0.85)
+	var col: Color = (Art.INTERACT if Art.new_look() else Gfx.GOOD) if catcher != null else Color(0.55, 0.85, 1.0)
 	_arc_mat.albedo_color = Color(col, (0.75 if catcher != null else 0.62) * _arc_k)
 	var start: Vector2 = pts[0]
 	# it leaves from the right hand: seen from straight behind, the whole arc was one column
@@ -295,18 +295,24 @@ func _update_arc(delta: float) -> void:
 	if not game.third_person and pts.size() > 1:
 		var dir := ((pts[pts.size() - 1] as Vector2) - start).normalized()
 		hand = Vector2(-dir.y, dir.x) * 20.0
+	var at: Array = []
 	for i in ARC_DOTS:
-		var d: MeshInstance3D = _arc_dots[i]
 		var f := (i + 1.5) / float(ARC_DOTS + 1)      # (the first dots sit out of your face)
 		var idx := clampi(roundi(f * (pts.size() - 1)), 0, pts.size() - 1)
 		var p: Vector2 = pts[idx]
 		var k := start.distance_to(p) / maxf(total, 1.0)
 		# the flying item's own height curve (heist3d: 0.8 + 1.4 sin(k pi)), a gentle bob
-		d.position = Heist3D.p3(p + hand * (1.0 - k), 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4)
+		at.append(Heist3D.p3(p + hand * (1.0 - k), 0.8 + sin(clampf(k, 0.0, 1.0) * PI) * 1.4))
+	for i in ARC_DOTS:      # dashes along the way it flies
+		var d: MeshInstance3D = _arc_dots[i]
+		d.position = at[i]
+		var way: Vector3 = at[mini(i + 1, ARC_DOTS - 1)] - at[maxi(i - 1, 0)]
+		if way.length() > 0.01:
+			d.basis = Basis.looking_at(way, Vector3.RIGHT if absf(way.normalized().y) > 0.95 else Vector3.UP)
 		# (small specks that start past arm's length: up close they were big white discs in the view)
 		var far: float = heist.view_pos.distance_to(d.position)
-		d.visible = idx > 0 and far > 1.1
-		d.scale = Vector3.ONE * clampf(far / 4.0, 0.25, 1.0) * (1.0 + 0.25 * sin(_t * 6.0 - i * 0.7))
+		d.visible = far > 1.1 and way.length() > 0.01
+		d.scale = Vector3.ONE * clampf(far / 4.0, 0.3, 1.0)
 	var land: Vector2 = tp["land"]
 	_arc_ring.position = Heist3D.p3(land, 0.03 if catcher == null else 1.0)
 	_arc_ring.visible = heist.view_pos.distance_to(_arc_ring.position) > 1.8      # (a mate right in front: your eyes were inside the ring, green bands across the view)

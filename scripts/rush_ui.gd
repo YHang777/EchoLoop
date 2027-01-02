@@ -42,6 +42,7 @@ var _mode := Rect2()            # before the first round: who guards
 var _fx: Node3D = null
 var _bombs: Array = []
 var _booms: Array = []
+var _brought := {}              # who has brought how much: more than that, and it flies into the van
 var _podium: SubViewport = null      # the raccoons beside the result (rush_podium.gd)
 var _podium_used := false
 
@@ -1160,6 +1161,7 @@ func _world() -> void:
 	_cell_and_mark()
 	RushPvpUi.world(self, _fx)
 	RushHeist.world(self, _fx)
+	_van_throws()
 	var bs: Array = game.level.rush_bombs
 	while _bombs.size() < bs.size():
 		var m := MeshInstance3D.new()
@@ -1187,6 +1189,54 @@ func _world() -> void:
 			var k := -t / 30.0
 			m.scale = Vector3.ONE * (1.0 + 9.0 * k)
 			m.material_override.albedo_color = Color(1, 0.75, 0.3, 0.7 * (1.0 - k))
+
+
+## What somebody just brought flies out of their paws onto the van's shelf.
+func _van_throws() -> void:
+	var lv: Level = game.level
+	for a in game.lives:
+		if not is_instance_valid(a):
+			continue
+		var now := int(lv.rush_by.get(a.tag, 0))
+		var was := int(_brought.get(a.tag, 0))
+		_brought[a.tag] = now
+		if now <= was or a.cop or game.state_name() != "PLAYING":
+			continue
+		var left := now - was
+		var kinds: Array = []
+		for q in [[1000, "bag"], [400, "gold"], [150, "gem"]]:
+			while left >= q[0] and kinds.size() < 6:
+				kinds.append(q[1])
+				left -= q[0]
+		var exit := Rush.nearest_exit(lv, a.position)
+		var out := -1.0 if exit.x < lv.w * 16.0 else 1.0
+		var ys: Array = lv.exit_cells.filter(func(c): return absf(Level.center(c).x - exit.x) < 1.0).map(func(c): return Level.center(c).y)
+		var mid: float = (ys.min() + ys.max()) / 2.0      # (through the opening, also when you come from the side)
+		var to := Heist3D.p3(Vector2(exit.x, clampf(a.position.y, mid - 9.0, mid + 9.0)), 0.85) + Vector3(out * 0.8, 0, 0)
+		for i in kinds.size():
+			_van_throw(kinds[i], Heist3D.p3(a.position + a.facing * 8.0, 0.75), to + Vector3(0, 0, (i - (kinds.size() - 1) / 2.0) * 0.2), i * 0.09)
+
+
+func _van_throw(kind: String, from: Vector3, to: Vector3, wait: float) -> void:
+	var n := Node3D.new()
+	_fx.add_child(n)
+	match kind:
+		"gem":
+			PropParts.attach(n, {"main": PropParts.jewel()})
+			n.scale = Vector3.ONE * 0.6
+		"gold": PropParts.attach(n, PropParts.get_part("gold_bar"))
+		_: PropParts.attach(n, PropParts.get_part("loot_bag"))
+	n.position = from
+	n.visible = false
+	var t := n.create_tween()
+	t.tween_interval(wait + 0.01)
+	t.tween_callback(n.show)
+	t.tween_method(func(k: float):
+		n.position = from.lerp(to, k) + Vector3(0, 0.55 * sin(k * PI), 0)
+		n.rotation = Vector3(0, k * 4.0, 0), 0.0, 1.0, 0.45)
+	t.tween_interval(0.5)
+	t.tween_property(n, "scale", Vector3.ONE * 0.01, 0.2)      # (the shelf itself fills up too)
+	t.tween_callback(n.queue_free)
 
 
 static func _bar(parent: Node3D, mesh: Mesh, at: Vector3, col: Color, glow := 0.0) -> MeshInstance3D:

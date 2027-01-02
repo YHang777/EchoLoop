@@ -1776,7 +1776,10 @@ func _build_van(mid: Vector3, side: float) -> void:
 	_add(_box(Vector3(0.56, 0.22, 2.92)), paint, van, Vector3(0.28, 0.5, 0))
 	_add(_box(Vector3(0.16, 0.13, 3.0)), steel, van, Vector3(0.56, 0.36, 0))
 	# inside: a warm lit back wall, a shelf and what you came for
-	_add(_box(Vector3(0.04, 1.2, 2.45)), warm, van, Vector3(0.05, 1.2, 0))
+	_add(_box(Vector3(0.04, 1.2, 2.45)), Cute.pbr(Color(0.36, 0.22, 0.13), 0.7), van, Vector3(0.05, 1.2, 0))      # planks (a glowing sheet filled the whole view up close)
+	for i in 7:
+		_add(_box(Vector3(0.02, 1.2, 0.3)), Cute.pbr(Color(0.47, 0.3, 0.18) if i % 2 == 0 else Color(0.42, 0.26, 0.155), 0.65), van, Vector3(0.075, 1.2, (i - 3) * 0.345))
+	_add(_box(Vector3(0.05, 0.05, 1.5)), warm, van, Vector3(0.14, 1.75, 0))      # the strip light
 	_add(_box(Vector3(0.42, 0.04, 2.44)), steel, van, Vector3(0.25, 0.63, 0))
 	_add(_box(Vector3(0.24, 0.04, 2.44)), steel, van, Vector3(0.17, 1.28, 0))
 	for b in [[-0.85, 0.2, 0.25], [-0.42, 0.24, 0.5], [0.95, 0.2, 0.75]]:
