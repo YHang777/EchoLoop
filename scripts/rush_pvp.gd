@@ -23,6 +23,7 @@ const CLUE := 480              # ticks a clue lasts
 const CATCH := 800             # $ for putting a thief in the cell
 const ASSIST := 400            # $ for freezing a thief a mate then catches
 const GOAL := 0.4              # of what thieves need against computer guards
+const GOAL_2 := 0.32           # ...against two guard players
 const CELL_OFF := 2.6 * 32.0   # px guard players stay away from a cell with somebody in it: no camping
 const SAVED := 0.15            # share of the loot still in the building, split by the guards
 
@@ -93,7 +94,7 @@ static func goal_for(thieves: int, cops: int) -> int:
 static func thin_out(d: Dictionary, cops: int) -> Dictionary:
 	d = d.duplicate(true)
 	d["guards"] = (d["guards"] as Array).filter(func(g): return int(g.get("wake", 0)) == 0).slice(0, 2 if cops < 2 else 1)
-	d["target"] = ceili(int(d["target"]) * GOAL / 500.0) * 500
+	d["target"] = ceili(int(d["target"]) * (GOAL if cops < 2 else GOAL_2) / 500.0) * 500
 	d["goal"] = "Carry %s out" % RushUi.money(d["target"])
 	return d
 
@@ -258,6 +259,15 @@ static func step(lv: Level, actors: Array) -> void:
 
 ## $ each body earned this round: thieves what they carried out, guards for catches and what is left.
 static func score(lv: Level, lives: Array) -> Dictionary:
+	var share := saved(lv, lives)
+	var out := {}
+	for a in lives:
+		out[a.player] = a.nabbed * CATCH + a.assists * ASSIST + share if a.cop else int(lv.rush_by.get(a.tag, 0))
+	return out
+
+
+## Each guard's share of the loot still in the building.
+static func saved(lv: Level, lives: Array) -> int:
 	var left := 0
 	for it in lv.items:
 		if not it["gone"]:
@@ -265,11 +275,8 @@ static func score(lv: Level, lives: Array) -> Dictionary:
 	for a in lives:
 		for it in a.pocket:
 			left += Rush.value(it["kind"])
-	var cops: Array = lives.filter(func(a): return a.cop)
-	var out := {}
-	for a in lives:
-		out[a.player] = a.nabbed * CATCH + a.assists * ASSIST + int(left * SAVED / cops.size() / 10.0) * 10 if a.cop else int(lv.rush_by.get(a.tag, 0))
-	return out
+	var cops: int = lives.filter(func(a): return a.cop).size()
+	return int(left * SAVED / maxi(1, cops) / 10.0) * 10
 
 
 ## The round is over: what everyone earned goes on the match's totals.

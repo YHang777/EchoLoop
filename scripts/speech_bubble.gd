@@ -18,6 +18,7 @@ const COMPACT_EM := 14.0     # phones: the line's size on the UI canvas (the HUD
 const PAD_X := 15.0          # around the text, label pixels
 const PAD_Y := 7.0
 const TAIL := 11.0           # the tail's length below the body
+const EDGE := 14.0            # kept between the body and the side of the picture
 const MARGIN := 3.0          # room round the shape for its anti-aliased edge
 
 const SHADER := """
@@ -28,6 +29,7 @@ uniform float tail = 11.0;
 uniform float margin = 3.0;
 uniform float px = 0.0011;
 uniform float lift = 0.0;                  // label pixels (Label3D.offset.y: pushed down under the sign)
+uniform float slide = 0.0;                 // label pixels (Label3D.offset.x: slid in from the side of the picture)
 uniform vec4 fill : source_color = vec4(0.05, 0.058, 0.078, 0.8);
 uniform vec4 rim : source_color = vec4(1.0, 1.0, 1.0, 0.3);
 varying vec2 lp;
@@ -35,7 +37,7 @@ varying vec2 lp;
 void vertex() {
 	vec2 full = body + vec2(2.0 * margin, tail + 2.0 * margin);
 	lp = VERTEX.xy * full + vec2(0.0, -tail * 0.5);
-	VERTEX = vec3((lp + vec2(0.0, lift)) * px, 0.0);
+	VERTEX = vec3((lp + vec2(slide, lift)) * px, 0.0);
 	// a billboard with a fixed screen size (as Label3D's fixed_size: the same scaling)
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	if (PROJECTION_MATRIX[3][3] != 0.0) {
@@ -71,7 +73,7 @@ void fragment() {
 	vec2 hb = body * 0.5;
 	float d = sd_box(lp, hb, min(hb.y, 16.0));
 	// the tail: from just inside the body's bottom edge down to the speaker, a little left of centre
-	vec2 tp = lp - vec2(-hb.x * 0.12, -hb.y - tail);
+	vec2 tp = lp - vec2(clamp(-hb.x * 0.12 - slide, -hb.x + 20.0, hb.x - 20.0), -hb.y - tail);
 	float t = sd_tri(vec2(tp.x, tp.y), vec2(7.5, tail + 5.0));
 	float k = 4.0;     // a smooth union: the tail grows out of the pill, no corner
 	float hh = clamp(0.5 + 0.5 * (t - d) / k, 0.0, 1.0);
@@ -154,11 +156,23 @@ static func clear_of_sign(l: Label3D, sign: Label3D, cam: Vector3) -> void:
 		var body := size_px(l.text, l.font_size)
 		var need := sign.font_size * 0.36 * maxf(sign.scale.y, 0.5) + body.y * 0.5 + 4.0
 		down = roundf(maxf(0.0, need - gap_px))
-	if absf(l.offset.y + down) < 0.5:
+	# ...and inside the picture: near its side edge the line slides in, the tail stays at the speaker
+	var side := 0.0
+	var vc := l.get_viewport().get_camera_3d() if l.text != "" and l.is_inside_tree() else null
+	if vc != null and not vc.is_position_behind(l.global_position):
+		var at := vc.global_transform.affine_inverse() * l.global_position
+		var vs := l.get_viewport().get_visible_rect().size
+		var half := tan(deg_to_rad(vc.fov) * 0.5) * vs.x / maxf(vs.y, 1.0) / l.pixel_size      # half the view, label pixels
+		var x := at.x / maxf(-at.z, 0.05) / l.pixel_size
+		var b := size_px(l.text, l.font_size).x * 0.5
+		if absf(x) < half + b:      # (the speaker well out of the picture: no line without anybody)
+			side = roundf(clampf(x, -maxf(half - b - EDGE, 0.0), maxf(half - b - EDGE, 0.0)) - x)
+	if absf(l.offset.y + down) < 0.5 and absf(l.offset.x - side) < 0.5:
 		return
-	l.offset.y = -down
+	l.offset = Vector2(side, -down)
 	if m != null:
 		(m.material_override as ShaderMaterial).set_shader_parameter("lift", -down)
+		(m.material_override as ShaderMaterial).set_shader_parameter("slide", side)
 
 
 ## The line's font size: FONT, or on a phone what makes it COMPACT_EM tall on the UI canvas.
@@ -193,4 +207,4 @@ static func screen_rect(l: Label3D, v) -> Rect2:
 	var b := size_px(l.text, l.font_size) * k
 	var t := TAIL * k
 	var cy := s.y - l.offset.y * k      # (pushed down under the sign: clear_of_sign)
-	return Rect2(s.x - b.x * 0.5 - 2.0, cy - b.y * 0.5 - 2.0, b.x + 4.0, b.y + t + 4.0)
+	return Rect2(s.x + l.offset.x * k - b.x * 0.5 - 2.0, cy - b.y * 0.5 - 2.0, b.x + 4.0, b.y + t + 4.0)

@@ -2314,6 +2314,11 @@ const FILL_PROPS := {
 	"docks": ["barrel", "crate", "cylinders", "pallet", "extinguisher", "barrel", "toolboard"],
 }
 const FILL_SCONCES := 28      # extra lit-looking sconces (emissive only: no light, no cost per pixel)
+## Tall wall props the over-the-shoulder camera must not sit inside (a newcomer saw the inside of
+## a vending machine). Render only: people still walk past them as before.
+const CAM_SOLID := ["vending", "slot", "water", "filing", "lockers", "cabinet", "crate", "barrel", "cylinders", "plant", "pedestal"]
+const CAM_TALL := 0.75        # m: lower ones the camera looks over
+var cam_boxes := {}           # cell -> [AABB]
 var _keep_clear := {}         # floor cells clutter stays off: exits, devices, items, spawns
 const DECOR_LIGHTS := 10      # small prop lights (vending glow, vitrine spots) per level
 
@@ -2376,6 +2381,8 @@ func _build_decor() -> void:
 					"plant": v = 2 if theme_id == "casino" else v % 2
 					"exhibit": wall.add_prop(PropLib.get_prop("museum_painting", v), t)
 				wall.add_prop(PropLib.get_prop("sign_plate" if kind == "sign" else kind, v), t)
+				if kind in CAM_SOLID:
+					_cam_solid(PropLib.get_prop(kind, v), t)
 				match kind:
 					"sign":
 						var node := Node3D.new()
@@ -2412,6 +2419,32 @@ func _build_decor() -> void:
 	# wall props hug the walls: their shadows add little, but every shadowed lamp and
 	# moving flashlight would re-draw them (draw calls, render-thread CPU)
 	wall.build(self, false)
+
+
+func _cam_solid(prop: Dictionary, t: Transform3D) -> void:
+	var box := AABB()
+	for m in prop.values():
+		if m is Mesh:
+			var b: AABB = t * (m as Mesh).get_aabb()
+			box = b if box.size == Vector3.ZERO else box.merge(b)
+	if box.end.y < CAM_TALL:
+		return
+	box = box.grow(0.1)
+	var a := Level.cell_of(Vector2(box.position.x, box.position.z) / S)
+	var z := Level.cell_of(Vector2(box.end.x, box.end.z) / S)
+	for x in range(a.x, z.x + 1):
+		for y in range(a.y, z.y + 1):
+			if not cam_boxes.has(Vector2i(x, y)):
+				cam_boxes[Vector2i(x, y)] = []
+			cam_boxes[Vector2i(x, y)].append(box)
+
+
+## Is this point inside a tall wall prop?
+func in_prop(q: Vector3) -> bool:
+	for b in cam_boxes.get(Level.cell_of(Vector2(q.x, q.z) / S), []):
+		if (b as AABB).has_point(q):
+			return true
+	return false
 
 
 var floor_art: Array = []      # this map's pieces: [position, radius, variant]

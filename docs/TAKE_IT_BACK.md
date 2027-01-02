@@ -45,8 +45,8 @@ limit. Thieves get a rewind instead. Maps, items, gadgets stay; the crew are loa
 - Guards win a round with 3 catches per thief and 2 per guard player (5 with two players, 10 with four, 16
   with six), not when the cell is full once: that
   ended rounds in 15-40 s. Anyone in the cell can pick its lock (7 s), a friend outside is faster, and
-  guards can't stand near a cell with somebody in it. Thieves need 40% of the usual goal. Bot rounds
-  now last 1-2.5 minutes, guards still win them: watch this with real players.
+  guards can't stand near a cell with somebody in it. Thieves need 40% of the usual goal, 32% against two
+  guards (bots then win 2 of 5 rounds with two, four or six players): watch this with real players.
 - "Clues only" holds for everything on a guard's screen: no name tags, sprint rings or footstep dust
   of thieves who are out of sight.
 - Tab (held) is a map of the building: your own side, the loot that is left (a guard sees where it

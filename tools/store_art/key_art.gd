@@ -123,7 +123,7 @@ func _fig(col: Color, ghost: bool, off: Vector2, face: Vector3, yaw := 0.0, pose
 		var hs: Array = pose["hands"]
 		for i in 2:
 			if hs[i] != null:
-				c["hands"][i].position = hs[i]
+				Loaf.pose_arm(c, i, hs[i])
 	if pose.has("pupil"):
 		for pu in c["pupils"]:
 			pu.position.x += float(pose["pupil"].x)

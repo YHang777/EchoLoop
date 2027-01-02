@@ -645,7 +645,7 @@ static func _hands(lv: Level, a: Actor) -> void:
 				and lv._inside_of(dr["cell"], a.cell(), lv.plates.filter(func(p): return p["ch"] in dr["chs"])):
 			lv.rush_open[dr["chs"][0]] = lv.tick + int(lv.def.get("hold", DOOR))
 			lv.latched[dr["chs"][0]] = true
-			lv.events.append("%s pushed a door open from the inside" % a.tag)
+			lv.events.append("%s pushed a door open%s" % [a.tag, where(lv, dr["cell"])])
 			lv.sounds.append(["unlock", a.position])
 	if a.power == "bruiser" and a.walking:
 		for dr in lv.doors:
@@ -653,9 +653,16 @@ static func _hands(lv: Level, a: Actor) -> void:
 				_burst(lv, dr, a.tag)
 
 
+## " in the north-east": which part of the building (the compass on top of the screen shows the way).
+static func where(lv: Level, c: Vector2i) -> String:
+	var ns := "north" if c.y < lv.h / 3.0 else ("south" if c.y >= lv.h * 2.0 / 3.0 else "")
+	var ew := "west" if c.x < lv.w / 3.0 else ("east" if c.x >= lv.w * 2.0 / 3.0 else "")
+	return " in the " + (ns + "-" + ew if ns != "" and ew != "" else ns + ew if ns + ew != "" else "middle")
+
+
 static func _burst(lv: Level, dr: Dictionary, who: String) -> void:
 	lv.latched[dr["chs"][0]] = true
-	lv.events.append("%s smashed a door open" % who)
+	lv.events.append("%s smashed a door open%s" % [who, where(lv, dr["cell"])])
 	lv.sounds.append(["drop", Level.center(dr["cell"])])
 
 

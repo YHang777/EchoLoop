@@ -289,8 +289,19 @@ static func rows(ui: RushUi) -> Array:
 	var m: Dictionary = game.rush_match
 	var out: Array = []
 	for a in game.lives:
-		var what: String = (("%d caught" % a.nabbed) + (", %d helped" % a.assists if a.assists > 0 else "")) if a.cop else Rush.POWERS.get(a.power, {"name": "Thief"})["name"]
-		out.append([ui.seat_label(a.player), what, Gfx.PLAYER[a.player], int(m.get("last", {}).get(a.player, 0)), int(m["total"].get(a.player, 0))])
+		var what: String = ("%d caught" % a.nabbed) if a.cop else Rush.POWERS.get(a.power, {"name": "Thief"})["name"]
+		var why: Array = []      # where this round's money came from
+		if a.cop:
+			if a.nabbed > 0:
+				why.append("Catches %s" % RushUi.money(a.nabbed * RushPvp.CATCH))
+			if a.assists > 0:
+				why.append("Freezes %s" % RushUi.money(a.assists * RushPvp.ASSIST))
+			why.append("Loot kept in %s" % RushUi.money(RushPvp.saved(game.level, game.lives)))
+		else:
+			why.append("Loot carried out %s" % RushUi.money(int(game.level.rush_by.get(a.tag, 0))))
+			if a.caught > 0:
+				why.append("Caught %d×" % a.caught)
+		out.append([ui.seat_label(a.player), what, Gfx.PLAYER[a.player], int(m.get("last", {}).get(a.player, 0)), int(m["total"].get(a.player, 0)), "  ·  ".join(PackedStringArray(why))])
 	out.sort_custom(func(x, y): return x[4] > y[4])
 	return out
 

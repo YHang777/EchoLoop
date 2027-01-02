@@ -579,10 +579,11 @@ static func paw_mat(look: Dictionary, wc: Callable, lift: float) -> ShaderMateri
 
 
 ## Puts paw `i` at `p` (pivot space; Cute.animate_thief's pose, made for a taller body) and bends
-## the arm to it. The paw points along the arm; `_rot` is the pose's own twist.
-static func pose_arm(c: Dictionary, i: int, p: Vector3) -> void:
+## the arm to it. The paw points along the arm; `_rot` is the pose's own twist. `exact`: p is
+## meant for this body (a point on the chest, a thing on the bench), not an old pose.
+static func pose_arm(c: Dictionary, i: int, p: Vector3, exact := false) -> void:
 	var sx := -1.0 if i == 0 else 1.0
-	if p.y > 0.3:      # (made for a taller body: what was chest height would cover the eyes of this one)
+	if p.y > 0.3 and not exact:      # (made for a taller body: what was chest height would cover the eyes of this one)
 		p.y = minf(0.3 + (p.y - 0.3) * 0.37 if p.y < 0.6 else 0.411 + (p.y - 0.6) * 1.15, 1.08)
 	p = outside(p)
 	var s := Vector3(SHOULDER.x * sx, SHOULDER.y, SHOULDER.z)

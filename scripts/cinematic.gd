@@ -52,8 +52,8 @@ const C_BENCH := Vector3(0.85, 0, -0.5)
 const C_EXIT := Vector3(0.05, 0, 0.12)
 const PUCK_R := 0.095                      # the Echo puck's radius (mitten-sized)
 const PUCK_REST := Vector3(1.0, BENCH_Y + 0.015, -1.27)
-const BADGE_POS := Vector3(0, 0.42, -0.392)  # on the chest stripe, below the smile
-const BADGE_TILT := -0.25                  # follows the egg's curve (faces a little down)
+const BADGE_POS := Vector3(0, 0.27, -0.372)  # on the belly, below the muzzle
+const BADGE_TILT := -0.2                   # follows the belly's curve (faces a little down)
 const CLIP_AT := 2.85                      # clip shot: the Echo snaps on
 const ECHO_LEAD := 1.3                     # echo shot: seconds before the echo starts walking
 const STRIDE := 0.27                       # metres per hop at a walk
@@ -1526,32 +1526,23 @@ func _actor(parent: Node3D, col: Color, ghost: bool, seed: float) -> Dictionary:
 	return c
 
 
-## Courier: a dark sash around the egg, a satchel on the hip with a red tail light.
+## Courier: a dark sash around the belly, a satchel on the hip with a red tail light.
 func _courier_gear(c: Dictionary) -> void:
 	var piv: Node3D = c.get("pivot", c["root"])
 	var red := _glow(Color(1.0, 0.18, 0.2), 6.0)
 	var strap := _mat(Color(0.05, 0.05, 0.06), 0.5)
-	var sash := _tor(piv, 0.405, 0.445, Vector3(0, 0.56, 0), strap, Vector3(0, 0, 0.7))
-	sash.scale = Vector3(1.0, 1.0, 0.96)
-	var bag := _bx(piv, Vector3(0.2, 0.18, 0.12), Vector3(0.2, 0.36, 0.37), _mat(Color(0.12, 0.12, 0.13), 0.6), Vector3(0, -0.5, 0))
+	var sash := _tor(piv, 0.455, 0.5, Vector3(0, 0.4, 0), strap, Vector3(0, 0, 0.42))
+	sash.scale = Vector3(1.03, 1.0, 0.74)
+	var bag := _bx(piv, Vector3(0.2, 0.18, 0.12), Vector3(0.24, 0.22, 0.4), _mat(Color(0.12, 0.12, 0.13), 0.6), Vector3(0, -0.5, 0))
 	_sp(bag, 0.022, Vector3(0, 0.04, 0.065), red)
 
 
-## The heist mask: a sleek band pulled down over the beanie to the eyes, trimmed in the
-## player's colour, cyan pinstripe. Starts parked above the head.
-func _mask(c: Dictionary, col: Color) -> Node3D:
-	var piv: Node3D = c.get("pivot", c["root"])
+## The heist "mask": they have one already, so it is sunglasses (the wardrobe's own shades),
+## lowered onto the nose with great ceremony. Starts parked above the head.
+func _mask(c: Dictionary, _col: Color) -> Node3D:
 	var m := Node3D.new()
-	piv.add_child(m)
-	var band := CylinderMesh.new()
-	band.top_radius = 0.43
-	band.bottom_radius = 0.435
-	band.height = 0.2
-	band.radial_segments = 40
-	_mi(m, band, _mat(Color(0.05, 0.05, 0.065), 0.18, 0.3))
-	_tor(m, 0.425, 0.45, Vector3(0, 0.1, 0), _mat(col, 0.45))
-	_tor(m, 0.425, 0.45, Vector3(0, -0.1, 0), _mat(col, 0.45))
-	_tor(m, 0.433, 0.442, Vector3(0, -0.06, 0), _glow(CYAN, 4.0))
+	(c.get("pivot", c["root"]) as Node3D).add_child(m)
+	Loaf._mask(m, {"mask": "shades"}, func(k: Color) -> Color: return k, 0.0)
 	m.visible = false
 	return m
 
@@ -1615,7 +1606,10 @@ func _tumble(c: Dictionary, ang: float) -> void:
 func _hand(c: Dictionary, i: int, p: Vector3) -> void:
 	var hands: Array = c.get("hands", [])
 	if i < hands.size():
-		hands[i].position = p
+		if c.has("arms"):
+			Loaf.pose_arm(c, i, p)
+		else:
+			hands[i].position = p
 
 
 ## Moves a mitten toward a world point (w = 0 keeps the animated pose, 1 = exactly there).
@@ -1623,7 +1617,11 @@ func _hand_at(c: Dictionary, i: int, world: Vector3, w := 1.0) -> void:
 	var hands: Array = c.get("hands", [])
 	if i < hands.size() and w > 0.0:
 		var h: Node3D = hands[i]
-		h.global_position = h.global_position.lerp(world, clampf(w, 0.0, 1.0))
+		var p := h.global_position.lerp(world, clampf(w, 0.0, 1.0))
+		if c.has("arms"):      # (the arm comes along)
+			Loaf.pose_arm(c, i, (h.get_parent() as Node3D).to_local(p), true)
+		else:
+			h.global_position = p
 
 
 func _hand_pos(c: Dictionary, i: int) -> Vector3:
@@ -2042,9 +2040,9 @@ func _a_clip(at: float, _k: float) -> void:
 		_puck_fx(d, 0.5 + 0.15 * sin(t * 5.0), t * 0.6)
 	elif not click:
 		# lifted to the chest, turned round with, raised to look at, pulled back, pressed on
-		var hold := _local(crew_a, Vector3(0, 0.66, -0.5))
-		var look := _local(crew_a, Vector3(0, 0.68, -0.6))
-		var cock := _local(crew_a, Vector3(0, 0.6, -0.66))
+		var hold := _local(crew_a, Vector3(0, 0.36, -0.5))
+		var look := _local(crew_a, Vector3(0, 0.42, -0.6))
+		var cock := _local(crew_a, Vector3(0, 0.34, -0.64))
 		var on := badge.global_position + _dir(crew_a, Vector3(0, 0, -0.012))
 		var p := PUCK_REST.lerp(hold, _sm(1.6, 1.85, at))
 		p = p.lerp(look, _sm(2.2, 2.45, at))
@@ -2215,7 +2213,7 @@ func _masks(at: float) -> void:
 		var m: Node3D = _p["mask_a" if i == 0 else "mask_b"]
 		var u := _sm(0.5 + i * 0.4, 1.5 + i * 0.4, at)
 		m.visible = true
-		m.position = Vector3(0, lerpf(1.45, 0.745, u), 0)
+		m.position = Vector3(0, lerpf(0.62, 0.0, u), lerpf(-0.12, 0.0, u))
 		m.rotation.x = lerpf(-0.25, 0.0, u)
 		var hy := lerpf(1.3, 0.85, u) if u < 1.0 else lerpf(0.85, 0.47, _sm(1.6 + i * 0.4, 2.2 + i * 0.4, at))
 		_hand(c, 0, Vector3(-0.44, hy, -0.05))

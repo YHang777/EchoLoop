@@ -33,7 +33,7 @@ func _snap(name: String, time: float) -> void:
 func _main() -> void:
 	for i in 8:
 		await process_frame
-	var extra := OS.get_cmdline_user_args()
+	var extra := Array(OS.get_cmdline_user_args()).filter(func(a): return not String(a).begins_with("--"))
 	if extra.is_empty():
 		for i in Cinematic.SHOTS.size():
 			await _snap("%02d_%s" % [i, Cinematic.SHOTS[i]["id"]], cin.shot_mid(i))

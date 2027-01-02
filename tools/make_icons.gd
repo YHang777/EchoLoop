@@ -68,14 +68,11 @@ func _render_figure() -> Image:
 	var fig := Cute.thief(Gfx.PLAYER["A"], false)
 	fig["root"].rotation.y = PI + 0.32      # face the camera, turned a touch
 	stage.add_child(fig["root"])
-	# a sly sideways glance at the viewer
-	for p in fig["pupils"]:
-		p.position.x += -0.012
 	var cam := Camera3D.new()
 	cam.fov = 24.0
-	cam.position = Vector3(0, 0.95, 3.35)
+	cam.position = Vector3(0, 0.72, 3.35)
 	stage.add_child(cam)
-	cam.look_at(Vector3(0, 0.6, 0))
+	cam.look_at(Vector3(0, 0.47, 0))
 	await _frames(8)
 	await RenderingServer.frame_post_draw
 	var img := vp.get_texture().get_image()
@@ -110,10 +107,11 @@ func _compose(size: Vector2i, mode: String) -> Image:
 		tile = Rect2(Vector2(m, m), Vector2(big) - Vector2(m, m) * 2.0)
 		radius = s * 0.2
 	var fig_h := s * (0.9 if mode == "plain" else 0.7)
+	fig_h = minf(fig_h, s * (0.96 if mode == "plain" else 0.82) * _fig_tex.get_height() / _fig_tex.get_width())      # (he is wide)
 	var fig_size := Vector2(_fig_tex.get_width(), _fig_tex.get_height()) * (fig_h / _fig_tex.get_height())
 	var fig_c := Vector2(w * 0.5, h * (0.5 if mode == "plain" else 0.48))
 	if mode == "wide":
-		fig_h = h * 0.74
+		fig_h = minf(h * 0.74, w * 0.42 * _fig_tex.get_height() / _fig_tex.get_width())
 		fig_size = Vector2(_fig_tex.get_width(), _fig_tex.get_height()) * (fig_h / _fig_tex.get_height())
 		fig_c = Vector2(w * 0.27, h * 0.48)
 	var tex := _fig_tex
@@ -242,6 +240,13 @@ func _run() -> void:
 
 	# app icon
 	_save(await _compose(Vector2i(512, 512), "icon"), "res://icon.png")
+	# the engine's start screen: the icon in the middle of the game's own dark
+	var splash := Image.create(1920, 1080, false, Image.FORMAT_RGBA8)
+	splash.fill(Color("0a0a10"))
+	var tile := await _compose(Vector2i(290, 290), "icon")
+	splash.blend_rect(tile, Rect2i(0, 0, 290, 290), Vector2i(815, 395))
+	splash.convert(Image.FORMAT_RGB8)
+	_save(splash, "res://assets/brand/boot_splash.png")
 	var ico: Array = []
 	for px in [256, 128, 64, 48, 32, 16]:
 		ico.append(await _compose(Vector2i(px, px), "icon"))

@@ -90,22 +90,22 @@ const THEMES := {
 		"carpet": [Color(0.25, 0.11, 0.23), Color(0.2, 0.085, 0.19)], "carpet_mode": 3,
 		"tex": {"floor": ["marble", 0.45, 1.0, 0.8, 0.0], "carpet": ["carpet", 1.4, 0.55, 0.0, 0.92],
 			"lo": ["wood", Vector2(0.6, 0.6)], "up": ["damask", Vector2(1.6, 1.05)], "ceil": ["plaster", 0.35]},
-		"wain": Color(0.17, 0.1, 0.15), "paper": [Color(0.36, 0.17, 0.35), Color(0.32, 0.15, 0.31)],
-		"trim": Color(0.8, 0.68, 0.46), "top": Color(0.36, 0.32, 0.34), "ceiling": Color(0.2, 0.16, 0.22),
+		"wain": Color(0.34, 0.2, 0.3), "paper": [Color(0.56, 0.29, 0.53), Color(0.5, 0.255, 0.475)],
+		"trim": Color(0.8, 0.68, 0.46), "top": Color(0.36, 0.32, 0.34), "ceiling": Color(0.28, 0.23, 0.31),
 		"light": Color(1.0, 0.74, 0.48), "ambient": Color(0.52, 0.47, 0.62), "wall_mode": 0, "ceil_mode": 0, "bounce": 0.07,
 		"props": ["plant", "sign", "slot", "painting", "bench", "slot", "plant", "vending", "painting", "slot", "clock"],
 		"toy": {
 			"line": Color(0.8, 0.68, 0.46),           # a champagne inlay round every room
-			"skirt": Color(0.05, 0.04, 0.05),
+			"skirt": Color(0.1, 0.07, 0.1),
 			"bumper": Color(0.86, 0.32, 1.0),         # the neon strip (magenta-violet)
 			"bumper_dark": Color(0.08, 0.07, 0.09),   # black lacquer pilasters
 			"foot": Color(0.8, 0.68, 0.46),           # champagne metal: pilaster feet, lamp fittings
 			"cap": Color(0.19, 0.16, 0.19),
-			"inset": Color(0.2, 0.08, 0.19), "thread": Color(0.42, 0.3, 0.24),
+			"inset": Color(0.3, 0.13, 0.28), "thread": Color(0.42, 0.3, 0.24),
 			"lamp": "drum", "lamp_y": 0.5, "rail": "neon", "post": "pilaster",
 			"lo": 1, "up": 1, "floor": 1, "carpet": 4,
 		},
-		"amb_k": 0.75, "moon": [Color(0.62, 0.66, 1.0), 0.3, -32.0], "fog": Color(0.07, 0.06, 0.09),
+		"amb_k": 0.95, "moon": [Color(0.62, 0.66, 1.0), 0.3, -32.0], "fog": Color(0.07, 0.06, 0.09),
 		"haze": Color(0.86, 0.82, 0.95), "grade": "casino_toy",
 	},
 }

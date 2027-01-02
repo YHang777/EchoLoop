@@ -3672,9 +3672,12 @@ func _tp_xform(v: PlayerView, delta: float) -> Transform3D:
 func _cam_cast(from: Vector3, dir: Vector3, max_d: float) -> float:
 	var r := TP_RADIUS / Heist3D.S
 	var d := 0.0
+	var props: bool = heist != null and not heist.in_prop(from)      # (your head already among them: walls only)
 	while d < max_d:
 		var nd := minf(d + 0.05, max_d)
 		var q := from + dir * nd
+		if props and heist.in_prop(q):
+			return maxf(d, 0.0)
 		if q.y > Heist3D.WALL_H - TP_RADIUS or q.y < TP_RADIUS:
 			return maxf(d, 0.0)
 		var c := Vector2(q.x, q.z) / Heist3D.S

@@ -47,16 +47,16 @@ static func path(m: PropMesh, pts: Array, w: float, layer: int, col: Color) -> v
 			disc(m, pts[i], Vector2.ONE * w * 0.5, layer, col, 10)
 
 
-## The crew egg's half width at height y (-1.2 r .. 1.2 r): fuller below the middle.
+## The loaf raccoon's half width at height y (-0.84 r .. 0.84 r): flat-topped, fuller below.
 static func _half(y: float, r: float) -> float:
-	var k := clampf(y / (r * 1.2), -1.0, 1.0)
-	return r * sqrt(1.0 - k * k) * (1.0 - 0.1 * k)
+	var k := clampf(y / (r * 0.84), -1.0, 1.0)
+	return r * pow(1.0 - absf(k) * absf(k) * absf(k), 0.5) * (1.0 - 0.09 * k)
 
 
-## A slice of the egg between two heights.
+## A slice of him between two heights.
 static func _band(m: PropMesh, at: Vector2, r: float, y0: float, y1: float, layer: int, col: Color, grow := 0.0) -> void:
 	var pts := PackedVector2Array()
-	var n := maxi(3, int((y1 - y0) / r * 12.0))
+	var n := maxi(3, int((y1 - y0) / r * 16.0))
 	for i in n + 1:
 		var y := lerpf(y0, y1, float(i) / n)
 		pts.append(at + Vector2(_half(y, r) + grow, y))
@@ -66,32 +66,43 @@ static func _band(m: PropMesh, at: Vector2, r: float, y0: float, y1: float, laye
 	shape(m, pts, layer, col)
 
 
-## A crew egg's portrait: `r` its half width, `fade` 0..1 blends it into `paper` (an echo).
-static func egg(m: PropMesh, at: Vector2, r: float, col: Color, layer: int, paper := Color.WHITE, fade := 0.0) -> void:
+## A crew portrait, the loaf raccoon: `r` his half width, `fade` 0..1 blends him into `paper` (a
+## shadow of a moment ago).
+static func crew(m: PropMesh, at: Vector2, r: float, col: Color, layer: int, paper := Color.WHITE, fade := 0.0) -> void:
 	var c := func(k: Color) -> Color: return k.lerp(paper, fade)
-	for s in [-1.0, 1.0]:       # shoes
-		disc(m, at + Vector2(s * r * 0.38, -r * 1.2), Vector2(r * 0.3, r * 0.15), layer, c.call(INK))
-	_band(m, at, r, -r * 1.199, r * 1.199, layer + 1, c.call(CREAM.lightened(0.4)))
+	var fur: Color = c.call(Loaf.FUR.lightened(0.08))
+	var dark: Color = c.call(Loaf.DARK)
+	var cream: Color = c.call(CREAM.lightened(0.4))
+	for s in [-1.0, 1.0]:       # feet, ears
+		disc(m, at + Vector2(s * r * 0.34, -r * 0.84), Vector2(r * 0.25, r * 0.1), layer, dark)
+		shape(m, PackedVector2Array([at + Vector2(s * r * 0.42, r * 0.5), at + Vector2(s * r * 0.48, r * 1.0), at + Vector2(s * r * 0.64, r * 1.06), at + Vector2(s * r * 0.86, r * 0.36)]), layer, fur)
+		disc(m, at + Vector2(s * r * 0.6, r * 0.84), Vector2(r * 0.07, r * 0.12), layer + 1, dark, 12)
+	_band(m, at, r, -r * 0.839, r * 0.839, layer + 1, fur)
+	_band(m, at, r, -r * 0.839, -r * 0.12, layer + 2, cream)
 	for k in 3:
-		var y := -r * (0.92 - k * 0.42)
-		_band(m, at, r, y, y + r * 0.21, layer + 2, c.call(col))
-	_band(m, at, r, r * 0.2, r * 0.6, layer + 2, c.call(INK), r * 0.02)      # the mask
+		var y := -r * (0.72 - k * 0.24)
+		_band(m, at, r, y, y + r * 0.12, layer + 3, c.call(col))
+	for s in [-1.0, 1.0]:       # the face: cream round a dark mask, tiny eyes far apart
+		disc(m, at + Vector2(s * r * 0.42, r * 0.24), Vector2(r * 0.48, r * 0.31), layer + 4, cream, 24)
+		disc(m, at + Vector2(s * r * 0.43, r * 0.22), Vector2(r * 0.43, r * 0.235), layer + 5, dark, 24)
+	disc(m, at + Vector2(0, -r * 0.02), Vector2(r * 0.29, r * 0.15), layer + 6, cream, 20)
 	for s in [-1.0, 1.0]:
-		disc(m, at + Vector2(s * r * 0.33, r * 0.38), Vector2(r * 0.21, r * 0.23), layer + 3, c.call(Color.WHITE), 18)
-		disc(m, at + Vector2(s * r * 0.3, r * 0.35), Vector2(r * 0.12, r * 0.14), layer + 4, c.call(INK), 14)
-		disc(m, at + Vector2(s * r * 0.3 + r * 0.05, r * 0.41), Vector2.ONE * r * 0.04, layer + 5, c.call(Color.WHITE), 8)
-	# the beanie: dome, cuff, bobble
+		disc(m, at + Vector2(s * r * 0.46, r * 0.25), Vector2.ONE * r * 0.155, layer + 6, c.call(Color.WHITE), 18)
+		disc(m, at + Vector2(s * r * 0.46 + r * 0.02, r * (0.22 if s < 0.0 else 0.29)), Vector2.ONE * r * 0.075, layer + 7, c.call(INK), 14)
+	disc(m, at + Vector2(0, r * 0.09), Vector2(r * 0.1, r * 0.07), layer + 7, c.call(INK), 14)
+	bar(m, at + Vector2(-r * 0.06, -r * 0.06), at + Vector2(r * 0.06, -r * 0.06), r * 0.03, layer + 7, c.call(INK))
+	# the beanie, a size too small: dome, cuff, bobble
 	var dome := PackedVector2Array()
 	for i in 15:
-		dome.append(at + Vector2(0, r * 0.78) + Vector2.from_angle(PI * i / 14.0) * Vector2(r * 0.8, r * 0.62))
+		dome.append(at + Vector2(0, r * 0.78) + Vector2.from_angle(PI * i / 14.0) * Vector2(r * 0.4, r * 0.34))
 	shape(m, dome, layer + 2, c.call(col.darkened(0.12)))
-	bar(m, at + Vector2(-r * 0.84, r * 0.76), at + Vector2(r * 0.84, r * 0.76), r * 0.22, layer + 3, c.call(CREAM))
-	disc(m, at + Vector2(0, r * 1.45), Vector2.ONE * r * 0.17, layer + 3, c.call(CREAM), 14)
+	bar(m, at + Vector2(-r * 0.43, r * 0.77), at + Vector2(r * 0.43, r * 0.77), r * 0.14, layer + 3, c.call(CREAM))
+	disc(m, at + Vector2(0, r * 1.16), Vector2.ONE * r * 0.1, layer + 3, c.call(CREAM), 14)
 
 
 # ---------------------------------------------------------------- the pictures (sz = the paper)
 
-## The crew's own gig poster: a masked egg in the sun's rays.
+## The crew's own gig poster: one of them in the sun's rays.
 static func gig(m: PropMesh, sz: Vector2, paper: Color) -> void:
 	var c := Vector2(0, sz.y * 0.1)
 	var lim := sz * 0.5 - Vector2.ONE * 0.03
@@ -103,11 +114,11 @@ static func gig(m: PropMesh, sz: Vector2, paper: Color) -> void:
 		for part in Geometry2D.intersect_polygons(tri, PackedVector2Array([-lim, Vector2(lim.x, -lim.y), lim, Vector2(-lim.x, lim.y)])):
 			shape(m, part, 0, paper.lightened(0.28))
 	disc(m, c, Vector2.ONE * sz.x * 0.36, 1, Color(1.0, 0.72, 0.3), 40)
-	egg(m, c + Vector2(0, -sz.x * 0.02), sz.x * 0.2, Gfx.PLAYER["A"], 2)
+	crew(m, c + Vector2(0, -sz.x * 0.03), sz.x * 0.27, Gfx.PLAYER["A"], 2)
 	shape(m, PackedVector2Array([Vector2(-lim.x, -lim.y), Vector2(lim.x, -lim.y), Vector2(lim.x, -sz.y * 0.27), Vector2(-lim.x, -sz.y * 0.27)]), 2, INK)
 
 
-## A night print: one egg out for a stroll, the loops before it fading behind.
+## A night print: one of them out for a stroll, where he was a moment ago fading behind.
 static func echoes(m: PropMesh, sz: Vector2) -> void:
 	var night := Color(0.11, 0.17, 0.33)
 	var lim := sz * 0.5 - Vector2.ONE * 0.035
@@ -126,7 +137,7 @@ static func echoes(m: PropMesh, sz: Vector2) -> void:
 			disc(m, Vector2(x + w * 0.5, -lim.y + h * 0.6), Vector2(0.012, 0.016), 2, Color(1.0, 0.8, 0.4), 4)
 		x += w
 	for k in 3:
-		egg(m, Vector2(-sz.x * 0.3 + k * sz.x * 0.2, -sz.y * 0.06), sz.y * 0.17, Gfx.PLAYER["A"], 3 + k * 7, Color(0.24, 0.42, 0.66), [0.8, 0.5, 0.0][k])
+		crew(m, Vector2(-sz.x * 0.3 + k * sz.x * 0.22, -sz.y * 0.09), sz.y * 0.19, Gfx.PLAYER["A"], 3 + k * 9, Color(0.24, 0.42, 0.66), [0.8, 0.5, 0.0][k])
 
 
 ## The city: a river, a park, blocks between the streets, and tonight's way in and out.
@@ -207,7 +218,7 @@ static func tools(m: PropMesh) -> void:
 
 
 # ---------------------------------------------------------------- the heists' paintings
-# The egg world's own old masters, drawn after long out-of-copyright classics. Canvas space again;
+# The raccoon world's own old masters, drawn after long out-of-copyright classics. Canvas space again;
 # everything is cut at the canvas (`lim` = half its size). Townsfolk, never the masked crew.
 
 const MASTERS := 8
@@ -244,27 +255,39 @@ static func _ridge(m: PropMesh, lim: Vector2, ys: Array, layer: int, col: Color)
 	cut(m, pts, layer, col, lim)
 
 
-## A sitter: the bare egg, eyes glancing aside by `look`, and a mouth ("smile", "o" or "line").
+## A sitter: a raccoon of the town (no mask band: the markings are their own), eyes glancing
+## aside by `look`, and a mouth ("smile", "o" or "line"). `skin`: the painter's light on the fur.
 static func _sitter(m: PropMesh, at: Vector2, r: float, skin: Color, layer: int, lim: Vector2, look := 0.3, mouth := "smile") -> void:
-	cut(m, _oval(at, Vector2(r, r * 1.22), 32), layer, skin.darkened(0.18), lim)
-	cut(m, _oval(at + Vector2(-r * 0.07, r * 0.05), Vector2(r * 0.9, r * 1.13), 32), layer + 1, skin, lim)
+	var fur := skin.lerp(Loaf.FUR, 0.62)
+	var w := r * 1.12
 	for s in [-1.0, 1.0]:
-		var e := at + Vector2(s * r * 0.33, r * 0.3)
-		disc(m, e, Vector2(r * 0.2, r * 0.23), layer + 2, Color(0.98, 0.96, 0.92), 16)
-		disc(m, e + Vector2(look * r * 0.24, -r * 0.02), Vector2(r * 0.11, r * 0.14), layer + 3, INK, 12)
-		disc(m, e + Vector2(look * r * 0.24 + r * 0.04, r * 0.05), Vector2.ONE * r * 0.035, layer + 4, Color.WHITE, 6)
-	var c := at + Vector2(r * 0.04, -r * 0.14)
+		cut(m, PackedVector2Array([at + Vector2(s * w * 0.42, r * 0.5), at + Vector2(s * w * 0.56, r * 1.14), at + Vector2(s * w * 0.72, r * 1.16), at + Vector2(s * w * 0.9, r * 0.36)]), layer, fur.darkened(0.12), lim)
+		cut(m, _oval(at + Vector2(s * w * 0.66, r * 0.88), Vector2(r * 0.07, r * 0.14), 12), layer + 1, INK, lim)
+	cut(m, _oval(at, Vector2(w, r * 0.98), 32), layer, fur.darkened(0.2), lim)
+	cut(m, _oval(at + Vector2(-r * 0.06, r * 0.04), Vector2(w * 0.92, r * 0.9), 32), layer + 1, fur, lim)
+	var dark := Color(0.17, 0.14, 0.17)
+	for s in [-1.0, 1.0]:
+		cut(m, _oval(at + Vector2(s * w * 0.42, r * 0.2), Vector2(w * 0.44, r * 0.34), 24), layer + 2, skin.lightened(0.15), lim)
+		cut(m, _oval(at + Vector2(s * w * 0.43, r * 0.18), Vector2(w * 0.39, r * 0.25), 24), layer + 3, dark, lim)
+	cut(m, _oval(at + Vector2(0, -r * 0.16), Vector2(w * 0.32, r * 0.22), 22), layer + 4, skin.lightened(0.2), lim)
+	for s in [-1.0, 1.0]:
+		var e := at + Vector2(s * w * 0.42, r * 0.2)
+		disc(m, e, Vector2.ONE * r * 0.16, layer + 4, Color(0.98, 0.96, 0.92), 16)
+		disc(m, e + Vector2(look * r * 0.16, -r * 0.01), Vector2.ONE * r * 0.085, layer + 5, INK, 12)
+		disc(m, e + Vector2(look * r * 0.16 + r * 0.03, r * 0.035), Vector2.ONE * r * 0.025, layer + 6, Color.WHITE, 6)
+	disc(m, at + Vector2(0, -r * 0.02), Vector2(r * 0.12, r * 0.08), layer + 5, INK, 12)
+	var c := at + Vector2(0, -r * 0.2)
 	match mouth:
 		"o":
-			disc(m, c - Vector2(0, r * 0.12), Vector2(r * 0.13, r * 0.21), layer + 2, INK, 14)
+			disc(m, c - Vector2(0, r * 0.14), Vector2(r * 0.13, r * 0.2), layer + 5, INK, 14)
 		"line":
-			bar(m, c + Vector2(-r * 0.14, 0), c + Vector2(r * 0.14, 0), r * 0.045, layer + 2, INK)
+			bar(m, c + Vector2(-r * 0.11, 0), c + Vector2(r * 0.11, 0), r * 0.04, layer + 5, INK)
 		_:
 			var arc: Array = []
 			for i in 7:
 				var u := i / 3.0 - 1.0
-				arc.append(c + Vector2(u * r * 0.2, r * 0.08 * (u * u - 0.5)))
-			path(m, arc, r * 0.045, layer + 2, INK)
+				arc.append(c + Vector2(u * r * 0.17, r * 0.07 * (u * u - 0.5)))
+			path(m, arc, r * 0.04, layer + 5, INK)
 
 
 ## Painting number `v` on a canvas `sz` (m) centred on the origin.
@@ -272,7 +295,7 @@ static func master(m: PropMesh, v: int, sz: Vector2) -> void:
 	var lim := sz * 0.5
 	var h := lim.y
 	match posmod(v, MASTERS):
-		0:      # a starry night over an egg-roofed village
+		0:      # a starry night over a round-roofed village
 			_fill(m, lim, 0.0, 1.0, 0, Color(0.13, 0.22, 0.45))
 			for k in 3:       # the wind, curling
 				var c := Vector2(lim.x * [-0.3, 0.12, 0.62][k], h * [0.42, 0.16, 0.05][k])
@@ -322,13 +345,17 @@ static func master(m: PropMesh, v: int, sz: Vector2) -> void:
 			var g := Vector2(lim.x * 0.1, -h * 0.62)
 			shape(m, PackedVector2Array([g + Vector2(-h * 0.13, h * 0.04), g + Vector2(-h * 0.07, h * 0.11), g + Vector2(h * 0.07, h * 0.11), g + Vector2(h * 0.13, h * 0.04), g + Vector2(0, -h * 0.12)]), 5, Color(0.55, 0.82, 0.9))
 			shape(m, PackedVector2Array([g + Vector2(-h * 0.05, h * 0.04), g + Vector2(h * 0.05, h * 0.04), g + Vector2(0, -h * 0.12)]), 6, Color(0.85, 0.96, 1.0))
-		3:      # the great wave, and a small boat of eggs under it
+		3:      # the great wave, and a small boat of raccoons under it
 			_fill(m, lim, 0.0, 1.0, 0, Color(0.9, 0.84, 0.68))
 			cut(m, PackedVector2Array([Vector2(lim.x * 0.05, -h * 0.4), Vector2(lim.x * 0.36, h * 0.12), Vector2(lim.x * 0.7, -h * 0.4)]), 1, Color(0.4, 0.5, 0.6), lim)
 			cut(m, PackedVector2Array([Vector2(lim.x * 0.258, -h * 0.05), Vector2(lim.x * 0.36, h * 0.12), Vector2(lim.x * 0.47, -h * 0.05), Vector2(lim.x * 0.36, h * 0.0)]), 2, Color(0.96, 0.95, 0.9), lim)
 			_ridge(m, lim, [-0.2, -0.45, -0.3, -0.5, -0.25], 3, Color(0.35, 0.52, 0.64))
 			for k in 3:
-				disc(m, Vector2(lim.x * (0.22 + k * 0.13), -h * 0.36), Vector2(h * 0.075, h * 0.1), 4, CREAM, 14)
+				var who := Vector2(lim.x * (0.22 + k * 0.13), -h * 0.36)
+				for side in [-1.0, 1.0]:
+					disc(m, who + Vector2(side * h * 0.05, h * 0.08), Vector2(h * 0.02, h * 0.035), 3, Loaf.FUR.darkened(0.2), 8)
+				disc(m, who, Vector2(h * 0.085, h * 0.085), 4, Loaf.FUR.lightened(0.1), 14)
+				disc(m, who + Vector2(0, h * 0.02), Vector2(h * 0.075, h * 0.028), 5, INK, 12)
 			cut(m, PackedVector2Array([Vector2(lim.x * 0.06, -h * 0.4), Vector2(lim.x * 0.62, -h * 0.4), Vector2(lim.x * 0.52, -h * 0.58), Vector2(lim.x * 0.16, -h * 0.58)]), 5, Color(0.66, 0.46, 0.26), lim)
 			var crest := PackedVector2Array([Vector2(-lim.x, -h), Vector2(-lim.x, h * 0.1)])
 			for p in [Vector2(-0.75, 0.55), Vector2(-0.45, 0.76), Vector2(-0.12, 0.7), Vector2(0.06, 0.44), Vector2(-0.12, 0.46), Vector2(-0.3, 0.3), Vector2(-0.36, 0.0), Vector2(-0.2, -0.4), Vector2(0.1, -0.68), Vector2(0.5, -0.76), Vector2(1.0, -0.6), Vector2(1.0, -1.0)]:
@@ -338,7 +365,7 @@ static func master(m: PropMesh, v: int, sz: Vector2) -> void:
 			path(m, [Vector2(-lim.x * 0.82, -h * 0.4), Vector2(-lim.x * 0.62, h * 0.02), Vector2(-lim.x * 0.46, h * 0.16)], h * 0.05, 7, Color(0.45, 0.63, 0.75))
 			for p in [Vector2(-0.75, 0.55), Vector2(-0.6, 0.68), Vector2(-0.45, 0.76), Vector2(-0.28, 0.75), Vector2(-0.12, 0.7), Vector2(0.0, 0.58), Vector2(0.06, 0.42), Vector2(-0.04, 0.4)]:
 				disc(m, p * lim, Vector2.ONE * h * 0.09, 8, Color(0.96, 0.95, 0.9), 12)
-		4:      # the egg with the pearl earring
+		4:      # the raccoon with the pearl earring
 			_fill(m, lim, 0.0, 1.0, 0, Color(0.09, 0.09, 0.1))
 			cut(m, _oval(Vector2(-h * 0.06, -h * 1.05), Vector2(h * 0.84, h * 0.62), 28), 1, Color(0.6, 0.42, 0.18), lim)
 			cut(m, PackedVector2Array([Vector2(h * 0.24, h * 0.7), Vector2(h * 0.66, h * 0.5), Vector2(h * 0.74, -h * 0.5), Vector2(h * 0.46, -h * 0.4)]), 2, Color(0.86, 0.68, 0.3), lim)

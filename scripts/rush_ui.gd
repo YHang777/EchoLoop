@@ -476,12 +476,18 @@ func _draw_plan(box: Rect2, key := true) -> void:
 		var path: PackedVector2Array = b[0]
 		var end: int = path.size() if _replay < 0 else mini(path.size(), _replay + 1)
 		var pts := PackedVector2Array()
+		var k := 1.0 if _replay < 0 else 0.5
+		var mine: bool = b.size() > 4 and b[4]
 		for i in range(0, end, 12):
+			if i > 0 and path[i].distance_to(path[i - 12]) > 90.0:      # (a rewind or the cell: no line across the walls)
+				if pts.size() > 1:
+					_path(pts, b[1], k, mine)
+				pts = PackedVector2Array()
 			pts.append(at.call(path[i]))
 		if _replay >= 0 and end > 0:
 			pts.append(at.call(path[end - 1]))
 		if pts.size() > 1:
-			draw_polyline(pts, Color(b[1], (0.75 if not pvp() else 0.4) if _replay < 0 else 0.35), 1.75, true)
+			_path(pts, b[1], k, mine)
 		if _replay >= 0 and end > 0:
 			draw_circle(pts[-1], s * 0.34, b[1])
 			if not b[3]:
@@ -829,8 +835,20 @@ func _bodies() -> Array:
 		_bodies_memo.append([rec["path"], Rush.POWERS.get(String(rec.get("power", "")), {"col": Gfx.TEXT})["col"], rec["banked"], true])
 	for i in game.lives.size():
 		if i < game.cur.size():
-			_bodies_memo.append([game.cur[i]["path"], Rush.POWERS.get(game.lives[i].power, {"col": Gfx.TEXT})["col"] if not crew() else Gfx.PLAYER[game.lives[i].player], game.lives[i].banked, false])
+			_bodies_memo.append([game.cur[i]["path"], Rush.POWERS.get(game.lives[i].power, {"col": Gfx.TEXT})["col"] if not crew() else Gfx.PLAYER[game.lives[i].player], game.lives[i].banked, false, game.lives[i] == game.local_view().actor])
+	_bodies_memo.sort_custom(func(x, y): return int(x.size() > 4 and x[4]) < int(y.size() > 4 and y[4]))      # (yours on top)
 	return _bodies_memo
+
+
+## One stretch of somebody's way on the plan: yours is a clear line, the others' stay behind it.
+func _path(pts: PackedVector2Array, col: Color, k: float, mine: bool) -> void:
+	if not crew():
+		draw_polyline(pts, Color(col, 0.75 * k), 1.75, true)
+	elif mine:
+		draw_polyline(pts, Color(0.03, 0.04, 0.06, 0.8 * k), 5.0, true)
+		draw_polyline(pts, Color(col.lightened(0.15), k), 2.5, true)
+	else:
+		draw_polyline(pts, Color(col, 0.28 * k), 1.25, true)
 
 
 func finale_on() -> bool:
@@ -872,6 +890,9 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	var ty := H * 0.33 if not low else (118.0 if not pvp() else 94.0)      # where the table starts
 	var step := 50.0 if not low else (36.0 if not pvp() else minf(36.0, (H - 58.0 - ty) / game.players.size()))
 	var rh := 42.0 if not low else step - 5.0
+	if pvp() and not low:      # (two lines a row: what the money was for)
+		step = minf(62.0, (H - 92.0 - ty) / game.players.size())
+		rh = step - 7.0
 	var half := minf(470.0, W / 2 - 24.0)
 	var tw := half - (50.0 if not low else 12.0)
 	var side := "Thieves win!" if won else "Guards win!"
@@ -907,10 +928,12 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		var q: Array = rows[i]
 		var y := ty + i * step
 		var r := Rect2(W / 2 - half, y, tw, rh)
-		y -= (42.0 - rh) / 2.0
+		y -= (42.0 - rh) / 2.0 if low or not pvp() else 1.0
 		Ui.rrect(self, r, Color(q[2], 0.14), 12, Color(q[2], 0.5), 1.25)
 		draw_string(Gfx.bold(), Vector2(r.position.x + 18, y + 27), q[0], HORIZONTAL_ALIGNMENT_LEFT, ((130 if not low else 108) if pvp() else 180) if crew() else 100, 18 if not low else 16, Gfx.TEXT)
 		draw_string(Gfx.font(), Vector2(r.position.x + (((150 if not low else 128) if pvp() else 210) if crew() else 120), y + 27), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if not low else 15, q[2])
+		if pvp() and not low:
+			draw_string(Gfx.font(), Vector2(r.position.x + 18, r.position.y + rh - 9.0), q[5], HORIZONTAL_ALIGNMENT_LEFT, tw - 36, 13, Gfx.TEXT_DIM.lightened(0.35))
 		var s := money(q[3]) if not pvp() else money(q[4])
 		if pvp() and not low:      # this round, then the match so far
 			var plus := "+" + money(q[3])
@@ -933,7 +956,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 				draw_rect(Rect2(W / 2 - half + 18, fy + (32.0 if not low else 28.0), tw - 36, 1), Color(1, 1, 1, 0.08))
 	_draw_plan(Rect2(W / 2 + (0.0 if not low else 8.0), ty, half - (0.0 if not low else 8.0), 250 if not low else H - ty - 78.0), false)
 	if not low:
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), "Where everyone went" if not pvp() else "A catch: $%d. A freeze that helps a mate: $%d." % [RushPvp.CATCH, RushPvp.ASSIST], 14, Gfx.TEXT_DIM.lightened(0.3))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), ("Where everyone went" if not crew() else "The bright line is your way") if not pvp() else "A catch: $%d. A freeze that helps a mate: $%d." % [RushPvp.CATCH, RushPvp.ASSIST], 14, Gfx.TEXT_DIM.lightened(0.3))
 		if pvp():
 			var robots: int = RushPvp.catches(game.lives) - game.lives.reduce(func(n, a): return n + a.nabbed, 0)
 			Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 282), "Guards share 15% of what is left." + (" The computer guards caught %d." % robots if robots > 0 else ""), 14, Gfx.TEXT_DIM.lightened(0.3))
