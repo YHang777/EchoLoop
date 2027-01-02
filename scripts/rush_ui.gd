@@ -894,7 +894,7 @@ func _draw_back(W: float, H: float, me: Actor) -> void:
 		Gfx.pill(self, c + Vector2(0, rad - 2), txt, 12, Color(Ui.INK_1, 0.9), col, 8)
 	else:
 		Gfx.pill(self, c + Vector2(0, rad + 6), "%s  %s" % [back_key(), txt], 12, Color(Ui.INK_1, 0.9), col, 8)
-	if not Touch.on and not me.cop and not me.jailed and me.bin < 0:      # your arms: a shove (or what you hold) ready, or catching breath
+	if not Touch.on and not me.cop and not me.jailed and me.bin < 0 and me.grab_t == 0 and me.ice == 0:      # your arms: a shove (or what you hold) ready, or catching breath
 		var loaded: bool = me.held != null and me.held["kind"] != "key"
 		var bomb: bool = me.held == null and me.power == "bomber" and not me.bombed
 		var wait: float = 0.0 if loaded or bomb else clampf(float(me.shove_cd) / maxf(Rush.shove_wait(game.level), me.shove_cd), 0.0, 1.0)
@@ -1029,7 +1029,7 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 	if pvp():
 		var eb := RushPvpUi.headline(self).to_upper() + mine if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!") + mine
 		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(eb, 14) / 2.0, hy - (42.0 if not low else 28.0)), eb, Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)
-	Ui.display_c(self, Vector2(W / 2, hy), (side if not RushPvp.final(game.rush_match) else RushPvpUi.headline(self)) if pvp() else "Cleaned out!" if won else (("Locked up!" if not crew() else "Everybody locked up!") if Rush.lost(game.lives, game.gone) else "Called off"), 56 if not low else 32, Gfx.GOLD if won else Gfx.TEXT)
+	Ui.display_c(self, Vector2(W / 2, hy), (side if not RushPvp.final(game.rush_match) else RushPvpUi.headline(self)) if pvp() else "Cleaned out!" if won else (("Locked up!" if not crew() else "Everybody locked up!") + (" Only %s short" % money(int(lv.def["target"]) - lv.haul) if lv.haul >= int(lv.def["target"]) * 0.6 else "") if Rush.lost(game.lives, game.gone) else "Called off"), 56 if not low else 32, Gfx.GOLD if won else Gfx.TEXT)
 	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]
 	if pvp():
 		stats.append(["CATCHES", str(RushPvp.catches(game.lives)) if heist() else "%d of %d" % [RushPvp.catches(game.lives), RushPvp.goal(game.lives)]])
@@ -1087,10 +1087,10 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 				draw_rect(Rect2(W / 2 - half + 18, fy + (32.0 if not low else 28.0), tw - 36, 1), Color(1, 1, 1, 0.08))
 	_draw_plan(Rect2(W / 2 + (0.0 if not low else 8.0), ty, half - (0.0 if not low else 8.0), 250 if not low else H - ty - 78.0), false)
 	if not low:
-		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 262), ("Where everyone went" if not crew() else "The bright line is your way") if not pvp() else "A catch: $%d. A freeze that helps a mate: $%d." % [RushPvp.CATCH, RushPvp.ASSIST], 14, Gfx.TEXT_DIM.lightened(0.3))
+		Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 270), ("Where everyone went" if not crew() else "The bright line is your way") if not pvp() else "A catch: $%d. A freeze that helps a mate: $%d." % [RushPvp.CATCH, RushPvp.ASSIST], 14, Gfx.TEXT_DIM.lightened(0.3))
 		if pvp():
 			var robots: int = RushPvp.catches(game.lives) - game.lives.reduce(func(n, a): return n + a.nabbed, 0)
-			Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 282), "Guards share 15% of what is left." + (" The computer guards caught %d." % robots if robots > 0 else ""), 14, Gfx.TEXT_DIM.lightened(0.3))
+			Gfx.text_c(self, Gfx.font(), Vector2(W / 2 + 235, ty + 290), "Guards share 15% of what is left." + (" The computer guards caught %d." % robots if robots > 0 else ""), 14, Gfx.TEXT_DIM.lightened(0.3))
 	if Touch.on:
 		_again = _button(Vector2(W / 2 - (0.0 if won or redo_left <= 0 else 110.0), H - 34), again_text(), Gfx.GOLD)
 		_menu = Rect2()      # (the corner's Menu, scripts/touch_back.gd)
@@ -1199,3 +1199,7 @@ func _cell_and_mark() -> void:
 			_back_at = Gfx.now()
 			game.local_view().yaw = me.back_yaw      # (the camera comes back with you)
 		_seen_cd = me.back_cd
+		if me.grab_t > Rush.GRAB / 3 and not me.cop:      # (grabbed from behind: you look round at who it is)
+			var by: Vector2 = game.lives[me.grab_cop].position if me.grab_cop >= 0 else game.level.guards[me.grab_by]["pos"]
+			if by.distance_to(me.position) > 1.0:
+				game.local_view().yaw = lerp_angle(game.local_view().yaw, (by - me.position).angle(), 1.0 - exp(-10.0 * get_process_delta_time()))

@@ -340,6 +340,24 @@ func _main() -> void:
 				game.local_view().pitch = -0.15
 				game.sim_tick([Actor.encode(0, 0, 0, false, false, false)])
 			await _snap("x_floor_%d" % n)
+		# grabbed from behind, and a near miss
+		me.held = null
+		g0["sleep_t"] = 0
+		g0["pos"] = me.position + Vector2(-20, 0)
+		g0["prev"] = g0["pos"]
+		g0["rest"] = 500
+		me.grab_by = 0
+		me.grab_t = Rush.GRAB
+		game.local_view().yaw = 0.0
+		for i in 40:
+			await process_frame
+		await _snap("x_floor_3")
+		me.grab_t = 0
+		lv.haul = 4300
+		me.caught = 5
+		game.sim_tick([Actor.NEUTRAL])
+		await _wait(200)
+		await _snap("x_floor_4")
 	if only in ["", "end"]:
 		game.set_players(6)
 		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))

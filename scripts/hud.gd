@@ -2482,8 +2482,16 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 		p = cc + d * minf(k, 1.0)
 	var col: Color = obj["col"]
 	var dist: float = v.cam.global_position.distance_to(obj["pos"]) if walk < 0 else float(walk)
+	var see := 1.0
+	if game.level.rush and not off:      # (a guard coming down the corridor stands right behind this label: let him through)
+		for g in game.level.guards:
+			var gs: Vector3 = v.to_screen(Heist3D.p3(g["pos"], 1.0))
+			if int(g["sleep_t"]) == 0 and gs.z > 0.0 and absf(gs.x - p.x) < 70.0 and absf(gs.y - p.y) < 70.0 and game.level._clear_line(v.actor.position, g["pos"]):
+				see = 0.25
+				break
+	col.a *= see
 	var pts := PackedVector2Array([p + Vector2(0, -8), p + Vector2(7, 0), p + Vector2(0, 8), p + Vector2(-7, 0), p + Vector2(0, -8)])
-	ci.draw_polyline(pts, Color(0, 0, 0, 0.5), 3.5)
+	ci.draw_polyline(pts, Color(0, 0, 0, 0.5 * see), 3.5)
 	ci.draw_polyline(pts, col, 1.5)
 	ci.draw_circle(p, 2.0, col)
 	# label and distance on a small plate; the distance in tabular figures at a fixed width
@@ -2494,9 +2502,9 @@ func _draw_objective(v: PlayerView, t: float) -> void:
 	var pr := Rect2(p.x - (lw + 10 + dw) / 2.0 - 8, p.y + 11, lw + 10 + dw + 16, 20)
 	pr.position.x = clampf(pr.position.x, vr.position.x + 8.0, maxf(vr.position.x + 8.0, vr.end.x - pr.size.x - 8.0))     # (whole at the side edges)
 	marker_rect = pr.merge(Rect2(p - Vector2(10, 10), Vector2(20, 20)))
-	Ui.rrect(ci, pr, Color(Ui.INK_1, 0.7), 10)
+	Ui.rrect(ci, pr, Color(Ui.INK_1, 0.7 * see), 10)
 	ci.draw_string(Gfx.bold(), pr.position + Vector2(8, 14.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
-	ci.draw_string(Gfx.bold(), pr.position + Vector2(8 + lw + 10, 14.5), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Gfx.TEXT)
+	ci.draw_string(Gfx.bold(), pr.position + Vector2(8 + lw + 10, 14.5), ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Gfx.TEXT, see))
 	if off:
 		var dir := (p - v.rect.get_center()).normalized()
 		var tip := p + dir * 18
