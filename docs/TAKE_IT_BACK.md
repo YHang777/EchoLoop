@@ -53,7 +53,11 @@ start 15 s after the thieves; one or two thieves face one computer guard fewer; 
 - In every mode you pick the cell's lock yourself by holding Use: 10 s in a round with others
   (decided 2027-01-02), shorter when playing alone. A friend at the cell makes it four times as
   quick. A guard player who stays and looks at the cell makes it four times as slow, so guards
-  choose: hunt the others, or keep the one they have.
+  choose: hunt the others, or keep the one they have. Against computer guards you crawl out where you
+  started, by the van; against guard players, out of whichever vent is furthest from every guard.
+  Alone, the third time you are caught the round is lost (the fifth in a heist); a crew loses when
+  everybody is in the cell at once. (From a newcomer's playtest: 90 s in the cell with nothing to do,
+  and caught again right outside it.)
 - For the first 10 s the guards see only half as far.
 - Everybody is paid for a round: $25 for a minute of it, $25 for winning, and 2% of what they made
   themselves, as a thief or as a guard.
