@@ -87,6 +87,12 @@ func _main() -> void:
 					n += 1
 					await _stand(c, PI / 2.0 + [0.0, 0.6, -0.6, 0.0][n - 1])
 					await _snap("x_start%d" % n)
+	if only in ["", "pick"]:      # the choice before a round with four
+		game.set_players(4)
+		for m in 2:
+			game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | (RushPvp.BIT if m == 1 else 0)) << 8))
+			await _wait(90)
+			await _snap("x_pick%d" % m)
 	if only in ["", "cap"]:      # a round with guard players: the guard from behind, and his catch
 		game.set_players(2)
 		game.run_cmd("level", Rush.JOB | ((((1 << Rush.SEED_BITS) | 1) | RushPvp.BIT) << 8))

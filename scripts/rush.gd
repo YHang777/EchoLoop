@@ -36,7 +36,7 @@ const BLAST := 2.7 * 32.0
 const VALUES := {"gem": 150, "gold": 400, "loot": 1000, "coin": 10}
 const WEIGHTS := {"gem": 1.0, "gold": 0.8, "loot": 0.8}
 const POWERS := {
-	"bruiser": {"name": "Bruiser", "line": "Sprint into a guard to flatten him. Cracked doors give way.", "col": Color(0.95, 0.42, 0.32)},
+	"bruiser": {"name": "Bruiser", "line": "Sprint into a guard to flatten them. Cracked doors give way.", "col": Color(0.95, 0.42, 0.32)},
 	"sprinter": {"name": "Sprinter", "line": "Half as fast again, never tired, loot weighs nothing.", "col": Color(0.35, 0.85, 1.0)},
 	"cracker": {"name": "Safecracker", "line": "Safes open at a touch. Others need 3 seconds.", "col": Color(0.98, 0.8, 0.36)},
 	"sneak": {"name": "Sneak", "line": "Guards don't see you while you carry nothing.", "col": Color(0.66, 0.6, 1.0)},

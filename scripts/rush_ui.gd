@@ -336,12 +336,12 @@ func _draw_draft(W: float, H: float) -> void:
 	var t := Gfx.now() - _opened
 	draw_rect(Rect2(0, 0, W, H), Color(Ui.INK_1, 1.0))
 	var goal: int = game.level.def["target"]
-	Ui.display_c(self, Vector2(W / 2, 40 if not (crew() and can_switch()) else 47), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34 if not (crew() and can_switch()) else 27, Gfx.TEXT)
-	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards must make %d catches." + (" Then the sides swap." if not RushPvp.final(game.rush_match) else " The last round!")) % (money(goal) if not pvp() else [money(goal), RushPvp.goal_for(game.players.size() - game.rush_cops().size(), game.rush_cops().size())]), 16, Gfx.TEXT_DIM.lightened(0.3))
+	Ui.display_c(self, Vector2(W / 2, 40 if not (crew() and can_switch()) else 51), "Who are you this time?" if not pvp() else "Round %d of %d" % [int(game.rush_match["round"]) + 1, RushPvp.rounds(game.rush_match["order"].size())], 34 if not (crew() and can_switch()) else 27, Gfx.TEXT)
+	Gfx.text_c(self, Gfx.font(), Vector2(W / 2, 74 if not (crew() and can_switch()) else 78), ("Get %s into the van. No time limit, but the guards get tougher the more you take." if not pvp() else "Thieves get %s into the van. Guards must make %d catches." + (" Then the sides swap." if not RushPvp.final(game.rush_match) else " The last round!")) % (money(goal) if not pvp() else [money(goal), RushPvp.goal_for(game.players.size() - game.rush_cops().size(), game.rush_cops().size())]), 16, Gfx.TEXT_DIM.lightened(0.3))
 	if can_switch():      # which building: part of the plan
 		var nm := "%s   %d / %d" % [game.level.def["name"], Rush.building_of(game.level_seed) + 1, Rush.BUILDINGS.size()]
 		var nw := Gfx.text_w(Gfx.heading(), nm, 20)
-		var ny := 104.0 if not crew() else 14.0
+		var ny := 104.0 if not crew() else 21.0
 		if crew():
 			nw = Gfx.text_w(Gfx.heading(), nm, 15)
 		Gfx.text_c(self, Gfx.heading(), Vector2(W / 2, ny), nm, 20 if not crew() else 15, Gfx.GOLD)
@@ -523,7 +523,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 			Ui.rrect(self, Rect2(x, y - 6, 12, 12), row[0], 3)
 		draw_string(Gfx.font(), Vector2(x + 22, y + 5), row[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Gfx.TEXT)
 		y += 21.0
-	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves him over." % GameSettings.inst().hint("p1_throw").capitalize()
+	var hint := String(lv.def["about"]) + " A guard in your way? %s shoves them over." % GameSettings.inst().hint("p1_throw").capitalize()
 	hint += " %s takes you back 4 seconds, without your loot." % ("REWIND" if Touch.on else back_key())
 	if guard():
 		hint = "Locked doors open for you, cracked ones don't. You can't stand in front of the van, so look for thieves in the building. They can shove you over, and they get away with a rewind."
@@ -578,6 +578,7 @@ func _glyph(p: String, c: Vector2, col: Color) -> void:
 
 
 var _mine := 0
+static var _ring_told := 0.0      # s the noise ring has been explained this session
 var _mine_at := -10.0      # when you last put something in the van yourself
 
 
@@ -645,6 +646,9 @@ func _draw_play(W: float, H: float) -> void:
 	elif Gfx.now() - _mine_at < 4.0 and me.pocket.is_empty() and Rush.can_rewind(me) \
 			and me.hist[0].distance_to(me.position) > 96.0:
 		note = "In the van! Press %s to jump back inside" % ("REWIND" if Touch.on else back_key())
+	elif note == "" and me.sprinting and me.walking and _ring_told < 5.0:      # (what the ring on the floor is)
+		_ring_told += get_process_delta_time()
+		note = "The ring is your noise: guards inside it hear you run"
 	if note != "" and not me.jailed:
 		Gfx.pill(self, Vector2(W / 2, top + 112.0), note, 13, Color(Ui.INK_1, 0.8), Color(0.55, 0.75, 1.0), 10)
 	_draw_alarm(W)
@@ -667,7 +671,7 @@ func _draw_play(W: float, H: float) -> void:
 		if Rush.can_rewind(me):
 			_prompt(W, H, back_key() if not Touch.on else "REWIND", "Slip away!", gk)
 		else:
-			Gfx.text_c(self, Gfx.font(), Vector2(W / 2, gy + gd + 30), "Your rewind isn't ready" + (". A friend can shove him" if crew() else ""), 18, Gfx.TEXT)
+			Gfx.text_c(self, Gfx.font(), Vector2(W / 2, gy + gd + 30), "Your rewind isn't ready" + (". A friend can shove them off" if crew() else ""), 18, Gfx.TEXT)
 		return
 	# what the nearest loot is worth
 	var near: Array = lv.items.filter(func(it): return not it["gone"] and it["carrier"] == null and Rush.value(it["kind"]) > 0 \

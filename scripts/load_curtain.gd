@@ -63,7 +63,7 @@ const RUSH_TIPS := [
 		"touch": "REWIND takes you back 4 seconds, without your loot. Put it in the van first."},
 	"Jewels go in your pocket. A gold bar fills your hands.",
 	"A friend in the cell? Hold {p1_use} at the bars to let them out.",
-	"A guard in your way? {p1_throw} shoves him over.",
+	"A guard in your way? {p1_throw} shoves them over.",
 	"The alarm goes up with every haul, and it never comes down.",
 	"The round plate on the floor opens the vault. Someone can stand on it.",
 ]

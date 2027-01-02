@@ -1531,8 +1531,16 @@ func _courier_gear(c: Dictionary) -> void:
 	var piv: Node3D = c.get("pivot", c["root"])
 	var red := _glow(Color(1.0, 0.18, 0.2), 6.0)
 	var strap := _mat(Color(0.05, 0.05, 0.06), 0.5)
-	var sash := _tor(piv, 0.455, 0.5, Vector3(0, 0.4, 0), strap, Vector3(0, 0, 0.42))
-	sash.scale = Vector3(1.03, 1.0, 0.74)
+	# (along the skin: a ring of its own sank into the belly halfway round)
+	for back in [false, true]:
+		var pts: Array = []
+		for i in 13:
+			var x := -cos(PI * i / 12.0) * 0.425
+			pts.append(Loaf.on(x, 0.4 - 0.4 * x, 0.012, back))
+		var sash := MeshInstance3D.new()
+		sash.mesh = Loaf.tube("sash%d" % int(back), pts, func(_t: float) -> float: return 0.026, 0.0, 48, 10)
+		sash.material_override = strap
+		piv.add_child(sash)
 	var bag := _bx(piv, Vector3(0.2, 0.18, 0.12), Vector3(0.24, 0.22, 0.4), _mat(Color(0.12, 0.12, 0.13), 0.6), Vector3(0, -0.5, 0))
 	_sp(bag, 0.022, Vector3(0, 0.04, 0.065), red)
 
