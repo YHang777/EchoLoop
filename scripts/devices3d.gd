@@ -803,10 +803,10 @@ func _build_scales(steel: Material, dark: Material, trim: Material) -> void:
 			var zone := h._add(PropLib.bevel_box(Vector3(0.09, 0.04, 0.008)), Cute.toon(Gfx.DANGER.lerp(Color.WHITE, 0.3)), gauge,
 				Vector3(sin(a) * 0.17, cos(a) * 0.17, 0.088))
 			zone.rotation.z = -a
-		# one egg-shaped pip per body the scale takes before it strains (a body is 2)
-		var eggs := maxi(1, int(sg["max"]) / Devices.BODY_W)
-		for i in eggs:
-			h._add(Cute.sphere(0.035), Cute.toon(Color(0.98, 0.95, 0.86)), gauge, Vector3((i - (eggs - 1) / 2.0) * 0.08, -0.13, 0.09), Vector3(0.85, 1.1, 0.5))
+		# one loaf-shaped pip per body the scale takes before it strains (a body is 2)
+		var loaves := maxi(1, int(sg["max"]) / Devices.BODY_W)
+		for i in loaves:
+			h._add(Cute.sphere(0.035), Cute.toon(Color(0.98, 0.95, 0.86)), gauge, Vector3((i - (loaves - 1) / 2.0) * 0.08, -0.13, 0.09), Vector3(1.05, 0.85, 0.5))
 		var needle := Node3D.new()
 		needle.position = Vector3(0, 0, 0.1)
 		gauge.add_child(needle)

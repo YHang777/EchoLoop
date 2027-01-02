@@ -1161,7 +1161,7 @@ func _draw_items(r: Rect2, y: float, a: float) -> void:
 		var ty := lr.position.y + (30.0 if it[1] != "" else 32.0) - (4.0 if _compact() and not (page == Page.MENU and i == 0) else 0.0)
 		if page == Page.MENU and i == 0 and not Ui.compact:
 			ty += 8.0
-			_draw_crew_dots(lr, a, it[2])      # (Find a crew: three little eggs waiting at the right)
+			_draw_crew_dots(lr, a, it[2])      # (Find a crew: three little raccoons waiting at the right)
 		# (a narrow card: shorter words, then an ellipsis as the last resort, never clipped mid-letter)
 		var t0 := String(it[0])
 		var s0 := String(it[1])
@@ -1293,11 +1293,7 @@ func _draw_crew_dots(lr: Rect2, a: float, on: bool) -> void:
 		var p := c0 + Vector2(k * 22.0, 0.0)
 		var bob := 0.0 if Ui.calm_motion else sin(Gfx.now() * 3.0 + k * 1.3) * 1.6
 		var col: Color = Gfx.PLAYER[Gfx.SEATS[k + 1]] if on else Gfx.TEXT_DIM
-		draw_set_transform(p + Vector2(0, bob), 0.0, Vector2(0.8, 1.0))
-		draw_circle(Vector2.ZERO, 8.0, Color(col, a * (0.9 if on else 0.35)))
-		draw_set_transform(Vector2.ZERO)
-		draw_circle(p + Vector2(-2.2, -1.0 + bob), 1.1, Color(0.1, 0.08, 0.1, a))
-		draw_circle(p + Vector2(2.2, -1.0 + bob), 1.1, Color(0.1, 0.08, 0.1, a))
+		MenuPeek.head(self, p + Vector2(0, bob), 9.0, Color(col, a * (0.95 if on else 0.35)))
 
 
 func _draw_join(r: Rect2, y: float, a: float) -> void:
@@ -1376,7 +1372,7 @@ func _name_pill_on() -> bool:
 	return page in [Page.MENU, Page.BROWSER, Page.DIRECT] and not busy
 
 
-## Top right of the panel: "<egg> Pip ✎", a tap or N changes it.
+## Top right of the panel: "<raccoon> Pip ✎", a tap or N changes it.
 func _draw_name_pill(r: Rect2, a: float) -> void:
 	var n := saved_name()
 	var label := Ui.fit(Gfx.bold(), n, 15, 150.0) if n != "" else "Set your name"
@@ -1386,13 +1382,7 @@ func _draw_name_pill(r: Rect2, a: float) -> void:
 	_hits.append([pr, HIT_NAME])
 	Ui.rrect(self, pr, Color(0, 0, 0, (0.5 if hover else 0.36) * a), 17.0,
 		Color(Gfx.GOLD, (0.7 if hover else 0.35) * a), 1.0)
-	# a little egg (the player's crew mate) at the left
-	var ec := pr.position + Vector2(18, 17)
-	draw_set_transform(ec, 0.0, Vector2(0.8, 1.0))
-	draw_circle(Vector2.ZERO, 8.0, Color(Gfx.GOLD if n != "" else Gfx.TEXT_DIM, a))
-	draw_set_transform(Vector2.ZERO)
-	draw_circle(ec + Vector2(-2.2, -1.0), 1.1, Color(0.1, 0.08, 0.1, a))
-	draw_circle(ec + Vector2(2.2, -1.0), 1.1, Color(0.1, 0.08, 0.1, a))
+	MenuPeek.head(self, pr.position + Vector2(18, 18), 9.0, Color(Gfx.GOLD if n != "" else Gfx.TEXT_DIM, a))      # (the player's raccoon)
 	draw_string(Gfx.bold(), pr.position + Vector2(32, 23), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
 		Color(Gfx.TEXT if n != "" else Gfx.GOLD, a))
 	# a pencil

@@ -409,3 +409,16 @@ static func _oval(ci: CanvasItem, c: Vector2, r: Vector2, col: Color) -> void:
 		var t := TAU * i / 18.0
 		pts.append(c + Vector2(cos(t) * r.x, sin(t) * r.y))
 	ci.draw_colored_polygon(pts, col)
+
+
+## A tiny raccoon head for a label or a row (`r` its half width, about 9 px): all one colour, with
+## the dark mask and two eyes.
+static func head(ci: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	var dark := Color(0.1, 0.08, 0.1, col.a)
+	for s in [-1.0, 1.0]:
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(s * r * 0.2, -r * 0.6), p + Vector2(s * r * 0.78, -r * 1.1), p + Vector2(s * r * 0.92, -r * 0.2)]), col)
+	Gfx.ellipse(ci, p, Vector2(r, r * 0.82), col, 20)
+	for s in [-1.0, 1.0]:
+		Gfx.ellipse(ci, p + Vector2(s * r * 0.44, -r * 0.08), Vector2(r * 0.46, r * 0.32), dark, 14)
+		ci.draw_circle(p + Vector2(s * r * 0.44, -r * 0.1), r * 0.17, Color(1, 1, 1, col.a))
+	Gfx.ellipse(ci, p + Vector2(0, r * 0.3), Vector2(r * 0.16, r * 0.11), dark, 10)

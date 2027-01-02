@@ -1973,9 +1973,9 @@ func _s_lobby() -> void:
 	net.transport = "webrtc"
 	if game.online_ui != null:
 		game.online_ui.room = ""
-	net.seat_peer = [1, 1, 1, 1]
-	net.seat_name = ["Ace", "Bo", "Cy", "Dot"]
-	net.seat_ready = [false, false, false, false]
+	net.seat_peer = [1, 1, 1, 1, 0, 0]
+	net.seat_name = ["Ace", "Bo", "Cy", "Di", "", ""]
+	net.seat_ready = [false, false, false, false, false, false]
 	for s in 4:
 		net.seat_style[s] = _outfit(Gfx.SEATS[s])
 	prog.refresh_outfits()
