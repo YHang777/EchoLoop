@@ -530,7 +530,7 @@ func _draw_plan(box: Rect2, key := true) -> void:
 	# the key
 	var x := o.x + lv.w * s + 28.0
 	var y := box.position.y + 12.0
-	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: your drill opens it"]] if heist() \
+	var ways: Array = [[Color(0.95, 0.8, 0.35), "Locked door: any key opens one"], [_ch(1), "Vault door: %s drill opens it" % ("the thieves'" if guard() else "your")]] if heist() \
 		else [[Color(0.95, 0.5, 0.25), "Cracked door: a Bruiser or a bomb"], [_ch(lv.plates[0]["ch"]), "Vault door and its floor plate" if lv.def["opens"].values() == ["the vault"] else "Locked door and its floor plate"]]
 	for row in [[Color(0.55, 0.92, 1.0), "Jewel  $150"], [Gfx.GOLD, "Gold bar  $400, one at a time"], [Color(0.88, 0.9, 0.95), "Safe  $1,000, hold E to open"]] + ways + [ [Gfx.GOOD, "Your van, where you start" if not guard() else "The thieves' van"], [Color(1.0, 0.35, 0.35), "Guards and their rounds"], [Color(0.42, 0.48, 0.6), "The cell, if you get caught" if not guard() else "The cell, for everyone you catch"]]:
 		if row[1].begins_with("The cell"):      # (drawn as on the map: bars)
@@ -750,7 +750,7 @@ func _draw_play(W: float, H: float) -> void:
 		used.append(tr)
 		Gfx.pill(self, Vector2(ip.x, ip.y), txt, 12, Color(Ui.INK_1, 0.7), Gfx.GOLD, 8)
 	# a guard within reach of a shove
-	if me.down == 0 and me.held == null and me.shove_cd == 0 and not (me.power == "bomber" and not me.bombed):
+	if me.down == 0 and (me.held == null or me.held["kind"] == "key") and me.shove_cd == 0 and not (me.power == "bomber" and not me.bombed):
 		for g in lv.guards:
 			var gs: Vector2 = g["pos"] - me.position
 			if int(g["sleep_t"]) == 0 and gs.length() < Rush.SHOVE and gs.normalized().dot(me.facing) > 0.5 \
@@ -1004,9 +1004,11 @@ func _draw_end(W: float, H: float, won: bool) -> void:
 		rh = step - 7.0
 	var half := minf(470.0, W / 2 - 24.0)
 	var tw := half - (50.0 if not low else 12.0)
-	var side := "Thieves win!" if won else "Guards win!"
+	var off: bool = lv.called_off
+	var side := "Called off" if off else "Thieves win!" if won else "Guards win!"
+	var mine := "  ·  NOBODY WON" if off else "  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST"
 	if pvp():
-		var eb := RushPvpUi.headline(self).to_upper() + ("  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST") if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!") + ("  ·  YOUR SIDE WON" if won != guard() else "  ·  YOUR SIDE LOST")
+		var eb := RushPvpUi.headline(self).to_upper() + mine if not RushPvp.final(game.rush_match) else "LAST ROUND  ·  " + side.to_upper().trim_suffix("!") + mine
 		Ui.eyebrow(self, Vector2(W / 2 - Ui.eyebrow_w(eb, 14) / 2.0, hy - (42.0 if not low else 28.0)), eb, Gfx.GOLD if won else RushPvpUi.COP.lightened(0.2), 14)
 	Ui.display_c(self, Vector2(W / 2, hy), (side if not RushPvp.final(game.rush_match) else RushPvpUi.headline(self)) if pvp() else "Cleaned out!" if won else (("Locked up!" if not crew() else "Everybody locked up!") if Rush.lost(game.lives, game.gone) else "Called off"), 56 if not low else 32, Gfx.GOLD if won else Gfx.TEXT)
 	var stats := [["CARRIED OUT", money(lv.haul)], ["GOAL", money(lv.def["target"])], ["TIME", game.fmt_time(lv.tick)]]

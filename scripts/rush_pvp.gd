@@ -364,6 +364,8 @@ static func score(lv: Level, lives: Array) -> Dictionary:
 
 ## Each guard's share of the loot still in the building.
 static func saved(lv: Level, lives: Array) -> int:
+	if lv.called_off:      # (nobody kept anything in)
+		return 0
 	var left := 0
 	for it in lv.items:
 		if not it["gone"]:

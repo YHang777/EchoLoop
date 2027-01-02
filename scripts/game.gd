@@ -2084,6 +2084,7 @@ func sim_tick(inputs: Array) -> void:
 	elif level.loot_escaped():
 		_win()
 	elif tick >= loop_ticks or vote_passed() or (level.rush and Rush.lost(lives, gone)):
+		level.called_off = level.rush and vote_passed() and not Rush.lost(lives, gone)
 		_end_loop()
 
 

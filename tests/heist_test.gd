@@ -165,6 +165,18 @@ func _go() -> void:
 	ok(thief.grab_t == 0 and thief.bin >= 0, "a guard player next to it catches nobody by walking past")
 	RushHeist.use_bin(lv, cop)
 	ok(thief.grab_t > 0 and thief.bin < 0, "but finds you by looking inside")
+	_tick(Actor.NEUTRAL, 2)
+	ok(thief.position.distance_to(Level.center(Vector2i(20, 9))) > 10.0, "pulled out, you stand beside the bin")
+	lv.called_off = true
+	ok(RushPvp.saved(lv, game.lives) == 0, "everybody gave up: guards get nothing for the loot left")
+	lv.called_off = false
+	var g: Dictionary = {"pos": Level.center(Vector2i(17, 9)), "dir": Vector2.RIGHT, "path_t": 0, "cells": []}
+	var closest := INF
+	var there := false
+	for i in 900:
+		there = there or Rush._run(lv, g, Level.center(Vector2i(24, 9)), 1.0)
+		closest = minf(closest, (g["pos"] as Vector2).distance_to(Level.center(Vector2i(20, 9))))
+	ok(there and closest > 11.0, "a computer guard walks round a bin (closest %.1f)" % closest)
 
 	# the end
 	lv = _start(3)

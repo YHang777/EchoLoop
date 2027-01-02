@@ -1622,8 +1622,6 @@ func _draw_compass(v: PlayerView) -> void:
 		var main: bool = String(d[1]).length() == 1
 		Gfx.text_c(ci, Gfx.heading() if main else Gfx.font(), Vector2(x, y + 4), d[1], 12 if main else 11,
 			Color(Color.WHITE, a * (0.95 if main else 0.75)))
-		if d[1] == "N":     # north: white with a tick under it (gold is the objective's colour)
-			ci.draw_rect(Rect2(x - 4, y + 7, 8, 2), Color(1, 1, 1, a))
 	for i in 24:
 		var rel := wrapf(i * TAU / 24.0 - v.yaw, -PI, PI)
 		if absf(rel) > span or i % 3 == 0:

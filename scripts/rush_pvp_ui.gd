@@ -114,8 +114,12 @@ static func draw_guard(ui: RushUi, W: float, H: float, me: Actor) -> void:
 			Ui.display_c(ui, Vector2(W / 2, H * big_y()), "Slipped away!", 48, Gfx.TEXT_DIM.lightened(0.3))
 		return
 	for s in lv.rush_shots:
-		if not s["hit"] and me.position.distance_to(s["from"]) < 60.0:
-			Gfx.pill(ui, Vector2(W / 2, H / 2 + 74), "They can't be frozen yet" if s.get("spared", false) else "Your mate has them" if _taken(ui, me) else "Missed", 15, Color(Ui.INK_1, 0.8), ICY, 9)
+		if not s["hit"] and int(s["t"]) != _miss_t and me.position.distance_to(s["from"]) < 60.0:
+			_miss_t = s["t"]
+			_miss_at = Gfx.now()
+			_miss = "They can't be frozen yet" if s.get("spared", false) else "Your mate has them" if _taken(ui, me) else "Missed"
+	if Gfx.now() - _miss_at < 1.6:      # (half a second went by unseen)
+		Gfx.pill(ui, Vector2(W / 2, H / 2 + 74), _miss, 17, Color(Ui.INK_1, 0.85), ICY, 10)
 	var near_van: bool = RushPvp.van_dist(lv, me.position) < RushPvp.KEEP_OFF + 8.0
 	var open: bool = game.lives.any(func(a): return not a.cop and not a.jailed and RushPvp.overstayed(a))
 	var say := Vector2(W / 2, H * (big_y() + 0.03))
@@ -322,6 +326,11 @@ static var _held = null      # the thief this screen's guard last had hold of (l
 
 
 ## Under a round's result: what everybody has after this round. Returns the headline.
+static var _miss_t := -1
+static var _miss_at := -9.0
+static var _miss := ""
+
+
 static func headline(ui: RushUi) -> String:
 	var m: Dictionary = ui.game.rush_match
 	if not RushPvp.final(m):

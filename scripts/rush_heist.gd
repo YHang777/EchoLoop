@@ -12,6 +12,7 @@ const DRILL := 1800            # ticks of drilling (30 s)
 const NOISE := 660             # ticks between two times a guard comes to look
 const NEAR := 1.9 * 32.0
 const KEYS := 3
+const BIN_R := 13.5            # px: this close to its middle you would stand in the bin
 const BIN_NEAR := 1.5 * 32.0
 const BAG := 2000              # $ in each of the vault's money bags
 const JAMS := 1                # times the drill gets stuck on the way
@@ -87,6 +88,8 @@ static func reset(lv: Level) -> void:
 			if it["kind"] == "loot" and in_vault(lv, Level.cell_of(it["start"])):
 				it["worth"] = BAG
 				it["locked"] = false      # (the door was the work)
+	for b in (lv.def.get("bins", []) if on(lv) else []):
+		lv.bin_cells[Vector2i(b[0], b[1])] = true
 	lv.rush_drill = {"t": 0, "on": false, "set": 0, "jams": 0, "jam": false} if on(lv) else {}
 
 
@@ -94,6 +97,43 @@ static func reset(lv: Level) -> void:
 
 static func bin_at(lv: Level, i: int) -> Vector2:
 	return Level.center(Vector2i(lv.def["bins"][i][0], lv.def["bins"][i][1]))
+
+
+## Nobody stands in a bin: players are pushed beside it (also whoever just climbed out, or was pulled out).
+static func push_out(lv: Level, actors: Array) -> void:
+	for a in actors:
+		if a.bin >= 0 or a.jailed or a.climb > 0 or not lv.bin_cells.has(Level.cell_of(a.position)):
+			continue
+		var c := Level.cell_of(a.position)
+		var r: Vector2 = a.position - Level.center(c)
+		if r.length() >= BIN_R:
+			continue
+		if r.length() < 2.0:      # (right in it: to the open side)
+			r = Vector2.ZERO
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if not lv.blocks_box(Level.center(c + d)):
+					r += Vector2(d)
+			if r.length() < 0.5:
+				r = a.facing
+		var to: Vector2 = Level.center(c) + r.normalized() * BIN_R - a.position
+		a._move_axis(Vector2(to.x, 0), false)
+		a._move_axis(Vector2(0, to.y), false)
+
+
+## A computer guard's step from `at`: round a bin, not through it (unless he is on his way into that very spot).
+static func round_bin(lv: Level, at: Vector2, d: Vector2, goal: Vector2) -> Vector2:
+	var n := at + d
+	var c := Level.cell_of(n)
+	if not lv.bin_cells.has(c) or goal.distance_to(Level.center(c)) < BIN_R + 7.0:
+		return n
+	var b := Level.center(c)
+	if n.distance_to(b) >= BIN_R or at.distance_to(b) < BIN_R - 2.0:
+		return n
+	var r := (at - b).normalized()
+	var t := Vector2(-r.y, r.x)
+	if t.dot(d) < 0.0:
+		t = -t
+	return b + (r * BIN_R + t * d.length()).normalized() * BIN_R
 
 
 static func bin_near(lv: Level, a: Actor) -> int:
@@ -198,7 +238,7 @@ static func step(lv: Level, actors: Array) -> void:
 		for g in lv.guards:
 			if int(g["sleep_t"]) == 0 and (g["pos"] as Vector2).distance_to(at) < 1.6 * Level.TILE and int(g["hunt"]) < 0:
 				g["lure"] = 0
-				_stop(lv, "A guard")
+				_stop(lv, "The guard")
 				return
 		return
 	if actors.any(func(a): return not a.cop and a.use_held and a.held == null and at_drill(lv, a)):

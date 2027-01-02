@@ -545,7 +545,7 @@ func _update_tags() -> void:
 	for a in (game.lives if playing else []):
 		if a == null or not is_instance_valid(a) or a == me:
 			continue
-		if RushPvp.hidden(me, a):
+		if RushPvp.hidden(me, a) or me != null and me.cop != a.cop and walled(Vector2(heist.view_pos.x, heist.view_pos.z) / Heist3D.S, a.position):
 			continue          # (the other side: no tag gives them away)
 		if a.jailed or me != null and is_instance_valid(me) and (me.jailed or me.ice > 0 or me.grab_t > 0 or level_down(me)):      # (or they would stand in the big "Caught!", or on the face you hold)
 			continue          # (the Rush's own "in the cell" label names them)

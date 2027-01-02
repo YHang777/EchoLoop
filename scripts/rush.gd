@@ -543,10 +543,24 @@ static func stun(lv: Level, g: Dictionary, who: String) -> void:
 
 
 ## The throw key with empty hands. Bomber: the bomb. Everyone: shove the guard in front (short).
+static func can_shove(lv: Level, a: Actor) -> bool:
+	if a.cop or a.shove_cd > 0:
+		return false
+	for g in lv.guards:
+		if int(g["sleep_t"]) == 0 and _ahead(lv, a, g["pos"]):
+			return true
+	return a.safe == 0 and lv._actors.any(func(c): return c.cop and c.down == 0 and c.safe == 0 and _ahead(lv, a, c.position))
+
+
+static func _ahead(lv: Level, a: Actor, at: Vector2) -> bool:
+	var to := at - a.position
+	return to.length() < SHOVE and to.normalized().dot(a.facing) > 0.5 and lv._reach(a.position, at)
+
+
 static func act(lv: Level, a: Actor) -> String:
 	if a.cop:
 		return RushPvp.act(a)
-	if a.power == "bomber" and not a.bombed:
+	if a.power == "bomber" and not a.bombed and a.held == null:
 		a.bombed = true
 		a.bomb_cd = 1200
 		lv.rush_bombs.append({"pos": a.position + a.facing * 18.0, "t": FUSE, "by": a.tag})
@@ -571,6 +585,7 @@ static func act(lv: Level, a: Actor) -> String:
 			a.floored += 1
 			RushPvp.floor_cop(lv, c, a.tag)
 			return "shove"
+	lv.sounds.append(["throw", a.position])      # (into thin air: you hear that you missed)
 	return ""
 
 
@@ -609,6 +624,7 @@ static func step(lv: Level, actors: Array) -> void:
 	RushPvp.step(lv, actors)
 	_grabs(lv, actors)
 	_cell(lv, actors)
+	RushHeist.push_out(lv, actors)
 	RushHeist.step(lv, actors)
 	for it in lv.items:      # the first touch of every piece of loot counts towards the alarm
 		if not it["hot"] and (it["carrier"] != null or String(it["by"]) != "") and worth(it) > 0:
@@ -933,7 +949,7 @@ static func _run(lv: Level, g: Dictionary, to: Vector2, k: float) -> bool:
 		g["pos"] = aim
 	else:
 		g["dir"] = d.normalized()
-		g["pos"] = g["pos"] + g["dir"] * left
+		g["pos"] = RushHeist.round_bin(lv, g["pos"], g["dir"] * left, to)
 	return (g["pos"] as Vector2).distance_to(to) < 6.0
 
 

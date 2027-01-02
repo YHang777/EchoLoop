@@ -50,6 +50,8 @@ var rush_open := {}           # door channel -> the tick it shuts again
 var rush_alarm := -1          # tick the alarm went off, -1: quiet
 var rush_clues: Array = []    # {"pts": where, "t": tick}: what guard players get to see
 var rush_prints: Array = []  # {"p": where, "d": which way, "t": tick}: paw prints of thieves who sprint
+var bin_cells := {}         # the rubbish bins of a heist (rush_heist.gd): guards walk round them
+var called_off := false      # the Rush: everybody gave up (no side won)
 var rush_hint := {}          # {"c": middle of a part of the building, "t": tick}: a noise, for guards with nothing else to go on
 var rush_shots: Array = []    # {"from", "to", "t", "hit"}: freeze shots just fired
 var rush_drill := {}         # a heist's vault drill (rush_heist.gd)
@@ -1415,6 +1417,8 @@ func interact(a: Actor) -> String:
 		sounds.append(["drop", a.position])
 		return "drop"
 	var best = _item_near(a)
+	if rush and best != null and locked_safe_near(a) != null:      # (the prompt says "crack the safe": Use does that, not the bar beside it)
+		return "hold"
 	if best != null:
 		best["carrier"] = a
 		best["fly"] = 0.0
@@ -1702,7 +1706,7 @@ func throw(a: Actor) -> String:
 	if a.cuffed or a.climb > 0:     # (hauled up into a vent: hands on the ledge)
 		return ""
 	var it = a.held
-	if it == null and rush:
+	if rush and (it == null or it["kind"] == "key" and Rush.can_shove(self, a)):      # (a key in hand: the guard in your face comes first)
 		return Rush.act(self, a)
 	if it == null:
 		return shove(a)
@@ -2189,7 +2193,7 @@ func _guard_route(from: Vector2i, to: Vector2i, max_len := MAX_ROUTE) -> Array:
 			break
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var n: Vector2i = c + d
-			if prev.has(n) or not _guard_walkable(n):
+			if prev.has(n) or not _guard_walkable(n) or n != to and bin_cells.has(n):
 				continue
 			prev[n] = c
 			q.append(n)
